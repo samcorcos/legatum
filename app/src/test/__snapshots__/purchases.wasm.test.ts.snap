@@ -9932,7 +9932,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 63`] = `
 {
   "food": 23,
-  "gold": 11,
+  "gold": 14,
   "production": 18,
   "science": 24,
 }
@@ -9953,7 +9953,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 65`] = `
 {
   "food": 17,
-  "gold": 3,
+  "gold": 6,
   "production": 3,
   "science": 3,
 }
@@ -10441,7 +10441,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 143`] = `
 {
   "food": 23,
-  "gold": 11,
+  "gold": 14,
   "production": 27,
   "science": 24,
 }
@@ -10462,7 +10462,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 145`] = `
 {
   "food": 17,
-  "gold": 3,
+  "gold": 6,
   "production": 9,
   "science": 3,
 }
