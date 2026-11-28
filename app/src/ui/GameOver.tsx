@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canResolveToEnd, isEliminated, useGame } from '../store';
+import { canStepBack } from '../observer';
 import { buildTracks, type TeamTrack } from '../vp';
 import { closeTips } from './Tip';
 import { FACTION_INFO } from '../data';
@@ -11,9 +12,9 @@ import { PostGameReport } from './PostGameReport';
 import './gameOver.css';
 
 /** How the game was won: the last team standing, the last original capital, holding the VP target, or the most VP at the turn limit. */
-export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string): string {
+export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false): string {
   const you = winner.members.length > 1 ? 'Your team' : 'You';
-  const name = winner.isMine ? you : winner.label;
+  const name = !neutral && winner.isMine ? you : winner.label;
   if (tracks.every((t) => t === winner || !t.alive)) {
     const plural = name === 'You' || name.includes(' & ') || /^(Mongols|Celts)(?:\b| ·)/.test(name);
     return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
@@ -37,6 +38,10 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
  */
 export function GameOver() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const observer = useGame((s) => s.observer);
+  const observerActive = observer.active;
+  const observerStepBack = useGame((s) => s.observerStepBack);
+  const goto = useGame((s) => s.goto);
   const exitToTitle = useGame((s) => s.exitToTitle);
   const dismissed = useGame((s) => s.outcomeDismissed);
   const stage = useGame((s) => s.outcomeStage);
@@ -53,7 +58,8 @@ export function GameOver() {
   const dialog = useRef<HTMLDialogElement>(null);
   const closing = useRef(false);
   const titleId = useId();
-  const defeated = !!view && !view.finished && isEliminated(view);
+  // In AI-vs-AI observer mode, an eliminated watched faction (or faction 0 under God view) never triggers human Defeat.
+  const defeated = !observerActive && !!view && !view.finished && isEliminated(view);
   const visible = !!view && (view.finished ? !dismissed : defeated && !defeatDismissed.includes(view.me));
   const pg = useMemo(() => (view?.finished ? postGame(view) : null), [view]);
   const reporting = visible && !!view?.finished && !!pg && stage === 'report';
@@ -90,7 +96,7 @@ export function GameOver() {
   if (!visible || !view) return null;
   const tracks = buildTracks(view);
   const winner = tracks.find((t) => t.team === view.winner);
-  const won = !defeated && view.winner === view.team;
+  const won = !observerActive && !defeated && view.winner === view.team;
   const draw = !defeated && view.finished && view.winner === null;
   const mine = tracks.find((t) => t.isMine);
   const chronicleWon = pg && view.history?.chronicle?.find((c) => c.kind === 'Won');
@@ -98,22 +104,28 @@ export function GameOver() {
   // The hero is whoever the moment is about: the winner's leaders, or your own when you have fallen or nobody won.
   const hero: PlayerPublic[] = defeated || !winner ? (mine?.members ?? []).slice(0, 3) : winner.members.slice(0, 3);
   const heroTitle = hero.map((m) => FACTION_INFO[m.faction].name).join(' & ');
-  const ribbon = defeated ? 'Fallen' : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
-  const title = defeated ? 'Defeat' : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated ? null : winner ? winReason(winner, tracks, HOLD_TURNS, gameWon) : 'No team prevailed.';
-  const tone: RevealTone = defeated ? 'fallen' : won ? 'victory' : draw ? 'draw' : 'lost';
+  const ribbon = defeated ? 'Fallen'
+    : observerActive ? (winner ? 'Game complete' : 'No victor')
+    : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
+  const title = defeated ? 'Defeat'
+    : observerActive ? (draw ? 'Draw' : winner ? `${heroTitle} wins` : 'Game over')
+    : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
+  const reason = defeated ? null : winner ? winReason(winner, tracks, HOLD_TURNS, gameWon, observerActive) : 'No team prevailed.';
+  const tone: RevealTone = defeated ? 'fallen' : observerActive ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
   const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
   const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
-  const finish = tone === 'lost' && mine && winner
+  const finish = !observerActive && tone === 'lost' && mine && winner
     ? `${mine.members.length > 1 ? 'Your team' : 'You'} finished ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
     : null;
   const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${view.turn}`;
   const toTitle = () => exitToTitle();
   const openReport = () => { setSettled(true); set({ outcomeStage: 'report' }); };
   const replay = () => { setSettled(false); setRevealKey((k) => k + 1); set({ outcomeStage: 'reveal' }); };
+  const rewindFromEnd = () => { dismiss(); observerStepBack(); };
+  const newSetup = () => { dismiss(); goto('setup'); };
   return (
-    <dialog ref={dialog} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won ? 'won' : draw ? 'draw' : 'lost'}`}
+    <dialog ref={dialog} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won || (observerActive && !draw) ? 'won' : draw ? 'draw' : 'lost'}`}
       aria-labelledby={titleId}
       data-stage={reporting ? 'report' : 'reveal'}
       onCancel={(e) => { e.preventDefault(); dismiss(); }}
@@ -139,7 +151,13 @@ export function GameOver() {
       ) : (
         <GameReveal key={revealKey} tracks={tracks} winner={winner ?? null} hero={hero} titleId={titleId} title={title} ribbon={ribbon}
           reason={reason} finish={finish} kicker={kicker} tone={tone} settled={settled} onSettle={() => setSettled(true)}
-          actions={defeated ? [
+          actions={observerActive ? [
+            ...(pg ? [{ label: 'See the game report', primary: true, onClick: openReport }] : []),
+            ...(canStepBack(observer) ? [{ label: 'Rewind 1 turn', primary: !pg, onClick: rewindFromEnd }] : []),
+            { label: 'Keep looking at the map', primary: !pg && !canStepBack(observer), onClick: dismiss },
+            { label: 'Play again', onClick: newSetup },
+            { label: 'Return to title', onClick: toTitle },
+          ] : defeated ? [
             { label: 'Watch the rest of the game', primary: true, onClick: dismiss },
             ...(canResolveToEnd(view, net) ? [{ label: 'Resolve to the end', onClick: resolveToEnd, disabled: disconnected }] : []),
             { label: 'Return to title', onClick: toTitle },

@@ -171,22 +171,22 @@ export function GameScreen() {
       <SelectionDock />
       <MemoTurnReport />
       <MemoDiplomacyPanel />
-      <MemoDeclareWarPrompt />
-      <MemoGoalActionDialog />
-      <MemoFreeTechPicker />
-      <MemoDecisionNotice />
+      {!observerActive && <MemoDeclareWarPrompt />}
+      {!observerActive && <MemoGoalActionDialog />}
+      {!observerActive && <MemoFreeTechPicker />}
+      {!observerActive && <MemoDecisionNotice />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />
       <MemoTechPanel />
       <MemoCitiesOverview />
       <MemoGameOver />
-      <MemoAlarmScreen />
-      <MemoPeopleIntro />
-      <MemoFreeTechsPrompt />
+      {!observerActive && <MemoAlarmScreen />}
+      {!observerActive && <MemoPeopleIntro />}
+      {!observerActive && <MemoFreeTechsPrompt />}
       {!observerActive && <MemoAdvisor />}
       <MemoObserverBar />
-      <MemoWhyCard />
+      {!observerActive && <MemoWhyCard />}
       <BusyOverlay />
       {credentialRejected ? (
         <div className="conn-banner">

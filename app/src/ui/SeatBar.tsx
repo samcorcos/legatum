@@ -161,9 +161,16 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     st.seat !== net.mySeat && !st.connected && st.reserved !== false);
   if (!views) return null;
   if (observerActive) {
+    const obsView = views[seat];
     return (
       <div className="panel seatbar" data-overlay-slot="turn-bar">
         <div ref={sidebarScroll} className="sidebar-scroll">{race}</div>
+        <LastTurnButton />
+        {obsView?.finished && obsView.history && (
+          <button type="button" className="btn primary" onClick={() => useGame.getState().openGameReport()}>
+            Game report
+          </button>
+        )}
       </div>
     );
   }

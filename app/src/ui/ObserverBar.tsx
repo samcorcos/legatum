@@ -37,7 +37,10 @@ export function ObserverBar() {
             aria-label="Step back 1 turn"
             data-testid="obs-step-back"
           >
-            ◀
+            <svg className="obs-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <rect x="1.5" y="2" width="1.6" height="8" rx="0.4" />
+              <polygon points="10.5,2 4.2,6 10.5,10" />
+            </svg>
           </button>
         </Tip>
         <Tip hoverOnly placement="top" content={observer.playing ? 'Pause (Space)' : 'Play (Space)'}>
@@ -50,7 +53,16 @@ export function ObserverBar() {
             aria-pressed={observer.playing}
             data-testid="obs-play-pause"
           >
-            {observer.playing ? '⏸' : '▶'}
+            {observer.playing ? (
+              <svg className="obs-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                <rect x="2.2" y="2" width="2.6" height="8" rx="0.5" />
+                <rect x="7.2" y="2" width="2.6" height="8" rx="0.5" />
+              </svg>
+            ) : (
+              <svg className="obs-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                <polygon points="2.5,1.8 10.5,6 2.5,10.2" />
+              </svg>
+            )}
           </button>
         </Tip>
         <Tip hoverOnly placement="top" content="Step forward 1 turn (→)">
@@ -62,7 +74,10 @@ export function ObserverBar() {
             aria-label="Step forward 1 turn"
             data-testid="obs-step-forward"
           >
-            ▶|
+            <svg className="obs-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <polygon points="1.5,2 7.8,6 1.5,10" />
+              <rect x="8.9" y="2" width="1.6" height="8" rx="0.4" />
+            </svg>
           </button>
         </Tip>
       </div>

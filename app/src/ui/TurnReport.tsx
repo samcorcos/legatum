@@ -42,13 +42,14 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const report = useGame((s) => s.report);
   const open = useGame((s) => s.reportOpen);
   const seat = useGame((s) => s.seat);
+  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   const touch = useCoarsePointer();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
     if (!report || !views) return null;
     const ctx = contextFromViews(null, views[seat]);
-    return toneCounts(filterLines(report.lines[seat] ?? [], 'team', ctx));
-  }, [report, views, seat]);
+    return toneCounts(filterLines(report.lines[seat] ?? [], godView ? 'all' : 'team', ctx));
+  }, [report, views, seat, godView]);
   return (
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
@@ -96,6 +97,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const history = useGame((s) => s.reportHistory);
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
+  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);
@@ -103,7 +105,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const touch = useCoarsePointer();
-  const [filter, setFilter] = useState<ReportFilter>('team');
+  const [filter, setFilter] = useState<ReportFilter>(() => (godView ? 'all' : 'team'));
+  useEffect(() => { if (godView) setFilter('all'); }, [godView]);
   const [hidden, setHidden] = useState<Set<EventCategory>>(new Set(['movement']));
   const [expanded, setExpanded] = useState<number | null>(null);
   // Phone sheet: the filters fold into one control so the events lead (playtest-6 H3).

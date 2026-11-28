@@ -898,9 +898,11 @@ export const useGame = create<State>((set, get) => {
   const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult) => {
     pendingPurchase = null;
     const seat = get().seat;
-    const events = next.map((v) => get().client?.kind === 'remote'
-      ? result.events : result.events_by_player?.[v.me] ?? []);
-    const alarms = next.map((v, i) => alarmsForTurn(events[i], prev[i] ?? null, v));
+    const obs = get().observer;
+    const events = next.map((v) => get().client?.kind === 'remote' || (obs.active && obs.perspective === 'god')
+      ? result.events
+      : result.events_by_player?.[v.me] ?? (obs.active ? result.events : []));
+    const alarms = next.map((v, i) => obs.active ? [] : alarmsForTurn(events[i], prev[i] ?? null, v));
     const lines = next.map((v, i) => {
       const ctx = contextFromViews(prev[i] ?? v, v);
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
@@ -913,13 +915,13 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(events[seat] ?? [], prev[seat] ?? null, next[seat]);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
-    const moments = buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const moments = obs.active ? null : buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const team = next[seat].players.filter((p) => p.team === next[seat].team).map((p) => p.id);
     const eliminationTurns = { ...get().eliminationTurns };
     next.forEach((v, i) => {
       if (isEliminated(v) && !isEliminated(prev[i] ?? v)) eliminationTurns[v.me] = result.turn;
     });
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => momentsForTurn(events[i], v.me, prev[i] ?? null, v)),
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => obs.active ? [] : momentsForTurn(events[i], v.me, prev[i] ?? null, v)),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i], prev[i] ?? null, v)) };
@@ -941,8 +943,10 @@ export const useGame = create<State>((set, get) => {
       reportArrow: null,
       pings: [],
       pingMode: false,
-      // Open the report when something notable happened to this team.
-      reportOpen: !isEliminated(next[seat]) && lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
+      // Open the report when something notable happened to this team (in observer mode keep the spectator's drawer state).
+      reportOpen: obs.active
+        ? get().reportOpen
+        : !isEliminated(next[seat]) && lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: paths.size || plan || moments ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
@@ -955,8 +959,10 @@ export const useGame = create<State>((set, get) => {
       return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
     }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
     const sel = get().selection;
+    if (sel?.kind === 'city' && !next[seat].cities.some((c) => c.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'unit' && !next[seat].units.some((u) => u.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'air' && !next[seat].aircraft?.some((a) => a.id === sel.id)) set({ selection: null });
+    if (obs.active) return;
     if (next[seat].finished) stopResolving();
     else queueObserverTurn();
   };
@@ -1052,6 +1058,7 @@ export const useGame = create<State>((set, get) => {
 
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
+    clearObserverTimer();
     remote?.disconnect(false);
     const rc = new RemoteClient(seat, name);
     if (token) rc.token = token;
@@ -1147,11 +1154,13 @@ export const useGame = create<State>((set, get) => {
         queueMicrotask(readyObserver);
         if (!prev || get().client !== rc) {
           // First view after joining.
+          clearObserverTimer();
           setNet({ mySeat: rc.seat });
           const hex = capitalOrUnit(view);
           set({
             client: rc,
             humans: [view.me],
+            observer: INACTIVE_OBSERVER,
             views: next,
             goalDecisionSeen: {},
             outcomeDismissed: false, outcomeStage: 'reveal',
@@ -2036,7 +2045,7 @@ export const useGame = create<State>((set, get) => {
       const { client, observer, views } = get();
       if (!client || !observer.active || !views) return;
       const prevView = views[0];
-      // If rewound, replay the cached deterministic snapshot instantly.
+      // If rewound, replay the cached deterministic snapshot instantly (with its cached turn events if present).
       if (observer.cursor < observer.history.length - 1) {
         const nextCursor = observer.cursor + 1;
         const snap = observer.history[nextCursor];
@@ -2048,18 +2057,14 @@ export const useGame = create<State>((set, get) => {
           return;
         }
         const nextView = readObserverView(client, observer.perspective);
-        const sel = get().selection;
-        const keepSel = sel && (
-          (sel.kind === 'city' && nextView.cities.some((c) => c.id === sel.id)) ||
-          (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
-          (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
-        ) ? sel : null;
+        if (snap.turnResult) {
+          applyTurn([prevView], [nextView], snap.turnResult);
+        } else {
+          set({ views: [nextView], anim: null, lastHash: snap.hash || null, error: null });
+        }
         set({
-          views: [nextView],
-          selection: keepSel,
-          observer: { ...observer, cursor: nextCursor, playing: nextView.finished ? false : observer.playing },
-          lastHash: snap.hash || null,
-          error: null,
+          observer: { ...get().observer, cursor: nextCursor, playing: nextView.finished ? false : get().observer.playing },
+          ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
         });
         if (nextView.finished) clearObserverTimer();
         return;
@@ -2077,25 +2082,17 @@ export const useGame = create<State>((set, get) => {
         return;
       }
       const nextView = readObserverView(client, observer.perspective);
-      const snap = { turn: nextView.turn, save: client.save(), hash: result.hash };
+      const snap = { turn: nextView.turn, save: client.save(), hash: result.hash, turnResult: result };
       const history = [...observer.history, snap];
-      const sel = get().selection;
-      const keepSel = sel && (
-        (sel.kind === 'city' && nextView.cities.some((c) => c.id === sel.id)) ||
-        (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
-        (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
-      ) ? sel : null;
+      applyTurn([prevView], [nextView], result);
       set({
-        views: [nextView],
-        selection: keepSel,
         observer: {
-          ...observer,
+          ...get().observer,
           history,
           cursor: history.length - 1,
-          playing: nextView.finished ? false : observer.playing,
+          playing: nextView.finished ? false : get().observer.playing,
         },
-        lastHash: result.hash,
-        error: null,
+        ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
       });
       if (nextView.finished) clearObserverTimer();
     },
@@ -2119,10 +2116,21 @@ export const useGame = create<State>((set, get) => {
         (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
         (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
       ) ? sel : null;
+      // Restore the matching turn report (no stale events from later turns).
+      const reportHistory = get().reportHistory.filter((r) => r.turn < nextView.turn);
+      const report = prevCursor === 0 ? null : reportHistory[reportHistory.length - 1] ?? null;
       set({
         views: [nextView],
         selection: keepSel,
         observer: { ...observer, cursor: prevCursor, playing: false },
+        report,
+        reportHistory,
+        reportTurn: null,
+        reportArrow: null,
+        reportOpen: report ? get().reportOpen : false,
+        anim: null,
+        outcomeDismissed: false,
+        outcomeStage: 'reveal',
         lastHash: snap.hash || null,
         error: null,
       });

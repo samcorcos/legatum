@@ -1,5 +1,5 @@
 import type { GameClient } from './client';
-import type { PlayerId, PlayerView } from './types';
+import type { PlayerId, PlayerView, TurnResult } from './types';
 
 /** Omniscient God view ('god') or a specific AI empire's fogged seat (PlayerId). */
 export type ObserverPerspective = 'god' | PlayerId;
@@ -21,6 +21,8 @@ export interface ObserverSnapshot {
   /** Exact serialized engine state from `client.save()`. */
   save: string;
   hash: string;
+  /** Turn result that produced this snapshot (absent for the initial turn). */
+  turnResult?: TurnResult;
 }
 
 export interface ObserverState {
