@@ -1,0 +1,9 @@
+# Grassland ground painting, pass 3 round 4
+
+Image generation prompt (verbatim):
+
+> Create one square 1024px image: TOP-DOWN seamless-style ground texture for a fresh green meadow in a premium historical 4X game, intended to be sampled continuously across many 36px-radius hexes. The attached grassland atlas, forest and hill sprites are STYLE REFERENCES ONLY, not objects to copy. Use hand-painted gouache/opaque watercolor marks: broad, visibly bristled green brush strokes, short fine grass-direction marks at low contrast, subtle lighter and darker olive-green patches and gentle northwest-lit undulation. Muted fresh green palette around RGB 179,191,135, with no large light/dark blobs. Every 72px region should contain some discernible brushwork at game scale. Evenly distribute visual energy, including corners and edges. Absolutely no discrete clumps, flowers, trees, rocks, paths, hex outlines, shadows, vignette, border, text or isolated objects. Flat top-down orthographic surface; low contrast overall but tangible paint texture; no airbrushed noise.
+
+Style inputs: `.progress/terrain2d/grassland-source-atlas.png`, `app/public/terrain/forests/256/forest-mixed-01.png`, `app/public/terrain/hills/256/downs-01.png`. Raw output: `.progress/terrain2d-pass3/round4/raw/grassland.png`. The 1024 px shipped texture is mean-graded to (179, 191, 135), contrast-scaled, and its opposing 96 px border strips blended by `tools/art/ground_assets.py`; opposite edge pixels match exactly. The map samples it in world space.
+
+Terrain variety derives `texture-variety-1024.png` from this painting with `tools/art/ground_variety.py`. A broad periodic mask selects either the source or a 90-degree rotation across several-hex patches, blending only at their joins. Contrast is reduced slightly, the source mean colour is restored, and opposite edges match. No new image-generation prompt was used for this derivative.

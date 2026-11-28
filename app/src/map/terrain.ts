@@ -14,6 +14,7 @@ import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from '
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
+import { drawGroundFeature, groundTexture, GROUND_KINDS, isPaintedGround, type GroundKind } from './groundTerrain';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
   CORNERS,
@@ -276,9 +277,9 @@ export class TerrainCache {
   private sampleTileIdx: Int32Array;
   private field: Float32Array;
   private edgeSum: Int32Array;
-  private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null } | null = null;
+  private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft | null } | null = null;
   // Scratch canvases reused by every chunk.
-  private scratch: { land: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
+  private scratch: { land: AnyCanvas; ground: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
   private patterns = new Map<string, CanvasPattern | null>();
   readonly bounds: { minX: number; minY: number; maxX: number; maxY: number };
   /** Milliseconds spent rendering chunks in the last frame (for the perf hook). */
@@ -423,7 +424,8 @@ export class TerrainCache {
       const isCity = (i: number) => cityAt.has(i);
       const tundraNear = (i: number) => [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && view.tiles[j].explored && view.tiles[j].terrain === 'Tundra'; });
       this.regions = regions;
-      this.plans = { near: planOrganic({ regions, isCity, tundraNear, far: false, town: TOWN_OVAL }), far: planOrganic({ regions, isCity, tundraNear, far: true }) };
+      const terrainAt = (i: number) => view.tiles[i].explored ? view.tiles[i].terrain : null;
+      this.plans = { near: planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), far: planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }) };
     }
     if (land) this.rebuildFields();
     this.staleNear(rects);
@@ -519,7 +521,19 @@ export class TerrainCache {
     // A lone peak or small group stands on the land around it: its hex takes the commonest open
     // neighbour's ground colour, so no grey hex shows round the painted peak (a hex-shaped sticker).
     const ground = this.loneRock(i) ? this.footTerrain(i) : t;
-    return jitter(this.style.pal[ground], (rnd(i % this.w, Math.floor(i / this.w), 9) - 0.5) * 0.08);
+    let color = this.style.pal[ground];
+    // Give the margin of a range or hill field a little of its adjoining open ground.
+    // The interior and every forest retain their own unmistakable terrain colour.
+    const region = this.regions?.id[i] ?? -1;
+    if (region >= 0 && this.regions!.edge[i] === 0 && (t === 'Mountains' || t === 'Hills') && !this.loneRock(i)) {
+      const open = [0, 1, 2, 3, 4, 5].some((e) => {
+        const j = neighborIndex(i, e, this.w, this.h);
+        return j >= 0 && this.tiles[j].explored && this.tiles[j].terrain
+          && !isWater(this.tiles[j].terrain) && !organicKind(this.tiles[j].terrain);
+      });
+      if (open) color = mixHex(this.style.pal[this.footTerrain(i)], color, t === 'Mountains' ? 0.76 : 0.85);
+    }
+    return jitter(color, (rnd(i % this.w, Math.floor(i / this.w), 9) - 0.5) * 0.08);
   }
 
   /** A mountain tile of an organic range too small for the range wash (a lone peak or a group of up to SMALL_REGION). */
@@ -675,7 +689,33 @@ export class TerrainCache {
       g.fill();
       blurCanvas(shallow.canvas, 12 * K * shallow.scale);
     }
-    this.soft = { color, relief, shallow, under: this.organic ? this.buildUnderlay(mk('under', SC_SOFT)) : null };
+    const ground = new Map<GroundKind, Soft>();
+    if (isPaintedGround) for (const kind of GROUND_KINDS) {
+      const mask = mk(`ground:${kind}`, SC_COLOR);
+      const g = ctx2d(mask.canvas);
+      g.setTransform(mask.scale, 0, 0, mask.scale, -ox * mask.scale, -oy * mask.scale);
+      g.beginPath();
+      for (let i = 0; i < n; i++) if (tiles[i].explored && tiles[i].terrain === kind)
+        wobblyHex(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.3 * K);
+      g.fillStyle = '#fff';
+      g.fill();
+      // A narrow feather retains the irregular painted boundary without a fog band.
+      blurCanvas(mask.canvas, 1.8 * K * mask.scale);
+      ground.set(kind, mask);
+    }
+    // The blurred biome masks cross into an adjoining hill, forest or range by a few pixels.
+    // Keep the explored land outline sharp so neither pigment crosses water or the known-world edge.
+    const groundExtent = isPaintedGround ? mk('ground:extent', SC_COLOR) : null;
+    if (groundExtent) {
+      const g = ctx2d(groundExtent.canvas);
+      g.setTransform(groundExtent.scale, 0, 0, groundExtent.scale, -ox * groundExtent.scale, -oy * groundExtent.scale);
+      g.beginPath();
+      for (let i = 0; i < n; i++) if (tiles[i].explored && !isWater(tiles[i].terrain))
+        hexPath(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.15 * K);
+      g.fillStyle = '#fff';
+      g.fill();
+    }
+    this.soft = { color, relief, shallow, under: this.organic ? this.buildUnderlay(mk('under', SC_SOFT)) : null, ground, groundExtent };
   }
 
   /**
@@ -954,7 +994,7 @@ export class TerrainCache {
     ch.canvas.height = 0;
   }
 
-  private pattern(g: Ctx2D, key: string, make: () => AnyCanvas): CanvasPattern | null {
+  private pattern(g: Ctx2D, key: string, make: () => CanvasImageSource): CanvasPattern | null {
     if (!this.patterns.has(key)) this.patterns.set(key, g.createPattern(make() as CanvasImageSource, 'repeat'));
     return this.patterns.get(key)!;
   }
@@ -963,6 +1003,7 @@ export class TerrainCache {
     if (!this.scratch)
       this.scratch = {
         land: makeCanvas(CHUNK, CHUNK),
+        ground: makeCanvas(CHUNK, CHUNK),
         mask: makeCanvas(CHUNK, CHUNK),
         lines: makeCanvas(CHUNK, CHUNK),
         band: makeCanvas(CHUNK + 2 * PAD, CHUNK + 2 * PAD),
@@ -1195,6 +1236,32 @@ export class TerrainCache {
         lg.globalAlpha = S.grain;
         lg.fillStyle = grain;
         lg.fillRect(0, 0, CHUNK, CHUNK);
+      }
+      if (isPaintedGround) {
+        const gg = ctx2d(sc.ground);
+        for (const kind of GROUND_KINDS) {
+          const texture = groundTexture(kind);
+          const mask = this.soft!.ground.get(kind);
+          if (!texture || !mask) continue;
+          gg.setTransform(1, 0, 0, 1, 0, 0);
+          gg.globalAlpha = 1;
+          gg.globalCompositeOperation = 'source-over';
+          gg.clearRect(0, 0, CHUNK, CHUNK);
+          gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          const pattern = this.pattern(gg, `ground:${kind}`, () => texture);
+          if (!pattern) continue;
+          gg.fillStyle = pattern;
+          gg.fillRect(x0, y0, cw, cw);
+          gg.globalCompositeOperation = 'destination-in';
+          this.drawSoft(gg, mask, x0, y0, cw);
+          if (this.soft!.groundExtent) this.drawSoft(gg, this.soft!.groundExtent, x0, y0, cw);
+          lg.setTransform(1, 0, 0, 1, 0, 0);
+          lg.globalCompositeOperation = 'source-over';
+          lg.globalAlpha = 0.9 * this.artFade;
+          lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
+        }
+        lg.globalAlpha = 1;
+        lg.setTransform(1, 0, 0, 1, 0, 0);
       }
       if (this.soft!.under) {
         lg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
@@ -1586,6 +1653,9 @@ export class TerrainCache {
       g.scale(K, K);
       g.globalAlpha = op;
       const R = 27;
+      if (isPaintedGround && (t.terrain === 'Grassland' || t.terrain === 'Plains' || t.terrain === 'Desert')) {
+        if (drawGroundFeature(g, t.terrain as GroundKind, c, r, this.artFade)) { g.restore(); continue; }
+      }
       const art = getTerrainVariant() !== 'current' && (t.terrain === 'Forest' || t.terrain === 'Hills' || t.terrain === 'Mountains');
       if (art && drawFeatureArt(g, {
         kind: t.terrain as 'Forest' | 'Hills' | 'Mountains', c, r, zoom: this.chunkZoom, devPerWorld: s, alpha: this.artFade,

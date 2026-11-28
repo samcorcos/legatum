@@ -146,6 +146,15 @@ describe('planOrganic', () => {
     }
   });
 
+  it('bridges a two-tile mountain range and uses several mountain silhouettes', () => {
+    const a = at(14, 8), b = at(15, 8);
+    const mx = (centerX(a, W) + centerX(b, W)) / 2;
+    const my = (centerY(a, W) + centerY(b, W)) / 2;
+    expect(P.elems.some((e) => e.kind === 'Mountains' && Math.hypot(e.x - mx, e.y - my) < 1)).toBe(true);
+    const kinds = new Set(P.elems.filter((e) => e.kind === 'Mountains' && e.scale >= 0.9).map((e) => e.sprite));
+    expect(kinds.size).toBeGreaterThanOrEqual(3);
+  });
+
   it('zoomed out, keeps one bold mark centred on every forest and hill tile', () => {
     const far = plan(R, big, true);
     for (let i = 0; i < W * H; i++) {
@@ -195,6 +204,31 @@ describe('planOrganic', () => {
     const nearTundra = p.elems.filter((e) => e.kind === 'Forest' && e.tile >= at(0, 7));
     expect(nearTundra.length).toBeGreaterThan(0);
     for (const e of nearTundra) expect(e.sprite).toBe(3);
+  });
+
+  it('chooses woodland forms from the explored neighboring biome', () => {
+    const contexts: [Terrain, number[]][] = [
+      ['Desert', [7, 8]], ['Grassland', [5, 6]], ['Mountains', [4, 9]],
+    ];
+    for (const [neighbor, allowed] of contexts) {
+      const t = map([[8, 7, 'Forest'], [9, 7, neighbor]]);
+      const p = planOrganic({ regions: regionsOf(t), isCity: () => false,
+        tundraNear: () => false, terrainAt: (i) => t[i], far: true });
+      const own = (p.byTile.get(at(8, 7)) ?? []).map((k) => p.elems[k]);
+      expect(own).toHaveLength(1);
+      expect(allowed).toContain(own[0].sprite);
+    }
+  });
+
+  it('chooses dry and rocky hill shapes beside desert and mountains', () => {
+    for (const [neighbor, allowed] of [['Desert', [7, 9]], ['Mountains', [5, 9]]] as [Terrain, number[]][]) {
+      const t = map([[8, 7, 'Hills'], [9, 7, neighbor]]);
+      const p = planOrganic({ regions: regionsOf(t), isCity: () => false,
+        tundraNear: () => false, terrainAt: (i) => t[i], far: true });
+      const own = (p.byTile.get(at(8, 7)) ?? []).map((k) => p.elems[k]);
+      expect(own).toHaveLength(1);
+      expect(allowed).toContain(own[0].sprite);
+    }
   });
 });
 

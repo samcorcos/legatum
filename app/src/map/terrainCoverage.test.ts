@@ -19,16 +19,21 @@ const at = (c: number, r: number) => r * W + c;
 const SIDE = 58 * K;
 const load = (dir: string, names: string[]) => names.map((n) => alphaOf(new URL(`../../public/terrain/${dir}/128/${n}.png`, import.meta.url).pathname));
 const SPRITES: Record<OrganicKind, ReturnType<typeof load>> = {
-  Forest: load('forests', ['forest-mixed-01', 'forest-mixed-02', 'forest-mixed-03', 'forest-tundra-conifers']),
-  Hills: load('hills', ['downs-01', 'downs-02', 'downs-03', 'downs-04']),
-  Mountains: load('mountains', ['mountain-01', 'mountain-02', 'mountain-03', 'mountain-04']),
+  Forest: load('forests', ['forest-mixed-01', 'forest-mixed-02', 'forest-mixed-03', 'forest-tundra-conifers',
+    'wood-conifer', 'wood-broadleaf', 'wood-mixed', 'wood-sparse', 'wood-scrub', 'wood-upland']),
+  Hills: load('hills', ['downs-01', 'downs-02', 'downs-03', 'downs-04',
+    'downs-long', 'downs-rocky', 'downs-twin', 'downs-dry', 'downs-ridge', 'downs-knoll']),
+  Mountains: load('mountains', ['mountain-01', 'mountain-02', 'mountain-03', 'mountain-04',
+    'ridge-lone', 'ridge-left', 'ridge-double', 'ridge-triple', 'ridge-right', 'ridge-foothill',
+    'ridge-bed-01', 'ridge-bed-02', 'ridge-bed-03', 'ridge-bed-04']),
 };
 
 function fixture(kind: Terrain, paint: (c: number, r: number) => boolean): { regions: Regions; plan: Plan } {
   const terrain: Terrain[] = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) terrain.push(paint(c, r) ? kind : 'Grassland');
   const regions = computeRegions(W, H, (i) => organicKind(terrain[i]));
-  return { regions, plan: planOrganic({ regions, isCity: () => false, tundraNear: () => false, far: false }) };
+  return { regions, plan: planOrganic({ regions, isCity: () => false, tundraNear: () => false,
+    terrainAt: (i) => terrain[i], far: false }) };
 }
 
 /** Share of the tile's area (a 2-unit grid inside the hex) lying on an opaque sprite pixel of `kind`; `part` limits it to a region of the hex. */
