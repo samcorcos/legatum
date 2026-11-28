@@ -211,7 +211,62 @@ pub(crate) fn air_orders_with_prizes(
             prize_guard,
         );
     }
+    // Recon is a fallback after strikes, upgrades and useful rebases. A reconning fighter
+    // still intercepts under the core rules, so this does not spend its guard coverage.
+    recon_orders(view, &mut orders);
     orders
+}
+
+fn recon_orders(view: &PlayerView, orders: &mut Vec<Order>) {
+    let mut revealed = std::collections::BTreeSet::new();
+    for plane in view.aircraft.iter().filter(|a| a.owner == view.me) {
+        if orders.iter().any(|o| {
+            matches!(o,
+            Order::AirStrike { plane: id, .. } | Order::AirRecon { plane: id, .. }
+            | Order::Rebase { plane: id, .. } | Order::UpgradeAircraft { plane: id, .. }
+            if *id == plane.id)
+        }) {
+            continue;
+        }
+        let Some(base) = view.cities.iter().find(|c| c.id == plane.city) else {
+            continue;
+        };
+        let range = data::unit_stats(plane.kind).range;
+        let mut best = None;
+        let approaches: std::collections::BTreeSet<_> = view
+            .cities
+            .iter()
+            .filter(|c| !c.owner.is_barbarian() && view.at_war(view.me, c.owner))
+            .flat_map(|c| c.pos.within_iter(2))
+            .collect();
+        for target in approaches {
+            let distance = base.pos.distance(target);
+            if distance == 0 || distance > range || view.index(target).is_none() {
+                continue;
+            }
+            // Remembered enemy cities and their approaches are public knowledge. Never
+            // search hidden units or undiscovered settlements to choose a flight.
+            let unseen = target
+                .within_iter(data::RECON_RADIUS)
+                .filter(|h| view.tile(*h).is_some_and(|t| !t.visible) && !revealed.contains(h))
+                .count();
+            let score = (
+                unseen,
+                std::cmp::Reverse(distance),
+                std::cmp::Reverse(target),
+            );
+            if unseen > 0 && best.is_none_or(|(s, _)| score > s) {
+                best = Some((score, target));
+            }
+        }
+        if let Some((_, target)) = best {
+            orders.push(Order::AirRecon {
+                plane: plane.id,
+                target,
+            });
+            revealed.extend(target.within_iter(data::RECON_RADIUS));
+        }
+    }
 }
 
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
@@ -431,6 +486,114 @@ mod tests {
             .unit(2, RIVAL, UnitKind::Spearman, off(9, 8))
             .aircraft(30, UnitKind::Bomber, 1)
             .build()
+    }
+
+    fn fogged_enemy_approach() -> PlayerView {
+        let mut view = view_with_war();
+        view.units = vec![].into();
+        for h in off(12, 8).within_iter(3) {
+            if let Some(i) = view.index(h) {
+                view.tiles[i].visible = false;
+            }
+        }
+        view.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .visible = false;
+        view
+    }
+
+    #[test]
+    fn idle_aircraft_scouts_known_fogged_enemy_approach_in_range() {
+        let view = fogged_enemy_approach();
+        let orders = air_orders(&view, true);
+        let [Order::AirRecon { plane, target }] = orders.as_slice() else {
+            panic!("{orders:?}")
+        };
+        assert_eq!(*plane, UnitId(30));
+        assert!((1..=data::BOMBER_RANGE).contains(&off(5, 8).distance(*target)));
+        assert!(view.index(*target).is_some());
+        assert!(
+            target
+                .within_iter(data::RECON_RADIUS)
+                .any(|h| view.tile(h).is_some_and(|t| !t.visible))
+        );
+        assert_eq!(orders, air_orders(&view, true));
+    }
+
+    #[test]
+    fn recon_requires_known_warring_city_and_unseen_tiles() {
+        let mut view = fogged_enemy_approach();
+        view.cities.retain(|c| c.owner == ME);
+        assert!(air_orders(&view, true).is_empty());
+        let mut view = fogged_enemy_approach();
+        for tile in view.tiles.iter_mut() {
+            tile.visible = true;
+        }
+        assert!(air_orders(&view, true).is_empty());
+        let mut view = fogged_enemy_approach();
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations = vec![Relation {
+            a: view.team,
+            b: view.team_of(RIVAL),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 0,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        }];
+        assert!(air_orders(&view, true).is_empty());
+    }
+
+    #[test]
+    fn recon_avoids_redundant_flights_and_keeps_fighters_eligible() {
+        let mut view = fogged_enemy_approach();
+        for tile in view.tiles.iter_mut() {
+            tile.visible = true;
+        }
+        let target = off(9, 8);
+        let index = view.index(target).unwrap();
+        view.tiles[index].visible = false;
+        view.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .pos = off(11, 8);
+        let mut second = view.aircraft[0].clone();
+        second.id = UnitId(31);
+        second.kind = UnitKind::Fighter;
+        view.aircraft = vec![second.clone(), view.aircraft[0].clone()];
+        let mut orders = vec![];
+        recon_orders(&view, &mut orders);
+        assert_eq!(orders.len(), 1, "one fogged tile needs only one flight");
+        assert!(matches!(
+            orders[0],
+            Order::AirRecon {
+                plane: UnitId(31),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn recon_does_not_replace_a_strike_or_duplicate_a_plane_order() {
+        let view = fogged_enemy_approach();
+        let existing = Order::AirStrike {
+            plane: UnitId(30),
+            target: off(9, 8),
+        };
+        let mut orders = vec![existing.clone()];
+        recon_orders(&view, &mut orders);
+        assert_eq!(orders, vec![existing]);
+        let mut orders = vec![Order::Rebase {
+            plane: UnitId(30),
+            to: legatum_core::CityId(2),
+        }];
+        recon_orders(&view, &mut orders);
+        assert_eq!(orders.len(), 1);
     }
 
     #[test]
