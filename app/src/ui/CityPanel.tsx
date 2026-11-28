@@ -635,7 +635,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
     const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(o.wonder.lost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
-      gains ? `${gains} when ${repair ? 'repaired (half cost)' : 'built'}` : null,
+      gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(techKnown || !YIELD_KEYS.some((k) => nileYields(owner?.faction, improvementUpgradeYields(preview.resource))[k]) ? [] : [`Later: ${info.upgradedName} with ${TECH_NAME[info.upgradeTech]}, ${yieldsText(nileYields(owner?.faction, improvementUpgradeYields(preview.resource)))}`]),
     ].filter(Boolean).join(' · ') : null;
     const against = owner ? pieceAgainst(owner.faction, o.item) : null;
