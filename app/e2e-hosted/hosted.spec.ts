@@ -82,12 +82,16 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
 /** Close whatever the turn opened (alarms, the report, research, celebrations), as Escape does for a player. */
 async function clear(page: Page) {
   await dismissInterstitials(page);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 20; i++) {
     const open = await page.locator('dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]').count();
+    const pendingPanel = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum?.getState?.();
+      return !!(s?.techOpen || s?.citiesOpen || s?.diplomacyOpen || s?.vpExpanded || s?.diplomacyTakeover);
+    });
     const report = page.getByRole('button', { name: 'Close report', exact: true });
     if (await report.isVisible()) await report.click();
     else if (open) await page.keyboard.press('Escape');
-    else break;
+    else if (!pendingPanel) break;
     await page.waitForTimeout(150);
   }
 }
