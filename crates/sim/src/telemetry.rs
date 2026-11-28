@@ -81,6 +81,7 @@ pub struct Collector {
     byzantium: BTreeMap<u8, ByzantiumTelemetry>,
     germany_project_city_turns: BTreeMap<String, u64>,
     sparta: Option<SpartaTelemetry>,
+    poland: crate::poland_telemetry::Observer,
     empire_flow: BTreeMap<u8, EmpireFlowTelemetry>,
     teams: BTreeMap<u8, u8>,
     completed_items: Vec<(u8, ProductionItem)>,
@@ -125,6 +126,7 @@ impl Collector {
 
     pub fn observe_initial(&mut self, state: &GameState) {
         self.goal_cities.observe_initial(state);
+        self.poland.initial(state);
         for player in &state.players {
             self.empire_flow
                 .insert(player.id.0, EmpireFlowTelemetry::default());
@@ -161,6 +163,7 @@ impl Collector {
 
     pub fn observe_event(&mut self, resolved_turn: u32, event: &Event) {
         self.holds.observe_event(resolved_turn, event);
+        self.poland.event(event);
         self.goal_cities.observe_event(resolved_turn, event);
         if let Event::ResourcesRevealed {
             player, resource, ..
@@ -554,6 +557,7 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
+        self.poland.resolved(resolved_turn, state);
         self.goal_cities.observe_resolved_turn(resolved_turn, state);
         self.borders.observe_resolved_turn(resolved_turn, state);
         for (seat, item) in self.completed_items.drain(..) {
@@ -855,6 +859,7 @@ impl Collector {
             vp_race: None,
             opponent_assessment: Some(self.opponents.seats.clone()),
             sparta: self.sparta.clone(),
+            poland: self.poland.seats.clone(),
             empire_flow: self.empire_flow.clone(),
             barbarians: state.setup.barbarians.then(|| self.barbarians.clone()),
             proxy: self.proxy.clone(),
@@ -1222,6 +1227,8 @@ pub struct GameTelemetry {
     pub opponent_assessment: Option<BTreeMap<u8, legatum_sim::opponent_telemetry::Counters>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sparta: Option<SpartaTelemetry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub poland: BTreeMap<u8, crate::poland_telemetry::Counters>,
     /// Captor seat and resolved turn for each original-capital point.
     #[serde(default)]
     pub capital_vp_turns: Vec<(u8, u32)>,

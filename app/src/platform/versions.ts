@@ -1,4 +1,5 @@
 // Which builds of the game the website serves, so a game always finishes on the version it started on.
+import { sessionGet, sessionRemove, sessionSet } from './storage';
 //
 // Each deploy publishes its build at the site root (the newest version) and at v/<id>/, and lists every build it
 // still serves in versions.json, newest first (tools/release/keep-builds.mjs, docs/ops/releasing.md). This module
@@ -149,12 +150,7 @@ export async function handOffSave(text: string): Promise<boolean> {
     await handoffTx('readwrite', (s) => s.put(entry, 'save'));
     return true;
   } catch {
-    try {
-      sessionStorage.setItem(HANDOFF_KEY, JSON.stringify(entry));
-      return true;
-    } catch {
-      return false;
-    }
+    return sessionSet(HANDOFF_KEY, JSON.stringify(entry)).ok;
   }
 }
 
@@ -171,14 +167,14 @@ export async function takeHandedOffSave(now = Date.now()): Promise<string | null
   } catch {
     // no database: the session storage fallback below
   }
-  try {
-    const kept = sessionStorage.getItem(HANDOFF_KEY);
-    if (kept) {
-      sessionStorage.removeItem(HANDOFF_KEY);
+  const kept = sessionGet(HANDOFF_KEY);
+  if (kept) {
+    sessionRemove(HANDOFF_KEY);
+    try {
       found ??= fresh(JSON.parse(kept));
+    } catch {
+      // malformed entry
     }
-  } catch {
-    // nothing kept
   }
   return found;
 }

@@ -2,6 +2,7 @@
 //!
 //! rush_ladder --arm LABEL[:gene=v,gene=v...] [--arm ...] [--games N] [--seed S] [--mode duel|rush]
 //!             [--players 6] [--turns T] [--war-turn W] [--storm K] [--out FILE]
+//!             [--decision-trace DIR --trace-window START:END]
 //!
 //! Every arm plays the same seeds. Game `i` uses seed `S + i`: factions are a seeded draw from every
 //! faction, the observed seat is `seed % players`, and only that seat plays the arm's genes (every
@@ -17,6 +18,9 @@
 //! Prints one JSON line per game and arm (to `--out` when given) and a summary per arm on stderr.
 //! `late_city_assaults` records planning-view warning and subsequent city losses; definitions
 //! and paired-analysis limits: docs/sim-results/ai-quality/visible-assaults/README.md.
+//! Decision traces are optional separate JSONL files (inclusive window) with the measured
+//! planning view/orders and separately labeled omniscient post-hoc events. Use fresh output
+//! and trace paths: resumed result rows are skipped, not replayed to create missing traces.
 
 use legatum_ai::{AiParams, Brain, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
@@ -27,6 +31,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
 
+#[path = "rush_ladder/decision_trace.rs"]
+mod decision_trace;
 #[path = "rush_ladder/visibility.rs"]
 mod visibility;
 
@@ -55,6 +61,7 @@ struct Args {
     /// runaway position. The brains still see every replayed turn, so their memory of it holds.
     handover: u32,
     recorded: Vec<legatum_wasm::tape::TapeTurn>,
+    decision_trace: Option<decision_trace::Config>,
 }
 
 fn arm(spec: &str) -> (String, AiParams, serde_json::Map<String, Value>) {
@@ -111,6 +118,7 @@ fn experiments(
 
 fn parse_args() -> Args {
     let mut it = std::env::args().skip(1);
+    let (mut trace_directory, mut trace_window) = (None, None);
     let mut a = Args {
         arms: Vec::new(),
         exps: Vec::new(),
@@ -126,6 +134,7 @@ fn parse_args() -> Args {
         tape: None,
         handover: 0,
         recorded: Vec::new(),
+        decision_trace: None,
     };
     while let Some(flag) = it.next() {
         let mut v = || it.next().unwrap_or_else(|| panic!("{flag} needs a value"));
@@ -143,6 +152,8 @@ fn parse_args() -> Args {
             "--war-turn" => a.war_turn = v().parse().expect("--war-turn"),
             "--storm" => a.storm = v().parse().expect("--storm"),
             "--out" => a.out = Some(v()),
+            "--decision-trace" => trace_directory = Some(v()),
+            "--trace-window" => trace_window = Some(v()),
             "--all" => a.all = v() == "1",
             "--handover" => a.handover = v().parse().expect("--handover"),
             "--tape" => {
@@ -159,6 +170,11 @@ fn parse_args() -> Args {
         a.arms.push((label, params));
         a.exps.push(exps);
     }
+    a.decision_trace = match (trace_directory, trace_window) {
+        (Some(directory), Some(window)) => Some(decision_trace::Config::new(directory, &window)),
+        (None, None) => None,
+        _ => panic!("--decision-trace DIR and --trace-window START:END require each other"),
+    };
     assert!((3..=8).contains(&a.players));
     a
 }
@@ -222,8 +238,13 @@ fn play(
     params: &AiParams,
     exps: &legatum_core::experiments::RuleExperiments,
     index: u64,
+    arm_index: usize,
 ) -> Value {
     let game_seed = args.seed + index;
+    let mut decision_log = args
+        .decision_trace
+        .as_ref()
+        .map(|c| c.open(arm_index, game_seed));
     let (setup, seat_index) = setup(args, game_seed);
     let seat = PlayerId(seat_index as u8);
     let mut state = legatum_core::new_game(&setup);
@@ -347,6 +368,12 @@ fn play(
                 }
             }
         }
+        let tracing = args
+            .decision_trace
+            .as_ref()
+            .is_some_and(|c| c.contains(state.turn));
+        let mut planning_view = None;
+        let mut brain_orders = None;
         let mut orders: BTreeMap<_, _> = state
             .players
             .iter()
@@ -356,7 +383,12 @@ fn play(
                 if p.id == seat {
                     visibility.observe(&view);
                 }
-                (p.id, brains[p.id.0 as usize].orders(&view))
+                let chosen = brains[p.id.0 as usize].orders(&view);
+                if tracing && p.id == seat {
+                    planning_view = Some(serde_json::to_value(&view).expect("planning view"));
+                    brain_orders = Some(chosen.clone());
+                }
+                (p.id, chosen)
             })
             .collect();
         if let Some(r) = &rusher {
@@ -373,6 +405,18 @@ fn play(
         }
         let turn = state.turn;
         let (next, events) = legatum_core::resolve_turn(&state, &orders);
+        if tracing && let Some(out) = &mut decision_log {
+            decision_trace::write(
+                out,
+                &json!({
+                    "version": 1, "seed": game_seed, "arm": args.arms[arm_index].0,
+                    "seat": seat_index, "turn": turn, "planning_view": planning_view,
+                    "brain_orders": brain_orders, "submitted_orders": orders.get(&seat),
+                    // Omniscient events are diagnostic output only, never brain inputs.
+                    "post_hoc_events": events,
+                }),
+            );
+        }
         visibility.resolve(&state, &next, &events, seat, args.handover.max(120));
         let before = state;
         state = next;
@@ -563,7 +607,7 @@ fn main() {
         .par_iter()
         .filter(|&&(a, i)| !done.contains(&(args.arms[a].0.clone(), args.seed + i)))
         .map(|&(a, i)| {
-            let mut row = play(&args, &args.arms[a].1, &experiments(&args.exps[a]), i);
+            let mut row = play(&args, &args.arms[a].1, &experiments(&args.exps[a]), i, a);
             row["arm"] = json!(args.arms[a].0);
             let mut out = out.lock().expect("output lock");
             writeln!(out, "{row}").expect("write");

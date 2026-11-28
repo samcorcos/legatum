@@ -1,0 +1,36 @@
+name: Needs-human hygiene
+
+# Run only trusted default-branch code with the write token. PR head code is never
+# checked out or executed; all PR metadata and comments are treated as untrusted data.
+on:
+  push:
+    branches: [master]
+  pull_request_target:
+    branches: [master]
+    types: [synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: needs-human-hygiene-${{ github.event_name == 'pull_request_target' && format('pr-{0}', github.event.pull_request.number) || 'master-push' }}
+  cancel-in-progress: false
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Clear stale needs-human labels
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/gates/needs_human_hygiene.py

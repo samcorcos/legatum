@@ -1,18 +1,72 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
-import { TrainingCard } from '../ui/Training';
-import { WhyCard } from '../ui/WhyCard';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
-import { AlarmScreen } from '../celebrate/AlarmScreen';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useEffect, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt } from '../artWarm';
 import { canUse3d, useMapView } from '../map3d/mapPrefs';
-import { useGame } from '../store';
+import { isEliminated, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
 // The 3D map loads only for players who switch it on (three.js stays out of the 2D download).
 const Map3DView = lazy(() => import('../map3d/Map3DView'));
+
+// Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
+// mounted they stay mounted so close/focus-return effects behave identically to eager panels.
+function lazyPanel(useOpen: () => boolean, load: () => Promise<{ default: ComponentType }>) {
+  const Lazy = lazy(load);
+  return memo(function LazyPanelGate() {
+    const open = useOpen();
+    const [everOpened, setEverOpened] = useState(open);
+    if (open && !everOpened) setEverOpened(true);
+    if (!everOpened) return null;
+    return (
+      <Suspense fallback={null}>
+        <Lazy />
+      </Suspense>
+    );
+  });
+}
+
+const LazyTrainingCard = lazy(() => import('../ui/Training').then((m) => ({ default: m.TrainingCard })));
+const MemoTechPanel = lazyPanel(
+  () => useGame((s) => s.techOpen),
+  () => import('../ui/TechPanel').then((m) => ({ default: m.TechPanel })),
+);
+const MemoCitiesOverview = lazyPanel(
+  () => useGame((s) => s.citiesOpen),
+  () => import('../ui/CitiesOverview').then((m) => ({ default: m.CitiesOverview })),
+);
+const MemoDiplomacyPanel = lazyPanel(
+  () => useGame((s) => s.diplomacyOpen),
+  () => import('../ui/DiplomacyPanel').then((m) => ({ default: m.DiplomacyPanel })),
+);
+const MemoPeaceTalks = lazyPanel(
+  () => useGame((s) => {
+    const v = s.views?.[s.seat];
+    return !!s.diplomacyTakeover || (!!v && (v.diplomacy.proposals.length > 0 || (v.diplomacy.calls?.length ?? 0) > 0));
+  }),
+  () => import('../celebrate/PeaceTalks').then((m) => ({ default: m.PeaceTalks })),
+);
+const MemoObjectiveSheet = lazyPanel(
+  () => useGame((s) => s.vpExpanded),
+  () => import('../ui/ObjectiveSheet').then((m) => ({ default: m.ObjectiveSheet })),
+);
+const MemoGameOver = lazyPanel(
+  () => useGame((s) => {
+    const v = s.views?.[s.seat];
+    return !!v && (v.finished || isEliminated(v));
+  }),
+  () => import('../ui/GameOver').then((m) => ({ default: m.GameOver })),
+);
+const MemoAlarmScreen = lazyPanel(
+  () => useGame((s) => !!s.report || !!s.holdReopen),
+  () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
+);
+const MemoWhyCard = lazyPanel(
+  () => useGame((s) => !!s.whyQuestion && !s.whyHidden),
+  () => import('../ui/WhyCard').then((m) => ({ default: m.WhyCard })),
+);
+
 import { Minimap } from '../map/Minimap';
 import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
@@ -21,10 +75,7 @@ import { UnitPanel } from '../ui/UnitPanel';
 import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
 import { SeatBar } from '../ui/SeatBar';
-import { TechPanel } from '../ui/TechPanel';
-import { ObjectiveSheet } from '../ui/ObjectiveSheet';
-import { CitiesOverview } from '../ui/CitiesOverview';
-import { DiplomacyPanel } from '../ui/DiplomacyPanel';
+import { TurnReport } from '../ui/TurnReport';
 import { DeclareWarPrompt } from '../ui/DeclareWarPrompt';
 import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
@@ -32,8 +83,6 @@ import { DecisionNotice } from '../ui/DecisionNotice';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
-import { TurnReport } from '../ui/TurnReport';
-import { GameOver } from '../ui/GameOver';
 import { plainOrderError } from '../format';
 import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
@@ -58,10 +107,7 @@ export function GameErrorToast() {
 const MemoMapCanvas = memo(MapCanvas);
 const MemoTopBar = memo(TopBar);
 const MemoMomentLane = memo(MomentLane);
-const MemoPeaceTalks = memo(PeaceTalks);
-const MemoObjectiveSheet = memo(ObjectiveSheet);
 const MemoTurnReport = memo(TurnReport);
-const MemoDiplomacyPanel = memo(DiplomacyPanel);
 const MemoDeclareWarPrompt = memo(DeclareWarPrompt);
 const MemoGoalActionDialog = memo(GoalActionDialog);
 const MemoFreeTechPicker = memo(FreeTechPicker);
@@ -69,14 +115,9 @@ const MemoDecisionNotice = memo(DecisionNotice);
 const MemoSaveNotice = memo(SaveNotice);
 const MemoTurnFailureDialog = memo(TurnFailureDialog);
 const MemoEraNotice = memo(EraNotice);
-const MemoTechPanel = memo(TechPanel);
-const MemoCitiesOverview = memo(CitiesOverview);
-const MemoGameOver = memo(GameOver);
-const MemoAlarmScreen = memo(AlarmScreen);
 const MemoPeopleIntro = memo(PeopleIntro);
 const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoAdvisor = memo(Advisor);
-const MemoWhyCard = memo(WhyCard);
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
@@ -120,7 +161,13 @@ const BusyOverlay = memo(function BusyOverlay() {
   return (
     <div className={`busy${trainingWaiting ? ' training-wait' : ''}`}>
       <div className="busy-card" role="status">
-        {trainingWaiting ? <TrainingCard /> : <><div className="spinner" />{busy}</>}
+        {trainingWaiting ? (
+          <Suspense fallback={<><div className="spinner" />{busy}</>}>
+            <LazyTrainingCard />
+          </Suspense>
+        ) : (
+          <><div className="spinner" />{busy}</>
+        )}
         {resolvingToEnd && <button className="btn" onClick={stopResolving}>Stop after this turn</button>}
       </div>
     </div>

@@ -21,6 +21,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button, .phone-primary-actions button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
   switch (target.name) {
+    case 'cityGold': return [...document.querySelectorAll<HTMLElement>('.city-panel .cp-yield')]
+      .find((e) => e.querySelector('.cp-yield-l')?.textContent === 'Gold' && e.getClientRects().length) ?? null;
+    case 'openCity': return first('.unit-panel [data-testid="unit-open-city"] button');
+    case 'factionGoal': return first('.sidebar-goal > summary');
     case 'research': return first('.topbar .research-chip');
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock button:last-of-type')
@@ -37,6 +41,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
     }
     case 'found': return action(/^Found City/i);
+    case 'pillage': return action(/^Pillage/i);
     case 'fortify': return action(/^(Fortify|Wait)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);
@@ -64,7 +69,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
-    case 'researchQueue': return first('dialog.tech-modal[open] .research-queue');
+    case 'researchQueue': return first('dialog.tech-modal[open] .research-queue')
+      ?? first('dialog.tech-modal[open] .tree-node.available')
+      ?? first('dialog.tech-modal[open] .tree-node.researching');
     case 'queueTech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const visible = (el: HTMLElement) => !!el.getClientRects().length && !el.closest('[hidden]');

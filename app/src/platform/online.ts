@@ -1,6 +1,7 @@
 // Online play (plans/online-play.md): which relay this build lists games on, the version a game must match,
 // and the player's name in the game list.
 import { buildLabel } from '../buildLabel';
+import { localGet, localSet } from './storage';
 
 /** Bumped on any incompatible change to the relay contract or the game protocol. */
 export const ONLINE_PROTOCOL = 1;
@@ -51,20 +52,12 @@ export const MAX_PLAYER_NAME = 40;
 
 /** The name this player last used, or null. */
 export function savedPlayerName(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(NAME_KEY)?.trim().slice(0, MAX_PLAYER_NAME) || null;
-  } catch {
-    return null;
-  }
+  return localGet(NAME_KEY)?.trim().slice(0, MAX_PLAYER_NAME) || null;
 }
 
 /** Keep the name so the game list, the title and the game room all offer the same one. */
 export function rememberPlayerName(name: string) {
   const n = name.trim().slice(0, MAX_PLAYER_NAME);
   if (!n) return;
-  try {
-    globalThis.localStorage?.setItem(NAME_KEY, n);
-  } catch {
-    // best effort
-  }
+  localSet(NAME_KEY, n);
 }

@@ -4,6 +4,7 @@
 import { setLocalEndpoint } from '../remote';
 import { recordGameHistory } from '../platform/archive';
 import { uploadsGames } from '../platform/gameUpload';
+import { sessionGet, sessionRemove, sessionSet } from '../platform/storage';
 import { loadWasmModule } from '../wasmClient';
 import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState } from './browserHost';
 
@@ -23,7 +24,7 @@ let active: BrowserHost | null = null;
 
 export function hostingRecord(): HostingRecord | null {
   try {
-    const raw = globalThis.sessionStorage?.getItem(HOSTING_KEY);
+    const raw = sessionGet(HOSTING_KEY);
     const r = raw ? (JSON.parse(raw) as HostingRecord) : null;
     return r && typeof r.relay === 'string' && typeof r.room?.room === 'string' && typeof r.room.host_key === 'string' ? r : null;
   } catch {
@@ -32,49 +33,30 @@ export function hostingRecord(): HostingRecord | null {
 }
 
 function remember(record: HostingRecord | null) {
-  try {
-    if (record) globalThis.sessionStorage?.setItem(HOSTING_KEY, JSON.stringify(record));
-    else {
-      globalThis.sessionStorage?.removeItem(HOSTING_KEY);
-      globalThis.sessionStorage?.removeItem(SAVE_KEY);
-      globalThis.sessionStorage?.removeItem(CODE_KEY);
-    }
-  } catch {
-    // Storage may be blocked: the game still runs, it just cannot survive a reload.
+  if (record) {
+    sessionSet(HOSTING_KEY, JSON.stringify(record));
+  } else {
+    sessionRemove(HOSTING_KEY);
+    sessionRemove(SAVE_KEY);
+    sessionRemove(CODE_KEY);
   }
 }
 
 function savedJoinCode(): string | null {
-  try {
-    return globalThis.sessionStorage?.getItem(CODE_KEY) ?? null;
-  } catch {
-    return null;
-  }
+  return sessionGet(CODE_KEY);
 }
 
 function keepJoinCode(code: string | null) {
-  try {
-    if (code) globalThis.sessionStorage?.setItem(CODE_KEY, code);
-    else globalThis.sessionStorage?.removeItem(CODE_KEY);
-  } catch {
-    // Blocked storage: a reload then resumes an open game, so the host is told below.
-  }
+  if (code) sessionSet(CODE_KEY, code);
+  else sessionRemove(CODE_KEY);
 }
 
 function savedGame(): string | null {
-  try {
-    return globalThis.sessionStorage?.getItem(SAVE_KEY) ?? null;
-  } catch {
-    return null;
-  }
+  return sessionGet(SAVE_KEY);
 }
 
 function keepSave(save: string) {
-  try {
-    globalThis.sessionStorage?.setItem(SAVE_KEY, save);
-  } catch {
-    // Too large or blocked: a reload then starts a fresh room instead of resuming.
-  }
+  sessionSet(SAVE_KEY, save);
 }
 
 export interface HostingEvents {

@@ -193,7 +193,7 @@ function improvedTileBonus(r: Resource, upgraded: boolean): Yields {
 /**
  * Faction-adjusted terrain plus the improved resource: what a citizen working this tile earns.
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
- * that is the Nile's double Food and no Production.
+ * that is the Nile's +50% Food and no Production.
  */
 export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
@@ -204,7 +204,7 @@ export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'r
   return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
-/** The Nile (core `economy::nile`): Egypt's Food is doubled and it has no Production. Other factions' yields pass through. */
+/** The Nile (core `economy::nile`): Egypt's Food gains 50% and it has no Production. Other factions' yields pass through. */
 export function nileYields(faction: Faction | string | undefined, y: Yields): Yields {
   return faction === 'Egypt' ? { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 } : y;
 }

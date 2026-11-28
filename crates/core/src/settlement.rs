@@ -415,7 +415,7 @@ pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
 }
 
 /// One land tile's part in a site's potential: the faction's terrain yields plus a known
-/// resource's bonus. Under the Nile (`economy::nile`) Egypt's Food is doubled and it has no
+/// resource's bonus. Under the Nile (`economy::nile`) Egypt's Food gains 50% and it has no
 /// Production, so an Egyptian Settler values land by its Food (designer, 2026-11-22: Egypt
 /// doesn't see Production).
 fn site_tile_yields(
@@ -1021,11 +1021,10 @@ fn analyze_sites(
                 let nile = faction == Faction::Egypt && view.rule_experiments.egypt_nile();
                 breakdown.push(ScorePart {
                     label: if nile {
-                        "Land within 3 tiles, outer ring at half: Food ×4 + Gold ×2 (Food doubled by the Nile)"
+                        format!("Land within 3 tiles, outer ring at half: Food ×4 + Gold ×2 (includes the Nile’s {:+}% Food)", view.rule_experiments.egypt_nile_food_percent() - 100)
                     } else {
-                        "Land within 3 tiles, outer ring at half: Food ×4 + Production ×3 + Gold ×2"
-                    }
-                    .into(),
+                        "Land within 3 tiles, outer ring at half: Food ×4 + Production ×3 + Gold ×2".into()
+                    },
                     value: score,
                 });
             }

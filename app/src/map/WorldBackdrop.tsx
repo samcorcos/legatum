@@ -69,6 +69,7 @@ export function WorldBackdrop() {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      cache.dispose();
     };
   }, []);
   return <canvas ref={ref} className="world-backdrop" />;

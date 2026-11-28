@@ -4,6 +4,10 @@ import { skipPeopleIntro } from './fixtures';
 import { chooseCapitalProduction } from './opening';
 import { dismissInterstitials, endPlanning } from './turnActions';
 import { newestAutosave } from './autosave';
+import { coreFixture } from '../src/test/coreFixture';
+import { polandFixture } from '../src/test/uniquePiecesFixture';
+import type { useGame } from '../src/store';
+import type { Hex } from '../src/types';
 import { setMapSeed } from './mapSeed';
 
 const test = base.extend<{}, { devURL: string }>({
@@ -64,5 +68,56 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.getByTestId('turn-number')).toHaveText('5');
     expect(errors).toEqual([]);
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-game-${size.width}.png` });
+  });
+}
+
+
+type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`Poland’s city, occupation and charge surfaces at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(size);
+    const setup = polandFixture();
+    await page.addInitScript(({ game }) => {
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 40, names: ['Poland', 'Athens'], savedAt: new Date().toISOString(), game }));
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    }, { game: coreFixture(setup.fixture) });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('40');
+    await page.evaluate((id) => {
+      const w = window as unknown as MapWindow;
+      const s = w.legatum.getState(); s.set({ techOpen: false }); s.select({ kind: 'city', id });
+    }, setup.city);
+    const city = page.locator('.city-panel');
+    await expect(city).toContainText('Cloth Hall');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-city-${size.width}.png` });
+    const gold = city.locator('.cp-yield').filter({ has: page.locator('.cp-yield-l', { hasText: /^Gold$/ }) });
+    await gold.click();
+    await expect(page.locator('.tip-pop')).toContainText('Grain trade');
+    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-grain-${size.width}.png` });
+    await page.keyboard.press('Escape');
+    await page.evaluate(({ at, id }) => {
+      const w = window as unknown as MapWindow;
+      w.legatum.getState().select({ kind: 'unit', id }); w.legatum.getState().jumpTo(at);
+      w.legatumMap.camera.zoom = 1.3; w.legatumMap.redraw();
+    }, { at: setup.centre, id: setup.hussar });
+    await expect(page.locator('.unit-panel')).toContainText('Winged Hussar');
+    const goal = page.locator('.sidebar-goal > summary');
+    await goal.click();
+    await expect(page.locator('.sidebar-goal')).toContainText('mounted');
+    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-muster-${size.width}.png` });
+    const b = (await page.locator('[data-game-map]').boundingBox())!;
+    await expect.poll(async () => {
+      const p = await page.evaluate((h) => (window as unknown as MapWindow).legatumMap.toScreen(h), setup.enemyAt);
+      await page.mouse.move(b.x + p.x + 3, b.y + p.y + 3);
+      await page.mouse.move(b.x + p.x, b.y + p.y, { steps: 3 });
+      return page.locator('.forecast').isVisible();
+    }).toBe(true);
+    await expect(page.locator('.forecast')).toContainText('Winged Hussar charge');
+    const box = (await page.locator('.forecast').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
+    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-charge-${size.width}.png` });
   });
 }

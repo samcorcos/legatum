@@ -770,6 +770,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let terrainWaiting = false;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
+      if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
@@ -820,8 +821,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const idleTick = idleLife && idleInView && t - lastIdle > 1000 / IDLE_FPS;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
-      const smoulder = !still && hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
-      const smoulderTick = smoulder && t - lastSmoulder > 50;
+      let smoulderTick = false;
+      if (!still && t - lastSmoulder > 50) {
+        lastSmoulder = t;
+        smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
+      }
       const hoverMoved = hoverDirty.current && !dirty.current;
       if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
@@ -850,7 +854,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       lastIdleBoxes = idleNow;
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
-      if (smoulder) lastSmoulder = t;
       dirty.current = false;
       clampCamera(cam.current, f.view, size.current.w, size.current.h);
       // Tell the minimap where the map looks, only when that changed.

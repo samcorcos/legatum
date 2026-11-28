@@ -8,6 +8,8 @@ Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transp
 
 | Slug | What |
 | --- | --- |
+| `building-market-poland` | Poland’s Cloth Hall, replacing the Market: a Renaissance trading hall with arcades and a cloth stall. |
+| `goal-muster` | General Muster: mounted veterans assembled before a town gate, with the central hussar’s rigid feathered wing. |
 | `building-<kind>` | A building by its core `BuildingKind`, lower case: `building-library` is the Library, `building-forge` the Forge, `building-greatlibrary` the Great Library. |
 | `building-<kind>-<faction>` | A faction's own building under its own name: `building-walls-switzerland` (Alpine Redoubt), `building-forge-germany` (Ruhr Foundry), `building-library-athens` (Lyceum). |
 | `improvement-<kind>` and `improvement-<upgrade>` | Farm, Pasture, Quarry, Mine, and Irrigated Farm, Ranch, Deep Quarry, Deep Mine. An upgrade is the same subject grown richer. |

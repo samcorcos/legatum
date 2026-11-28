@@ -3,32 +3,11 @@
 // (stored in localStorage). Reports display fps from requestAnimationFrame, frame-time average,
 // p95 and worst over the last second, the map's own draw cost, and which blur path is active.
 import { useEffect, useRef, useState } from 'react';
-import { create } from 'zustand';
 import { perf } from '../map/render';
 import { canvasFilterSupported } from '../map/noise';
+import { usePerfOverlay } from './perfOverlayState';
 
-const KEY = 'legatum.perf';
-
-function initial(): boolean {
-  try {
-    if (new URLSearchParams(globalThis.location?.search ?? '').get('perf') === '1') return true;
-    return globalThis.localStorage?.getItem(KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export const usePerfOverlay = create<{ on: boolean; setOn(on: boolean): void }>((set) => ({
-  on: initial(),
-  setOn: (on) => {
-    try {
-      globalThis.localStorage?.setItem(KEY, on ? '1' : '0');
-    } catch {
-      // Best effort.
-    }
-    set({ on });
-  },
-}));
+export { usePerfOverlay };
 
 export interface PerfSample {
   fps: number;

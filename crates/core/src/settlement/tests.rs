@@ -572,5 +572,11 @@ fn an_egyptian_settler_values_land_by_its_nile_food_and_no_production() {
     let grass = site_potential(&v, u.pos).0;
     let pct = v.rule_experiments.egypt_nile_food_percent();
     v.players.iter_mut().find(|p| p.id == me).unwrap().faction = Faction::Byzantium;
-    assert_eq!(grass.food, site_potential(&v, u.pos).0.food * pct / 100);
+    let ordinary = site_potential(&v, u.pos).0.food;
+    // Site potential rounds each tile, then halves the outer ring. It is a
+    // land-quality estimate, not city income (which rounds once on the total).
+    assert_eq!(ordinary, 56);
+    assert_eq!(pct, 150);
+    assert_eq!(grass.food, 75);
+    assert!(grass.food < ordinary * pct / 100);
 }
