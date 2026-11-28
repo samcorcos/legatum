@@ -125,3 +125,8 @@ Targeted edits successfully removed the Industrial cab numerals and Machine vehi
 
 ### Modern continuation (2026-11-28)
 A side-tracking passenger aircraft followed by an airport radar installation establishes aviation and radio without a military scene. Specify plain silver bodywork and one rigid rotating dish; the nearer propellers read clearly, while far-side engines may be occluded. Review the rotating support and feed arm across frames, not only the dish silhouette.
+
+### Contemporary and Future continuation (2026-11-28)
+Contemporary pairs electric transit with a semiconductor wafer closeup. Wide cleanroom equipment repeatedly retained invented labels after a cleanup edit; a fresh closeup against a plain wall removed the source of the problem while preserving human work. Train markings were removed from the cut by trimming its first three seconds. Future follows the grounded era card: ordinary solar panels among productive fields, irrigation workers, electric rail and a practical ferry. Small indistinct pennants are recorded as prompt deviations, not identified as national insignia without visual evidence.
+
+The maintainer chose historical vignettes for opening, victory and defeat: founding, legacy and decline. First-contact films are now explicitly requested in #481: encounter the people of each faction through historically specific faces, clothing, gestures and activity; architecture is context. Existing faction portraits are a recommended continuity reference, with exact character reuse left to implementation judgment.
