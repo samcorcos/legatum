@@ -58,13 +58,16 @@ struct CityKey {
     tiles: Vec<TileKey>,
     wonders: Vec<(Hex, Wonder)>,
     squatted: Vec<Hex>,
+    /// Whether each `squatted` hex is held by Barbarians (vs a rival empire), matching
+    /// `economy::yields_base`'s denial explanation note.
+    squatted_barbarian: Vec<bool>,
     /// The owner's cities (id, position, capital), in id order.
     empire: Vec<(CityId, Hex, bool)>,
 }
 
 /// Terrain, resource and improvement of a tile a city's yields read: its centre and the tiles
 /// it owns (`Tile::city`). The rest of the radius doesn't enter them (barbarian-held tiles are separate).
-type TileKey = Option<(Terrain, Option<Resource>, bool)>;
+type TileKey = Option<(Terrain, Option<Resource>, bool, bool)>;
 
 fn city_wonders(state: &GameState, city: &City) -> Vec<(Hex, Wonder)> {
     state
@@ -85,7 +88,7 @@ fn tile_key(state: &GameState, city: &City, h: Hex) -> TileKey {
         .map
         .get(h)
         .filter(|t| h == city.pos || t.city == Some(city.id))
-        .map(|t| (t.terrain, t.resource, t.improved))
+        .map(|t| (t.terrain, t.resource, t.improved, t.pillaged))
 }
 
 impl CityKey {
@@ -111,11 +114,22 @@ impl CityKey {
             && self.empire.iter().copied().eq(state
                 .cities_of(city.owner)
                 .map(|c| (c.id, c.pos, c.is_capital)))
-            && self.squatted == economy::denied_near(state, city)
+            && {
+                let squatted = economy::denied_near(state, city);
+                self.squatted == squatted
+                    && self.squatted_barbarian.iter().copied().eq(squatted
+                        .iter()
+                        .map(|&h| economy::denied_by_barbarian(state, h)))
+            }
     }
 
     fn of(state: &GameState, city: &City) -> Self {
         let owner = state.player(city.owner);
+        let squatted = economy::denied_near(state, city);
+        let squatted_barbarian = squatted
+            .iter()
+            .map(|&h| economy::denied_by_barbarian(state, h))
+            .collect();
         Self {
             owner: city.owner,
             faction: owner.faction,
@@ -134,7 +148,8 @@ impl CityKey {
                 .map(|h| tile_key(state, city, h))
                 .collect(),
             wonders: city_wonders(state, city),
-            squatted: economy::denied_near(state, city),
+            squatted,
+            squatted_barbarian,
             empire: state
                 .cities_of(city.owner)
                 .map(|c| (c.id, c.pos, c.is_capital))

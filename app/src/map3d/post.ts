@@ -1,6 +1,7 @@
 // Lighting and inexpensive colour finish for the 3D map. A tiny procedural sky texture
 // affects only the background; the unexplored ground remains the terrain's parchment shader.
 import * as THREE from 'three';
+import { localGet } from '../platform/storage';
 
 export class MapAtmosphere {
   private sky: THREE.DataTexture;
@@ -66,7 +67,7 @@ export class MapPost {
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.enabled = renderer.capabilities.isWebGL2 &&
-      window.localStorage.getItem('legatum.map3d.quality') !== 'low';
+      localGet('legatum.map3d.quality') !== 'low';
     // Keep renderer.info inclusive of the scene and the final screen pass.
     renderer.info.autoReset = false;
     this.material = new THREE.ShaderMaterial({

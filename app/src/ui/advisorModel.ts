@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { buildingStatsFor, effectiveTurnLimit, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { buildingStatsFor, effectiveTurnLimit, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { WALLS_HP_PER_LEVEL } from '../combat';
 import { isThreat } from '../diplomacy';
 import { ownerName } from '../barbarians';
@@ -20,7 +20,7 @@ import type { BattleForecast, CityView, Hex, Order, OrderError, PlayerView, Tech
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'found' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'found' | 'pillage' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean }
 export interface AdvisorContext {
@@ -125,6 +125,12 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (gain) return `${itemName(item, factionOf(view))} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return `${itemName(item, factionOf(view))} helps ${city.name}.`;
     }
+    if (item.kind === 'Improvement') {
+      const opt = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item));
+      const impName = itemName(item, factionOf(view));
+      if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its resource bonus.`;
+      return `${impName} adds its resource bonus in ${city.name}.`;
+    }
     return `${city.name} can put its Production to work.`;
   }
   if (order.type === 'SetResearch' || order.type === 'SetResearchQueue') {
@@ -132,6 +138,18 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   }
   if (order.type === 'SetAutomation') return 'Exploring finds city sites, ruins and rivals.';
   if (order.type === 'FoundCity') return 'A new city gives your empire more room to grow.';
+  if (order.type === 'Pillage') {
+    const p = unit?.pillage;
+    const imp = p ? improvementName(p.improvement, false) : 'tile';
+    if (p?.gold) return `Pillage the enemy ${imp} for ${p.gold} Gold and stop its resource bonus.`;
+    if (p?.heal) {
+      const gain = Math.min(p.heal, Math.max(0, 100 - (unit?.hp ?? 100)));
+      return gain > 0
+        ? `Pillage the enemy ${imp} to heal ${gain} health and stop its resource bonus.`
+        : `Pillage the enemy ${imp} to stop its resource bonus.`;
+    }
+    return 'Pillaging stops the enemy tile’s resource bonus until repaired.';
+  }
   if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Waiting keeps this unit in place until you give another order.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
@@ -162,12 +180,14 @@ const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selectio
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
   const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_level ?? Number(city.walls), itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
-  return { id: `city:${city.id}`, title: name ? `Build ${name} in ${city.name}` : `Choose a build in ${city.name}`,
+  const isRepair = item?.kind === 'Improvement' && !!city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.improvement?.repair;
+  const verb = isRepair ? 'Repair' : 'Build';
+  return { id: `city:${city.id}`, title: name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
     current: selected(ctx, 'city', city.id) ? 1 : 0,
     steps: [
       { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name}.`, target: tile(city.pos) },
-      { instruction: name ? `${ctx.touch ? 'Tap' : 'Click'} Build on ${name}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+      { instruction: name ? `${ctx.touch ? 'Tap' : 'Click'} ${verb} on ${name}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ] };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
@@ -210,6 +230,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     SleepUnit: { title: `Fortify your ${name}`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Wait.`, key: 'F', target: control('fortify') },
     SkipUnit: { title: `Skip your ${name}`, instruction: 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
+    Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },
     SetAutomation: order.type === 'SetAutomation' && order.automation === 'Explore' ? { title: `Explore with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Auto-explore.`, key: 'E', target: control('explore') } : undefined,
   };
   const action = actions[order.type];

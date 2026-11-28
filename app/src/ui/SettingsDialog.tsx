@@ -4,7 +4,7 @@ import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
-import { usePerfOverlay } from './PerfOverlay';
+import { usePerfOverlay } from './perfOverlayState';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);

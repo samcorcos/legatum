@@ -1,3 +1,5 @@
+import { localGet, localSet } from './storage';
+
 /**
  * Game uploads (infra/games): the hosted web build sends each game's record to a private Cloudflare R2 bucket,
  * after each of the first five turns, then every five turns, and when the game ends, so the AI can be measured and bugs found. Every seat goes under its
@@ -49,15 +51,11 @@ const MAX_KEYS = 200;
  */
 export function uploadKey(id: string): string | null {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEYS) ?? '[]') as [string, string][];
+    const kept = JSON.parse(localGet(KEYS) ?? '[]') as [string, string][];
     const found = kept.find(([game]) => game === id)?.[1];
     const key = found ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    try {
-      localStorage.setItem(KEYS, JSON.stringify([...kept.filter(([game]) => game !== id), [id, key]].slice(-MAX_KEYS)));
-    } catch {
-      // Storage full: a kept key still goes with the upload; a new one that cannot be kept is not sent.
-      if (!found) return null;
-    }
+    const written = localSet(KEYS, JSON.stringify([...kept.filter(([game]) => game !== id), [id, key]].slice(-MAX_KEYS)));
+    if (!written.ok && !found) return null;
     return key;
   } catch {
     return null;

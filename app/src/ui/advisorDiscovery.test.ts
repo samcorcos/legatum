@@ -206,6 +206,78 @@ describe('feature discovery', () => {
     } finally { useAdvisor.setState(old, true); }
   });
 
+  it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {
+    const { advisorWhy } = await import('./advisorModel');
+    const { ctx, view, city, scout } = await fixture();
+    scout.kind = 'Horseman';
+    scout.military = true;
+    scout.hp = 60;
+    scout.pillage = { improvement: 'Farm', heal: 50, gold: 0 };
+
+    // Unselected eligible unit triggers pillage discovery at step 0, selected advances to step 1.
+    const unselected = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(unselected).toMatchObject({
+      id: 'pillage',
+      current: 0,
+      acknowledge: true,
+      steps: [
+        { target: { kind: 'tile', hex: scout.pos } },
+        { key: 'Shift+P', target: { kind: 'control', name: 'pillage' } },
+      ],
+    });
+    expect(unselected!.why).toContain('50 health');
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: scout.id } }, seen, [], {})?.current).toBe(1);
+
+    // Learned, skipped, or already ordered suppresses the lesson.
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: scout.id } }, [...seen, 'pillage'], [], {})?.id).not.toBe('pillage');
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: scout.id } }, seen, ['pillage'], {})?.id).not.toBe('pillage');
+    expect(discoveriesUsed([{ type: 'Pillage', unit: scout.id }])).toContain('pillage');
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'Pillage', unit: scout.id }] }, seen, [], {})).toBeNull();
+
+    // Mandatory decisions still take priority over pillage discovery.
+    const previousActions = view.actions;
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion(ctx, seen, [])?.id).toBe('answer:freeTechs:');
+    view.actions = previousActions;
+
+    // advisorWhy explains wounded Farm pillage heal/denial tradeoff instead of generic fallback.
+    const farmWhy = advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout);
+    expect(farmWhy).toContain('heal 40 health');
+    expect(farmWhy).toContain('resource bonus');
+    expect(farmWhy).not.toBe('This is your best move right now.');
+
+    // advisorWhy explains Mine pillage Gold payout.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 50 };
+    expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain('50 Gold');
+
+    // Repair recommendations say Repair rather than Build.
+    const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };
+    const d = city.detail!;
+    d.producing = null;
+    d.options.push({
+      ...d.options[0],
+      item: repairItem,
+      turns: 2,
+      resource_blocker: null,
+      improvement: {
+        tile: city.pos,
+        resource: 'Iron',
+        gain: { food: 0, production: 2, gold: 0, science: 0 },
+        upgrade: null,
+        repair: true,
+      },
+    });
+    const repairOrder: Order = { type: 'SetProduction', city: city.id, item: repairItem };
+    const repairAdvice = advisorSuggestion(
+      { ...ctx, selection: { kind: 'city', id: city.id }, plan: [repairOrder] },
+      [...seen, ...DISCOVERY_IDS],
+      [],
+    );
+    expect(repairAdvice?.title).toBe(`Repair Mine in ${city.name}`);
+    expect(repairAdvice?.steps[1].instruction).toBe('Click Repair on Mine.');
+    expect(repairAdvice?.why).toContain('Repair the pillaged Mine');
+  });
+
   it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {
     const { ctx, view } = await fixture();
     view.turn = 8; view.research.era = 0;
@@ -240,5 +312,4 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'DeclareWar', against: rival.team }])).toContain('diplomacy');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'DeclareWar', against: rival.team }] }, seen, [], {})?.id).not.toBe('diplomacy');
   });
-
 });

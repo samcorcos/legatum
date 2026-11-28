@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, itemKey, itemName, SIEGE_USES_IRON } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle } from '../empires';
 import { reconBlocker } from '../airWing';
@@ -11,7 +11,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'pillage'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -27,6 +27,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'AirStrike' || order.type === 'AirRecon' || order.type === 'Rebase') used.add('airOperations');
     if (order.type === 'SetAutoFire' && order.enabled) used.add('autoFire');
     if (order.type === 'SleepUnit' && order.until_healed) used.add('heal');
+    if (order.type === 'Pillage') used.add('pillage');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
@@ -52,6 +53,28 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  if (available('pillage')) {
+    const pillager = ctx.selection?.kind === 'unit'
+      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)
+      : !ctx.selection
+        ? v.units.find((u) => u.owner === v.me && u.pillage != null && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id))
+        : undefined;
+    if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
+      const p = pillager.pillage;
+      const imp = improvementName(p.improvement, false);
+      const payout = p.gold
+        ? `pays ${p.gold} Gold`
+        : `restores up to ${p.heal} health`;
+      const selectedPillager = ctx.selection?.kind === 'unit' && ctx.selection.id === pillager.id;
+      return lesson('pillage', `Pillage the enemy ${imp}`,
+        `Pillaging an enemy ${imp} ${payout} and stops its resource bonus until repaired.`,
+        [
+          { instruction: `${click} your ${itemName({ kind: 'Unit', unit: pillager.kind }, faction)}.`, target: { kind: 'tile', hex: pillager.pos } },
+          { instruction: `${click} Pillage.`, key: ctx.touch ? undefined : 'Shift+P', target: control('pillage') },
+        ],
+        selectedPillager ? 1 : 0);
+    }
+  }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
   if (available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
@@ -68,9 +91,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
-    if (available('tileImprovements') && !d.producing && improvement) return lesson('tileImprovements', 'Improve your resource tiles',
-      'Resource tiles gain their extra yields when you improve them. Improvements upgrade with technology.',
-      [{ instruction: `${click} Build ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
+    if (available('tileImprovements') && !d.producing && improvement) {
+      const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
+      return lesson('tileImprovements', 'Improve your resource tiles',
+        'Resource tiles gain their extra yields when you improve them. Improvements upgrade with technology.',
+        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
+    }
     const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
     const economicBuild = d.options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',

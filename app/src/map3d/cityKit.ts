@@ -311,6 +311,18 @@ function pitGeometry(): THREE.BufferGeometry {
   p.box(0,0.088,-0.045,0.11,0.009,0.012,'#6e5339');
   return p.geometry();
 }
+function pillagedMarkGeometry(): THREE.BufferGeometry {
+  const p=new Painter();
+  // Charred ash patch, broken darkened timbers and smoldering embers so pillaged tiles read clearly at map zoom.
+  p.box(0,0.005,0,0.28,0.006,0.26,'#2b2420');
+  p.box(-0.06,0.011,0.04,0.14,0.016,0.022,'#3c2c22');
+  p.box(0.05,0.011,-0.05,0.024,0.018,0.15,'#35261d');
+  p.box(0.08,0.011,0.07,0.055,0.026,0.05,'#44362d');
+  p.box(-0.02,0.012,-0.01,0.048,0.016,0.048,'#c84b24');
+  p.box(0.04,0.012,0.03,0.032,0.014,0.032,'#e88735');
+  p.box(-0.07,0.012,-0.06,0.028,0.012,0.028,'#d96528');
+  return p.geometry();
+}
 
 function instance(geo: THREE.BufferGeometry, list: P[], out: THREE.Object3D[], shadows=true) {
   if (!list.length) { geo.dispose(); return; }
@@ -375,20 +387,23 @@ export function districtTiles(view: PlayerView, wd: World, city: PlayerView['cit
 export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
   const houses: P[][][]=Array.from({length:5},()=>Array.from({length:7},()=>[])), landmarks: P[][]=Array.from({length:5},()=>[]);
   const grounds:P[]=[], streets:P[]=[], plazas:P[]=[], courts:P[]=[], markets:P[]=[], walls:P[]=[], towers:P[]=[], gates:P[]=[];
-  const farms:P[]=[], pastures:P[]=[], pits:P[]=[], outskirts:P[]=[];
+  const farms:P[]=[], pastures:P[]=[], pits:P[]=[], outskirts:P[]=[], pillagedMarks:P[]=[];
   const owners=new Map(view.players.map(p=>[p.id,p.faction]));
   let memorySource = -1;
   const pos=(x:number,z:number,yaw=0,sx=1,sy=1,sz=1,fog=2,tint=1):P=>({x,y:Math.max(0,height(x,z))+0.003,z,yaw,sx,sy,sz,fog,tint,tile:memorySource});
   for (let i=0;i<wd.w*wd.h;i++) {
     memorySource = i;
     if (!wd.fog[i]) continue;
-    const kind=view.tiles[i]?.improvement?.kind;
-    if (!kind) continue;
+    const imp=view.tiles[i]?.improvement;
+    if (!imp) continue;
+    const kind=imp.kind;
     const x=tileX(i,wd.w), z=tileZ(i,wd.w), yaw=rnd(i,83)*Math.PI*2;
-    const p=pos(x,z,yaw,1,1,1,wd.fog[i],0.94+rnd(i,88)*0.12);
+    const tint=imp.pillaged ? 0.45 : 0.94+rnd(i,88)*0.12;
+    const p=pos(x,z,yaw,1,1,1,wd.fog[i],tint);
     if (kind==='Farm') farms.push(p);
     else if (kind==='Pasture') pastures.push(p);
     else pits.push(p);
+    if (imp.pillaged) pillagedMarks.push(pos(x,z,yaw,1,1,1,wd.fog[i],1));
   }
   for (const city of view.cities) {
     const [col,row]=toOffset(city.pos), i=row*wd.w+col;
@@ -507,5 +522,9 @@ export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:nu
   if (outskirts.length) instance(kitGeometry('outskirts', outskirtsGeometry),outskirts,out,false);
   if (pastures.length) instance(kitGeometry('pasture-v2', pastureGeometry),pastures,out);
   if (pits.length) instance(kitGeometry('pit-v2', pitGeometry),pits,out);
+  if (pillagedMarks.length) {
+    instance(kitGeometry('pillaged-mark-v1', pillagedMarkGeometry),pillagedMarks,out,false);
+    out[out.length - 1].name = 'pillaged-mark';
+  }
   return out;
 }

@@ -37,6 +37,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
     }
     case 'found': return action(/^Found City/i);
+    case 'pillage': return action(/^Pillage/i);
     case 'fortify': return action(/^(Fortify|Wait)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);

@@ -68,6 +68,19 @@ it('rings Cities and the map chooser before its hidden Yields control', () => {
   expect(targetElement({ kind: 'control', name: 'mapYields' })?.getAttribute('data-overlay')).toBe('yields');
 });
 
+it('rings the Pillage action button on UnitPanel when pillage is available', () => {
+  const original = view.units.find((u) => u.owner === view.me)!;
+  const unit: UnitView = {
+    ...original,
+    kind: 'Horseman',
+    military: true,
+    hp: 65,
+    pillage: { improvement: 'Farm', heal: 50, gold: 0 },
+  };
+  render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
+  expect(targetElement({ kind: 'control', name: 'pillage' })?.textContent).toContain('Pillage Farm');
+});
+
 it('rings the exact rival row named in the diplomacy lesson even when another met rival leads on VP', () => {
   const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
   expect(rivals.length).toBeGreaterThanOrEqual(2);
