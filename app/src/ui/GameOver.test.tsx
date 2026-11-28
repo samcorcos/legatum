@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { finishMomentFilm, resetMomentFilms } from '../celebrate/momentFilms';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -17,6 +18,7 @@ let opener: HTMLButtonElement;
 let finishedSave: SaveFile;
 let unfinishedSave: SaveFile;
 beforeEach(async () => {
+  finishMomentFilm('victory'); finishMomentFilm('defeat');
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
@@ -282,4 +284,32 @@ it('settles a running victory reveal when Map animations is switched Off', () =>
   act(() => useCombatFx.getState().update({ enabled: false }));
   expect(host.querySelector('[data-testid="game-reveal"]')?.getAttribute('data-settled')).toBe('true');
   expect(host.querySelector('.go-row b')?.getAttribute('aria-label')).toMatch(/^\d+ of \d+ VP$/);
+});
+
+
+it('plays victory once and skips to the result without dismissing it', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  act(() => root.render(<StrictMode><GameOver /></StrictMode>));
+  expect(host.querySelector('[data-testid="victory-cinematic"]')).not.toBeNull();
+  const dialog = host.querySelector('dialog')!;
+  key(dialog, 'Escape');
+  expect(host.querySelector('video')).toBeNull();
+  expect(dialog.open).toBe(true);
+  key(dialog, 'Escape');
+  expect(dialog.open).toBe(true);
+  now.mockReturnValue(1700);
+  key(dialog, 'Escape');
+  expect(host.querySelector('dialog')).toBeNull();
+  act(() => useGame.setState({ outcomeDismissed: false }));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.open).toBe(true);
+});
+
+it('bypasses the result film with Map animations off', () => {
+  resetMomentFilms();
+  act(() => useCombatFx.getState().update({ enabled: false }));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
 });
