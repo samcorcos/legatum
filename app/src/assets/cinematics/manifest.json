@@ -91,6 +91,36 @@
       "sha256": "a3765108b874569c3d52180d0e5af79ab4a236041c171dc9bcb5e5fd8b101210",
       "bytes": 942682,
       "durationSeconds": 10.027
+    },
+    "first-contact/india": {
+      "url": "https://cinematics.playlegatum.com/first-contact/india/0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4.mp4",
+      "sha256": "0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4",
+      "bytes": 1413264,
+      "durationSeconds": 10.027
+    },
+    "first-contact/mongols": {
+      "url": "https://cinematics.playlegatum.com/first-contact/mongols/70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8.mp4",
+      "sha256": "70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8",
+      "bytes": 942526,
+      "durationSeconds": 9.0
+    },
+    "first-contact/germany": {
+      "url": "https://cinematics.playlegatum.com/first-contact/germany/9ded168b70d4c1f3c76dc37bbc81d07e6f656eb6a433c467a5cf83e8b6fb5be9.mp4",
+      "sha256": "9ded168b70d4c1f3c76dc37bbc81d07e6f656eb6a433c467a5cf83e8b6fb5be9",
+      "bytes": 982976,
+      "durationSeconds": 10.027
+    },
+    "first-contact/switzerland": {
+      "url": "https://cinematics.playlegatum.com/first-contact/switzerland/8ab04200b2c958d0f3c06ba3839a7ba7c91bc417b2b0ea811372d3a8dbfa4feb.mp4",
+      "sha256": "8ab04200b2c958d0f3c06ba3839a7ba7c91bc417b2b0ea811372d3a8dbfa4feb",
+      "bytes": 768092,
+      "durationSeconds": 10.027
+    },
+    "first-contact/aztecs": {
+      "url": "https://cinematics.playlegatum.com/first-contact/aztecs/106d80534b2a82dbd77a4e6aaa7fdc93420ebcde5fbefa47e29a1263e71369b5.mp4",
+      "sha256": "106d80534b2a82dbd77a4e6aaa7fdc93420ebcde5fbefa47e29a1263e71369b5",
+      "bytes": 1308377,
+      "durationSeconds": 10.027
     }
   }
 }
