@@ -1190,7 +1190,7 @@ mod tests {
 
         let mut p_off = planner(&view);
         p_off.difficulty = AiDifficulty::Hard;
-        p_off.decisions.trailing_science_focus = 0;
+        assert_eq!(p_off.decisions.trailing_science_focus, 0);
         assert_eq!(p_off.trailing_science_pressure(), 0);
 
         assert!(
@@ -1214,6 +1214,15 @@ mod tests {
             .unit(30, ENEMY, UnitKind::Knight, off(9, 5))
             .unit(31, ENEMY, UnitKind::Knight, off(9, 6))
             .build();
+        let mut p_default = planner(&with_knights);
+        p_default.difficulty = AiDifficulty::Hard;
+        assert_eq!(p_default.decisions.leader_counter_research, 0);
+        assert_eq!(
+            p_default.leader_counter_tech_bonus(TechId::Feudalism),
+            0,
+            "default leader_counter_research=0 must be a no-op"
+        );
+
         let mut p_knights = planner(&with_knights);
         p_knights.difficulty = AiDifficulty::Hard;
         p_knights.decisions.leader_counter_research = 1;

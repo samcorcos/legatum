@@ -70,6 +70,17 @@ import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAns
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { setSeatFactions } from './theme';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
+import {
+  createObserverState,
+  INACTIVE_OBSERVER,
+  OBSERVER_INTERVAL_MS,
+  observerEventsFor,
+  readObserverView,
+  type ObserverPerspective,
+  type ObserverSnapshot,
+  type ObserverSpeed,
+  type ObserverState,
+} from './observer';
 
 function isMissingWasmError(message: string): boolean {
   return message.startsWith('The game engine (WASM) is missing from this build.');
@@ -203,6 +214,7 @@ export interface State {
    * or city of a team at Peace, or (`unit` null) War was chosen from a foreign city's card.
    */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'terms' | 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -408,6 +420,15 @@ export interface State {
   reopenUnlock(tech: TechId): void;
   /** Show an era-up takeover again (from the turn report). */
   reopenEra(era: number, first: boolean, age?: PlayerId): void;
+  /** AI-vs-AI observer mode state (inactive in human games). */
+  observer: ObserverState;
+  observerPlay(): void;
+  observerPause(): void;
+  observerTogglePlay(): void;
+  observerSetSpeed(speed: ObserverSpeed): void;
+  observerStepForward(): void;
+  observerStepBack(): void;
+  observerSetPerspective(perspective: ObserverPerspective): void;
   set(p: Partial<State>): void;
 }
 
@@ -427,6 +448,7 @@ const emptySeats = (n: number) => ({
   endTurnConfirmation: null,
   turnFailure: null,
   warPrompt: null,
+  diplomacyTakeover: null,
   attacker: null,
   notice: null,
   orders: Array.from({ length: n }, (): Order[] => []),
@@ -525,9 +547,6 @@ export async function readAutosave(): Promise<SaveFile | null> {
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
 export const currentCampaign = () => campaign;
-/** Set for one loadSave by rewindTo: the rewind to record once the earlier turn is open. */
-let pendingRewind: { from: number; prior: Rewind[] } | null = null;
-let resumeCampaign: string | null = null;
 let noticedCampaign: string | null = null;
 let lastPingAt = 0;
 let pingSeq = 0;
@@ -623,23 +642,30 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
-  /** Puts back the orders kept for this turn, silently dropping any the engine now refuses. */
-  const restorePendingOrders = (text: string) => {
+  /** Validates the orders kept for this turn against the loaded client, silently dropping any the engine now refuses. */
+  const parsePendingOrders = (client: GameClient, humans: number[], text: string | null): { orders: Order[][]; errors: OrderError[][] } | null => {
+    if (text === null) return null;
     let kept: unknown;
-    try { kept = JSON.parse(text); } catch { return; }
-    if (!Array.isArray(kept)) return;
-    const { orders, errors, ready } = get();
-    const nextOrders = orders.map((_, seat) => {
+    try { kept = JSON.parse(text); } catch { return null; }
+    if (!Array.isArray(kept)) return null;
+    const validate = (seat: number, orders: Order[]): OrderError[] => {
+      try {
+        return client.validate(humans[seat], orders);
+      } catch (e) {
+        return [{ index: -1, message: String(e) }];
+      }
+    };
+    const nextOrders = humans.map((_, seat) => {
       let list: Order[] = Array.isArray(kept[seat]) ? kept[seat] : [];
       for (let pass = 0; pass < 4 && list.length; pass++) {
-        const bad = validateSeat(seat, list);
+        const bad = validate(seat, list);
         if (!bad.length) break;
         list = bad.some((e) => e.index < 0) ? [] : list.filter((_, i) => !bad.some((e) => e.index === i));
       }
       return list;
     });
-    if (!nextOrders.some((list) => list.length)) return;
-    set({ orders: nextOrders, errors: errors.map((_, seat) => validateSeat(seat, nextOrders[seat])), ready: ready.map(() => false) });
+    if (!nextOrders.some((list) => list.length)) return null;
+    return { orders: nextOrders, errors: humans.map((_, seat) => validate(seat, nextOrders[seat])) };
   };
 
   // The last good save string, to recover after a WASM panic (which leaves the module unusable
@@ -681,7 +707,31 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
-  const afterLoad = (client: GameClient) => {
+  let playbackTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearObserverTimer = () => {
+    if (playbackTimer !== null) {
+      clearTimeout(playbackTimer);
+      playbackTimer = null;
+    }
+  };
+  const stopObserverPlayback = () => {
+    clearObserverTimer();
+    if (get().observer.playing) set({ observer: { ...get().observer, playing: false } });
+  };
+  const scheduleObserverStep = () => {
+    clearObserverTimer();
+    const { observer, screen, views } = get();
+    if (!observer.active || !observer.playing || screen !== 'game' || views?.[0]?.finished) return;
+    playbackTimer = setTimeout(() => {
+      playbackTimer = null;
+      const cur = get();
+      if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
+      cur.observerStepForward();
+      if (get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
+    }, OBSERVER_INTERVAL_MS[observer.speed]);
+  };
+
+  const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
     const previous = get().client;
     if (previous !== client && previous?.archive) {
       try {
@@ -692,16 +742,25 @@ export const useGame = create<State>((set, get) => {
       catch (error) { set({ error: String(error) }); }
     }
     stopResolving();
+    clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.
     dropRemote();
     remember(client);
     const firstView = client.view(0);
-    const humans = humanIds(firstView);
-    const views = readViews(client, humans, firstView);
+    const isObserver = firstView.players.every((p) => !p.is_human);
+    const humans = isObserver ? [] : humanIds(firstView);
+    const observer = isObserver
+      ? createObserverState(firstView.turn, client.save(), client.hash?.() ?? '')
+      : INACTIVE_OBSERVER;
+    const views = isObserver ? [readObserverView(client, 'god')] : readViews(client, humans, firstView);
     const hex = capitalOrUnit(views[0]);
+    const seats = emptySeats(isObserver ? 1 : humans.length);
+    const restored = isObserver ? null : parsePendingOrders(client, humans, pendingOrdersText);
+    const initialOrders = restored ? restored.orders : seats.orders;
     set({
       client,
       humans,
+      observer,
       views,
       goalDecisionSeen: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
@@ -709,7 +768,8 @@ export const useGame = create<State>((set, get) => {
       eliminationTurns: {},
       screen: 'game',
       seat: 0,
-      ...emptySeats(humans.length),
+      ...seats,
+      ...(restored ?? {}),
       selection: null,
       mode: 'normal',
       unlockReopen: null,
@@ -726,15 +786,57 @@ export const useGame = create<State>((set, get) => {
       why: NO_WHY, whyQuestion: null, whyHidden: false, whyRecent: null,
       diplomacyOpen: false,
       diplomacyTeam: null,
+      diplomacyTakeover: null,
       anim: null,
       busy: null,
       error: null,
       focus: hex ? { hex, seq: ++focusSeq } : null,
     });
-    const first = nextUnitNeedingOrders(views[0], [], null);
-    if (first) get().select({ kind: first.kind, id: first.id }, true);
-    startTraining();
-    startPlanningAhead();
+    if (!isObserver) {
+      const first = nextUnitNeedingOrders(views[0], initialOrders[0] ?? [], null);
+      if (first) get().select({ kind: first.kind, id: first.id }, true);
+      startTraining();
+      startPlanningAhead();
+    }
+  };
+
+  const openSave = async (
+    save: SaveFile,
+    opts: { forkHistory?: boolean; resume?: string | null; rewind?: { from: number; prior: Rewind[] } | null; restoreOrders?: boolean } = {},
+  ) => {
+    const { forkHistory = false, resume = null, rewind = null, restoreOrders = false } = opts;
+    stopResolving();
+    set({ busy: 'Loading…', error: null });
+    try {
+      checkSaveText(save.game);
+      if (!saveHasCurrentRules(save.game)) {
+        // The site may still serve the build that made it: the game continues there, on its own rules.
+        if (await openInOwnBuild(save, resume)) {
+          set({ busy: 'Opening the version this game started on…' });
+          return;
+        }
+        throw new Error(olderRulesMessage(save.playtest));
+      }
+      if (needsOnlineHost(save)) throw new Error('This game has other players. Open Multiplayer and choose Host a saved game; they can then join the newly hosted game and take their former seats.');
+      if (save.client !== 'wasm') throw new Error('This save used the retired TypeScript engine and cannot be loaded by the Rust engine.');
+      const client = await createClient(save.client);
+      measureTurn('loadClient', () => client.load(save.game));
+      if (forkHistory) client.forkArchive?.();
+      // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
+      // empty orders or the 400ms persistence timer overwrites saved orders with null before read finishes.
+      const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
+      campaign = resume ?? newCampaignId();
+      measureTurn('afterLoad', () => afterLoad(client, keptOrders));
+      if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
+      const views = get().views;
+      set({ rewinds: rewind && views ? [...rewind.prior, { at: new Date().toISOString(), from_turn: rewind.from, to_turn: views[0].turn }].slice(-MAX_REWINDS) : saveRewinds(save) });
+      // After a rewind the record goes up at once, so the stored copy loses the turns the player went back from.
+      if (views) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
+      set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
+    }
   };
 
   // The AI empires decide while the player plans: one empire per idle moment (client.planAhead), so End Turn only has
@@ -844,13 +946,62 @@ export const useGame = create<State>((set, get) => {
     set({ training: { progress, startedAt: driver.started, capMs, waiting: false } });
   };
 
+  /** Build a single turn's report for an Observer perspective without falling back to omniscient events. */
+  const buildObserverReport = (
+    result: TurnResult,
+    perspective: ObserverPerspective,
+    prev: PlayerView | null,
+    next: PlayerView,
+  ): TurnReport => {
+    const events = observerEventsFor(result, perspective);
+    const ctx = contextFromViews(prev ?? next, next);
+    const lines = [
+      ...formatEvents(events, ctx),
+      ...releasedGarrisonLines(prev, next, ctx),
+      ...settlerSiteLines(prev, next, ctx),
+      ...objectiveCloseLines(prev, next),
+    ];
+    return {
+      turn: result.turn,
+      lines: [lines],
+      events: [events],
+      hash: result.hash,
+      moments: [[]],
+      alarms: [[]],
+      released: [releasedGarrison(prev, next)],
+      hits: [hitsForTurn(events, prev, next)],
+    };
+  };
+
+  /** Rebuild `report` and `reportHistory` from cached observer snapshots for a given perspective and cursor. */
+  const rebuildObserverReports = (
+    history: ObserverSnapshot[],
+    cursor: number,
+    perspective: ObserverPerspective,
+    view: PlayerView,
+  ): { report: TurnReport | null; reportHistory: TurnReport[] } => {
+    let reportHistory: TurnReport[] = [];
+    const start = Math.max(1, cursor - REPORT_HISTORY + 1);
+    for (let i = start; i <= cursor; i++) {
+      const turnResult = history[i]?.turnResult;
+      if (!turnResult) continue;
+      reportHistory = pushReport(reportHistory, buildObserverReport(turnResult, perspective, null, view));
+    }
+    const report = cursor > 0 && reportHistory.length > 0 ? reportHistory[reportHistory.length - 1] : null;
+    return { report, reportHistory };
+  };
+
   /** New views after a resolution: report, slide animation, fresh orders. */
   const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult) => {
     pendingPurchase = null;
     const seat = get().seat;
-    const events = next.map((v) => get().client?.kind === 'remote'
-      ? result.events : result.events_by_player?.[v.me] ?? []);
-    const alarms = next.map((v, i) => alarmsForTurn(events[i], prev[i] ?? null, v));
+    const obs = get().observer;
+    const events = next.map((v) => {
+      if (get().client?.kind === 'remote') return result.events;
+      if (obs.active) return observerEventsFor(result, obs.perspective);
+      return result.events_by_player?.[v.me] ?? [];
+    });
+    const alarms = next.map((v, i) => obs.active ? [] : alarmsForTurn(events[i], prev[i] ?? null, v));
     const lines = next.map((v, i) => {
       const ctx = contextFromViews(prev[i] ?? v, v);
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
@@ -863,13 +1014,13 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(events[seat] ?? [], prev[seat] ?? null, next[seat]);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
-    const moments = buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const moments = obs.active ? null : buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const team = next[seat].players.filter((p) => p.team === next[seat].team).map((p) => p.id);
     const eliminationTurns = { ...get().eliminationTurns };
     next.forEach((v, i) => {
       if (isEliminated(v) && !isEliminated(prev[i] ?? v)) eliminationTurns[v.me] = result.turn;
     });
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => momentsForTurn(events[i], v.me, prev[i] ?? null, v)),
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => obs.active ? [] : momentsForTurn(events[i], v.me, prev[i] ?? null, v)),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i], prev[i] ?? null, v)) };
@@ -891,8 +1042,10 @@ export const useGame = create<State>((set, get) => {
       reportArrow: null,
       pings: [],
       pingMode: false,
-      // Open the report when something notable happened to this team.
-      reportOpen: !isEliminated(next[seat]) && lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
+      // Open the report when something notable happened to this team (in observer mode keep the spectator's drawer state).
+      reportOpen: obs.active
+        ? get().reportOpen
+        : !isEliminated(next[seat]) && lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: paths.size || plan || moments ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
@@ -905,8 +1058,10 @@ export const useGame = create<State>((set, get) => {
       return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
     }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], events[seat]));
     const sel = get().selection;
+    if (sel?.kind === 'city' && !next[seat].cities.some((c) => c.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'unit' && !next[seat].units.some((u) => u.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'air' && !next[seat].aircraft?.some((a) => a.id === sel.id)) set({ selection: null });
+    if (obs.active) return;
     if (next[seat].finished) stopResolving();
     else queueObserverTurn();
   };
@@ -1002,6 +1157,7 @@ export const useGame = create<State>((set, get) => {
 
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
+    clearObserverTimer();
     remote?.disconnect(false);
     const rc = new RemoteClient(seat, name);
     if (token) rc.token = token;
@@ -1097,11 +1253,13 @@ export const useGame = create<State>((set, get) => {
         queueMicrotask(readyObserver);
         if (!prev || get().client !== rc) {
           // First view after joining.
+          clearObserverTimer();
           setNet({ mySeat: rc.seat });
           const hex = capitalOrUnit(view);
           set({
             client: rc,
             humans: [view.me],
+            observer: INACTIVE_OBSERVER,
             views: next,
             goalDecisionSeen: {},
             outcomeDismissed: false, outcomeStage: 'reveal',
@@ -1276,6 +1434,7 @@ export const useGame = create<State>((set, get) => {
     setupMode: 'solo',
     client: null,
     humans: [],
+    observer: INACTIVE_OBSERVER,
     views: null,
     seat: 0,
     ...emptySeats(0),
@@ -1304,6 +1463,7 @@ export const useGame = create<State>((set, get) => {
     airHeld: {},
     diplomacyOpen: false,
     diplomacyTeam: null,
+    diplomacyTakeover: null,
     outcomeDismissed: false, outcomeStage: 'reveal',
     defeatDismissed: [],
     eliminationTurns: {},
@@ -1367,7 +1527,10 @@ export const useGame = create<State>((set, get) => {
     meetingPeople: null,
 
     goto: (screen) => {
-      if (screen !== 'game') stopResolving();
+      if (screen !== 'game') {
+        stopResolving();
+        stopObserverPlayback();
+      }
       if (screen === 'title') {
         endHosting();
         endRelaySession();
@@ -1652,7 +1815,8 @@ export const useGame = create<State>((set, get) => {
 
     startGame: async (setup, options) => {
       stopResolving();
-      if (setup.players.filter((player) => player.is_human).length !== 1) {
+      stopObserverPlayback();
+      if (setup.players.filter((player) => player.is_human).length > 1) {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
         return;
       }
@@ -1661,6 +1825,11 @@ export const useGame = create<State>((set, get) => {
         const client = await createClient();
         await client.newGame(setup);
         afterLoad(client);
+        const isObserver = get().observer.active;
+        if (isObserver) {
+          set({ rewinds: [], introSeats: [] });
+          return;
+        }
         const first = get().views?.[0];
         const capital = first?.cities.find((city) => city.owner === first.me && city.is_capital);
         if (capital) get().select({ kind: 'city', id: capital.id }, true);
@@ -1675,62 +1844,17 @@ export const useGame = create<State>((set, get) => {
       }
     },
 
-    loadSave: async (save, forkHistory = false) => {
-      stopResolving();
-      set({ busy: 'Loading…', error: null });
-      const rewind = pendingRewind;
-      pendingRewind = null;
-      try {
-        checkSaveText(save.game);
-        if (!saveHasCurrentRules(save.game)) {
-          // The site may still serve the build that made it: the game continues there, on its own rules.
-          if (await openInOwnBuild(save, resumeCampaign)) {
-            set({ busy: 'Opening the version this game started on…' });
-            return;
-          }
-          throw new Error(olderRulesMessage(save.playtest));
-        }
-        if (needsOnlineHost(save)) throw new Error('This game has other players. Open Multiplayer and choose Host a saved game; they can then join the newly hosted game and take their former seats.');
-        if (save.client !== 'wasm') throw new Error('This save used the retired TypeScript engine and cannot be loaded by the Rust engine.');
-        const client = await createClient(save.client);
-        measureTurn('loadClient', () => client.load(save.game));
-        if (forkHistory) client.forkArchive?.();
-        measureTurn('afterLoad', () => afterLoad(client));
-        if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
-        const views = get().views;
-        set({ rewinds: rewind && views ? [...rewind.prior, { at: new Date().toISOString(), from_turn: rewind.from, to_turn: views[0].turn }].slice(-MAX_REWINDS) : saveRewinds(save) });
-        campaign = resumeCampaign ?? newCampaignId();
-        resumeCampaign = null;
-        // After a rewind the record goes up at once, so the stored copy loses the turns the player went back from.
-        if (views) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
-      } catch (e) {
-        resumeCampaign = null;
-        const message = e instanceof Error ? e.message : String(e);
-        const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
-        set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
-      }
-    },
+    loadSave: (save, forkHistory = false) => openSave(save, { forkHistory }),
 
-    continueAutosave: async (record, save) => {
-      resumeCampaign = record.campaign;
-      await get().loadSave(save);
-      resumeCampaign = null;
-      if (get().error || !get().views) return;
-      const turn = get().views![0].turn;
-      const kept = await readPendingOrders(record.campaign, turn);
-      if (kept !== null && get().views?.[0].turn === turn) restorePendingOrders(kept);
-    },
+    continueAutosave: (record, save) => openSave(save, { resume: record.campaign, restoreOrders: true }),
 
     rewindTo: async (target, save) => {
       // Left from the open game, or (from the title) from this game's newest kept turn.
       const live = target === campaign && get().views && get().client?.kind !== 'remote';
       const newest = live ? null : parseAutosave((await listAutosaves()).find((r) => r.campaign === target)?.text ?? null);
       const from = live ? get().views![0].turn : newest?.turn ?? save.turn;
-      pendingRewind = { from, prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save) };
-      resumeCampaign = target;
-      await get().loadSave(save);
-      resumeCampaign = null;
-      pendingRewind = null;
+      const rewind = { from, prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save) };
+      await openSave(save, { resume: target, rewind });
     },
 
     canPing: () => {
@@ -1778,8 +1902,8 @@ export const useGame = create<State>((set, get) => {
     setMode: (mode) => set({ mode }),
 
     editOrders: (fn, feedback) => {
-      const { seat, views, orders, ready, errors } = get();
-      if (!views || views[seat].finished || isEliminated(views[seat])) return;
+      const { seat, views, orders, ready, errors, observer } = get();
+      if (observer.active || !views || views[seat].finished || isEliminated(views[seat])) return;
       const next = fn(orders[seat], views[seat]);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(orders[seat])) return;
@@ -1881,8 +2005,8 @@ export const useGame = create<State>((set, get) => {
     },
 
     toggleReady: async (which) => {
-      const { seat, ready, errors, orders, busy, views } = get();
-      if (busy || !views || views[0].finished) return;
+      const { seat, ready, errors, orders, busy, views, observer: obs } = get();
+      if (obs.active || busy || !views || views[0].finished) return;
       const s = which ?? seat;
       const observer = isEliminated(views[s]);
       if (observer && !canResolveToEnd(views[s], get().client?.kind === 'remote' ? get().net : null)) return;
@@ -1948,6 +2072,163 @@ export const useGame = create<State>((set, get) => {
 
     reopenUnlock: (tech) => set({ unlockReopen: tech, eraReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
     reopenEra: (era, first, age) => set({ eraReopen: { era, first, age }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
+
+    observerPlay: () => {
+      const { observer, views } = get();
+      if (!observer.active || observer.playing || views?.[0]?.finished) return;
+      set({ observer: { ...observer, playing: true } });
+      scheduleObserverStep();
+    },
+
+    observerPause: () => {
+      stopObserverPlayback();
+    },
+
+    observerTogglePlay: () => {
+      if (get().observer.playing) get().observerPause();
+      else get().observerPlay();
+    },
+
+    observerSetSpeed: (speed) => {
+      const { observer } = get();
+      if (!observer.active || observer.speed === speed) return;
+      set({ observer: { ...observer, speed } });
+      if (observer.playing) scheduleObserverStep();
+    },
+
+    observerStepForward: () => {
+      const { client, observer, views } = get();
+      if (!client || !observer.active || !views) return;
+      const prevView = views[0];
+      // If rewound, replay the cached deterministic snapshot instantly (with its cached turn events if present).
+      if (observer.cursor < observer.history.length - 1) {
+        const nextCursor = observer.cursor + 1;
+        const snap = observer.history[nextCursor];
+        try {
+          client.load(snap.save);
+        } catch (e) {
+          stopObserverPlayback();
+          set({ error: `Could not step forward: ${String(e)}` });
+          return;
+        }
+        const nextView = readObserverView(client, observer.perspective);
+        if (snap.turnResult) {
+          applyTurn([prevView], [nextView], snap.turnResult);
+        } else {
+          const { report, reportHistory } = rebuildObserverReports(observer.history, nextCursor, observer.perspective, nextView);
+          set({
+            views: [nextView],
+            report,
+            reportHistory,
+            reportTurn: null,
+            reportArrow: null,
+            reportOpen: report ? get().reportOpen : false,
+            anim: null,
+            lastHash: snap.hash || null,
+            error: null,
+          });
+        }
+        set({
+          observer: { ...get().observer, cursor: nextCursor, playing: nextView.finished ? false : get().observer.playing },
+          ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
+        });
+        if (nextView.finished) clearObserverTimer();
+        return;
+      }
+      if (prevView.finished) {
+        stopObserverPlayback();
+        return;
+      }
+      let result: TurnResult;
+      try {
+        result = client.endTurn({});
+      } catch (e) {
+        stopObserverPlayback();
+        set({ error: `Could not resolve turn: ${String(e)}` });
+        return;
+      }
+      const nextView = readObserverView(client, observer.perspective);
+      const snap = { turn: nextView.turn, save: client.save(), hash: result.hash, turnResult: result };
+      const history = [...observer.history, snap];
+      applyTurn([prevView], [nextView], result);
+      set({
+        observer: {
+          ...get().observer,
+          history,
+          cursor: history.length - 1,
+          playing: nextView.finished ? false : get().observer.playing,
+        },
+        ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
+      });
+      if (nextView.finished) clearObserverTimer();
+    },
+
+    observerStepBack: () => {
+      const { client, observer } = get();
+      if (!client || !observer.active || observer.cursor <= 0) return;
+      clearObserverTimer();
+      const prevCursor = observer.cursor - 1;
+      const snap = observer.history[prevCursor];
+      try {
+        client.load(snap.save);
+      } catch (e) {
+        set({ error: `Could not step back: ${String(e)}`, observer: { ...observer, playing: false } });
+        return;
+      }
+      const nextView = readObserverView(client, observer.perspective);
+      const sel = get().selection;
+      const keepSel = sel && (
+        (sel.kind === 'city' && nextView.cities.some((c) => c.id === sel.id)) ||
+        (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
+        (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
+      ) ? sel : null;
+      // Rebuild perspective-filtered reports up to prevCursor (no stale events from later turns).
+      const { report, reportHistory } = rebuildObserverReports(observer.history, prevCursor, observer.perspective, nextView);
+      set({
+        views: [nextView],
+        selection: keepSel,
+        observer: { ...observer, cursor: prevCursor, playing: false },
+        report,
+        reportHistory,
+        reportTurn: null,
+        reportArrow: null,
+        reportOpen: report ? get().reportOpen : false,
+        anim: null,
+        outcomeDismissed: false,
+        outcomeStage: 'reveal',
+        lastHash: snap.hash || null,
+        error: null,
+      });
+    },
+
+    observerSetPerspective: (perspective) => {
+      const { client, observer } = get();
+      if (!client || !observer.active || observer.perspective === perspective) return;
+      const nextView = readObserverView(client, perspective);
+      const sel = get().selection;
+      const keepSel = sel && (
+        (sel.kind === 'city' && nextView.cities.some((c) => c.id === sel.id)) ||
+        (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
+        (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
+      ) ? sel : null;
+      const hex = perspective === 'god' ? null : capitalOrUnit(nextView);
+      const { report, reportHistory } = rebuildObserverReports(observer.history, observer.cursor, perspective, nextView);
+      set({
+        views: [nextView],
+        selection: keepSel,
+        observer: { ...observer, perspective },
+        report,
+        reportHistory,
+        reportTurn: null,
+        reportArrow: null,
+        reportOpen: report ? get().reportOpen : false,
+        anim: null,
+        ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
+        // Close single-empire modals when switching to God view so stale tech/city views don't linger.
+        techOpen: perspective === 'god' ? false : get().techOpen,
+        citiesOpen: perspective === 'god' ? false : get().citiesOpen,
+      });
+    },
 
   };
 });
@@ -2016,7 +2297,7 @@ let ordersAtRisk = false;
 function keepOrdersNow() {
   ordersTimer = null;
   const s = useGame.getState();
-  if (!s.client || s.client.kind === 'remote' || !s.views) { ordersAtRisk = false; return; }
+  if (!s.client || s.client.kind === 'remote' || !s.views || s.observer.active) { ordersAtRisk = false; return; }
   const turn = s.views[0].turn;
   const pending = s.orders.some((list) => list.length > 0);
   const text = pending ? JSON.stringify(s.orders) : null;

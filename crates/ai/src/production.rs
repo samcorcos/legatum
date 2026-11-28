@@ -5192,6 +5192,11 @@ impl Planner<'_> {
     /// empire's economic bent. The automatic upgrade counts for half, since it waits on research.
     /// It competes with Settlers and units in `choose_item`'s time-discounted ranking.
     fn improvement_value(&self, opt: &ProductionOption) -> i32 {
+        if let ProductionItem::Improvement { tile, .. } = opt.item
+            && self.view().tile(tile).is_some_and(|t| t.blocked)
+        {
+            return 0;
+        }
         let Some(preview) = &opt.improvement else {
             return 0;
         };
@@ -9560,10 +9565,21 @@ mod ai_caps_tests {
 
         let mut p_off = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
         p_off.difficulty = AiDifficulty::Hard;
-        p_off.decisions.trailing_science_focus = 0;
+        assert_eq!(p_off.decisions.trailing_science_focus, 0);
 
         let mut tally = empty_tally();
         tally.army = 2;
+        assert_eq!(
+            p_off.trailing_science_building_bonus(
+                0,
+                &view.cities[0],
+                &lib_opt,
+                &tally,
+                BuildingKind::Library,
+            ),
+            0,
+            "default trailing_science_focus=0 must be a no-op"
+        );
         let lib_on = p_on.item_value(0, &view.cities[0], &lib_opt, &tally);
         let lib_off = p_off.item_value(0, &view.cities[0], &lib_opt, &tally);
         let uni_on = p_on.item_value(0, &view.cities[0], &uni_opt, &tally);

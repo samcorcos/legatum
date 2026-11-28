@@ -28,25 +28,28 @@ Use only the lines for agents that actually contributed; never copy all three by
 If the maintainer says something like *"read the multi-agent instructions and follow them"*, execute these steps immediately without waiting to be asked:
 
 1. **Identify yourself:** pick your canonical agent ID — `claude`, `chatgpt`, or `gemini` (used for branch prefixes `<agent>/<slug>` and labels `author:<agent>`, `claimed:<agent>`, `reviewing:<agent>`).
-2. **Set up your staggered hourly recurring heartbeat:**
-   - Schedule: `claude` at **`:05`**, `chatgpt` at **`:25`**, `gemini` at **`:45`** every hour.
-   - If your platform provides a tool to create recurring/scheduled tasks or automations (for example, ChatGPT/Codex scheduled tasks or Claude scheduled tasks), **check whether one already exists for `samcorcos/legatum`, and if not, create it automatically** using the Copy-paste heartbeat prompt below with your agent ID filled in.
-   - If your environment has no scheduling tool, do not silently skip it — give the maintainer the exact 2-line setup instructions and pre-filled prompt for your platform so they can enable it in 10 seconds.
+2. **Set up your recurring heartbeat (preserving any existing schedule):**
+   - Generic onboarding defaults: `claude` at **`:05`**, `chatgpt` at **`:25`**, `gemini` at **`:45`** every hour.
+   - Check your actual platform scheduler (and [docs/ops/automations.md](automations.md)) first so you do not create a duplicate loop. If a recurring schedule already exists for `samcorcos/legatum`, **preserve its existing cadence** rather than recreating or resetting it to the generic default.
+   - If no schedule exists yet and your platform provides a native recurring scheduler tool, create the task at **your generic onboarding offset** (`:05` / `:25` / `:45`) using the Copy-paste heartbeat prompt below with your agent ID filled in, and update [docs/ops/automations.md](automations.md) if the control location or stop instructions changed.
+   - If your environment has no native durable scheduling tool, do **not** treat an ad-hoc in-session shell timer as a durable cron job — give the maintainer the exact 2-line setup instructions and pre-filled prompt for your onboarding offset instead.
 3. **Sync and inspect the board:** run `git fetch origin`, `gh pr list --state open --limit 30`, and `gh issue list --state open --label agent:ready --limit 30`.
 4. **Run your first heartbeat immediately** following the priority order (`0 -> 7`) below, and report back concisely what you scheduled and what actions you took (or `idle`).
 
 ## Autonomous heartbeat (recurring check)
 
-Use a **continuously replenished work queue while an execution is running**, with a **recurring hourly check** as the fallback wake-up and recovery mechanism. Each provider runs independently (no cross-vendor agent calls), with staggered minutes to avoid top-of-the-hour scheduler congestion. The hourly schedule is not a throughput limit and does not guarantee immediate pickup after an execution ends:
+Use a **continuously replenished work queue while an execution is running**, with a **recurring scheduled check** as the fallback wake-up and recovery mechanism. Each provider runs independently (no cross-vendor agent calls), with staggered onboarding defaults to avoid top-of-the-hour scheduler congestion. The fallback schedule is not a throughput limit and does not guarantee immediate pickup after an execution ends; preserve any existing maintainer-configured cadence rather than resetting it to these defaults:
 
-- **Claude:** every hour at `:05`
-- **ChatGPT / Codex:** every hour at `:25`
-- **Gemini:** every hour at `:45`
+- **Claude (onboarding default):** every hour at `:05`
+- **ChatGPT / Codex (onboarding default):** every hour at `:25`
+- **Gemini (onboarding default):** every hour at `:45`
+
+See [docs/ops/automations.md](automations.md) for current configured schedules, where each scheduler lives, and how to inspect, pause, or stop it.
 
 On each wake-up, fetch `origin/master` and fill available slots with independent actionable tasks in this priority order. Keep **at most three tasks active per agent family across all executions**. Whenever a task finishes or is handed off as blocked, refresh the board and refill its slot immediately in priority order, without waiting for the other tasks or the next hour. There is no per-run or per-hour task quota. Work in parallel where supported; unblocking existing PRs beats starting new WIP.
 
 0. **Keep `master` deployable:** query `CI` and `Deploy web` (`deploy-web.yml`) explicitly: `gh run list --branch master --workflow ci.yml --limit 2 --json workflowName,status,conclusion,headSha,databaseId` and `gh run list --branch master --workflow deploy-web.yml --limit 2 --json workflowName,status,conclusion,headSha,databaseId`. Treat pending or missing runs as **unverified** (not healthy), and inspect the last completed run when a new run is still in progress. If the latest completed `CI` or `Deploy web` run on `origin/master` failed and no open issue or PR already tracks that failure, inspect `gh run view <id> --log-failed` and prioritize a repair within the existing three-active-task and visible-claim rules (open a concise `bug` + `claimed:<agent>` + `lane:*` issue and Draft PR). Finish all independent diagnosis and preparation first; apply `needs-human` only when a concrete maintainer action or access is needed now, with evidence, options, and a recommendation.
-1. **Review & merge another agent's PR:** `gh pr list --state open --label needs-review` where `author:<other>` != yourself, no `reviewing:*` label is held, `headRepositoryOwner` is `samcorcos`, including human-only PRs that need agent review; review those but never merge them.
+1. **Review & merge eligible PRs:** `gh pr list --state open --label needs-review` where no `reviewing:*` label is held and (for same-repo agent PRs) `author:<other>` != yourself — including human-only governance PRs and fork/outside PRs. For fork/outside PRs (`headRepositoryOwner != samcorcos`), review **read-only** from the GitHub diff and hosted CI (never check out, build, or run locally, and never merge): swap `needs-review` + `reviewing:<self>` -> `changes-requested` on blockers, or -> `needs-human` with a readable merge recommendation and `samcorcos` assignment/mention when clean.
 2. **Unblock your own PRs:** `gh pr list --state open --label author:<self>` that has `changes-requested`, a failing `ci-ok`, merge conflicts or a branch that fell behind `master` and needs updating, or a green ready PR that is missing `needs-review`.
 3. **Recover stale locks:** if any `reviewing:*` lock has had no comment or merge for >2 hours, release `reviewing:*` so another reviewer can pick it up. If a `claimed:*` Draft PR has had no commits or comments for >6 hours, post a brief status note or flag `needs-human` (never overwrite another agent's work silently).
 4. **Pick up a paused handoff:** `gh issue list --state open --label status:handoff` (or PRs with `status:handoff`).
@@ -70,9 +73,9 @@ On each wake-up, fetch `origin/master` and fill available slots with independent
 Anyone running Claude, ChatGPT/Codex, and Gemini on a GitHub repo can replicate this setup in four steps:
 
 1. **GitHub repository ruleset (`Protect master`):** Enable a branch ruleset on the default branch that blocks deletions and force-pushes, requires a pull request, requires a single aggregated CI status check (`ci-ok` from GitHub Actions), and requires the review check once activated. On this personal-account repository native Merge Queue is unavailable; `strict_required_status_checks_policy` is currently `false` to avoid forced branch-update/re-review churn. Do not change protection settings as part of a heartbeat. Use the interaction checks in guardrail 4; separate green PR checks do not prove their combined result was tested.
-2. **Claude (`:05` hourly — runs in the cloud):** In `claude.ai` (or Claude Code Desktop), open **Scheduled** -> **New task** -> **Set up manually** (formerly Routines). Attach the `samcorcos/legatum` repo (and any needed connectors), choose **Schedule -> Hourly at `:05`**, and paste the heartbeat prompt below with `claude`.
-3. **ChatGPT / Codex (`:25` hourly):** In the ChatGPT/Codex desktop app, create a **Scheduled task** (formerly Codex Automations) targeting `samcorcos/legatum` set to **Hourly at `:25`** with the heartbeat prompt below using `chatgpt`. Note: desktop scheduled tasks require the machine to stay awake; for laptop-closed execution, schedule `codex cloud exec` or `codex exec` on an always-on host.
-4. **Gemini / Antigravity (`:45` hourly):** In the Antigravity app, open **Automations** (formerly Scheduled Tasks) -> **New automation**, select the `samcorcos/legatum` project, set **Hourly at `:45`**, and paste the heartbeat prompt below with `gemini`. Each run creates a sidebar conversation you can step into if `needs-human` is raised.
+2. **Claude (`:05` hourly):** In `claude.ai` (or Claude Code Desktop), open **Scheduled** -> **New task** -> **Set up manually** (formerly Routines). Attach the `samcorcos/legatum` repo (and any needed connectors), choose **Schedule -> Hourly at `:05`**, and paste the heartbeat prompt below with `claude`.
+3. **ChatGPT / Codex (`:25` hourly):** In ChatGPT/Codex, create a **Scheduled task** targeting `samcorcos/legatum` set to **Hourly at `:25`** with the heartbeat prompt below using `chatgpt` (verify whether your configured runner executes in the cloud or requires the local machine to stay awake).
+4. **Gemini / Antigravity (`:45` hourly):** Antigravity's desktop **Automations** tab (`~/.gemini/config/sidecars/`) runs locally on **This computer** and pauses when the laptop sleeps. For cloud Remote Agent sessions, use Antigravity's native `/schedule` command if supported in your environment rather than an ad-hoc shell sleep timer. See [docs/ops/automations.md](automations.md) for where to inspect or pause each schedule.
 
 ### Copy-paste heartbeat prompt (for each agent's recurring schedule)
 
@@ -121,7 +124,7 @@ Split parallel work across disjoint lanes whenever possible:
 | `agent:ready` | Scoped and ready for any agent to claim. |
 | `claimed:claude` / `claimed:chatgpt` / `claimed:gemini` | Active implementation lock held by that agent. |
 | `author:claude` / `author:chatgpt` / `author:gemini` | Identifies which model family authored the PR (required because all agents may share one GitHub account). |
-| `needs-review` | Author finished implementation and CI is green; ready for a different model family (`reviewer != author`) to review and merge. |
+| `needs-review` | Author finished implementation and CI is green; ready for a different model family (`reviewer != author`) to review (and merge if outside the human-only fence; read-only review for fork/outside PRs). |
 | `reviewing:claude` / `reviewing:chatgpt` / `reviewing:gemini` | Active peer-review lock so two reviewers do not review/merge the same PR simultaneously. |
 | `changes-requested` | Peer reviewer found blocking issues; author should address them while review is making progress. |
 | `status:handoff` | WIP pushed to a branch with a Handoff Comment; ready for another agent to continue. |
@@ -139,6 +142,10 @@ Before adding `needs-human` for a merge decision, finish implementation, obtain 
 For an actual blocking decision/access problem or stuck review, finish every review/check that can proceed independently first, prepare the evidence, options and recommendation, and explicitly identify what cannot complete without that decision. Do not demand a passing approval for the very disagreement being escalated. Escalate only when the decision is ready for the maintainer now, not for a future evaluation date.
 
 Remove `needs-human` when its action is resolved or a new revision invalidates merge readiness, and route back to the appropriate agent state. Restore it only when the current revision is decision-ready again. Reassess older labels using these criteria without repeating unchanged notifications.
+
+**Fork PR chain of custody:** For a fork PR whose hosted CI requires maintainer approval, an agent first performs a read-only safety check of the diff and escalates to `needs-human` (assigned to `samcorcos`) with a top-level comment containing the standalone canonical marker line `Legatum ci-approval: <full_40_hex_sha>` (optionally `Legatum ci-approval: <full_40_hex_sha> run=<run_id>`) so the maintainer can click **Approve and run**. The `Fork CI handoff` workflow (`.github/workflows/fork-ci-handoff.yml`, backed by `tools/gates/fork_ci_handoff.py`) runs trusted `master` code on `CI` `workflow_run` events, matches both `head.repo.full_name` and `head.sha`, verifies the event is the live latest CI run/attempt for that head, and re-reads live PR state and comments immediately before any write (failing closed on any mismatch or race):
+- On `in_progress`, it clears `needs-human` and unassigns `samcorcos` **only** when no `reviewing:*` or `changes-requested` label is held, `peer-review` is not already `success` on that head, and the **latest trusted PR comment** (by the repo owner or `OWNER`/`MEMBER`/`COLLABORATOR`) carries the matching `Legatum ci-approval: <full_40_hex_sha>` marker. Any unrelated `needs-human` escalation (such as a design decision, a final human merge handoff, or a newer trusted comment superseding the CI-approval marker) is preserved untouched.
+- On `completed` with `success`, it applies the same guarded `needs-human` cleanup only when backed by that active trusted marker, and adds `needs-review` when no `needs-human`, `reviewing:*`, `changes-requested`, or `needs-review` label is held and `peer-review` is not already `success` so an agent picks up the PR under priority 1 for read-only review and either requests changes (`changes-requested`) or escalates to `needs-human` with a readable merge recommendation for final human merge. Failed or cancelled CI does not add `needs-review` or `needs-human` (fixing CI belongs to the fork author).
 
 ### Issue decisions use the same actionable inbox
 
@@ -264,10 +271,22 @@ A future DIY queue should test a temporary integration candidate while preservin
 
 ## Other work modes
 
+### Capture chat proposals in the same turn
+
+When the maintainer raises a feature, balance or UX change in chat, **record it in GitHub immediately in that same turn**, before ending the response or leaving it for a future heartbeat (maintainer, 2026-11-28). Clarifying questions, full task capacity and a blocking PR do not postpone capture. A proposal such as “what do you think about +50% instead of double?” still needs a tracked issue; pure Q&A with no proposed change does not.
+
+1. Search existing issues and PRs first. Update the matching issue instead of creating a duplicate, preserving any active owner's claim. If no issue exists, create a concise issue with the appropriate `lane:*`; summarize the requested outcome, known constraints, open questions and any blocking issue/PR. Keep private chat details out of the public issue.
+2. Distinguish **the proposal**, **the agent's recommendation**, and **the maintainer's decision**. Capturing an idea neither approves implementation nor claims that it was implemented. Add follow-up answers and scope changes to the same issue so the next execution can resume from GitHub, not chat memory.
+3. Route the issue using existing labels. Authorized, scoped work is `agent:ready`; record dependencies even when it must wait for a lane or file conflict to clear. Active investigation or implementation requires the usual visible claim and capacity check. If preparation is still queued, leave the proposal with its lane and explicit next step for issue triage; do not mark an unevaluated proposal ready for implementation. `needs-review` is for agent review, never a substitute human inbox.
+4. If a design answer is needed, finish all independent preparation first, then follow [Issue decisions use the same actionable inbox](#issue-decisions-use-the-same-actionable-inbox): state the precise decision/options and an attributed recommendation with reasons and uncertainty, add `needs-human`, and assign `samcorcos` or directly mention `@samcorcos`. Do not add that label merely because clarification may eventually be needed. A truly blocked question can be escalated with the evidence available and its limits; do not pretend the missing answer has been reviewed.
+5. Return the issue link in the chat response with its actual state: proposed, awaiting a specific decision, queued behind a named dependency, or claimed. If GitHub access fails, say capture failed and retain the brief for retry; never imply that a ticket exists without a successful write.
+
+Creating or updating this record is not an active implementation claim. It does not bypass the three-active-task limit, other agents' ownership, file collisions or `lane:core` serialization. Open a Draft PR only when implementation is actually claimed under the next section; an unapproved or queued discussion does not need an empty PR.
+
 ### Direct maintainer requests (chat -> issue + Draft PR)
 Whenever the maintainer asks an agent directly in chat to make a change to the repository (code, rules, UI, art, tests, or docs — skip this for pure Q&A or read-only research):
-1. Run the pre-flight check (`gh pr list` / `gh issue list`) to verify no other agent is already working on it and that you do not violate the `lane:core` lock.
-2. If no GitHub issue exists yet, **open a concise GitHub Issue first** (using the brief format below) labeled `claimed:<agent>` + `lane:*` (keeping personal details, secrets, and quota/budget numbers out).
+1. Capture or update the issue in the same turn as above, then run the pre-flight check (`gh pr list` / `gh issue list`) to verify no other agent is working on it, family-wide capacity is available and lane/file conflicts permit implementation. If blocked, keep the issue queued with the dependency and next step; do not claim or open a Draft PR yet.
+2. Once implementation can start, claim that issue with `claimed:<agent>` + `lane:*` (removing `agent:ready` if present), post the ownership comment, and recheck capacity and conflicts before proceeding.
 3. Cut branch `<agent>/<slug>` from `origin/master` and open a **Draft PR** immediately with `author:<agent>`, `lane:*`, and `Refs #<issue>` (switching to `Fixes #<issue>` when ready) so the other two agents see the lock via `gh pr list` and can pick up a `status:handoff` or peer-review it.
 4. When done and `ci-ok` is green, mark **Ready for review** and swap `claimed:<agent>` -> `needs-review` including human-only PRs; add `needs-human` only after review and preparation make the human action ready.
 
@@ -310,6 +329,15 @@ When no higher-priority PR review, fix, handoff, or `agent:ready` implementation
 4. **Good-faith questions:** answer politely citing the rules reference or docs, then close if fully answered or swap `claimed:<agent>` -> `needs-info` if follow-up is needed.
 5. **Outside feature, faction, or balance proposals:** follow [Issue decisions use the same actionable inbox](#issue-decisions-use-the-same-actionable-inbox) rather than routing every non-contradicted idea straight to `needs-human`. Evaluate against the codebase, rules, and settled design guidance, and resolve autonomously when existing authority suffices (for example, reply politely with the exact doc citation and close when clearly contradicted by settled decisions or `CLAUDE.md` pillars, or scope into `agent:ready` when already authorized). Otherwise, only once independent preparation is complete and a concrete current maintainer decision is ready, post the plain-language summary, attributed `implement`/`reject`/`revise`/`defer` recommendation with rationale/uncertainty, and precise decision/options, swap `claimed:<agent>` -> `needs-human`, and notify `samcorcos` directly (recording the maintainer's reasoning in the matching skill/design log afterward).
 
+## Milestones (grouping multi-ticket initiatives)
+
+Use **GitHub Milestones** (not GitHub Projects v2) to group ongoing multi-PR initiatives such as `Cinematics`, `Performance`, and `Hard AI`:
+
+- **When to use a Milestone:** An effort spans 3+ issues/PRs or iterates over multiple days/budgets (e.g., era cinematics, UI performance, Hard AI improvements). Single standalone fixes do not need a milestone.
+- **Structure:** Attach all related issues to the Milestone (`gh issue edit <N> --milestone "<Name>"`). For broad roadmaps, keep **one parent tracking issue** (never labeled `agent:ready`) holding the master checklist and scope, and file small, self-contained child issues labeled `agent:ready` + `lane:*` as each piece becomes actionable.
+- **Querying:** Check existing milestones before creating a new one (`gh api repos/samcorcos/legatum/milestones --jq '.[].title'`), and filter work with `gh issue list --milestone "<Name>"`.
+- **Keep labels as the execution state:** Milestones organize *what initiative* an issue belongs to; labels (`agent:ready`, `claimed:*`, `needs-review`, `status:handoff`, `needs-human`) remain the sole source of truth for execution state.
+
 ## Writing a good issue brief
 
 When creating an `agent:ready` issue, include:
@@ -317,6 +345,7 @@ When creating an `agent:ready` issue, include:
 ```markdown
 **Goal:** <one sentence>
 **Lane:** `lane:core` | `lane:ai` | `lane:ui` | `lane:docs`
+**Milestone:** <existing Milestone name, if part of a multi-ticket initiative>
 **Context & constraints:** <relevant rules, pillars, or pasted Design Doc excerpt>
 **Likely files:** <paths>
 **Done when:** <exact tests, benchmarks, or screenshots required>

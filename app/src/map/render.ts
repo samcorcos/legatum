@@ -202,7 +202,12 @@ function terrainFor(view: PlayerView, style: MapStyle, dpr: number): TerrainCach
   let c = caches.get(key);
   if (!c) {
     // Keep at most the two seats of the current look and map.
-    for (const k of [...caches.keys()]) if (!k.startsWith(`${style.id}|`) || !k.includes(`|${view.width}x${view.height}|${dpr}|`)) caches.delete(k);
+    for (const k of [...caches.keys()]) {
+      if (!k.startsWith(`${style.id}|`) || !k.includes(`|${view.width}x${view.height}|${dpr}|`)) {
+        caches.get(k)?.dispose();
+        caches.delete(k);
+      }
+    }
     const t0 = performance.now();
     c = new TerrainCache(view, style, dpr);
     perf.buildMs = performance.now() - t0;

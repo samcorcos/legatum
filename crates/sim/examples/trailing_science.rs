@@ -401,6 +401,9 @@ fn summarize(label: &str, results: &[GameResult], diagnose: bool) {
         end_spread,
         end_top2,
     );
+    println!(
+        "  (checkpoint averages are conditional descriptive means over running games / surviving seats, not paired same-seat means)"
+    );
     for &cp in &CHECKPOINTS {
         let snaps: Vec<&Snapshot> = results
             .iter()
@@ -409,6 +412,11 @@ fn summarize(label: &str, results: &[GameResult], diagnose: bool) {
         if snaps.is_empty() {
             continue;
         }
+        let running_games = snaps.len();
+        let total_games = results.len();
+        let tr_games = snaps.iter().filter(|s| s.trailing_seats > 0).count();
+        let tr_seats: u32 = snaps.iter().map(|s| s.trailing_seats).sum();
+        let seat_alive_n = snaps.iter().filter(|s| s.seat_alive).count();
         let tr_sci = mean(
             snaps
                 .iter()
@@ -440,8 +448,7 @@ fn summarize(label: &str, results: &[GameResult], diagnose: bool) {
         let seat_libs: u32 = snaps.iter().map(|s| s.seat_libs).sum();
         let seat_unis: u32 = snaps.iter().map(|s| s.seat_unis).sum();
         println!(
-            "  T{cp:>3} (g={:>2}): trail_sci={tr_sci:5.1} trail_era_gap={tr_gap:.2} trail_lib={:4.1}% trail_uni={:4.1}% vp_spread={spread:.2} | seat_sci={seat_sci:5.1} seat_lib={:4.1}% seat_uni={:4.1}%",
-            snaps.len(),
+            "  T{cp:>3} (g={running_games:>2}/{total_games:<2} tr_g={tr_games:>2} tr_seats={tr_seats:>3} seat_alive={seat_alive_n:>2}/{running_games:<2}): trail_sci={tr_sci:5.1} trail_era_gap={tr_gap:.2} trail_lib={:4.1}% trail_uni={:4.1}% vp_spread={spread:.2} | seat_sci={seat_sci:5.1} seat_lib={:4.1}% seat_uni={:4.1}%",
             if tr_cities > 0 {
                 tr_libs as f64 * 100.0 / tr_cities as f64
             } else {

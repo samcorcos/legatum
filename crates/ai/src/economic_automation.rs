@@ -117,6 +117,9 @@ pub(crate) fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> 
                     )
                 }
                 ProductionItem::Improvement { tile, .. } => {
+                    if view.tile(tile).is_some_and(|t| t.blocked) {
+                        return None;
+                    }
                     let preview = o.improvement.as_ref()?;
                     let mut gain = if tile.distance(city.pos) <= data::CITY_WORK_RADIUS {
                         raw_gain(preview.gain)
@@ -315,6 +318,7 @@ mod tests {
             tile: off(9, 8),
             resource: Resource::Copper,
             gain: Yields::new(0, 2, 0, 0),
+            repair: false,
             upgrade: None,
         });
         improvement.turns = 1;
@@ -430,5 +434,47 @@ mod tests {
                 building: BuildingKind::Market
             })
         );
+    }
+    #[test]
+    fn blocked_repair_is_skipped_until_tile_is_cleared() {
+        let mut v = view();
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.options.retain(|o| {
+            o.item
+                == ProductionItem::Project {
+                    project: IndustryProject::Gold,
+                }
+        });
+        let tile_hex = off(9, 8);
+        let repair_item = ProductionItem::Improvement {
+            tile: tile_hex,
+            improvement: ImprovementKind::Mine,
+        };
+        let mut repair = d.options[0].clone();
+        repair.item = repair_item;
+        repair.cost = 18;
+        repair.turns = 3;
+        repair.improvement = Some(ImprovementPreview {
+            tile: tile_hex,
+            resource: Resource::Iron,
+            gain: Yields::new(0, 2, 0, 0),
+            upgrade: None,
+            repair: true,
+        });
+        d.options.push(repair);
+
+        // Tile occupied/blocked by an enemy: automated economy must not waste production repairing it.
+        let idx = v.index(tile_hex).expect("tile in bounds");
+        v.tiles[idx].blocked = true;
+        assert_eq!(
+            choose(&v, CityId(1)),
+            Some(ProductionItem::Project {
+                project: IndustryProject::Gold
+            })
+        );
+
+        // Once the enemy is cleared, automated economy chooses the repair.
+        v.tiles[idx].blocked = false;
+        assert_eq!(choose(&v, CityId(1)), Some(repair_item));
     }
 }

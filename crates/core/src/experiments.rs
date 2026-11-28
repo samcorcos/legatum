@@ -116,7 +116,7 @@ faction_rules! {
     RomeNoSettlers => ("rome_no_settlers", Rome, Drawback),
     RomeLegionary => ("rome_legionary", Rome, Strength),
     RomeCastrum => ("rome_castrum", Rome, Strength),
-    // The Nile (designer, 2026-11-21): doubled Food, no Production, surplus Food builds and a
+    // The Nile (designer, 2026-11-21): +50% Food, no Production, surplus Food builds and a
     // Grow project grows. Switching it off restores the earlier rule (`EgyptConstruction`).
     EgyptNile => ("egypt_nile", Egypt, Strength),
     RomeGoal => ("rome_goal", Rome, Strength),
@@ -374,8 +374,8 @@ pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
 /// `objective-scale` can vary the counts in VP pacing batches.
 pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
 
-/// The Nile doubles Egypt's Food (designer, 2026-11-21: "double food yield, no production").
-pub const EGYPT_NILE_FOOD_PERCENT: u16 = 200;
+/// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
+pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
 /// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).

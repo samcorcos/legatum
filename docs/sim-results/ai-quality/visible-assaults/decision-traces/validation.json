@@ -1,0 +1,74 @@
+[
+  {
+    "seed": 7102,
+    "arm": "baseline",
+    "finished": true,
+    "trace_rows": 0,
+    "trace_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7102,
+    "arm": "candidate",
+    "finished": true,
+    "trace_rows": 5,
+    "trace_sha256": "01c72e5903e7aa7ca4c8c7562251c98a674ceff474f39b58ede7a531c9e00158",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7105,
+    "arm": "baseline",
+    "finished": true,
+    "trace_rows": 11,
+    "trace_sha256": "31c1fb3eecd6527ec0ebc81599d7a44f3123c2b75770a23a2a7ba7b9455ad0f1",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7105,
+    "arm": "candidate",
+    "finished": true,
+    "trace_rows": 11,
+    "trace_sha256": "6a59ff6ba6f8d4b67f4183faecd9af36da536b08987606e90b92f4b27baa6032",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7110,
+    "arm": "baseline",
+    "finished": true,
+    "trace_rows": 4,
+    "trace_sha256": "d92d67025d544e8ccce1a5e51bfa521e9752d397edfc7f5e4c1e0b4dbb98c699",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7110,
+    "arm": "candidate",
+    "finished": true,
+    "trace_rows": 4,
+    "trace_sha256": "c87ae9b12d58bb3cce63633f60c00378ae4f9dbe70183e816f7fab0febab6654",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7149,
+    "arm": "baseline",
+    "finished": true,
+    "trace_rows": 4,
+    "trace_sha256": "ea752ccf9507d700e6b9ac1b685c7beeec39821e181efbdb95bfbcac240a46ad",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  },
+  {
+    "seed": 7149,
+    "arm": "candidate",
+    "finished": true,
+    "trace_rows": 4,
+    "trace_sha256": "1ce4e22c62c7e4e27b70a6b05facad63e9259a856ff051dff4d6f0f60a6fc1b9",
+    "trace_off_equals_on": true,
+    "equals_original_raw_and_published": true
+  }
+]
