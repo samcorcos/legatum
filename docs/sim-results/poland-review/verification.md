@@ -1,6 +1,6 @@
 # Local verification and remaining review
 
-These are author-run checks, not GitHub `ci-ok` or peer approvals. Measurement source: `48182461`; later review changes affect build-card copy, tests and evidence, not simulation rules or AI.
+These are author-run checks, not GitHub `ci-ok` or peer approvals. Measurement source: `48182461`; later review changes affect build-card copy, tests and evidence, and merge upstream observer views/UI and advisor lessons without changing simulation rules or AI.
 
 | Check | Command / evidence | Result |
 | --- | --- | --- |
@@ -16,13 +16,15 @@ These are author-run checks, not GitHub `ci-ok` or peer approvals. Measurement s
 | Static gates | `python3 tools/gates/check.py HEAD --base origin/master --checks-only` | Hygiene, public claims, e2e strings, engine invariants and art passed; reviews deliberately not certified by this command |
 | Art distinctness | `vitest run src/artDistinct.test.ts` | Both tests passed after installing Chromium |
 
+The first evidence packaging attempt exceeded the static gate’s 2 MB limit for two historical extracts and the portrait contact sheet. The extracts were reduced to the documented outcome projection without changing the recomputed summary, and the contact sheet was compressed.
+
 The local Node runtime needs `--liftoff-only` for the WASM-heavy tests; this is a test invocation, not an application configuration change. Browser fixture iterations corrected a second human seat (Continue correctly rejects multiplayer saves), a tooltip selector, and a screenshot scroll position. They did not require changing the save loader. A run invoked from repository root instead of `app` failed to locate its fixture WASM; the corrected invocation passed.
 
 ## Visual inspection
 
 The committed [screenshots](screenshots/) show faction selection, continued play, the city production card, Gold breakdown, General Muster and the Hussar combat forecast at both desktop sizes. The forecast and its charge breakdown fit inside both windows. The Gold breakdown explicitly identifies Grain Trade. Inspecting the first city capture exposed the inherited Market +3 summary; the corrected screenshot shows the Cloth Hall’s +5 and a regression now checks it.
 
-The [art contact sheets](art/) compare the Polish portrait, heraldry, Hussar, Cloth Hall and Muster with neighboring set members in colour and greyscale. The wing gives the cavalry miniature a distinct silhouette; the cream base, palette and painted lighting match its set. The paired portrait and trading hall have distinct subjects. No new asset edits were made during this review. Folder inventories were updated for Poland. The image source archive limitation remains disclosed in `app/src/assets/PROVENANCE.md`.
+The [art contact sheets](art/) compare the Polish portrait, heraldry, Hussar, Cloth Hall and Muster with neighboring set members in colour and greyscale. The wing gives the cavalry miniature a distinct silhouette; the cream base, palette and painted lighting match its set. The paired portrait and trading hall have distinct subjects. No game assets were edited during this review; the portrait comparison sheet is compressed WebP to meet the evidence file-size limit. Folder inventories were updated for Poland. The image source archive limitation remains disclosed in `app/src/assets/PROVENANCE.md`.
 
 Terrain captures additionally cover grassland, desert and forest at normal and far zoom. Author inspection found no new Polish asset blocker. This is not an independent art/UI verdict; exact-head specialist approval remains for the repository reviewers. The same-family advisor review found the new desktop targets reachable; design review found the teammate-garrison case, which is now fixed. No provisional review is represented as a signed final-head PASS.
 
