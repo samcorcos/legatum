@@ -537,7 +537,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
     s.jumpTo(city.pos);
   };
-  const buyTile = (slot: 'row' | 'inline' | 'territory') => city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
+  const buyTile = (slot: 'row' | 'inline' | 'territory') => !observerActive && city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
   // A lit tile clicked on the map becomes the order the placement was opened for (run by the effect above the early return).
   applyPlacePick.current = () => {
     if (!place?.pick || place.city !== city.id || !place.building) return;
@@ -818,7 +818,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     Automate <kbd className="kbd">I</kbd>
   </button>;
   const autoReason = buildFocus && !idleChoice ? <p className="cp-automation-reason">Your queue goes first. When it empties, the city chooses economic investments.</p> : null;
-  const automationRow = city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
+  const automationRow = !observerActive && city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
     {autoSelect}
     {autoReason}
   </section> : null;

@@ -127,6 +127,20 @@ function makeFakeObserverClient() {
 
 describe('AI-vs-AI Observer Mode', () => {
   beforeEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
     useGame.setState({
       screen: 'title',
       client: null,
@@ -290,16 +304,22 @@ describe('AI-vs-AI Observer Mode', () => {
     expect(useGame.getState().observer.perspective).toBe(1);
 
     // Keyboard shortcuts: Right advances, Left rewinds, Space toggles Play/Pause
-    handleGameKey(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-    expect(useGame.getState().views?.[0].turn).toBe(3);
+    perspSel.blur();
+    window.addEventListener('keydown', handleGameKey);
+    try {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(useGame.getState().views?.[0].turn).toBe(3);
 
-    handleGameKey(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-    expect(useGame.getState().views?.[0].turn).toBe(2);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      expect(useGame.getState().views?.[0].turn).toBe(2);
 
-    handleGameKey(new KeyboardEvent('keydown', { key: ' ' }));
-    expect(useGame.getState().observer.playing).toBe(true);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      expect(useGame.getState().observer.playing).toBe(true);
 
-    handleGameKey(new KeyboardEvent('keydown', { key: ' ' }));
-    expect(useGame.getState().observer.playing).toBe(false);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      expect(useGame.getState().observer.playing).toBe(false);
+    } finally {
+      window.removeEventListener('keydown', handleGameKey);
+    }
   });
 });

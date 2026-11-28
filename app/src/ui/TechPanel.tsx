@@ -51,6 +51,7 @@ function EraBadge({ view }: { view: PlayerView }) {
 
 export function TechPanel() {
   const open = useGame((s) => s.techOpen);
+  const observerActive = useGame((s) => s.observer.active);
   const view = useGame((s) => s.views ? s.views[s.seat] : null);
   const orders = useGame((s) => s.orders[s.seat]);
   const errors = useGame((s) => s.errors[s.seat]);
@@ -142,7 +143,6 @@ export function TechPanel() {
   const catalog = researchCatalog(r);
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
   // With every technology known, the screen is the Science conversion choice: the This era view holds it.
-  const observerActive = useGame((s) => s.observer.active);
   const locked = view.finished || observerActive;
   const shown = knownCount === catalog.length ? 'era' : mode;
   const schedule = queueSchedule(r, queue, science, view.turn);

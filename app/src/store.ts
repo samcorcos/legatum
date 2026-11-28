@@ -699,11 +699,11 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
-  let observerTimer: ReturnType<typeof setTimeout> | null = null;
+  let playbackTimer: ReturnType<typeof setTimeout> | null = null;
   const clearObserverTimer = () => {
-    if (observerTimer !== null) {
-      clearTimeout(observerTimer);
-      observerTimer = null;
+    if (playbackTimer !== null) {
+      clearTimeout(playbackTimer);
+      playbackTimer = null;
     }
   };
   const stopObserverPlayback = () => {
@@ -714,8 +714,8 @@ export const useGame = create<State>((set, get) => {
     clearObserverTimer();
     const { observer, screen, views } = get();
     if (!observer.active || !observer.playing || screen !== 'game' || views?.[0]?.finished) return;
-    observerTimer = setTimeout(() => {
-      observerTimer = null;
+    playbackTimer = setTimeout(() => {
+      playbackTimer = null;
       const cur = get();
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
       cur.observerStepForward();
@@ -2138,10 +2138,12 @@ export const useGame = create<State>((set, get) => {
         (sel.kind === 'unit' && nextView.units.some((u) => u.id === sel.id)) ||
         (sel.kind === 'air' && nextView.aircraft?.some((a) => a.id === sel.id))
       ) ? sel : null;
+      const hex = perspective === 'god' ? null : capitalOrUnit(nextView);
       set({
         views: [nextView],
         selection: keepSel,
         observer: { ...observer, perspective },
+        ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
         // Close single-empire modals when switching to God view so stale tech/city views don't linger.
         techOpen: perspective === 'god' ? false : get().techOpen,
         citiesOpen: perspective === 'god' ? false : get().citiesOpen,
