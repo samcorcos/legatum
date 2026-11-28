@@ -100,6 +100,21 @@ dialog.gameover.go-reveal {
   .gr-main .gr-rule { margin: 8px 0 7px; }
 }
 
+/* A phone keeps the portrait above the result instead of squeezing the standings beside it. */
+@media (max-width: 600px) {
+  .gr-stage { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-y: auto; padding: 16px; }
+  .gr-hero, .gr-hero.pair, .gr-hero.trio { --pw: 64px; --ph: 80px; flex-direction: row; justify-content: center; gap: 20px; }
+  .gr-hero .go-portraits { gap: 14px; }
+  .gr-hero .gr-crest { right: -10px; bottom: -10px; }
+  .gr-crest .crest { max-width: 36px; max-height: 36px; }
+  .gr-rays { inset: -12px; }
+  .gr-ribbon { min-width: 0; }
+  .gr-ribbon .rb-text { padding-inline: 12px; }
+  .gameover.go-end .gr-title { font-size: 40px; overflow-wrap: anywhere; }
+  .gameover.go-end .gr-row { grid-template-columns: minmax(0, 1fr) 52px 42px; gap: 8px; min-height: 36px; font-size: 16px; }
+  .gameover.go-end .gr-actions { gap: 8px; }
+}
+
 /* Settled (a click, a key, or the timer) and reduced motion: the scene simply stands finished. */
 .gr.still, .gr.still *, .gr.still *::before, .gr.still *::after { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,21 @@
 import { test, expect } from '../fixtures';
 import { gameOverCoreSave } from '../../src/test/gameOverFixture';
-import { loadFixture } from './helpers';
+import { loadFixture, type GameWindow } from './helpers';
+import type { Locator } from '@playwright/test';
+
+async function expectResultFits(card: Locator, viewport: { width: number; height: number }) {
+  if (viewport.width <= 600) {
+    for (const crest of await card.locator('.gr-crest .crest').all()) expect((await crest.boundingBox())!.width).toBeLessThanOrEqual(36);
+  }
+  for (const part of await card.locator('.gr-title, .gr-reason, .gr-row, [data-go-primary]').all()) {
+    const box = (await part.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+}
 
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(`cinematics ${viewport.width}x${viewport.height}`, () => {
@@ -39,6 +54,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       if (kind !== 'opening') {
         await page.keyboard.press('Enter');
         await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
+        await expectResultFits(card, viewport);
       }
       await page.screenshot({ path: info.outputPath(`${kind}-card.png`), animations: 'disabled' });
       if (kind === 'opening') {
@@ -49,6 +65,31 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       }
       await page.keyboard.press('Escape');
       await expect(card).toHaveCount(0);
+    });
+    test('team victory: both portraits and the shared result fit', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await loadFixture(page, gameOverCoreSave('team-victory'), 164);
+      const card = page.locator('dialog.gameover');
+      await expect(card.locator('.gr-title')).toHaveText('Victory');
+      await expect(card.locator('.gr-frame')).toHaveCount(2);
+      await expectResultFits(card, viewport);
+      await page.mouse.move(2, 2);
+      await page.screenshot({ path: info.outputPath('team-victory-card.png'), animations: 'disabled' });
+    });
+    test('observer: neutral settled result fits without a personal film', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await loadFixture(page, gameOverCoreSave('victory'), 164);
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum;
+        store.setState((s) => ({ observer: { ...s.observer, active: true } }));
+      });
+      const card = page.locator('dialog.gameover');
+      await expect(card.locator('.gr-title')).toHaveText('India wins');
+      await expect(card.locator('video')).toHaveCount(0);
+      await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
+      await expectResultFits(card, viewport);
+      await page.mouse.move(2, 2);
+      await page.screenshot({ path: info.outputPath('observer-card.png'), animations: 'disabled' });
     });
   });
 }
