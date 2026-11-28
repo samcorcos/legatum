@@ -13,6 +13,7 @@ import { setCityAutomation } from '../automation';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { TOMB_CITY_NOTE, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
+import { ArmyOverview } from './ArmyOverview';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
@@ -68,6 +69,9 @@ export function CitiesOverview() {
   const orders = useGame((s) => s.orders[s.seat]);
   const open = useGame((s) => s.citiesOpen);
   const set = useGame((s) => s.set);
+  const [tab, setTab] = useState<'cities' | 'army'>('cities');
+  const errors = useGame((s) => s.errors[s.seat]);
+  const humans = useGame((s) => s.humans);
   const [sort, setSort] = useState<CitySort>(loadSort);
   const [selected, setSelected] = useState<number[]>([]);
   const editOrders = useGame((s) => s.editOrders);
@@ -86,6 +90,7 @@ export function CitiesOverview() {
     return () => { if (el.open) el.close(); };
   }, [shown]);
   if (!shown || !view) return null;
+  const readOnly = view.finished || !humans.includes(view.me) || !view.players.find((p) => p.id === view.me)?.is_human;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const close = () => set({ citiesOpen: false });
   const tomb = tombOnAfterOrders(view, orders ?? []);
@@ -111,7 +116,7 @@ export function CitiesOverview() {
         e.stopPropagation();
         if (e.key === 'Escape' || ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); close(); return; }
         if (e.key !== 'Tab') return;
-        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
         const first = stops[0], last = stops.at(-1);
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -119,23 +124,28 @@ export function CitiesOverview() {
       <header className="co-head">
         <div>
           <span className="co-kick"><Star size={8} /> Your empire · turn {view.turn}</span>
-          <h2 id="co-title">Cities</h2>
+          <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds or grows</span></>}</p>
-        <p className="co-help">Click a heading to sort. Click a city to go to it.</p>
-        <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label="Close cities">Close <kbd className="kbd">Esc</kbd></button>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds or grows</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-help">Click a heading to sort. Click a city to go to it.</p>
+        <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
       </header>
+      <nav className="co-tabs" aria-label="Empire overview">
+        <button className="btn" aria-pressed={tab === 'cities'} onClick={() => setTab('cities')}>Cities</button>
+        <button className="btn" aria-pressed={tab === 'army'} onClick={() => setTab('army')}>Army</button>
+      </nav>
+      {tab === 'army' ? <ArmyOverview view={view} orders={orders ?? []} errors={errors ?? []} readOnly={readOnly} /> : <>
       <div className="co-automation" aria-label="Automate selected cities">
         <span>{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
-        <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={!chosen.length} onClick={() => apply('Economy')}>Automate</button>
-        <button type="button" className="btn" disabled={!chosen.length} onClick={() => apply(null)}>Stop automating</button>
+        <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
+        <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
       </div>
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (
           <table className="co-table">
             <thead>
               <tr>
-                <th className="co-select"><input type="checkbox" aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></th>
+                <th className="co-select"><input type="checkbox" disabled={readOnly} aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></th>
                 {COLUMNS.map((c) => {
                   const active = sort.key === c.key;
                   return (
@@ -154,7 +164,7 @@ export function CitiesOverview() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>
-                  <td className="co-select" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></td>
+                  <td className="co-select" onClick={(e) => e.stopPropagation()}><input type="checkbox" disabled={readOnly} aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></td>
                   <th scope="row" className="co-name">
                     <button type="button" className="co-city" onClick={(e) => { e.stopPropagation(); go(row); }} aria-label={`Go to ${row.name}`}>
                       {row.isCapital && <span className="co-capital" title="Capital"><Star size={9} /></span>}
@@ -176,6 +186,7 @@ export function CitiesOverview() {
           </table>
         )}
       </div>
+      </>}
     </dialog>
   );
 }
@@ -186,7 +197,7 @@ export function CitiesButton() {
   const set = useGame((s) => s.set);
   return (
     <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
-      title="Every city of yours in one table: population, yields, defence and what each builds (C)" onClick={() => set({ citiesOpen: !open })}>
+      title="Every city of yours, plus your army and upgrades (C)" onClick={() => set({ citiesOpen: !open })}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

@@ -71,8 +71,9 @@ for (const size of SIZES) {
     await expect(tree.locator('.tree-node[data-tech="Mathematics"]')).toHaveAttribute('data-state', 'known');
     await expect(tree.locator('.tree-node[data-tech="Gunpowder"]')).toHaveAttribute('data-state', 'locked');
     expect(await tree.locator('.tree-links path').count()).toBeGreaterThan(20);
-    // The queue stays on screen at every size, and hovering a technology shows what it gives.
-    await expect(page.locator('.research-queue')).toBeVisible();
+    // Tree mode has no redundant top queue strip; queue order and progress live directly on the nodes.
+    await expect(page.locator('.research-queue')).toHaveCount(0);
+    await expect(page.getByTestId('tree-status')).toContainText(/begin researching/i);
     await tree.locator('.tree-node[data-tech="Gunpowder"]').hover();
     await expect(page.locator('.tree-peek')).toContainText('Gunpowder');
     await page.mouse.move(2, 2);
@@ -81,8 +82,12 @@ for (const size of SIZES) {
 
     await tree.locator('.tree-node[data-tech="Chivalry"]').click();
     await expect(tree.locator('.tree-node[data-tech="Chivalry"]')).toHaveAttribute('data-state', 'researching');
+    await expect(tree.locator('.tree-node[data-tech="Chivalry"] [data-testid="tree-order-badge"]')).toContainText('1');
+    await expect(tree.locator('.tree-node[data-tech="Chivalry"] [role="progressbar"]')).toBeVisible();
     await tree.locator('.tree-node[data-tech="Machinery"]').click({ modifiers: ['Shift'] });
     await expect(tree.locator('.tree-node[data-tech="Machinery"]')).toHaveAttribute('data-state', 'queued');
+    await expect(tree.locator('.tree-node[data-tech="Machinery"] [data-testid="tree-order-badge"]')).toHaveText('2');
+    await expect(tree.getByRole('button', { name: 'Clear research queue' })).toBeVisible();
     expect((await plan(page)).queue).toEqual(['Chivalry', 'Machinery']);
     // Known technologies do nothing on click.
     await expect(tree.locator('.tree-node[data-tech="Feudalism"]')).toHaveAttribute('aria-disabled', 'true');
@@ -92,6 +97,7 @@ for (const size of SIZES) {
     // Every unknown technology has its own Queue button. A later one whose earlier eras are all queued goes straight in.
     await tree.locator('[data-testid="tree-queue"][data-tech="Gunpowder"]').click();
     expect((await plan(page)).queue).toEqual(['Chivalry', 'Machinery', 'Gunpowder']);
+    await expect(tree.locator('.tree-node[data-tech="Gunpowder"] [data-testid="tree-order-badge"]')).toHaveText('3');
     await expect(tree.locator('[data-testid="tree-queue"][data-tech="Gunpowder"]')).toHaveText(/Remove/);
 
     // One further on: the tree says the era must be finished first, marks what is missing in red, and queues it all in order.
