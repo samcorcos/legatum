@@ -64,7 +64,8 @@ pub mod rules;
 /// 66: Byzantium's Buy a city (`Order::BuyCity`, `buy_city`): an offer on a rival's city with the price in escrow, sold after three turns unless War or a price rise stops it; and the fall of Constantinople: taking Byzantium's capital takes every Byzantine city unless its Heir shelters in another. `Player` gains `city_offer`.
 /// 67: Research queues may span eras when earlier eras are fully queued first; research itself remains gated to the current era. Save shape unchanged.
 /// 68: Pillaging (`Order::Pillage`, `Tile::pillaged`, `Event::TilePillaged`) for improved resource tiles (heal +50 on Farm/Pasture, instant Gold `25 * (era + 1)` on Quarry/Mine/Saltpetre Works/Oil Well/Quartz Mine, half-cost repair via `ProductionItem::Improvement`), and enemy-occupied tile denial (at-War military units and barbarians deny both tile yields and strategic resource supply on non-city-centre tiles).
-pub const RULES_VERSION: u32 = 68;
+/// 69: Egypt's Nile Food bonus is +50% (150% of normal), with unchanged Grow and surplus-Food construction.
+pub const RULES_VERSION: u32 = 69;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

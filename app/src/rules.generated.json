@@ -1406,7 +1406,7 @@
   "defaultTurnLimit": 500,
   "earlyTankMoves": 3,
   "egyptNileBuildPercent": 100,
-  "egyptNileFoodPercent": 200,
+  "egyptNileFoodPercent": 150,
   "eraCurve": {
     "designMeleeLine": [
       20,

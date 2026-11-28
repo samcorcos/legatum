@@ -504,7 +504,7 @@ pub fn egypt_nile_builds(item: Option<ProductionItem>) -> bool {
     )
 }
 
-/// The Nile (designer, 2026-11-21): Egypt's Food is doubled and it has no Production. While the
+/// The Nile (designer, 2026-11-21): Egypt's Food gains 50% and it has no Production. While the
 /// city builds anything but Grow, its surplus Food (above 2 per population) becomes build
 /// progress (one per Food, `EGYPT_NILE_BUILD_PERCENT`) instead of growth, so a building city neither grows nor starves; a deficit is left
 /// as Food, so it still starves. On Grow, or with nothing in production, the surplus grows it.
