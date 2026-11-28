@@ -46,7 +46,7 @@ const levelWords = (level: Level, yieldName: string) => level === 'plenty' ? `pl
 /** "plenty of Food and Production nearby", "plenty of Food but little Production nearby". */
 export function landClause(y: SettlementSite['potential_yields'], faction?: string): string {
   // The Nile: Egypt has no Production and its Food already includes the Nile bonus in the site's numbers, so it hears about Food alone.
-  if (faction === 'Egypt') return `${levelWords(levelOf(y.food, FOOD_PLENTY * 2, FOOD_SOME * 2), 'Food')} nearby`;
+  if (faction === 'Egypt') return `${levelWords(levelOf(y.food, FOOD_PLENTY * RULES.egyptNileFoodPercent / 100, FOOD_SOME * RULES.egyptNileFoodPercent / 100), 'Food')} nearby`;
   const food = levelOf(y.food, FOOD_PLENTY, FOOD_SOME), production = levelOf(y.production, PRODUCTION_PLENTY, PRODUCTION_SOME);
   if (food === production) return food === 'little' ? 'little Food or Production nearby' : `${levelWords(food, 'Food and Production')} nearby`;
   return `${levelWords(food, 'Food')} ${(food === 'little') !== (production === 'little') ? 'but' : 'and'} ${levelWords(production, 'Production')} nearby`;
