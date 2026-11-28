@@ -121,8 +121,12 @@ pub(crate) fn determinize_with(
             {
                 tile.resource = t.resource;
             }
+            tile.improved = t.improvement.is_some();
+            tile.pillaged = t.improvement.is_some_and(|imp| imp.pillaged);
         } else {
             tile.owner = None;
+            tile.improved = false;
+            tile.pillaged = false;
         }
         tile.city = None;
     }

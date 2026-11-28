@@ -375,6 +375,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>Shift+Return</dt><dd>End turn or Ready. If decisions remain, review the list and confirm once or go to the first decision. The End Turn button and Ready anyway use the same review.</dd></div>
         <div><dt>Backspace / Delete</dt><dd>Cancel the selected unit’s pending order.</dd></div>
         <div><dt>P</dt><dd>Ping: mark a tile for your teammate. Press P, then click the tile. Escape cancels. Works only when you have a human teammate.</dd></div>
+        <div><dt>Shift+P</dt><dd>Pillage the enemy improved resource tile under the selected military unit.</dd></div>
         <div><dt>Shift + X</dt><dd>Disband the selected unit.</dd></div>
         <div><dt>Escape</dt><dd>Close a panel, cancel targeting, or deselect. On a coach question, Escape only hides the card. The Coach question button, or the Turn report (<kbd>L</kbd>), brings it back.</dd></div>
         <div><dt>A / D</dt><dd>With Diplomacy open: accept or decline the offer awaiting your reply. Diplomacy then moves to the next offer, or closes.</dd></div>

@@ -162,6 +162,19 @@ pub(crate) fn denied_near(state: &GameState, city: &City) -> Vec<Hex> {
     out
 }
 
+/// Whether a denied hex is held by Barbarians (a camp or barbarian unit) rather than
+/// solely by a hostile rival empire. Shared by `yields_base` and `yields_cache::CityKey`.
+pub(crate) fn denied_by_barbarian(state: &GameState, h: Hex) -> bool {
+    state
+        .barbarians
+        .as_ref()
+        .is_some_and(|b| b.camps.iter().any(|c| c.pos == h))
+        || state
+            .units
+            .values()
+            .any(|u| u.pos == h && u.owner.is_barbarian())
+}
+
 pub fn city_yields(state: &GameState, city: &City) -> CityYields {
     city_yields_for(state, city, city.producing)
 }
@@ -601,14 +614,7 @@ fn yields_base<const FULL: bool>(
 
     for h in city.pos.within_iter(CITY_WORK_RADIUS) {
         if state.map.get(h).is_some_and(|t| t.city == Some(city.id)) && squatted.contains(&h) {
-            let barb = state
-                .barbarians
-                .as_ref()
-                .is_some_and(|b| b.camps.iter().any(|c| c.pos == h))
-                || state
-                    .units
-                    .values()
-                    .any(|u| u.pos == h && u.owner.is_barbarian());
+            let barb = denied_by_barbarian(state, h);
             y.note(|| {
                 if barb {
                     format!(

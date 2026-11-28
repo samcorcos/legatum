@@ -493,3 +493,66 @@ fn tile_pillaged_event_respects_fog_of_war() {
         &events, &before_p2, &after_p2
     )));
 }
+
+#[test]
+fn yield_cache_invalidates_when_same_hex_blocker_changes_from_barbarian_to_rival() {
+    use crate::view::{ViewDetail, player_view_cached, public_view};
+    use crate::yields_cache::ViewCache;
+
+    let mut s = war_game(&[Faction::India, Faction::Rome]);
+    let cid = add_city(&mut s, 1, PlayerId(0), at(4, 4), true);
+    let tile = at(5, 4);
+    let barb = spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Spearman, tile);
+    crate::visibility::update_explored(&mut s);
+
+    let mut cache = ViewCache::default();
+    let pub_barb = public_view(&s);
+    let view_barb = player_view_cached(&s, PlayerId(0), &pub_barb, ViewDetail::Full, &mut cache);
+    let barb_sources = &view_barb
+        .cities
+        .iter()
+        .find(|c| c.id == cid)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap()
+        .yields
+        .sources;
+    assert!(
+        barb_sources
+            .iter()
+            .any(|src| src.label.starts_with("Barbarians hold the tile")),
+        "expected Barbarians denial note: {barb_sources:?}"
+    );
+
+    // Replace the Barbarian on the exact same hex with a hostile rival unit.
+    s.units.remove(&barb);
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, tile);
+
+    // Reusing the same ViewCache must invalidate CityKey, update the explanation note,
+    // and never trip debug equality assertions.
+    let pub_rival = public_view(&s);
+    let view_rival = player_view_cached(&s, PlayerId(0), &pub_rival, ViewDetail::Full, &mut cache);
+    let rival_sources = &view_rival
+        .cities
+        .iter()
+        .find(|c| c.id == cid)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap()
+        .yields
+        .sources;
+    assert!(
+        rival_sources
+            .iter()
+            .any(|src| src.label.starts_with("Enemy unit holds the tile")),
+        "expected Enemy unit denial note: {rival_sources:?}"
+    );
+    assert!(
+        !rival_sources
+            .iter()
+            .any(|src| src.label.starts_with("Barbarians hold the tile")),
+        "stale Barbarians denial note must not persist: {rival_sources:?}"
+    );
+}

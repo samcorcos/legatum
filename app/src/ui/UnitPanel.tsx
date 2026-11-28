@@ -265,14 +265,14 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const imp = improvementName(p.improvement, undefined);
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
             const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
-            const payout = p.gold
-              ? `Gains ${p.gold} Gold.`
+            const tip = p.gold
+              ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its resource bonus.`
               : healGain > 0
-                ? `Restores ${healGain} health (up to +${p.heal}, capped at 100).`
-                : `Unit is already at full health, but pillaging still cuts the tile's bonus.`;
+                ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its resource bonus.`
+                : `Spend this turn pillaging the ${imp}: stop its resource bonus until repaired.`;
             return (
               <Action label={label} hotkey="⇧P" active={pending?.type === 'Pillage'} onClick={pillageSelected}
-                tip={`Pillage this enemy ${imp}. ${payout} Uses the unit's turn, clears resting defence, and happens after combat if the unit survives. The tile loses its resource bonus and improved supply until repaired.`} />
+                tip={tip} />
             );
           })()}
           {movePrimary && !locked && <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'} primary={leads && !coloniaHere}
