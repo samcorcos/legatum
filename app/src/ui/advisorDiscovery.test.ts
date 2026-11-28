@@ -421,7 +421,7 @@ describe('feature discovery', () => {
     d.walls_blocked = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
     d.walls_blocked = false;
-    view.actions = { ...view.actions, tomb: { working: true, progress: 1, turns_needed: 15, city: city.id, built: false } };
+    view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
     view.actions = { ...view.actions, tomb: undefined };
 
