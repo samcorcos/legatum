@@ -9,18 +9,33 @@ Fail-closed state transitions:
   Inspect open, non-draft PRs targeting `master` that currently have `needs-human`.
   Fetch individual PR mergeability (retrying briefly while GitHub computes
   `mergeable == null` / `mergeable_state == "unknown"`). If the live PR is
-  `mergeable is False` and `mergeable_state == "dirty"`, AND the PR is merge/CI-ready
-  (either `ci-ok` is `success` on the current `head.sha`, or the latest trusted
-  comment carries an active `Legatum ci-approval: <head_sha>` marker):
+  `mergeable is False` and `mergeable_state == "dirty"`, classify the latest
+  trusted non-conflict-notice comment for the current `head.sha`:
+  - `decision-hold` (any explicit design/product/decision hold phrasing):
+    always preserve `needs-human` (decision holds take precedence, even when
+    `ci-ok` is green).
+  - `ci-approval` (active `Legatum ci-approval: <head_sha>` marker):
+    eligible for conflict auto-clear.
+  - `merge-ready` (explicit merge-ready handoff referencing `<head_sha>` with
+    no decision-hold phrasing, AND `ci-ok` is `success` on `<head_sha>`):
+    eligible for conflict auto-clear.
+  - `unknown` (no established merge-ready or CI-approval handoff on `<head_sha>`):
+    fail closed and preserve `needs-human`, even when `ci-ok` is green.
+  Before mutating, re-fetch live PR state and comments and abort if the PR is no
+  longer open/non-draft/targeting `master`, moved to a different `head.sha`,
+  lost `needs-human`, is no longer dirty, or changed handoff classification.
+  When still eligible:
   - remove `needs-human` (and unassign `samcorcos` if assigned),
   - add `changes-requested` (if not already present),
   - post a concise, deduplicated conflict notice (`Legatum conflict-notice: <head_sha>`).
-  Design/product holds where `ci-ok` has not passed and no active `ci-approval`
-  marker exists are left untouched in `needs-human`.
 - `pull_request_target` (`synchronize`):
-  If the PR currently has `needs-human`, re-read live PR state and remove
-  `needs-human` (and unassign `samcorcos` if assigned) so stale human-review or
-  CI-approval handoffs do not linger on the new head commit.
+  Bind invalidation to the synchronize event's target head SHA (`after` /
+  `pull_request.head.sha`). If the live PR has already advanced to a newer
+  `head.sha`, or if a fresh trusted handoff/CI-approval/decision comment already
+  exists for the live `head.sha` (referencing `head.sha` or posted after the
+  synchronize event's `pull_request.updated_at`), preserve `needs-human`.
+  Re-fetch live PR state and comments immediately before mutating, then remove
+  `needs-human` (and unassign `samcorcos` if assigned).
 """
 import json
 import os
@@ -34,10 +49,33 @@ from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+HEX_TOKEN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{7,40}(?![0-9a-fA-F])")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 POS_INT = re.compile(r"[1-9][0-9]{0,18}\Z")
 CI_APPROVAL = re.compile(r"Legatum ci-approval: ([0-9a-f]{40})(?: run=([1-9][0-9]{0,18}))?\Z")
 CONFLICT_NOTICE = re.compile(r"Legatum conflict-notice: ([0-9a-f]{40})\Z")
+DESIGN_HOLD_RE = re.compile(
+    r"\b(?:"
+    r"(?:design|product|policy|scope|architecture)\s+(?:decision|hold|question|call)"
+    r"|decision\s+hold"
+    r"|whether\s+to\s+(?:adopt|accept|reject|keep|ship|include|add|remove)"
+    r"|adopt\s*(?:/|or)\s*reject"
+    r"|should\s+we\s+(?:adopt|accept|reject|keep|ship|include|add|remove)"
+    r"|(?:needs|awaiting|holding\s+for|pausing\s+for)\s+(?:a\s+)?(?:human|maintainer)?\s*(?:design|product|policy|scope)?\s*decision"
+    r"|(?:human|maintainer)\s+decision\s+on"
+    r")\b",
+    re.IGNORECASE,
+)
+MERGE_READY_RE = re.compile(
+    r"\b(?:"
+    r"ready\s+for\s+(?:your\s+|human\s+|maintainer\s+)?(?:independent\s+review\s+and\s+)?merge(?:\s+decision)?"
+    r"|ready\s+to\s+merge"
+    r"|recommends?\s+merg(?:e|ing)"
+    r"|recommendation:\s*merge"
+    r"|merge[- ]ready"
+    r")\b",
+    re.IGNORECASE,
+)
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 BOT_LOGINS = frozenset({"github-actions[bot]"})
 MAINTAINER = "samcorcos"
@@ -218,25 +256,77 @@ def is_bot_or_trusted_comment(comment, repository):
     return login in BOT_LOGINS
 
 
+def parse_iso_timestamp(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return stamp.replace(tzinfo=timezone.utc)
+    return stamp
+
+
 def comment_order(comment):
-    raw_ts = comment.get("updated_at") or comment.get("created_at")
-    if isinstance(raw_ts, str) and raw_ts:
-        stamp = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
-    else:
+    stamp = parse_iso_timestamp(comment.get("updated_at") or comment.get("created_at"))
+    if stamp is None:
         stamp = datetime.min.replace(tzinfo=timezone.utc)
     return stamp, parse_positive_int(comment.get("id"), "comment.id")
 
 
-def has_active_ci_approval_handoff(comments, repository, head_sha):
-    trusted = [c for c in comments if is_trusted_comment(c, repository)]
+def references_head_sha(text, head_sha):
+    if not isinstance(text, str) or not SHA.fullmatch(head_sha):
+        return False
+    target = head_sha.lower()
+    for match in HEX_TOKEN.finditer(text):
+        if target.startswith(match.group(0).lower()):
+            return True
+    return False
+
+
+def classify_current_handoff(comments, repository, head_sha):
+    trusted = [
+        c
+        for c in comments
+        if is_trusted_comment(c, repository)
+        and parse_conflict_notice_marker(c.get("body")) is None
+    ]
     if not trusted:
-        return False
+        return "unknown"
     latest = max(trusted, key=comment_order)
-    marker = parse_ci_approval_marker(latest.get("body"))
-    if marker is None:
-        return False
-    marker_sha, _ = marker
-    return marker_sha == head_sha
+    body = latest.get("body")
+    unfenced = "\n".join(_iter_unfenced_lines(body))
+    if DESIGN_HOLD_RE.search(unfenced):
+        return "decision-hold"
+    marker = parse_ci_approval_marker(body)
+    if marker is not None and marker[0] == head_sha:
+        return "ci-approval"
+    if references_head_sha(unfenced, head_sha) and MERGE_READY_RE.search(unfenced):
+        return "merge-ready"
+    return "unknown"
+
+
+def has_fresh_current_head_handoff(comments, repository, head_sha, event_updated_at):
+    for comment in comments:
+        if not is_trusted_comment(comment, repository):
+            continue
+        body = comment.get("body")
+        if parse_conflict_notice_marker(body) is not None:
+            continue
+        marker = parse_ci_approval_marker(body)
+        if marker is not None and marker[0] == head_sha:
+            return True
+        unfenced = "\n".join(_iter_unfenced_lines(body))
+        if references_head_sha(unfenced, head_sha):
+            return True
+        if event_updated_at is not None:
+            comment_ts = parse_iso_timestamp(
+                comment.get("updated_at") or comment.get("created_at")
+            )
+            if comment_ts is not None and comment_ts > event_updated_at:
+                return True
+    return False
 
 
 def has_conflict_notice(comments, repository, head_sha):
@@ -271,6 +361,52 @@ def is_master_target_pr(pr, repository):
     if (base.get("repo") or {}).get("full_name") != repository:
         return False
     return True
+
+
+def _extract_dirty_needs_human_head(pr, repository, expected_head_sha=None):
+    if not is_master_target_pr(pr, repository) or pr.get("draft"):
+        return None
+    if "needs-human" not in extract_labels(pr):
+        return None
+    if pr.get("mergeable") is not False or pr.get("mergeable_state") != "dirty":
+        return None
+    head_sha = (pr.get("head") or {}).get("sha")
+    if not isinstance(head_sha, str) or not SHA.fullmatch(head_sha):
+        return None
+    if expected_head_sha is not None and head_sha != expected_head_sha:
+        return None
+    return head_sha
+
+
+def _matches_live_synchronize_pr(pr, repository, expected_head_sha):
+    if not isinstance(pr, dict) or pr.get("state") != "open":
+        return False
+    if ((pr.get("base") or {}).get("repo") or {}).get("full_name") != repository:
+        return False
+    if "needs-human" not in extract_labels(pr):
+        return False
+    head_sha = (pr.get("head") or {}).get("sha")
+    return isinstance(head_sha, str) and head_sha == expected_head_sha
+
+
+def _extract_synchronize_head_sha(event, pr):
+    event_after = event.get("after")
+    pr_head_sha = (pr.get("head") or {}).get("sha")
+    if event_after is not None:
+        if not isinstance(event_after, str) or not SHA.fullmatch(event_after):
+            return None
+        if pr_head_sha is not None and pr_head_sha != event_after:
+            return None
+        event_head_sha = event_after
+    else:
+        if not isinstance(pr_head_sha, str) or not SHA.fullmatch(pr_head_sha):
+            return None
+        event_head_sha = pr_head_sha
+
+    event_before = event.get("before")
+    if isinstance(event_before, str) and SHA.fullmatch(event_before) and event_before == event_head_sha:
+        return None
+    return event_head_sha
 
 
 def fetch_mergeable_pr(
@@ -339,36 +475,41 @@ def handle_master_push(
             retry_delay_s=retry_delay_s,
             sleep_fn=sleep_fn,
         )
-        if not is_master_target_pr(live_pr, api.repository) or live_pr.get("draft"):
-            continue
-        live_labels = extract_labels(live_pr)
-        if "needs-human" not in live_labels:
-            continue
-        if live_pr.get("mergeable") is not False or live_pr.get("mergeable_state") != "dirty":
-            continue
-
-        head_sha = (live_pr.get("head") or {}).get("sha")
-        if not isinstance(head_sha, str) or not SHA.fullmatch(head_sha):
+        head_sha = _extract_dirty_needs_human_head(live_pr, api.repository)
+        if head_sha is None:
             continue
 
         comments = api.comments(number)
-        eligible = ci_ok_passed(api, head_sha) or has_active_ci_approval_handoff(
-            comments, api.repository, head_sha
-        )
+        handoff = classify_current_handoff(comments, api.repository, head_sha)
+        if handoff == "ci-approval":
+            eligible = True
+        elif handoff == "merge-ready":
+            eligible = ci_ok_passed(api, head_sha)
+        else:
+            eligible = False
         if not eligible:
             continue
 
-        live_assignees = extract_assignees(live_pr)
+        # Revalidate live PR state and handoff immediately before mutating.
+        revalidated_pr = api.pull(number)
+        if _extract_dirty_needs_human_head(revalidated_pr, api.repository, expected_head_sha=head_sha) is None:
+            continue
+        revalidated_comments = api.comments(number)
+        if classify_current_handoff(revalidated_comments, api.repository, head_sha) != handoff:
+            continue
+
+        revalidated_labels = extract_labels(revalidated_pr)
+        revalidated_assignees = extract_assignees(revalidated_pr)
         taken = []
         api.remove_label(number, "needs-human")
         taken.append("remove:needs-human")
-        if MAINTAINER in live_assignees:
+        if MAINTAINER in revalidated_assignees:
             api.remove_assignees(number, [MAINTAINER])
             taken.append(f"unassign:{MAINTAINER}")
-        if "changes-requested" not in live_labels:
+        if "changes-requested" not in revalidated_labels:
             api.add_labels(number, ["changes-requested"])
             taken.append("add:changes-requested")
-        if not has_conflict_notice(comments, api.repository, head_sha):
+        if not has_conflict_notice(revalidated_comments, api.repository, head_sha):
             api.create_comment(number, conflict_notice_body(head_sha))
             taken.append("comment:conflict-notice")
         results.append((number, taken))
@@ -387,19 +528,33 @@ def handle_pr_synchronize(api, event):
     if "needs-human" not in extract_labels(pr):
         return []
 
+    event_head_sha = _extract_synchronize_head_sha(event, pr)
+    if event_head_sha is None:
+        return []
+    event_updated_at = parse_iso_timestamp(pr.get("updated_at"))
+
     live_pr = api.pull(number)
-    if live_pr.get("state") != "open":
+    if not _matches_live_synchronize_pr(live_pr, api.repository, event_head_sha):
         return []
-    if ((live_pr.get("base") or {}).get("repo") or {}).get("full_name") != api.repository:
+
+    comments = api.comments(number)
+    if has_fresh_current_head_handoff(comments, api.repository, event_head_sha, event_updated_at):
         return []
-    live_labels = extract_labels(live_pr)
-    if "needs-human" not in live_labels:
+
+    # Revalidate live PR state and comments immediately before mutating.
+    revalidated_pr = api.pull(number)
+    if not _matches_live_synchronize_pr(revalidated_pr, api.repository, event_head_sha):
+        return []
+    revalidated_comments = api.comments(number)
+    if has_fresh_current_head_handoff(
+        revalidated_comments, api.repository, event_head_sha, event_updated_at
+    ):
         return []
 
     taken = []
     api.remove_label(number, "needs-human")
     taken.append("remove:needs-human")
-    if MAINTAINER in extract_assignees(live_pr):
+    if MAINTAINER in extract_assignees(revalidated_pr):
         api.remove_assignees(number, [MAINTAINER])
         taken.append(f"unassign:{MAINTAINER}")
     return [(number, taken)]
