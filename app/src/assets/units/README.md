@@ -113,6 +113,7 @@ Six faction replacements, each with the full set (`-source`, `-256`, `-64`, `-48
 
 | Slug | Faction, replaces | Subject |
 | --- | --- | --- |
+| `winged-hussar` | Poland, Cuirassier | Armoured early modern Polish cavalryman with a lance and a rigid feathered wing rising behind the rider, on a cream tabletop disc. |
 | `eagle-warrior` | Aztecs, Spearman | Eagle Warrior in feathered suit and eagle-head helmet, macuahuitl raised, round feathered shield. |
 | `gaesatae` | Celts, Phalangite | Bare-chested Gaesatae with woad spirals and gold torc, spear cocked back, tall oval shield. |
 | `peltast` | Athens, Composite Archer | Skirmisher side-on, left foot forward, in red chiton, indigo cloak and fox-fur cap: the right hand carries a javelin palm up beside the head, point forward; the left holds the wicker crescent pelte out front by its inner grip with two equal-length spare javelins behind it, points forward (v6: the hand repainted by an image edit of a crop, composited back). |
@@ -128,5 +129,3 @@ The stock magenta key punches holes in blue-violet and red-pink cloth; `unit-art
 ## Sweep of 2026-11-14 (`claude/unit-art-sweep`; audit in `docs/design/unit-art-audit-2026-11-14.md`)
 
 `tools/art/unit-audit.py` found three recolours (Biplane of the Fighter, Howitzer of the Artillery, Trench Infantry of the Infantry) and repainted them. The Biplane (miniature and `air/biplane-plan.png`, the plan view an image edit of the miniature), the Artillery and the Trench Infantry are new Codex paintings; the Howitzer takes the Artillery's old painting, which always showed a First World War howitzer. The Biplane, Trench Infantry, Howitzer, Fighter and Bomber have their own hand-drawn roundels (the Fighter and Bomber had shared the Biplane's), and the icons `unit-biplane`, `unit-trenchinfantry`, `unit-artillery` (the Howitzer keeps the old Artillery drawing) and `unit-eaglewarrior` (it read as a bomb) were redrawn. Rule it taught: a recolour is a placeholder even when a tint moves the distinctness score; run `python3 tools/art/unit-audit.py` after adding any unit (a recolour scores 0.99 or more on `edge`, every different painting 0.35 or less).
-
-| `winged-hussar` | Poland, Cuirassier | Armoured early modern Polish cavalryman with a lance and a rigid feathered wing rising behind the rider, on a cream tabletop disc. |

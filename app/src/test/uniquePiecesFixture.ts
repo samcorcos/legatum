@@ -2,7 +2,7 @@
 //   - `phalanxFixture`: your Spartans, two Hoplites side by side, face an Athenian Spearman at War. With the first Hoplite
 //     selected, the attack forecast lists "Phalanx: next to another Hoplite".
 // Injected visual fixtures only; not imported by the app.
-import { TECHS } from '../data';
+import { TECHS, RULES } from '../data';
 import { fromOffset, hexEq, neighbors, tileIndex } from '../hex';
 import type { Faction, Hex, UnitKind } from '../types';
 import { FixtureClient } from './fixtureEngine';
@@ -57,7 +57,7 @@ export function polandFixture() {
   f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MilitaryScience') + 1);
   for (const r of f.diplomacy!.relations) r.state = 'War';
   const hussar = spawnUnit(f, 0, 'Cuirassier', fromOffset(9, 6), false);
-  hussar.level = 1;
+  hussar.xp = RULES.promotion.xp[0];
   const enemy = spawnUnit(f, 1, 'Spearman', fromOffset(10, 6), false);
   refreshVision(f);
   f.players[0].explored.fill(1);

@@ -74,7 +74,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test(`Poland’s city, occupation and charge surfaces at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`Poland’s city, muster and charge surfaces at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(size);
     const setup = polandFixture();
@@ -95,7 +95,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-city-${size.width}.png` });
     const gold = city.locator('.cp-yield').filter({ has: page.locator('.cp-yield-l', { hasText: /^Gold$/ }) });
     await gold.click();
-    await expect(page.locator('.tip-pop')).toContainText('Grain trade');
+    await expect(page.locator('.tip-bubble')).toContainText('Grain trade');
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-grain-${size.width}.png` });
     await page.keyboard.press('Escape');
     await page.evaluate(({ at, id }) => {

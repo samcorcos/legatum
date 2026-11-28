@@ -52,11 +52,9 @@ impl Observer {
                 owner,
                 from,
                 to,
-            } if from != to => {
-                if self.occupied.get(unit) == Some(&(*owner, *from)) {
-                    self.seats.get_mut(&owner.0).unwrap().occupied_departures += 1;
-                    self.occupied.remove(unit);
-                }
+            } if from != to && self.occupied.get(unit) == Some(&(*owner, *from)) => {
+                self.seats.get_mut(&owner.0).unwrap().occupied_departures += 1;
+                self.occupied.remove(unit);
             }
             _ => {}
         }
