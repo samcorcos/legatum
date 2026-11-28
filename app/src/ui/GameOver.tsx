@@ -148,7 +148,7 @@ export function GameOver() {
       onClose={(e) => { if (!closing.current && !e.currentTarget.open) dismiss(); }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (film) { e.preventDefault(); endFilm(); return; }
+        if (film) return;
         if (filmEnded.current && performance.now() - filmEnded.current < FILM_SETTLE_MS && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault(); return;
         }

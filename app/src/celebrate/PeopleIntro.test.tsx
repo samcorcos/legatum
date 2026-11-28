@@ -115,3 +115,25 @@ it('bypasses the opening film with Map animations off', () => {
   expect(plate()).not.toBeNull();
   expect(host.querySelector('video')).toBeNull();
 });
+
+it('honours reduced motion and keeps the introduction available', () => {
+  resetMomentFilms();
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  show(as('Rome'));
+  expect(host.querySelector('video')).toBeNull();
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
+});
+
+it('does not replay the completed opening after remount', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  show(as('Rome'));
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
+  act(() => root.unmount()); root = createRoot(host);
+  show(as('Rome'));
+  expect(host.querySelector('video')).toBeNull();
+  expect(plate()).not.toBeNull();
+});

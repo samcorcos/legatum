@@ -313,3 +313,31 @@ it('bypasses the result film with Map animations off', () => {
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
 });
+
+it('never shows a personal victory or defeat film in observer mode', () => {
+  resetMomentFilms();
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.textContent).toContain('wins');
+});
+
+it('honours reduced motion for result films', () => {
+  resetMomentFilms();
+  act(() => root.unmount()); root = createRoot(host);
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  act(() => root.render(<GameOver />));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
+});
+
+it('plays the defeat film for a rival victory and restores the result primary after media failure', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, winner: 1 })) })));
+  const film = host.querySelector('[data-testid="defeat-cinematic"]');
+  expect(film).not.toBeNull();
+  act(() => film!.querySelector('video')!.dispatchEvent(new Event('error')));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
+  expect(document.activeElement).toBe(host.querySelector('[data-go-primary]'));
+});
