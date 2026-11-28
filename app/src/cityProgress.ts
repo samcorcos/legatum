@@ -92,7 +92,7 @@ export function claimSummary(city: CityView, view: PlayerView): ClaimSummary | n
     .map((other) => ({ city: other, distance: distance(claim.tile, other.pos) }))
     .filter(({ distance: d }) => d <= WORK_RADIUS)
     .sort((a, b) => a.distance - b.distance || a.city.id - b.city.id)[0]?.city : undefined;
-  // The core quotes the tile's own yields; Egypt's Nile doubles its Food and drops its Production.
+  // The core quotes the tile's own yields; Egypt's Nile adds 50% Food and drops its Production.
   const tileYields = nileYields(view.players.find((p) => p.id === city.owner)?.faction, claim.yields);
   const yields = claim.worked ? tileYields : { food: 0, production: 0, gold: 0, science: 0 };
   return {

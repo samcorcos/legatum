@@ -12,7 +12,7 @@ import { CITY_CANVAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals,
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel } from './chunkCache';
+import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
@@ -919,9 +919,12 @@ export class TerrainCache {
     // for older ones, and the limit grows with the view, so a big window cannot evict what it shows.
     const ring = need(level, gesture ? 2 : 1);
     const pinned = new Set<string>(ring.map(([cx, cy]) => `${level}:${cx}:${cy}`));
-    if (this.chunks.size > cacheLimit(pinned.size)) {
+    const limit = cacheLimit(pinned.size);
+    const cachedLevels = new Set<number>();
+    for (const c of this.chunks.values()) if (c.level !== STANDIN) cachedLevels.add(c.level);
+    if (this.chunks.size > limit || cachedLevels.size > MAX_CACHED_LEVELS) {
       const entries = [...this.chunks.entries()].map(([key, c]) => ({ key, level: c.level, used: c.used, pinned: pinned.has(key) }));
-      for (const key of evictionPlan(entries, cacheLimit(pinned.size), STANDIN)) { this.dropChunk(key); this.evictions++; }
+      for (const key of evictionPlan(entries, limit, STANDIN)) { this.dropChunk(key); this.evictions++; }
     }
     let missing = 0;
     for (const lv of new Set(level === OVERVIEW ? [level] : [STANDIN, level]))
@@ -935,8 +938,17 @@ export class TerrainCache {
     this.lastWorkMs = performance.now() - t0;
     let stale = 0;
     for (const c of this.chunks.values()) if (c.stale) stale++;
-    this.lastStats = { chunks: this.chunks.size, renders: this.renders, missing, visible: visible.length, exposed, level, wanted, failures: this.failures, pinned: pinned.size, limit: cacheLimit(pinned.size), stale, evictions: this.evictions, workMs: Math.round(this.lastWorkMs), epochs: this.epochs, artRenders: this.artRenders };
+    this.lastStats = { chunks: this.chunks.size, renders: this.renders, missing, visible: visible.length, exposed, level, wanted, failures: this.failures, pinned: pinned.size, limit, stale, evictions: this.evictions, workMs: Math.round(this.lastWorkMs), epochs: this.epochs, artRenders: this.artRenders };
     return pending;
+  }
+
+  /** Release every cached chunk and scratch canvas back to the browser immediately. */
+  dispose() {
+    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+    if (this.scratch) {
+      for (const c of Object.values(this.scratch)) { c.width = 0; c.height = 0; }
+      this.scratch = null;
+    }
   }
 
   // ---------------------------------------------------------------- chunk rendering
@@ -1829,11 +1841,13 @@ export class TerrainCache {
   }
 
   /**
-   * Stamps the towns `near` accepts onto a screen canvas (CSS px transform already set), opaque: the shape of each painted
-   * town and its walls, for art drawn later over the land to cut itself away from (a natural wonder's painting).
+   * Stamps the towns `near` accepts onto a screen canvas in CSS pixels (applying `dpr` scaling), opaque: the shape of
+   * each painted town and its walls, for art drawn later over the land to cut itself away from or sit behind.
    */
   stampTowns(g: CanvasRenderingContext2D, cam: { x: number; y: number; zoom: number }, w: number, h: number, dpr: number, near: (tile: number) => boolean) {
     const far = isFar(HEX_SIZE * cam.zoom);
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [i, ci] of this.cityAt) {
       const t = this.tiles[i];
       if (!t?.explored || this.hold.towns.has(i) || !near(i)) continue;
@@ -1843,6 +1857,7 @@ export class TerrainCache {
       this.drawTown(g, i, ci, cam.zoom * dpr, far);
       g.restore();
     }
+    g.restore();
   }
 
   /** One town in world units about its hex centre, at `s` device px per world px: the mark zoomed out, else the painted town in its ring. */

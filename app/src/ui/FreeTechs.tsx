@@ -39,6 +39,7 @@ const ARM_MS = 600;
 /** The prompt: the broadcaster's portrait over "Choose 3 technologies". It reopens every turn until chosen. */
 export function FreeTechsPrompt() {
   const { view, free, ordered } = useFreeTechs();
+  const observerActive = useGame((s) => s.observer.active);
   const seat = useGame((s) => s.seat);
   const prompted = useGame((s) => s.freeTechsPrompted[s.views?.[s.seat]?.me ?? -1]);
   const open = useGame((s) => s.freeTechsOpen);
@@ -48,7 +49,7 @@ export function FreeTechsPrompt() {
   const primary = useRef<HTMLButtonElement>(null);
   const [armed, setArmed] = useState(false);
   const title = useId();
-  const up = !!view && !!free && !ordered && !open && !view.finished && prompted !== view.turn && alarms.length === 0;
+  const up = !observerActive && !!view && !!free && !ordered && !open && !view.finished && prompted !== view.turn && alarms.length === 0;
   const dismiss = () => { if (view) set({ freeTechsPrompted: { ...useGame.getState().freeTechsPrompted, [view.me]: view.turn } }); };
   const choose = () => { dismiss(); set({ freeTechsOpen: true }); };
   useEffect(() => {
@@ -114,6 +115,7 @@ export function FreeTechsPrompt() {
 /** The picker: every technology by era, the ones you can take lit, your picks numbered. */
 export function FreeTechPicker() {
   const { view, free } = useFreeTechs();
+  const observerActive = useGame((s) => s.observer.active);
   const open = useGame((s) => s.freeTechsOpen);
   const set = useGame((s) => s.set);
   const [chosen, setChosen] = useState<TechId[]>([]);
@@ -121,7 +123,7 @@ export function FreeTechPicker() {
   const confirm = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
   const title = useId();
-  const up = open && !!view && !!free && !view.finished;
+  const up = !observerActive && open && !!view && !!free && !view.finished;
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!up || !el) return;

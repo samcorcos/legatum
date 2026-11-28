@@ -585,3 +585,135 @@ fn search_options_parse() {
         "k3h20d4-c12-y"
     );
 }
+
+#[test]
+fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_supply() {
+    use legatum_core::resources::Resource;
+    use legatum_core::types::{ImprovementKind, ProductionItem, TechId, Terrain, UnitKind};
+
+    let mut state = game_at(3_600_004, 15);
+    let me = PlayerId(0);
+    let rival = state
+        .players
+        .iter()
+        .find(|p| p.team != state.player(me).team)
+        .map(|p| p.id)
+        .expect("rival");
+    state.player_mut(me).techs.insert(TechId::BronzeWorking);
+    state.player_mut(me).techs.insert(TechId::IronWorking);
+    if let Some(d) = &mut state.diplomacy {
+        for r in &mut d.relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+    }
+
+    let my_city = state.cities_of(me).next().expect("own city").id;
+    let my_pos = state.cities[&my_city].pos;
+    let my_neighbors: Vec<_> = my_pos
+        .neighbors()
+        .into_iter()
+        .filter(|h| {
+            state
+                .map
+                .get(*h)
+                .is_some_and(|t| t.city == Some(my_city) && t.terrain != Terrain::Ocean)
+        })
+        .collect();
+    assert!(
+        my_neighbors.len() >= 2,
+        "need two owned land neighbors around capital"
+    );
+    let intact_iron = my_neighbors[0];
+    let pillaged_iron = my_neighbors[1];
+    for &(hex, pillaged) in &[(intact_iron, false), (pillaged_iron, true)] {
+        let t = state.map.get_mut(hex).unwrap();
+        t.terrain = Terrain::Hills;
+        t.resource = Some(Resource::Iron);
+        t.improved = true;
+        t.pillaged = pillaged;
+    }
+
+    let rival_city = state.cities_of(rival).next().expect("rival city").id;
+    let rival_farm = state.cities[&rival_city]
+        .pos
+        .neighbors()
+        .into_iter()
+        .find(|h| {
+            state
+                .map
+                .get(*h)
+                .is_some_and(|t| t.city == Some(rival_city) && t.terrain != Terrain::Ocean)
+        })
+        .expect("rival land neighbor");
+    {
+        let t = state.map.get_mut(rival_farm).unwrap();
+        t.terrain = Terrain::Plains;
+        t.resource = Some(Resource::Wheat);
+        t.improved = true;
+        t.pillaged = false;
+    }
+    // Clear any unit occupying rival_farm and place our Horseman there so we can see and pillage it.
+    state.units.retain(|_, u| u.pos != rival_farm);
+    let raider_id = legatum_core::game::spawn_unit(&mut state, me, UnitKind::Horseman, rival_farm);
+    state.units.get_mut(&raider_id).unwrap().hp = 70;
+    legatum_core::visibility::update_explored(&mut state);
+
+    let view = player_view(&state, me);
+    let prior = prior_map(&view, 9);
+    let det = determinize(&view, &prior, 17);
+
+    let intact_tile = det.map.get(intact_iron).unwrap();
+    assert!(intact_tile.improved && !intact_tile.pillaged);
+    let pillaged_tile = det.map.get(pillaged_iron).unwrap();
+    assert!(pillaged_tile.improved && pillaged_tile.pillaged);
+    let farm_tile = det.map.get(rival_farm).unwrap();
+    assert!(farm_tile.improved && !farm_tile.pillaged);
+
+    // Resource supply in determinized state matches the true state (only intact Iron counts).
+    assert_eq!(
+        legatum_core::resources::supplied(&det, me, Resource::Iron),
+        legatum_core::resources::supplied(&state, me, Resource::Iron),
+    );
+    assert!(legatum_core::resources::supplied(&det, me, Resource::Iron) >= 3);
+
+    // Determinized view exposes legal Pillage for our Horseman and half-cost Repair for our pillaged Mine.
+    let det_view = player_view(&det, me);
+    let det_raider = det_view
+        .units
+        .iter()
+        .find(|u| u.id == raider_id)
+        .expect("raider in det view");
+    assert!(
+        det_raider.pillage.is_some(),
+        "Order::Pillage must be legal in determinized state"
+    );
+    let det_city = det_view
+        .cities
+        .iter()
+        .find(|c| c.id == my_city)
+        .and_then(|c| c.detail.as_ref())
+        .expect("own city detail");
+    let repair_opt = det_city
+        .options
+        .iter()
+        .find(|o| {
+            o.item
+                == ProductionItem::Improvement {
+                    tile: pillaged_iron,
+                    improvement: ImprovementKind::Mine,
+                }
+        })
+        .expect("repair option for pillaged Mine");
+    assert_eq!(
+        repair_opt.cost,
+        legatum_core::improvements::base_cost(ImprovementKind::Mine) / 2,
+        "determinized repair must keep half cost"
+    );
+    assert!(
+        repair_opt
+            .improvement
+            .as_ref()
+            .is_some_and(|imp| imp.repair),
+        "determinized repair preview must have repair=true"
+    );
+}

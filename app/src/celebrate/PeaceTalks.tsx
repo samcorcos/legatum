@@ -132,8 +132,8 @@ function Top({ view, team, war = false }: { view: PlayerView; team: TeamId; war?
 }
 
 function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: PeaceProposal; close(): void }) {
-  const primary = useRef<HTMLButtonElement>(null);
-  useEffect(() => { primary.current?.focus({ preventScroll: true }); }, [proposal.id]);
+  const defer = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { defer.current?.focus({ preventScroll: true }); }, [proposal.id]);
   const team = proposal.from;
   const actions = view.diplomacy.actions.filter((a) => a.order.type === 'RespondToProposal' && a.order.proposal === proposal.id);
   const accept = actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept);
@@ -159,9 +159,9 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
         </div>
         {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}
         <div className="pt-actions">
-          {accept && !accept.blocked_reason && <button ref={primary} className="btn primary" onClick={() => respond(accept)}>Accept Peace</button>}
+          {accept && !accept.blocked_reason && <button className="btn primary" onClick={() => respond(accept)}>Accept Peace</button>}
           {decline && <button className="btn quiet" onClick={() => respond(decline)}>Refuse, fight on</button>}
-          <button ref={!accept || accept.blocked_reason ? primary : undefined} className="btn quiet" onClick={close}>Decide later</button>
+          <button ref={defer} className="btn quiet" onClick={close}>Decide later</button>
         </div>
         {accept?.blocked_reason && <p className="pt-blocked">{accept.blocked_reason}</p>}
         <p className="pt-footnote">Answer by turn {proposal.respond_by}. Peace starts next turn. {peaceScope(view, proposal).reason}</p>

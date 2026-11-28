@@ -1,5 +1,5 @@
 import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView } from '../types';
-import { WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
+import { RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
 import { RESOURCE_INFO, STRATEGIC_SITE_VALUE, isStrategic } from '../resources';
 import { WONDER_INFO } from '../wonders';
 import { empireOfPlayer } from '../empires';
@@ -26,8 +26,8 @@ export function yieldPhrase(y: SettlementSite['potential_yields']): string {
 export interface QualityPart { id: 'land' | 'strategic' | 'foreign' | 'wonder'; label: string; points: number }
 export function qualityParts(site: SettlementSite, faction?: string): QualityPart[] {
   const y = site.potential_yields;
-  // The Nile: Egypt's site numbers already hold double Food and no Production, so its formula names no Production.
-  const formula = faction === 'Egypt' ? 'Food ×4 + Gold ×2 (Food doubled by the Nile)' : 'Food ×4 + Production ×3 + Gold ×2';
+  // The Nile: Egypt's site numbers already hold +50% Food and no Production, so its formula names no Production.
+  const formula = faction === 'Egypt' ? `Food ×4 + Gold ×2 (includes the Nile’s +${RULES.egyptNileFoodPercent - 100}% Food)` : 'Food ×4 + Production ×3 + Gold ×2';
   const parts: QualityPart[] = [{ id: 'land', label: `Land within ${WORK_RADIUS} tiles, outer ring at half: ${formula}`, points: y.food * 4 + y.production * 3 + y.gold * 2 }];
   const strategic = site.resources.filter((r) => isStrategic(r.resource));
   if (strategic.length) parts.push({ id: 'strategic', label: `${strategic.map((r) => RESOURCE_INFO[r.resource].name).join(' and ')}: ${STRATEGIC_SITE_VALUE} each`, points: strategic.length * STRATEGIC_SITE_VALUE });
@@ -45,8 +45,8 @@ const levelWords = (level: Level, yieldName: string) => level === 'plenty' ? `pl
 
 /** "plenty of Food and Production nearby", "plenty of Food but little Production nearby". */
 export function landClause(y: SettlementSite['potential_yields'], faction?: string): string {
-  // The Nile: Egypt has no Production and its Food is already doubled in the site's numbers, so it hears about Food alone.
-  if (faction === 'Egypt') return `${levelWords(levelOf(y.food, FOOD_PLENTY * 2, FOOD_SOME * 2), 'Food')} nearby`;
+  // The Nile: Egypt has no Production and its Food already includes the Nile bonus in the site's numbers, so it hears about Food alone.
+  if (faction === 'Egypt') return `${levelWords(levelOf(y.food, FOOD_PLENTY * RULES.egyptNileFoodPercent / 100, FOOD_SOME * RULES.egyptNileFoodPercent / 100), 'Food')} nearby`;
   const food = levelOf(y.food, FOOD_PLENTY, FOOD_SOME), production = levelOf(y.production, PRODUCTION_PLENTY, PRODUCTION_SOME);
   if (food === production) return food === 'little' ? 'little Food or Production nearby' : `${levelWords(food, 'Food and Production')} nearby`;
   return `${levelWords(food, 'Food')} ${(food === 'little') !== (production === 'little') ? 'but' : 'and'} ${levelWords(production, 'Production')} nearby`;

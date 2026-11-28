@@ -45,7 +45,7 @@ export default defineConfig({
     // allowed by its real path: in worktrees it's a symlink to the main checkout, and fonts 403 otherwise.
     fs: { allow: ['.', realpathSync('node_modules')] },
   },
-  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 1500 },
+  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 750 },
   // 30 s per test and 60 s per hook: several WASM-backed tests take 4 to 10 s on a loaded machine,
   // and the 5 s default failed them on busy shared hosts (2026-11-21 audit).
   test: { environment: 'node', setupFiles: ['src/test/setupOffline.ts', 'src/test/setupWasm.ts'], include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'], testTimeout: 30_000, hookTimeout: 60_000 },

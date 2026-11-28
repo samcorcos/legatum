@@ -26,7 +26,7 @@ export function LoadingScreen({ task, leaving }: { task: string; leaving?: boole
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   return (
     // While it fades out the game is already live (pointer-events: none), so keys and panning work too.
-    <div className={`loading-screen ${leaving ? 'leaving' : ''}`} role="status" aria-live="polite" data-game-overlay={leaving ? undefined : ''}>
+    <div className={`loading-screen ${leaving ? 'leaving' : ''}`} role="status" aria-live="polite" aria-busy={leaving ? undefined : true} data-game-overlay={leaving ? undefined : ''}>
       <Rose />
       <div className="loading-inner">
         <Wordmark height={68} />

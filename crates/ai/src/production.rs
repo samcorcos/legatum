@@ -5123,6 +5123,11 @@ impl Planner<'_> {
     /// empire's economic bent. The automatic upgrade counts for half, since it waits on research.
     /// It competes with Settlers and units in `choose_item`'s time-discounted ranking.
     fn improvement_value(&self, opt: &ProductionOption) -> i32 {
+        if let ProductionItem::Improvement { tile, .. } = opt.item
+            && self.view().tile(tile).is_some_and(|t| t.blocked)
+        {
+            return 0;
+        }
         let Some(preview) = &opt.improvement else {
             return 0;
         };
