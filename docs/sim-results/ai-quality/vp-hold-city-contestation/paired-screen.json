@@ -1,0 +1,657 @@
+{
+  "baseline_commit": "320eb4013449036d91f21d0871223370db1a493a",
+  "candidate_contest_rs_sha256": "e3b76b88622f19a5e0fc8606856a3c95a14dc4f40ff448d1511c6c552e893951",
+  "binary_sha256": {
+    "baseline": "602c31be69226b19133221333c7e2b68ea4742dfdcca6e573fb774ac706eacf2",
+    "candidate": "3f3f6c4d691f84d6297d88290f88e7308be5754825279652e68f2ec791b6ca3b"
+  },
+  "command": "contest_leader 16 4480001 4 none 500",
+  "summary": {
+    "baseline": {
+      "games": 16,
+      "mean_turns": 238.375,
+      "capped": 0,
+      "leader_triggers": 17,
+      "answered_triggers": 14,
+      "campaign_starts": 864,
+      "insufficient_army_aborts": 239
+    },
+    "candidate": {
+      "games": 16,
+      "mean_turns": 241.5625,
+      "capped": 0,
+      "leader_triggers": 17,
+      "answered_triggers": 14,
+      "campaign_starts": 879,
+      "insufficient_army_aborts": 249
+    },
+    "winner_changes": 0,
+    "rows_changed": 4
+  },
+  "pairs": [
+    {
+      "seed": 4480001,
+      "baseline": {
+        "winner": 7,
+        "turns": 219,
+        "capped": false,
+        "campaign_starts": 46,
+        "insufficient_army_aborts": 16,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 209
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 209
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 7,
+        "turns": 219,
+        "capped": false,
+        "campaign_starts": 46,
+        "insufficient_army_aborts": 16,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 209
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 209
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480002,
+      "baseline": {
+        "winner": 3,
+        "turns": 204,
+        "capped": false,
+        "campaign_starts": 39,
+        "insufficient_army_aborts": 11,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 194
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 194
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 3,
+        "turns": 204,
+        "capped": false,
+        "campaign_starts": 43,
+        "insufficient_army_aborts": 13,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 194
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 194
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480003,
+      "baseline": {
+        "winner": 7,
+        "turns": 262,
+        "capped": false,
+        "campaign_starts": 82,
+        "insufficient_army_aborts": 25,
+        "triggers": [
+          {
+            "answered": {
+              "by": 5,
+              "turn": 255
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 252
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 7,
+        "turns": 262,
+        "capped": false,
+        "campaign_starts": 82,
+        "insufficient_army_aborts": 25,
+        "triggers": [
+          {
+            "answered": {
+              "by": 5,
+              "turn": 255
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 252
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480004,
+      "baseline": {
+        "winner": 5,
+        "turns": 231,
+        "capped": false,
+        "campaign_starts": 55,
+        "insufficient_army_aborts": 15,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 221
+            },
+            "kind": "hold",
+            "team": 5,
+            "turn": 221
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 5,
+        "turns": 231,
+        "capped": false,
+        "campaign_starts": 55,
+        "insufficient_army_aborts": 15,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 221
+            },
+            "kind": "hold",
+            "team": 5,
+            "turn": 221
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480005,
+      "baseline": {
+        "winner": 3,
+        "turns": 212,
+        "capped": false,
+        "campaign_starts": 52,
+        "insufficient_army_aborts": 12,
+        "triggers": [
+          {
+            "answered": {
+              "by": 0,
+              "turn": 202
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 202
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 3,
+        "turns": 212,
+        "capped": false,
+        "campaign_starts": 52,
+        "insufficient_army_aborts": 12,
+        "triggers": [
+          {
+            "answered": {
+              "by": 0,
+              "turn": 202
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 202
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480006,
+      "baseline": {
+        "winner": 1,
+        "turns": 276,
+        "capped": false,
+        "campaign_starts": 60,
+        "insufficient_army_aborts": 15,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 269
+            },
+            "kind": "hold",
+            "team": 1,
+            "turn": 266
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 1,
+        "turns": 276,
+        "capped": false,
+        "campaign_starts": 60,
+        "insufficient_army_aborts": 15,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 269
+            },
+            "kind": "hold",
+            "team": 1,
+            "turn": 266
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480007,
+      "baseline": {
+        "winner": 2,
+        "turns": 227,
+        "capped": false,
+        "campaign_starts": 55,
+        "insufficient_army_aborts": 18,
+        "triggers": [
+          {
+            "answered": {
+              "by": 0,
+              "turn": 203
+            },
+            "kind": "hold",
+            "team": 2,
+            "turn": 201
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 2,
+        "turns": 227,
+        "capped": false,
+        "campaign_starts": 55,
+        "insufficient_army_aborts": 18,
+        "triggers": [
+          {
+            "answered": {
+              "by": 0,
+              "turn": 203
+            },
+            "kind": "hold",
+            "team": 2,
+            "turn": 201
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480008,
+      "baseline": {
+        "winner": 3,
+        "turns": 237,
+        "capped": false,
+        "campaign_starts": 42,
+        "insufficient_army_aborts": 6,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 229
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 227
+          },
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 6,
+            "turn": 230
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 3,
+        "turns": 237,
+        "capped": false,
+        "campaign_starts": 42,
+        "insufficient_army_aborts": 6,
+        "triggers": [
+          {
+            "answered": {
+              "by": 6,
+              "turn": 229
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 227
+          },
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 6,
+            "turn": 230
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480009,
+      "baseline": {
+        "winner": 4,
+        "turns": 238,
+        "capped": false,
+        "campaign_starts": 51,
+        "insufficient_army_aborts": 9,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 229
+            },
+            "kind": "hold",
+            "team": 4,
+            "turn": 228
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 4,
+        "turns": 238,
+        "capped": false,
+        "campaign_starts": 51,
+        "insufficient_army_aborts": 9,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 229
+            },
+            "kind": "hold",
+            "team": 4,
+            "turn": 228
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480010,
+      "baseline": {
+        "winner": 3,
+        "turns": 312,
+        "capped": false,
+        "campaign_starts": 72,
+        "insufficient_army_aborts": 33,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 302
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 302
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 3,
+        "turns": 312,
+        "capped": false,
+        "campaign_starts": 72,
+        "insufficient_army_aborts": 33,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 302
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 302
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480011,
+      "baseline": {
+        "winner": 2,
+        "turns": 274,
+        "capped": false,
+        "campaign_starts": 56,
+        "insufficient_army_aborts": 10,
+        "triggers": [
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 2,
+            "turn": 264
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 2,
+        "turns": 274,
+        "capped": false,
+        "campaign_starts": 56,
+        "insufficient_army_aborts": 10,
+        "triggers": [
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 2,
+            "turn": 264
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480012,
+      "baseline": {
+        "winner": 2,
+        "turns": 204,
+        "capped": false,
+        "campaign_starts": 39,
+        "insufficient_army_aborts": 13,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 194
+            },
+            "kind": "hold",
+            "team": 2,
+            "turn": 194
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 2,
+        "turns": 204,
+        "capped": false,
+        "campaign_starts": 40,
+        "insufficient_army_aborts": 14,
+        "triggers": [
+          {
+            "answered": {
+              "by": 1,
+              "turn": 194
+            },
+            "kind": "hold",
+            "team": 2,
+            "turn": 194
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480013,
+      "baseline": {
+        "winner": 5,
+        "turns": 224,
+        "capped": false,
+        "campaign_starts": 37,
+        "insufficient_army_aborts": 11,
+        "triggers": [
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 5,
+            "turn": 214
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 5,
+        "turns": 224,
+        "capped": false,
+        "campaign_starts": 37,
+        "insufficient_army_aborts": 11,
+        "triggers": [
+          {
+            "answered": null,
+            "kind": "hold",
+            "team": 5,
+            "turn": 214
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480014,
+      "baseline": {
+        "winner": 3,
+        "turns": 298,
+        "capped": false,
+        "campaign_starts": 102,
+        "insufficient_army_aborts": 25,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 291
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 288
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 3,
+        "turns": 298,
+        "capped": false,
+        "campaign_starts": 102,
+        "insufficient_army_aborts": 25,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 291
+            },
+            "kind": "hold",
+            "team": 3,
+            "turn": 288
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480015,
+      "baseline": {
+        "winner": 7,
+        "turns": 221,
+        "capped": false,
+        "campaign_starts": 33,
+        "insufficient_army_aborts": 7,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 214
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 211
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 7,
+        "turns": 272,
+        "capped": false,
+        "campaign_starts": 43,
+        "insufficient_army_aborts": 14,
+        "triggers": [
+          {
+            "answered": {
+              "by": 4,
+              "turn": 214
+            },
+            "kind": "hold",
+            "team": 7,
+            "turn": 211
+          }
+        ]
+      }
+    },
+    {
+      "seed": 4480016,
+      "baseline": {
+        "winner": 0,
+        "turns": 175,
+        "capped": false,
+        "campaign_starts": 43,
+        "insufficient_army_aborts": 13,
+        "triggers": [
+          {
+            "answered": {
+              "by": 5,
+              "turn": 172
+            },
+            "kind": "hold",
+            "team": 0,
+            "turn": 165
+          }
+        ]
+      },
+      "candidate": {
+        "winner": 0,
+        "turns": 175,
+        "capped": false,
+        "campaign_starts": 43,
+        "insufficient_army_aborts": 13,
+        "triggers": [
+          {
+            "answered": {
+              "by": 5,
+              "turn": 174
+            },
+            "kind": "hold",
+            "team": 0,
+            "turn": 165
+          }
+        ]
+      }
+    }
+  ]
+}

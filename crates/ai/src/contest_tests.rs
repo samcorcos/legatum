@@ -251,3 +251,216 @@ fn a_guard_that_cannot_die_before_the_hold_completes_is_not_attacked() {
         "several turns of shots and one to walk in: {turns}"
     );
 }
+
+fn holding_city() -> PlayerView {
+    let mut v = ViewBuilder::new(30, 14)
+        .faction(Faction::Switzerland)
+        .city(1, ME, off(3, 6), 4)
+        .city(2, ENEMY, off(12, 6), 5)
+        .unit(70, ME, UnitKind::Infantry, off(8, 6))
+        .unit(71, ME, UnitKind::Artillery, off(8, 5))
+        .build();
+    v.players[2].faction = Faction::Rome;
+    v.players[2].cities = 1;
+    v.players[0].cities = 1;
+    v.players[2].vp = 10;
+    v.players[2].vp_sources = vec![(
+        VpSource::CapitalTaken {
+            capital: legatum_core::CityId(2),
+        },
+        1,
+    )];
+    v.cities[1].original_capital_of = Some(PlayerId(3));
+    v.diplomacy.legacy = false;
+    v.diplomacy
+        .relations
+        .push(legatum_core::diplomacy::Relation {
+            a: TeamId(0),
+            b: TeamId(2),
+            state: legatum_core::diplomacy::RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(1),
+            declarers: vec![TeamId(2)],
+        });
+    v.standings = vec![standing(0, 4, 10, None), standing(2, 10, 10, Some(3))].into();
+    v.turn = 150;
+    v
+}
+
+#[test]
+fn a_non_celtic_held_capital_gets_a_forecast_city_force() {
+    let v = holding_city();
+    let p = planner(&v, 100);
+    let sources = p.denial_sources();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].vp, 1);
+    assert!(!sources[0].restorable);
+    let orders = run(&v, 100);
+    assert!(!orders.is_empty(), "the modern force contests the city");
+    assert_valid(&v, &orders);
+    assert!(run(&v, 0).is_empty());
+}
+
+#[test]
+fn cities_need_a_live_enemy_hold_and_enough_removable_points() {
+    let base = holding_city();
+    let mut v = base.clone();
+    v.standings[1].vp = 11;
+    assert!(
+        planner(&v, 100).denial_sources().is_empty(),
+        "one VP does not break a one-VP margin"
+    );
+    v = base.clone();
+    v.standings[1].victory_hold = None;
+    assert!(planner(&v, 100).denial_sources().is_empty());
+    v = base.clone();
+    v.players[2].team = TeamId(0);
+    assert!(planner(&v, 100).denial_sources().is_empty());
+    v = base.clone();
+    v.players[2].alive = false;
+    assert!(planner(&v, 100).denial_sources().is_empty());
+    v = base;
+    v.players[2].vp_sources = vec![
+        (
+            VpSource::CapitalSacked {
+                capital: legatum_core::CityId(2),
+            },
+            1,
+        ),
+        (VpSource::EraObjective { era: 2 }, 1),
+    ];
+    assert!(
+        planner(&v, 100).denial_sources().is_empty(),
+        "permanent points are not city loot"
+    );
+}
+
+#[test]
+fn public_goal_markers_do_not_invent_unknown_city_targets() {
+    use legatum_core::view::GoalCityView;
+    let mut v = holding_city();
+    v.players[2].vp_sources = vec![(VpSource::FactionGoal { of: ENEMY }, 2)];
+    v.royal_tombs = vec![GoalCityView {
+        of: ENEMY,
+        holder: ENEMY,
+        city: legatum_core::CityId(2),
+        at: off(12, 6),
+        name: "Tomb".into(),
+    }];
+    v.cities[1].visible = false;
+    assert_eq!(
+        planner(&v, 100).denial_sources().len(),
+        1,
+        "a remembered city is allowed"
+    );
+    v.cities.retain(|c| c.owner != ENEMY);
+    assert!(
+        planner(&v, 100).denial_sources().is_empty(),
+        "public marker alone is not a known city or route"
+    );
+    assert!(run(&v, 100).is_empty());
+}
+
+#[test]
+fn held_city_sources_sum_once_and_only_when_the_current_holder_scores_them() {
+    use legatum_core::view::{CourierHallView, GoalCityView, ImperialDiwanView};
+    use legatum_core::{BuildingKind, CityId};
+    let base = holding_city();
+    for kind in 0..4 {
+        let mut v = base.clone();
+        let goal = GoalCityView {
+            of: PlayerId(3),
+            holder: ENEMY,
+            city: CityId(2),
+            at: off(12, 6),
+            name: "Goal".into(),
+        };
+        match kind {
+            0 => v.royal_tombs.push(goal),
+            1 => v.colonias.push(goal),
+            2 => v.courier_halls.push(CourierHallView {
+                of: PlayerId(3),
+                holder: ENEMY,
+                city: CityId(2),
+                tile: Some(off(12, 7)),
+            }),
+            _ => v.imperial_diwans.push(ImperialDiwanView {
+                of: PlayerId(3),
+                holder: ENEMY,
+                city: CityId(2),
+            }),
+        }
+        v.players[2]
+            .vp_sources
+            .push((VpSource::FactionGoal { of: PlayerId(3) }, 2));
+        let tile = v.index(off(12, 5)).unwrap();
+        v.tiles[tile].owner = Some(ENEMY);
+        v.tiles[tile].landmark = Some(legatum_core::landmarks::Landmark {
+            building: BuildingKind::GreatLibrary,
+            city: CityId(2),
+            of: ENEMY,
+        });
+        v.players[2]
+            .vp_sources
+            .push((VpSource::GreatWork { of: ENEMY }, 2));
+        v.standings[1].vp = 14;
+        let sources = planner(&v, 100).denial_sources();
+        assert_eq!(sources.len(), 1, "kind {kind}");
+        assert_eq!(sources[0].vp, 5);
+        v.players[2]
+            .vp_sources
+            .retain(|(s, _)| !matches!(s, VpSource::FactionGoal { .. }));
+        assert!(
+            planner(&v, 100).denial_sources().is_empty(),
+            "unscored goal cannot break this margin"
+        );
+    }
+}
+
+#[test]
+fn a_city_force_needs_a_capturer_and_a_siege_that_finishes_before_victory() {
+    let mut v = holding_city();
+    v.units.retain(|u| u.id != UnitId(70));
+    assert!(run(&v, 100).is_empty(), "shooters cannot capture a city");
+    let mut v = holding_city();
+    v.standings[1].victory_hold.as_mut().unwrap().turns_held = 9;
+    assert!(
+        run(&v, 100).is_empty(),
+        "distant force misses the last turn"
+    );
+    let mut v = holding_city();
+    v.cities[1].walls = true;
+    v.cities[1].walls_hp = 500;
+    v.cities[1].walls_max_hp = 500;
+    v = ViewBuilder { view: v }
+        .unit(90, ENEMY, UnitKind::CombatDrone, off(12, 6))
+        .build();
+    assert!(
+        run(&v, 100).is_empty(),
+        "city forecast must price the wall and modern garrison"
+    );
+}
+
+#[test]
+fn city_contestation_never_declares_war_or_overrides_an_earlier_order() {
+    use legatum_core::diplomacy::RelationState;
+    for state in [RelationState::Peace, RelationState::Alliance] {
+        let mut v = holding_city();
+        v.diplomacy.relations[0].state = state;
+        assert!(planner(&v, 100).denial_sources().is_empty());
+        assert!(run(&v, 100).is_empty());
+    }
+    let v = holding_city();
+    let mut p = planner(&v, 100);
+    p.unit_order(UnitId(70), Order::SkipUnit { unit: UnitId(70) });
+    let army: Vec<_> = v.units.iter().filter(|u| u.owner == ME).collect();
+    p.contest_vp_sources(&army);
+    assert_eq!(p.orders, vec![Order::SkipUnit { unit: UnitId(70) }]);
+    let mut normal = planner(&v, 100);
+    normal.difficulty = AiDifficulty::Normal;
+    normal.contest_vp_sources(&army);
+    assert!(normal.orders.is_empty());
+}
