@@ -38,7 +38,7 @@ export function App() {
     screen === 'title' ? (
       <TitleScreen />
     ) : (
-      <Suspense fallback={null}>
+      <Suspense fallback={plate && !plate.leaving ? null : <LoadingScreen task="Loading…" />}>
         {screen === 'setup' ? <LobbyScreen /> : screen === 'join' ? <JoinScreen /> : screen === 'online' ? <OnlineLobbyScreen /> : screen === 'staging' ? <StagingScreen /> : <GameScreen />}
       </Suspense>
     );
