@@ -271,10 +271,22 @@ A future DIY queue should test a temporary integration candidate while preservin
 
 ## Other work modes
 
+### Capture chat proposals in the same turn
+
+When the maintainer raises a feature, balance or UX change in chat, **record it in GitHub immediately in that same turn**, before ending the response or leaving it for a future heartbeat (maintainer, 2026-11-28). Clarifying questions, full task capacity and a blocking PR do not postpone capture. A proposal such as “what do you think about +50% instead of double?” still needs a tracked issue; pure Q&A with no proposed change does not.
+
+1. Search existing issues and PRs first. Update the matching issue instead of creating a duplicate, preserving any active owner's claim. If no issue exists, create a concise issue with the appropriate `lane:*`; summarize the requested outcome, known constraints, open questions and any blocking issue/PR. Keep private chat details out of the public issue.
+2. Distinguish **the proposal**, **the agent's recommendation**, and **the maintainer's decision**. Capturing an idea neither approves implementation nor claims that it was implemented. Add follow-up answers and scope changes to the same issue so the next execution can resume from GitHub, not chat memory.
+3. Route the issue using existing labels. Authorized, scoped work is `agent:ready`; record dependencies even when it must wait for a lane or file conflict to clear. Active investigation or implementation requires the usual visible claim and capacity check. If preparation is still queued, leave the proposal with its lane and explicit next step for issue triage; do not mark an unevaluated proposal ready for implementation. `needs-review` is for agent review, never a substitute human inbox.
+4. If a design answer is needed, finish all independent preparation first, then follow [Issue decisions use the same actionable inbox](#issue-decisions-use-the-same-actionable-inbox): state the precise decision/options and an attributed recommendation with reasons and uncertainty, add `needs-human`, and assign `samcorcos` or directly mention `@samcorcos`. Do not add that label merely because clarification may eventually be needed. A truly blocked question can be escalated with the evidence available and its limits; do not pretend the missing answer has been reviewed.
+5. Return the issue link in the chat response with its actual state: proposed, awaiting a specific decision, queued behind a named dependency, or claimed. If GitHub access fails, say capture failed and retain the brief for retry; never imply that a ticket exists without a successful write.
+
+Creating or updating this record is not an active implementation claim. It does not bypass the three-active-task limit, other agents' ownership, file collisions or `lane:core` serialization. Open a Draft PR only when implementation is actually claimed under the next section; an unapproved or queued discussion does not need an empty PR.
+
 ### Direct maintainer requests (chat -> issue + Draft PR)
 Whenever the maintainer asks an agent directly in chat to make a change to the repository (code, rules, UI, art, tests, or docs — skip this for pure Q&A or read-only research):
-1. Run the pre-flight check (`gh pr list` / `gh issue list`) to verify no other agent is already working on it and that you do not violate the `lane:core` lock.
-2. If no GitHub issue exists yet, **open a concise GitHub Issue first** (using the brief format below) labeled `claimed:<agent>` + `lane:*` (keeping personal details, secrets, and quota/budget numbers out).
+1. Capture or update the issue in the same turn as above, then run the pre-flight check (`gh pr list` / `gh issue list`) to verify no other agent is working on it, family-wide capacity is available and lane/file conflicts permit implementation. If blocked, keep the issue queued with the dependency and next step; do not claim or open a Draft PR yet.
+2. Once implementation can start, claim that issue with `claimed:<agent>` + `lane:*` (removing `agent:ready` if present), post the ownership comment, and recheck capacity and conflicts before proceeding.
 3. Cut branch `<agent>/<slug>` from `origin/master` and open a **Draft PR** immediately with `author:<agent>`, `lane:*`, and `Refs #<issue>` (switching to `Fixes #<issue>` when ready) so the other two agents see the lock via `gh pr list` and can pick up a `status:handoff` or peer-review it.
 4. When done and `ci-ok` is green, mark **Ready for review** and swap `claimed:<agent>` -> `needs-review` including human-only PRs; add `needs-human` only after review and preparation make the human action ready.
 
