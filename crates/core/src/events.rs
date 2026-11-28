@@ -404,6 +404,9 @@ pub enum Event {
         to: PlayerId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
+        /// The city had Walls (or Walls breached by the captor's team during the ongoing war).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        walled: bool,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit

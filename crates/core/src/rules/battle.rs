@@ -592,6 +592,7 @@ pub fn destroy_walls(city: &mut crate::state::City) {
     city.buildings.retain(|b| !data::is_walls_line(*b));
     city.walls_level = 0;
     city.walls_damage = 0;
+    city.walls_breached_by = None;
 }
 
 /// A unit's force against a city (user, 2026-11-11, Lucerne): the damage its attack would deal
@@ -849,11 +850,13 @@ fn apply_stage(
             .iter()
             .find(|f| f.target == Target::City(id))
             .map(|f| state.units[&f.attacker].owner);
-        destroy_walls(state.cities.get_mut(&id).expect("city exists"));
-        let c = &state.cities[&id];
+        let c = state.cities.get_mut(&id).expect("city exists");
+        destroy_walls(c);
+        c.walls_breached_by = by;
+        let owner = c.owner;
         events.push(Event::WallsBreached {
             city: id,
-            owner: c.owner,
+            owner,
             by,
         });
     }
@@ -1558,7 +1561,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         .then(|| victim.name.clone());
         let (prize, walled) = (
             crate::objectives::prize_city(victim),
-            crate::objectives::walled_city(victim),
+            crate::objectives::walled_for_capture(state, victim, captor),
         );
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
@@ -1632,6 +1635,11 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.setup.rule_experiments.faction_rules_off,
         state.player(captor).faction,
     );
+    // Record walled status before Mongols strip Walls and before clearing siege breach state.
+    let walled = state
+        .cities
+        .get(&city)
+        .is_some_and(|c| crate::objectives::walled_for_capture(state, c, captor));
     // The captor takes the city, not its aircraft: they are lost with it.
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
@@ -1668,6 +1676,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     if slight_walls {
         destroy_walls(c);
     }
+    c.walls_breached_by = None;
     c.occupied_from = occupied_from;
     c.owner = captor;
     c.build_automation = None;
@@ -1726,6 +1735,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         from,
         to: captor,
         bounty: (bounty > 0).then_some(bounty),
+        walled,
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {

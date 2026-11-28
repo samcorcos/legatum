@@ -493,6 +493,10 @@ pub struct City {
     /// completed Walls build restores it, and a bar that reaches 0 destroys the Walls.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
+    /// Empire that breached this city's Walls during the current war (`Event::WallsBreached`).
+    /// Cleared on capture, on rebuilding Walls, or when peace is established with the breacher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub hp: i32,
     /// Tiles gained after founding and still held through population growth.
     pub tiles_claimed: i32,

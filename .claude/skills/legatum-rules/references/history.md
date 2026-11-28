@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 70 (2026-11-28).** Breach ("capture a walled city") records `walled` on `Event::CityCaptured` before Mongols strip Walls (`rules/battle.rs::capture_one`, `objectives::record_fights`) and tracks siege wall breaches via optional `City::walls_breached_by` (set on `Event::WallsBreached`, cleared on capture, Walls rebuild/upgrade, or Peace with the breacher; `objectives::walled_for_capture`), so breaking a city's Walls bar and capturing or sacking it during the same war counts for Breach. Version-69 saves are refused like any other mismatched version; `wasm::json::upgrade_from_49` reads a 69 state as the identity plus the version stamp.
+
 **Rules 69 (2026-11-28).** Egypt’s Nile Food multiplier changes from 200% to 150% at the maintainer’s request (#439). The bonus rounds down once on the positive city Food total; Nile Grow, no Production and 1:1 surplus-Food construction are unchanged. Save shape is unchanged; version-68 saves are refused by the game like any other mismatched version. Analysis tooling may read a 68 state under the new rules, without implying the old continuation is reproduced.
 
 **Rules 59 (designer, 2026-11-25).** The tech tree's research goal: `Order::SetResearchGoal` and `Player::research_goal` (`research-and-eras.md`, Research goal). No existing order resolves differently; the new field is omitted when empty, so a rules-58 save is still refused like any other.

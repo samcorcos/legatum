@@ -2174,6 +2174,30 @@ pub fn resolve_boundary(
                     });
                     move_deal_gold(after, deal, events);
                     for relation in ended {
+                        let (ta, tb) = (relation.a, relation.b);
+                        let team_of = |p: PlayerId| {
+                            after
+                                .players
+                                .iter()
+                                .find(|x| x.id == p)
+                                .map_or(TeamId::BARBARIAN, |x| x.team)
+                        };
+                        let clear: Vec<crate::types::CityId> = after
+                            .cities
+                            .values()
+                            .filter(|c| {
+                                c.walls_breached_by.is_some_and(|by| {
+                                    let (o, b) = (team_of(c.owner), team_of(by));
+                                    (o == ta && b == tb) || (o == tb && b == ta)
+                                })
+                            })
+                            .map(|c| c.id)
+                            .collect();
+                        for id in clear {
+                            if let Some(c) = after.cities.get_mut(&id) {
+                                c.walls_breached_by = None;
+                            }
+                        }
                         events.push(Event::PeaceEstablished { relation });
                     }
                     continue;

@@ -1867,12 +1867,14 @@ mod tests {
                 from: PlayerId(1),
                 to: PlayerId(0),
                 bounty: None,
+                walled: false,
             },
             Event::CityCaptured {
                 city: CityId(2),
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
+                walled: false,
             },
             Event::SettlerCaptured {
                 unit: UnitId(3),

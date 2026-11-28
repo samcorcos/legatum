@@ -278,6 +278,7 @@ pub(crate) fn determinize_with(
                     original_capital: capital,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
+                    walls_breached_by: None,
                     founded_turn: 1,
                     resistance: 0,
                 },
@@ -866,6 +867,7 @@ fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
             Default::default()
         },
         occupied_from: (c.owner == me).then_some(c.occupation_lock).flatten(),
+        walls_breached_by: None,
         founded_turn: 1,
         resistance: 0,
     };
