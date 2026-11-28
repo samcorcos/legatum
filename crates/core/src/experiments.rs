@@ -375,7 +375,7 @@ pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
 pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
 
 /// The Nile doubles Egypt's Food (designer, 2026-11-21: "double food yield, no production").
-pub const EGYPT_NILE_FOOD_PERCENT: u16 = 200;
+pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
 /// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).
