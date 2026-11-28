@@ -4,7 +4,7 @@ import { useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, PlayerView, TechId } from '../types';
 import { ERA_COUNT, TECH_NAME } from '../data';
-import { effectiveResearchQueue } from '../orders';
+import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
 import { revealedByTech } from '../resources';
 import { resourceArtUrl } from '../icons';
@@ -202,8 +202,8 @@ export function TechPanel() {
         <EraBadge view={view} />
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      <ResearchQueue view={view} orders={orders} slotCount={cards.filter((c) => c.researchable && !r.known.includes(c.tech)).length} landed={picked?.tech} />
-      {shown === 'tree' ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={view.finished} open={visible} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onGoal={setGoal} /> :
+      {shown === 'era' && <ResearchQueue view={view} orders={orders} slotCount={cards.filter((c) => c.researchable && !r.known.includes(c.tech)).length} landed={picked?.tech} />}
+      {shown === 'tree' ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={view.finished} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onClearQueue={() => editQueue(view, [])} onGoal={setGoal} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>
