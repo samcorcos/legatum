@@ -43,6 +43,15 @@ fallback does not replace a strike already chosen for the same view; they do not
 explain this full-game decline or establish that the changed trajectories are good.
 Identical winners in eight all-AI pairs cannot establish non-regression.
 
+A bounded tape comparison localizes the decline: seed 44904 accounts for 171 → 80
+strikes, and 44906 for 2 → 0; all other seeds have zero in both arms. The first recon
+orders occur at T305 (44904) and T234 (44906). Removing only recon orders leaves all
+other submitted orders identical through T308 and T234 respectively; other orders
+first diverge at T309 and T235. Seed 44907 adds 50 recons with no strikes in either
+arm and an unchanged finish. This narrows the next causal audit to those two changed
+trajectories; it does not establish why the later strike opportunities changed or
+whether they were useful.
+
 Recon versus recon + deals changed the winner in five of eight pairs. The large
 behavioral difference and submitted deal orders confirm that deals-disabled sims
 are not a substitute for the live deals-enabled lobby. This sample does not establish
@@ -73,7 +82,9 @@ is not a substitute for trajectory inspection.
 - 20 AI air tests passed (four new recon tests plus 16 existing cases).
 - 10 core air/recon tests passed, including next-turn-only reveal, next-turn strike,
   allied sight, one-order exclusivity and reconning fighter interception.
-- Simulator CLI/setup checks and static validation are recorded in the PR.
+- Three existing deals-policy tests passed.
+- Both simulator CLI/setup checks passed: `--deals` parsing/replay conflict and exact setup parity.
+- Formatting and static hygiene/public-claims/engine-invariants checks passed.
 
 **Do not merge this default AI behavior yet.** The required designer-seat gate in
 `tools/hill-climb/README.md` needs 96 paired hybrid salts per cell, no late-cell
