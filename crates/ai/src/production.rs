@@ -1533,6 +1533,8 @@ impl Planner<'_> {
         self.plan_modernization();
         self.retire_obsolete();
         self.tag_buys("modernization");
+        self.buy_byz_capital_defense();
+        self.tag_buys("byz_capital_defense");
         self.pass("emergency_production");
         self.plan_emergency_production();
         self.tag_buys("emergency_production");
@@ -4284,6 +4286,7 @@ impl Planner<'_> {
                     // A nearby war over an exposed city has first claim on production.
                     // Founding can resume once the local siege is resolved.
                     let local_siege = self.last_city_front(c)
+                        || self.byz_capital_under_existential_threat().is_some()
                         // The threat pass already interrupts a civilian for a
                         // visible approach. Do not resume it in routine
                         // scoring while that same exposure still holds.
@@ -4716,6 +4719,7 @@ impl Planner<'_> {
                     // `byz_border_guard`): a defender raises a touching city's price.
                     let guard = self
                         .byz_capital_garrison_value(c)
+                        .max(self.byz_capital_reinforce_value(c))
                         .max(self.byz_border_guard_value(c));
                     if guard > 0 && k.military > 0 && solvent && unit != UnitKind::Scout {
                         return guard + kind_bonus;
