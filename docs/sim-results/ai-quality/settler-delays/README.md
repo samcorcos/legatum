@@ -8,7 +8,7 @@ This is a diagnosis report, not a behavior change or a claim of improved win rat
 
 The existing `decision_audit` example replayed the 162 recorded turns separately with Byzantine, Swiss and Celtic seats selected and `--diff-only --settle-detail`. Every run had zero state-hash mismatches and zero strategic-order mismatches for the other AI seats (595, 590 and 572 checked seat-turns respectively). All 323 selected-unit rows below also have identical recorded and shadow orders. These are repeated views of one game, not three independent games.
 
-The compatible executable was built at `320eb401`; the source inspected for this report is `6c5e57d3`. `civilians.rs`, `hard_defense.rs`, `analysis.rs` and `params.rs` have no changes between those commits. The diagnostics use each selected seat's own `PlayerView`. No alternative policy, counterfactual continuation or new instrumentation was run.
+The compatible executable was built at `320eb401`; the source inspected for this report is `6c5e57d3`. `civilians.rs`, `hard_defense.rs`, `analysis.rs` and `params.rs` have no changes between those commits. The diagnostics use each selected seat's own `PlayerView`. A second build added temporary logging in `move_settler` and `dedupe_first_steps`, without changing policy. It also reproduced all 162 hashes and 595 other-seat decisions; all 208 Byzantine Settler rows had exactly the same shadow orders as the uninstrumented run. The temporary source patch was retained privately and removed from this PR. No alternative policy or counterfactual continuation was run.
 
 The trace counts include a unit's last pre-resolution appearance, which can be later than the longest detector flag. Thus the Byzantine trace spans T26–131 while the originally cited 105-turn delay flag was at T130.
 
@@ -31,6 +31,18 @@ At T40, #32 selects a site worth 124, but waits; #41 selects a different site wo
 
 By T80 neither unit selects any destination. At T100, #32 selects a risk-priced site worth 21 and waits, while #41 again selects none. Both eventually switch to wartime retreat behavior. Byzantium remained at two cities through T118, so the failure was economically significant, but its contribution to losing is not isolated.
 
+### Additional own-view route diagnostics
+
+The bounded temporary trace narrows the investigation without proving a safe alternative:
+
+- Byzantine #32 at T40: `settler_safety=false`, `danger_nearby=true`. The complete five-step ordinary route is known and passes each local `safe` predicate; all five surprise-capture checks are false. The surrounding danger gate suppresses the ordinary-route branch. The final movement-reservation pass does **not** report rejecting this unit, so its final wait is not demonstrated to be a reservation conflict. The safe-detour branch and intermediate emitted orders still need tracing.
+- #32 at T60: the ordinary route contains danger-map tiles and a neutral-occupied tile. This is a different signature from T40; removing a general wait rule would not establish safety.
+- #41 at T40: the ordinary first step contains another civilian. Its final wait is not reported as a reservation rejection either.
+- #41 at T60 and T100: no settlement site is selected; its home-directed fallback **is** rejected by `dedupe_first_steps` after `movement_conflict` returns its ID. That proves the rejecting pass, not which simulated movement constraint caused it.
+- #32 at T30/T100: the ordinary route passes the older local safety predicate but its tiles are flagged capturable by the surprise-capture check. These are not evidence for relaxing safety.
+
+The temporary logs recorded the surrounding-danger flag, every ordinary step’s known-terrain/war/danger/hostile/neutral/civilian/movement-cost/capture predicates, and every unit returned by the final reservation conflict loop. Positive and negative reservation findings refer to that logged loop, not every possible order transformation.
+
 ### Swiss and Celtic cases are not the same route symptom
 
 Swiss #75 never selects a destination in its 60 traced turns. It mostly waits in or near home cities, then retreats during the war. At T120 its current tile is diagnosed as capturable that turn; movement then cannot be judged as pointless wandering merely because no city is founded.
@@ -45,7 +57,7 @@ Celtic #127 likewise never selects a destination in 58 turns. It waits at its ho
 
 Next bounded work:
 
-1. Trace ordinary-route rejection, detour rejection and first blocked step for Byzantine #32/#41 at T40 and #32 at T60. Record the specific own-view gate and whether an escort or another safe site could execute this turn.
+1. Trace the safe-detour result and intermediate emitted order for Byzantine #32 at T40; the ordinary route passes local safety while the surrounding-danger gate blocks its direct branch. Explain #41’s home-fallback reservation rejection separately. Record whether an escort or another safe site could execute this turn.
 2. For Swiss #75 around creation T67 and Celtic #127 around creation T94, inventory candidate rejection reasons and the production decision that made the Settler. Distinguish no legal/reachable site from a site whose risk/value loses.
 3. Only then compare a targeted policy on private fixtures, useful cities founded, Settler survival and paired full-game outcomes. Keep visibility limits and held-out maps; a successful forced move alone is not an improvement.
 
