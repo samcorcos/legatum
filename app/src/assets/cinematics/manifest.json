@@ -73,6 +73,24 @@
       "sha256": "efd09ea573b6e3d8c30fb1e5c9acf53c11b6fada96d09566c700f11e71d58383",
       "bytes": 805688,
       "durationSeconds": 8.043
+    },
+    "first-contact/athens": {
+      "url": "https://cinematics.playlegatum.com/first-contact/athens/5fa1973257fc78c97353d89ede11ae103b2f1d315224bbf567c5eb8b9e2aa9fc.mp4",
+      "sha256": "5fa1973257fc78c97353d89ede11ae103b2f1d315224bbf567c5eb8b9e2aa9fc",
+      "bytes": 726908,
+      "durationSeconds": 8.043
+    },
+    "first-contact/sparta": {
+      "url": "https://cinematics.playlegatum.com/first-contact/sparta/e2b3dab2f5772f18ac9af37c8dc5789e1e97910a0de2fc1dc360dcfbd7ec1a44.mp4",
+      "sha256": "e2b3dab2f5772f18ac9af37c8dc5789e1e97910a0de2fc1dc360dcfbd7ec1a44",
+      "bytes": 765725,
+      "durationSeconds": 8.043
+    },
+    "first-contact/egypt": {
+      "url": "https://cinematics.playlegatum.com/first-contact/egypt/a3765108b874569c3d52180d0e5af79ab4a236041c171dc9bcb5e5fd8b101210.mp4",
+      "sha256": "a3765108b874569c3d52180d0e5af79ab4a236041c171dc9bcb5e5fd8b101210",
+      "bytes": 942682,
+      "durationSeconds": 10.027
     }
   }
 }
