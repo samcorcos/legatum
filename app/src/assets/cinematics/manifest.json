@@ -121,6 +121,18 @@
       "sha256": "106d80534b2a82dbd77a4e6aaa7fdc93420ebcde5fbefa47e29a1263e71369b5",
       "bytes": 1308377,
       "durationSeconds": 10.027
+    },
+    "first-contact/byzantium": {
+      "url": "https://cinematics.playlegatum.com/first-contact/byzantium/030d916ffcea6676b39a7090e2e8b2e2e72d5eefec5c2ac6d4d3e886402cb4ff.mp4",
+      "sha256": "030d916ffcea6676b39a7090e2e8b2e2e72d5eefec5c2ac6d4d3e886402cb4ff",
+      "bytes": 743058,
+      "durationSeconds": 8.043
+    },
+    "first-contact/celts": {
+      "url": "https://cinematics.playlegatum.com/first-contact/celts/ad4813af9dd9bf70c2c02f2530535a7117adbbf9a49bbdebd931c96e67f952ca.mp4",
+      "sha256": "ad4813af9dd9bf70c2c02f2530535a7117adbbf9a49bbdebd931c96e67f952ca",
+      "bytes": 1297354,
+      "durationSeconds": 8.043
     }
   }
 }
