@@ -513,7 +513,8 @@
 .tree-status.idle { padding: 3px 10px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--field)); color: var(--ink); font-weight: 600; }
 .tree-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tree-pending { display: inline-flex; align-items: center; }
-.tree-clear-queue { height: 24px; padding: 0 9px; border: 1px solid var(--rule-2); font-size: 11.5px; white-space: nowrap; }
+.tree-legend .tree-clear-queue { height: 24px; padding: 0 9px; border: 1px solid var(--rule-2); background: var(--field); font-size: 11.5px; white-space: nowrap; }
+.tree-legend .tree-clear-queue:hover:not(:disabled) { border-color: var(--ink); }
 .ln.melee { border-color: var(--line-melee); } .tl.melee { stroke: var(--line-melee); }
 .ln.ranged { border-color: var(--line-ranged); } .tl.ranged { stroke: var(--line-ranged); }
 .ln.mounted { border-color: var(--line-mounted); } .tl.mounted { stroke: var(--line-mounted); }
@@ -564,6 +565,7 @@
 .tn-more { color: var(--ink-2); font: 600 11px/1 var(--sans); }
 
 .tn-bar { display: block; width: 100%; height: 6px; background: color-mix(in srgb, var(--y-science) 20%, var(--panel-3)); overflow: hidden; }
+.tree-node.researching.has-q .tn-bar { width: calc(100% - 68px); }
 .tn-bar i { display: block; height: 100%; min-width: 2px; background: var(--y-science); }
 .tn-foot { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font: 600 11px/1.15 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tn-progress-text { color: var(--y-science); font-weight: 700; }

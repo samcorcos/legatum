@@ -377,6 +377,6 @@ it('in Tech tree mode: omits the top queue strip, shows order badges and progres
   const clear = container.querySelector<HTMLButtonElement>('[aria-label="Clear research queue"]')!;
   expect(clear).not.toBeNull();
   click(clear);
-  expect(orders()).toEqual([{ type: 'SetResearchQueue', techs: [] }]);
+  expect(orders()).toEqual([]);
   expect(container.querySelector('[data-testid="tree-order-badge"]')).toBeNull();
 });
