@@ -29,3 +29,10 @@
 /* The way to the rulebook: a link on the dark plate, not a second button beside Begin. */
 .pi-rules { color: var(--et-gold); font: 600 13px/1.4 var(--sans); text-shadow: 0 1px 8px rgb(0 0 0 / .7); min-height: 32px; }
 .pi-rules:hover, .pi-rules:focus-visible { color: #fff; }
+@media (max-width: 600px) {
+  .pi-head { grid-template-columns: 80px minmax(0, 1fr); gap: 12px; width: 100%; }
+  .pi-portrait { --pw: 80px; --ph: 104px; }
+  .pi-title .et-title { font-size: clamp(28px, 7vw, 38px); }
+  .pi-motto { font-size: 17px; }
+  .pi-lore { font-size: 12px; }
+}

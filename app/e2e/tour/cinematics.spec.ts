@@ -36,7 +36,17 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       const primary = card.locator(kind === 'opening' ? '[data-primary-action]' : '[data-go-primary]');
       await expect(primary).toBeFocused();
       await page.waitForTimeout(650);
+      if (kind !== 'opening') {
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
+      }
       await page.screenshot({ path: info.outputPath(`${kind}-card.png`), animations: 'disabled' });
+      if (kind === 'opening') {
+        const title = (await card.locator('.pi-title').boundingBox())!;
+        expect(title.x).toBeGreaterThanOrEqual(0);
+        expect(title.x + title.width).toBeLessThanOrEqual(viewport.width);
+        expect(await card.locator('.pi-title').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
       await page.keyboard.press('Escape');
       await expect(card).toHaveCount(0);
     });
