@@ -1,5 +1,5 @@
 import type { Faction, Hex, Order, PlayerView, UnitKind } from '../types';
-import { TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, moveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, moveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
@@ -157,7 +157,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       </div>
       {(adjusted || nile) && (
         <div className="tilecard-row muted" data-testid="tile-base-yields">
-          Base {t.terrain}: <Amounts text={YIELD_KEYS.filter((k) => base[k] > 0).map((k) => `${base[k]} ${YIELD_LABEL[k]}`).join(', ') || 'none'} /> · {nile ? 'The Nile: double Food, no Production' : `${faction} terrain rule applied`}
+          Base {t.terrain}: <Amounts text={YIELD_KEYS.filter((k) => base[k] > 0).map((k) => `${base[k]} ${YIELD_LABEL[k]}`).join(', ') || 'none'} /> · {nile ? `The Nile: +${RULES.egyptNileFoodPercent - 100}% Food, no Production` : `${faction} terrain rule applied`}
         </div>
       )}
       <div className="tilecard-row">

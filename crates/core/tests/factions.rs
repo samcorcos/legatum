@@ -174,7 +174,7 @@ fn nile_surplus_food_builds_everything_and_a_building_city_does_not_grow() {
     };
     assert!(base.production > 0);
     let growing = economy::city_yields_for(&s, &s.cities[&id], Some(grow())).total;
-    assert_eq!(growing.food, 2 * base.food);
+    assert_eq!(growing.food, base.food * 150 / 100);
     assert_eq!(growing.production, 0);
     let surplus = growing.food - data::FOOD_PER_POP;
     let progress = surplus * i32::from(legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT) / 100;
@@ -224,6 +224,45 @@ fn nile_surplus_food_builds_everything_and_a_building_city_does_not_grow() {
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(s, loaded);
+}
+
+#[test]
+fn nile_food_bonus_rounds_once_on_the_city_total_and_keeps_grow() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    let mut observed_odd = false;
+    for granary in [false, true] {
+        if granary {
+            s.cities
+                .get_mut(&id)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Granary);
+        }
+        let mut plain = s.clone();
+        plain.setup.rule_experiments.egypt_nile_food = Some(100);
+        let base = economy::city_yields_for(&plain, &plain.cities[&id], Some(grow()))
+            .total
+            .food;
+        assert!(base > 0);
+        observed_odd |= base % 2 == 1;
+        let y = economy::city_yields_for(&s, &s.cities[&id], Some(grow()));
+        assert_eq!(y.total.food, base + base / 2);
+        assert_eq!(y.total.production, 0);
+        let mut old = s.clone();
+        old.setup.rule_experiments.egypt_nile_food = Some(200);
+        assert_eq!(
+            economy::city_yields_for(&old, &old.cities[&id], Some(grow()))
+                .total
+                .food,
+            base * 2
+        );
+        let building =
+            economy::city_yields_for(&s, &s.cities[&id], Some(unit(UnitKind::Spearman))).total;
+        assert_eq!(building.food, data::FOOD_PER_POP);
+        assert_eq!(building.production, y.total.food - data::FOOD_PER_POP);
+    }
+    assert!(observed_odd, "exercise fractional bonus rounding");
 }
 
 #[test]

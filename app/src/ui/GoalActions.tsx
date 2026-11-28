@@ -166,6 +166,7 @@ export function useGoalActionKey() {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('input, textarea, select, dialog[open], [contenteditable="true"], [data-game-overlay]')) return;
       const s = useGame.getState(), view = s.views?.[s.seat];
+      if (s.observer.active) return;
       const st = view && goalActionState(view, s.orders[s.seat] ?? []);
       if (!st && view?.actions?.retire) {
         const veteran = view.actions.retire.veterans.find((v) => !v.blocker && !pendingRetire(s.orders[s.seat] ?? [], v.unit));

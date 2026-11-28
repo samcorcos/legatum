@@ -1406,7 +1406,7 @@
   "defaultTurnLimit": 500,
   "earlyTankMoves": 3,
   "egyptNileBuildPercent": 100,
-  "egyptNileFoodPercent": 200,
+  "egyptNileFoodPercent": 150,
   "eraCurve": {
     "designMeleeLine": [
       20,
@@ -10027,7 +10027,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 68,
+  "saveVersion": 69,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 160,

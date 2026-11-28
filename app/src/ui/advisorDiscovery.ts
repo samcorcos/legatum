@@ -1,8 +1,9 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, itemKey, itemName, SIEGE_USES_IRON } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle } from '../empires';
+import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
@@ -11,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'pillage'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -22,7 +23,9 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetCityAutomation' && order.focus) used.add('cityAutomation');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
-    if (order.type === 'SetProduction' && order.item.kind === 'Project') used.add('projects');
+    if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
+    if ((order.type === 'SetProduction' && isGrow(order.item))
+      || (order.type === 'SetProductionQueue' && order.queue.some((item) => isGrow(item)))) used.add('egyptGrow');
     if (order.type === 'UpgradeUnit') used.add('modernize');
     if (order.type === 'AirStrike' || order.type === 'AirRecon' || order.type === 'Rebase') used.add('airOperations');
     if (order.type === 'SetAutoFire' && order.enabled) used.add('autoFire');
@@ -33,6 +36,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
     if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
+    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0))
+      || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
   return [...used];
 }
@@ -87,6 +92,27 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: ctx.touch ? 'Tap Automate. Tap it again to take control.' : 'Click Automate. Press I again to take control.', key: ctx.touch ? undefined : 'I', target: control('automate') }],
       ctx.selection?.kind === 'city' && ctx.selection.id === city.id ? 1 : 0);
   }
+  if (faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombWorking(v)) {
+    const egyptCity = cities.find((c) => {
+      const d = c.detail;
+      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null) return false;
+      if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
+      if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
+      if (!d.producing || isGrow(d.producing)) return false;
+      if (d.turns_to_grow != null || d.yields.total.food - 2 * c.population > 0) return false;
+      const growOpt = d.options.find((o) => isGrow(o.item) && !o.resource_blocker);
+      if (!growOpt) return false;
+      if (growOpt.yields && growOpt.yields.total.food - 2 * c.population <= 0) return false;
+      return !ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id);
+    });
+    if (egyptCity) return lesson('egyptGrow', `Grow ${egyptCity.name}`,
+      'Your Egyptian cities don\'t grow while building. Switch a city to Grow when you want more population and tiles.',
+      [
+        { instruction: `${click} ${egyptCity.name}.`, target: { kind: 'tile', hex: egyptCity.pos } },
+        { instruction: `${click} Grow instead.`, target: control('egyptGrow') },
+      ],
+      ctx.selection?.kind === 'city' && ctx.selection.id === egyptCity.id ? 1 : 0);
+  }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
@@ -127,6 +153,22 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
       : `Click ${rivalName} in the right sidebar to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
+  }
+  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
+    const dealActionFor = (team: number) => (v.diplomacy?.actions ?? []).some((a) =>
+      !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
+      && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
+    const dealRival = v.diplomacy?.met?.find((team) =>
+      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealActionFor(team));
+    if (dealRival != null) {
+      const rivalName = empireTitle(v, dealRival);
+      const instruction = ctx.touch
+        ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
+        : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`;
+      return lesson('deals', `Negotiate deals with ${rivalName}`,
+        'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.',
+        [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+    }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
