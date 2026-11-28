@@ -564,6 +564,10 @@ export const swissTollRule = (): string => `Each city earns +1 Gold for every ${
 export const swissInterestRule = (): string => `Every ${RULES.swissInterestThreshold} Gold in your treasury earns +1 Gold a turn in interest.`;
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
+  Poland: {
+    'b:Market': uniquePieceText(UNIQUE_PIECE.Poland),
+    'u:Cuirassier': `Winged Hussar: +${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses. Replaces Cuirassier. Upgrades keep promotions but lose this charge bonus.`,
+  },
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
@@ -580,6 +584,7 @@ const CARD_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
 
 /** Faction variants change the item's effect; the build list reads this instead of the base summary. */
 const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = {
+  Poland: { 'b:Market': UNIQUE_PIECE.Poland.effect, 'u:Cuirassier': `+${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses` },
   Switzerland: { 'b:Walls': '+15 city strength and a Walls bar that takes hits first. Fires at enemies' },
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },

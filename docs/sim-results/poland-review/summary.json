@@ -1,0 +1,1295 @@
+{
+  "method": "Wins per faction appearance; paired only when both games complete. Wilson marginal intervals; seeded paired bootstrap (10000 resamples) and exact McNemar diagnostic, unadjusted for multiple comparisons. AI-only screening, not a human balance verdict.",
+  "runs": {
+    "baseline": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 11,
+          "appearances": 64,
+          "win_percent": 17.19,
+          "wilson_95_percent": [
+            9.88,
+            28.21
+          ]
+        },
+        "Aztecs": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Byzantium": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Celts": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Egypt": {
+          "wins": 2,
+          "appearances": 64,
+          "win_percent": 3.12,
+          "wilson_95_percent": [
+            0.86,
+            10.7
+          ]
+        },
+        "Germany": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "India": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 14,
+          "appearances": 64,
+          "win_percent": 21.88,
+          "wilson_95_percent": [
+            13.5,
+            33.43
+          ]
+        },
+        "Rome": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Sparta": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "Switzerland": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 26420,
+        "grain_gold_rate_sum": 220270,
+        "hussar_charge_events": 191,
+        "hussar_unit_turns": 1654,
+        "military_upkeep_rate_sum": 387697,
+        "muster_turns": 211,
+        "observed_turns": 14096,
+        "occupied_departures": 154
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 55,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 24,
+        "hussar_unit_turns": 36,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 6,
+        "observed_turns": 64,
+        "occupied_departures": 33
+      }
+    },
+    "historical-after": {
+      "attempted": 576,
+      "completed": 576,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 57,
+          "appearances": 384,
+          "win_percent": 14.84,
+          "wilson_95_percent": [
+            11.64,
+            18.75
+          ]
+        },
+        "Aztecs": {
+          "wins": 38,
+          "appearances": 384,
+          "win_percent": 9.9,
+          "wilson_95_percent": [
+            7.29,
+            13.29
+          ]
+        },
+        "Byzantium": {
+          "wins": 33,
+          "appearances": 384,
+          "win_percent": 8.59,
+          "wilson_95_percent": [
+            6.18,
+            11.82
+          ]
+        },
+        "Celts": {
+          "wins": 48,
+          "appearances": 384,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            9.56,
+            16.18
+          ]
+        },
+        "Egypt": {
+          "wins": 131,
+          "appearances": 384,
+          "win_percent": 34.11,
+          "wilson_95_percent": [
+            29.55,
+            38.99
+          ]
+        },
+        "Germany": {
+          "wins": 45,
+          "appearances": 384,
+          "win_percent": 11.72,
+          "wilson_95_percent": [
+            8.87,
+            15.32
+          ]
+        },
+        "India": {
+          "wins": 40,
+          "appearances": 384,
+          "win_percent": 10.42,
+          "wilson_95_percent": [
+            7.74,
+            13.87
+          ]
+        },
+        "Mongols": {
+          "wins": 27,
+          "appearances": 384,
+          "win_percent": 7.03,
+          "wilson_95_percent": [
+            4.88,
+            10.04
+          ]
+        },
+        "Poland": {
+          "wins": 74,
+          "appearances": 384,
+          "win_percent": 19.27,
+          "wilson_95_percent": [
+            15.64,
+            23.51
+          ]
+        },
+        "Rome": {
+          "wins": 16,
+          "appearances": 384,
+          "win_percent": 4.17,
+          "wilson_95_percent": [
+            2.58,
+            6.66
+          ]
+        },
+        "Sparta": {
+          "wins": 35,
+          "appearances": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ]
+        },
+        "Switzerland": {
+          "wins": 32,
+          "appearances": 384,
+          "win_percent": 8.33,
+          "wilson_95_percent": [
+            5.96,
+            11.53
+          ]
+        }
+      },
+      "poland_metric_totals": {},
+      "poland_seats_with_nonzero_metric": {}
+    },
+    "historical-before": {
+      "attempted": 576,
+      "completed": 575,
+      "excluded_seeds": [
+        "12282568"
+      ],
+      "factions": {
+        "Athens": {
+          "wins": 56,
+          "appearances": 383,
+          "win_percent": 14.62,
+          "wilson_95_percent": [
+            11.43,
+            18.51
+          ]
+        },
+        "Aztecs": {
+          "wins": 32,
+          "appearances": 383,
+          "win_percent": 8.36,
+          "wilson_95_percent": [
+            5.98,
+            11.56
+          ]
+        },
+        "Byzantium": {
+          "wins": 37,
+          "appearances": 383,
+          "win_percent": 9.66,
+          "wilson_95_percent": [
+            7.09,
+            13.03
+          ]
+        },
+        "Celts": {
+          "wins": 58,
+          "appearances": 384,
+          "win_percent": 15.1,
+          "wilson_95_percent": [
+            11.87,
+            19.03
+          ]
+        },
+        "Egypt": {
+          "wins": 141,
+          "appearances": 383,
+          "win_percent": 36.81,
+          "wilson_95_percent": [
+            32.14,
+            41.75
+          ]
+        },
+        "Germany": {
+          "wins": 57,
+          "appearances": 384,
+          "win_percent": 14.84,
+          "wilson_95_percent": [
+            11.64,
+            18.75
+          ]
+        },
+        "India": {
+          "wins": 44,
+          "appearances": 383,
+          "win_percent": 11.49,
+          "wilson_95_percent": [
+            8.67,
+            15.07
+          ]
+        },
+        "Mongols": {
+          "wins": 31,
+          "appearances": 384,
+          "win_percent": 8.07,
+          "wilson_95_percent": [
+            5.75,
+            11.23
+          ]
+        },
+        "Poland": {
+          "wins": 34,
+          "appearances": 383,
+          "win_percent": 8.88,
+          "wilson_95_percent": [
+            6.42,
+            12.15
+          ]
+        },
+        "Rome": {
+          "wins": 16,
+          "appearances": 383,
+          "win_percent": 4.18,
+          "wilson_95_percent": [
+            2.59,
+            6.68
+          ]
+        },
+        "Sparta": {
+          "wins": 35,
+          "appearances": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ]
+        },
+        "Switzerland": {
+          "wins": 33,
+          "appearances": 383,
+          "win_percent": 8.62,
+          "wilson_95_percent": [
+            6.2,
+            11.85
+          ]
+        }
+      },
+      "poland_metric_totals": {},
+      "poland_seats_with_nonzero_metric": {}
+    },
+    "poland_cloth_hall": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        },
+        "Aztecs": {
+          "wins": 6,
+          "appearances": 64,
+          "win_percent": 9.38,
+          "wilson_95_percent": [
+            4.37,
+            18.98
+          ]
+        },
+        "Byzantium": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Celts": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "Egypt": {
+          "wins": 3,
+          "appearances": 64,
+          "win_percent": 4.69,
+          "wilson_95_percent": [
+            1.61,
+            12.9
+          ]
+        },
+        "Germany": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "India": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Rome": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Sparta": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "Switzerland": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 25109,
+        "grain_gold_rate_sum": 206431,
+        "hussar_charge_events": 141,
+        "hussar_unit_turns": 1519,
+        "military_upkeep_rate_sum": 324263,
+        "muster_turns": 229,
+        "observed_turns": 13848,
+        "occupied_departures": 102
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 55,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 18,
+        "hussar_unit_turns": 30,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 4,
+        "observed_turns": 64,
+        "occupied_departures": 27
+      }
+    },
+    "poland_field_cavalry": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        },
+        "Aztecs": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Byzantium": {
+          "wins": 9,
+          "appearances": 64,
+          "win_percent": 14.06,
+          "wilson_95_percent": [
+            7.58,
+            24.62
+          ]
+        },
+        "Celts": {
+          "wins": 14,
+          "appearances": 64,
+          "win_percent": 21.88,
+          "wilson_95_percent": [
+            13.5,
+            33.43
+          ]
+        },
+        "Egypt": {
+          "wins": 2,
+          "appearances": 64,
+          "win_percent": 3.12,
+          "wilson_95_percent": [
+            0.86,
+            10.7
+          ]
+        },
+        "Germany": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "India": {
+          "wins": 6,
+          "appearances": 64,
+          "win_percent": 9.38,
+          "wilson_95_percent": [
+            4.37,
+            18.98
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 15,
+          "appearances": 64,
+          "win_percent": 23.44,
+          "wilson_95_percent": [
+            14.75,
+            35.13
+          ]
+        },
+        "Rome": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Sparta": {
+          "wins": 9,
+          "appearances": 64,
+          "win_percent": 14.06,
+          "wilson_95_percent": [
+            7.58,
+            24.62
+          ]
+        },
+        "Switzerland": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 26516,
+        "grain_gold_rate_sum": 229672,
+        "hussar_charge_events": 198,
+        "hussar_unit_turns": 2172,
+        "military_upkeep_rate_sum": 376254,
+        "muster_turns": 134,
+        "observed_turns": 14312,
+        "occupied_departures": 0
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 55,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 27,
+        "hussar_unit_turns": 39,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 3,
+        "observed_turns": 64,
+        "occupied_departures": 0
+      }
+    },
+    "poland_goal": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "Aztecs": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Byzantium": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Celts": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "Egypt": {
+          "wins": 2,
+          "appearances": 64,
+          "win_percent": 3.12,
+          "wilson_95_percent": [
+            0.86,
+            10.7
+          ]
+        },
+        "Germany": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "India": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 15,
+          "appearances": 64,
+          "win_percent": 23.44,
+          "wilson_95_percent": [
+            14.75,
+            35.13
+          ]
+        },
+        "Rome": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Sparta": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "Switzerland": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 25849,
+        "grain_gold_rate_sum": 216836,
+        "hussar_charge_events": 196,
+        "hussar_unit_turns": 1683,
+        "military_upkeep_rate_sum": 381764,
+        "muster_turns": 0,
+        "observed_turns": 14011,
+        "occupied_departures": 162
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 55,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 24,
+        "hussar_unit_turns": 36,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 0,
+        "observed_turns": 64,
+        "occupied_departures": 33
+      }
+    },
+    "poland_grain_trade": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Aztecs": {
+          "wins": 6,
+          "appearances": 64,
+          "win_percent": 9.38,
+          "wilson_95_percent": [
+            4.37,
+            18.98
+          ]
+        },
+        "Byzantium": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Celts": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "Egypt": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Germany": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        },
+        "India": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Mongols": {
+          "wins": 3,
+          "appearances": 64,
+          "win_percent": 4.69,
+          "wilson_95_percent": [
+            1.61,
+            12.9
+          ]
+        },
+        "Poland": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Rome": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Sparta": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Switzerland": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 22824,
+        "grain_gold_rate_sum": 0,
+        "hussar_charge_events": 129,
+        "hussar_unit_turns": 1272,
+        "military_upkeep_rate_sum": 226446,
+        "muster_turns": 290,
+        "observed_turns": 13660,
+        "occupied_departures": 71
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 53,
+        "grain_gold_rate_sum": 0,
+        "hussar_charge_events": 21,
+        "hussar_unit_turns": 25,
+        "military_upkeep_rate_sum": 54,
+        "muster_turns": 3,
+        "observed_turns": 64,
+        "occupied_departures": 27
+      }
+    },
+    "poland_hussar": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 11,
+          "appearances": 64,
+          "win_percent": 17.19,
+          "wilson_95_percent": [
+            9.88,
+            28.21
+          ]
+        },
+        "Aztecs": {
+          "wins": 6,
+          "appearances": 64,
+          "win_percent": 9.38,
+          "wilson_95_percent": [
+            4.37,
+            18.98
+          ]
+        },
+        "Byzantium": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Celts": {
+          "wins": 13,
+          "appearances": 64,
+          "win_percent": 20.31,
+          "wilson_95_percent": [
+            12.27,
+            31.71
+          ]
+        },
+        "Egypt": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Germany": {
+          "wins": 12,
+          "appearances": 64,
+          "win_percent": 18.75,
+          "wilson_95_percent": [
+            11.06,
+            29.97
+          ]
+        },
+        "India": {
+          "wins": 7,
+          "appearances": 64,
+          "win_percent": 10.94,
+          "wilson_95_percent": [
+            5.4,
+            20.9
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 14,
+          "appearances": 64,
+          "win_percent": 21.88,
+          "wilson_95_percent": [
+            13.5,
+            33.43
+          ]
+        },
+        "Rome": {
+          "wins": 4,
+          "appearances": 64,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            2.46,
+            15.0
+          ]
+        },
+        "Sparta": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        },
+        "Switzerland": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 23593,
+        "grain_gold_rate_sum": 205017,
+        "hussar_charge_events": 0,
+        "hussar_unit_turns": 1674,
+        "military_upkeep_rate_sum": 340020,
+        "muster_turns": 270,
+        "observed_turns": 13884,
+        "occupied_departures": 122
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 55,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 0,
+        "hussar_unit_turns": 36,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 6,
+        "observed_turns": 64,
+        "occupied_departures": 29
+      }
+    },
+    "poland_retinues": {
+      "attempted": 96,
+      "completed": 96,
+      "excluded_seeds": [],
+      "factions": {
+        "Athens": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        },
+        "Aztecs": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Byzantium": {
+          "wins": 11,
+          "appearances": 64,
+          "win_percent": 17.19,
+          "wilson_95_percent": [
+            9.88,
+            28.21
+          ]
+        },
+        "Celts": {
+          "wins": 11,
+          "appearances": 64,
+          "win_percent": 17.19,
+          "wilson_95_percent": [
+            9.88,
+            28.21
+          ]
+        },
+        "Egypt": {
+          "wins": 2,
+          "appearances": 64,
+          "win_percent": 3.12,
+          "wilson_95_percent": [
+            0.86,
+            10.7
+          ]
+        },
+        "Germany": {
+          "wins": 10,
+          "appearances": 64,
+          "win_percent": 15.62,
+          "wilson_95_percent": [
+            8.71,
+            26.43
+          ]
+        },
+        "India": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Mongols": {
+          "wins": 1,
+          "appearances": 64,
+          "win_percent": 1.56,
+          "wilson_95_percent": [
+            0.28,
+            8.33
+          ]
+        },
+        "Poland": {
+          "wins": 22,
+          "appearances": 64,
+          "win_percent": 34.38,
+          "wilson_95_percent": [
+            23.92,
+            46.6
+          ]
+        },
+        "Rome": {
+          "wins": 5,
+          "appearances": 64,
+          "win_percent": 7.81,
+          "wilson_95_percent": [
+            3.38,
+            17.02
+          ]
+        },
+        "Sparta": {
+          "wins": 6,
+          "appearances": 64,
+          "win_percent": 9.38,
+          "wilson_95_percent": [
+            4.37,
+            18.98
+          ]
+        },
+        "Switzerland": {
+          "wins": 8,
+          "appearances": 64,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            6.47,
+            22.77
+          ]
+        }
+      },
+      "poland_metric_totals": {
+        "cloth_hall_city_turns": 23561,
+        "grain_gold_rate_sum": 214749,
+        "hussar_charge_events": 179,
+        "hussar_unit_turns": 1529,
+        "military_upkeep_rate_sum": 321981,
+        "muster_turns": 260,
+        "observed_turns": 13707,
+        "occupied_departures": 116
+      },
+      "poland_seats_with_nonzero_metric": {
+        "cloth_hall_city_turns": 54,
+        "grain_gold_rate_sum": 64,
+        "hussar_charge_events": 20,
+        "hussar_unit_turns": 36,
+        "military_upkeep_rate_sum": 62,
+        "muster_turns": 9,
+        "observed_turns": 64,
+        "occupied_departures": 35
+      }
+    }
+  },
+  "ablations": {
+    "poland_cloth_hall": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 13,
+      "arm_minus_baseline_pp": -1.56,
+      "paired_bootstrap_95_pp": [
+        -10.94,
+        7.81
+      ],
+      "gains": 4,
+      "losses": 5,
+      "mcnemar_exact_p": 1
+    },
+    "poland_field_cavalry": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 15,
+      "arm_minus_baseline_pp": 1.56,
+      "paired_bootstrap_95_pp": [
+        -7.81,
+        10.94
+      ],
+      "gains": 5,
+      "losses": 4,
+      "mcnemar_exact_p": 1
+    },
+    "poland_goal": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 15,
+      "arm_minus_baseline_pp": 1.56,
+      "paired_bootstrap_95_pp": [
+        0.0,
+        4.69
+      ],
+      "gains": 1,
+      "losses": 0,
+      "mcnemar_exact_p": 1
+    },
+    "poland_grain_trade": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 7,
+      "arm_minus_baseline_pp": -10.94,
+      "paired_bootstrap_95_pp": [
+        -21.88,
+        0.0
+      ],
+      "gains": 3,
+      "losses": 10,
+      "mcnemar_exact_p": 0.09228515625
+    },
+    "poland_hussar": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 14,
+      "arm_minus_baseline_pp": 0.0,
+      "paired_bootstrap_95_pp": [
+        -9.38,
+        9.38
+      ],
+      "gains": 5,
+      "losses": 5,
+      "mcnemar_exact_p": 1
+    },
+    "poland_retinues": {
+      "completed_pairs": 96,
+      "poland_pairs": 64,
+      "excluded_seeds": [],
+      "baseline_wins": 14,
+      "arm_wins": 22,
+      "arm_minus_baseline_pp": 12.5,
+      "paired_bootstrap_95_pp": [
+        1.56,
+        23.44
+      ],
+      "gains": 11,
+      "losses": 3,
+      "mcnemar_exact_p": 0.057373046875
+    }
+  },
+  "historical_pair": {
+    "completed_pairs": 575,
+    "poland_pairs": 383,
+    "excluded_seeds": [
+      "12282568"
+    ],
+    "baseline_wins": 34,
+    "arm_wins": 73,
+    "arm_minus_baseline_pp": 10.18,
+    "paired_bootstrap_95_pp": [
+      6.01,
+      14.36
+    ],
+    "gains": 54,
+    "losses": 15,
+    "mcnemar_exact_p": 2.612848003590018e-06
+  }
+}

@@ -91,11 +91,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }, setup.city);
     const city = page.locator('.city-panel');
     await expect(city).toContainText('Cloth Hall');
+    const clothHall = city.locator('.production-choice[data-item="b:Market"]');
+    await clothHall.scrollIntoViewIfNeeded();
+    await expect(clothHall).toContainText('+5');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-city-${size.width}.png` });
     const gold = city.locator('.cp-yield').filter({ has: page.locator('.cp-yield-l', { hasText: /^Gold$/ }) });
     await gold.click();
-    await expect(page.locator('.tip-bubble')).toContainText('Grain trade');
+    await expect(page.locator('.tip-bubble:visible')).toContainText('Grain trade');
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-grain-${size.width}.png` });
     await page.keyboard.press('Escape');
     await page.evaluate(({ at, id }) => {
@@ -121,3 +124,34 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-charge-${size.width}.png` });
   });
 }
+
+test('Polish Hussar remains readable on grass, desert and forest at normal and far zoom', async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  for (const terrain of ['Grassland', 'Desert', 'Forest'] as const) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const setup = polandFixture();
+    setup.fixture.terrain = setup.fixture.terrain.map((t) => t === 'Plains' ? terrain : t);
+    await page.addInitScript((game) => {
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 40, names: ['Poland', 'Athens'], savedAt: new Date().toISOString(), game }));
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    }, coreFixture(setup.fixture));
+    await page.goto(`${baseURL}/?client=wasm`);
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('40');
+    await page.evaluate(({ at, id }) => {
+      const w = window as unknown as MapWindow;
+      const s = w.legatum.getState(); s.set({ techOpen: false }); s.select({ kind: 'unit', id }); s.jumpTo(at);
+    }, { at: setup.centre, id: setup.hussar });
+    await expect(page.locator('.unit-panel')).toContainText('Winged Hussar');
+    await page.waitForLoadState('networkidle');
+    for (const [label, zoom] of [['normal', 1.2], ['far', 0.7]] as const) {
+      await page.evaluate(async (zoom) => {
+        const w = window as unknown as MapWindow;
+        w.legatumMap.camera.zoom = zoom; w.legatumMap.redraw();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, zoom);
+      if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-map-${terrain.toLowerCase()}-${label}.png` });
+    }
+    await page.close();
+  }
+});

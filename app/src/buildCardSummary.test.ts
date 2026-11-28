@@ -37,3 +37,14 @@ it('moreText drops only a first sentence that restates the card line', () => {
   expect(moreText('+2 Food. Upgrades to the Mill.', '+3 Food')).toBe('+2 Food. Upgrades to the Mill.');
   expect(moreText('+1.5 Gold', '+1.5 Gold')).toBe('+1.5 Gold');
 });
+
+it('Polish build cards describe the Cloth Hall and Hussar instead of their replacements', () => {
+  const hall = { kind: 'Building' as const, building: 'Market' as const };
+  const hussar = { kind: 'Unit' as const, unit: 'Cuirassier' as const };
+  expect(itemSummary(hall, 'Poland')).toBe('+5 Gold');
+  expect(itemSummary(hall, 'Rome')).toBe('+3 Gold');
+  expect(itemDescription(hall, 'Poland')).not.toContain('Hussar');
+  expect(itemDescription(hall, 'Poland')).toContain('+5 Gold');
+  expect(itemSummary(hussar, 'Poland')).toContain('+25% strength when charging');
+  expect(itemDescription(hussar, 'Poland')).toContain('lose this charge bonus');
+});
