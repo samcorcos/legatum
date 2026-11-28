@@ -148,4 +148,3 @@ describe('3D rebuild maths', () => {
     expect(pillagedFarm.instanceColor!.getX(0)).toBeLessThan(0.5);
   });
 });
-
