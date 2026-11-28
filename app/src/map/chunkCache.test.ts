@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_SLACK, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, gestureLevel, showLanded, stageFits, type CacheEntry } from './chunkCache';
+import { CACHE_SLACK, MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, gestureLevel, showLanded, stageFits, type CacheEntry } from './chunkCache';
 
 const entry = (key: string, level: number, used: number, pinned = false): CacheEntry => ({ key, level, used, pinned });
 
@@ -30,6 +30,22 @@ describe('evictionPlan', () => {
   it('evicts nothing it must keep when the view pins everything', () => {
     const entries = Array.from({ length: 6 }, (_, i) => entry(`p${i}`, 4, i, true));
     expect(evictionPlan(entries, 3, 0)).toEqual([]);
+  });
+
+  it('caps distinct cached zoom levels to MAX_CACHED_LEVELS even below the global chunk limit', () => {
+    const entries = [
+      entry('standin', 9, 1),
+      entry('l1-a', 1, 10),
+      entry('l1-b', 1, 11),
+      entry('l2-a', 2, 20),
+      entry('l3-a', 3, 30),
+      entry('l4-a', 4, 40),
+      entry('l5-a', 5, 50, true),
+    ];
+    // 5 non-stand-in levels > MAX_CACHED_LEVELS (3): oldest 2 levels (1 and 2) drop, stand-in and pinned stay.
+    expect(MAX_CACHED_LEVELS).toBe(3);
+    const dropped = evictionPlan(entries, 110, 9);
+    expect(dropped.sort()).toEqual(['l1-a', 'l1-b', 'l2-a']);
   });
 });
 

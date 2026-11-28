@@ -18,7 +18,7 @@ unwatched. First seeded 2026-11-22 from a code survey (`addEventListener`, `requ
 
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
-| Download: one 3.9 MB script (unminified size, no code splitting), the engine WASM, 0.4 MB of CSS | first visit, every deploy | features added | `lean_check.py` sizes (bytes only) |
+| Download: code-split JS (initial Title screen loads ~1.64 MB minified / 470 kB gzip across `index` 474 kB + shared chunks, down from a single 2.59 MB minified / 763 kB gzip script; `GameScreen`, `render`, `GuideDialog`, `TechPanel`, `DiplomacyPanel`, `GameOver`, `LobbyScreen`, `Map3DView` load on demand), the engine WASM, 189 kB initial CSS (down from 397 kB) | first visit, every deploy | features added | `lean_check.py` sizes (bytes only); `vite.config.ts` `chunkSizeWarningLimit: 750` |
 | About 930 images and 4 MB of audio in the build | first visit; each era, city and unit seen | art added | Each screen's first open: `tools/perf/first-open.cjs`, run nightly by `lean_check.py` (`open.<screen>.*`: files, KB, time until every picture has loaded, oversize pictures), flagged past 40 files, 500 KB, 1 s or any oversize picture. The small paintings (unit cards and thumbs, unlock and resource art at 64 px) are fetched in idle time once a game is on screen (`app/src/artWarm.ts`). Still **unwatched**: what the first turn itself downloads (map art, music) |
 | Time from the link to a playable turn 1 (parse, WASM compile, new-game setup, first map draw) | every visit | bundle and WASM size | `tools/perf/app-load.sh`: 3.30 s median locally (0.38 s to title, 0.82 s from Start game to playable); **unwatched** in players' games |
 | Continue: load a save (`loadClient`, `afterLoad`, first autosave) | Continue, rewind | turns played, save size | `?perf=1` marks only; not in uploads |
@@ -71,8 +71,8 @@ Medians are computed separately. This is a local regression benchmark, not a hos
 | Surface | Trigger | Grows with | Watched by |
 | --- | --- | --- | --- |
 | JS heap and WASM memory over a whole game | playing | turns, views kept | `growth_profile` (native); one Mac sample 2026-11-22 (flat, 54 to 60 MB) |
-| Image and canvas memory (terrain chunks at each zoom level, decoded sprites) | zooming, eras seen | device pixel ratio, levels visited | **unwatched** (the usual cause of a mobile tab being killed) |
-| Browser storage: autosave, archive, preferences (22 files touch it) | every turn, settings | save size, games kept | **unwatched**: no check against the storage quota |
+| Image and canvas memory (terrain chunks at each zoom level, decoded sprites) | zooming, eras seen | device pixel ratio, levels visited | Terrain chunk cache capped at `MAX_CHUNKS` (110) and `MAX_CACHED_LEVELS` (3 distinct non-stand-in zoom levels, `app/src/map/chunkCache.ts`), with explicit `dispose()` on cache eviction and `WorldBackdrop` unmount; decoded sprites still **unwatched** |
+| Browser storage: autosave, archive, preferences (22 files touch it) | every turn, settings | save size, games kept | Safe storage wrapper (`app/src/platform/storage.ts`) guards `QuotaExceededError` and `SecurityError` across storage call sites (`storage.test.ts`); quota telemetry still **unwatched** in uploads |
 
 ## 5. Network
 
@@ -112,3 +112,10 @@ One line per sweep: date, the rows taken, what was measured, what changed in the
   at 7 to 42 ms a draw (Chrome: 1 to 2 ms). The user chose to tune for Chrome only and say so on the title screen.
 - 2026-11-25: `app-load.sh` now runs through the first playable turn: 3.30 s median from navigation in
   local Chromium, with the title, lobby, new-game setup and introduction timed separately.
+- 2026-11-28: code-split non-initial screens (`GameScreen`, `LobbyScreen`, `JoinScreen`, `OnlineLobbyScreen`,
+  `StagingScreen`), `PerfOverlay`, `GuideDialog`, and heavy in-game dialogs (`TechPanel`, `DiplomacyPanel`,
+  `CitiesOverview`, `GameOver`, `PeaceTalks`, `ObjectiveSheet`, `AlarmScreen`, `WhyCard`, `TrainingCard`),
+  cutting initial Title screen JS from 2,586.5 kB (763.1 kB gzip) to 1,635.4 kB (469.9 kB gzip; entry chunk
+  474.0 kB) and initial CSS from 396.7 kB to 189.0 kB; lowered `chunkSizeWarningLimit` to 750; added
+  `platform/storage.ts` quota/security guard, `MAX_CACHED_LEVELS = 3` + `TerrainCache.dispose()`, and
+  hidden-tab / throttled-smoulder guards in `MapCanvas`'s RAF loop.

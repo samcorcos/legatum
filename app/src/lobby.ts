@@ -2,6 +2,7 @@
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
+import { localGet, localSet } from './platform/storage';
 import { colorFactions } from './theme';
 import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
 
@@ -83,23 +84,19 @@ const storedLevel = (value: unknown): unknown => value === 'HardSearch' || value
 
 export function readDifficultyPreference(): DifficultyPreference | null {
   try {
-    const raw = globalThis.localStorage?.getItem(LOBBY_DIFFICULTY_KEY);
+    const raw = localGet(LOBBY_DIFFICULTY_KEY);
     if (raw) {
       const value = JSON.parse(raw) as DifficultyPreference;
       const level = storedLevel(value?.level);
       // Older preferences may have per-seat overrides. The saved game-wide level wins.
       if (value && isLevel(level)) return { level };
     }
-  } catch { /* Storage can be unavailable. */ }
+  } catch { /* Malformed JSON. */ }
   return null;
 }
 
 export function rememberDifficulty(lobby: Lobby): boolean {
-  try {
-    if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) }));
-    return true;
-  } catch { return false; }
+  return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
 
 export const DIFFICULTY_LABEL: Record<AiLevel, string> = {
