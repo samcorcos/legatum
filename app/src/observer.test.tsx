@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { buildSetup, newLobby, problems, setObserver } from './lobby';
-import { INACTIVE_OBSERVER, OBSERVER_SPEEDS } from './observer';
+import { INACTIVE_OBSERVER, OBSERVER_SPEEDS, observerEventsFor } from './observer';
 import type { GameClient } from './client';
 import type { PlayerView, TurnResult } from './types';
 type GameEvent = TurnResult['events'][number];
@@ -162,7 +162,11 @@ function makeView(
   } as unknown as PlayerView;
 }
 
-function makeFakeObserverClient(opts: { eventsForTurn?: (resolvedTurn: number) => GameEvent[]; finishAtTurn?: number } = {}) {
+function makeFakeObserverClient(opts: {
+  eventsForTurn?: (resolvedTurn: number) => GameEvent[];
+  eventsByPlayerForTurn?: (resolvedTurn: number) => Record<number, GameEvent[]>;
+  finishAtTurn?: number;
+} = {}) {
   let turn = 1;
   let endTurnCalls = 0;
   const loadCalls: string[] = [];
@@ -187,10 +191,13 @@ function makeFakeObserverClient(opts: { eventsForTurn?: (resolvedTurn: number) =
       turn++;
       const finished = opts.finishAtTurn !== undefined && turn >= opts.finishAtTurn;
       const events = opts.eventsForTurn ? opts.eventsForTurn(resolved) : [];
+      const eventsByPlayer = opts.eventsByPlayerForTurn
+        ? opts.eventsByPlayerForTurn(resolved)
+        : { 0: events, 1: events };
       return {
         turn: resolved,
         events,
-        events_by_player: { 0: events, 1: events },
+        events_by_player: eventsByPlayer,
         hash: `hash-t${turn}`,
         finished,
         winner: finished ? 1 : null,
@@ -733,5 +740,140 @@ describe('AI-vs-AI Observer Mode', () => {
     } finally {
       window.removeEventListener('keydown', handleGameKey);
     }
+  });
+
+  it('never falls back to omniscient result.events for a fogged faction perspective', () => {
+    const rivalEvent: GameEvent = { type: 'CityFounded', city: 99, owner: 1, name: 'Thebes', at: { q: 3, r: 3 } };
+    const ownEvent: GameEvent = { type: 'CityFounded', city: 11, owner: 0, name: 'Roma', at: { q: 0, r: 0 } };
+    const sampleResult: TurnResult = {
+      turn: 1,
+      events: [ownEvent, rivalEvent],
+      events_by_player: { 0: [ownEvent] }, // seat 1 intentionally omitted
+      hash: 'h1',
+      finished: false,
+      winner: null,
+    };
+
+    expect(observerEventsFor(sampleResult, 'god')).toEqual([ownEvent, rivalEvent]);
+    expect(observerEventsFor(sampleResult, 0)).toEqual([ownEvent]);
+    expect(observerEventsFor(sampleResult, 1)).toEqual([]);
+
+    // Also verify end-to-end through the store when advancing a turn while viewing faction 1 with an empty map entry
+    const { client } = makeFakeObserverClient({
+      eventsForTurn: () => [ownEvent, rivalEvent],
+      eventsByPlayerForTurn: () => ({ 0: [ownEvent] }),
+    });
+    useGame.setState({
+      screen: 'game',
+      client,
+      humans: [],
+      views: [client.view(1)],
+      seat: 0,
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      observer: {
+        active: true,
+        playing: false,
+        speed: 1,
+        perspective: 1,
+        history: [{ turn: 1, save: client.save(), hash: client.hash!() }],
+        cursor: 0,
+      },
+    });
+
+    useGame.getState().observerStepForward();
+    expect(useGame.getState().report?.events[0]).toEqual([]);
+    expect(useGame.getState().report?.lines[0]).toEqual([]);
+  });
+
+  it('rebuilds report and reportHistory and clears anim on God -> faction A -> faction B switches and step-back/step-forward', () => {
+    const eventsForTurn = (t: number): GameEvent[] => [
+      { type: 'UnitMoved', unit: 100 + t, owner: 0, from: { q: 0, r: 0 }, to: { q: 1, r: 0 } },
+      { type: 'CityFounded', city: 10 + t, owner: 0, name: `Rome-${t}`, at: { q: 0, r: 1 } },
+      { type: 'CityFounded', city: 20 + t, owner: 1, name: `Egypt-${t}`, at: { q: 3, r: 3 } },
+    ];
+    const eventsByPlayerForTurn = (t: number): Record<number, GameEvent[]> => ({
+      0: [
+        { type: 'UnitMoved', unit: 100 + t, owner: 0, from: { q: 0, r: 0 }, to: { q: 1, r: 0 } },
+        { type: 'CityFounded', city: 10 + t, owner: 0, name: `Rome-${t}`, at: { q: 0, r: 1 } },
+      ],
+      1: [
+        { type: 'CityFounded', city: 20 + t, owner: 1, name: `Egypt-${t}`, at: { q: 3, r: 3 } },
+      ],
+    });
+    const { client } = makeFakeObserverClient({ eventsForTurn, eventsByPlayerForTurn });
+    useGame.setState({
+      screen: 'game',
+      client,
+      humans: [],
+      views: [client.observerView!()],
+      seat: 0,
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      observer: {
+        active: true,
+        playing: false,
+        speed: 1,
+        perspective: 'god',
+        history: [{ turn: 1, save: client.save(), hash: client.hash!() }],
+        cursor: 0,
+      },
+    });
+
+    // Resolve turns 1 and 2 in God view
+    useGame.getState().observerStepForward();
+    useGame.getState().observerStepForward();
+    expect(useGame.getState().views?.[0].turn).toBe(3);
+    expect(useGame.getState().report?.events[0]).toHaveLength(3);
+    expect(useGame.getState().reportHistory.map((r) => r.events[0].length)).toEqual([3, 3]);
+    expect(useGame.getState().anim).not.toBeNull();
+
+    // Switch God -> faction 0: report & reportHistory rebuild to faction 0 only, anim cleared
+    useGame.getState().observerSetPerspective(0);
+    expect(useGame.getState().anim).toBeNull();
+    expect(useGame.getState().report?.turn).toBe(2);
+    expect(useGame.getState().report?.events[0]).toEqual(eventsByPlayerForTurn(2)[0]);
+    expect(useGame.getState().reportHistory.map((r) => r.events[0])).toEqual([
+      eventsByPlayerForTurn(1)[0],
+      eventsByPlayerForTurn(2)[0],
+    ]);
+    expect(useGame.getState().report?.lines[0].some((l) => l.text.includes('Egypt-2'))).toBe(false);
+
+    // Switch faction 0 -> faction 1: report & reportHistory rebuild to faction 1 only, zero faction 0 leaks
+    useGame.getState().observerSetPerspective(1);
+    expect(useGame.getState().anim).toBeNull();
+    expect(useGame.getState().report?.turn).toBe(2);
+    expect(useGame.getState().report?.events[0]).toEqual(eventsByPlayerForTurn(2)[1]);
+    expect(useGame.getState().reportHistory.map((r) => r.events[0])).toEqual([
+      eventsByPlayerForTurn(1)[1],
+      eventsByPlayerForTurn(2)[1],
+    ]);
+    expect(useGame.getState().report?.lines[0].some((l) => l.text.includes('Rome-2'))).toBe(false);
+
+    // Step back from turn 3 -> turn 2 while on faction 1: report shows turn 1 faction 1 events only
+    useGame.getState().observerStepBack();
+    expect(useGame.getState().views?.[0].turn).toBe(2);
+    expect(useGame.getState().report?.turn).toBe(1);
+    expect(useGame.getState().report?.events[0]).toEqual(eventsByPlayerForTurn(1)[1]);
+    expect(useGame.getState().reportHistory).toHaveLength(1);
+    expect(useGame.getState().anim).toBeNull();
+
+    // Step forward from cached turn 2 -> turn 3 while on faction 1: report shows turn 2 faction 1 events only
+    useGame.getState().observerStepForward();
+    expect(useGame.getState().views?.[0].turn).toBe(3);
+    expect(useGame.getState().report?.turn).toBe(2);
+    expect(useGame.getState().report?.events[0]).toEqual(eventsByPlayerForTurn(2)[1]);
+    expect(useGame.getState().reportHistory.map((r) => r.events[0])).toEqual([
+      eventsByPlayerForTurn(1)[1],
+      eventsByPlayerForTurn(2)[1],
+    ]);
+
+    // Switch faction 1 -> God view: omniscient report & history restored, anim cleared
+    useGame.getState().observerSetPerspective('god');
+    expect(useGame.getState().anim).toBeNull();
+    expect(useGame.getState().report?.events[0]).toHaveLength(3);
+    expect(useGame.getState().reportHistory.map((r) => r.events[0].length)).toEqual([3, 3]);
   });
 });

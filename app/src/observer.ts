@@ -64,6 +64,12 @@ export function readObserverView(client: GameClient, perspective: ObserverPerspe
   return client.view(perspective);
 }
 
+/** Events visible to the active observer perspective for a resolved turn (never falls back to omniscient events for a faction). */
+export function observerEventsFor(result: TurnResult, perspective: ObserverPerspective): TurnResult['events'] {
+  if (perspective === 'god') return result.events;
+  return result.events_by_player?.[perspective] ?? [];
+}
+
 export function canStepBack(obs: ObserverState): boolean {
   return obs.active && obs.cursor > 0;
 }
