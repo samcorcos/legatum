@@ -329,6 +329,9 @@ pub struct UnitView {
     /// (`rules::occupation::lock`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupation_lock: Option<PlayerId>,
+    /// This unit may leave an occupied city while the war continues.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub occupation_exempt: bool,
     /// Gold to upgrade now, if possible (own units in own territory with the tech).
     pub upgrade_cost: Option<i32>,
     /// The upgrade this unit takes (the most advanced researched form its strategic supply
@@ -2371,6 +2374,11 @@ fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
         } else {
             None
         },
+        occupation_exempt: data::ignores_occupation_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(u.owner).faction,
+            u.kind,
+        ),
         occupation_lock: own
             .then(|| crate::rules::occupation::lock(state, u).map(|(_, from)| from))
             .flatten(),

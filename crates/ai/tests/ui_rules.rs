@@ -368,7 +368,10 @@ fn ui_rules_match_core() {
             .collect::<BTreeMap<_, _>>(),
         // What each special unit changes against the unit it replaces, as the stats and the
         // breakdown lines carry it (era-scaled), so the app never mirrors the arithmetic.
+        "polandMusterLevel": legatum_core::goals::MUSTER_LEVEL,
+        "polandGrainFoodPerGold": legatum_core::economy::POLAND_GRAIN_FOOD_PER_GOLD,
         "specialUnitNumbers": {
+            "hussarChargePercent": data::HUSSAR_CHARGE_PERCENT,
             "eagleWarriorStrength": data::unit_stats_for(Faction::Aztecs, UnitKind::Spearman).strength - data::unit_stats(UnitKind::Spearman).strength,
             "eagleWarriorCost": data::EAGLE_WARRIOR_COST,
             "gaesataeAttack": legatum_core::combat::gaesatae_attack(Default::default(), Faction::Celts, UnitKind::Phalangite),

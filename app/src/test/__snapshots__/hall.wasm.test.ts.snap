@@ -4386,6 +4386,31 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is
 
 exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is offered to Mongols only, with the same wording (Mongols) 3`] = `[]`;
 
+exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is offered to Mongols only, with the same wording (Poland) 1`] = `
+{
+  "options": [],
+  "unavailable": [],
+}
+`;
+
+exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is offered to Mongols only, with the same wording (Poland) 2`] = `
+[
+  {
+    "index": 0,
+    "message": "C1 cannot produce Yam Relay Station: Only Mongols can build the Yam Relay Station",
+  },
+]
+`;
+
+exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is offered to Mongols only, with the same wording (Poland) 3`] = `
+[
+  {
+    "index": 0,
+    "message": "Yam Relay Station cannot be bought",
+  },
+]
+`;
+
 exports[`Yam Relay Station and the Mongols goal: WASM behavior > production > is offered to Mongols only, with the same wording (Rome) 1`] = `
 {
   "options": [],

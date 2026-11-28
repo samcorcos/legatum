@@ -173,7 +173,7 @@ export const ATLAS: MapStyle = {
     // Border lines and washes: each faction's hue family (theme.ts FACTION_PALETTE), with the lightness staggered so that no
     // two factions collapse together for protan, deutan or tritan sight (seatColors.test.ts checks it).
     border: {
-      Athens: '#4f93ff', Celts: '#37c095', Sparta: '#b7000f', Mongols: '#bd8625', Byzantium: '#7e3298', Egypt: '#329664', Rome: '#8c4b46',
+      Poland: '#101848', Athens: '#4f93ff', Celts: '#37c095', Sparta: '#b7000f', Mongols: '#bd8625', Byzantium: '#7e3298', Egypt: '#329664', Rome: '#8c4b46',
       India: '#f255a7', Aztecs: '#c1c21c', Germany: '#727272', Switzerland: '#065a66',
     },
   },

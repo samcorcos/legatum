@@ -475,6 +475,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         level: 0,
         xp: None,
         xp_next: None,
+        occupation_exempt: false,
         occupation_lock: None,
         upgrade_cost: None,
         upgrade_to: None,

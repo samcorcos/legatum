@@ -39,6 +39,7 @@ const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> =
   Mongols: { Cataphract: 'keshig' },
   Byzantium: { Pikeman: 'tagmatic-soldier' },
   Rome: { Phalangite: 'legionary' },
+  Poland: { Cuirassier: 'winged-hussar' },
   Aztecs: { Spearman: 'eagle-warrior' },
   Egypt: { Archer: 'chariot-archer' },
   Celts: { Phalangite: 'gaesatae' },

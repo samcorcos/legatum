@@ -145,6 +145,8 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.kind != UnitKind::Scout)
             .collect();
+        self.pass("polish_muster");
+        self.plan_polish_muster();
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();

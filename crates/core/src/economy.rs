@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 /// Gold a Celtic sack carries off per population of the sacked city.
 pub const SACK_GOLD_PER_POPULATION: i32 = 60;
 
+/// Surplus Food required for one Gold from Polish grain trade, rounded down per city.
+pub const POLAND_GRAIN_FOOD_PER_GOLD: i32 = 2;
+
 /// Gold the Celts take when they sack a city: a fixed amount per population, nothing else, so the
 /// forecast can show it exactly.
 pub fn celts_sack_gold(population: i32) -> i32 {
@@ -467,6 +470,28 @@ fn yields_for_item<const FULL: bool>(
                 "The Royal Tomb: this city works on it",
                 Yields::new(-surplus, -production, 0, 0),
             );
+        }
+    }
+    if owner.faction == Faction::Poland
+        && !state
+            .setup
+            .rule_experiments
+            .faction_rules_off
+            .contains(FactionRule::PolandGrainTrade)
+    {
+        let surplus = (y.y.total.food - FOOD_PER_POP * city.population).max(0);
+        let gold = surplus / POLAND_GRAIN_FOOD_PER_GOLD;
+        if gold > 0 {
+            y.add(
+                || format!("Grain trade (+1 Gold per {POLAND_GRAIN_FOOD_PER_GOLD} surplus Food)"),
+                Yields::new(0, 0, gold, 0),
+            );
+            // This source is added after final Food conversions; apply the same optional
+            // decadence cut already charged to the city's other Gold sources.
+            if pct > 0 {
+                let cut = decadence_cut(Yields::new(0, 0, gold, 0), pct);
+                y.add("Decadence: grain trade", Yields::new(0, 0, -cut.gold, 0));
+            }
         }
     }
     y.y

@@ -195,6 +195,20 @@ impl Planner<'_> {
         let goal_vp = |faction| legatum_core::goals::spec_in(rules, faction).vp as i32;
         let mut own = 0;
         let mut denied = 0;
+        // Below four cities, a live General Muster ends. Above that threshold, taking a
+        // city may leave four qualifying garrisons, so denial is not guaranteed.
+        if v.players.iter().any(|p| {
+            p.id == city.owner
+                && p.rule() == legatum_core::goals::GoalRule::Muster
+                && p.cities <= legatum_core::goals::MUSTER_CITIES as u32
+                && p.vp_sources.iter().any(|(s, _)| {
+                    matches!(s,
+                    legatum_core::VpSource::FactionGoal { of } if *of == city.owner)
+                })
+        }) {
+            denied +=
+                legatum_core::goals::spec_for(legatum_core::goals::GoalRule::Muster).vp as i32;
+        }
         if self.forge_denial_value(city) > 0 {
             denied += goal_vp(Faction::Germany);
         }

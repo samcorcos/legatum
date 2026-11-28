@@ -42,6 +42,11 @@
    "sha256": "b3343e9bc49cef988a6c85cad18e8b65e149b04d0f62359c79c2f71508eb5db1"
   },
   {
+   "path": "app/src/assets/art/people-poland.png",
+   "bytes": 2797171,
+   "sha256": "27a66690b85d7d22a3afa033fa743670556db2896ea1a4924a081a69ac1d76e9"
+  },
+  {
    "path": "app/src/assets/art/people-rome.png",
    "bytes": 1672146,
    "sha256": "054ce28f9e6486b9f450d1ee05e53ae6b653173bfb4c6fd8d7aa9d30562d66c4"
@@ -335,6 +340,21 @@
    "path": "app/src/assets/units/war-elephant-source.png",
    "bytes": 1660799,
    "sha256": "ba648e2a651130dce9f6668f2bddc818c9ac3cb4f1764c967541dd8ad55ced82"
+  },
+  {
+   "path": "app/src/assets/units/winged-hussar-source.png",
+   "bytes": 2398506,
+   "sha256": "c1316242f4b51041ffe6cdbef3c877187d999a4776b2e560e6b13206af31340c"
+  },
+  {
+   "path": "app/src/assets/unlocks/building-market-poland-source.png",
+   "bytes": 1663079,
+   "sha256": "3716e2f40675b0aa35645a318dfdb18c6af6bdcf277b7bbf03bc0492b0869cb8"
+  },
+  {
+   "path": "app/src/assets/unlocks/goal-muster-source.png",
+   "bytes": 2319766,
+   "sha256": "3bd68d10989f215d2ee4a7d2e12edbe5e3da3f7b23287a332fa568058c1f08f3"
   },
   {
    "path": "app/src/assets/unlocks/goal-newfire-source.png",

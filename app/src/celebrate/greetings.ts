@@ -17,6 +17,7 @@ import type { Faction } from '../types';
 export interface Greeting { native?: string; meaning?: string; line: string }
 
 export const GREETING: Record<Faction, Greeting> = {
+  Poland: { line: 'Poland welcomes you. Let our markets prosper and our riders meet as friends.' },
   Rome: { native: 'Salvete.', meaning: 'Greetings.', line: 'The Senate and People of Rome greet you. Our roads run far. Let them bring friends to your gates.' },
   Athens: { native: 'Chaírete.', meaning: 'Be well.', line: 'Athens greets you. Come and hear our assembly and our poets. We have much to teach.' },
   Sparta: { native: 'Chaírete.', meaning: 'Be well.', line: 'Sparta sees you. Be a good neighbour.' },
@@ -32,6 +33,7 @@ export const GREETING: Record<Faction, Greeting> = {
 
 /** Short lines spoken by the other people at the peace table and on receiving a declaration. */
 export const PEACE_OFFER: Record<Faction, string> = {
+  Poland: 'Let our riders return home and our towns prosper in peace.',
   Rome: 'Let the Senate set its seal to peace, and our soldiers return to their fields.',
   Athens: 'Let reason settle what spears could not. We offer a peace both cities can keep.',
   Sparta: 'Enough. Let each people hold what is theirs, and put down the spear.',
@@ -46,6 +48,7 @@ export const PEACE_OFFER: Record<Faction, string> = {
 };
 
 export const WAR_REPLY: Record<Faction, string> = {
+  Poland: 'Our banners will answer your challenge.',
   Rome: 'The Senate will remember who crossed the border first.',
   Athens: 'Our assembly will answer your march with ships and spears.',
   Sparta: 'Come, then. We will meet you in the field.',

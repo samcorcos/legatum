@@ -24,13 +24,13 @@ describe('faction content and setup', () => {
     expect(legionary).toContain('36 strength');
   });
   it('has complete unique-piece, rule, goal, weakness and heraldry data for every stable ID', () => {
-    expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome']);
+    expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome', 'Poland']);
     for (const f of FACTIONS) {
       const info = FACTION_INFO[f];
       for (const field of ['name', 'motto', 'ability', 'goal', 'weakness'] as const) expect(info[field].length).toBeGreaterThan(0);
       expect(info.rule).toContain(info.unique);
       expect(info.rule).toContain(info.weakness);
-      expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `Whoever holds him scores ${factionGoalVp(f)} VP` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
+      expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `Whoever holds him scores ${factionGoalVp(f)} VP` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' || f === 'Poland' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
       expect(factionDescription(f)).toContain(info.goal);
       const piece = FACTION_PIECES[f];
       if (piece) expect(itemName(piece.item, f)).toBe(piece.name);

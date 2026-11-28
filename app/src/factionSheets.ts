@@ -70,6 +70,7 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Germany: ['Forge'],
   Egypt: ['Granary'],
   Rome: ['Walls'],
+  Poland: ['Market'],
   Mongols: ['YamRelayStation'],
   Sparta: ['Agoge'],
   Athens: ['Library'],
@@ -97,6 +98,18 @@ export function sheetCards(faction: Faction): SheetCard[] {
 }
 
 export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
+  Poland: {
+    early: true, piecePairs: true, identity: 'Cavalry, commerce, commonwealth',
+    lore: 'Grain exports through Gdańsk enriched the Polish–Lithuanian Commonwealth. Its towns and estates sustained a cavalry tradition whose most famous riders were the Winged Hussars; merchants, craftsmen and households supplied horses, armour and long campaigns.',
+    ratings: { aggression: 4, economy: 4, complexity: 3 },
+    pairs: [
+      { strength: `Grain Trade: +1 Gold per ${RULES.polandGrainFoodPerGold} surplus Food in each city.`, strengthDetail: 'Surplus is this turn’s Food after feeding the city’s people, rounded down per city. The Food remains available for growth. Food projects count; stored Food does not. Cities in resistance earn nothing.', price: 'Double military upkeep: 2 Gold per paid unit, after the two free units; Scouts are exempt.', strengthIcon: 'yield-food', priceIcon: 'yield-gold' },
+      { strength: 'Cavalry and armour can leave occupied cities during war.', strengthDetail: 'The whole Mounted class, from Horsemen through Autonomous Armour, is exempt from the occupation garrison lock. Captured cities still build and buy nothing until Peace or the former owner’s elimination.', strengthIcon: 'faction-poland' },
+      specialRow('Poland', 'unit-winged-hussar'),
+      { strength: 'Cloth Hall replaces Market: +5 Gold instead of +3.', strengthIcon: 'building-cloth-hall', onCard: true },
+    ],
+    counteredBy: 'Counter cavalry with melee units and Walls. Break General Muster by reducing Poland to fewer than four cities with veteran mounted garrisons.',
+  },
   Egypt: {
     identity: 'The river builds everything',
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',

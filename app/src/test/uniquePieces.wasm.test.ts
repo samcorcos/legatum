@@ -86,3 +86,40 @@ describe.skipIf(!available)('Hoplite phalanx: core agree', () => {
     expect(JSON.stringify(battle(coreEvents))).toContain(PHALANX_LABEL);
   });
 });
+
+describe.skipIf(!available)('Poland: Winged Hussar engine integration', () => {
+  it('shows Grain Trade in city yields and credits the Gold without consuming Food', () => {
+    const s = fixture('Poland', 'Athens', false);
+    const capital = city(s, 0, 2, 5); city(s, 1, 17, 5);
+    refreshVision(s);
+    const core = makeCore(); core.load(coreFixture(s));
+    const setup = { ...s.setup, rule_experiments: { ...s.setup.rule_experiments, faction_rules_off: ['poland_grain_trade'] } };
+    const control = makeCore(); control.load(coreFixture({ ...s, setup }));
+    const detail = core.view(0).cities.find((c) => c.id === capital.id)!.detail!;
+    const plain = control.view(0).cities.find((c) => c.id === capital.id)!.detail!;
+    const grain = detail.yields.sources.find((source) => source.label.startsWith('Grain trade'))!;
+    expect(grain.yields.gold).toBeGreaterThan(0);
+    expect(detail.yields.total.gold - plain.yields.total.gold).toBe(grain.yields.gold);
+    expect(detail.yields.total.food).toBe(plain.yields.total.food);
+    expect(detail.turns_to_grow).toBe(plain.turns_to_grow);
+    core.endTurn({ 0: [], 1: [] }); control.endTurn({ 0: [], 1: [] });
+    expect(core.view(0).economy.gold - control.view(0).economy.gold).toBe(grain.yields.gold);
+    expect(core.view(0).cities.find((c) => c.id === capital.id)!.detail!.food_stored)
+      .toBe(control.view(0).cities.find((c) => c.id === capital.id)!.detail!.food_stored);
+  });
+
+  it('shows the charge bonus in the forecast and applies it in the resolved battle', () => {
+    const s = fixture('Poland', 'Athens', true);
+    city(s, 0, 2, 5); city(s, 1, 17, 5);
+    const hussar = spawnUnit(s, 0, 'Cuirassier', fromOffset(9, 5), false);
+    const enemy = spawnUnit(s, 1, 'Cuirassier', neighbors(hussar.pos).find((h) => h.q > hussar.pos.q)!, false);
+    refreshVision(s);
+    const core = makeCore(); core.load(coreFixture(s));
+    const forecast = core.forecast(0, hussar.id, enemy.pos, 'Melee')!;
+    const line = forecast.attacker_strength.parts.find(([label]) => label === 'Winged Hussar charge (+25%)');
+    expect(line?.[1]).toBeGreaterThan(0);
+    expect(forecast.defender_strength.parts.some(([label]) => label.includes('Hussar charge'))).toBe(false);
+    const events = core.endTurn({ 0: [{ type: 'MoveUnit', unit: hussar.id, to: enemy.pos }], 1: [] }).events;
+    expect(JSON.stringify(events.find((e) => e.type === 'Battle'))).toContain('Winged Hussar charge (+25%)');
+  });
+});
