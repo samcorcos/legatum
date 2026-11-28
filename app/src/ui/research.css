@@ -488,16 +488,33 @@
 .research-mode button + button { border-left: 1px solid var(--ink-2); }
 .research-mode button[aria-pressed='true'] { background: var(--ink); color: var(--field); }
 .research-mode button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Slim, de-cluttered header & footer in Tree mode so the tree dominates the viewport. */
+.tech-modal.tree-mode .modal-head { gap: 14px; padding-block: 8px 7px; align-items: center; }
+.tech-modal.tree-mode .modal-head h2 { font-size: 24px; line-height: 1.05; }
+.tech-modal.tree-mode .modal-head .muted { font-size: 12.5px; }
+.tech-modal.tree-mode .era-badge { gap: 8px; padding: 3px 10px 3px 6px; border-left-width: 3px; box-shadow: none; }
+.tech-modal.tree-mode .era-badge-numeral { min-width: 24px; height: 24px; font-size: 12px; box-shadow: none; }
+.tech-modal.tree-mode .era-badge-name { font-size: 16px; }
+.tech-modal.tree-mode .era-badge-count { font-size: 11px; }
+.tech-modal.tree-mode .era-track,
+.tech-modal.tree-mode .era-badge-first { display: none; }
+.tech-modal.tree-mode:not(:has(.advisor-card.in-dialog)) .modal-foot { display: none; }
+
 .tech-tree { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.tree-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 40px; padding: 5px 18px; border-bottom: 1px solid var(--rule); color: var(--ink-2); font: 600 11.5px/1.2 var(--sans); }
-.tree-keys { display: contents; }
+.tree-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 36px; padding: 4px 18px; border-bottom: 1px solid var(--rule); background: var(--panel-2); color: var(--ink-2); font: 600 12px/1.2 var(--sans); }
 .tree-key-note { color: var(--ink); }
 .tree-key { display: inline-flex; align-items: center; gap: 6px; }
-.tree-key-tip { display: none; }
-.tree-key-button { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border: 1px solid var(--ink-2); color: var(--ink); cursor: pointer; }
+.tree-key-tip { display: inline-flex; flex: none; }
+.tree-key-button { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); font-size: 11.5px; cursor: pointer; }
 .tree-key-list { display: grid; gap: 6px; font: 600 12px/1.2 var(--sans); }
 .tree-key .ln { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
-.tree-hint { margin-left: auto; color: var(--ink); font: italic 400 14px/1.2 var(--display); }
+.tree-status { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; color: var(--ink); font: 500 12.5px/1.2 var(--sans); }
+.tree-status.idle { padding: 3px 10px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--field)); color: var(--ink); font-weight: 600; }
+.tree-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tree-pending { display: inline-flex; align-items: center; }
+.tree-legend .tree-clear-queue { height: 24px; padding: 0 9px; border: 1px solid var(--rule-2); background: var(--field); font-size: 11.5px; white-space: nowrap; }
+.tree-legend .tree-clear-queue:hover:not(:disabled) { border-color: var(--ink); }
 .ln.melee { border-color: var(--line-melee); } .tl.melee { stroke: var(--line-melee); }
 .ln.ranged { border-color: var(--line-ranged); } .tl.ranged { stroke: var(--line-ranged); }
 .ln.mounted { border-color: var(--line-mounted); } .tl.mounted { stroke: var(--line-mounted); }
@@ -507,46 +524,80 @@
   background: linear-gradient(180deg, rgba(43, 36, 25, .035), transparent 60px), var(--panel); }
 .tree-canvas { position: relative; }
 .tree-era { position: absolute; top: 0; border-inline: 1px solid transparent; pointer-events: none; }
-.tree-era.current { background: rgba(154, 51, 34, .055); border-inline-color: rgba(154, 51, 34, .25); }
-.tree-era.past { background: rgba(61, 100, 39, .04); }
-.tree-era-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 10px 10px 0; }
+.tree-era.current { background: rgba(154, 51, 34, .055); border-inline-color: rgba(154, 51, 34, .24); }
+.tree-era.past { background: rgba(61, 100, 39, .055); border-right-color: rgba(61, 100, 39, .14); }
+.tree-era.future { border-left-color: rgba(157, 140, 108, .22); }
+.tree-era-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px 10px 0; }
 .tree-era-numeral { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 3px; border: 1px solid var(--ink-2); border-radius: 12px; color: var(--ink-2); font: 700 11px/1 var(--display); }
 .tree-era.current .tree-era-numeral { border-color: var(--accent); color: var(--field); background: var(--accent); }
-.tree-era.past .tree-era-numeral { border-color: var(--good); color: var(--good); }
+.tree-era.past .tree-era-numeral { border-color: var(--good); color: var(--field); background: var(--good); }
 .tree-era-name { font: var(--display-weight) 19px/1 var(--display); color: var(--ink); }
-.tree-era-state { flex-basis: 100%; padding-left: 32px; color: var(--ink-2); font: 600 11px/1.2 var(--sans); }
+.tree-era-state { flex-basis: 100%; padding-left: 32px; color: var(--ink-2); font: 600 11px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
 .tree-era.current .tree-era-state { color: var(--accent); }
+.tree-era.past .tree-era-state { color: var(--good); }
+.tree-era-bar { flex-basis: 100%; display: block; height: 3px; margin-top: 4px; background: var(--rule); }
+.tree-era-bar i { display: block; height: 100%; background: var(--accent); }
+.tree-era.past .tree-era-bar i { background: var(--good); }
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
-.tl { fill: none; stroke-width: 2.5; opacity: .32; }
-.tl.lit { opacity: .9; }
-.tree-node { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 7px 9px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; box-shadow: 2px 2px 0 var(--rule-2); font: inherit; }
+.tl { fill: none; stroke-width: 2; opacity: .24; }
+.tl.lit { stroke-width: 2.5; opacity: .82; }
+.tl.queued-link { stroke: var(--y-science); stroke-width: 3.5; opacity: .95; stroke-dasharray: 6 3; }
+.tl.needed-link { stroke: var(--bad); stroke-width: 3; opacity: .92; }
+
+/* ---------- Tree nodes: Civ 6-inspired clear visual hierarchy ---------- */
+.tree-node { position: absolute; display: flex; flex-direction: column; gap: 3px; padding: 7px 9px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; box-shadow: 2px 2px 0 var(--rule-2); font: inherit; }
 .tree-node:hover { border-color: var(--ink); }
-.tree-node:not([aria-disabled='true']):hover { background: color-mix(in srgb, var(--field) 80%, var(--panel)); }
+.tree-node:not([aria-disabled='true']):hover { background: color-mix(in srgb, var(--field) 84%, var(--panel)); }
 .tree-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tree-node[aria-disabled='true'] { cursor: default; }
-.tn-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.tn-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .tn-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--display-weight) 16px/1.1 var(--display); }
-.tn-mark { color: var(--good); }
-.tn-q { flex: none; display: inline-grid; place-items: center; min-width: 16px; height: 16px; border: 1px solid var(--ink); color: var(--ink); font: 700 10.5px/1 var(--sans); }
+.tn-mark { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; background: var(--good); color: var(--field); }
+.tn-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 5px; font: 700 10.5px/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+.tn-badge.active { background: var(--y-science); color: var(--field); }
+.tn-badge.queued { background: var(--ink); color: var(--field); min-width: 18px; justify-content: center; }
+.tn-badge-num { font-weight: 700; }
+.tn-badge-label { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; }
 .tn-goal { flex: none; color: var(--ink); font: 700 11px/1 var(--sans); }
 .tn-art { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-height: 0; align-self: flex-start; }
-.tn-thumb { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--rule); background: var(--panel); overflow: hidden; }
+.tn-thumb { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--rule); background: var(--panel); overflow: hidden; }
 .tn-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .tn-more { color: var(--ink-2); font: 600 11px/1 var(--sans); }
 
-.tn-foot { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font: 600 11px/1.1 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tn-bar { flex: 1 1 auto; height: 5px; background: var(--rule); }
-.tn-bar i { display: block; height: 100%; background: var(--accent); }
-.tree-node.known { background: color-mix(in srgb, var(--field) 70%, var(--panel)); box-shadow: none; }
-.tree-node.known .tn-name { color: var(--ink-2); }
-.tree-node.known .tn-thumb { filter: saturate(.55); opacity: .8; }
-.tree-node.available { border: 2px solid var(--accent); padding: 6px 8px 5px; }
+.tn-bar { display: block; width: 100%; height: 6px; background: color-mix(in srgb, var(--y-science) 20%, var(--panel-3)); overflow: hidden; }
+.tree-node.researching.has-q .tn-bar { width: calc(100% - 68px); }
+.tn-bar i { display: block; height: 100%; min-width: 2px; background: var(--y-science); }
+.tn-foot { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font: 600 11px/1.15 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn-progress-text { color: var(--y-science); font-weight: 700; }
+
+/* 1. Completed: rich settled sage-parchment state for unmistakable sense of forward progress */
+.tree-node.known { border: 1px solid color-mix(in srgb, var(--good) 45%, var(--rule-2)); border-left: 4px solid var(--good); padding-left: 7px; background: color-mix(in srgb, var(--good) 11%, var(--field)); box-shadow: none; }
+.tree-node.known .tn-name { color: var(--ink); }
+.tree-node.known .tn-thumb { border-color: color-mix(in srgb, var(--good) 35%, var(--rule)); filter: saturate(.82); }
+.tree-node.known .tn-foot { color: var(--good); }
+
+/* 2. Researching now (#1): bold unmistakable Science-blue active highlight + full-width progress bar */
+.tree-node.researching { border: 2px solid var(--y-science); border-left-width: 5px; padding: 6px 8px 5px 7px; background: color-mix(in srgb, var(--y-science) 9%, var(--field)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--y-science) 20%, transparent), 3px 3px 0 color-mix(in srgb, var(--y-science) 30%, transparent); }
+.tree-node.researching .tn-name { color: var(--ink); }
+
+/* 3. Queued next (#2, #3, ...): crisp ink frame + numbered order badge */
+.tree-node.queued { border: 2px solid var(--ink); border-left-width: 4px; padding: 6px 8px 5px 7px; background: color-mix(in srgb, var(--ink) 5%, var(--field)); box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 28%, transparent); }
+.tree-node.queued .tn-foot { color: var(--ink); }
+
+/* 4. Available to research now: clean, inviting clickable state */
+.tree-node.available { border: 2px solid var(--accent); border-left-width: 4px; padding: 6px 8px 5px 7px; background: var(--field); box-shadow: 2px 2px 0 color-mix(in srgb, var(--accent) 28%, var(--rule-2)); }
+.tech-tree.is-idle .tree-node.available { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent), 2px 2px 0 color-mix(in srgb, var(--accent) 32%, var(--rule-2)); }
 .tree-node.available .tn-foot { color: var(--ink); }
-.tree-node.available:hover { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink-2); }
-.tree-node.researching { border: 2px solid var(--ink); padding: 6px 8px 5px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 16%, transparent), 2px 2px 0 var(--rule-2); }
-.tree-node.queued { border: 2px solid var(--ink); padding: 6px 8px 5px; }
-.tree-node.locked { background: color-mix(in srgb, var(--field) 60%, var(--panel)); box-shadow: none; }
+.tree-node.available:hover { border-color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--field)); box-shadow: 3px 3px 0 var(--ink-2); }
+
+/* 5. Future / locked: clearly distinct muted state, click queues prerequisite path */
+.tree-node.locked { border: 1px dashed var(--rule-2); background: color-mix(in srgb, var(--panel-2) 72%, var(--panel)); box-shadow: none; }
 .tree-node.locked .tn-name { color: var(--ink-2); }
+.tree-node.locked .tn-thumb { opacity: .72; filter: saturate(.6); }
+.tree-node.locked:not([aria-disabled='true']):hover { border-style: solid; border-color: var(--ink-2); background: var(--field); }
+.tree-node.locked:not([aria-disabled='true']):hover .tn-name { color: var(--ink); }
+.tree-node.locked:not([aria-disabled='true']):hover .tn-thumb { opacity: 1; filter: none; }
+
 .tree-node.on-path:not(.researching):not(.queued) { border: 2px dashed var(--goal); padding: 6px 8px 5px; }
 .tree-node.goal { border: 2px solid var(--goal); padding: 6px 8px 5px; background: var(--field); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent), 2px 2px 0 var(--rule-2); }
 .tree-node.goal .tn-name { color: var(--ink); }
@@ -554,20 +605,22 @@
 .tech-tree.compact .tn-thumb { width: 24px; height: 24px; }
 .tech-tree.compact .tn-name { font-size: 14.5px; }
 .tech-tree.compact .tn-foot { font-size: 11px; }
-/* The laptop height: five rows and the queue fit without scrolling. */
+.tech-tree.compact .tn-bar { height: 5px; }
+/* The laptop height: five rows fit without vertical scrolling. */
 .tech-tree.tight .tree-node { gap: 1px; padding-block: 3px; }
 .tech-tree.tight .tn-thumb { width: 18px; height: 18px; }
 .tech-tree.tight .tn-name { font-size: 14px; }
+.tech-tree.tight .tn-bar { height: 4px; }
 .tree-goal { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 3px 3px 3px 9px; border: 1px solid var(--goal); background: var(--field); color: var(--ink); font: 400 13px/1.2 var(--sans); }
 .tree-goal-x { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--rule-2); background: transparent; color: var(--ink); cursor: pointer; }
 .tech-modal.tree-mode .research-scroll { display: none; }
 /* Sideways scrolling shows itself: a fade and an arrow at an edge with more columns past it. */
 /* The fade marks the edge and takes no clicks; only the boxed chevron is a button, so edge nodes stay clickable. */
-.tech-tree::before, .tech-tree::after { content: ''; position: absolute; bottom: 0; z-index: 3; width: 28px; height: calc(100% - 42px); pointer-events: none; visibility: hidden; }
+.tech-tree::before, .tech-tree::after { content: ''; position: absolute; bottom: 0; z-index: 3; width: 28px; height: calc(100% - 38px); pointer-events: none; visibility: hidden; }
 .tech-tree::before { left: 0; background: linear-gradient(90deg, var(--panel) 30%, transparent); }
 .tech-tree::after { right: 0; background: linear-gradient(270deg, var(--panel) 30%, transparent); }
 .tech-tree:has(.tree-scroll.more-left)::before, .tech-tree:has(.tree-scroll.more-right)::after { visibility: visible; }
-.tree-edge { position: absolute; top: calc(50% + 21px); z-index: 4; display: grid; place-items: center; width: 24px; height: 40px; margin-top: -20px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; visibility: hidden; }
+.tree-edge { position: absolute; top: calc(50% + 18px); z-index: 4; display: grid; place-items: center; width: 24px; height: 40px; margin-top: -20px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; visibility: hidden; }
 .tree-edge-box { display: grid; place-items: center; width: 22px; height: 38px; border: 1px solid var(--ink); background: var(--field); box-shadow: 2px 2px 0 var(--rule-2); }
 .tree-edge:hover .tree-edge-box { background: var(--ink); color: var(--field); }
 .tree-edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -577,8 +630,9 @@
 .tree-edge.right .icon { transform: rotate(-90deg); }
 .tech-tree:has(.tree-scroll.more-left) .tree-edge.left, .tech-tree:has(.tree-scroll.more-right) .tree-edge.right { visibility: visible; }
 /* Era names stay at the top when a short window scrolls the tree down. */
-.tree-era-head { position: sticky; top: 0; z-index: 2; margin-inline: -7px; padding-inline: 17px; padding-bottom: 6px; background: var(--panel); box-shadow: 0 1px 0 var(--rule); }
+.tree-era-head { position: sticky; top: 0; z-index: 2; margin-inline: -7px; padding-inline: 17px; padding-bottom: 5px; background: var(--panel); box-shadow: 0 1px 0 var(--rule); }
 .tree-era.current .tree-era-head { background: color-mix(in srgb, var(--panel) 92%, var(--accent)); }
+.tree-era.past .tree-era-head { background: color-mix(in srgb, var(--panel) 92%, var(--good)); }
 /* Scrolled into view (the advisor), a node never lands under the pinned era names. */
 .tree-node { scroll-margin-top: 64px; scroll-margin-inline: 36px; }
 .tree-peek { position: fixed; z-index: 30; max-height: calc(100dvh - 16px); overflow: hidden; padding: 10px 12px; border: 1px solid var(--ink-2); background: var(--field); box-shadow: 0 8px 24px -8px rgba(43, 36, 25, .45); pointer-events: none; }
@@ -590,29 +644,27 @@
   .tech-tree:not(.still) .tree-node.fresh { animation: era-pick .38s ease-out; }
 }
 @media (max-height: 700px) {
-  /* The queue stays (remove, reorder, Queue all); the line key folds behind a Key tip to give it room. */
-  .tech-modal.tree-mode .tree-keys { display: none; }
-  .tech-modal.tree-mode .tree-key-tip { display: inline-flex; }
-  .tech-modal.tree-mode .tree-legend { min-height: 34px; padding-block: 3px; }
-  /* One empty slot is enough to say the queue has room; the rest gives the queue's actions their line. */
-  .tech-modal.tree-mode .rq-ghost ~ .rq-ghost { display: none; }
-  .tech-modal.tree-mode .research-queue-actions .btn { white-space: nowrap; }
-  /* The foot stays only as the advisor card's spacer, so the card never covers the tree's bottom row. */
-  .tech-modal.tree-mode:not(:has(.advisor-card.in-dialog)) .modal-foot { display: none; }
+  .tech-modal.tree-mode .modal-head { display: flex; flex-wrap: nowrap; padding-block: 5px 4px; gap: 10px; }
+  .tech-modal.tree-mode .research-head-main { display: flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; }
+  .tech-modal.tree-mode .modal-head h2 { font-size: 21px; }
+  .tech-modal.tree-mode .modal-head .muted { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tech-modal.tree-mode .research-no-science { display: none; }
+  .tech-modal.tree-mode .tree-legend { min-height: 30px; padding-block: 3px; }
 }
 /* Every unknown technology's own Queue button, at the bottom right of its card (a sibling of the card,
  * since a button can't hold a button); the card's foot leaves room for it. */
-.tn-queue { position: absolute; z-index: 1; transform: translate(-100%, -100%); display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border: 1px solid var(--ink); background: var(--field); color: var(--ink); box-shadow: 1px 1px 0 var(--rule-2); cursor: pointer; font: 700 11px/1 var(--sans); white-space: nowrap; }
-.tn-queue:hover:not(:disabled) { background: var(--ink); color: var(--field); }
+.tn-queue { position: absolute; z-index: 1; transform: translate(-100%, -100%); display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); cursor: pointer; font: 700 10.5px/1 var(--sans); white-space: nowrap; }
+.tn-queue:hover:not(:disabled) { border-color: var(--ink); background: var(--ink); color: var(--field); }
 .tn-queue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tn-queue:disabled { opacity: .5; cursor: default; }
-.tn-queue.on { border-color: var(--rule-2); box-shadow: none; color: var(--ink-2); font-weight: 600; }
-.tree-node.has-q .tn-foot { padding-right: 70px; }
-.tech-tree.tight .tn-queue { height: 19px; padding: 0 6px; }
+.tn-queue.on { border-color: var(--rule-2); background: color-mix(in srgb, var(--panel) 85%, var(--field)); color: var(--ink-2); font-weight: 600; }
+.tn-queue.on:hover:not(:disabled) { border-color: var(--bad); background: var(--bad); color: var(--field); }
+.tree-node.has-q .tn-foot { padding-right: 66px; }
+.tech-tree.tight .tn-queue { height: 18px; padding: 0 5px; font-size: 10px; }
 /* A later technology picked too early: the technologies it waits for are red until the player answers. */
-.tree-node.needed, .tree-node.needed.available, .tree-node.needed.locked { border: 2px solid var(--bad); padding: 6px 8px 5px; background: color-mix(in srgb, var(--bad) 10%, var(--field)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
+.tree-node.needed, .tree-node.needed.available, .tree-node.needed.locked { border: 2px solid var(--bad); border-left-width: 4px; padding: 6px 8px 5px 7px; background: color-mix(in srgb, var(--bad) 10%, var(--field)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
 .tree-node.needed .tn-name { color: var(--bad); }
-.tree-node.asked { border: 2px solid var(--ink); padding: 6px 8px 5px; background: var(--field); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
+.tree-node.asked { border: 2px solid var(--ink); border-left-width: 4px; padding: 6px 8px 5px 7px; background: var(--field); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
 .tree-ask { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 4px 4px 10px; border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--field)); color: var(--ink); font: 400 13px/1.25 var(--sans); }
 .tree-ask-text { flex: 1 1 260px; }
 .tree-ask .btn { min-height: 28px; white-space: nowrap; }

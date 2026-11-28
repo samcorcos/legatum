@@ -105,3 +105,50 @@ it('automates economic investment in bulk and stops without changing production'
   expect(useGame.getState().orders[0].every((o) => o.type !== 'SetProductionQueue' && o.type !== 'SetProduction')).toBe(true);
   expect(view.cities).toHaveLength(4);
 });
+
+it('shows only owned ground units and aircraft, sorts health and centers the chosen unit', async () => {
+  const view = await openOverview();
+  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-tabs button')].find((b) => b.textContent === 'Army')!.click());
+  expect(host.querySelectorAll('[data-testid="army-row"]').length).toBe(view.units.filter((u) => u.owner === view.me).length + (view.aircraft ?? []).filter((u) => u.owner === view.me).length);
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  act(() => host.querySelector<HTMLButtonElement>(`[data-unit="${unit.id}"] .co-city`)!.click());
+  expect(useGame.getState()).toMatchObject({ citiesOpen: false, selection: { kind: 'unit', id: unit.id } });
+});
+
+it('reserves upgrade spending across units, keeps queued actions and disables observer orders', async () => {
+  const view = await citiesView();
+  view.research.known.push('Mathematics');
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const template = view.units.find((u) => u.owner === view.me)!;
+  view.units = [1, 2].map((id) => ({ ...template, id, owner: view.me, kind: 'Spearman', pos: city.pos,
+    upgrade_to: 'Phalangite', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] } }));
+  view.economy.gold = 100;
+  await openOverview(view);
+  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-tabs button')].find((b) => b.textContent === 'Army')!.click());
+  const upgrades = () => [...host.querySelectorAll<HTMLButtonElement>('.army-upgrades button')];
+  expect(upgrades()[0].disabled).toBe(false);
+  act(() => upgrades()[0].click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'UpgradeUnit', unit: 1 });
+  expect(upgrades()[1].disabled).toBe(true);
+  expect(host.textContent).toContain('Upgrade queued');
+  act(() => useGame.setState({ orders: [[]], humans: [] }));
+  expect(upgrades().every((b) => b.disabled)).toBe(true);
+  expect(host.textContent).toContain('Observation only');
+});
+
+it('keeps aircraft upgrade choices separate and retains existing strategic supply', async () => {
+  const view = await citiesView();
+  view.economy.gold = 1000;
+  view.supply = [{ resource: 'Oil', spare: 0 }, { resource: 'Silicon', spare: 1 }] as PlayerView['supply'];
+  view.aircraft = [{ id: 900, owner: view.me, kind: 'Biplane', city: view.cities[0].id, hp: 100,
+    upgrade_options: [{ via: 'Fighter', to: 'Fighter', cost: 100 }, { via: 'Bomber', to: 'Bomber', cost: 120 }] }];
+  await openOverview(view);
+  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-tabs button')].find((b) => b.textContent === 'Army')!.click());
+  const row = host.querySelector('[data-unit="900"]')!;
+  const buttons = [...row.querySelectorAll<HTMLButtonElement>('.army-upgrades button')];
+  expect(buttons.map((b) => b.textContent)).toEqual(['Upgrade to Fighter', 'Upgrade to Bomber']);
+  // Both choices retain the Biplane's existing Oil allocation.
+  expect(buttons.every((b) => !b.disabled)).toBe(true);
+  act(() => row.querySelectorAll<HTMLButtonElement>('.army-upgrades button')[1].click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'UpgradeAircraft', plane: 900, to: 'Bomber' });
+});

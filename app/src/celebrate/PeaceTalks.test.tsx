@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import userEvent from '@testing-library/user-event';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
@@ -50,6 +51,25 @@ it('opens a pending Peace offer once, lets the seat defer, and queues either ans
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
   press('Refuse, fight on');
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: false });
+});
+
+it('focuses Decide later so Return defers an incoming offer without answering it', async () => {
+  const user = userEvent.setup();
+  render();
+  const later = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Decide later')!;
+  expect(document.activeElement).toBe(later);
+  await act(async () => { await user.keyboard('{Enter}'); });
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(client.view(0).diplomacy.proposals.some((p) => p.id === 7)).toBe(true);
+
+  // Deliberate keyboard selection still accepts the same outstanding offer.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
+  expect(document.activeElement?.textContent).toBe('Decide later');
+  await act(async () => { await user.tab(); });
+  expect(document.activeElement?.textContent).toBe('Accept Peace');
+  await act(async () => { await user.keyboard('{Enter}'); });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: true });
 });
 
 it('offers only signed one-time Gold, caps it, quotes the 3-turn answer window, and refuses an unaffordable payment', () => {

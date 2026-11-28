@@ -352,3 +352,73 @@ it('a tap pins the card instead of researching the tech; a mouse click on the ro
   clickCard(row);
   expect(queued()).toEqual([a]);
 });
+
+it('in Tech tree mode: omits the top queue strip, shows order badges and progress on nodes, and offers Clear queue when multiple techs are queued', async () => {
+  localStorage.setItem('legatum.research-view.v1', 'tree');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const view = await game();
+  view.research.queue = []; view.research.current = null; view.research.progress = 12;
+  const [a, b] = view.research.catalog.filter((t) => t.researchable).map((t) => t.tech);
+  render(createElement(TechPanel));
+  expect(container.querySelector('.research-queue')).toBeNull();
+  expect(container.querySelector('[data-testid="tech-tree"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="tree-status"]')?.textContent).toMatch(/begin researching/i);
+  expect(container.querySelector('[aria-label="Clear research queue"]')).toBeNull();
+  const node = (tech: string) => container.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${tech}"]`)!;
+  click(node(a));
+  expect(node(a).dataset.state).toBe('researching');
+  expect(node(a).querySelector('[data-testid="tree-order-badge"]')?.textContent).toContain('1');
+  expect(node(a).querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('12');
+  expect(container.querySelector('[aria-label="Clear research queue"]')).toBeNull();
+  click(container.querySelector<HTMLButtonElement>(`[data-testid="tree-queue"][data-tech="${b}"]`)!);
+  expect(node(b).dataset.state).toBe('queued');
+  expect(node(b).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
+  const clear = container.querySelector<HTMLButtonElement>('[aria-label="Clear research queue"]')!;
+  expect(clear).not.toBeNull();
+  click(clear);
+  expect(orders()).toEqual([]);
+  expect(container.querySelector('[data-testid="tree-order-badge"]')).toBeNull();
+});
+
+it('in Observer Mode (God and faction perspectives): Tech tree is read-only, hides Clear queue, and ignores node clicks', async () => {
+  localStorage.setItem('legatum.research-view.v1', 'tree');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const view = await game();
+  const [a, b, c] = view.research.catalog.filter((t) => t.researchable).map((t) => t.tech);
+  view.research.queue = [a, b];
+  view.research.current = a;
+
+  for (const perspective of ['god', 0] as const) {
+    act(() => {
+      useGame.setState({
+        views: [view],
+        humans: [],
+        seat: 0,
+        orders: [[]],
+        errors: [[]],
+        ready: [false],
+        techOpen: true,
+        observer: {
+          ...useGame.getState().observer,
+          active: true,
+          perspective,
+        },
+      });
+    });
+    render(createElement(TechPanel));
+    expect(container.querySelector('.research-queue')).toBeNull();
+    expect(container.querySelector('[data-testid="tech-tree"]')).not.toBeNull();
+    // Clear queue must not be rendered in Observer Mode even when multiple techs are queued.
+    expect(container.querySelector('[aria-label="Clear research queue"]')).toBeNull();
+    // All queue buttons on nodes are disabled and clicking nodes does not mutate orders.
+    const queueBtn = container.querySelector<HTMLButtonElement>(`[data-testid="tree-queue"][data-tech="${c}"]`)!;
+    expect(queueBtn.disabled).toBe(true);
+    const nodeC = container.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${c}"]`)!;
+    expect(nodeC.getAttribute('aria-disabled')).toBe('true');
+    click(nodeC);
+    click(queueBtn);
+    expect(orders()).toEqual([]);
+  }
+});
