@@ -44,7 +44,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     for (const image of await stage.locator('img').all()) {
       await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
     }
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-sheet-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-sheet-${size.width}.png` });
     await page.keyboard.press('Enter');
     await expect(stage).toBeHidden();
     await expect(page.getByRole('button', { name: /^Seat 1 faction:/ })).toContainText('Poland');
@@ -67,7 +67,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('5');
     expect(errors).toEqual([]);
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-game-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-game-${size.width}.png` });
   });
 }
 
@@ -95,11 +95,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await clothHall.scrollIntoViewIfNeeded();
     await expect(clothHall).toContainText('+5');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-city-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-city-${size.width}.png` });
     const gold = city.locator('.cp-yield').filter({ has: page.locator('.cp-yield-l', { hasText: /^Gold$/ }) });
     await gold.click();
     await expect(page.locator('.tip-bubble:visible')).toContainText('Grain trade');
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-grain-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-grain-${size.width}.png` });
     await page.keyboard.press('Escape');
     await page.evaluate(({ at, id }) => {
       const w = window as unknown as MapWindow;
@@ -110,7 +110,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const goal = page.locator('.sidebar-goal > summary');
     await goal.click();
     await expect(page.locator('.sidebar-goal')).toContainText('mounted');
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-muster-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-muster-${size.width}.png` });
     const b = (await page.locator('[data-game-map]').boundingBox())!;
     await expect.poll(async () => {
       const p = await page.evaluate((h) => (window as unknown as MapWindow).legatumMap.toScreen(h), setup.enemyAt);
@@ -121,7 +121,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.forecast')).toContainText('Winged Hussar charge');
     const box = (await page.locator('.forecast').boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-    if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-charge-${size.width}.png` });
+    if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-charge-${size.width}.png` });
   });
 }
 
@@ -150,7 +150,7 @@ test('Polish Hussar remains readable on grass, desert and forest at normal and f
         w.legatumMap.camera.zoom = zoom; w.legatumMap.redraw();
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       }, zoom);
-      if (process.env.POLAND_SHOTS) await page.screenshot({ path: `${process.env.POLAND_SHOTS}/poland-map-${terrain.toLowerCase()}-${label}.png` });
+      if (process.env.POLAND_SHOTS) await page.screenshot({ animations: 'disabled', path: `${process.env.POLAND_SHOTS}/poland-map-${terrain.toLowerCase()}-${label}.png` });
     }
     await page.close();
   }
