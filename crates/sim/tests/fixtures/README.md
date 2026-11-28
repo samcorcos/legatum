@@ -2363,3 +2363,7 @@ After integrating the Gold purchase and reserve changes on master, another box r
 160-turn scripted Hard digest from `7677945178084151405` to `4008255431853945247`.
 The three mixed digests and nine fixed-order fixture tapes stayed unchanged. Both pin tests,
 all 12 determinism tests, and the plain Hard benchmark passed on the combined branch.
+
+## Trailing-AI science catch-up and visible-leader counter research in Hard (2026-11-28, #367)
+
+`trailing_science_focus` (default 1) and `leader_counter_research` (default 1) became Hard defaults (`counter_tech` remains 0). They change late-game Hard city production and research order for trailing empires and empires observing leading rivals' units (`PlayerView` only; no core rule, `RULES_VERSION`, or save format change). Only the 160-turn scripted Hard runner digest in `pins.json` moved, from `4008255431853945247` to `4526747560249088101`; all three 80-turn `default_ai_tapes` digests and all 12 determinism fixture tests stayed unchanged.

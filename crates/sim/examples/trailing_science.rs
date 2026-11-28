@@ -7,8 +7,8 @@
 
 use legatum_ai::{AiParams, Brain, ScriptedBrain};
 use legatum_core::data::{self, has_building};
+use legatum_core::economy::player_income;
 use legatum_core::rng::{Rng, purpose};
-use legatum_core::rules::player_income;
 use legatum_core::{
     AiDifficulty, BuildingKind, Faction, GameSetup, GameState, Order, PlayerId, ProductionItem,
     scoring,
@@ -181,7 +181,7 @@ fn snapshot(state: &GameState, seat: PlayerId) -> Snapshot {
             trailing.iter().map(|x| x.1 as f64).sum::<f64>() / trailing.len() as f64;
         snap.vp_spread_mean = (leader_vp as f64) - mean_trailing_vp;
         for &(pid, _, _, _) in &trailing {
-            for c in state.cities.iter().filter(|c| c.owner == pid) {
+            for c in state.cities.values().filter(|c| c.owner == pid) {
                 snap.trailing_cities += 1;
                 if has_building(&c.buildings, BuildingKind::Library) {
                     snap.trailing_libs += 1;
@@ -199,7 +199,7 @@ fn snapshot(state: &GameState, seat: PlayerId) -> Snapshot {
         snap.seat_alive = true;
         snap.seat_science = s_sci as f64;
         snap.seat_era_gap = (leader_era as f64 - s_era as f64).max(0.0);
-        for c in state.cities.iter().filter(|c| c.owner == seat) {
+        for c in state.cities.values().filter(|c| c.owner == seat) {
             snap.seat_cities += 1;
             if has_building(&c.buildings, BuildingKind::Library) {
                 snap.seat_libs += 1;
@@ -235,14 +235,14 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
     let (setup, seat_index) = setup(args, game_seed);
     let seat = PlayerId(seat_index as u8);
     let mut state = legatum_core::new_game(&setup);
-    let master = AiParams::builtin();
+    let master = &args.arms[0].1;
     let mut brains: Vec<Box<dyn Brain>> = setup
         .players
         .iter()
         .enumerate()
         .map(|(i, p)| {
             let id = PlayerId(i as u8);
-            let seed = legatum_wasm::session::brain_seed(game_seed, id);
+            let seed = Rng::derive(game_seed, &[purpose::AI, id.0 as u64]).next_u64();
             let brain: Box<dyn Brain> = Box::new(ScriptedBrain::with_params(
                 p.faction,
                 seed,
@@ -251,7 +251,7 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
                 if args.all_seats || id == seat {
                     params
                 } else {
-                    &master
+                    master
                 },
             ));
             brain
@@ -272,15 +272,19 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
         if CHECKPOINTS.contains(&state.turn) {
             res.checkpoints.insert(state.turn, snapshot(&state, seat));
         }
-        let mut all_orders: Vec<(PlayerId, Vec<Order>)> = Vec::new();
+        let mut all_orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
         for (i, brain) in brains.iter_mut().enumerate() {
             let pid = PlayerId(i as u8);
             if !state.player(pid).alive {
                 continue;
             }
-            let view = legatum_core::view_for(&state, pid);
+            let view = legatum_core::player_view(&state, pid);
             let orders = brain.orders(&view);
-            if args.diagnose && state.turn >= 60 && state.turn <= 180 && state.turn % 5 == 0 {
+            if args.diagnose
+                && state.turn >= 60
+                && state.turn <= 180
+                && state.turn.is_multiple_of(5)
+            {
                 let my_pub = view.players.iter().find(|p| p.id == pid);
                 let max_vp = view
                     .players
@@ -343,9 +347,10 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
                     }
                 }
             }
-            all_orders.push((pid, orders));
+            all_orders.insert(pid, orders);
         }
-        legatum_core::resolve_turn(&mut state, &all_orders);
+        let (next, _events) = legatum_core::resolve_turn(&state, &all_orders);
+        state = next;
     }
 
     res.end_turn = state.turn;
