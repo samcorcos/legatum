@@ -61,7 +61,19 @@ def make_comment(
 
 def make_merge_ready_comment(head_sha=HEAD, *, comment_id=100, updated_at="2026-11-28T12:00:00Z"):
     return make_comment(
-        f"Legatum review: claude at {head_sha}\npeer: PASS\n\nReady for your independent review and merge decision.",
+        f"Legatum review: claude at {head_sha}\n"
+        f"peer: PASS\n"
+        f"Legatum handoff: merge-ready at {head_sha}\n\n"
+        f"Ready for your independent review and merge decision.",
+        comment_id=comment_id,
+        updated_at=updated_at,
+    )
+
+
+def make_decision_hold_comment(head_sha=HEAD, *, comment_id=100, updated_at="2026-11-28T12:00:00Z"):
+    return make_comment(
+        f"Legatum handoff: decision-hold at {head_sha}\n\n"
+        f"Holding for maintainer decision before proceeding.",
         comment_id=comment_id,
         updated_at=updated_at,
     )
@@ -174,7 +186,7 @@ class MasterPushHygieneTests(unittest.TestCase):
         self.assertEqual(len(comment_calls), 1)
         self.assertIn(f"Legatum conflict-notice: {HEAD}", comment_calls[0][2])
 
-    def test_dirty_pr_with_ci_ok_success_and_design_hold_preserves_needs_human(self):
+    def test_dirty_pr_with_ci_ok_success_and_explicit_decision_hold_preserves_needs_human(self):
         listed = make_pr(number=51, labels=("needs-human",), assignees=("samcorcos",))
         live = make_pr(
             number=51,
@@ -184,19 +196,46 @@ class MasterPushHygieneTests(unittest.TestCase):
             mergeable_state="dirty",
         )
         cases = [
-            make_comment(f"At {HEAD}: holding for maintainer design decision on whether to adopt/reject this feature."),
-            make_comment("Needs product decision: should we adopt this mechanic or reject it?"),
-            # Decision hold takes precedence even when merge-ready wording also appears.
-            make_comment(
-                f"At {HEAD}: Ready for your merge decision, pending a design decision on whether to adopt this."
+            ("explicit-decision-hold", [make_decision_hold_comment(HEAD)], "decision-hold"),
+            (
+                "merge-ready-superseded-by-decision-hold",
+                [
+                    make_merge_ready_comment(HEAD, comment_id=10, updated_at="2026-11-28T11:00:00Z"),
+                    make_decision_hold_comment(HEAD, comment_id=11, updated_at="2026-11-28T12:00:00Z"),
+                ],
+                "decision-hold",
+            ),
+            (
+                "conflicting-markers-in-single-comment",
+                [
+                    make_comment(
+                        f"Legatum handoff: merge-ready at {HEAD}\n"
+                        f"Legatum handoff: decision-hold at {HEAD}"
+                    )
+                ],
+                "unknown",
+            ),
+            (
+                "conflicting-ci-approval-and-decision-hold-in-single-comment",
+                [
+                    make_comment(
+                        f"Legatum ci-approval: {HEAD}\n"
+                        f"Legatum handoff: decision-hold at {HEAD}"
+                    )
+                ],
+                "unknown",
             ),
         ]
-        for comment in cases:
-            with self.subTest(body=comment["body"]):
+        for name, comments, expected_kind in cases:
+            with self.subTest(case=name):
+                self.assertEqual(
+                    hygiene.classify_current_handoff(comments, REPOSITORY, HEAD),
+                    expected_kind,
+                )
                 api = FakeAPI(
                     pulls=[listed],
                     pull_responses={51: live},
-                    comments={51: [comment]},
+                    comments={51: comments},
                     check_runs={(HEAD, "ci-ok"): [make_check_run(conclusion="success")]},
                 )
                 results = hygiene.handle_event(api, "push", {"ref": "refs/heads/master"}, sleep_fn=lambda _: None)
@@ -205,7 +244,7 @@ class MasterPushHygieneTests(unittest.TestCase):
                     any(c[0] in ("remove_label", "remove_assignees", "add_labels", "create_comment") for c in api.calls)
                 )
 
-    def test_dirty_pr_with_ci_ok_success_and_no_established_handoff_fails_closed(self):
+    def test_dirty_pr_with_ci_ok_success_and_prose_or_invalid_markers_fails_closed(self):
         listed = make_pr(number=52, labels=("needs-human",), assignees=("samcorcos",))
         live = make_pr(
             number=52,
@@ -215,21 +254,67 @@ class MasterPushHygieneTests(unittest.TestCase):
             mergeable_state="dirty",
         )
         cases = [
-            [],
-            [make_comment("Escalating to maintainer for follow-up.")],
-            # Merge-ready comment bound to an older SHA does not establish current-head handoff.
-            [make_merge_ready_comment(OTHER_SHA)],
-            # Untrusted user claiming merge readiness.
-            [
-                make_comment(
-                    f"At {HEAD}: Ready for your merge decision.",
-                    login="outside-user",
-                    author_association="FIRST_TIME_CONTRIBUTOR",
-                )
-            ],
+            ("no-comments", []),
+            ("generic-prose", [make_comment("Escalating to maintainer for follow-up.")]),
+            # Negated prose must classify as unknown and preserve needs-human.
+            (
+                "negated-prose",
+                [
+                    make_comment(
+                        f"Not ready to merge at {HEAD}. Human approval of the license is needed first."
+                    )
+                ],
+            ),
+            # Mixed-recommendation prose must classify as unknown and preserve needs-human.
+            (
+                "mixed-recommendation-prose",
+                [
+                    make_comment(
+                        f"At {HEAD}, Gemini recommends merge, but ChatGPT recommends waiting for "
+                        f"your choice of licensing terms. Your action: choose GPL or MIT."
+                    )
+                ],
+            ),
+            # Legacy prose without an explicit machine marker must fail closed.
+            (
+                "legacy-prose-without-marker",
+                [
+                    make_comment(
+                        f"Legatum review: claude at {HEAD}\npeer: PASS\n\n"
+                        f"Ready for your independent review and merge decision."
+                    )
+                ],
+            ),
+            # Explicit marker bound to an older/wrong SHA.
+            ("wrong-sha-marker", [make_merge_ready_comment(OTHER_SHA)]),
+            # Explicit marker inside fenced code block.
+            (
+                "fenced-marker",
+                [make_comment(f"Example:\n```text\nLegatum handoff: merge-ready at {HEAD}\n```")],
+            ),
+            # Explicit marker inline rather than on its own line.
+            (
+                "inline-marker",
+                [make_comment(f"Note: Legatum handoff: merge-ready at {HEAD}")],
+            ),
+            # Explicit marker posted by an untrusted user.
+            (
+                "untrusted-marker",
+                [
+                    make_comment(
+                        f"Legatum handoff: merge-ready at {HEAD}",
+                        login="outside-user",
+                        author_association="FIRST_TIME_CONTRIBUTOR",
+                    )
+                ],
+            ),
         ]
-        for comments in cases:
-            with self.subTest(comments=comments):
+        for name, comments in cases:
+            with self.subTest(case=name):
+                self.assertEqual(
+                    hygiene.classify_current_handoff(comments, REPOSITORY, HEAD),
+                    "unknown",
+                )
                 api = FakeAPI(
                     pulls=[listed],
                     pull_responses={52: live},

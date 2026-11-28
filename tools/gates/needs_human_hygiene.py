@@ -4,23 +4,26 @@
 Runs only trusted default-branch code. Never checks out or executes PR head code;
 treats all PR metadata and comments as untrusted data.
 
+Explicit current-head handoff marker contract (complements readable human prose
+rather than replacing it; must appear on its own line outside fenced code blocks
+in a trusted comment, with the exact 40-hex lowercase `head.sha`):
+- `Legatum ci-approval: <head_sha>` (optional ` run=<id>`) -> `ci-approval`:
+  eligible for conflict auto-clear.
+- `Legatum handoff: merge-ready at <head_sha>` -> `merge-ready`:
+  eligible for conflict auto-clear only when `ci-ok` is `success` on `<head_sha>`.
+- `Legatum handoff: decision-hold at <head_sha>` -> `decision-hold`:
+  explicitly preserves `needs-human`, even when `ci-ok` is green.
+- Everything else (missing/legacy/negated/mixed prose, wrong SHA, fenced/untrusted
+  markers, or conflicting markers within a single comment) -> `unknown`:
+  fails closed and preserves `needs-human`, even when `ci-ok` is green.
+
 Fail-closed state transitions:
 - `push` to `refs/heads/master`:
   Inspect open, non-draft PRs targeting `master` that currently have `needs-human`.
   Fetch individual PR mergeability (retrying briefly while GitHub computes
   `mergeable == null` / `mergeable_state == "unknown"`). If the live PR is
   `mergeable is False` and `mergeable_state == "dirty"`, classify the latest
-  trusted non-conflict-notice comment for the current `head.sha`:
-  - `decision-hold` (any explicit design/product/decision hold phrasing):
-    always preserve `needs-human` (decision holds take precedence, even when
-    `ci-ok` is green).
-  - `ci-approval` (active `Legatum ci-approval: <head_sha>` marker):
-    eligible for conflict auto-clear.
-  - `merge-ready` (explicit merge-ready handoff referencing `<head_sha>` with
-    no decision-hold phrasing, AND `ci-ok` is `success` on `<head_sha>`):
-    eligible for conflict auto-clear.
-  - `unknown` (no established merge-ready or CI-approval handoff on `<head_sha>`):
-    fail closed and preserve `needs-human`, even when `ci-ok` is green.
+  trusted non-conflict-notice comment against the marker contract above.
   Before mutating, re-fetch live PR state and comments and abort if the PR is no
   longer open/non-draft/targeting `master`, moved to a different `head.sha`,
   lost `needs-human`, is no longer dirty, or changed handoff classification.
@@ -32,8 +35,9 @@ Fail-closed state transitions:
   Bind invalidation to the synchronize event's target head SHA (`after` /
   `pull_request.head.sha`). If the live PR has already advanced to a newer
   `head.sha`, or if a fresh trusted handoff/CI-approval/decision comment already
-  exists for the live `head.sha` (referencing `head.sha` or posted after the
-  synchronize event's `pull_request.updated_at`), preserve `needs-human`.
+  exists for the live `head.sha` (carrying a current-head marker, referencing
+  `head.sha`, or posted after the synchronize event's `pull_request.updated_at`),
+  preserve `needs-human`.
   Re-fetch live PR state and comments immediately before mutating, then remove
   `needs-human` (and unassign `samcorcos` if assigned).
 """
@@ -53,29 +57,8 @@ HEX_TOKEN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{7,40}(?![0-9a-fA-F])")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 POS_INT = re.compile(r"[1-9][0-9]{0,18}\Z")
 CI_APPROVAL = re.compile(r"Legatum ci-approval: ([0-9a-f]{40})(?: run=([1-9][0-9]{0,18}))?\Z")
+HANDOFF_MARKER = re.compile(r"Legatum handoff: (merge-ready|decision-hold) at ([0-9a-f]{40})\Z")
 CONFLICT_NOTICE = re.compile(r"Legatum conflict-notice: ([0-9a-f]{40})\Z")
-DESIGN_HOLD_RE = re.compile(
-    r"\b(?:"
-    r"(?:design|product|policy|scope|architecture)\s+(?:decision|hold|question|call)"
-    r"|decision\s+hold"
-    r"|whether\s+to\s+(?:adopt|accept|reject|keep|ship|include|add|remove)"
-    r"|adopt\s*(?:/|or)\s*reject"
-    r"|should\s+we\s+(?:adopt|accept|reject|keep|ship|include|add|remove)"
-    r"|(?:needs|awaiting|holding\s+for|pausing\s+for)\s+(?:a\s+)?(?:human|maintainer)?\s*(?:design|product|policy|scope)?\s*decision"
-    r"|(?:human|maintainer)\s+decision\s+on"
-    r")\b",
-    re.IGNORECASE,
-)
-MERGE_READY_RE = re.compile(
-    r"\b(?:"
-    r"ready\s+for\s+(?:your\s+|human\s+|maintainer\s+)?(?:independent\s+review\s+and\s+)?merge(?:\s+decision)?"
-    r"|ready\s+to\s+merge"
-    r"|recommends?\s+merg(?:e|ing)"
-    r"|recommendation:\s*merge"
-    r"|merge[- ]ready"
-    r")\b",
-    re.IGNORECASE,
-)
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 BOT_LOGINS = frozenset({"github-actions[bot]"})
 MAINTAINER = "samcorcos"
@@ -215,13 +198,16 @@ def _iter_unfenced_lines(body):
         yield line
 
 
-def parse_ci_approval_marker(body):
+def parse_handoff_marker(body):
     matches = []
     for line in _iter_unfenced_lines(body):
-        match = CI_APPROVAL.fullmatch(line)
-        if match:
-            run_id = int(match[2]) if match[2] is not None else None
-            matches.append((match[1], run_id))
+        ci_match = CI_APPROVAL.fullmatch(line)
+        if ci_match:
+            matches.append(("ci-approval", ci_match[1]))
+            continue
+        handoff_match = HANDOFF_MARKER.fullmatch(line)
+        if handoff_match:
+            matches.append((handoff_match[1], handoff_match[2]))
     if len(matches) != 1:
         return None
     return matches[0]
@@ -286,6 +272,8 @@ def references_head_sha(text, head_sha):
 
 
 def classify_current_handoff(comments, repository, head_sha):
+    if not isinstance(head_sha, str) or not SHA.fullmatch(head_sha):
+        return "unknown"
     trusted = [
         c
         for c in comments
@@ -295,16 +283,13 @@ def classify_current_handoff(comments, repository, head_sha):
     if not trusted:
         return "unknown"
     latest = max(trusted, key=comment_order)
-    body = latest.get("body")
-    unfenced = "\n".join(_iter_unfenced_lines(body))
-    if DESIGN_HOLD_RE.search(unfenced):
-        return "decision-hold"
-    marker = parse_ci_approval_marker(body)
-    if marker is not None and marker[0] == head_sha:
-        return "ci-approval"
-    if references_head_sha(unfenced, head_sha) and MERGE_READY_RE.search(unfenced):
-        return "merge-ready"
-    return "unknown"
+    marker = parse_handoff_marker(latest.get("body"))
+    if marker is None:
+        return "unknown"
+    kind, marker_sha = marker
+    if marker_sha != head_sha:
+        return "unknown"
+    return kind
 
 
 def has_fresh_current_head_handoff(comments, repository, head_sha, event_updated_at):
@@ -314,8 +299,8 @@ def has_fresh_current_head_handoff(comments, repository, head_sha, event_updated
         body = comment.get("body")
         if parse_conflict_notice_marker(body) is not None:
             continue
-        marker = parse_ci_approval_marker(body)
-        if marker is not None and marker[0] == head_sha:
+        marker = parse_handoff_marker(body)
+        if marker is not None and marker[1] == head_sha:
             return True
         unfenced = "\n".join(_iter_unfenced_lines(body))
         if references_head_sha(unfenced, head_sha):
