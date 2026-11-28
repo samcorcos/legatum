@@ -215,7 +215,7 @@ export function FactionSheetView({
   const goal: FactionGoal | undefined = factionGoalVp(faction) > 0 ? FACTION_GOAL[faction] : undefined;
   const where = goal && goalWhere(faction, goal);
   return (
-    <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet">
+    <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet" data-faction={faction}>
       <div className="fs-hero">
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">

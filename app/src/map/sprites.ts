@@ -408,7 +408,7 @@ export function drawOfferCoin(ctx: CanvasRenderingContext2D, look: LookId, x: nu
   ctx.globalAlpha = alpha;
   const r = 8.5;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#e6c56c'; ctx.fill();
+  ctx.fillStyle = heirGilt(); ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = tone === 'bad' ? INK.atlas.red : tone === 'good' ? INK.atlas.good : INK.atlas.ink; ctx.stroke();
   ctx.lineWidth = 1; ctx.strokeStyle = INK.atlas.ink;
   ctx.beginPath(); ctx.arc(x, y, r + 1.2, 0, Math.PI * 2); ctx.stroke();
