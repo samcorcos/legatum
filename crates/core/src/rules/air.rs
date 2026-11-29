@@ -109,6 +109,80 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
     }
 }
 
+/// Evacuate aircraft based in `city` that have a first-listed `Order::Rebase` in `orders` before
+/// `city` is razed. Resolves in aircraft-id order so hangar capacity contention is deterministic.
+/// Destinations in `razing` (cities this player is validly razing this turn) are refused.
+/// Records every processed aircraft in `handled` so `resolve_ranged_phase` does not run its rebase
+/// a second time, and returns any validation errors `(order_index, message)`.
+pub(crate) fn evacuate_razed_city(
+    state: &mut GameState,
+    player: PlayerId,
+    city: CityId,
+    orders: &[Order],
+    razing: &BTreeMap<CityId, String>,
+    handled: &mut BTreeSet<UnitId>,
+    events: &mut Vec<Event>,
+) -> Vec<crate::orders::OrderError> {
+    let mut seen = BTreeSet::new();
+    let mut rebases: Vec<(UnitId, CityId, usize)> = Vec::new();
+    for (index, order) in orders.iter().enumerate() {
+        let plane = match order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => *plane,
+            _ => continue,
+        };
+        if !seen.insert(plane) {
+            continue;
+        }
+        if let Order::Rebase { to, .. } = order
+            && find(state, plane).is_some_and(|a| a.city == city)
+        {
+            rebases.push((plane, *to, index));
+        }
+    }
+    rebases.sort_by_key(|(plane, _, _)| *plane);
+    let mut errors = Vec::new();
+    for (plane, to, index) in rebases {
+        handled.insert(plane);
+        let check = if let Some(name) = razing.get(&to) {
+            Err(format!("{name} is being razed this turn"))
+        } else {
+            validate_rebase(state, player, plane, to, &mut BTreeMap::new())
+        };
+        match check {
+            Ok(()) => {
+                let (from, kind) = {
+                    let a = find(state, plane).expect("validated aircraft");
+                    (a.city, a.kind)
+                };
+                if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == plane) {
+                    a.city = to;
+                }
+                events.push(Event::AircraftRebased {
+                    plane,
+                    owner: player,
+                    kind,
+                    from,
+                    to,
+                });
+            }
+            Err(reason) => {
+                events.push(Event::OrderFailed {
+                    player,
+                    reason: format!("Rebase of aircraft {} failed: {reason}", plane.0),
+                });
+                errors.push(crate::orders::OrderError {
+                    index,
+                    message: reason,
+                });
+            }
+        }
+    }
+    errors
+}
+
 /// Check `player`'s air orders. The caller projects valid same-turn surprise wars into `state`
 /// before checking strikes, as it does for ranged attacks.
 ///
@@ -121,13 +195,28 @@ pub fn validate_orders(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
+    economy: GameState,
+) -> Vec<crate::orders::OrderError> {
+    validate_orders_with_evacuations(state, player, orders, economy, &BTreeSet::new())
+}
+
+pub(crate) fn validate_orders_with_evacuations(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
     mut economy: GameState,
+    evacuated: &BTreeSet<UnitId>,
 ) -> Vec<crate::orders::OrderError> {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
     let mut rebased_into: BTreeMap<CityId, usize> = BTreeMap::new();
     let mut vision = None;
     let mut upgrades: Vec<(UnitId, Option<UnitKind>, usize)> = Vec::new();
+    let razed_base = |plane: UnitId, econ: &GameState| -> Option<String> {
+        let a = find(state, plane)?;
+        let c = state.cities.get(&a.city).filter(|c| c.owner == player)?;
+        (!econ.cities.contains_key(&a.city)).then(|| format!("{} is being razed this turn", c.name))
+    };
     for (index, order) in orders.iter().enumerate() {
         let plane = match order {
             Order::AirStrike { plane, .. }
@@ -149,14 +238,27 @@ pub fn validate_orders(
             });
             continue;
         }
+        if evacuated.contains(&plane) {
+            // Already validated and applied (or rejected) during same-turn raze evacuation.
+            acted.insert(plane);
+            continue;
+        }
         let result = match order {
-            Order::AirStrike { target, .. } => {
-                validate_strike(state, player, plane, *target, &mut vision)
-            }
+            Order::AirStrike { target, .. } => razed_base(plane, &economy).map_or_else(
+                || validate_strike(state, player, plane, *target, &mut vision),
+                Err,
+            ),
             Order::Rebase { to, .. } => {
-                validate_rebase(state, player, plane, *to, &mut rebased_into)
+                if let Some(c) = state.cities.get(to).filter(|c| c.owner == player)
+                    && !economy.cities.contains_key(to)
+                {
+                    Err(format!("{} is being razed this turn", c.name))
+                } else {
+                    validate_rebase(&economy, player, plane, *to, &mut rebased_into)
+                }
             }
-            Order::AirRecon { target, .. } => validate_recon(state, player, plane, *target),
+            Order::AirRecon { target, .. } => razed_base(plane, &economy)
+                .map_or_else(|| validate_recon(state, player, plane, *target), Err),
             Order::UpgradeAircraft { to, .. } => {
                 // Resolution takes the first order for each aircraft, so this one holds it.
                 acted.insert(plane);
@@ -174,6 +276,10 @@ pub fn validate_orders(
     if !upgrades.is_empty() {
         upgrades.sort();
         for (plane, via, index) in upgrades {
+            if let Some(message) = razed_base(plane, &economy) {
+                errors.push(crate::orders::OrderError { index, message });
+                continue;
+            }
             match validate_upgrade(&economy, player, plane, via) {
                 Ok((to, cost)) => {
                     economy.player_mut(player).gold -= cost;
@@ -382,14 +488,24 @@ fn validate_rebase(
 pub fn resolve_ranged_phase(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    ranged: Vec<(PlayerId, UnitId, Hex)>,
+    events: &mut Vec<Event>,
+) -> Vec<battle::HeldShot> {
+    resolve_ranged_phase_with_evacuations(state, orders, ranged, &BTreeSet::new(), events)
+}
+
+pub(crate) fn resolve_ranged_phase_with_evacuations(
+    state: &mut GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     mut ranged: Vec<(PlayerId, UnitId, Hex)>,
+    evacuated: &BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
     let mut strikes = Vec::new();
     let mut rebases = Vec::new();
     let mut upgrades = Vec::new();
     let mut recons = Vec::new();
-    let mut seen = BTreeSet::new();
+    let mut seen = evacuated.clone();
     for (player, list) in orders {
         for order in list.iter() {
             match order {
@@ -1656,5 +1772,178 @@ mod tests {
             serde_json::from_str(r#"{"id":7,"kind":"Bomber","city":1,"hp":60}"#).unwrap();
         assert_eq!((old.xp, old.hp), (0, 60));
         assert!(!serde_json::to_string(&old).unwrap().contains("xp"));
+    }
+
+    #[test]
+    fn same_turn_rebase_evacuates_aircraft_before_voluntary_city_raze_in_either_order() {
+        let (mut s, home, _enemy) = arena();
+        let captured = city(&mut s, 0, hex(6, 2), 2);
+        {
+            let c = s.cities.get_mut(&captured).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        base_new(&mut s, captured, UnitKind::JetBomber);
+        let plane = s.aircraft[0].id;
+
+        let rebase = Order::Rebase { plane, to: home };
+        let raze = Order::Raze { city: captured };
+
+        for perm in [vec![rebase.clone(), raze.clone()], vec![raze, rebase]] {
+            let errors = crate::validate_orders(&s, P0, &perm);
+            assert!(errors.is_empty(), "expected valid bundle, got {errors:?}");
+
+            let (next, events) = crate::resolve_turn(&s, &orders(0, perm));
+            assert!(!next.cities.contains_key(&captured), "city should be razed");
+            assert_eq!(
+                next.aircraft.len(),
+                1,
+                "aircraft must not be lost or duplicated"
+            );
+            assert_eq!(find(&next, plane).unwrap().city, home);
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(
+                        e,
+                        Event::AircraftRebased { plane: p, from, to, .. }
+                            if *p == plane && *from == captured && *to == home
+                    ))
+                    .count(),
+                1,
+                "expected exactly one AircraftRebased event: {events:?}"
+            );
+            assert!(events.iter().any(|e| matches!(
+                e,
+                Event::CityRazed { city, ordered: true, .. } if *city == captured
+            )));
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == plane)),
+                "evacuated aircraft must not emit UnitDestroyed"
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::OrderFailed { .. })),
+                "expected no OrderFailed events: {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_turn_raze_destroys_aircraft_when_evacuation_is_absent_full_or_to_razed_city() {
+        // 1. Aircraft with no Rebase order is still destroyed when the city is razed.
+        let (mut s, home, _enemy) = arena();
+        let cap_a = city(&mut s, 0, hex(6, 2), 2);
+        let cap_b = city(&mut s, 0, hex(8, 2), 2);
+        for cid in [cap_a, cap_b] {
+            let c = s.cities.get_mut(&cid).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        base_new(&mut s, cap_a, UnitKind::JetBomber);
+        let p_stay = s.aircraft[0].id;
+        let (next, events) = crate::resolve_turn(&s, &orders(0, vec![Order::Raze { city: cap_a }]));
+        assert!(find(&next, p_stay).is_none());
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == p_stay))
+        );
+
+        // 2. Two aircraft competing for 1 free slot in `home`: lower ID evacuates, higher ID fails
+        //    validation and burns with `cap_a`, never overfilling the hangar.
+        base_new(&mut s, home, UnitKind::Fighter); // 1 of 2 slots taken
+        base_new(&mut s, cap_a, UnitKind::JetFighter);
+        let p_low = p_stay;
+        let p_high = s.aircraft.last().unwrap().id;
+        assert!(p_low < p_high);
+        let contested = vec![
+            Order::Rebase {
+                plane: p_high,
+                to: home,
+            },
+            Order::Rebase {
+                plane: p_low,
+                to: home,
+            },
+            Order::Raze { city: cap_a },
+        ];
+        let errors = crate::validate_orders(&s, P0, &contested);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].index, 0);
+        assert!(errors[0].message.contains("hangar is full"), "{errors:?}");
+        let (next, events) = crate::resolve_turn(&s, &orders(0, contested));
+        assert_eq!(hangar(&next, home).count(), data::AIR_BASE_CAP);
+        assert_eq!(find(&next, p_low).unwrap().city, home);
+        assert!(find(&next, p_high).is_none());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::OrderFailed { reason, .. } if reason.contains("hangar is full")
+        )));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == p_high))
+        );
+
+        // 3. Rebase into a destination city ALSO being razed this turn fails in both raze orders,
+        //    and the aircraft burns with its source city.
+        for both_razed in [
+            vec![
+                Order::Raze { city: cap_a },
+                Order::Rebase {
+                    plane: p_low,
+                    to: cap_b,
+                },
+                Order::Raze { city: cap_b },
+            ],
+            vec![
+                Order::Raze { city: cap_b },
+                Order::Rebase {
+                    plane: p_low,
+                    to: cap_b,
+                },
+                Order::Raze { city: cap_a },
+            ],
+        ] {
+            let errors = crate::validate_orders(&s, P0, &both_razed);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert_eq!(errors[0].index, 1);
+            assert!(
+                errors[0].message.contains("is being razed this turn"),
+                "{errors:?}"
+            );
+            let (next, events) = crate::resolve_turn(&s, &orders(0, both_razed));
+            assert!(find(&next, p_low).is_none());
+            assert!(events.iter().any(|e| matches!(
+                e,
+                Event::OrderFailed { reason, .. } if reason.contains("is being razed this turn")
+            )));
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == p_low))
+            );
+        }
+
+        // 4. Rebase from a surviving city into a city being razed this turn also fails validation.
+        let home_plane = hangar(&s, home).next().unwrap().id;
+        let into_razed = vec![
+            Order::Rebase {
+                plane: home_plane,
+                to: cap_a,
+            },
+            Order::Raze { city: cap_a },
+        ];
+        let errors = crate::validate_orders(&s, P0, &into_razed);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].index, 0);
+        assert!(
+            errors[0].message.contains("is being razed this turn"),
+            "{errors:?}"
+        );
     }
 }

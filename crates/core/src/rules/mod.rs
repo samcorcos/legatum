@@ -211,9 +211,9 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     let supply_unchanged = taken.is_empty() && sieged.is_empty();
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
-    let (city_errors, after_cities) =
+    let (city_errors, after_cities, evacuated) =
         if gold == start_gold && disbanded.is_empty() && supply_unchanged {
-            cities::validate_city_orders_projected(state, player, orders)
+            cities::validate_city_orders_with_evacuations(state, player, orders)
         } else {
             let mut after = state.clone();
             after.player_mut(player).gold = gold;
@@ -231,7 +231,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             for unit in disbanded {
                 after.units.remove(&unit);
             }
-            cities::validate_city_orders_projected(&after, player, orders)
+            cities::validate_city_orders_with_evacuations(&after, player, orders)
         };
     errors.extend(city_errors);
     errors.extend(actions::validate_actions(state, player, orders));
@@ -243,11 +243,12 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     ));
     // An air strike resolves in the same ranged phase, so it sees the same surprise wars.
-    errors.extend(air::validate_orders(
+    errors.extend(air::validate_orders_with_evacuations(
         ranged_state.as_ref().unwrap_or(state),
         player,
         orders,
         after_cities,
+        &evacuated,
     ));
     errors.extend(diplomacy_errors);
     errors.sort_by_key(|e| e.index);
@@ -319,18 +320,37 @@ pub fn resolve_turn(
         });
     }
     // Same-turn bids on one tile are tried in a seeded order, not by empire id.
+    let mut evacuated = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
-                cities::apply_city_orders(&mut s, *p, os, &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    *p,
+                    os,
+                    &mut evacuated,
+                    &mut events,
+                );
             }
         }
         Some((kept, deferred)) => {
             for (p, os) in &kept {
-                cities::apply_city_orders(&mut s, *p, os, &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    *p,
+                    os,
+                    &mut evacuated,
+                    &mut events,
+                );
             }
             for (p, order) in deferred {
-                cities::apply_city_orders(&mut s, p, std::slice::from_ref(&order), &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    p,
+                    std::slice::from_ref(&order),
+                    &mut evacuated,
+                    &mut events,
+                );
             }
         }
     }
@@ -342,10 +362,11 @@ pub fn resolve_turn(
     // Gifts between teammates move after every purchase, so a teammate spends them next turn.
     gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
-    let held = air::resolve_ranged_phase(
+    let held = air::resolve_ranged_phase_with_evacuations(
         &mut s,
         &orders,
         std::mem::take(&mut plan.ranged),
+        &evacuated,
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).

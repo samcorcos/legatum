@@ -4,7 +4,7 @@
 import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName } from './data';
 import { tileIndex } from './hex';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
-import type { BuildingKind, CityView, Faction, PlayerView } from './types';
+import type { BuildingKind, CityView, Faction, Order, PlayerView } from './types';
 
 export interface RazeLosses {
   /** World wonders in the city's tiles, with the held VP each costs its holder. */
@@ -22,10 +22,19 @@ const GOAL_BUILDING_FACTION: Partial<Record<BuildingKind, Faction>> = { YamRelay
 
 const named = (name: string) => (/^Hagia /.test(name) ? name : `the ${name}`);
 
-export function razeLosses(view: PlayerView, city: CityView): RazeLosses {
+export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = []): RazeLosses {
   const owner = view.players.find((p) => p.id === city.owner)?.faction;
   const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark.building] : []));
   const detail = city.detail;
+  const razed = new Set(orders.flatMap((o) => (o.type === 'Raze' ? [o.city] : [])));
+  const seen = new Set<number>();
+  const evacuating = new Set<number>();
+  for (const o of orders) {
+    if (o.type !== 'AirStrike' && o.type !== 'Rebase' && o.type !== 'AirRecon' && o.type !== 'UpgradeAircraft') continue;
+    if (seen.has(o.plane)) continue;
+    seen.add(o.plane);
+    if (o.type === 'Rebase' && o.to !== city.id && !razed.has(o.to)) evacuating.add(o.plane);
+  }
   return {
     works: landmarks.filter(isGreatWork).map((b) => ({ name: BUILDING_NAME[b], vp: GREAT_WORK_VP })),
     goals: [...landmarks.filter((b) => !isGreatWork(b)).map((b) => ({ name: BUILDING_NAME[b], vp: GOAL_BUILDING_FACTION[b] ? factionGoalVp(GOAL_BUILDING_FACTION[b]!) : 0 })),
@@ -33,7 +42,7 @@ export function razeLosses(view: PlayerView, city: CityView): RazeLosses {
       ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: factionGoalVp(GOAL_CITY_FACTION[g.kind]) }))],
     buildings: (detail?.buildings ?? []).map((b) => itemName({ kind: 'Building', building: b }, owner)),
     improved: (detail?.territory ?? []).filter((h) => view.tiles[tileIndex(h, view.width, view.height)]?.improvement).length,
-    aircraft: (view.aircraft ?? []).filter((a) => a.city === city.id).length,
+    aircraft: (view.aircraft ?? []).filter((a) => a.city === city.id && !evacuating.has(a.id)).length,
   };
 }
 

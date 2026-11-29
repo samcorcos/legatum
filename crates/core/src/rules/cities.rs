@@ -528,6 +528,30 @@ pub fn validate_city_orders(
     validate_city_orders_projected(state, player, orders).0
 }
 
+/// Cities `player` has a valid `Order::Raze` for in `orders`, mapped to their names.
+/// Used so same-turn aircraft evacuation refuses destinations that are also being razed.
+fn valid_razes(state: &GameState, player: PlayerId, orders: &[Order]) -> BTreeMap<CityId, String> {
+    let mut razes = BTreeMap::new();
+    let mut touched = BTreeSet::new();
+    let empty = BTreeSet::new();
+    for order in orders {
+        if let Order::Raze { city } = *order {
+            if !touched.contains(&city)
+                && check_order(state, player, order, &empty).is_ok()
+                && let Some(c) = state.cities.get(&city)
+            {
+                razes.insert(city, c.name.clone());
+                touched.insert(city);
+            }
+        } else if let Some(city) = city_of_order(order)
+            && check_order(state, player, order, &empty).is_ok()
+        {
+            touched.insert(city);
+        }
+    }
+    razes
+}
+
 /// `validate_city_orders`, also returning the state after the valid city orders are applied: what
 /// the later phases of the same turn (aircraft upgrades) see of the treasury and supply.
 pub fn validate_city_orders_projected(
@@ -535,10 +559,21 @@ pub fn validate_city_orders_projected(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState) {
+    let (errors, sim, _) = validate_city_orders_with_evacuations(state, player, orders);
+    (errors, sim)
+}
+
+pub(crate) fn validate_city_orders_with_evacuations(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> (Vec<OrderError>, GameState, BTreeSet<UnitId>) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
+    let mut evacuated = BTreeSet::new();
     let mut errors = Vec::new();
+    let razing = valid_razes(state, player, orders);
     for (index, order) in orders.iter().enumerate() {
         let result = if matches!(order, Order::Raze { city } if touched.contains(city)) {
             Err("A city can receive only its Raze order this turn".into())
@@ -550,12 +585,24 @@ pub fn validate_city_orders_projected(
                 if let Some(city) = city_of_order(order) {
                     touched.insert(city);
                 }
+                if let Order::Raze { city } = *order {
+                    let evac_errors = super::air::evacuate_razed_city(
+                        &mut sim,
+                        player,
+                        city,
+                        orders,
+                        &razing,
+                        &mut evacuated,
+                        &mut Vec::new(),
+                    );
+                    errors.extend(evac_errors);
+                }
                 apply_order(&mut sim, player, order, &mut bought, &mut Vec::new());
             }
             Err(message) => errors.push(OrderError { index, message }),
         }
     }
-    (errors, sim)
+    (errors, sim, evacuated)
 }
 
 /// Orders split by [`defer_contested_tile_buys`]: each empire's kept list, then the deferred
@@ -631,8 +678,19 @@ pub fn apply_city_orders(
     orders: &[Order],
     events: &mut Vec<Event>,
 ) {
+    apply_city_orders_with_evacuations(state, player, orders, &mut BTreeSet::new(), events);
+}
+
+pub(crate) fn apply_city_orders_with_evacuations(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
+    evacuated: &mut BTreeSet<UnitId>,
+    events: &mut Vec<Event>,
+) {
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
+    let razing = valid_razes(state, player, orders);
     for order in orders {
         let result = if matches!(order, Order::Raze { city } if touched.contains(city)) {
             Err("A city can receive only its Raze order this turn".into())
@@ -643,6 +701,11 @@ pub fn apply_city_orders(
             Ok(()) => {
                 if let Some(city) = city_of_order(order) {
                     touched.insert(city);
+                }
+                if let Order::Raze { city } = *order {
+                    super::air::evacuate_razed_city(
+                        state, player, city, orders, &razing, evacuated, events,
+                    );
                 }
                 apply_order(state, player, order, &mut bought, events);
             }

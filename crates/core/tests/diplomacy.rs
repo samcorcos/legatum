@@ -1956,3 +1956,48 @@ fn an_alliance_offer_made_impossible_by_a_same_turn_peace_is_withdrawn() {
         Event::ProposalInvalidated { reason, .. } if reason.contains("guaranteed")
     )));
 }
+
+#[test]
+fn entering_war_and_signing_peace_with_unmet_empire_records_contact() {
+    // 0 and 1 are allied; 0 has NOT met 2. When 2 declares war on 1, 0 joins defensively and
+    // records contact with 2 so signing Peace later never leaves them unmet.
+    let mut s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        let mut contacts = std::collections::BTreeSet::new();
+        contacts.insert(legatum_core::diplomacy::pair(TeamId(0), TeamId(1)));
+        contacts.insert(legatum_core::diplomacy::pair(TeamId(1), TeamId(2)));
+        d.contacts = Some(contacts);
+        assert!(!d.met(TeamId(0), TeamId(2)));
+    }
+    let (s, _) = step(&s, &[(2, vec![war(1)])]);
+    assert!(at_war(&s, 0, 2));
+    assert!(
+        s.diplomacy.as_ref().unwrap().met(TeamId(0), TeamId(2)),
+        "defensive war-join must record contact between belligerents"
+    );
+
+    // Even if a pre-existing save is already at War without contact recorded, signing Peace
+    // records contact so the Peace screen and subsequent diplomacy treat them as met.
+    let mut s = s;
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = Some(std::collections::BTreeSet::new());
+        assert!(!d.met(TeamId(0), TeamId(2)));
+    }
+    let (s, _) = step(&s, &[(2, vec![offer(0)])]);
+    let p = proposal_to(&s, 0);
+    let (s, _) = step(&s, &[(0, vec![response(p.id.0, true)])]);
+    assert!(!at_war(&s, 0, 2));
+    assert!(
+        s.diplomacy.as_ref().unwrap().met(TeamId(0), TeamId(2)),
+        "signing Peace must record contact between former belligerents"
+    );
+    assert!(
+        player_view(&s, PlayerId(0))
+            .diplomacy
+            .met
+            .contains(&TeamId(2)),
+        "PlayerView.diplomacy.met must include the Peace partner"
+    );
+}

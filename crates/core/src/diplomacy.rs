@@ -1525,6 +1525,7 @@ pub fn declare_surprise_wars(
         declarers.sort();
         declarers.dedup();
         d.next_war_id += 1;
+        d.meet(a, b);
         let r = d
             .relations
             .iter_mut()
@@ -1570,6 +1571,7 @@ fn set_war(
     war_id: Option<u32>,
     declarers: Vec<TeamId>,
 ) -> Option<Relation> {
+    d.meet(x, y);
     let r = d.relations.iter_mut().find(|r| r.between(x, y))?;
     r.security = None;
     r.state = RelationState::War;
@@ -1734,6 +1736,9 @@ fn make_peace(d: &mut DiplomacyState, a: TeamId, b: TeamId, turn: u32) -> Vec<Re
         r.war_id = None;
         r.declarers.clear();
         changed.push(r.clone());
+    }
+    if !changed.is_empty() {
+        d.meet(a, b);
     }
     changed
 }
@@ -2033,6 +2038,7 @@ pub fn resolve_boundary(
                 }
                 declarers.sort();
                 d.next_war_id += 1;
+                d.meet(team, other);
                 let r = d
                     .relations
                     .iter_mut()
@@ -2218,6 +2224,7 @@ pub fn resolve_boundary(
                 d.proposals.remove(i);
                 if p.kind == TreatyKind::OpenBorders {
                     let (a, b) = pair(p.from, p.to);
+                    d.meet(a, b);
                     d.open_borders.insert((a, b));
                     events.push(Event::ProposalAccepted {
                         proposal: p,
@@ -2240,6 +2247,7 @@ pub fn resolve_boundary(
                     coalition_target: coalition::target_state(before)
                         .filter(|target| *target != p.from && *target != p.to),
                 };
+                d.meet(p.from, p.to);
                 let r = d
                     .relations
                     .iter_mut()
