@@ -295,6 +295,42 @@
       "sha256": "c4c1a75b571c07210819350a9ba21587665e46f4a48046794b6ee7298af1f5fd",
       "bytes": 753150,
       "durationSeconds": 6.0
+    },
+    "unit/landship": {
+      "url": "https://cinematics.playlegatum.com/unit/landship/0efc738e19152602348b62376d5bb7c2b6ecc91885bde87408d10aa7c906649a.mp4",
+      "sha256": "0efc738e19152602348b62376d5bb7c2b6ecc91885bde87408d10aa7c906649a",
+      "bytes": 1260856,
+      "durationSeconds": 10.027
+    },
+    "unit/biplane": {
+      "url": "https://cinematics.playlegatum.com/unit/biplane/8e6d937197d50b32c87985ce1b10830e36da0a7d99e4ebf1bf0209eea57b3dce.mp4",
+      "sha256": "8e6d937197d50b32c87985ce1b10830e36da0a7d99e4ebf1bf0209eea57b3dce",
+      "bytes": 390690,
+      "durationSeconds": 3.5
+    },
+    "unit/infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/infantry/fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140.mp4",
+      "sha256": "fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140",
+      "bytes": 1728929,
+      "durationSeconds": 8.043
+    },
+    "unit/artillery": {
+      "url": "https://cinematics.playlegatum.com/unit/artillery/40fe7f255edee58aad85d6e5d9d3772b094f9ff92fdf1cabe52ebb0110a210f2.mp4",
+      "sha256": "40fe7f255edee58aad85d6e5d9d3772b094f9ff92fdf1cabe52ebb0110a210f2",
+      "bytes": 1114473,
+      "durationSeconds": 8.043
+    },
+    "unit/tank": {
+      "url": "https://cinematics.playlegatum.com/unit/tank/64c0c466a5e3f2ab448bf37e144964c2b58d00bfaad0fc5b33ece712280fc6fc.mp4",
+      "sha256": "64c0c466a5e3f2ab448bf37e144964c2b58d00bfaad0fc5b33ece712280fc6fc",
+      "bytes": 1041138,
+      "durationSeconds": 8.043
+    },
+    "unit/fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/fighter/33d68af654758e9a165f66e97b62ff182affa3d91f1c9b7d2db3ea9daa43bd5a.mp4",
+      "sha256": "33d68af654758e9a165f66e97b62ff182affa3d91f1c9b7d2db3ea9daa43bd5a",
+      "bytes": 543516,
+      "durationSeconds": 8.043
     }
   }
 }

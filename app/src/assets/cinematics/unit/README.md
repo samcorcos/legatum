@@ -1,4 +1,4 @@
-# Unit introduction prototype
+# Unit introduction cinematics
 
 Issue #500 now authorizes all remaining current unit identities after Sam approved
 the Keshig/Musketman prototype. See INVENTORY.md for the sequential production queue. The manifest ids match `UnitIntro`'s lookup. This directory

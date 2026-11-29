@@ -16,26 +16,26 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `pikeman` | Uploaded; provisional visual review |
 | `musketman` | Uploaded; provisional visual review |
 | `rifleman` | Uploaded; provisional visual review |
-| `infantry` | Queued |
+| `infantry` | Uploaded; provisional visual review |
 | `hunter-killer` | Queued |
 | `archer` | Uploaded; provisional visual review |
 | `crossbowman` | Uploaded; provisional visual review |
 | `field-cannon` | Uploaded; provisional visual review |
-| `artillery` | Queued |
+| `artillery` | Uploaded; provisional visual review |
 | `drone-swarm` | Queued |
 | `horseman` | Uploaded; provisional visual review |
 | `knight` | Uploaded; provisional visual review |
 | `cavalry` | Uploaded; provisional visual review |
-| `tank` | Queued |
+| `tank` | Uploaded; provisional visual review |
 | `autonomous-armour` | Queued |
-| `fighter` | Queued |
+| `fighter` | Uploaded; provisional visual review |
 | `bomber` | Queued |
 | `stealth-fighter` | Queued |
 | `stealth-bomber` | Queued |
 | `trench-infantry` | Uploaded; provisional visual review |
 | `howitzer` | Uploaded; provisional visual review |
-| `landship` | Queued |
-| `biplane` | Queued |
+| `landship` | Uploaded; provisional visual review |
+| `biplane` | Uploaded; provisional visual review |
 | `mechanised-infantry` | Queued |
 | `main-battle-tank` | Queued |
 | `rocket-artillery` | Queued |

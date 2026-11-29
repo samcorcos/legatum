@@ -42,8 +42,8 @@ manifest while that environment restriction is addressed.
 
 ## Unit prototype addition (#500 / #501)
 
-The manifest now includes `unit/keshig` (12.917s) and `unit/musketman` (12.032s),
-bringing the set to 31 films. Both new R2 objects passed full GET checksum/bytes,
+The initial unit prototype added `unit/keshig` (12.917s) and `unit/musketman` (12.032s),
+bringing the set at that point to 31 films. Both new R2 objects passed full GET checksum/bytes,
 video type and range/CORS checks; each played to completion in local Chrome,
 1280x720, readyState 4, no media error. The selected Keshig edit and Musketman take
 passed provisional visual review; automated speech screens were empty.
@@ -61,3 +61,9 @@ copy data-derived and leave the PR draft for Sam.
 Three targeted manifest/lookup/CSP tests pass after these additions. The known
 source-binary removal guard was excluded from that focused run; the inherited
 11 tracked MP4s remain a separate #477 migration blocker. No new binary was added.
+
+## Expanded unit production
+
+Sam approved the remaining current unit art identities in #500. `unit/INVENTORY.md` is the delivery ledger; `byzantine-heir` is deferred while its retirement/reassignment is unsettled. The manifest is authoritative for uploaded immutable objects. Each adjacent prompt file records the exact generation prompt, source, selected duration, rejected candidates and known historical or motion limits. Read those limits before describing the film.
+
+New batches receive full object checksum/bytes/type, Range206 and CORS checks, provisional frame review, and speech screening. Representative Archer public Chrome playback reached the end at 1280x720 without a media error. This does not substitute for independent Claude art review, full listening or the actual #501 acquisition-to-film-to-card checks. The cloud owner should take each complete asset batch from #492; canonical handoffs are posted on #501. Production remains claimed locally until the queue is complete or a concrete blocker is reported.
