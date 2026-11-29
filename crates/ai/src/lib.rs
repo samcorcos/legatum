@@ -73,7 +73,7 @@ mod opportunity;
 mod params;
 pub mod plan;
 mod production;
-pub use production::{city_automation_choice, city_automation_choice_with_pipeline};
+pub use economic_automation::choose as city_automation_choice;
 mod proxy;
 mod proxy_v4;
 mod proxy_v5;

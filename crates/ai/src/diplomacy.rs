@@ -827,12 +827,14 @@ impl Planner<'_> {
                     if !wars.is_empty() && (!coalition || wars.len() >= 2) && !holder {
                         continue;
                     }
-                    let relation = v
+                    let Some(relation) = v
                         .diplomacy
                         .relations
                         .iter()
                         .find(|r| r.between(v.team, against))
-                        .unwrap();
+                    else {
+                        continue;
+                    };
                     // War on an ally is always a betrayal. It is reserved for an imminent
                     // public victory, never mere opportunism; otherwise leave the Alliance
                     // honourably first.

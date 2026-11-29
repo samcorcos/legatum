@@ -2481,7 +2481,6 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         orders: Vec::new(),
         unchosen_cities: Vec::new(),
     };
-    let mut planned = Vec::new();
     for city in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(detail) = city.detail.as_ref() else {
             continue;
@@ -2515,13 +2514,10 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         if !next {
             continue;
         }
-        let Some(item) =
-            legatum_ai::city_automation_choice_with_pipeline(&view, city.id, focus, &planned)
-        else {
+        let Some(item) = legatum_ai::city_automation_choice(&view, city.id) else {
             result.unchosen_cities.push(city.id);
             continue;
         };
-        planned.push(item);
         if let Some(current) = detail
             .producing
             .filter(|item| !matches!(item, legatum_core::ProductionItem::Project { .. }))
