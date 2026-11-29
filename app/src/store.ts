@@ -738,6 +738,48 @@ export const useGame = create<State>((set, get) => {
     }, OBSERVER_INTERVAL_MS[observer.speed]);
   };
 
+  // Pending end-turn commit timing bound to a monotonic game generation so game replacement cannot
+  // leak an old turn into the next game, and hiding/flushing before rAF finalizes using synchronous
+  // commit time without counting background/hidden intervals.
+  let perfGameGeneration = 0;
+  let pendingEndTurnPerf: {
+    generation: number;
+    turn: number;
+    wasmMs: number;
+    ioMs: number;
+    commitStart: number | null;
+    syncCommitMs: number;
+    frameId: number | null;
+  } | null = null;
+
+  const cancelPendingEndTurnPerf = () => {
+    if (!pendingEndTurnPerf) return;
+    if (pendingEndTurnPerf.frameId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pendingEndTurnPerf.frameId);
+    }
+    pendingEndTurnPerf = null;
+  };
+
+  const finalizePendingEndTurnPerf = (useSyncCommit = false) => {
+    const pending = pendingEndTurnPerf;
+    if (!pending) return;
+    pendingEndTurnPerf = null;
+    if (pending.frameId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pending.frameId);
+    }
+    if (pending.generation !== perfGameGeneration) return;
+    const tEnd = useSyncCommit ? null : perfNow();
+    const commitMs = !useSyncCommit && pending.commitStart !== null && tEnd !== null
+      ? tEnd - pending.commitStart
+      : pending.syncCommitMs;
+    recordEndTurn(pending.turn, {
+      wasm: pending.wasmMs,
+      io: pending.ioMs,
+      commit: commitMs,
+      total: pending.wasmMs + pending.ioMs + commitMs,
+    });
+  };
+
   const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
     const previous = get().client;
     let replacingSameGame = false;
@@ -749,7 +791,11 @@ export const useGame = create<State>((set, get) => {
       }
       catch (error) { set({ error: String(error) }); }
     }
-    if (!previous || (previous !== client && !replacingSameGame)) resetGamePerf();
+    if (!previous || (previous !== client && !replacingSameGame)) {
+      cancelPendingEndTurnPerf();
+      perfGameGeneration++;
+      resetGamePerf();
+    }
     stopResolving();
     clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.
@@ -896,6 +942,7 @@ export const useGame = create<State>((set, get) => {
   let autosaveFrame: number | null = null;
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   const flushAutosave = () => {
+    finalizePendingEndTurnPerf(true);
     const client = autosaveDue;
     autosaveDue = null;
     if (autosaveFrame !== null) cancelAnimationFrame(autosaveFrame);
@@ -1442,14 +1489,25 @@ export const useGame = create<State>((set, get) => {
       measureTurn('applyTurn', () => applyTurn(views, nextViews, result));
       const tCommitSync = perfNow();
       const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
+      finalizePendingEndTurnPerf(true);
+      const gen = perfGameGeneration;
+      pendingEndTurnPerf = {
+        generation: gen,
+        turn: resolvedTurn,
+        wasmMs,
+        ioMs,
+        commitStart: tCommit0,
+        syncCommitMs,
+        frameId: null,
+      };
       if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
-        requestAnimationFrame(() => {
-          const tRaf = perfNow();
-          const commitMs = tCommit0 !== null && tRaf !== null ? tRaf - tCommit0 : syncCommitMs;
-          recordEndTurn(resolvedTurn, { wasm: wasmMs, io: ioMs, commit: commitMs, total: wasmMs + ioMs + commitMs });
+        pendingEndTurnPerf.frameId = requestAnimationFrame(() => {
+          if (!pendingEndTurnPerf || pendingEndTurnPerf.generation !== gen) return;
+          pendingEndTurnPerf.frameId = null;
+          finalizePendingEndTurnPerf(false);
         });
       } else {
-        recordEndTurn(resolvedTurn, { wasm: wasmMs, io: ioMs, commit: syncCommitMs, total: wasmMs + ioMs + syncCommitMs });
+        finalizePendingEndTurnPerf(true);
       }
       queueAutosave(client);
       startTraining();
