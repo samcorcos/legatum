@@ -31,6 +31,8 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       const film = page.getByTestId(`${kind}-cinematic`);
       await expect(film).toBeVisible({ timeout: 60_000 });
       const video = film.locator('video');
+      await expect(video).toHaveAttribute('src', /^https:\/\/cinematics\.playlegatum\.com\//);
+      expect((await page.request.get('/')).headers()['content-security-policy']).toContain("media-src 'self' https://cinematics.playlegatum.com;");
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.1);
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
       const skip = film.getByRole('button', { name: /^Skip/ });

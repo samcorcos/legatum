@@ -1,12 +1,14 @@
 // The hosted web build ("Play in your browser"), played the way a visitor gets it: app/dist from
 // scripts/build-web.sh on a static server with no backend (serve.mjs). Everything a visitor can
-// reach must work without a server: any console error, failed request, request to another host or
+// reach must work without a server: any console error, failed request, request to an unapproved host or
 // request for the game server's /api or /ws fails the test. A build with LEGATUM_GAMES_URL also sends each
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
+import filmManifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
+const filmUrls = new Set(Object.values(filmManifest.films).map((film) => film.url));
 import { dismissInterstitials, endPlanning } from '../e2e/turnActions';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -62,6 +64,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
     // Upload pings can be aborted when superseded by a newer turn or reload; reloads also abort in-flight background asset preloads.
     if (error === 'net::ERR_ABORTED') {
       if (gamesOrigin && url.origin === gamesOrigin) return;
+      if (request.resourceType() === 'media' && filmUrls.has(request.url())) return;
       if (isReloading?.() && url.origin === origin) return;
     }
     problems.push(`failed: ${request.url()} ${error}`);
@@ -70,6 +73,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
     const url = new URL(request.url());
     if (url.protocol === 'data:' || url.protocol === 'blob:') return;
     if (url.origin === gamesOrigin) return;
+    if (request.resourceType() === 'media' && filmUrls.has(request.url())) return;
     if (url.origin !== origin) problems.push(`request to another host: ${request.url()}`);
     else if (/^\/(api|ws)(\/|$)/.test(url.pathname)) problems.push(`request for the game server: ${url.pathname}`);
   });
@@ -238,6 +242,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   // The host: security headers, the engine's MIME type, a real 404, the link-preview card.
   const index = await request.get('/');
   expect(index.headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");
+  expect(index.headers()['content-security-policy']).toContain("media-src 'self' https://cinematics.playlegatum.com;");
   expect(index.headers()['x-content-type-options']).toBe('nosniff');
   const html = await index.text();
   expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
