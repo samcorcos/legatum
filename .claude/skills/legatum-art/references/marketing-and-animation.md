@@ -165,3 +165,5 @@ The approved nine-subject roster replaces the prior seven-wonder production scop
 ## Living faction portrait prototype (Sam, 2026-11-29; #544)
 
 Sam requested one India prototype: animate the existing paired people painting in place of the static faction-card portrait, keeping essentially the same composition and making it feel slightly more alive. Prototype direction is a silent, restrained idle loop with stable faces and a locked camera; retain the UI frame and crest as separate static elements. Inspect repeated boundaries, blinks and fabric motion. Preserve the existing static portrait for reduced motion and fallback if later integrated. One prototype is authorized for feedback; a full-faction rollout and replacement of shipped portraits are not yet approved.
+
+- India prototype feedback (Sam, 2026-11-29; #544): subtle motion approved as a direction, but the first loop rejected for its visible reset. Similar endpoint stills and successful browser wrapping are insufficient: review temporal pose and motion continuity across repeated joins. One revised prototype requested; rollout remains unapproved.
