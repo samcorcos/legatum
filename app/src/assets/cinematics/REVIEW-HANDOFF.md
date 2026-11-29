@@ -69,3 +69,12 @@ Sam approved the remaining current unit art identities in #500. `unit/INVENTORY.
 New batches receive full object checksum/bytes/type, Range206 and CORS checks, provisional frame review, and speech screening. Representative Archer public Chrome playback reached the end at 1280x720 without a media error. This does not substitute for independent Claude art review, full listening or the actual #501 acquisition-to-film-to-card checks. The cloud owner should take each complete asset batch from #492; canonical handoffs are posted on #501. The eligible production queue is complete: 47 unit films, 76 total manifest films, with only the Heir deferred. No paid generation remains running.
 
 Final unit delivery: Peltast, War Elephant, Reislaufer and Panzer complete the roster. The Panzer is a stylized Panzer-family vehicle with six large visible road wheels and no skirts, not a mechanically verified Panzer IV; independent art review must assess that deviation. All selected unit films passed provisional frame review and empty automated speech screens. Full listening remains pending. The selected Tagmatic Soldier cut also played to completion in Chrome at 1280x720, duration 4.5s, readyState 4, no media error. The cloud owner should consume the final manifest and exact prompt/cut records, then complete independent review and acquisition/skip/error/preferences/repeat/load integration checks. No new MP4s were committed.
+
+
+## Drone Swarm audio correction — November 29
+
+Sam rejected selected v2's helicopter-like sound. The unit/drone-swarm entry now
+points to a new immutable cut with original synthesized electric multirotor
+audio; the picture stream is unchanged. Pick up the new entry and the updated
+prompt/provenance record; do not restore the previous soundtrack. Technical
+audio/delivery checks pass; actual listening approval is still pending.

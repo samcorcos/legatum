@@ -393,10 +393,10 @@
       "durationSeconds": 8.043
     },
     "unit/drone-swarm": {
-      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650.mp4",
-      "sha256": "316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650",
-      "bytes": 1348397,
-      "durationSeconds": 8.043
+      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54.mp4",
+      "sha256": "c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54",
+      "bytes": 1379143,
+      "durationSeconds": 8.0
     },
     "unit/tagmatic-soldier": {
       "url": "https://cinematics.playlegatum.com/unit/tagmatic-soldier/4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483.mp4",
