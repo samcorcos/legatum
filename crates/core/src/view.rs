@@ -778,6 +778,10 @@ pub struct CityView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revenue_office_remittance_gain: Option<i32>,
     pub walls: bool,
+    /// The viewer's team breached this city's Walls during the ongoing war (last observed;
+    /// third-party breaches and unseen fog changes are never exposed).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walls_breached: bool,
     /// Last observed completed Walls level (0 when unwalled).
     #[serde(default)]
     pub walls_level: u8,
@@ -861,6 +865,7 @@ impl CityView {
             revenue_office_upkeep_savings: None,
             revenue_office_remittance_gain: None,
             walls: city.walls,
+            walls_breached: false,
             walls_level: city.walls_level,
             walls_hp: combat::walls_hp(city.walls_level, city.walls_damage),
             walls_max_hp: combat::walls_max_hp(city.walls_level),
@@ -2112,6 +2117,9 @@ pub fn player_view_cached(
                 .copied()
                 .filter(|building| data::is_great_work(*building))
                 .collect();
+            observed.walls_breached = observation
+                .walls_breached_by
+                .is_some_and(|by| state.team_of(by) == team);
             observed.occupation_lock = (vis || c.owner == me)
                 .then(|| crate::rules::occupation::entering_lock(state, me, c))
                 .flatten();

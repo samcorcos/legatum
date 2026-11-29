@@ -541,6 +541,7 @@ impl ViewBuilder {
             original_capital_of: is_capital.then_some(owner),
             founder: Some(owner),
             walls: false,
+            walls_breached: false,
             visible: true,
             detail: detail.map(Into::into),
         });

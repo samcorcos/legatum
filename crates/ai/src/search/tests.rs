@@ -717,3 +717,389 @@ fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_sup
         "determinized repair preview must have repair=true"
     );
 }
+
+#[test]
+fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
+    use legatum_core::objectives::Objective;
+    use legatum_core::{BuildingKind, Faction, Order, TeamId, TechId, Terrain, UnitKind};
+
+    let seed = (1u64..500)
+        .find(|&s| {
+            let mut setup = GameSetup::all_ai(s);
+            setup.width = 14;
+            setup.height = 10;
+            setup.turn_limit = Some(40);
+            setup.players.truncate(2);
+            setup.players[0].team = TeamId(0);
+            setup.players[1].team = TeamId(1);
+            legatum_core::objectives::era_objectives(&setup, 2).contains(&Objective::Breach)
+        })
+        .expect("seed with Era 2 Breach objective");
+
+    let mut setup = GameSetup::all_ai(seed);
+    setup.width = 14;
+    setup.height = 10;
+    setup.turn_limit = Some(40);
+    setup.players.truncate(2);
+    setup.players[0].faction = Faction::Rome;
+    setup.players[0].team = TeamId(0);
+    setup.players[1].faction = Faction::India;
+    setup.players[1].team = TeamId(1);
+    setup.legacy_all_war = true;
+    let mut state = legatum_core::game::new_game(&setup);
+    let me = PlayerId(0);
+    let rival = PlayerId(1);
+
+    let found_at = |s: &mut GameState, owner: PlayerId, pos: legatum_core::hex::Hex| {
+        if let Some(t) = s.map.get_mut(pos) {
+            t.terrain = Terrain::Plains;
+        }
+        let settler = legatum_core::game::spawn_unit(s, owner, UnitKind::Settler, pos);
+        let mut ev = Vec::new();
+        legatum_core::rules::cities::found_city(s, settler, &mut ev).expect("found city");
+        s.city_at(pos).expect("founded city").id
+    };
+
+    // Advance P0 into Era 2 so Era 2's Breach objective is live.
+    for tech in TechId::ALL {
+        if legatum_core::eras::era_of_tech(tech) < 1 {
+            state.player_mut(me).techs.insert(tech);
+        }
+    }
+    let (mut state, _) = resolve_turn(&state, &BTreeMap::new());
+    assert!(
+        player_view(&state, me)
+            .eras
+            .iter()
+            .flat_map(|e| e.objectives.iter())
+            .any(|o| o.objective == Objective::Breach),
+        "Breach must be active for P0"
+    );
+
+    // Give rival a non-capital walled city in sight of P0's siege + melee units.
+    let target_pos = (3..state.map.width - 1)
+        .flat_map(|q| (1..state.map.height - 1).map(move |r| legatum_core::hex::Hex::new(q, r)))
+        .find(|&h| state.cities.values().all(|c| c.pos.distance(h) >= 4))
+        .expect("free hex for target city");
+    for h in target_pos.within(2) {
+        if let Some(t) = state.map.get_mut(h) {
+            t.terrain = Terrain::Plains;
+        }
+    }
+    state.units.retain(|_, u| u.pos.distance(target_pos) > 2);
+    // Ensure rival already has a capital somewhere else so `target` is non-capital.
+    if state.cities_of(rival).next().is_none() {
+        found_at(&mut state, rival, legatum_core::hex::Hex::new(1, 1));
+    }
+    let target = found_at(&mut state, rival, target_pos);
+    {
+        let c = state.cities.get_mut(&target).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+        c.walls_damage = legatum_core::combat::walls_max_hp(1) - 1;
+    }
+    let siege_pos = legatum_core::hex::Hex::new(target_pos.q - 2, target_pos.r);
+    let captor_pos = legatum_core::hex::Hex::new(target_pos.q - 1, target_pos.r);
+    let siege = legatum_core::game::spawn_unit(&mut state, me, UnitKind::Archer, siege_pos);
+    let captor = legatum_core::game::spawn_unit(&mut state, me, UnitKind::Knight, captor_pos);
+    legatum_core::visibility::update_explored(&mut state);
+
+    // Turn t: P0 breaks the city's Walls with a ranged shot, without capturing it yet.
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        me,
+        vec![Order::RangedAttack {
+            unit: siege,
+            target: target_pos,
+        }],
+    );
+    let (mut state, _) = resolve_turn(&state, &orders);
+
+    // Turn t+1: Walls are gone, but walls_breached_by records P0.
+    let real_city = &state.cities[&target];
+    assert_eq!(real_city.wall_tier(), 0, "Walls must be broken on turn t");
+    assert_eq!(
+        real_city.walls_breached_by,
+        Some(me),
+        "real city must retain walls_breached_by on turn t+1"
+    );
+
+    // Project through PlayerView -> CityView::walls_breached must be true.
+    let view = player_view(&state, me);
+    let city_view = view
+        .cities
+        .iter()
+        .find(|c| c.id == target)
+        .expect("target city in PlayerView");
+    assert!(!city_view.walls, "broken Walls are no longer standing");
+    assert!(
+        city_view.walls_breached,
+        "PlayerView must expose walls_breached for the breaching team"
+    );
+
+    // Objective pursuit must still value capturing this breached city for Breach.
+    let planner = crate::scripted::Planner::new(
+        &view,
+        crate::Knobs::for_faction(Faction::Rome),
+        Faction::Rome,
+        1,
+    );
+    assert!(
+        planner.objective_capture_value(city_view) > 0,
+        "objective_pursuit must still value a breached non-capital city for Breach"
+    );
+
+    // Determinize from PlayerView: simulated city must retain breach eligibility.
+    let prior = prior_map(&view, 7);
+    let mut det = determinize(&view, &prior, 19);
+    assert_eq!(
+        det.cities[&target].walls_breached_by,
+        Some(me),
+        "determinized city must reconstruct walls_breached_by"
+    );
+    // Sync era entry baseline on the freshly determinized state before the capture turn.
+    let vp_snap = legatum_core::objectives::CaptureVpSnapshot::new(&det);
+    legatum_core::objectives::update(&mut det, &mut Vec::new(), &vp_snap);
+
+    // Capture the city on turn t+1 in both the real state and the determinized state.
+    state.cities.get_mut(&target).unwrap().hp = 1;
+    det.cities.get_mut(&target).unwrap().hp = 1;
+    let mut cap_orders = BTreeMap::new();
+    cap_orders.insert(
+        me,
+        vec![Order::MoveUnit {
+            unit: captor,
+            to: target_pos,
+        }],
+    );
+    let (state, real_events) = resolve_turn(&state, &cap_orders);
+    let (det, det_events) = resolve_turn(&det, &cap_orders);
+
+    assert_eq!(state.cities[&target].owner, me, "real capture succeeded");
+    assert_eq!(
+        det.cities[&target].owner, me,
+        "det capture succeeded (finished={}, events={det_events:?})",
+        det.finished
+    );
+    assert!(
+        real_events.iter().any(|e| matches!(
+            e,
+            legatum_core::Event::CityCaptured {
+                city,
+                to,
+                walled: true,
+                ..
+            } if *city == target && *to == me
+        )),
+        "real capture event must record walled: true"
+    );
+    assert!(
+        det_events.iter().any(|e| matches!(
+            e,
+            legatum_core::Event::CityCaptured {
+                city,
+                to,
+                walled: true,
+                ..
+            } if *city == target && *to == me
+        )),
+        "determinized capture event must record walled: true"
+    );
+    assert_eq!(state.player(me).fight.walled, 1);
+    assert_eq!(det.player(me).fight.walled, 1);
+    assert_eq!(
+        Objective::Breach.progress(&state, me, 2),
+        1,
+        "real engine awards Breach progress on turn t+1 capture"
+    );
+    assert_eq!(
+        Objective::Breach.progress(&det, me, 2),
+        Objective::Breach.progress(&state, me, 2),
+        "determinized capture must award identical Breach progress"
+    );
+}
+
+#[test]
+fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
+    use legatum_core::{BuildingKind, Faction, Order, TeamId, Terrain, UnitKind};
+
+    let mut setup = GameSetup::all_ai(11);
+    setup.turn_limit = Some(40);
+    setup.players.truncate(4);
+    setup.players[0].faction = Faction::Rome;
+    setup.players[0].team = TeamId(0);
+    setup.players[1].faction = Faction::India;
+    setup.players[1].team = TeamId(1);
+    setup.players[2].faction = Faction::Egypt;
+    setup.players[2].team = TeamId(2);
+    setup.players[3].faction = Faction::Athens;
+    setup.players[3].team = TeamId(0); // teammate of P0
+    let mut state = legatum_core::game::new_game(&setup);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let p2 = PlayerId(2);
+    let p3 = PlayerId(3);
+
+    let found_at = |s: &mut GameState, owner: PlayerId, pos: legatum_core::hex::Hex| {
+        if let Some(t) = s.map.get_mut(pos) {
+            t.terrain = Terrain::Plains;
+        }
+        let settler = legatum_core::game::spawn_unit(s, owner, UnitKind::Settler, pos);
+        let mut ev = Vec::new();
+        legatum_core::rules::cities::found_city(s, settler, &mut ev).expect("found city");
+        s.city_at(pos).expect("founded city").id
+    };
+
+    // Clear units and place three non-capital cities of P1.
+    state.units.clear();
+    let pos_own = legatum_core::hex::Hex::new(4, 4);
+    let pos_ally = legatum_core::hex::Hex::new(8, 4);
+    let pos_third = legatum_core::hex::Hex::new(12, 4);
+    for center in [pos_own, pos_ally, pos_third] {
+        for h in center.within(2) {
+            if let Some(t) = state.map.get_mut(h) {
+                t.terrain = Terrain::Plains;
+            }
+        }
+    }
+    if state.cities_of(p1).next().is_none() {
+        found_at(&mut state, p1, legatum_core::hex::Hex::new(1, 1));
+    }
+    let c_own = found_at(&mut state, p1, pos_own);
+    let c_ally = found_at(&mut state, p1, pos_ally);
+    let c_third = found_at(&mut state, p1, pos_third);
+
+    // Put P0's team and P1's team at war, then set breach markers.
+    let teams = state.teams();
+    state.diplomacy.as_mut().unwrap().meet_all(&teams);
+    let mut war_orders = BTreeMap::new();
+    war_orders.insert(
+        p0,
+        vec![Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        }],
+    );
+    let (mut state, _) = resolve_turn(&state, &war_orders);
+    state.cities.get_mut(&c_own).unwrap().walls_breached_by = Some(p0);
+    state.cities.get_mut(&c_ally).unwrap().walls_breached_by = Some(p3);
+    state.cities.get_mut(&c_third).unwrap().walls_breached_by = Some(p2);
+
+    // Give P0 vision of all three cities.
+    let s1 = legatum_core::game::spawn_unit(
+        &mut state,
+        p0,
+        UnitKind::Scout,
+        legatum_core::hex::Hex::new(4, 5),
+    );
+    let _s2 = legatum_core::game::spawn_unit(
+        &mut state,
+        p0,
+        UnitKind::Scout,
+        legatum_core::hex::Hex::new(8, 5),
+    );
+    let _s3 = legatum_core::game::spawn_unit(
+        &mut state,
+        p0,
+        UnitKind::Scout,
+        legatum_core::hex::Hex::new(12, 5),
+    );
+    legatum_core::visibility::update_explored(&mut state);
+
+    let view = player_view(&state, p0);
+    fn city_view(
+        v: &legatum_core::view::PlayerView,
+        id: legatum_core::CityId,
+    ) -> &legatum_core::view::CityView {
+        v.cities.iter().find(|c| c.id == id).expect("city in view")
+    }
+    assert!(
+        city_view(&view, c_own).walls_breached,
+        "own breach is visible to P0"
+    );
+    assert!(
+        city_view(&view, c_ally).walls_breached,
+        "teammate breach is visible to P0"
+    );
+    assert!(
+        !city_view(&view, c_third).walls_breached,
+        "third-party breach must NOT be exposed to P0"
+    );
+
+    // Move P0's scout away from c_own so c_own enters fog, then rebuild Walls in fog.
+    state.units.remove(&s1);
+    legatum_core::visibility::update_explored(&mut state);
+    assert!(
+        !city_view(&player_view(&state, p0), c_own).visible,
+        "c_own must now be in fog"
+    );
+    {
+        let c = state.cities.get_mut(&c_own).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+        c.walls_breached_by = None;
+    }
+    legatum_core::visibility::update_explored(&mut state);
+    let fog_view = player_view(&state, p0);
+    let fog_c = city_view(&fog_view, c_own);
+    assert!(
+        !fog_c.walls && fog_c.walls_breached,
+        "unseen Walls rebuild in fog must not leak via walls_breached"
+    );
+
+    // Regaining vision reveals the rebuilt Walls and clears walls_breached.
+    let _s1_back = legatum_core::game::spawn_unit(
+        &mut state,
+        p0,
+        UnitKind::Scout,
+        legatum_core::hex::Hex::new(4, 5),
+    );
+    legatum_core::visibility::update_explored(&mut state);
+    let rescouted = player_view(&state, p0);
+    let rescouted_c = city_view(&rescouted, c_own);
+    assert!(
+        rescouted_c.walls && !rescouted_c.walls_breached,
+        "re-scouting rebuilt Walls clears walls_breached"
+    );
+
+    // Making Peace clears walls_breached (including on remembered fogged cities).
+    state.units.retain(|_, u| u.owner != p0);
+    legatum_core::visibility::update_explored(&mut state);
+    assert!(
+        city_view(&player_view(&state, p0), c_ally).walls_breached,
+        "c_ally breach is still remembered in fog before peace"
+    );
+    let mut propose = BTreeMap::new();
+    propose.insert(
+        p0,
+        vec![Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: legatum_core::diplomacy::TreatyKind::Peace,
+            gold: 0,
+        }],
+    );
+    let (state, _) = resolve_turn(&state, &propose);
+    let pid = state
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == legatum_core::diplomacy::TreatyKind::Peace)
+        .expect("peace proposal")
+        .id;
+    let mut accept = BTreeMap::new();
+    accept.insert(
+        p1,
+        vec![Order::RespondToProposal {
+            proposal: pid,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    let (state, _) = resolve_turn(&state, &accept);
+    assert!(
+        !city_view(&player_view(&state, p0), c_ally).walls_breached,
+        "Peace must clear walls_breached even on fogged cities"
+    );
+}
