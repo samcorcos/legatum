@@ -21,7 +21,7 @@ function coverTier(view: PlayerView, unit: UnitView): number {
   if (!unit.military || !unit.siege) return 0;
   if (unit.owner === view.me) return siegeTier(view.research.known);
   const era = view.players.find((p) => p.id === unit.owner)?.era ?? 1;
-  return era >= 4 ? 3 : era === 3 ? 2 : era === 2 ? 1 : 0;
+  return era >= 4 ? 3 : era === 3 ? 2 : 1;
 }
 
 /** The first era (0-based) with no period siege gear: Industrial, whose units have Siege built in. */

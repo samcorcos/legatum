@@ -83,4 +83,3 @@ it('the Mongol Keshig piece card shows its horse-discounted cost (109 Production
   expect(html).not.toContain('pc-stat bad');
   expect(html).not.toContain('<b>164</b>');
 });
-

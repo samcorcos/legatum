@@ -157,9 +157,9 @@ describe('ForecastCard', () => {
       const defender = addUnit(v, 2, 'Archer', at(9, 5));
       const f = charge(attacker, defender);
       render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-      expect(byTestId('forecast-sparta-kill-heal').textContent).toContain('melee infantry');
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
       render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-      expect(byTestId('forecast-sparta-kill-heal').textContent).toContain('melee infantry');
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
 
       // Ablation: sparta_kill_heal off hides the note even for melee infantry.
       v.rule_experiments = { faction_rules_off: ['sparta_kill_heal'] };
