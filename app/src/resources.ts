@@ -119,14 +119,6 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
 
-/** The totals in words, never "in use" for what is only wanted: "3 of 5 Iron at work", or when short "needs 6, supplies 4". */
-export function supplyTotalsText(s: SupplyView): string {
-  if (s.supplied.total === 0 && s.used.total === 0) return `no ${RESOURCE_INFO[s.resource].name} supplied`;
-  return (s.idle?.length ?? 0) > 0
-    ? `needs ${s.used.total}, supplies ${s.supplied.total}`
-    : `${supplyAtWork(s)} of ${s.supplied.total} ${RESOURCE_INFO[s.resource].name} at work`;
-}
-
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
 

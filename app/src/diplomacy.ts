@@ -9,10 +9,6 @@ export function teamName(view: PlayerView, team: TeamId): string {
   return empireTitle(view, team);
 }
 
-/** The teams fighting on `team`'s side: itself and everyone it is allied with (core `side_of`). */
-export function sideTeams(view: Pick<PlayerView, 'diplomacy'>, team: TeamId): TeamId[] {
-  return view.diplomacy?.alliances?.find((side) => side.includes(team)) ?? [team];
-}
 /** Whom `team` is dealing with in the pairwise proposal (core `counterparty`). */
 export function proposalCounterparty(_view: Pick<PlayerView, 'diplomacy'>, p: { kind?: TreatyKind | null; from: TeamId; to: TeamId }, team: TeamId): TeamId {
   return team === p.from ? p.to : p.from;
