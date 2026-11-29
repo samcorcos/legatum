@@ -65,7 +65,8 @@ for (const size of SIZES) {
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     await expect(tree.locator('.tree-node')).toHaveCount(45);
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
-    if (size.width >= 1000) for (const id of ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing']) await expect(node(id)).toBeInViewport({ ratio: .98 });
+    await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
+    // Readable branch cards keep their size; the tree scrolls vertically on a short laptop window.
     await shot(page, size, '01-choose');
     await node('Masonry').click();
     expect((await plan(page)).queue).toEqual([]);

@@ -623,7 +623,12 @@ export interface TechOption {
   turns: number | null;
   /** 0-based era the technology belongs to. */
   era: number;
-  /** Unknown and in the empire's current era: the strict gate. */
+  /** Core-exported direct prerequisites. Absent only before the coordinated engine update. */
+  prerequisites?: TechId[];
+  missing_prerequisites?: TechId[];
+  foundation_era?: number | null;
+  missing_foundations?: TechId[];
+  /** Engine-authoritative immediate legality, independent of the displayed era. */
   researchable: boolean;
   income_change?: YieldSource[];
   /** Other living empires that know it (its diffusion discount). */

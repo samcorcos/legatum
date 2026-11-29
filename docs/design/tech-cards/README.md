@@ -35,3 +35,7 @@ The research tour was captured at both sizes. The selected frames show the facti
 | Longest copy | [View](final/tour/1000x600/80e-unlock-card-longest.png) | [View](final/tour/1440x900/80e-unlock-card-longest.png) |
 | Education | [View](final/tour/1000x600/80h-unlock-card-education.png) | [View](final/tour/1440x900/80h-unlock-card-education.png) |
 | Queue forecast | [View](final/tour/1000x600/90-research-forecast.png) | [View](final/tour/1440x900/90-research-forecast.png) |
+
+## Approved branching follow-up (#441)
+
+The next core contract uses real prerequisites and a rolling foundation: an era E technology requires every technology from E−2 and older, while E−1 may remain incomplete. The 3-of-5 prototype was not adopted. `techTreeLayout.ts` places same-era prerequisites in earlier columns and routes connections outside cards. `eraResearch.ts` projects unsent queues from core-exported requirement lists; the Rust engine remains authoritative. The cloud owner is implementing the core/AI side after the serialized lane clears. Until those exports arrive, this draft preserves existing engine legality rather than displaying invented prerequisite edges.

@@ -583,3 +583,19 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-takeover .advisor-card.in-dialog { position: static; order: 3; flex: none; box-shadow: none; border: 0; border-top: 1px solid var(--rule-2); }
 .research-takeover .advisor-card.in-dialog .advisor-dialog-why { display: none; }
 .research-takeover .advisor-card.in-dialog .advisor-step { white-space: normal; overflow: visible; }
+
+/* Branching cards keep text readable; smaller windows scroll instead of shrinking the benefits. */
+.tree-node { gap: 4px; padding: 9px 12px; border-radius: 2px; }
+.tree-node.selected, .tree-node.researching { padding: 8px 11px; }
+.tn-head b { font-size: 20px; }
+.tn-benefit img { border-radius: 50%; background: var(--panel); }
+.tn-benefit small, .tn-foot { font-size: 11px; }
+.tree-links path { opacity: .48; stroke-linejoin: round; }
+.tree-links path.selected-path { opacity: 1; stroke: #9b732c; stroke-width: 2.5; }
+.tree-requirements { margin-top: 14px; font: 12px/1.5 var(--sans); }
+.tree-requirements h4 { margin-bottom: 4px; }
+.tree-requirements p { margin: 0; }
+.tree-path-preview ol { padding-left: 24px; }
+.tree-path-preview li { padding: 3px 0; }
+
+.tree-links.tracing path:not(.selected-path) { opacity: .18; }

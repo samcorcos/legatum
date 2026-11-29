@@ -1,0 +1,71 @@
+import type { TechId, TechOption } from '../types';
+
+export const TREE_CARD_WIDTH = 264;
+export const TREE_CARD_HEIGHT = 112;
+export const TREE_COLUMN_STEP = 356;
+const ROW_STEP = 136, TOP = 74, PAD = 24;
+
+// Presentation order only. Requirements come exclusively from the core catalog.
+const ROWS: TechId[][] = [
+  ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing'],
+  ['Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy'],
+  ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education'],
+  ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
+  ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways'],
+  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity'],
+  ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics'],
+  ['MechanisedWarfare', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
+  ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
+];
+export interface TreePosition { x: number; y: number; era: number; column: number }
+export interface PrerequisiteLink { from: TechId; to: TechId; points: [number, number][]; path: string }
+
+/** Era bands retain their historical order. A prerequisite within an era creates a real additional
+ * column; there are no arbitrary horizontal offsets. Edges use row/column gutters, never card interiors. */
+export function techTreeLayout(catalog: readonly TechOption[]) {
+  const positions = new Map<TechId, TreePosition>();
+  const bands: { era: number; x: number; width: number; techs: TechId[] }[] = [];
+  const byId = new Map(catalog.map(t => [t.tech, t]));
+  let nextColumn = 0;
+  for (const era of [...new Set(catalog.map(t => t.era))].sort((a, b) => a - b)) {
+    const rank = (t: TechOption) => { const at = ROWS[era]?.indexOf(t.tech) ?? -1; return at < 0 ? 99 : at; };
+    const techs = catalog.filter(t => t.era === era).sort((a, b) => rank(a) - rank(b));
+    const start = nextColumn;
+    const visiting = new Set<TechId>();
+    const columnOf = (id: TechId): number => {
+      const placed = positions.get(id);
+      if (placed) return placed.column;
+      const t = byId.get(id);
+      if (!t || visiting.has(id)) return start; // Defensive render for malformed metadata; core rejects cycles.
+      visiting.add(id);
+      const column = Math.max(start, ...(t.prerequisites ?? []).filter(p => byId.has(p)).map(p => columnOf(p) + 1));
+      visiting.delete(id);
+      positions.set(id, { x: PAD + column * TREE_COLUMN_STEP, y: TOP + techs.findIndex(t => t.tech === id) * ROW_STEP, era, column });
+      return column;
+    };
+    techs.forEach(t => columnOf(t.tech));
+    nextColumn = 1 + Math.max(...techs.map(t => positions.get(t.tech)!.column));
+    bands.push({ era, x: start * TREE_COLUMN_STEP, width: (nextColumn - start) * TREE_COLUMN_STEP, techs: techs.map(t => t.tech) });
+  }
+  const edges = catalog.flatMap(t => (t.prerequisites ?? []).flatMap(parent => {
+    const a = positions.get(parent), b = positions.get(t.tech);
+    return a && b && b.column > a.column ? [{ from: parent, to: t.tech, a, b }] : [];
+  }));
+  // Allocate distinct vertical tracks in each gutter so separate dependencies never look like a bus.
+  const totalTracks = new Map<number, number>(), usedTracks = new Map<number, number>();
+  for (const { a, b } of edges) for (const gutter of new Set([a.column, b.column - 1])) totalTracks.set(gutter, (totalTracks.get(gutter) ?? 0) + 1);
+  const track = (gutter: number) => {
+    const n = (usedTracks.get(gutter) ?? 0) + 1; usedTracks.set(gutter, n);
+    return PAD + gutter * TREE_COLUMN_STEP + TREE_CARD_WIDTH + 8 + n * 76 / ((totalTracks.get(gutter) ?? 0) + 1);
+  };
+  const links: PrerequisiteLink[] = edges.map(({ from, to, a, b }) => {
+    const x = a.x + TREE_CARD_WIDTH, y = a.y + TREE_CARD_HEIGHT / 2;
+    const tx = b.x, ty = b.y + TREE_CARD_HEIGHT / 2, first = track(a.column);
+    const points: [number, number][] = b.column === a.column + 1
+      ? [[x, y], [first, y], [first, ty], [tx, ty]]
+      : [[x, y], [first, y], [first, a.y + TREE_CARD_HEIGHT + 12], [track(b.column - 1), a.y + TREE_CARD_HEIGHT + 12]];
+    if (b.column !== a.column + 1) points.push([points.at(-1)![0], ty], [tx, ty]);
+    return { from, to, points, path: points.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ') };
+  });
+  return { positions, bands, links, width: nextColumn * TREE_COLUMN_STEP, height: TOP + Math.max(1, ...bands.map(b => b.techs.length)) * ROW_STEP };
+}

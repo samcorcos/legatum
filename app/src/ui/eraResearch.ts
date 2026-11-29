@@ -1,8 +1,7 @@
 import { ERA_NAMES, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE } from '../data';
 import type { Breakdown, PlayerId, ResearchView, TechId, TechOption } from '../types';
 
-// The strict era gate, as the research screen sees it (core `eras`): an empire may research only the unknown
-// techs of its current era, so the screen shows that era's cards and only names the later eras.
+// Research presentation and unsent queue projections consume the requirements exported by core.
 
 const ERA_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'] as const;
 export const eraName = (era: number) => ERA_NAMES[era] ?? `Era ${era + 1}`;
@@ -130,6 +129,11 @@ function openEra(r: Pick<ResearchView, 'catalog'>, known: ReadonlySet<TechId>): 
 /** The era `queue[index]` must wait behind (it breaks the gate there), or null when it is legal at its place. */
 export function queueGap(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], index: number): number | null {
   const ahead = new Set([...r.known, ...queue.slice(0, index)]);
+  const option = r.catalog.find(t => t.tech === queue[index]);
+  if (option?.prerequisites !== undefined) {
+    const missing = [...option.prerequisites, ...(option.missing_foundations ?? [])].find(t => !ahead.has(t));
+    return missing ? r.catalog.find(t => t.tech === missing)?.era ?? 0 : null;
+  }
   const era = r.catalog.find((t) => t.tech === queue[index])?.era ?? 0;
   const open = openEra(r, ahead);
   return era > open ? open : null;
@@ -137,6 +141,11 @@ export function queueGap(r: Pick<ResearchView, 'catalog' | 'known'>, queue: read
 
 /** The queue cut at the first tech that breaks the gate: what is left after a removal or a move. */
 export function legalQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[]): TechId[] {
+  if (r.catalog.every(t => t.prerequisites !== undefined)) {
+    const result: TechId[] = [];
+    for (const tech of queue) if (!r.known.includes(tech) && !result.includes(tech) && queueGap(r, [...result, tech], result.length) === null) result.push(tech);
+    return result;
+  }
   const cut = queue.findIndex((_, i) => queueGap(r, queue, i) !== null);
   return cut < 0 ? [...queue] : queue.slice(0, cut);
 }
@@ -144,6 +153,25 @@ export function legalQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: re
 /** The unknown, unqueued techs of the eras before `tech`'s, in era order and cheapest first in each era:
  * what must be queued before it. Empty for a tech of the current era. */
 export function missingBefore(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
+  const option = r.catalog.find(t => t.tech === tech);
+  if (option?.prerequisites !== undefined) {
+    // Traverse metadata, not game rules: Rust chooses both direct edges and older foundations.
+    // Pending orders are not in ResearchView, so preserve the actual local queue rather than a saved prefix.
+    const have = new Set([...r.known, ...queue]);
+    const visiting = new Set<TechId>();
+    const path: TechId[] = [];
+    const visit = (id: TechId) => {
+      if (have.has(id)) return;
+      if (visiting.has(id)) throw new Error('Cyclic research requirements');
+      const item = r.catalog.find(t => t.tech === id);
+      if (!item) throw new Error(`Unknown research requirement: ${id}`);
+      visiting.add(id);
+      for (const before of [...(item.missing_foundations ?? []), ...(item.prerequisites ?? [])]) visit(before);
+      visiting.delete(id); have.add(id); path.push(id);
+    };
+    visit(tech);
+    return path.filter(t => t !== tech);
+  }
   const era = r.catalog.find((t) => t.tech === tech)?.era ?? 0;
   const have = new Set([...r.known, ...queue]);
   return r.catalog.filter((t) => t.era < era && !have.has(t.tech))
@@ -165,13 +193,13 @@ export function removeFromQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queu
 
 export function queueRemovalHint(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): string {
   return queue.length - removeFromQueue(r, queue, tech).length > 1
-    ? 'Remove from the queue, including later-era technologies that need it.'
+    ? 'Remove from the queue, including technologies that need it.'
     : 'Remove from the queue';
 }
 
 /** The auto-order: every researchable tech, cheapest first (discounted ones lead), ties in the era's order. */
 export function cheapestFirst(r: ResearchView): TechId[] {
-  return currentEraTechs(r).filter((t) => t.researchable)
+  return researchCatalog(r).filter((t) => t.researchable)
     .map((t, i) => ({ t, i }))
     .sort((a, b) => a.t.cost.total - b.t.cost.total || a.i - b.i)
     .map(({ t }) => t.tech);
