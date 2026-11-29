@@ -89,9 +89,9 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
         })
     {
         result.add(
-            "Previously trained Settlers",
+            "Additional cities and Settlers",
             state.setup.rule_experiments.settler_cost_step()
-                * state.player(player).settlers_trained,
+                * economy::settler_scale_count(state, player),
         );
     }
     if economy::sparta_nonmilitary_premium(state, player, item) {

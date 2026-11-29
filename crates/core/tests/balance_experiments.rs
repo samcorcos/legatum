@@ -73,13 +73,13 @@ fn sparta_nonmilitary_costs_include_settler_escalation_and_great_works() {
         (70 + 50) * 3 / 2 - first_quote.production.total,
         "the pending price includes both the end of the discount and Sparta's premium"
     );
-    s.player_mut(P).settlers_trained = 1;
+    legatum_core::game::spawn_unit(&mut s, P, UnitKind::Settler, Hex::from_offset(1, 1));
     assert_eq!(
         economy::production_cost(&s, P, settler),
         (70 + 50) * 3 / 2,
         "the second trained Settler pays the home-economy premium"
     );
-    s.player_mut(P).settlers_trained = 2;
+    legatum_core::game::spawn_unit(&mut s, P, UnitKind::Settler, Hex::from_offset(2, 1));
     let cost = (70 + 2 * 50) * 3 / 2;
     assert_eq!(economy::production_cost(&s, P, settler), cost);
     for (building, base) in [
@@ -135,9 +135,9 @@ fn sparta_nonmilitary_costs_include_settler_escalation_and_great_works() {
         next.units_of(P)
             .filter(|u| u.kind == UnitKind::Settler)
             .count(),
-        1
+        3
     );
-    assert_eq!(next.player(P).settlers_trained, 3);
+    assert_eq!(next.player(P).settlers_trained, 1);
 }
 
 #[test]
