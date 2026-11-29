@@ -1,0 +1,66 @@
+// Browser-only event fixture. Production models and UI render the events; no media is mocked.
+import { FixtureClient } from '../src/test/fixtureEngine';
+import { useGame } from '../src/store';
+import { FACTIONS, UNIT_KINDS } from '../src/data';
+import { isAircraft } from '../src/airText';
+import { unitIntroId, unitIntroMoments, baselineUnitIntros } from '../src/celebrate/unitIntroModel';
+import { momentsForTurn } from '../src/celebrate/moments';
+import { useCombatFx } from '../src/feel';
+import { useSound } from '../src/feel/soundPreferences';
+import { gameOverCoreSave } from '../src/test/gameOverFixture';
+import type { Event, Faction, UnitKind, BuildingKind } from '../src/types';
+
+export const identities = [...new Map(FACTIONS.flatMap(faction => UNIT_KINDS.flatMap(kind => {
+  const id = unitIntroId(kind, faction); return id ? [[id, { id, kind, faction }] as const] : [];
+}))).values()];
+let serial = 0;
+export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('42', options.faction ?? 'India', 'Rome', 'Player', 'Rival');
+  setup.players[1].is_human = false;
+  await client.newGame(setup);
+  client.endTurn({});
+  if (options.outcome) client.load(gameOverCoreSave(options.outcome));
+  const before = structuredClone(client.view(0));
+  const after = structuredClone(before);
+  after.turn = options.opening ? 1 : 20 + ++serial;
+  const city = after.cities.find(c => c.owner === after.me)!;
+  const events: Event[] = [];
+  const history: string[] = [];
+  if (options.kind) {
+    const kind = options.kind, id = 9000 + serial;
+    const unit = isAircraft(kind) ? { id, owner: after.me, kind, city: city.id, hp: 100 }
+      : { ...after.units.find(u => u.owner === after.me)!, id, kind };
+    if (options.mode !== 'failed') {
+      if (isAircraft(kind)) after.aircraft = [...(after.aircraft ?? []), unit as NonNullable<typeof after.aircraft>[number]];
+      else after.units.push(unit as typeof after.units[number]);
+    }
+    if (options.mode === 'upgrade') {
+      if (isAircraft(kind)) before.aircraft = [...(before.aircraft ?? []), { ...unit, kind: kind === 'Biplane' ? 'Fighter' : 'Biplane' } as NonNullable<typeof before.aircraft>[number]];
+      else before.units.push({ ...unit, kind: kind === 'Spearman' ? 'Swordsman' : 'Spearman' } as typeof before.units[number]);
+      events.push({ type: 'UnitUpgraded', owner: after.me, unit: id, to: kind, gold: 10 });
+    } else if (options.mode === 'buy') events.push({ type: 'ItemBought', owner: after.me, city: city.id, item: { kind: 'Unit', unit: kind }, gold: 10 });
+    else events.push({ type: 'ProductionCompleted', owner: after.me, city: city.id, item: { kind: 'Unit', unit: kind } });
+    if (options.mode === 'repeat' || options.mode === 'load') history.push(...baselineUnitIntros([after]));
+  }
+  if (options.era) events.push({ type: 'EraEntered', player: after.me, era: options.era, first: false });
+  if (options.wonder) events.push({ type: 'ProductionCompleted', owner: after.me, city: city.id, item: { kind: 'Wonder', building: options.wonder, tile: city.pos } });
+  if (options.meeting) {
+    const rival = after.players.find(p => p.team !== after.team)!;
+    rival.faction = options.meeting;
+    before.diplomacy!.met = (before.diplomacy!.met ?? []).filter(t => t !== rival.team);
+    after.diplomacy!.met = [...(before.diplomacy!.met ?? []), rival.team];
+  }
+  const moments = [...momentsForTurn(events, after.me, before, after), ...unitIntroMoments(events, before, after, history)];
+  if (options.queue && moments.length) moments.push({ ...moments.at(-1)!, id: 'queued-second', unitIntro: { id: 'archer', kind: 'Archer', faction: 'India' } });
+  useCombatFx.getState().update({ enabled: options.animations !== false });
+  useSound.getState().update({ muted: options.muted ?? false });
+  useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal', reportOpen: false,
+    techOpen: false, vpExpanded: false, busy: null, error: null, anim: null, net: null,
+    introSeats: options.opening ? [0] : [], outcomeDismissed: false, outcomeStage: 'reveal',
+    focus: { hex: city?.pos ?? { q: 0, r: 0 }, seq: serial },
+    report: { turn: after.turn - 1, hash: `cinematic-${serial}`, events: [events], moments: [moments], lines: [[]] },
+  });
+  return { count: moments.length, history };
+}
