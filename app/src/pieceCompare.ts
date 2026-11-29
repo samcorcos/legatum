@@ -37,6 +37,10 @@ const building = (b: BuildingKind): ProductionItem => ({ kind: 'Building', build
 
 /** The faction pieces that stand against a standard item, keyed by the piece's `itemKey`. Names come from core's replacement names; a rename with the same stats is listed too, so it reads as the rename it is. */
 const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
+  Poland: {
+    'u:Cuirassier': { against: unit('Cuirassier'), rules: [{ text: `+${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses.`, tone: 'good' }] },
+    'b:Market': { against: building('Market') },
+  },
   Egypt: {
     'b:Granary': { against: building('Granary') },
     'u:Archer': {

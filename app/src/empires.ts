@@ -164,7 +164,7 @@ export function unitsNearOurs(view: PlayerView, team: TeamId, radius = 3) {
 
 export const PEOPLE_NAME: Record<Faction, string> = {
   Switzerland: 'Swiss', Mongols: 'Mongols', Sparta: 'Spartans', Germany: 'Germans',
-  Aztecs: 'Aztecs', India: 'Indians', Byzantium: 'Byzantines', Celts: 'Celts', Athens: 'Athenians', Egypt: 'Egyptians', Rome: 'Romans',
+  Aztecs: 'Aztecs', India: 'Indians', Byzantium: 'Byzantines', Celts: 'Celts', Athens: 'Athenians', Egypt: 'Egyptians', Rome: 'Romans', Poland: 'Poles',
 };
 
 /** A people's plural name in a headline, such as "the Swiss and the Indians". */

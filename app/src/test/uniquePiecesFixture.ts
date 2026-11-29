@@ -2,6 +2,7 @@
 //   - `phalanxFixture`: your Spartans, two Hoplites side by side, face an Athenian Spearman at War. With the first Hoplite
 //     selected, the attack forecast lists "Phalanx: next to another Hoplite".
 // Injected visual fixtures only; not imported by the app.
+import { TECHS, RULES } from '../data';
 import { fromOffset, hexEq, neighbors, tileIndex } from '../hex';
 import type { Faction, Hex, UnitKind } from '../types';
 import { FixtureClient } from './fixtureEngine';
@@ -46,4 +47,19 @@ export function phalanxFixture() {
   refreshVision(f);
   f.players[0].explored.fill(1);
   return { fixture: f, hoplite: first.id, partner: second.id, enemy: enemy.id, enemyAt: enemy.pos, centre: first.pos };
+}
+
+/** Polish review position: an available Cloth Hall, a veteran Hussar, and an enemy to charge. */
+export function polandFixture() {
+  const f = base(['Poland', 'Athens']);
+  f.cities[0].name = 'Kraków';
+  f.players[1].isHuman = false; f.setup.players[1].is_human = false;
+  f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MilitaryScience') + 1);
+  for (const r of f.diplomacy!.relations) r.state = 'War';
+  const hussar = spawnUnit(f, 0, 'Cuirassier', fromOffset(9, 6), false);
+  hussar.xp = RULES.promotion.xp[0];
+  const enemy = spawnUnit(f, 1, 'Spearman', fromOffset(10, 6), false);
+  refreshVision(f);
+  f.players[0].explored.fill(1);
+  return { fixture: f, hussar: hussar.id, city: f.cities[0].id, centre: hussar.pos, enemyAt: enemy.pos };
 }

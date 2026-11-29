@@ -32,6 +32,7 @@ pub enum FactionChoice {
     Aztecs,
     Egypt,
     Rome,
+    Poland,
     Random,
 }
 
@@ -49,9 +50,10 @@ impl FactionChoice {
             Self::Aztecs => Faction::Aztecs,
             Self::Egypt => Faction::Egypt,
             Self::Rome => Faction::Rome,
+            Self::Poland => Faction::Poland,
             // Standalone fallback; Room::setup rotates only the remaining factions.
             Self::Random => {
-                let n = 9; // Preserve established seeded room rosters; Egypt and Rome are explicitly selectable.
+                let n = 9; // Preserve established seeded room rosters; Egypt, Rome and Poland are explicitly selectable.
                 Faction::ALL[((seed % n as u64) as usize + slot) % n]
             }
         }

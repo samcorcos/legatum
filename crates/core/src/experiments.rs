@@ -132,6 +132,12 @@ faction_rules! {
     // The fall of Constantinople (rules 66): taking Byzantium's capital takes every Byzantine city
     // unless its Heir shelters in another (`buy_city::capital_fall`).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
+    PolandFieldCavalry => ("poland_field_cavalry", Poland, Strength),
+    PolandRetinues => ("poland_retinues", Poland, Drawback),
+    PolandHussar => ("poland_hussar", Poland, Strength),
+    PolandClothHall => ("poland_cloth_hall", Poland, Strength),
+    PolandGoal => ("poland_goal", Poland, Strength),
+    PolandGrainTrade => ("poland_grain_trade", Poland, Strength),
 }
 
 impl FactionRule {

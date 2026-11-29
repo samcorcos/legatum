@@ -85,6 +85,20 @@ function flame(S, x, y, k, o = {}) {
 
 // ---------- charges ----------
 
+// A cavalry wing: a historical object, rather than the modern Polish state arms.
+function poland(S) {
+  const spine = 'M285 407C315 318 327 220 292 106L278 110C309 227 295 327 267 402Z';
+  S.solid(spine, { halo: 3 });
+  for (let i = 0; i < 9; i++) {
+    const y = 125 + i * 29;
+    const x = 291 + Math.sin(i / 8 * Math.PI) * 18;
+    const feather = `M${x} ${y + 24}Q${x - 82} ${y + 5} ${x - 123 + i * 4} ${y - 42}Q${x - 45} ${y - 29} ${x} ${y + 10}Z`;
+    S.solid(feather, { halo: 2 });
+    S.cut(`M${x - 8} ${y + 14}L${x - 100 + i * 4} ${y - 30}`, 1.6);
+  }
+  S.cut('M284 393C311 302 318 212 287 117', 2);
+}
+
 function switzerland(S) {
   // The alpine cowbell on its broad stitched strap.
   const sc = [256, 178];
@@ -511,6 +525,7 @@ const FACTIONS = {
   aztecs: ['Aztecs', aztecs],
   egypt: ['Egypt', egypt],
   rome: ['Rome', rome],
+  poland: ['Poland', poland],
 };
 
 const only = process.argv[2];
@@ -531,6 +546,10 @@ const mx12 = (d) => xf(d, T.mx(12));
 const my12 = (d) => xf(d, [1, 0, 0, -1, 0, 24]);
 
 const GLYPHS = {
+  poland: () => [
+    fill('M14 23Q20 11 15 1L13.5 1.5Q18 12 12.5 22Z'),
+    ...Array.from({length: 6}, (_, i) => fill(`M${15 + (i < 3 ? 1 : 0)} ${5 + i*2.6}Q7 ${3 + i*2.6} ${3 + i*.5} ${.8 + i*2.6}Q7 ${7 + i*2.6} ${15 - i*.2} ${7 + i*2.6}Z`)),
+  ],
   switzerland: () => [
     // cowbell: strap loop, bell with a band knocked out, clapper
     fill(band(12, 6.6, 2.5, 5.2, -138, 138)),

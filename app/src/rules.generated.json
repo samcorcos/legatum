@@ -1390,6 +1390,7 @@
     "Germany": 3,
     "India": 2,
     "Mongols": 3,
+    "Poland": 3,
     "Rome": 3,
     "Sparta": 3,
     "Switzerland": 3
@@ -4061,6 +4062,332 @@
         }
       }
     },
+    "Poland": {
+      "Agoge": {
+        "cityStrength": 0,
+        "cost": 160,
+        "requires": "Chivalry",
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "AirDefence": {
+        "cityStrength": 0,
+        "cost": 320,
+        "requires": "GuidedMissiles",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Bank": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Banking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 4,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "EiffelTower": {
+        "cityStrength": 0,
+        "cost": 720,
+        "requires": "Steel",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 3,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Factory": {
+        "cityStrength": 0,
+        "cost": 440,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 5,
+          "science": 0
+        }
+      },
+      "Forge": {
+        "cityStrength": 0,
+        "cost": 320,
+        "requires": "IronWorking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 3,
+          "science": 0
+        }
+      },
+      "Granary": {
+        "cityStrength": 0,
+        "cost": 50,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "GrandBazaar": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Banking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "GreatLibrary": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Philosophy",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "HagiaSophia": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Machinery",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 2
+        }
+      },
+      "ImperialDiwan": {
+        "cityStrength": 0,
+        "cost": 300,
+        "requires": "Currency",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "IterFusionReactor": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "FusionPower",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 4
+        }
+      },
+      "Library": {
+        "cityStrength": 0,
+        "cost": 80,
+        "requires": "Writing",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 3
+        }
+      },
+      "Market": {
+        "cityStrength": 0,
+        "cost": 60,
+        "requires": "Currency",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 5,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Mill": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Feudalism",
+        "warBuilding": false,
+        "yields": {
+          "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Pyramids": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        }
+      },
+      "ResearchLab": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Electronics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 6
+        }
+      },
+      "RiceStorehouse": {
+        "cityStrength": 0,
+        "cost": 50,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Roadworks": {
+        "cityStrength": 0,
+        "cost": 140,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 1,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "RoyalArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Cannonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "StockExchange": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Electricity",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Supermarket": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "GreenRevolution",
+        "warBuilding": false,
+        "yields": {
+          "food": 4,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "University": {
+        "cityStrength": 0,
+        "cost": 240,
+        "requires": "Education",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 4
+        }
+      },
+      "UpgradeWalls": {
+        "cityStrength": 0,
+        "cost": 240,
+        "requires": null,
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Walls": {
+        "cityStrength": 10,
+        "cost": 100,
+        "requires": "Masonry",
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Workshop": {
+        "cityStrength": 0,
+        "cost": 60,
+        "requires": "BronzeWorking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
+      "YamRelayStation": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      }
+    },
     "Rome": {
       "Agoge": {
         "cityStrength": 0,
@@ -5097,6 +5424,13 @@
       "target": 1,
       "vp": 2
     },
+    "Poland": {
+      "kind": "Live",
+      "label": "cities with veteran mounted garrisons",
+      "rule": "Muster",
+      "target": 4,
+      "vp": 2
+    },
     "Rome": {
       "kind": "Held",
       "label": "Colonia Victrix held",
@@ -5147,6 +5481,10 @@
     },
     "Mongols": {
       "Cataphract": "Keshig"
+    },
+    "Poland": {
+      "Cuirassier": "Winged Hussar",
+      "Market": "Cloth Hall"
     },
     "Rome": {
       "Phalangite": "Legionary",
@@ -8137,6 +8475,378 @@
         "upgradesTo": "Infantry"
       }
     },
+    "Poland": {
+      "Archer": {
+        "cost": 132,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 15,
+        "requires": null,
+        "strength": 8,
+        "upgradesTo": "CompositeArcher"
+      },
+      "Arquebusier": {
+        "cost": 272,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 45,
+        "requires": "Gunpowder",
+        "strength": 34,
+        "upgradesTo": "FieldCannon"
+      },
+      "Artillery": {
+        "cost": 440,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 98,
+        "requires": "Rocketry",
+        "strength": 77,
+        "upgradesTo": "RocketArtillery"
+      },
+      "AutonomousArmour": {
+        "cost": 700,
+        "military": true,
+        "moves": 6,
+        "range": 0,
+        "ranged": 0,
+        "requires": "AutonomousSystems",
+        "strength": 173,
+        "upgradesTo": null
+      },
+      "Biplane": {
+        "cost": 340,
+        "military": true,
+        "moves": 1,
+        "range": 3,
+        "ranged": 60,
+        "requires": "Flight",
+        "strength": 60,
+        "upgradesTo": "Fighter"
+      },
+      "Bomber": {
+        "cost": 460,
+        "military": true,
+        "moves": 1,
+        "range": 8,
+        "ranged": 114,
+        "requires": "AirPower",
+        "strength": 64,
+        "upgradesTo": "JetBomber"
+      },
+      "Cataphract": {
+        "cost": 150,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "IronWorking",
+        "strength": 33,
+        "upgradesTo": "Knight"
+      },
+      "Cavalry": {
+        "cost": 378,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MilitaryScience",
+        "strength": 79,
+        "upgradesTo": "EarlyTank"
+      },
+      "CombatDrone": {
+        "cost": 560,
+        "military": true,
+        "moves": 3,
+        "range": 2,
+        "ranged": 181,
+        "requires": "AutonomousSystems",
+        "strength": 144,
+        "upgradesTo": null
+      },
+      "CompositeArcher": {
+        "cost": 168,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 22,
+        "requires": "Engineering",
+        "strength": 14,
+        "upgradesTo": "Crossbowman"
+      },
+      "Crossbowman": {
+        "cost": 214,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 31,
+        "requires": "Machinery",
+        "strength": 22,
+        "upgradesTo": "Arquebusier"
+      },
+      "Cuirassier": {
+        "cost": 278,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Metallurgy",
+        "strength": 57,
+        "upgradesTo": "Cavalry"
+      },
+      "EarlyTank": {
+        "cost": 440,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Combustion",
+        "strength": 86,
+        "upgradesTo": "Tank"
+      },
+      "FieldCannon": {
+        "cost": 346,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 65,
+        "requires": "Cannonry",
+        "strength": 50,
+        "upgradesTo": "Howitzer"
+      },
+      "Fighter": {
+        "cost": 400,
+        "military": true,
+        "moves": 1,
+        "range": 5,
+        "ranged": 103,
+        "requires": "AirPower",
+        "strength": 103,
+        "upgradesTo": "JetFighter"
+      },
+      "HeirToTheThrone": {
+        "cost": 800,
+        "military": false,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 0,
+        "upgradesTo": null
+      },
+      "Horseman": {
+        "cost": 110,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 26,
+        "upgradesTo": "Cataphract"
+      },
+      "Howitzer": {
+        "cost": 390,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 80,
+        "requires": "Steel",
+        "strength": 62,
+        "upgradesTo": "Artillery"
+      },
+      "HunterKiller": {
+        "cost": 552,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Robotics",
+        "strength": 161,
+        "upgradesTo": null
+      },
+      "Infantry": {
+        "cost": 400,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MassMobilisation",
+        "strength": 89,
+        "upgradesTo": "MechanisedInfantry"
+      },
+      "JetBomber": {
+        "cost": 540,
+        "military": true,
+        "moves": 1,
+        "range": 9,
+        "ranged": 137,
+        "requires": "JetEngines",
+        "strength": 77,
+        "upgradesTo": "StealthBomber"
+      },
+      "JetFighter": {
+        "cost": 470,
+        "military": true,
+        "moves": 1,
+        "range": 6,
+        "ranged": 124,
+        "requires": "JetEngines",
+        "strength": 124,
+        "upgradesTo": "StealthFighter"
+      },
+      "Knight": {
+        "cost": 204,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Chivalry",
+        "strength": 42,
+        "upgradesTo": "Cuirassier"
+      },
+      "MainBattleTank": {
+        "cost": 600,
+        "military": true,
+        "moves": 5,
+        "range": 0,
+        "ranged": 0,
+        "requires": "CompositeArmour",
+        "strength": 113,
+        "upgradesTo": "AutonomousArmour"
+      },
+      "MechanisedInfantry": {
+        "cost": 470,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MechanisedWarfare",
+        "strength": 107,
+        "upgradesTo": "HunterKiller"
+      },
+      "Musketman": {
+        "cost": 210,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Gunpowder",
+        "strength": 44,
+        "upgradesTo": "Rifleman"
+      },
+      "Phalangite": {
+        "cost": 110,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Mathematics",
+        "strength": 25,
+        "upgradesTo": "Pikeman"
+      },
+      "Pikeman": {
+        "cost": 152,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Feudalism",
+        "strength": 32,
+        "upgradesTo": "Musketman"
+      },
+      "Rifleman": {
+        "cost": 290,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Rifling",
+        "strength": 61,
+        "upgradesTo": "TrenchInfantry"
+      },
+      "RocketArtillery": {
+        "cost": 495,
+        "military": true,
+        "moves": 2,
+        "range": 3,
+        "ranged": 118,
+        "requires": "GuidedMissiles",
+        "strength": 92,
+        "upgradesTo": "CombatDrone"
+      },
+      "Scout": {
+        "cost": 60,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 5,
+        "upgradesTo": null
+      },
+      "Settler": {
+        "cost": 70,
+        "military": false,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 0,
+        "upgradesTo": null
+      },
+      "Spearman": {
+        "cost": 80,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 20,
+        "upgradesTo": "Phalangite"
+      },
+      "StealthBomber": {
+        "cost": 636,
+        "military": true,
+        "moves": 1,
+        "range": 10,
+        "ranged": 184,
+        "requires": "StealthTechnology",
+        "strength": 104,
+        "upgradesTo": null
+      },
+      "StealthFighter": {
+        "cost": 552,
+        "military": true,
+        "moves": 1,
+        "range": 7,
+        "ranged": 167,
+        "requires": "StealthTechnology",
+        "strength": 167,
+        "upgradesTo": null
+      },
+      "Tank": {
+        "cost": 514,
+        "military": true,
+        "moves": 5,
+        "range": 0,
+        "ranged": 0,
+        "requires": "ArmouredWarfare",
+        "strength": 94,
+        "upgradesTo": "MainBattleTank"
+      },
+      "TrenchInfantry": {
+        "cost": 340,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "ReplaceableParts",
+        "strength": 74,
+        "upgradesTo": "Infantry"
+      }
+    },
     "Rome": {
       "Archer": {
         "cost": 132,
@@ -9743,6 +10453,45 @@
       "Tank": 0,
       "TrenchInfantry": 0
     },
+    "Poland": {
+      "Archer": 0,
+      "Arquebusier": 0,
+      "Artillery": 0,
+      "AutonomousArmour": 0,
+      "Biplane": 0,
+      "Bomber": 0,
+      "Cataphract": 0,
+      "Cavalry": 0,
+      "CombatDrone": 0,
+      "CompositeArcher": 0,
+      "Crossbowman": 0,
+      "Cuirassier": 0,
+      "EarlyTank": 0,
+      "FieldCannon": 0,
+      "Fighter": 0,
+      "HeirToTheThrone": 0,
+      "Horseman": 0,
+      "Howitzer": 0,
+      "HunterKiller": 0,
+      "Infantry": 0,
+      "JetBomber": 0,
+      "JetFighter": 0,
+      "Knight": 0,
+      "MainBattleTank": 0,
+      "MechanisedInfantry": 0,
+      "Musketman": 0,
+      "Phalangite": 0,
+      "Pikeman": 0,
+      "Rifleman": 0,
+      "RocketArtillery": 0,
+      "Scout": 0,
+      "Settler": 0,
+      "Spearman": 0,
+      "StealthBomber": 0,
+      "StealthFighter": 0,
+      "Tank": 0,
+      "TrenchInfantry": 0
+    },
     "Rome": {
       "Archer": 0,
       "Arquebusier": 0,
@@ -9861,6 +10610,8 @@
       "TrenchInfantry": 0
     }
   },
+  "polandGrainFoodPerGold": 2,
+  "polandMusterLevel": 1,
   "projectFoodPercent": 25,
   "projectGoldPercent": 25,
   "projectSciencePercent": 10,
@@ -10027,7 +10778,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 69,
+  "saveVersion": 71,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 160,
@@ -10059,6 +10810,7 @@
     "eagleWarriorStrength": 4,
     "gaesataeAttack": 8,
     "gaesataeDefense": -5,
+    "hussarChargePercent": 25,
     "panzerMoves": 6,
     "peltastMoves": 3,
     "reislauferMountedPercent": 50,
@@ -10074,6 +10826,7 @@
     "Germany": "Tank",
     "India": "Knight",
     "Mongols": "Cataphract",
+    "Poland": "Cuirassier",
     "Rome": "Phalangite",
     "Sparta": "Spearman",
     "Switzerland": "Pikeman"
@@ -12362,6 +13115,332 @@
       }
     },
     "Mongols": {
+      "Agoge": {
+        "cityStrength": 0,
+        "cost": 160,
+        "requires": "Chivalry",
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "AirDefence": {
+        "cityStrength": 0,
+        "cost": 320,
+        "requires": "GuidedMissiles",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Bank": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Banking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 4,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "EiffelTower": {
+        "cityStrength": 0,
+        "cost": 720,
+        "requires": "Steel",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 3,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Factory": {
+        "cityStrength": 0,
+        "cost": 440,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 5,
+          "science": 0
+        }
+      },
+      "Forge": {
+        "cityStrength": 0,
+        "cost": 320,
+        "requires": "IronWorking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 3,
+          "science": 0
+        }
+      },
+      "Granary": {
+        "cityStrength": 0,
+        "cost": 50,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "GrandBazaar": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Banking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "GreatLibrary": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Philosophy",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "HagiaSophia": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Machinery",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 2
+        }
+      },
+      "ImperialDiwan": {
+        "cityStrength": 0,
+        "cost": 300,
+        "requires": "Currency",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "IterFusionReactor": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "FusionPower",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 4
+        }
+      },
+      "Library": {
+        "cityStrength": 0,
+        "cost": 80,
+        "requires": "Writing",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 3
+        }
+      },
+      "Market": {
+        "cityStrength": 0,
+        "cost": 60,
+        "requires": "Currency",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 3,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Mill": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Feudalism",
+        "warBuilding": false,
+        "yields": {
+          "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Pyramids": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        }
+      },
+      "ResearchLab": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Electronics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 6
+        }
+      },
+      "RiceStorehouse": {
+        "cityStrength": 0,
+        "cost": 50,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Roadworks": {
+        "cityStrength": 0,
+        "cost": 140,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 1,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "RoyalArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Cannonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "StockExchange": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Electricity",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Supermarket": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "GreenRevolution",
+        "warBuilding": false,
+        "yields": {
+          "food": 4,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "University": {
+        "cityStrength": 0,
+        "cost": 240,
+        "requires": "Education",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 4
+        }
+      },
+      "UpgradeWalls": {
+        "cityStrength": 0,
+        "cost": 240,
+        "requires": null,
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Walls": {
+        "cityStrength": 10,
+        "cost": 100,
+        "requires": "Masonry",
+        "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "Workshop": {
+        "cityStrength": 0,
+        "cost": 60,
+        "requires": "BronzeWorking",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
+      "YamRelayStation": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": null,
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      }
+    },
+    "Poland": {
       "Agoge": {
         "cityStrength": 0,
         "cost": 160,
@@ -16643,6 +17722,378 @@
         "upgradesTo": "Infantry"
       }
     },
+    "Poland": {
+      "Archer": {
+        "cost": 132,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 15,
+        "requires": null,
+        "strength": 8,
+        "upgradesTo": "CompositeArcher"
+      },
+      "Arquebusier": {
+        "cost": 272,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 45,
+        "requires": "Gunpowder",
+        "strength": 34,
+        "upgradesTo": "FieldCannon"
+      },
+      "Artillery": {
+        "cost": 440,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 98,
+        "requires": "Rocketry",
+        "strength": 77,
+        "upgradesTo": "RocketArtillery"
+      },
+      "AutonomousArmour": {
+        "cost": 700,
+        "military": true,
+        "moves": 6,
+        "range": 0,
+        "ranged": 0,
+        "requires": "AutonomousSystems",
+        "strength": 173,
+        "upgradesTo": null
+      },
+      "Biplane": {
+        "cost": 340,
+        "military": true,
+        "moves": 1,
+        "range": 3,
+        "ranged": 60,
+        "requires": "Flight",
+        "strength": 60,
+        "upgradesTo": "Fighter"
+      },
+      "Bomber": {
+        "cost": 460,
+        "military": true,
+        "moves": 1,
+        "range": 8,
+        "ranged": 114,
+        "requires": "AirPower",
+        "strength": 64,
+        "upgradesTo": "JetBomber"
+      },
+      "Cataphract": {
+        "cost": 150,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "IronWorking",
+        "strength": 33,
+        "upgradesTo": "Knight"
+      },
+      "Cavalry": {
+        "cost": 378,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MilitaryScience",
+        "strength": 79,
+        "upgradesTo": "EarlyTank"
+      },
+      "CombatDrone": {
+        "cost": 560,
+        "military": true,
+        "moves": 3,
+        "range": 2,
+        "ranged": 181,
+        "requires": "AutonomousSystems",
+        "strength": 144,
+        "upgradesTo": null
+      },
+      "CompositeArcher": {
+        "cost": 168,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 22,
+        "requires": "Engineering",
+        "strength": 14,
+        "upgradesTo": "Crossbowman"
+      },
+      "Crossbowman": {
+        "cost": 214,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 31,
+        "requires": "Machinery",
+        "strength": 22,
+        "upgradesTo": "Arquebusier"
+      },
+      "Cuirassier": {
+        "cost": 278,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Metallurgy",
+        "strength": 57,
+        "upgradesTo": "Cavalry"
+      },
+      "EarlyTank": {
+        "cost": 440,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Combustion",
+        "strength": 86,
+        "upgradesTo": "Tank"
+      },
+      "FieldCannon": {
+        "cost": 346,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 65,
+        "requires": "Cannonry",
+        "strength": 50,
+        "upgradesTo": "Howitzer"
+      },
+      "Fighter": {
+        "cost": 400,
+        "military": true,
+        "moves": 1,
+        "range": 5,
+        "ranged": 103,
+        "requires": "AirPower",
+        "strength": 103,
+        "upgradesTo": "JetFighter"
+      },
+      "HeirToTheThrone": {
+        "cost": 800,
+        "military": false,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 0,
+        "upgradesTo": null
+      },
+      "Horseman": {
+        "cost": 110,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 26,
+        "upgradesTo": "Cataphract"
+      },
+      "Howitzer": {
+        "cost": 390,
+        "military": true,
+        "moves": 2,
+        "range": 2,
+        "ranged": 80,
+        "requires": "Steel",
+        "strength": 62,
+        "upgradesTo": "Artillery"
+      },
+      "HunterKiller": {
+        "cost": 552,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Robotics",
+        "strength": 161,
+        "upgradesTo": null
+      },
+      "Infantry": {
+        "cost": 400,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MassMobilisation",
+        "strength": 89,
+        "upgradesTo": "MechanisedInfantry"
+      },
+      "JetBomber": {
+        "cost": 540,
+        "military": true,
+        "moves": 1,
+        "range": 9,
+        "ranged": 137,
+        "requires": "JetEngines",
+        "strength": 77,
+        "upgradesTo": "StealthBomber"
+      },
+      "JetFighter": {
+        "cost": 470,
+        "military": true,
+        "moves": 1,
+        "range": 6,
+        "ranged": 124,
+        "requires": "JetEngines",
+        "strength": 124,
+        "upgradesTo": "StealthFighter"
+      },
+      "Knight": {
+        "cost": 204,
+        "military": true,
+        "moves": 4,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Chivalry",
+        "strength": 42,
+        "upgradesTo": "Cuirassier"
+      },
+      "MainBattleTank": {
+        "cost": 600,
+        "military": true,
+        "moves": 5,
+        "range": 0,
+        "ranged": 0,
+        "requires": "CompositeArmour",
+        "strength": 113,
+        "upgradesTo": "AutonomousArmour"
+      },
+      "MechanisedInfantry": {
+        "cost": 470,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": "MechanisedWarfare",
+        "strength": 107,
+        "upgradesTo": "HunterKiller"
+      },
+      "Musketman": {
+        "cost": 210,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Gunpowder",
+        "strength": 44,
+        "upgradesTo": "Rifleman"
+      },
+      "Phalangite": {
+        "cost": 110,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Mathematics",
+        "strength": 25,
+        "upgradesTo": "Pikeman"
+      },
+      "Pikeman": {
+        "cost": 152,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Feudalism",
+        "strength": 32,
+        "upgradesTo": "Musketman"
+      },
+      "Rifleman": {
+        "cost": 290,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "Rifling",
+        "strength": 61,
+        "upgradesTo": "TrenchInfantry"
+      },
+      "RocketArtillery": {
+        "cost": 495,
+        "military": true,
+        "moves": 2,
+        "range": 3,
+        "ranged": 118,
+        "requires": "GuidedMissiles",
+        "strength": 92,
+        "upgradesTo": "CombatDrone"
+      },
+      "Scout": {
+        "cost": 60,
+        "military": true,
+        "moves": 3,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 5,
+        "upgradesTo": null
+      },
+      "Settler": {
+        "cost": 70,
+        "military": false,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 0,
+        "upgradesTo": null
+      },
+      "Spearman": {
+        "cost": 80,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": null,
+        "strength": 20,
+        "upgradesTo": "Phalangite"
+      },
+      "StealthBomber": {
+        "cost": 636,
+        "military": true,
+        "moves": 1,
+        "range": 10,
+        "ranged": 184,
+        "requires": "StealthTechnology",
+        "strength": 104,
+        "upgradesTo": null
+      },
+      "StealthFighter": {
+        "cost": 552,
+        "military": true,
+        "moves": 1,
+        "range": 7,
+        "ranged": 167,
+        "requires": "StealthTechnology",
+        "strength": 167,
+        "upgradesTo": null
+      },
+      "Tank": {
+        "cost": 514,
+        "military": true,
+        "moves": 5,
+        "range": 0,
+        "ranged": 0,
+        "requires": "ArmouredWarfare",
+        "strength": 94,
+        "upgradesTo": "MainBattleTank"
+      },
+      "TrenchInfantry": {
+        "cost": 340,
+        "military": true,
+        "moves": 2,
+        "range": 0,
+        "ranged": 0,
+        "requires": "ReplaceableParts",
+        "strength": 74,
+        "upgradesTo": "Infantry"
+      }
+    },
     "Rome": {
       "Archer": {
         "cost": 132,
@@ -18206,6 +19657,53 @@
       "Steel": true,
       "Writing": true
     },
+    "Poland": {
+      "AirPower": true,
+      "ArmouredWarfare": true,
+      "AutonomousSystems": true,
+      "Banking": true,
+      "BronzeWorking": true,
+      "Cannonry": true,
+      "Chivalry": true,
+      "CodeOfLaws": true,
+      "Combustion": true,
+      "CompositeArmour": true,
+      "CropRotation": true,
+      "Currency": true,
+      "Education": true,
+      "Electricity": true,
+      "Electronics": true,
+      "Engineering": true,
+      "Feudalism": true,
+      "Flight": true,
+      "FusionPower": true,
+      "GreenRevolution": true,
+      "GuidedMissiles": true,
+      "Gunpowder": true,
+      "Industrialization": true,
+      "IronWorking": true,
+      "Irrigation": true,
+      "JetEngines": true,
+      "Machinery": true,
+      "Masonry": true,
+      "MassMobilisation": true,
+      "Mathematics": true,
+      "MechanisedWarfare": true,
+      "Metallurgy": true,
+      "MilitaryEngineering": true,
+      "MilitaryScience": true,
+      "Philosophy": true,
+      "PrintingPress": true,
+      "Railways": true,
+      "RecursiveAi": true,
+      "ReplaceableParts": true,
+      "Rifling": true,
+      "Robotics": true,
+      "Rocketry": true,
+      "StealthTechnology": true,
+      "Steel": true,
+      "Writing": true
+    },
     "Rome": {
       "AirPower": true,
       "ArmouredWarfare": true,
@@ -19296,6 +20794,143 @@
       "Writing": []
     },
     "Mongols": {
+      "AirPower": [
+        "Each Biplane can upgrade to either one, your choice"
+      ],
+      "ArmouredWarfare": [
+        "Early Tanks can upgrade to Tanks"
+      ],
+      "AutonomousSystems": [
+        "Rocket Artillery can upgrade to Combat Drones",
+        "Main Battle Tanks can upgrade to Autonomous Armour"
+      ],
+      "Banking": [],
+      "BronzeWorking": [],
+      "Cannonry": [
+        "Arquebusiers can upgrade to Field Cannons"
+      ],
+      "Chivalry": [
+        "Cataphracts can upgrade to Knights"
+      ],
+      "CodeOfLaws": [
+        "Every city claims its best available ring-2 tile"
+      ],
+      "Combustion": [
+        "Cavalry can upgrade to Early Tanks",
+        "Oil Wells +1 Gold"
+      ],
+      "CompositeArmour": [
+        "Tanks can upgrade to Main Battle Tanks"
+      ],
+      "CropRotation": [
+        "Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
+        "+1 Food per Granary family"
+      ],
+      "Currency": [],
+      "Education": [],
+      "Electricity": [],
+      "Electronics": [],
+      "Engineering": [
+        "Archers can upgrade to Composite Archers"
+      ],
+      "Feudalism": [
+        "Phalangites can upgrade to Pikemen"
+      ],
+      "Flight": [],
+      "FusionPower": [
+        "+5 Production in every city",
+        "Factories and Research Labs need no Coal or Oil"
+      ],
+      "GreenRevolution": [],
+      "GuidedMissiles": [
+        "Artillery can upgrade to Rocket Artillery"
+      ],
+      "Gunpowder": [
+        "Pikemen can upgrade to Musketmen",
+        "Crossbowmen can upgrade to Arquebusiers"
+      ],
+      "Industrialization": [],
+      "IronWorking": [
+        "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
+        "Horsemen can upgrade to Cataphracts"
+      ],
+      "Irrigation": [
+        "+1 Food in every city"
+      ],
+      "JetEngines": [
+        "Fighters can upgrade to Jet Fighters",
+        "Bombers can upgrade to Jet Bombers"
+      ],
+      "Machinery": [
+        "Composite Archers can upgrade to Crossbowmen",
+        "Siege covers Walls up to level II",
+        "+1 Production per Workshop family"
+      ],
+      "Masonry": [
+        "Quarries upgrade: Deep Quarry (+1 Production)"
+      ],
+      "MassMobilisation": [
+        "Trench Infantry can upgrade to Infantry"
+      ],
+      "Mathematics": [
+        "Spearmen can upgrade to Phalangites",
+        "Units can buy Siege: it covers Walls level I"
+      ],
+      "MechanisedWarfare": [
+        "Infantry can upgrade to Mechanised Infantry"
+      ],
+      "Metallurgy": [
+        "Knights can upgrade to Cuirassiers",
+        "Siege covers Walls up to level III"
+      ],
+      "MilitaryEngineering": [
+        "Upgrade Gold costs -50%"
+      ],
+      "MilitaryScience": [
+        "Cuirassiers can upgrade to Cavalry",
+        "Land units cost 10% less Production"
+      ],
+      "Philosophy": [
+        "+1 Science in every city"
+      ],
+      "PrintingPress": [
+        "+1 Science per Library family",
+        "+1 Gold per Market family"
+      ],
+      "Railways": [
+        "Units that start a turn on a road get +2 moves",
+        "Roadworks link cities within 12 tiles",
+        "Mines +1 Production"
+      ],
+      "RecursiveAi": [
+        "Reveal the whole map to your team; units still need sight",
+        "+20% Production in every city"
+      ],
+      "ReplaceableParts": [
+        "Riflemen can upgrade to Trench Infantry",
+        "Factories +2 Production"
+      ],
+      "Rifling": [
+        "Musketmen can upgrade to Riflemen"
+      ],
+      "Robotics": [
+        "Mechanised Infantry can upgrade to Hunter-Killers"
+      ],
+      "Rocketry": [
+        "Howitzers can upgrade to Artillery"
+      ],
+      "StealthTechnology": [
+        "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
+        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
+        "Hangars hold 3 aircraft"
+      ],
+      "Steel": [
+        "Field Cannons can upgrade to Howitzers"
+      ],
+      "Writing": []
+    },
+    "Poland": {
       "AirPower": [
         "Each Biplane can upgrade to either one, your choice"
       ],
@@ -20859,6 +22494,7 @@
     "Germany": [],
     "India": [],
     "Mongols": [],
+    "Poland": [],
     "Rome": [],
     "Sparta": [
       "Spearman",

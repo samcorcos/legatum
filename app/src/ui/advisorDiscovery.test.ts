@@ -439,3 +439,65 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } }] }, seen, [], {})).toBeNull();
   });
 });
+
+
+describe('Polish mechanics discovery', () => {
+  async function poland() {
+    const f = await fixture();
+    f.view.players.find((p) => p.id === f.view.me)!.faction = 'Poland';
+    f.view.players.find((p) => p.id === f.view.me)!.goal_rule = 'Muster';
+    f.view.units = f.view.units.filter((u) => u.owner === f.view.me);
+    f.ctx.selection = { kind: 'city', id: f.city.id };
+    f.city.detail!.yields.sources.push({ label: 'Grain trade (+1 Gold per 2 surplus Food)', yields: { food: 0, production: 0, gold: 4, science: 0 } });
+    return f;
+  }
+  it('teaches Grain Trade at a producing city and suppresses dismissed, unsafe and inapplicable lessons', async () => {
+    const { ctx, city, view } = await poland();
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'polandGrain', steps: [{ target: { name: 'cityGold' } }] });
+    for (const patch of [{ techOpen: true }, { discoveryTurn: view.turn }, { mode: 'move' as const }]) {
+      expect(discoverySuggestion({ ...ctx, ...patch }, seen, [], {})).toBeNull();
+    }
+    expect(discoverySuggestion(ctx, [...seen, 'polandGrain'], [], {})?.id).not.toBe('polandGrain');
+    expect(discoverySuggestion(ctx, seen, ['polandGrain'], {})?.id).not.toBe('polandGrain');
+    city.detail!.resistance = 1;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('polandGrain');
+    city.detail!.resistance = 0;
+    const hostile = view.players.find((p) => p.team !== view.team)!;
+    view.units.push({ ...view.units[0], id: 999, military: true, owner: hostile.id, pos: city.pos });
+    view.diplomacy.relations = view.diplomacy.relations.map((r) => ({ ...r, state: 'War' }));
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('polandGrain');
+    view.units.pop(); view.players.find((p) => p.id === view.me)!.faction = 'India';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('polandGrain');
+  });
+  it('teaches the Cloth Hall and Hussar only beside an available build control', async () => {
+    const { ctx, city } = await poland();
+    const options = city.detail!.options;
+    options.push({ ...options[0], item: { kind: 'Building', building: 'Market' }, turns: 5, resource_blocker: null });
+    options.push({ ...options[0], item: { kind: 'Unit', unit: 'Cuirassier' }, turns: 8, resource_blocker: null });
+    expect(discoverySuggestion(ctx, [...seen, 'polandGrain'], [], {})).toMatchObject({ id: 'polandClothHall', steps: [{ target: { name: 'build', value: 'b:Market' } }] });
+    const learned = [...seen, 'polandGrain', 'polandClothHall'];
+    const hussar = discoverySuggestion(ctx, learned, [], {});
+    expect(hussar?.id).toBe('polandHussar');
+    expect(hussar?.why).toContain('2 Gold');
+    expect(hussar?.steps[0].instruction).toContain('loses the charge bonus');
+    options[options.length - 1].resource_blocker = 'Needs Iron';
+    expect(discoverySuggestion(ctx, learned, [], {})?.id).not.toBe('polandHussar');
+    ctx.orders = [{ type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Granary' } }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id ?? '').not.toMatch(/^poland/);
+  });
+  it('teaches the occupation exception and live muster on selected cavalry and armour', async () => {
+    const { ctx, view, city, scout } = await poland();
+    scout.kind = 'Tank'; scout.level = 1; scout.military = true; scout.pos = city.pos; scout.occupation_lock = null;
+    city.occupation_lock = 1;
+    ctx.selection = { kind: 'unit', id: scout.id };
+    view.faction_goal = { value: 1, target: 4, done: false, live: true, label: '1 of 4 mounted garrisons' };
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'polandOccupation', steps: [{ target: { name: 'openCity' } }] });
+    expect(discoverySuggestion(ctx, [...seen, 'polandOccupation'], [], {})).toMatchObject({ id: 'polandMuster', steps: [{ target: { name: 'factionGoal' } }] });
+    scout.occupation_lock = 1;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id ?? '').not.toMatch(/^poland/);
+    scout.occupation_lock = null; city.occupation_lock = null; scout.level = 0;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('polandMuster');
+    scout.level = 1; ctx.orders = [{ type: 'SkipUnit', unit: scout.id }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id ?? '').not.toMatch(/^poland/);
+  });
+});

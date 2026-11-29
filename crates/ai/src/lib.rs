@@ -72,6 +72,7 @@ pub mod operation;
 mod opportunity;
 mod params;
 pub mod plan;
+mod poland;
 mod production;
 pub use production::{city_automation_choice, city_automation_choice_with_pipeline};
 mod proxy;

@@ -91,7 +91,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
 ];
 /** Every technology in research order: five per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
-export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
+export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Poland"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
 export const GREAT_WORK_DESC = 'Complete one of the seven world wonders on a chosen tile. Each can be completed only once in the world. Its holder scores 2 VP, and capturing it transfers those points.';
@@ -503,6 +503,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Sparta: { name: 'Spartan Hoplite', replaces: 'Spearman', cost: 80, effect: '20 strength, 2 moves', rules: [], other: ['Military units trained at the Agoge start one level higher.'] },
   Athens: { name: 'Lyceum', replaces: 'Library', cost: 70, effect: '+6 Science', requires: 'Writing', rules: [] },
   Egypt: { name: 'Royal Granary', replaces: 'Granary', cost: 50, effect: '+3 Food total', rules: [] },
+  Poland: { name: 'Cloth Hall', replaces: 'Market', cost: 60, effect: '+5 Gold', requires: 'Currency', rules: [] },
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
@@ -563,6 +564,10 @@ export const swissTollRule = (): string => `Each city earns +1 Gold for every ${
 export const swissInterestRule = (): string => `Every ${RULES.swissInterestThreshold} Gold in your treasury earns +1 Gold a turn in interest.`;
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
+  Poland: {
+    'b:Market': uniquePieceText(UNIQUE_PIECE.Poland),
+    'u:Cuirassier': `Winged Hussar: +${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses. Replaces Cuirassier. Upgrades keep promotions but lose this charge bonus.`,
+  },
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
@@ -579,6 +584,7 @@ const CARD_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
 
 /** Faction variants change the item's effect; the build list reads this instead of the base summary. */
 const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = {
+  Poland: { 'b:Market': UNIQUE_PIECE.Poland.effect, 'u:Cuirassier': `+${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses` },
   Switzerland: { 'b:Walls': '+15 city strength and a Walls bar that takes hits first. Fires at enemies' },
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
@@ -638,6 +644,11 @@ export const SWARM_GOAL: FactionGoal = {
 };
 
 export const FACTION_GOAL: Record<Faction, FactionGoal> = {
+  Poland: {
+    name: 'General Muster', live: goalLive('Poland'), icon: 'goal-muster',
+    rule: () => `Keep level ${RULES.polandMusterLevel} or higher mounted garrisons in at least ${goalTarget('Poland')} of your cities`,
+    detail: () => `Keep your level ${RULES.polandMusterLevel} or higher mounted veterans in at least ${goalTarget('Poland')} of your cities. Armour counts too. Extra cities do not increase the requirement. The VP is lost while fewer than ${goalTarget('Poland')} cities have these garrisons`,
+  },
   Egypt: {
     name: 'The Royal Tomb', live: goalLive('Egypt'), held: goalHeld('Egypt'), heldItem: 'its city', icon: 'goal-royal-tomb', action: 'Build the Royal Tomb',
     rule: () => `Build the Royal Tomb: ${RULES.tombTurns} turns in which no city builds or grows. Whoever holds its city scores ${goalVp('Egypt')} VP`,
@@ -725,6 +736,7 @@ export const FLOWER_WARS = 'Flower Wars: when Aztec melee units help kill an ene
 export const AZTEC_NO_HORSES = RULES.aztecNoHorses;
 export const HORSE_MOUNTED = RULES.horseMounted as UnitKind[];
 export const FACTION_INFO: Record<Faction, FactionInfo> = {
+  Poland: factionInfo('poland', 'Poland', 'Ride onward. Answer the muster.', `Grain Trade: each city earns +1 Gold per ${RULES.polandGrainFoodPerGold} surplus Food after feeding its people. The Food also grows the city. Your cavalry and armour can leave occupied cities during war; the cities cannot build or buy until Peace or the former owner’s elimination.`, `Winged Hussar replaces Cuirassier: +${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses. ` + uniquePieceText(UNIQUE_PIECE.Poland), goalLine('Poland'), 'Military upkeep is double: 2 Gold per paid unit each turn instead of 1. The first two units are free and Scouts are exempt.'),
   Egypt: factionInfo('egypt', 'Egypt', 'The river builds everything.', `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${RULES.egyptNileBuildPercent === 100 ? '' : `: ${RULES.egyptNileBuildPercent} progress for every 100 Food`}.`, uniquePieceText(UNIQUE_PIECE.Egypt, 'Egypt'), goalLine('Egypt'), "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."),
   Aztecs: factionInfo('aztecs', 'Aztecs', 'War feeds the city. Torches carry the New Fire.', FLOWER_WARS, '', goalLine('Aztecs'), AZTEC_NO_HORSES + '.'),
   Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS}`, uniquePieceText(UNIQUE_PIECE.Switzerland), goalLine('Switzerland'), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
@@ -815,7 +827,7 @@ export const factionName = (faction: Faction): string => FACTION_INFO[faction].n
 export const FACTION_ADJECTIVE: Record<Faction, string> = {
   Switzerland: 'Swiss', Mongols: 'Mongol', Sparta: 'Spartan', Germany: 'German',
   Aztecs: 'Aztec', India: 'Indian', Byzantium: 'Byzantine', Celts: 'Celtic', Athens: 'Athenian',
-  Egypt: 'Egyptian', Rome: 'Roman',
+  Egypt: 'Egyptian', Rome: 'Roman', Poland: 'Polish',
 };
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
@@ -906,6 +918,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Athens: { item: { kind: 'Building', building: 'Library' }, name: 'Lyceum' },
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
   Rome: { item: { kind: 'Building', building: 'Walls' }, name: 'Castrum' },
+  Poland: { item: { kind: 'Building', building: 'Market' }, name: 'Cloth Hall' },
 };
 
 export const factionDescription = (f: Faction): string => {
@@ -1008,6 +1021,7 @@ export function itemKey(item: ProductionItem): string {
 const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> = {
   Byzantium: { Pikeman: 'unit-tagmatic' },
   Rome: { Phalangite: 'unit-legionary' },
+  Poland: { Cuirassier: 'unit-winged-hussar' },
   Mongols: { Cataphract: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
@@ -1018,6 +1032,7 @@ const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind
   India: { Market: 'building-market-india' },
   Egypt: { Granary: 'building-royalgranary' },
   Rome: { Walls: 'building-castrum' },
+  Poland: { Market: 'building-cloth-hall' },
 };
 
 /** A unit's icon name: its faction replacement's own icon when `faction` has one. */
@@ -1097,6 +1112,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Mongols': return `${own.ranged} ranged · range ${own.range}: shoots or charges each turn`;
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
+    case 'Poland': return `+${n.hussarChargePercent}% strength when charging, before other bonuses`;
   }
 }
 export function buildingStatsFor(faction: Faction, kind: BuildingKind) {

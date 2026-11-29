@@ -1308,6 +1308,21 @@ pub const WAR_ELEPHANT_MOVES: i32 = 3;
 pub const REISLAUFER_MOUNTED_PERCENT: i32 = 50;
 /// German Panzer (replaces the Tank): moves gained.
 pub const PANZER_MOVES: i32 = 1;
+/// Winged Hussars gain this percentage of base strength when charging, before wounds.
+pub const HUSSAR_CHARGE_PERCENT: i32 = 25;
+
+pub fn is_winged_hussar_rules(off: FactionRuleSet, made_by: Faction, kind: UnitKind) -> bool {
+    made_by == Faction::Poland
+        && kind == UnitKind::Cuirassier
+        && !off.contains(FactionRule::PolandHussar)
+}
+
+/// The Polish field army stays mobile; occupied cities themselves still cannot build or buy.
+pub fn ignores_occupation_rules(off: FactionRuleSet, owner: Faction, kind: UnitKind) -> bool {
+    owner == Faction::Poland
+        && unit_class(kind) == Some(UnitClass::Mounted)
+        && !off.contains(FactionRule::PolandFieldCavalry)
+}
 
 /// The unit kind a faction's special unit replaces (`unit_name_for` names it): every faction has
 /// exactly one (user, 2026-11-14).
@@ -1323,6 +1338,7 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Athens => UnitKind::CompositeArcher,
         Faction::Egypt => UnitKind::Archer,
         Faction::Rome => UnitKind::Phalangite,
+        Faction::Poland => UnitKind::Cuirassier,
     }
 }
 
@@ -1742,6 +1758,9 @@ pub fn building_stats_for_rules(
         {
             s.yields.gold = 1;
         }
+        (Faction::Poland, BuildingKind::Market) if !off.contains(FactionRule::PolandClothHall) => {
+            s.yields.gold = 5;
+        }
         (Faction::India, BuildingKind::RiceStorehouse) => {
             // Retired Japan building in an old save: its Food bonus does not follow India.
             s.yields = Yields::ZERO;
@@ -1804,6 +1823,8 @@ pub fn military_upkeep(faction: Faction) -> i32 {
 pub fn military_upkeep_rules(off: FactionRuleSet, faction: Faction) -> i32 {
     if faction == Faction::Switzerland && !off.contains(FactionRule::SwissUnitUpkeep) {
         3
+    } else if faction == Faction::Poland && !off.contains(FactionRule::PolandRetinues) {
+        2
     } else {
         UPKEEP_PER_UNIT
     }
@@ -1832,6 +1853,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Switzerland, UnitKind::Pikeman) => "Reisläufer",
         (Faction::Germany, UnitKind::Tank) => "Panzer",
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
+        (Faction::Poland, UnitKind::Cuirassier) => "Winged Hussar",
         _ => unit_name(kind),
     }
 }
@@ -1850,6 +1872,7 @@ pub fn faction_name(faction: Faction) -> &'static str {
         Faction::Aztecs => "Aztecs",
         Faction::Egypt => "Egypt",
         Faction::Rome => "Rome",
+        Faction::Poland => "Poland",
     }
 }
 
@@ -1867,6 +1890,7 @@ pub fn faction_adjective(faction: Faction) -> &'static str {
         Faction::Athens => "Athenian",
         Faction::Aztecs => "Aztec",
         Faction::Rome => "Roman",
+        Faction::Poland => "Polish",
     }
 }
 
@@ -1975,6 +1999,7 @@ pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {
         (Faction::India, BuildingKind::Market) => "Revenue Office",
         (Faction::Egypt, BuildingKind::Granary) => "Royal Granary",
         (Faction::Rome, BuildingKind::Walls) => "Castrum",
+        (Faction::Poland, BuildingKind::Market) => "Cloth Hall",
         _ => building_name(kind),
     }
 }

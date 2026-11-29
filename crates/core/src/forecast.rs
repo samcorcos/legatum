@@ -379,6 +379,7 @@ pub fn forecast_air_strike(
         level: a.level,
         xp: None,
         xp_next: None,
+        occupation_exempt: false,
         occupation_lock: None,
         upgrade_cost: None,
         upgrade_to: None,

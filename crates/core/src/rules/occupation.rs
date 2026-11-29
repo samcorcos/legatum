@@ -17,7 +17,13 @@ use crate::types::{PlayerId, StandingOrder, UnitId};
 
 /// The city that holds `unit` and the civ it was taken from, while the lock applies.
 pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId)> {
-    if !super::is_military(unit.kind) {
+    if !super::is_military(unit.kind)
+        || crate::data::ignores_occupation_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(unit.owner).faction,
+            unit.kind,
+        )
+    {
         return None;
     }
     let city = state.city_at(unit.pos).filter(|c| c.owner == unit.owner)?;

@@ -21,6 +21,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button, .phone-primary-actions button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
   switch (target.name) {
+    case 'cityGold': return [...document.querySelectorAll<HTMLElement>('.city-panel .cp-yield')]
+      .find((e) => e.querySelector('.cp-yield-l')?.textContent === 'Gold' && e.getClientRects().length) ?? null;
+    case 'openCity': return first('.unit-panel [data-testid="unit-open-city"] button');
+    case 'factionGoal': return first('.sidebar-goal > summary');
     case 'research': return first('.topbar .research-chip');
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock button:last-of-type')

@@ -1,0 +1,1362 @@
+{
+  "rule": "Each Polish city gains 1 Gold per 2 positive surplus Food after population consumption, rounded down per city. Food remains available for normal growth. Existing Polish strengths and double military upkeep remain.",
+  "historical_basis": {
+    "institution": "Commonwealth grain exports through Gda\u0144sk",
+    "source": "https://nmm.pl/en/2025/03/24/gold-for-grain-maritime-power-of-gdansk/"
+  },
+  "method": "Eight-player Hard scripted AI. All-factions census balances faction appearances and seats among all twelve peoples. Each before/after pair uses identical seeds and setup. Win rate is wins divided by appearances, not all games. Fresh holdout seed range was chosen before results.",
+  "screen": {
+    "before": {
+      "attempted": 384,
+      "completed": 384,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 36,
+          "seats": 256,
+          "win_percent": 14.06,
+          "wilson_95_percent": [
+            10.33,
+            18.85
+          ],
+          "mean_cities": 3.37,
+          "mean_captures": 2.24
+        },
+        "Aztecs": {
+          "wins": 17,
+          "seats": 256,
+          "win_percent": 6.64,
+          "wilson_95_percent": [
+            4.19,
+            10.38
+          ],
+          "mean_cities": 2.91,
+          "mean_captures": 2.11
+        },
+        "Byzantium": {
+          "wins": 27,
+          "seats": 256,
+          "win_percent": 10.55,
+          "wilson_95_percent": [
+            7.35,
+            14.91
+          ],
+          "mean_cities": 3.62,
+          "mean_captures": 3.04
+        },
+        "Celts": {
+          "wins": 44,
+          "seats": 256,
+          "win_percent": 17.19,
+          "wilson_95_percent": [
+            13.06,
+            22.29
+          ],
+          "mean_cities": 3.66,
+          "mean_captures": 0.2
+        },
+        "Egypt": {
+          "wins": 99,
+          "seats": 256,
+          "win_percent": 38.67,
+          "wilson_95_percent": [
+            32.92,
+            44.76
+          ],
+          "mean_cities": 10.12,
+          "mean_captures": 8.26
+        },
+        "Germany": {
+          "wins": 30,
+          "seats": 256,
+          "win_percent": 11.72,
+          "wilson_95_percent": [
+            8.33,
+            16.24
+          ],
+          "mean_cities": 4.03,
+          "mean_captures": 2.49
+        },
+        "India": {
+          "wins": 21,
+          "seats": 256,
+          "win_percent": 8.2,
+          "wilson_95_percent": [
+            5.43,
+            12.21
+          ],
+          "mean_cities": 3.59,
+          "mean_captures": 2.73
+        },
+        "Mongols": {
+          "wins": 25,
+          "seats": 256,
+          "win_percent": 9.77,
+          "wilson_95_percent": [
+            6.7,
+            14.02
+          ],
+          "mean_cities": 2.98,
+          "mean_captures": 2.62
+        },
+        "Poland": {
+          "wins": 25,
+          "seats": 256,
+          "win_percent": 9.77,
+          "wilson_95_percent": [
+            6.7,
+            14.02
+          ],
+          "mean_cities": 4.21,
+          "mean_captures": 3.36
+        },
+        "Rome": {
+          "wins": 2,
+          "seats": 256,
+          "win_percent": 0.78,
+          "wilson_95_percent": [
+            0.21,
+            2.8
+          ],
+          "mean_cities": 1.92,
+          "mean_captures": 2.95
+        },
+        "Sparta": {
+          "wins": 29,
+          "seats": 256,
+          "win_percent": 11.33,
+          "wilson_95_percent": [
+            8.0,
+            15.8
+          ],
+          "mean_cities": 5.44,
+          "mean_captures": 6.13
+        },
+        "Switzerland": {
+          "wins": 29,
+          "seats": 256,
+          "win_percent": 11.33,
+          "wilson_95_percent": [
+            8.0,
+            15.8
+          ],
+          "mean_cities": 4.47,
+          "mean_captures": 2.53
+        }
+      }
+    },
+    "one_gold_per_food": {
+      "attempted": 384,
+      "completed": 384,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 33,
+          "seats": 256,
+          "win_percent": 12.89,
+          "wilson_95_percent": [
+            9.33,
+            17.55
+          ],
+          "mean_cities": 3.47,
+          "mean_captures": 2.36
+        },
+        "Aztecs": {
+          "wins": 17,
+          "seats": 256,
+          "win_percent": 6.64,
+          "wilson_95_percent": [
+            4.19,
+            10.38
+          ],
+          "mean_cities": 2.88,
+          "mean_captures": 2.12
+        },
+        "Byzantium": {
+          "wins": 25,
+          "seats": 256,
+          "win_percent": 9.77,
+          "wilson_95_percent": [
+            6.7,
+            14.02
+          ],
+          "mean_cities": 3.72,
+          "mean_captures": 2.76
+        },
+        "Celts": {
+          "wins": 33,
+          "seats": 256,
+          "win_percent": 12.89,
+          "wilson_95_percent": [
+            9.33,
+            17.55
+          ],
+          "mean_cities": 3.65,
+          "mean_captures": 0.19
+        },
+        "Egypt": {
+          "wins": 83,
+          "seats": 256,
+          "win_percent": 32.42,
+          "wilson_95_percent": [
+            26.98,
+            38.38
+          ],
+          "mean_cities": 9.38,
+          "mean_captures": 7.63
+        },
+        "Germany": {
+          "wins": 31,
+          "seats": 256,
+          "win_percent": 12.11,
+          "wilson_95_percent": [
+            8.66,
+            16.68
+          ],
+          "mean_cities": 3.76,
+          "mean_captures": 2.3
+        },
+        "India": {
+          "wins": 22,
+          "seats": 256,
+          "win_percent": 8.59,
+          "wilson_95_percent": [
+            5.74,
+            12.67
+          ],
+          "mean_cities": 3.35,
+          "mean_captures": 2.77
+        },
+        "Mongols": {
+          "wins": 16,
+          "seats": 256,
+          "win_percent": 6.25,
+          "wilson_95_percent": [
+            3.88,
+            9.91
+          ],
+          "mean_cities": 2.5,
+          "mean_captures": 2.17
+        },
+        "Poland": {
+          "wins": 77,
+          "seats": 256,
+          "win_percent": 30.08,
+          "wilson_95_percent": [
+            24.79,
+            35.96
+          ],
+          "mean_cities": 7.3,
+          "mean_captures": 6.08
+        },
+        "Rome": {
+          "wins": 3,
+          "seats": 256,
+          "win_percent": 1.17,
+          "wilson_95_percent": [
+            0.4,
+            3.39
+          ],
+          "mean_cities": 1.99,
+          "mean_captures": 2.79
+        },
+        "Sparta": {
+          "wins": 23,
+          "seats": 256,
+          "win_percent": 8.98,
+          "wilson_95_percent": [
+            6.06,
+            13.12
+          ],
+          "mean_cities": 4.95,
+          "mean_captures": 5.74
+        },
+        "Switzerland": {
+          "wins": 21,
+          "seats": 256,
+          "win_percent": 8.2,
+          "wilson_95_percent": [
+            5.43,
+            12.21
+          ],
+          "mean_cities": 3.7,
+          "mean_captures": 2.02
+        }
+      }
+    },
+    "one_gold_per_two_food": {
+      "attempted": 384,
+      "completed": 384,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 33,
+          "seats": 256,
+          "win_percent": 12.89,
+          "wilson_95_percent": [
+            9.33,
+            17.55
+          ],
+          "mean_cities": 3.71,
+          "mean_captures": 2.26
+        },
+        "Aztecs": {
+          "wins": 14,
+          "seats": 256,
+          "win_percent": 5.47,
+          "wilson_95_percent": [
+            3.29,
+            8.97
+          ],
+          "mean_cities": 2.82,
+          "mean_captures": 1.9
+        },
+        "Byzantium": {
+          "wins": 26,
+          "seats": 256,
+          "win_percent": 10.16,
+          "wilson_95_percent": [
+            7.03,
+            14.47
+          ],
+          "mean_cities": 3.21,
+          "mean_captures": 2.68
+        },
+        "Celts": {
+          "wins": 41,
+          "seats": 256,
+          "win_percent": 16.02,
+          "wilson_95_percent": [
+            12.03,
+            21.01
+          ],
+          "mean_cities": 3.73,
+          "mean_captures": 0.2
+        },
+        "Egypt": {
+          "wins": 90,
+          "seats": 256,
+          "win_percent": 35.16,
+          "wilson_95_percent": [
+            29.57,
+            41.19
+          ],
+          "mean_cities": 9.86,
+          "mean_captures": 7.79
+        },
+        "Germany": {
+          "wins": 26,
+          "seats": 256,
+          "win_percent": 10.16,
+          "wilson_95_percent": [
+            7.03,
+            14.47
+          ],
+          "mean_cities": 3.79,
+          "mean_captures": 2.34
+        },
+        "India": {
+          "wins": 21,
+          "seats": 256,
+          "win_percent": 8.2,
+          "wilson_95_percent": [
+            5.43,
+            12.21
+          ],
+          "mean_cities": 3.5,
+          "mean_captures": 2.75
+        },
+        "Mongols": {
+          "wins": 15,
+          "seats": 256,
+          "win_percent": 5.86,
+          "wilson_95_percent": [
+            3.58,
+            9.44
+          ],
+          "mean_cities": 2.56,
+          "mean_captures": 2.23
+        },
+        "Poland": {
+          "wins": 59,
+          "seats": 256,
+          "win_percent": 23.05,
+          "wilson_95_percent": [
+            18.31,
+            28.58
+          ],
+          "mean_cities": 5.9,
+          "mean_captures": 4.65
+        },
+        "Rome": {
+          "wins": 10,
+          "seats": 256,
+          "win_percent": 3.91,
+          "wilson_95_percent": [
+            2.14,
+            7.04
+          ],
+          "mean_cities": 2.44,
+          "mean_captures": 3.15
+        },
+        "Sparta": {
+          "wins": 23,
+          "seats": 256,
+          "win_percent": 8.98,
+          "wilson_95_percent": [
+            6.06,
+            13.12
+          ],
+          "mean_cities": 4.94,
+          "mean_captures": 5.71
+        },
+        "Switzerland": {
+          "wins": 26,
+          "seats": 256,
+          "win_percent": 10.16,
+          "wilson_95_percent": [
+            7.03,
+            14.47
+          ],
+          "mean_cities": 4.11,
+          "mean_captures": 2.11
+        }
+      }
+    },
+    "full_paired": {
+      "completed_pairs": 384,
+      "before_wins": 25,
+      "after_wins": 77,
+      "gains": 59,
+      "losses": 7,
+      "exact_paired_p": 2.3834933267526115e-11,
+      "identical_player_records": 128
+    },
+    "half_paired": {
+      "completed_pairs": 384,
+      "before_wins": 25,
+      "after_wins": 59,
+      "gains": 38,
+      "losses": 4,
+      "exact_paired_p": 5.65314621780999e-08,
+      "identical_player_records": 128
+    },
+    "games_without_poland": {
+      "games": 128,
+      "identical_player_records": 128
+    }
+  },
+  "heldout": {
+    "before": {
+      "attempted": 576,
+      "completed": 575,
+      "crashes": [
+        {
+          "seed": "12282568",
+          "error": "no entry found for key"
+        }
+      ],
+      "factions": {
+        "Athens": {
+          "wins": 56,
+          "seats": 383,
+          "win_percent": 14.62,
+          "wilson_95_percent": [
+            11.43,
+            18.51
+          ],
+          "mean_cities": 3.85,
+          "mean_captures": 2.39
+        },
+        "Aztecs": {
+          "wins": 32,
+          "seats": 383,
+          "win_percent": 8.36,
+          "wilson_95_percent": [
+            5.98,
+            11.56
+          ],
+          "mean_cities": 3.31,
+          "mean_captures": 2.48
+        },
+        "Byzantium": {
+          "wins": 37,
+          "seats": 383,
+          "win_percent": 9.66,
+          "wilson_95_percent": [
+            7.09,
+            13.03
+          ],
+          "mean_cities": 3.04,
+          "mean_captures": 2.39
+        },
+        "Celts": {
+          "wins": 58,
+          "seats": 384,
+          "win_percent": 15.1,
+          "wilson_95_percent": [
+            11.87,
+            19.03
+          ],
+          "mean_cities": 3.54,
+          "mean_captures": 0.15
+        },
+        "Egypt": {
+          "wins": 141,
+          "seats": 383,
+          "win_percent": 36.81,
+          "wilson_95_percent": [
+            32.14,
+            41.75
+          ],
+          "mean_cities": 9.57,
+          "mean_captures": 7.56
+        },
+        "Germany": {
+          "wins": 57,
+          "seats": 384,
+          "win_percent": 14.84,
+          "wilson_95_percent": [
+            11.64,
+            18.75
+          ],
+          "mean_cities": 4.32,
+          "mean_captures": 2.9
+        },
+        "India": {
+          "wins": 44,
+          "seats": 383,
+          "win_percent": 11.49,
+          "wilson_95_percent": [
+            8.67,
+            15.07
+          ],
+          "mean_cities": 3.91,
+          "mean_captures": 3.08
+        },
+        "Mongols": {
+          "wins": 31,
+          "seats": 384,
+          "win_percent": 8.07,
+          "wilson_95_percent": [
+            5.75,
+            11.23
+          ],
+          "mean_cities": 3.08,
+          "mean_captures": 2.5
+        },
+        "Poland": {
+          "wins": 34,
+          "seats": 383,
+          "win_percent": 8.88,
+          "wilson_95_percent": [
+            6.42,
+            12.15
+          ],
+          "mean_cities": 4.06,
+          "mean_captures": 3.09
+        },
+        "Rome": {
+          "wins": 16,
+          "seats": 383,
+          "win_percent": 4.18,
+          "wilson_95_percent": [
+            2.59,
+            6.68
+          ],
+          "mean_cities": 2.33,
+          "mean_captures": 3.2
+        },
+        "Sparta": {
+          "wins": 35,
+          "seats": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ],
+          "mean_cities": 5.33,
+          "mean_captures": 6.18
+        },
+        "Switzerland": {
+          "wins": 33,
+          "seats": 383,
+          "win_percent": 8.62,
+          "wilson_95_percent": [
+            6.2,
+            11.85
+          ],
+          "mean_cities": 4.13,
+          "mean_captures": 2.01
+        }
+      }
+    },
+    "after": {
+      "attempted": 576,
+      "completed": 576,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 57,
+          "seats": 384,
+          "win_percent": 14.84,
+          "wilson_95_percent": [
+            11.64,
+            18.75
+          ],
+          "mean_cities": 3.64,
+          "mean_captures": 2.29
+        },
+        "Aztecs": {
+          "wins": 38,
+          "seats": 384,
+          "win_percent": 9.9,
+          "wilson_95_percent": [
+            7.29,
+            13.29
+          ],
+          "mean_cities": 3.19,
+          "mean_captures": 2.51
+        },
+        "Byzantium": {
+          "wins": 33,
+          "seats": 384,
+          "win_percent": 8.59,
+          "wilson_95_percent": [
+            6.18,
+            11.82
+          ],
+          "mean_cities": 3.1,
+          "mean_captures": 2.37
+        },
+        "Celts": {
+          "wins": 48,
+          "seats": 384,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            9.56,
+            16.18
+          ],
+          "mean_cities": 3.39,
+          "mean_captures": 0.18
+        },
+        "Egypt": {
+          "wins": 131,
+          "seats": 384,
+          "win_percent": 34.11,
+          "wilson_95_percent": [
+            29.55,
+            38.99
+          ],
+          "mean_cities": 8.95,
+          "mean_captures": 7.25
+        },
+        "Germany": {
+          "wins": 45,
+          "seats": 384,
+          "win_percent": 11.72,
+          "wilson_95_percent": [
+            8.87,
+            15.32
+          ],
+          "mean_cities": 3.97,
+          "mean_captures": 2.61
+        },
+        "India": {
+          "wins": 40,
+          "seats": 384,
+          "win_percent": 10.42,
+          "wilson_95_percent": [
+            7.74,
+            13.87
+          ],
+          "mean_cities": 3.95,
+          "mean_captures": 3.1
+        },
+        "Mongols": {
+          "wins": 27,
+          "seats": 384,
+          "win_percent": 7.03,
+          "wilson_95_percent": [
+            4.88,
+            10.04
+          ],
+          "mean_cities": 2.98,
+          "mean_captures": 2.48
+        },
+        "Poland": {
+          "wins": 74,
+          "seats": 384,
+          "win_percent": 19.27,
+          "wilson_95_percent": [
+            15.64,
+            23.51
+          ],
+          "mean_cities": 6.01,
+          "mean_captures": 4.74
+        },
+        "Rome": {
+          "wins": 16,
+          "seats": 384,
+          "win_percent": 4.17,
+          "wilson_95_percent": [
+            2.58,
+            6.66
+          ],
+          "mean_cities": 2.11,
+          "mean_captures": 2.96
+        },
+        "Sparta": {
+          "wins": 35,
+          "seats": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ],
+          "mean_cities": 5.25,
+          "mean_captures": 5.96
+        },
+        "Switzerland": {
+          "wins": 32,
+          "seats": 384,
+          "win_percent": 8.33,
+          "wilson_95_percent": [
+            5.96,
+            11.53
+          ],
+          "mean_cities": 3.9,
+          "mean_captures": 1.94
+        }
+      }
+    },
+    "paired": {
+      "completed_pairs": 575,
+      "before_wins": 34,
+      "after_wins": 73,
+      "gains": 54,
+      "losses": 15,
+      "exact_paired_p": 2.612848003590018e-06,
+      "identical_player_records": 192
+    },
+    "paired_completed_before": {
+      "attempted": 575,
+      "completed": 575,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 56,
+          "seats": 383,
+          "win_percent": 14.62,
+          "wilson_95_percent": [
+            11.43,
+            18.51
+          ],
+          "mean_cities": 3.85,
+          "mean_captures": 2.39
+        },
+        "Aztecs": {
+          "wins": 32,
+          "seats": 383,
+          "win_percent": 8.36,
+          "wilson_95_percent": [
+            5.98,
+            11.56
+          ],
+          "mean_cities": 3.31,
+          "mean_captures": 2.48
+        },
+        "Byzantium": {
+          "wins": 37,
+          "seats": 383,
+          "win_percent": 9.66,
+          "wilson_95_percent": [
+            7.09,
+            13.03
+          ],
+          "mean_cities": 3.04,
+          "mean_captures": 2.39
+        },
+        "Celts": {
+          "wins": 58,
+          "seats": 384,
+          "win_percent": 15.1,
+          "wilson_95_percent": [
+            11.87,
+            19.03
+          ],
+          "mean_cities": 3.54,
+          "mean_captures": 0.15
+        },
+        "Egypt": {
+          "wins": 141,
+          "seats": 383,
+          "win_percent": 36.81,
+          "wilson_95_percent": [
+            32.14,
+            41.75
+          ],
+          "mean_cities": 9.57,
+          "mean_captures": 7.56
+        },
+        "Germany": {
+          "wins": 57,
+          "seats": 384,
+          "win_percent": 14.84,
+          "wilson_95_percent": [
+            11.64,
+            18.75
+          ],
+          "mean_cities": 4.32,
+          "mean_captures": 2.9
+        },
+        "India": {
+          "wins": 44,
+          "seats": 383,
+          "win_percent": 11.49,
+          "wilson_95_percent": [
+            8.67,
+            15.07
+          ],
+          "mean_cities": 3.91,
+          "mean_captures": 3.08
+        },
+        "Mongols": {
+          "wins": 31,
+          "seats": 384,
+          "win_percent": 8.07,
+          "wilson_95_percent": [
+            5.75,
+            11.23
+          ],
+          "mean_cities": 3.08,
+          "mean_captures": 2.5
+        },
+        "Poland": {
+          "wins": 34,
+          "seats": 383,
+          "win_percent": 8.88,
+          "wilson_95_percent": [
+            6.42,
+            12.15
+          ],
+          "mean_cities": 4.06,
+          "mean_captures": 3.09
+        },
+        "Rome": {
+          "wins": 16,
+          "seats": 383,
+          "win_percent": 4.18,
+          "wilson_95_percent": [
+            2.59,
+            6.68
+          ],
+          "mean_cities": 2.33,
+          "mean_captures": 3.2
+        },
+        "Sparta": {
+          "wins": 35,
+          "seats": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ],
+          "mean_cities": 5.33,
+          "mean_captures": 6.18
+        },
+        "Switzerland": {
+          "wins": 33,
+          "seats": 383,
+          "win_percent": 8.62,
+          "wilson_95_percent": [
+            6.2,
+            11.85
+          ],
+          "mean_cities": 4.13,
+          "mean_captures": 2.01
+        }
+      }
+    },
+    "paired_completed_after": {
+      "attempted": 575,
+      "completed": 575,
+      "crashes": [],
+      "factions": {
+        "Athens": {
+          "wins": 57,
+          "seats": 383,
+          "win_percent": 14.88,
+          "wilson_95_percent": [
+            11.67,
+            18.8
+          ],
+          "mean_cities": 3.64,
+          "mean_captures": 2.3
+        },
+        "Aztecs": {
+          "wins": 38,
+          "seats": 383,
+          "win_percent": 9.92,
+          "wilson_95_percent": [
+            7.31,
+            13.33
+          ],
+          "mean_cities": 3.17,
+          "mean_captures": 2.51
+        },
+        "Byzantium": {
+          "wins": 33,
+          "seats": 383,
+          "win_percent": 8.62,
+          "wilson_95_percent": [
+            6.2,
+            11.85
+          ],
+          "mean_cities": 3.11,
+          "mean_captures": 2.37
+        },
+        "Celts": {
+          "wins": 48,
+          "seats": 384,
+          "win_percent": 12.5,
+          "wilson_95_percent": [
+            9.56,
+            16.18
+          ],
+          "mean_cities": 3.39,
+          "mean_captures": 0.18
+        },
+        "Egypt": {
+          "wins": 131,
+          "seats": 383,
+          "win_percent": 34.2,
+          "wilson_95_percent": [
+            29.63,
+            39.09
+          ],
+          "mean_cities": 8.97,
+          "mean_captures": 7.27
+        },
+        "Germany": {
+          "wins": 45,
+          "seats": 384,
+          "win_percent": 11.72,
+          "wilson_95_percent": [
+            8.87,
+            15.32
+          ],
+          "mean_cities": 3.97,
+          "mean_captures": 2.61
+        },
+        "India": {
+          "wins": 40,
+          "seats": 383,
+          "win_percent": 10.44,
+          "wilson_95_percent": [
+            7.76,
+            13.91
+          ],
+          "mean_cities": 3.94,
+          "mean_captures": 3.09
+        },
+        "Mongols": {
+          "wins": 27,
+          "seats": 384,
+          "win_percent": 7.03,
+          "wilson_95_percent": [
+            4.88,
+            10.04
+          ],
+          "mean_cities": 2.98,
+          "mean_captures": 2.48
+        },
+        "Poland": {
+          "wins": 73,
+          "seats": 383,
+          "win_percent": 19.06,
+          "wilson_95_percent": [
+            15.44,
+            23.29
+          ],
+          "mean_cities": 5.98,
+          "mean_captures": 4.73
+        },
+        "Rome": {
+          "wins": 16,
+          "seats": 383,
+          "win_percent": 4.18,
+          "wilson_95_percent": [
+            2.59,
+            6.68
+          ],
+          "mean_cities": 2.11,
+          "mean_captures": 2.96
+        },
+        "Sparta": {
+          "wins": 35,
+          "seats": 384,
+          "win_percent": 9.11,
+          "wilson_95_percent": [
+            6.63,
+            12.41
+          ],
+          "mean_cities": 5.25,
+          "mean_captures": 5.96
+        },
+        "Switzerland": {
+          "wins": 32,
+          "seats": 383,
+          "win_percent": 8.36,
+          "wilson_95_percent": [
+            5.98,
+            11.56
+          ],
+          "mean_cities": 3.91,
+          "mean_captures": 1.95
+        }
+      }
+    },
+    "games_without_poland": {
+      "games": 192,
+      "identical_player_records": 192
+    },
+    "poland_economy_before": {
+      "gold": 205.58,
+      "gold_spent": 2455.37,
+      "gold_hoarded_peak": 501.42,
+      "cities": 4.06,
+      "cities_captured": 3.09,
+      "population": 35.0,
+      "vp": 2.72
+    },
+    "poland_economy_after": {
+      "gold": 270.87,
+      "gold_spent": 4383.85,
+      "gold_hoarded_peak": 769.3,
+      "cities": 6.01,
+      "cities_captured": 4.74,
+      "population": 49.24,
+      "vp": 3.93
+    }
+  },
+  "rule_off_control": {
+    "completed_pairs": 8,
+    "before_wins": 0,
+    "after_wins": 0,
+    "gains": 0,
+    "losses": 0,
+    "exact_paired_p": 1,
+    "identical_player_records": 8
+  },
+  "commands": {
+    "full": [
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-prototype/target/release/legatum-sim",
+      "--games",
+      "384",
+      "--seed",
+      "48112026",
+      "--players",
+      "8",
+      "--difficulty",
+      "hard",
+      "--brain",
+      "scripted",
+      "--threads",
+      "12",
+      "--all-factions",
+      "--label",
+      "census",
+      "--out-dir",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain/census",
+      "--status-file",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain/status.json"
+    ],
+    "half": [
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-prototype/target/release/legatum-sim",
+      "--games",
+      "384",
+      "--seed",
+      "48112026",
+      "--players",
+      "8",
+      "--difficulty",
+      "hard",
+      "--brain",
+      "scripted",
+      "--threads",
+      "12",
+      "--all-factions",
+      "--label",
+      "census",
+      "--out-dir",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/census",
+      "--status-file",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/status.json"
+    ],
+    "heldout_before": [
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-baseline-sim",
+      "--games",
+      "576",
+      "--seed",
+      "12282026",
+      "--players",
+      "8",
+      "--difficulty",
+      "hard",
+      "--brain",
+      "scripted",
+      "--threads",
+      "12",
+      "--all-factions",
+      "--label",
+      "holdout-before",
+      "--out-dir",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/holdout-before",
+      "--status-file",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/status.json"
+    ],
+    "heldout_after": [
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-prototype/target/release/legatum-sim",
+      "--games",
+      "576",
+      "--seed",
+      "12282026",
+      "--players",
+      "8",
+      "--difficulty",
+      "hard",
+      "--brain",
+      "scripted",
+      "--threads",
+      "12",
+      "--all-factions",
+      "--label",
+      "holdout-after",
+      "--out-dir",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/holdout-after",
+      "--status-file",
+      "/home/hayek/Documents/Codex/2026-11-27/git-github-com-samcorcos-legatum-git/work/poland-grain-half/status.json"
+    ],
+    "off": [
+      "../work/poland-grain-prototype/target/release/legatum-sim",
+      "--games",
+      "8",
+      "--seed",
+      "28112026",
+      "--players",
+      "8",
+      "--difficulty",
+      "hard",
+      "--brain",
+      "scripted",
+      "--threads",
+      "4",
+      "--factions",
+      "Poland,Switzerland,India,Byzantium,Germany,Mongols,Sparta,Athens",
+      "--rotate-factions",
+      "--rule-off",
+      "poland_grain_trade",
+      "--label",
+      "off-check",
+      "--out-dir",
+      "../work/poland-grain-half/off-check"
+    ]
+  },
+  "simulator_sha256": {
+    "poland-grain-baseline-sim": "9df4cf3a3a839ec257cb76a82556f38cf98d174711f665c65957fe06a13ff5a5",
+    "poland-grain-full-sim": "7388754d213ca8a7b1d753de9ba22e769cb43bc825a90f1eef8efe7ed3253746",
+    "poland-grain-prototype/target/release/legatum-sim": "cf2d3c9e5adfcbba018cea45f217a9593546ee58c92bff6dd5a8106febc0d3ec"
+  },
+  "limitations": [
+    "AI results are not human multiplayer balance certification.",
+    "Egypt remains an outlier; this change affects only Poland.",
+    "End-of-game treasury, spending and city averages reflect differing survival and game lengths.",
+    "Simulations used the isolated rules-69 prototype; the local rules-70 implementation has byte-identical economy, ablation, and Poland test sources. The version bump changes save compatibility, not game logic."
+  ],
+  "implementation": {
+    "applied_locally": true,
+    "rules_version": 70,
+    "source_sha256": {
+      "crates/core/src/economy.rs": "b99a01e83365a0e6de11840ac5013891b89a0c112b9a5005546ee1ed0bf0bc8d",
+      "crates/core/src/experiments.rs": "a5b64e7eb80b62a44b90ca8f3643a437a85208bb90d7da82bcd03c6b8b630594",
+      "crates/core/src/poland_tests.rs": "01f3b82851bdf9435f83e1a5a600656a0510482823d9be69fc55456c763c9476"
+    },
+    "committed": false,
+    "pushed": false,
+    "changed_files": [
+      ".claude/skills/legatum-factions/SKILL.md",
+      ".claude/skills/legatum-rules/references/economy-and-purchases.md",
+      ".claude/skills/legatum-rules/references/factions.md",
+      ".claude/skills/legatum-rules/references/history.md",
+      ".claude/skills/legatum-rules/references/index.md",
+      "app/e2e/saves/p892-alliance-loop-t20.current.legatum.gz",
+      "app/e2e/saves/p892-fighter-t204-1432.current.legatum.gz",
+      "app/e2e/saves/p892-race-panel-t203.current.legatum.gz",
+      "app/e2e/saves/p895-athens-bomber-1916.current.legatum.gz",
+      "app/e2e/saves/sidebar-mid-t117.current.legatum.gz",
+      "app/src/data.ts",
+      "app/src/factionSheets.ts",
+      "app/src/rules.generated.json",
+      "app/src/test/fixtures/postgame-rival-win.current.json",
+      "app/src/test/fixtures/postgame-swiss-win.current.json",
+      "app/src/test/uniquePieces.wasm.test.ts",
+      "crates/ai/tests/ui_rules.rs",
+      "crates/core/src/economy.rs",
+      "crates/core/src/experiments.rs",
+      "crates/core/src/lib.rs",
+      "crates/core/src/poland_tests.rs",
+      "crates/wasm/tests/fixtures/playtest-switzerland-bankrupt-turn7.current.legatum",
+      "crates/wasm/tests/fixtures/playtest3-g18-turn17.json",
+      "crates/wasm/tests/fixtures/playtest3-g2-turn6.current.json",
+      "crates/wasm/tests/fixtures/playtest3-g20-turn102.json",
+      "crates/wasm/tests/fixtures/playtest3-g21-turn106.json",
+      "crates/wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum",
+      "crates/wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum",
+      "crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum",
+      "crates/wasm/tests/fixtures/saves/p893-unseen-attacker-2119.current.legatum",
+      "crates/wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum",
+      "crates/wasm/tests/fixtures/saves/p894-rects-t36.current.legatum",
+      "scenarios/lab/athens-after-the-riflemen.json",
+      "scenarios/lab/athens-break-the-hold.json",
+      "scenarios/lab/athens-stop-the-snowball.json",
+      "scenarios/lab/athens-take-german-city.json",
+      "scenarios/lab/aztecs-eight-by-seventy.json",
+      "scenarios/lab/aztecs-hold-chalco-texcoco.json",
+      "scenarios/lab/aztecs-hold-three.json",
+      "scenarios/lab/aztecs-swiss-spearmen.json",
+      "scenarios/lab/aztecs-take-cologne.json",
+      "scenarios/lab/byzantium-break-the-fire.json",
+      "scenarios/lab/celts-break-the-reserve.json",
+      "scenarios/lab/celts-parked-at-st-gallen.json",
+      "scenarios/lab/celts-steal-a-settler.json",
+      "scenarios/lab/celts-stop-the-horde.json",
+      "scenarios/lab/celts-strike-the-leader.json",
+      "scenarios/lab/germany-defend-essen.json",
+      "scenarios/lab/germany-take-gergovia.json",
+      "scenarios/lab/germany-two-cities-one-turn.json",
+      "scenarios/lab/hold-athens.json",
+      "scenarios/lab/india-concentrate-early-tanks.json",
+      "scenarios/lab/india-finish-early-tanks.json",
+      "scenarios/lab/india-no-niter.json",
+      "scenarios/lab/india-strike-the-leader.json",
+      "scenarios/lab/india-take-the-settler.json",
+      "scenarios/lab/mongols-eight-points.json",
+      "scenarios/lab/mongols-ride-to-dyrrachium.json",
+      "scenarios/lab/mongols-turn-on-the-banker.json",
+      "scenarios/lab/mongols-wide-india.json",
+      "scenarios/lab/sparta-before-the-walls.json",
+      "scenarios/lab/sparta-next-door.json",
+      "scenarios/lab/sparta-walled-nicomedia.json",
+      "scenarios/lab/supported-defence-hold.json",
+      "scenarios/lab/supported-defence-take.json",
+      "scenarios/lab/swiss-hold-biel.json",
+      "scenarios/lab/swiss-hold-the-south.json",
+      "scenarios/lab/swiss-strike-the-busy-horde.json",
+      "scenarios/lab/swiss-strongbox.json",
+      "scenarios/lab/swiss-walls-athens.json",
+      "scenarios/opening-race.json",
+      "scenarios/runaway-conqueror.json",
+      "scenarios/rush-defense.json",
+      "scenarios/rush-offense.json",
+      "scenarios/war/war-athens-two-pikemen-t112.json",
+      "scenarios/war/war-break-the-hold-t168.json",
+      "scenarios/war/war-german-air-early.json",
+      "scenarios/war/war-german-air-t219.json",
+      "scenarios/war/war-golden-horde-thin.json",
+      "scenarios/war/war-hollow-swiss-t76.json",
+      "scenarios/war/war-india-chur-ring.json",
+      "scenarios/war/war-india-sparta-t142.json",
+      "scenarios/war/war-mongol-bombers-t150.json",
+      "scenarios/war/war-mongol-rush.json",
+      "scenarios/war/war-mongols-chur-t137.json",
+      "scenarios/war/war-sparta-all-out.json",
+      "scenarios/war/war-sparta-next-door-t101.json",
+      "scenarios/war/war-sparta-nicaea.json",
+      "scenarios/war/war-sparta-walls.json",
+      "scenarios/war/war-swiss-hold-biel.json",
+      "scenarios/war/war-swiss-poachers.json",
+      "scenarios/war/war-swiss-tepid-t180.json",
+      "scenarios/war/war-swiss-tepid-t220.json"
+    ]
+  },
+  "headline_paired_results": {
+    "original": {
+      "before": {
+        "wins": 25,
+        "seats": 256,
+        "win_percent": 9.77,
+        "wilson_95_percent": [
+          6.7,
+          14.02
+        ],
+        "mean_cities": 4.21,
+        "mean_captures": 3.36
+      },
+      "after": {
+        "wins": 59,
+        "seats": 256,
+        "win_percent": 23.05,
+        "wilson_95_percent": [
+          18.31,
+          28.58
+        ],
+        "mean_cities": 5.9,
+        "mean_captures": 4.65
+      }
+    },
+    "fresh": {
+      "before": {
+        "wins": 34,
+        "seats": 383,
+        "win_percent": 8.88,
+        "wilson_95_percent": [
+          6.42,
+          12.15
+        ],
+        "mean_cities": 4.06,
+        "mean_captures": 3.09
+      },
+      "after": {
+        "wins": 73,
+        "seats": 383,
+        "win_percent": 19.06,
+        "wilson_95_percent": [
+          15.44,
+          23.29
+        ],
+        "mean_cities": 5.98,
+        "mean_captures": 4.73
+      }
+    }
+  },
+  "verification": {
+    "core_ai_lib_tests": {
+      "passed": 2058,
+      "ignored": 3
+    },
+    "faction_integration_tests": {
+      "passed": 29
+    },
+    "targeted_ui_and_wasm_tests": {
+      "passed": 56
+    },
+    "save_regression_tests": {
+      "passed": 12
+    },
+    "ui_rules_export": "passed",
+    "clippy_workspace_all_targets": "passed",
+    "app_build": "passed",
+    "wasm_build": "passed",
+    "fmt_and_diff_check": "passed",
+    "fixtures_verified_version_only": 79,
+    "replay_and_scenario_checks": {
+      "determinism_tests_passed": 12,
+      "runner_pin_tests_passed": 2,
+      "repin_completed": true,
+      "scenario_hashes_verified": 61
+    },
+    "test_invocation_note": "An extra invocation named nonexistent target save_fixtures; the eight actual named save-regression suites were run successfully (12 tests).",
+    "final_diff_review": "Only the 14 announced implementation/reference files and 79 version-only save/scenario fixtures changed this turn; no unintended changes."
+  }
+}

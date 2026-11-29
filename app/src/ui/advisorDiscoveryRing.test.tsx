@@ -7,6 +7,7 @@ import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
 import { targetElement } from './Advisor';
 import { discoverySuggestion } from './advisorDiscovery';
+import { SidebarFactionGoal } from './FactionGoalProgress';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
 import { AirWing } from './AirWing';
@@ -118,6 +119,21 @@ it('rings the exact rival row named in the diplomacy lesson even when another me
   const ringed = target?.kind === 'control' ? targetElement(target) : null;
   expect(ringed?.dataset.rivalTeam).toBe(String(firstMet.team));
   expect(ringed?.textContent).toContain(namedRival);
+});
+
+
+it('rings Poland’s actual Gold breakdown, occupied city link and Muster disclosure', () => {
+  view.players.find((p) => p.id === view.me)!.faction = 'Poland';
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const mounted = render(<CityPanel city={city} view={view} />);
+  expect(targetElement({ kind: 'control', name: 'cityGold' })?.textContent).toContain('Gold');
+  const unit = { ...view.units.find((u) => u.owner === view.me)!, kind: 'Cuirassier' as const, pos: city.pos, military: true, level: 1 };
+  mounted.rerender(<UnitPanel unit={unit} view={view} />);
+  expect(targetElement({ kind: 'control', name: 'openCity' })?.textContent).toBe('Open city');
+  view.faction_goal = { value: 1, target: 4, done: false, live: true, label: '1 of 4 mounted garrisons' };
+  view.actions = {};
+  mounted.rerender(<SidebarFactionGoal view={view} />);
+  expect(targetElement({ kind: 'control', name: 'factionGoal' })?.textContent).toContain('General Muster');
 });
 
 it('rings the exact rival row named in the Diplomatic Deals lesson', () => {

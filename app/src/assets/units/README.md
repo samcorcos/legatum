@@ -113,6 +113,7 @@ Six faction replacements, each with the full set (`-source`, `-256`, `-64`, `-48
 
 | Slug | Faction, replaces | Subject |
 | --- | --- | --- |
+| `winged-hussar` | Poland, Cuirassier | Armoured early modern Polish cavalryman with a lance and a rigid feathered wing rising behind the rider, on a cream tabletop disc. |
 | `eagle-warrior` | Aztecs, Spearman | Eagle Warrior in feathered suit and eagle-head helmet, macuahuitl raised, round feathered shield. |
 | `gaesatae` | Celts, Phalangite | Bare-chested Gaesatae with woad spirals and gold torc, spear cocked back, tall oval shield. |
 | `peltast` | Athens, Composite Archer | Skirmisher side-on, left foot forward, in red chiton, indigo cloak and fox-fur cap: the right hand carries a javelin palm up beside the head, point forward; the left holds the wicker crescent pelte out front by its inner grip with two equal-length spare javelins behind it, points forward (v6: the hand repainted by an image edit of a crop, composited back). |

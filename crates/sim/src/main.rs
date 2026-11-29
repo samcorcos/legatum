@@ -9,6 +9,7 @@ mod goal_city_telemetry;
 mod hold_telemetry;
 mod lobby;
 mod openings;
+mod poland_telemetry;
 mod primitive_telemetry;
 mod proxy_benchmark;
 mod replay;

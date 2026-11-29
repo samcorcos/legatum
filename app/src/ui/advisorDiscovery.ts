@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, itemKey, itemName, SIEGE_USES_IRON, RULES, unitClass, factionGoalVp } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle } from '../empires';
 import { tombWorking } from '../goalCities';
@@ -12,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage', 'polandGrain', 'polandClothHall', 'polandHussar', 'polandOccupation', 'polandMuster'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -58,6 +58,39 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  const selectedCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
+  if (faction === 'Poland' && selectedCity?.detail && selectedCity.detail.resistance === 0
+      && selectedCity.occupation_lock == null && safe(selectedCity.pos) && !cityOrder(selectedCity.id)) {
+    const d = selectedCity.detail;
+    if (available('polandGrain') && d.yields.sources.some((s) => s.label.startsWith('Grain trade') && s.yields.gold > 0)) {
+      return lesson('polandGrain', 'See what Grain Trade earns',
+        `Each city earns 1 Gold per ${RULES.polandGrainFoodPerGold} surplus Food after feeding its people. The Food still grows the city.`,
+        [{ instruction: `${click} Gold in the city’s yields to see Grain Trade in the breakdown.`, target: control('cityGold') }], 0);
+    }
+    if (!cityAutomationFocus(selectedCity.id, v, ctx.orders)) {
+      const clothHall = d.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Market' && o.turns >= 0 && !o.resource_blocker);
+      if (available('polandClothHall') && clothHall) return lesson('polandClothHall', 'Build your Cloth Hall',
+        'A Cloth Hall gives +5 Gold each turn. It replaces the Market, which gives +3 Gold.',
+        [{ instruction: `${click} Build Cloth Hall.`, target: control('build', itemKey(clothHall.item)) }], 0);
+      const hussar = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Cuirassier' && o.turns >= 0 && !o.resource_blocker);
+      if (available('polandHussar') && hussar) return lesson('polandHussar', 'Train a Winged Hussar',
+        `Winged Hussars gain +${RULES.specialUnitNumbers.hussarChargePercent}% strength when charging, before other bonuses. Poland pays 2 Gold per military unit each turn after its first two; Scouts are free.`,
+        [{ instruction: `${click} Build Winged Hussar. Upgrading it keeps its promotions but loses the charge bonus.`, target: control('build', itemKey(hussar.item)) }], 0);
+    }
+  }
+  const selectedMounted = faction === 'Poland' && ctx.selection?.kind === 'unit'
+    ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && unitClass(u.kind) === 'Mounted') : undefined;
+  if (selectedMounted && selectedMounted.occupation_lock == null && !ctx.orders.some((o) => 'unit' in o && o.unit === selectedMounted.id)) {
+    const occupied = cities.find((c) => hexEq(c.pos, selectedMounted.pos) && c.occupation_lock != null);
+    if (occupied && available('polandOccupation')) return lesson('polandOccupation', 'Your cavalry can leave this city',
+      'Polish cavalry and armour can leave occupied cities during war. The city still cannot build or buy until Peace or the former owner’s elimination.',
+      [{ instruction: `${click} Open city to check its occupation. Select your unit again to move it.`, target: control('openCity') }], 0);
+    if (!ctx.touch && available('polandMuster') && (selectedMounted.level ?? 0) >= RULES.polandMusterLevel && v.faction_goal && (v.players.find((p) => p.id === v.me)?.goal_rule ?? 'Muster') === 'Muster' && safe(selectedMounted.pos)) {
+      return lesson('polandMuster', 'Check your General Muster',
+        `Level ${RULES.polandMusterLevel} or higher mounted garrisons in ${v.faction_goal.target} of your cities earn ${factionGoalVp('Poland')} VP. Armour counts. You lose the VP while fewer cities have these garrisons.`,
+        [{ instruction: `${click} General Muster in the Victory race to see your progress.`, target: control('factionGoal') }], 0);
+    }
+  }
   if (available('pillage')) {
     const pillager = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)

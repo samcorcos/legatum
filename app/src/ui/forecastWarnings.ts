@@ -36,6 +36,7 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
 /** Occupation lock: warns before a military unit enters a captured city, or captures one, that it will stay as its garrison. */
 export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
+  if (mover.occupation_exempt) return `Polish cavalry and armour can leave ${city.name} during the war; the city still builds and buys nothing until Peace.`;
   return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
 }
 

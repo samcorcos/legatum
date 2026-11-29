@@ -4554,6 +4554,24 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
+                    // Fund enough cavalry to campaign and eventually commit veterans to the muster.
+                    if self.faction == Faction::Poland
+                        && cities >= 2
+                        && t.army >= 2
+                        && solvent
+                        && composition::is_mounted(unit)
+                        && self.best_mounted_option(c) == Some(unit)
+                        && self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .filter(|u| composition::is_mounted(u.kind))
+                            .count()
+                            < self.ctx.own_cities.len() + 2
+                        && t.army < self.desired_army().max(cities + 2)
+                    {
+                        return 2500 + composition::quality(unit) + self.composition_bonus(unit);
+                    }
                     let mounted = self.mongol_horde()
                         && composition::is_mounted(unit)
                         && self.best_mounted_option(c) == Some(unit);

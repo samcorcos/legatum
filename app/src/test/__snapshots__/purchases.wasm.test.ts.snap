@@ -9487,6 +9487,1073 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Mongols 160`] = `null`;
 
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 1`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 2`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 3`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      388,
+    ],
+  ],
+  "total": 388,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 4`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 5`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 6`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      394,
+    ],
+  ],
+  "total": 394,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 7`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 8`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 9`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      402,
+    ],
+  ],
+  "total": 402,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 10`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 11`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 12`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      414,
+    ],
+  ],
+  "total": 414,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 13`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 14`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 15`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      422,
+    ],
+  ],
+  "total": 422,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 16`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 17`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 18`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      504,
+    ],
+  ],
+  "total": 504,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 19`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 20`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 21`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      514,
+    ],
+  ],
+  "total": 514,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 22`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 23`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 24`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      525,
+    ],
+  ],
+  "total": 525,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 25`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 26`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 27`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      539,
+    ],
+  ],
+  "total": 539,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 28`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 29`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 30`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      551,
+    ],
+  ],
+  "total": 551,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 31`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 32`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 33`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      654,
+    ],
+  ],
+  "total": 654,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 34`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 35`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 36`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      670,
+    ],
+  ],
+  "total": 670,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 37`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 38`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 39`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      686,
+    ],
+  ],
+  "total": 686,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 40`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 41`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 42`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      702,
+    ],
+  ],
+  "total": 702,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 43`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 44`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 45`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 46`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 47`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 48`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      840,
+    ],
+  ],
+  "total": 840,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 49`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 50`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 51`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      862,
+    ],
+  ],
+  "total": 862,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 52`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 53`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 54`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      884,
+    ],
+  ],
+  "total": 884,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 55`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 56`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+  {
+    "label": "B",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 5,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 57`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      906,
+    ],
+  ],
+  "total": 906,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 58`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 59`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 60`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      930,
+    ],
+  ],
+  "total": 930,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 61`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 62`] = `
+[
+  {
+    "label": "A",
+    "yields": {
+      "food": 0,
+      "gold": 0,
+      "production": 3,
+      "science": 0,
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 63`] = `
+{
+  "food": 23,
+  "gold": 14,
+  "production": 18,
+  "science": 24,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 64`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 65`] = `
+{
+  "food": 17,
+  "gold": 6,
+  "production": 3,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 66`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 67`] = `
+{
+  "parts": [
+    [
+      "Base upgrade Gold",
+      116,
+    ],
+    [
+      "Military Engineering (50%)",
+      -58,
+    ],
+    [
+      "Base upgrade Gold",
+      160,
+    ],
+    [
+      "Military Engineering (50%)",
+      -80,
+    ],
+    [
+      "Base upgrade Gold",
+      100,
+    ],
+    [
+      "Military Engineering (50%)",
+      -50,
+    ],
+  ],
+  "total": 188,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 68`] = `188`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 69`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 70`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 71`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 72`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 73`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 74`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 75`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 76`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 77`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 78`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 79`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 80`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 81`] = `0`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 82`] = `
+{
+  "parts": [],
+  "total": 0,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 83`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      388,
+    ],
+  ],
+  "total": 388,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 84`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 85`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 86`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      394,
+    ],
+  ],
+  "total": 394,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 87`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 88`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 89`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      402,
+    ],
+  ],
+  "total": 402,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 90`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 91`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 92`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      414,
+    ],
+  ],
+  "total": 414,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 93`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 94`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 95`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      422,
+    ],
+  ],
+  "total": 422,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 96`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 97`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 98`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      504,
+    ],
+  ],
+  "total": 504,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 99`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 100`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 101`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      514,
+    ],
+  ],
+  "total": 514,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 102`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 103`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 104`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      525,
+    ],
+  ],
+  "total": 525,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 105`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 106`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 107`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      539,
+    ],
+  ],
+  "total": 539,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 108`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 109`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 110`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      551,
+    ],
+  ],
+  "total": 551,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 111`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 112`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 113`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      654,
+    ],
+  ],
+  "total": 654,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 114`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 115`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 116`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      670,
+    ],
+  ],
+  "total": 670,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 117`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 118`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 119`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      686,
+    ],
+  ],
+  "total": 686,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 120`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 121`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 122`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      702,
+    ],
+  ],
+  "total": 702,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 123`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 124`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 125`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      720,
+    ],
+  ],
+  "total": 720,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 126`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 127`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 128`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      840,
+    ],
+  ],
+  "total": 840,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 129`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 130`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 131`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      862,
+    ],
+  ],
+  "total": 862,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 132`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 133`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 134`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      884,
+    ],
+  ],
+  "total": 884,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 135`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 136`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 137`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      906,
+    ],
+  ],
+  "total": 906,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 138`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 139`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 140`] = `
+{
+  "parts": [
+    [
+      "Listed cost",
+      930,
+    ],
+  ],
+  "total": 930,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 141`] = `
+{
+  "upgrades": [],
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 142`] = `[]`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 143`] = `
+{
+  "food": 23,
+  "gold": 14,
+  "production": 27,
+  "science": 24,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 144`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      142,
+    ],
+  ],
+  "total": 142,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 145`] = `
+{
+  "food": 17,
+  "gold": 6,
+  "production": 9,
+  "science": 3,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 146`] = `
+{
+  "parts": [
+    [
+      "Population growth",
+      94,
+    ],
+  ],
+  "total": 94,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 147`] = `
+{
+  "parts": [
+    [
+      "Base upgrade Gold",
+      116,
+    ],
+    [
+      "Military Engineering (50%)",
+      -58,
+    ],
+    [
+      "Base upgrade Gold",
+      160,
+    ],
+    [
+      "Military Engineering (50%)",
+      -80,
+    ],
+    [
+      "Base upgrade Gold",
+      100,
+    ],
+    [
+      "Military Engineering (50%)",
+      -50,
+    ],
+    [
+      "Base upgrade Gold",
+      120,
+    ],
+    [
+      "Military Engineering (50%)",
+      -60,
+    ],
+    [
+      "Base upgrade Gold",
+      140,
+    ],
+    [
+      "Military Engineering (50%)",
+      -70,
+    ],
+  ],
+  "total": 318,
+}
+`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 148`] = `318`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 149`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 150`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 151`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 152`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 153`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 154`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 155`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 156`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 157`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 158`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 159`] = `null`;
+
+exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Poland 160`] = `null`;
+
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Rome 1`] = `0`;
 
 exports[`WASM purchase behavior > Full-tree quotes and faction effects match WASM for Rome 2`] = `
@@ -15153,6 +16220,515 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
 `;
 
 exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Army metric agree with native scoring 3`] = `6313`;
+
+exports[`WASM purchase behavior > Poland unit strengths and health-weighted Army metric agree with native scoring 1`] = `
+[
+  {
+    "kind": "Scout",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 5,
+    "upgrade": null,
+  },
+  {
+    "kind": "Settler",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 0,
+    "upgrade": null,
+  },
+  {
+    "kind": "Spearman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 20,
+    "upgrade": null,
+  },
+  {
+    "kind": "Archer",
+    "moves": 2,
+    "ranged": 15,
+    "strength": 8,
+    "upgrade": null,
+  },
+  {
+    "kind": "Pikeman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 32,
+    "upgrade": null,
+  },
+  {
+    "kind": "Crossbowman",
+    "moves": 2,
+    "ranged": 31,
+    "strength": 22,
+    "upgrade": null,
+  },
+  {
+    "kind": "Musketman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 44,
+    "upgrade": null,
+  },
+  {
+    "kind": "HeirToTheThrone",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 0,
+    "upgrade": null,
+  },
+  {
+    "kind": "Horseman",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 26,
+    "upgrade": null,
+  },
+  {
+    "kind": "Knight",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 42,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cavalry",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 79,
+    "upgrade": null,
+  },
+  {
+    "kind": "Tank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 94,
+    "upgrade": 86,
+  },
+  {
+    "kind": "AutonomousArmour",
+    "moves": 6,
+    "ranged": 0,
+    "strength": 173,
+    "upgrade": null,
+  },
+  {
+    "kind": "Rifleman",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 61,
+    "upgrade": null,
+  },
+  {
+    "kind": "Infantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 89,
+    "upgrade": 70,
+  },
+  {
+    "kind": "HunterKiller",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 161,
+    "upgrade": null,
+  },
+  {
+    "kind": "FieldCannon",
+    "moves": 2,
+    "ranged": 65,
+    "strength": 50,
+    "upgrade": null,
+  },
+  {
+    "kind": "Artillery",
+    "moves": 2,
+    "ranged": 98,
+    "strength": 77,
+    "upgrade": 55,
+  },
+  {
+    "kind": "CombatDrone",
+    "moves": 3,
+    "ranged": 181,
+    "strength": 144,
+    "upgrade": null,
+  },
+  {
+    "kind": "Fighter",
+    "moves": 1,
+    "ranged": 103,
+    "strength": 103,
+    "upgrade": 70,
+  },
+  {
+    "kind": "Bomber",
+    "moves": 1,
+    "ranged": 114,
+    "strength": 64,
+    "upgrade": 80,
+  },
+  {
+    "kind": "StealthFighter",
+    "moves": 1,
+    "ranged": 167,
+    "strength": 167,
+    "upgrade": null,
+  },
+  {
+    "kind": "StealthBomber",
+    "moves": 1,
+    "ranged": 184,
+    "strength": 104,
+    "upgrade": null,
+  },
+  {
+    "kind": "Phalangite",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 25,
+    "upgrade": 42,
+  },
+  {
+    "kind": "CompositeArcher",
+    "moves": 2,
+    "ranged": 22,
+    "strength": 14,
+    "upgrade": 46,
+  },
+  {
+    "kind": "Cataphract",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 33,
+    "upgrade": 54,
+  },
+  {
+    "kind": "Arquebusier",
+    "moves": 2,
+    "ranged": 45,
+    "strength": 34,
+    "upgrade": null,
+  },
+  {
+    "kind": "Cuirassier",
+    "moves": 4,
+    "ranged": 0,
+    "strength": 57,
+    "upgrade": null,
+  },
+  {
+    "kind": "TrenchInfantry",
+    "moves": 2,
+    "ranged": 0,
+    "strength": 74,
+    "upgrade": 130,
+  },
+  {
+    "kind": "Howitzer",
+    "moves": 2,
+    "ranged": 80,
+    "strength": 62,
+    "upgrade": 105,
+  },
+  {
+    "kind": "EarlyTank",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 86,
+    "upgrade": 160,
+  },
+  {
+    "kind": "Biplane",
+    "moves": 1,
+    "ranged": 60,
+    "strength": 60,
+    "upgrade": 130,
+  },
+  {
+    "kind": "MechanisedInfantry",
+    "moves": 3,
+    "ranged": 0,
+    "strength": 107,
+    "upgrade": null,
+  },
+  {
+    "kind": "MainBattleTank",
+    "moves": 5,
+    "ranged": 0,
+    "strength": 113,
+    "upgrade": null,
+  },
+  {
+    "kind": "RocketArtillery",
+    "moves": 2,
+    "ranged": 118,
+    "strength": 92,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetFighter",
+    "moves": 1,
+    "ranged": 124,
+    "strength": 124,
+    "upgrade": null,
+  },
+  {
+    "kind": "JetBomber",
+    "moves": 1,
+    "ranged": 137,
+    "strength": 77,
+    "upgrade": null,
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Poland unit strengths and health-weighted Army metric agree with native scoring 2`] = `
+[
+  {
+    "cost": 54,
+    "item": {
+      "kind": "Unit",
+      "unit": "Scout",
+    },
+  },
+  {
+    "cost": 63,
+    "item": {
+      "kind": "Unit",
+      "unit": "Settler",
+    },
+  },
+  {
+    "cost": 72,
+    "item": {
+      "kind": "Unit",
+      "unit": "Spearman",
+    },
+  },
+  {
+    "cost": 118,
+    "item": {
+      "kind": "Unit",
+      "unit": "Archer",
+    },
+  },
+  {
+    "cost": 136,
+    "item": {
+      "kind": "Unit",
+      "unit": "Pikeman",
+    },
+  },
+  {
+    "cost": 192,
+    "item": {
+      "kind": "Unit",
+      "unit": "Crossbowman",
+    },
+  },
+  {
+    "cost": 189,
+    "item": {
+      "kind": "Unit",
+      "unit": "Musketman",
+    },
+  },
+  {
+    "cost": 99,
+    "item": {
+      "kind": "Unit",
+      "unit": "Horseman",
+    },
+  },
+  {
+    "cost": 183,
+    "item": {
+      "kind": "Unit",
+      "unit": "Knight",
+    },
+  },
+  {
+    "cost": 340,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cavalry",
+    },
+  },
+  {
+    "cost": 462,
+    "item": {
+      "kind": "Unit",
+      "unit": "Tank",
+    },
+  },
+  {
+    "cost": 630,
+    "item": {
+      "kind": "Unit",
+      "unit": "AutonomousArmour",
+    },
+  },
+  {
+    "cost": 261,
+    "item": {
+      "kind": "Unit",
+      "unit": "Rifleman",
+    },
+  },
+  {
+    "cost": 360,
+    "item": {
+      "kind": "Unit",
+      "unit": "Infantry",
+    },
+  },
+  {
+    "cost": 496,
+    "item": {
+      "kind": "Unit",
+      "unit": "HunterKiller",
+    },
+  },
+  {
+    "cost": 311,
+    "item": {
+      "kind": "Unit",
+      "unit": "FieldCannon",
+    },
+  },
+  {
+    "cost": 396,
+    "item": {
+      "kind": "Unit",
+      "unit": "Artillery",
+    },
+  },
+  {
+    "cost": 504,
+    "item": {
+      "kind": "Unit",
+      "unit": "CombatDrone",
+    },
+  },
+  {
+    "cost": 552,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthFighter",
+    },
+  },
+  {
+    "cost": 636,
+    "item": {
+      "kind": "Unit",
+      "unit": "StealthBomber",
+    },
+  },
+  {
+    "cost": 99,
+    "item": {
+      "kind": "Unit",
+      "unit": "Phalangite",
+    },
+  },
+  {
+    "cost": 151,
+    "item": {
+      "kind": "Unit",
+      "unit": "CompositeArcher",
+    },
+  },
+  {
+    "cost": 135,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cataphract",
+    },
+  },
+  {
+    "cost": 244,
+    "item": {
+      "kind": "Unit",
+      "unit": "Arquebusier",
+    },
+  },
+  {
+    "cost": 250,
+    "item": {
+      "kind": "Unit",
+      "unit": "Cuirassier",
+    },
+  },
+  {
+    "cost": 306,
+    "item": {
+      "kind": "Unit",
+      "unit": "TrenchInfantry",
+    },
+  },
+  {
+    "cost": 351,
+    "item": {
+      "kind": "Unit",
+      "unit": "Howitzer",
+    },
+  },
+  {
+    "cost": 396,
+    "item": {
+      "kind": "Unit",
+      "unit": "EarlyTank",
+    },
+  },
+  {
+    "cost": 340,
+    "item": {
+      "kind": "Unit",
+      "unit": "Biplane",
+    },
+  },
+  {
+    "cost": 423,
+    "item": {
+      "kind": "Unit",
+      "unit": "MechanisedInfantry",
+    },
+  },
+  {
+    "cost": 540,
+    "item": {
+      "kind": "Unit",
+      "unit": "MainBattleTank",
+    },
+  },
+  {
+    "cost": 445,
+    "item": {
+      "kind": "Unit",
+      "unit": "RocketArtillery",
+    },
+  },
+  {
+    "cost": 470,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetFighter",
+    },
+  },
+  {
+    "cost": 540,
+    "item": {
+      "kind": "Unit",
+      "unit": "JetBomber",
+    },
+  },
+]
+`;
+
+exports[`WASM purchase behavior > Poland unit strengths and health-weighted Army metric agree with native scoring 3`] = `6313`;
 
 exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army metric agree with native scoring 1`] = `
 [

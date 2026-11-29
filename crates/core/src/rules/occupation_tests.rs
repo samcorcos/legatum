@@ -373,3 +373,54 @@ fn the_civ_being_eliminated_clears_the_record() {
     assert_eq!(s.cities[&c].occupied_from, None);
     assert!(validate_orders(&s, PlayerId(0), &step(u)).is_empty());
 }
+
+#[test]
+fn polish_field_cavalry_leaves_but_the_city_stays_frozen() {
+    let (mut s, c, u) = occupied();
+    s.players[0].faction = Faction::Poland;
+    s.units.get_mut(&u).unwrap().kind = UnitKind::Cuirassier;
+    assert!(occupation::lock(&s, &s.units[&u]).is_none());
+    assert!(occupation::city_freeze(&s, &s.cities[&c]).is_some());
+    assert!(validate_orders(&s, PlayerId(0), &step(u)).is_empty());
+    let view = crate::view::player_view(&s, PlayerId(0));
+    assert!(
+        view.units
+            .iter()
+            .find(|v| v.id == u)
+            .unwrap()
+            .occupation_exempt
+    );
+    let (next, _) = resolve_units(&s, &orders(0, step(u)));
+    assert_eq!(next.units[&u].pos, hex(AT.0 + 1, AT.1));
+    s.units.get_mut(&u).unwrap().kind = UnitKind::Musketman;
+    assert!(occupation::lock(&s, &s.units[&u]).is_some());
+    for kind in [
+        UnitKind::Horseman,
+        UnitKind::Cataphract,
+        UnitKind::Knight,
+        UnitKind::Cuirassier,
+        UnitKind::Cavalry,
+        UnitKind::EarlyTank,
+        UnitKind::Tank,
+        UnitKind::MainBattleTank,
+        UnitKind::AutonomousArmour,
+    ] {
+        s.units.get_mut(&u).unwrap().kind = kind;
+        assert!(occupation::lock(&s, &s.units[&u]).is_none(), "{kind:?}");
+        assert!(occupation::city_freeze(&s, &s.cities[&c]).is_some());
+        assert!(
+            validate_orders(&s, PlayerId(0), &step(u)).is_empty(),
+            "{kind:?}"
+        );
+        let (next, _) = resolve_units(&s, &orders(0, step(u)));
+        assert_eq!(next.units[&u].pos, hex(AT.0 + 1, AT.1), "{kind:?}");
+    }
+    s.players[0].faction = Faction::Germany;
+    assert!(occupation::lock(&s, &s.units[&u]).is_some());
+    s.players[0].faction = Faction::Poland;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::PolandFieldCavalry);
+    assert!(occupation::lock(&s, &s.units[&u]).is_some());
+}

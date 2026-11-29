@@ -452,6 +452,7 @@ impl ViewBuilder {
             level: 0,
             xp: None,
             xp_next: None,
+            occupation_exempt: false,
             occupation_lock: None,
             upgrade_cost: None,
             heir_of: None,

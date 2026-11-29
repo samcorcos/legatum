@@ -412,7 +412,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_69_saves_round_trip_and_a_version_68_save_is_refused() {
+    fn rules_71_saves_round_trip_and_a_version_68_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -437,7 +437,7 @@ mod tests {
         // Rules 68: pillaging (`Tile::pillaged`, `Order::Pillage`, `Event::TilePillaged`) and
         // enemy-occupied tile yield & strategic-resource denial; optional `Tile::pillaged` field.
         // Rules 69: Egypt +50% Food; save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 69);
+        assert_eq!(legatum_core::RULES_VERSION, 71);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -460,7 +460,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":69"));
+        assert!(save.contains("\"save_version\":71"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

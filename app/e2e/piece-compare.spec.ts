@@ -25,6 +25,7 @@ const test = base.extend<{}, { devURL: string }>({
 
 // What each faction's card must say about its piece (the standard item's number, or the plain note).
 const SAYS: Record<(typeof FACTIONS)[number], string[]> = {
+  Poland: ['Winged Hussar replaces Cuirassier', 'Cloth Hall replaces Market', '+25% strength when charging, before other bonuses'],
   Aztecs: ['Eagle Warrior replaces Spearman', '(Spearman: 20)'],
   Switzerland: ['(Walls: 100)', '(Walls: +10)', '+50% of its strength against mounted units'],
   India: ['Revenue Office replaces Market', '+3 Gold', 'sends all its Gold to your treasury', 'War Elephant replaces Knight', '(Knight: 42)', 'only India can build it'],

@@ -16,11 +16,12 @@ Three historical candidates were painted: A (the Old World at dusk), B (the grea
 
 ## Historical people portraits (2026-10-10)
 
-Paired, unnamed adult portraits, one for each of the eleven peoples: nine finished factions plus Egypt and Rome (no faction carries the "Early design" tag now; Egypt's came off 2026-11-24). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
+Paired, unnamed adult portraits, one for each of the twelve peoples, including Poland (early design, rules 71). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
 
 | Existing faction ID | Historical people | Portrait era |
 | --- | --- | --- |
 | Switzerland | Switzerland | 16th-century Confederacy |
+| Poland | Two unnamed Polish adults | Late 16th–17th century |
 | Mongols | Mongols | 13th-century Mongol Empire |
 | Sparta | Sparta | 5th century BCE |
 | Germany | Germany | 1870s-1880s industrial Germany, Prussian/early Imperial era |

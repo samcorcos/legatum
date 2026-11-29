@@ -65,7 +65,8 @@ pub mod rules;
 /// 67: Research queues may span eras when earlier eras are fully queued first; research itself remains gated to the current era. Save shape unchanged.
 /// 68: Pillaging (`Order::Pillage`, `Tile::pillaged`, `Event::TilePillaged`) for improved resource tiles (heal +50 on Farm/Pasture, instant Gold `25 * (era + 1)` on Quarry/Mine/Saltpetre Works/Oil Well/Quartz Mine, half-cost repair via `ProductionItem::Improvement`), and enemy-occupied tile denial (at-War military units and barbarians deny both tile yields and strategic resource supply on non-city-centre tiles).
 /// 69: Egypt's Nile Food bonus is +50% (150% of normal), with unchanged Grow and surplus-Food construction.
-pub const RULES_VERSION: u32 = 69;
+/// 71: Poland with Grain Trade, Winged Hussars, Cloth Halls, mounted occupation freedom and General Muster, integrated with upstream rules 69.
+pub const RULES_VERSION: u32 = 71;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -125,3 +126,6 @@ mod aztecs_tests;
 mod pillage_tests;
 #[cfg(test)]
 mod rome_tests;
+
+#[cfg(test)]
+mod poland_tests;

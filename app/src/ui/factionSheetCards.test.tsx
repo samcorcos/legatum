@@ -16,6 +16,7 @@ const BUILDING_CARDS: Record<string, string[]> = {
   Athens: ['Lyceum'],
   Egypt: ['Royal Granary'],
   Rome: ['Castrum'],
+  Poland: ['Cloth Hall'],
 };
 
 const sheetOf = (f: (typeof FACTIONS)[number]) => {
@@ -48,9 +49,14 @@ describe('faction sheet cards', () => {
         expect(host.querySelector('[data-testid="fs-early"]')?.textContent, f).toBe('Early design');
         continue;
       }
-      // A faction with a goal carries no Early design tag: Rome's came off 2026-11-22, Egypt's after its playtest (user, 2026-11-24).
-      expect(FACTION_SHEETS[f].early, f).toBeUndefined();
-      expect(host.querySelector('[data-testid="fs-early"]'), f).toBeNull();
+      // Poland has a working goal but keeps the Early design label until balance playtesting.
+      if (f === 'Poland') {
+        expect(FACTION_SHEETS[f].early).toBe(true);
+        expect(host.querySelector('[data-testid="fs-early"]')?.textContent).toBe('Early design');
+      } else {
+        expect(FACTION_SHEETS[f].early, f).toBeUndefined();
+        expect(host.querySelector('[data-testid="fs-early"]'), f).toBeNull();
+      }
       expect(host.querySelectorAll('.fs-goal'), f).toHaveLength(1);
       expect(host.querySelector('.fs-goal-head b')!.textContent).toBe(FACTION_GOAL[f].name);
       // The sheet prints the goal's short sheet line when it has one (`FactionGoal.sheet`), else its detail.

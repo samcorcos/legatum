@@ -55,6 +55,8 @@ pub enum GoalRule {
     Colonia,
     /// Egypt: hold the royal tomb, which every city stops to build (Held).
     Tomb,
+    /// Poland: veteran mounted garrisons in at least four owned cities (Live).
+    Muster,
 }
 
 /// Switzerland: the treasury a hoard needs.
@@ -80,6 +82,8 @@ pub const COLONIA_BORDER_REACH: i32 = 2;
 /// Egypt, the Valley of the Kings: turn ends every city must work on the royal tomb before it
 /// stands. The count is kept when the work is paused.
 pub const TOMB_TURNS: u32 = 15;
+pub const MUSTER_CITIES: i32 = 4;
+pub const MUSTER_LEVEL: u8 = 1;
 
 /// The rules facts of a faction's goal. Text (names, rule sentences) lives in the app's
 /// `FACTION_GOAL`, which reads these numbers from the generated rules.
@@ -108,6 +112,7 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Aztecs => GoalRule::Swarm,
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
+        Faction::Poland => GoalRule::Muster,
     }
 }
 
@@ -142,6 +147,7 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Sakoku => None,
         GoalRule::Colonia => Some(FactionRule::RomeGoal),
         GoalRule::Tomb => Some(FactionRule::EgyptGoal),
+        GoalRule::Muster => Some(FactionRule::PolandGoal),
     }
 }
 
@@ -206,6 +212,11 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::Colonia => goal(GoalKind::Held, 1, "Colonia Victrix held"),
         // The royal tomb: held, not counted.
         GoalRule::Tomb => goal(GoalKind::Held, 1, "Royal Tomb held"),
+        GoalRule::Muster => goal(
+            GoalKind::Live,
+            MUSTER_CITIES,
+            "cities with veteran mounted garrisons",
+        ),
     }
 }
 
@@ -252,6 +263,10 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
         GoalRule::Hall => hall_holder(state, p) == Some(p),
         GoalRule::Colonia => colonia_holder(state, p) == Some(p),
         GoalRule::Tomb => tomb_holder(state, p) == Some(p),
+        GoalRule::Muster => {
+            let (guarded, _) = muster_cities(state, p);
+            guarded >= MUSTER_CITIES
+        }
     }
 }
 
@@ -334,6 +349,25 @@ pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
         *loss.entry(biggest.0).or_default() += 1;
     }
     loss.into_iter().collect()
+}
+
+/// General Muster counts owned cities guarded by the empire's veteran mounted units.
+/// Mounted armour also qualifies, so upgrading a cavalry veteran never invalidates it.
+pub fn muster_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
+    let mut guarded = 0;
+    let mut cities = 0;
+    for city in state.cities_of(p) {
+        cities += 1;
+        if state.units.values().any(|u| {
+            u.owner == p
+                && u.pos == city.pos
+                && data::unit_class(u.kind) == Some(UnitClass::Mounted)
+                && crate::rules::promotion::level_for(state.player(p).faction, u.xp) >= MUSTER_LEVEL
+        }) {
+            guarded += 1;
+        }
+    }
+    (guarded, cities)
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
@@ -805,6 +839,16 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             }
         }
         GoalRule::Broadcast => (0, 1, "The Learning is not shared yet".to_string()),
+        GoalRule::Muster => {
+            let (guarded, _) = muster_cities(state, p);
+            (
+                guarded,
+                MUSTER_CITIES,
+                format!(
+                    "{guarded} of {MUSTER_CITIES} cities with level {MUSTER_LEVEL} or higher mounted garrisons"
+                ),
+            )
+        }
         GoalRule::Colonia => {
             let holds = colonia_holder(state, p) == Some(p);
             match colonia_city(state, p).map(|c| (c.owner, c.name.as_str())) {

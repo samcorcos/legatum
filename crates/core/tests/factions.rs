@@ -985,6 +985,15 @@ fn athenian_ruins_keep_the_normal_reward_and_add_science() {
 
 fn fulfill_goal(s: &mut GameState) {
     match s.player(P).faction {
+        Faction::Poland => {
+            for i in 0..goals::MUSTER_CITIES {
+                let pos = at(4 + (i % 3) * 10, 4 + (i / 3) * 10);
+                city(s, pos);
+                let u = game::spawn_unit(s, P, UnitKind::Horseman, pos);
+                s.units.get_mut(&u).unwrap().xp =
+                    rules::promotion::threshold_for(Faction::Poland, goals::MUSTER_LEVEL).unwrap();
+            }
+        }
         // The Royal Tomb and the Colonia Victrix are held by the owner of their city.
         Faction::Egypt => {
             let c = city(s, at(4, 4));
@@ -1082,7 +1091,7 @@ fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
         {
             // A city in resistance still counts for Germany's Foundry total and
             // the Celts' wild-camp rule.
-            if !matches!(f, Faction::Germany | Faction::Celts) {
+            if !matches!(f, Faction::Germany | Faction::Celts | Faction::Poland) {
                 for c in s.cities.values_mut() {
                     c.resistance = 1;
                 }
@@ -1181,6 +1190,9 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
             Faction::Celts => {
                 // A camp cleared: one city lacks one.
                 s.barbarians.as_mut().unwrap().camps.remove(0);
+            }
+            Faction::Poland => {
+                s.units.clear();
             }
             Faction::Mongols => {
                 // A rival holds the Station's city: Mongols itself no longer scores.

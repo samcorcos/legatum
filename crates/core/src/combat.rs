@@ -606,6 +606,12 @@ pub fn unit_attack_strength_for_rules(
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
     b.add(data::unit_name_for(made_by, kind), base);
     promoted(&mut b, base, level);
+    if data::is_winged_hussar_rules(off, made_by, kind) {
+        b.add(
+            "Winged Hussar charge (+25%)",
+            base * data::HUSSAR_CHARGE_PERCENT / 100,
+        );
+    }
     let charge = gaesatae_attack(off, made_by, kind);
     if charge != 0 {
         b.add(GAESATAE_ATTACK_LABEL, charge);
