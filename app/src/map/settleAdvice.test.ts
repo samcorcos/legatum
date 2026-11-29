@@ -102,6 +102,11 @@ describe('an illegal tile says why, naming the empire or city', () => {
 });
 
 describe('an Egyptian Settler hears about Food alone', () => {
+  it('classifies Food with the 150% Nile thresholds, not the old double thresholds', () => {
+    for (const [food, word] of [[14, 'little'], [15, 'some'], [29, 'some'], [30, 'plenty of']] as const) {
+      expect(landClause({ food, production: 0, gold: 0, science: 0 }, 'Egypt')).toBe(`${word} Food nearby`);
+    }
+  });
   it('never mentions Production', () => {
     for (const food of [0, 20, 60, 200]) {
       const text = landClause({ food, production: 0, gold: 0, science: 0 }, 'Egypt');

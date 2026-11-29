@@ -63,7 +63,8 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
-  const planes = (view.aircraft ?? []).filter((a) => a.city === city.id && a.owner === view.me && a.id === planeId);
+  const observerActive = useGame((s) => s.observer.active);
+  const planes = (view.aircraft ?? []).filter((a) => a.city === city.id && (observerActive || a.owner === view.me) && a.id === planeId);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const client = useGame((s) => s.client);
@@ -76,19 +77,19 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   if (!planes.length) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
   const ring = (at: Hex | null) => { const s = useGame.getState(); s.set({ air: { ...s.air, hover: at } }); };
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const plane = planes[0];
+  const faction = view.players.find((p) => p.id === plane.owner)?.faction;
   const order = (o: Order) => { editOrders((ord) => setAirOrder(ord, o), 'commit'); setAir(null, null); };
   const cancel = (id: number) => editOrders((ord) => clearAirOrder(ord, id));
   // One primary button for the whole wing, on the first aircraft that still wants an answer: Strike when something is in reach
   // (hostile or at Peace), otherwise Hold, so a card with nothing to strike still shows what to do next.
   const asking = (p: typeof planes[number]) => { const s = airState(view, city, p, acceptedOrders, held); return s.kind === 'ready' || ((s.kind === 'guard' || s.kind === 'idle') && !s.held); };
   const firstAsking = planes.find(asking)?.id;
-  const plane = planes[0];
   const why = errorsWhere(orders, errors, (o) => AIR_ORDERS.has(o.type) && 'plane' in o && o.plane === plane.id);
   const state = airState(view, city, plane, acceptedOrders, held);
   const fighter = isFighter(plane.kind);
   const range = strikeRange(plane.kind);
-  const shown = air.plane === plane.id ? air.what : null;
+  const shown = !observerActive && air.plane === plane.id ? air.what : null;
   const reach = spotsIn(view, city, range, orders);
   const inReach = reach.hostile.length + reach.peaceful.length;
   const heldNow = (state.kind === 'guard' || state.kind === 'idle') && state.held;
@@ -131,7 +132,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view);
-  const status = why.length ? `${refusedText} · won’t resolve`
+  const status = observerActive
+    ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
+    : why.length ? `${refusedText} · won’t resolve`
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : `no targets within ${range} tiles`}`
     : headline;
@@ -154,8 +157,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         <div className="up-kind-row"><div className="up-kind" title={name}>{name}</div><PromotionLine unit={plane} faction={faction} inline /></div>
         <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · Air · {city.name}</div>
       </div>
-      <div className={`up-status ${why.length ? 'bad' : state.kind === 'ordered' ? 'pending' : unanswered ? '' : 'standing'}`}>{status}</div>
-      {why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
+      <div className={`up-status ${!observerActive && why.length ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered ? '' : 'standing'}`}>{status}</div>
+      {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
       {plane.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
     </div>
     <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
@@ -182,7 +185,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b><Amounts text={needText(supply)} /></b>
         </Tip>}
       </div>
-      <div className="actions">
+      {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
           tip={`Pick a target within ${range} tiles, on the list or on the map. A strike takes no retaliation.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
@@ -219,7 +222,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />
           </div>}
         </div>
-      </div>
+      </div>}
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={`${name} targets within ${range} tiles`}>
         {(() => {
           const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged'));
@@ -250,7 +253,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         </li>)}
       </ul>}
       {shown === 'recon' && <p className="hint" data-testid="recon-hint">Click a lit tile on the map to scout it: the {RULES.reconRadius} tiles around it are visible next turn only. Esc cancels.</p>}
-      <div className="up-hints"><div className="hint" hidden={!!shown}>{hint}</div></div>
+      {!observerActive && <div className="up-hints"><div className="hint" hidden={!!shown}>{hint}</div></div>}
     </div>
     {overflow && <div className="unit-scroll-hint">Scroll for more unit actions and details ↕</div>}
   </section>;

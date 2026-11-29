@@ -2390,6 +2390,158 @@ pub fn player_view_cached(
     }
 }
 
+/// Omniscient view for AI-vs-AI observer mode: every tile explored and visible, all units,
+/// camps, aircraft and cities (with each city's owner detail), and every empire marked as met.
+pub fn observer_view(state: &GameState) -> PlayerView {
+    let mut view = player_view(state, PlayerId(0));
+    let tiles: Vec<TileView> = state
+        .map
+        .tiles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let hex = state.map.hex_at(i);
+            TileView {
+                explored: true,
+                visible: true,
+                terrain: Some(t.terrain),
+                ruin: t.ruin,
+                wonder: t.wonder,
+                landmark: t.landmark,
+                wonder_found: t.wonder.is_some() && state.wonders_discovered.contains(&hex),
+                owner: t.owner,
+                resource: t.resource,
+                improvement: improvement_view(
+                    state,
+                    t.owner.unwrap_or(PlayerId(0)),
+                    t,
+                    Some((t.improved, t.pillaged)),
+                ),
+                road: t.road,
+                blocked: t.owner.is_some_and(|owner| {
+                    crate::resources::tile_occupied_by_enemy(state, owner, hex)
+                }),
+            }
+        })
+        .collect();
+    view.tiles = tiles.into();
+
+    view.units = state
+        .units
+        .values()
+        .map(|u| unit_view(state, u.owner, u))
+        .collect();
+    view.barbarian_camps = state
+        .barbarians
+        .as_ref()
+        .map(|b| {
+            b.camps
+                .iter()
+                .map(|c| BarbarianCampView {
+                    pos: c.pos,
+                    visible: true,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut territory: BTreeMap<CityId, Vec<Hex>> = BTreeMap::new();
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        if let Some(cid) = t.city {
+            territory.entry(cid).or_default().push(state.map.hex_at(i));
+        }
+    }
+    let mut owner_ctx = BTreeMap::new();
+    let mut cities: Vec<CityView> = state
+        .cities
+        .values()
+        .map(|c| {
+            let (gold_per_turn, forecasts, supply, cache) =
+                owner_ctx.entry(c.owner).or_insert_with(|| {
+                    let income = economy::player_income(state, c.owner);
+                    let forecasts = forecast::forecast_cities(state, c.owner, &income);
+                    let supply = crate::resources::ViewSupply::new(state, c.owner);
+                    let mut cache = crate::yields_cache::ViewCache::default();
+                    cache.begin(state);
+                    (income.gold.total, forecasts, supply, cache)
+                });
+            let military_units = forecasts.military_units;
+            let observation = CityMemory::from(c);
+            let mut observed = CityView::observed(
+                &observation,
+                c.pos,
+                true,
+                Some(city_detail(
+                    state,
+                    c,
+                    territory.remove(&c.id).unwrap_or_default(),
+                    forecasts.production_costs.remove(&c.id),
+                    forecasts.stalls.remove(&c.id),
+                    military_units,
+                    *gold_per_turn,
+                    ViewDetail::Full,
+                    supply,
+                    cache,
+                )),
+                state.player(c.owner).faction,
+                state.setup.rule_experiments,
+                state.era_of(c.owner),
+            );
+            observed.great_works = c
+                .buildings
+                .iter()
+                .copied()
+                .filter(|building| data::is_great_work(*building))
+                .collect();
+            observed.original_capital = c.original_capital;
+            observed.original_capital_of = observed.original_capital.then_some(c.founder);
+            observed.founder = Some(c.founder);
+            observed.walls_building = matches!(
+                c.producing,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::Walls | BuildingKind::UpgradeWalls
+                })
+            );
+            if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
+                let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
+                let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
+                    .clamp(0, 1000) as u16;
+                observed.construction = Some(ConstructionView {
+                    building,
+                    tile,
+                    stage: if progress >= 750 {
+                        3
+                    } else if progress >= 400 {
+                        2
+                    } else if progress >= 100 {
+                        1
+                    } else {
+                        0
+                    },
+                    progress,
+                });
+            }
+            if state.player(c.owner).faction == Faction::Switzerland {
+                observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
+            }
+            observed
+        })
+        .collect();
+    cities.sort_by_key(|c| c.id);
+    view.cities = cities.into();
+
+    let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();
+    view.aircraft = teams
+        .iter()
+        .flat_map(|&team| aircraft_views(state, team))
+        .collect();
+    view.air_sightings = Vec::new();
+    let mut diplomacy = (*view.diplomacy).clone();
+    diplomacy.met = teams.into_iter().filter(|&t| t != view.team).collect();
+    view.diplomacy = diplomacy.into();
+    view
+}
+
 fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
@@ -4083,5 +4235,77 @@ pub(crate) mod tests {
             0,
             "the dead hold nothing"
         );
+    }
+
+    #[test]
+    fn observer_view_preserves_pillaged_and_blocked_tiles() {
+        let mut s = test_state(20, 14);
+        add_city(&mut s, P0, at(3, 3), 2);
+        let p2_city = at(15, 10);
+        add_city(&mut s, P2, p2_city, 2);
+
+        let pillaged_hex = at(16, 10);
+        let blocked_hex = at(14, 10);
+        let friendly_hex = at(15, 9);
+        let empty_owned_hex = at(15, 11);
+
+        let tile = s.map.get_mut(pillaged_hex).unwrap();
+        tile.resource = Some(crate::Resource::Wheat);
+        tile.improved = true;
+        tile.pillaged = true;
+
+        // P3 is at War with P2, while P0 has no vision near P2's territory.
+        spawn_unit(&mut s, P3, UnitKind::Spearman, blocked_hex);
+        spawn_unit(&mut s, P2, UnitKind::Spearman, friendly_hex);
+        visibility::update_explored(&mut s);
+
+        let idx = |hex: Hex| s.map.index(hex).unwrap();
+
+        let god = observer_view(&s);
+        let god_pillaged = &god.tiles[idx(pillaged_hex)];
+        assert!(god_pillaged.visible && god_pillaged.explored);
+        assert!(
+            god_pillaged
+                .improvement
+                .as_ref()
+                .is_some_and(|i| i.pillaged),
+            "observer God view must expose pillaged improvements"
+        );
+        assert!(
+            god.tiles[idx(blocked_hex)].blocked,
+            "observer God view must mark enemy-occupied owned tiles as blocked"
+        );
+        assert!(
+            !god.tiles[idx(friendly_hex)].blocked,
+            "friendly military units must not block their own tile"
+        );
+        assert!(
+            !god.tiles[idx(empty_owned_hex)].blocked,
+            "unoccupied owned tiles must not be blocked"
+        );
+        assert!(
+            !god.tiles[idx(p2_city)].blocked,
+            "city centres must not be blocked"
+        );
+
+        // Faction views retain normal fog-of-war boundaries.
+        let p0_view = player_view(&s, P0);
+        let p0_pillaged = &p0_view.tiles[idx(pillaged_hex)];
+        assert!(!p0_pillaged.explored && !p0_pillaged.visible);
+        assert!(p0_pillaged.improvement.is_none());
+        assert!(!p0_pillaged.blocked);
+        let p0_blocked = &p0_view.tiles[idx(blocked_hex)];
+        assert!(!p0_blocked.explored && !p0_blocked.visible);
+        assert!(!p0_blocked.blocked);
+
+        // The owning faction still sees its own pillaged and blocked tiles.
+        let p2_view = player_view(&s, P2);
+        assert!(
+            p2_view.tiles[idx(pillaged_hex)]
+                .improvement
+                .as_ref()
+                .is_some_and(|i| i.pillaged)
+        );
+        assert!(p2_view.tiles[idx(blocked_hex)].blocked);
     }
 }

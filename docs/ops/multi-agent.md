@@ -329,6 +329,15 @@ When no higher-priority PR review, fix, handoff, or `agent:ready` implementation
 4. **Good-faith questions:** answer politely citing the rules reference or docs, then close if fully answered or swap `claimed:<agent>` -> `needs-info` if follow-up is needed.
 5. **Outside feature, faction, or balance proposals:** follow [Issue decisions use the same actionable inbox](#issue-decisions-use-the-same-actionable-inbox) rather than routing every non-contradicted idea straight to `needs-human`. Evaluate against the codebase, rules, and settled design guidance, and resolve autonomously when existing authority suffices (for example, reply politely with the exact doc citation and close when clearly contradicted by settled decisions or `CLAUDE.md` pillars, or scope into `agent:ready` when already authorized). Otherwise, only once independent preparation is complete and a concrete current maintainer decision is ready, post the plain-language summary, attributed `implement`/`reject`/`revise`/`defer` recommendation with rationale/uncertainty, and precise decision/options, swap `claimed:<agent>` -> `needs-human`, and notify `samcorcos` directly (recording the maintainer's reasoning in the matching skill/design log afterward).
 
+## Milestones (grouping multi-ticket initiatives)
+
+Use **GitHub Milestones** (not GitHub Projects v2) to group ongoing multi-PR initiatives such as `Cinematics`, `Performance`, and `Hard AI`:
+
+- **When to use a Milestone:** An effort spans 3+ issues/PRs or iterates over multiple days/budgets (e.g., era cinematics, UI performance, Hard AI improvements). Single standalone fixes do not need a milestone.
+- **Structure:** Attach all related issues to the Milestone (`gh issue edit <N> --milestone "<Name>"`). For broad roadmaps, keep **one parent tracking issue** (never labeled `agent:ready`) holding the master checklist and scope, and file small, self-contained child issues labeled `agent:ready` + `lane:*` as each piece becomes actionable.
+- **Querying:** Check existing milestones before creating a new one (`gh api repos/samcorcos/legatum/milestones --jq '.[].title'`), and filter work with `gh issue list --milestone "<Name>"`.
+- **Keep labels as the execution state:** Milestones organize *what initiative* an issue belongs to; labels (`agent:ready`, `claimed:*`, `needs-review`, `status:handoff`, `needs-human`) remain the sole source of truth for execution state.
+
 ## Writing a good issue brief
 
 When creating an `agent:ready` issue, include:
@@ -336,6 +345,7 @@ When creating an `agent:ready` issue, include:
 ```markdown
 **Goal:** <one sentence>
 **Lane:** `lane:core` | `lane:ai` | `lane:ui` | `lane:docs`
+**Milestone:** <existing Milestone name, if part of a multi-ticket initiative>
 **Context & constraints:** <relevant rules, pillars, or pasted Design Doc excerpt>
 **Likely files:** <paths>
 **Done when:** <exact tests, benchmarks, or screenshots required>

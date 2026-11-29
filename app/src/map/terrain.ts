@@ -1841,11 +1841,13 @@ export class TerrainCache {
   }
 
   /**
-   * Stamps the towns `near` accepts onto a screen canvas (CSS px transform already set), opaque: the shape of each painted
-   * town and its walls, for art drawn later over the land to cut itself away from (a natural wonder's painting).
+   * Stamps the towns `near` accepts onto a screen canvas in CSS pixels (applying `dpr` scaling), opaque: the shape of
+   * each painted town and its walls, for art drawn later over the land to cut itself away from or sit behind.
    */
   stampTowns(g: CanvasRenderingContext2D, cam: { x: number; y: number; zoom: number }, w: number, h: number, dpr: number, near: (tile: number) => boolean) {
     const far = isFar(HEX_SIZE * cam.zoom);
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [i, ci] of this.cityAt) {
       const t = this.tiles[i];
       if (!t?.explored || this.hold.towns.has(i) || !near(i)) continue;
@@ -1855,6 +1857,7 @@ export class TerrainCache {
       this.drawTown(g, i, ci, cam.zoom * dpr, far);
       g.restore();
     }
+    g.restore();
   }
 
   /** One town in world units about its hex centre, at `s` device px per world px: the mark zoomed out, else the painted town in its ring. */
