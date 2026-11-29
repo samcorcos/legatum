@@ -177,7 +177,8 @@ function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; clo
   const [gold, setGold] = useState(0);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === team);
   const forecast = offerGoldForecast(view, gold, orders);
-  const blocked = action?.blocked_reason ?? forecast?.error ?? (!action ? 'Peace is unavailable now.' : null);
+  const engineBlocked = action?.blocked_reason ?? (!action ? 'Peace is unavailable now.' : null);
+  const blocked = engineBlocked ?? forecast?.error ?? null;
   const armies = armyLine(view, team);
   useEffect(() => {
     (blocked ? cancelButton.current : sendButton.current)?.focus({ preventScroll: true });
@@ -194,7 +195,7 @@ function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; clo
       <section className="pt-deal-card" aria-label={`Peace terms with ${empireTitle(view, team)}`}>
         <div className="pt-deal-head">
           <h1>10-turn Peace</h1>
-          <p className="pt-deal-sub">Guaranteed peace for both sides · starts next turn</p>
+          <p className="pt-deal-sub">If they accept, Peace starts the following turn.</p>
         </div>
         <div className="pt-deal-summary" aria-label="Deal summary">
           <div className="pt-deal-side">
@@ -210,7 +211,7 @@ function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; clo
           {dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} /> : <p className="pt-deal-none">Peace has no Gold term in this game.</p>}
         </div>
         <footer className="pt-deal-foot">
-          {blocked && <p className="pt-blocked">{blocked}</p>}
+          {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}
           <p className="pt-deal-window">{empireTitle(view, team)} has up to 3 turns to answer (by turn {view.turn + 3}).</p>
           <div className="pt-actions">
             <button ref={cancelButton} className="btn quiet" onClick={close}>Cancel</button>
