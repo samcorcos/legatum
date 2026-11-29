@@ -34,7 +34,7 @@
 .right-sidebar .vhc-hold-meter i { flex: 1; }
 .right-sidebar summary { cursor: pointer; font: 500 12px/1.4 var(--sans); padding: 6px 0; overflow-wrap: break-word; }
 .right-sidebar summary::marker { color: var(--ink-2); }
-.right-sidebar summary:hover, .right-sidebar summary:focus-visible { color: var(--accent); }
+.right-sidebar summary:hover, .right-sidebar summary:focus-visible { color: color-mix(in srgb, var(--accent) 90%, black); }
 .sidebar-alerts, .sidebar-objective, .sidebar-goal, .sidebar-turn-more { margin: 0 12px; border-bottom: 1px solid var(--rule-2); }
 .sidebar-alerts summary { color: var(--bad); }
 .sidebar-alerts summary > svg { vertical-align: middle; margin-right: 4px; }

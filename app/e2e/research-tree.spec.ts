@@ -28,7 +28,6 @@ async function load(page: Page, known: TechId[] = KNOWN) {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     // The default view: no remembered choice.
-    localStorage.removeItem('legatum.research-view.v1');
   }, { game });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
@@ -61,7 +60,7 @@ for (const size of SIZES) {
     await load(page, []);
     const panel = page.locator('dialog.tech-modal');
     const tree = page.getByTestId('tech-tree');
-    await expect(page.getByTestId('research-view-era')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     await expect(tree.locator('.tree-node')).toHaveCount(45);
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);

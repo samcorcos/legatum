@@ -31,7 +31,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     };
     /** Selecting a node opens its persistent benefit inspector without placing an order. */
     const inspectTech = async (p: Page, tech: string) => {
-      const card = p.locator(`dialog.tech-modal .tree-node[data-tech="${tech}"]`);
+      const card = p.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`);
       await card.scrollIntoViewIfNeeded();
       await card.click();
       // The inspector remains visible beside the selected node.
@@ -340,7 +340,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     state.players[0].techs = [0, 1].flatMap(eraTechs);
     await loadFixture(page, coreFixture(state), 2);
     await page.locator('.topbar .research-chip').click();
-    const crop = page.locator('dialog.tech-modal .tree-node[data-tech="CropRotation"]');
+    const crop = page.locator('dialog.tech-modal[open] .tree-node[data-tech="CropRotation"]');
     await crop.scrollIntoViewIfNeeded();
     await crop.click();
     const pair = page.locator('.tree-inspector .era-unlock-art.pair');
@@ -378,7 +378,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(india), 2);
         await shot(p, size, '94-india-topbar');
         await p.locator('.topbar .research-chip').click();
-        await expect(p.locator('dialog.tech-modal .tree-node.available')).toHaveCount(5);
+        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(5);
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
@@ -392,7 +392,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         mid.players[0].techs = [0, 1].flatMap(eraTechs);
         await loadFixture(p, coreFixture(mid), 2);
         await p.locator('.topbar .research-chip').click();
-        const machinery = p.locator('dialog.tech-modal .tree-node[data-tech="Machinery"]');
+        const machinery = p.locator('dialog.tech-modal[open] .tree-node[data-tech="Machinery"]');
         await machinery.scrollIntoViewIfNeeded();
         await machinery.click();
         const benefits = p.locator('.tree-inspector .benefit-ledger');
