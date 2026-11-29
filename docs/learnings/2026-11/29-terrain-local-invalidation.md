@@ -15,7 +15,18 @@ Headless Chromium, device scale 1, organic sprites loaded. Both implementations 
 
 The stable finding is 42 unaffected entries retained; timing is a small local microbenchmark, not an end-to-end frame-rate or late-game speed claim. It does not measure repaint time, GPU cost, or a full UI turn.
 
-For rendered equivalence, separately draw a 20×16 synthetic terrain view with Forest, Hills, Plains and Grassland; change visibility in its leftmost six columns. At zoom 0.65, candidate and baseline settled terrain canvases had zero differing RGBA channels at both 1000×600 and 1440×900. Both screenshots were inspected for visible terrain, fog edges and missing chunks. These are direct terrain-render checks, not a whole-game UI tour.
+### Warm-cache rendered equivalence
+
+The initial 20×16 screenshot comparison drew only after updating visibility, so it checked cold final-image equivalence, not cached invalidation. A replacement browser check fully paints the original 60×40 synthetic terrain view (Forest, Hills, Plains and Grassland) at near/far positions and zooms 0.65 and 1.2 before updating visibility in the upper-left 21×21 tiles (441 changes). It asserts that all existing chunks are clean and that three scales are retained (stand-in level 9 and levels 3 and 4), then revisits all four positions in reverse order after the update and settles each draw.
+
+| Viewport | Warm chunks | Baseline repaints | Candidate repaints | Unaffected chunks retained |
+| --- | ---: | ---: | ---: | ---: |
+| 1000×600 | 93 | 93 | 28 | 65 |
+| 1440×900 | 104 | 104 | 28 | 76 |
+
+All eight settled baseline/candidate canvas comparisons had zero differing RGBA channels. Draw statistics reported no missing or exposed chunks and no failures. The near/high-zoom 1000×600 and near/low-zoom 1440×900 screenshots were also inspected for terrain and fog-edge continuity. This measures actual cache repaint counts, not full-game frame time or GPU cost.
+
+Private reproducibility artifacts: `/tmp/terrain511-warm.cjs`, `/tmp/terrain511-warm-results.json`, and `/tmp/terrain511-warm-{1000x600,1440x900}-{near-high,far-high,near-low,far-low}.png`. These synthetic terrain-render checks are not a whole-game UI tour; the temporary baseline module uses commit `a7eec1dc6006b0017c2a004be18a2f93b25804df`.
 
 Validation: 43 focused tests passed across chunk cache, land-change classification, terrain sprite coverage and 3D rebuild maths. TypeScript and production build passed.
 
