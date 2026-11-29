@@ -37,3 +37,5 @@ ffmpeg -i unit-drone-swarm-v2-cut.mp4 -i drone-swarm-electric-v3.wav -map 0:v:0 
 Video elementary-stream SHA256 matched the previous cut exactly before upload. Output is 8.0 seconds with H264 picture and stereo AAC. Full remote GET SHA256/bytes/type and Range206/CORS verified. The new manifest entry supersedes the old immutable URL; the old object remains for historical builds. Only unit/drone-swarm changes; other films are untouched.
 
 Rebuild script is preserved on the producer branch at the commit above; it was not copied into this integration branch. Delivery verification and stream equality above are producer-reported evidence, not a new listening approval by the integrator.
+
+Maintainer listening decision, 2026-11-29: Sam approves the corrected v3 soundtrack ("sounds better"). This supersedes the pending-listening status above for drone-swarm only. Actual in-game playback verification and Draft-for-Sam requirement remain.
