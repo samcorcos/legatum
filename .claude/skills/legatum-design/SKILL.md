@@ -13,6 +13,8 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Approved research redesign, pending implementation (Sam, 2026-11-29; #441):** use organic technology prerequisites and permit a one-era rush, but an era E technology requires every technology from era E−2 and older. Classical may start with Ancient unfinished; Medieval requires all Ancient. This supersedes the strict all-previous-era gate for the planned redesign. The agent-proposed 3-of-5 threshold was not adopted. No Eureka boosts.
+
 - **Factions are TI4, not Eclipse or Civ:** each breaks one core rule and pays for it with a constraint that follows from its story; no arbitrary number tweaks (user, 2026-10). Full method in `legatum-factions`.
 - **Every mechanic must matter in this game** and serve explore, expand, build, compete; if a rule needs explaining, simplify it (user, 2026-10-17). Every rule fits one plain sentence.
 - **Bonuses scale across eras:** percentages or existing progression, never flat numbers that fade.
