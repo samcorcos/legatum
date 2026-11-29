@@ -109,7 +109,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const dialog = page.locator('dialog.tech-modal');
       await expect(dialog).toBeVisible();
-      const iron = dialog.locator('.era-card[data-tech="IronWorking"]');
+      await dialog.locator('.tree-node[data-tech="IronWorking"]').click();
+    const iron = dialog.locator('.tree-inspector');
       await iron.scrollIntoViewIfNeeded();
       await expect(iron).toContainText('Keshig');
       await expect(iron.locator('.era-unlock.unit')).toContainText('From Horseman');

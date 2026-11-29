@@ -33,41 +33,23 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
 
-it('finds the queue strip and each current or future add-to-queue control', () => {
-  const mounted = render(<dialog className="tech-modal" open>
-    <div className="research-queue">Research queue</div>
-    <article className="era-card" data-tech="Masonry"><button data-testid="queue-add">+ Queue</button></article>
-  </dialog>);
-  const queueTarget = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
-  expect(targetElement({ kind: 'control', name: 'researchQueue' })?.className).toBe('research-queue');
-  expect(queueTarget('Masonry')?.getAttribute('data-testid')).toBe('queue-add');
-  expect(queueTarget('Writing')).toBeNull();
-  mounted.rerender(<dialog className="tech-modal tree-mode" open><div className="tree-node" data-tech="Masonry">Masonry</div></dialog>);
-  expect(queueTarget('Masonry')).toBeNull();
-});
-
-it.each([false, true])('targets real tree queue buttons and the later-era confirmation (touch: %s)', (touch) => {
+it.each([false, true])('guides selection then the actual research or path action (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
-  const onQueue = vi.fn();
-  render(<dialog className="tech-modal tree-mode" open><button data-testid="research-view-era">This era</button>
-    <TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]} goal={null} locked={false}
-      onResearchNow={() => {}} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  const tech = view.research.available[0].tech;
+  const onQueue = vi.fn(), onResearch = vi.fn();
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[]} schedule={[]} goal={null} locked={false}
+    onResearchNow={onResearch} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  const tech = view.research.available[1].tech;
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
-  expect(pick(tech)?.getAttribute('data-testid')).toBe('tree-queue');
-  expect(pick(tech)?.closest('.tree-node')).toBeNull();
+  expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
-  expect(onQueue).toHaveBeenCalledWith(tech);
-  onQueue.mockClear();
-  const later = document.querySelector<HTMLElement>('.tree-node.locked');
-  expect(later).toBeTruthy();
-  const laterTech = later!.dataset.tech!;
-  fireEvent.click(pick(laterTech)!);
+  expect(onResearch).not.toHaveBeenCalled();
+  expect(pick(tech)?.getAttribute('data-testid')).toBe('research-now');
+  fireEvent.click(pick(tech)!); expect(onResearch).toHaveBeenCalledWith(tech);
+  const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
+  fireEvent.click(pick(later.dataset.tech!)!);
   expect(onQueue).not.toHaveBeenCalled();
-  expect(screen.getByTestId('tree-ask').textContent).toContain('Finish');
-  expect(pick(laterTech)).toBe(screen.getByTestId('tree-ask-queue'));
-  fireEvent.click(pick(laterTech)!);
-  expect(onQueue).toHaveBeenCalledWith(laterTech);
+  expect(pick(later.dataset.tech!)).toBe(screen.getByTestId('tree-ask-queue'));
+  fireEvent.click(pick(later.dataset.tech!)!); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
 it('finds real unit action buttons on mounted panels', () => {
@@ -96,19 +78,6 @@ it('points at the "Also" list when the build it recommends is folded inside it',
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');
   document.querySelector('details')!.open = true;
   expect(control('build', 'u:Spearman')?.className).toBe('prod');
-  document.body.innerHTML = '';
-});
-
-it('points at the recommended technology: its tree node first, else its era card Research now', () => {
-  const tech = view.research.available[0].tech;
-  const pick = () => targetElement({ kind: 'control', name: 'tech', value: tech });
-  const tree = render(<dialog className="tech-modal" open><TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]} goal={null} locked={false}
-    onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  expect(pick()?.classList.contains('tree-node')).toBe(true);
-  expect(pick()?.dataset.tech).toBe(tech);
-  tree.unmount();
-  document.body.innerHTML = `<dialog class="tech-modal" open><div class="era-card" data-tech="${tech}"><button data-testid="research-now">Research now</button></div></dialog>`;
-  expect(pick()?.getAttribute('data-testid')).toBe('research-now');
   document.body.innerHTML = '';
 });
 
@@ -232,4 +201,15 @@ it('remembers an actually sent team ping, not entering ping mode or receiving a 
   expect(readAdvisorPreferences().seen).toContain('teamPing');
   act(() => useGame.setState({ pings: [] }));
   expect(readAdvisorPreferences().seen).toContain('teamPing');
+});
+
+it('moves guidance into research when the lazy dialog arrives after techOpen', async () => {
+  act(() => useGame.setState({ techOpen: true }));
+  render(<Advisor />);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  await act(async () => { document.body.appendChild(dialog); });
+  expect(screen.getByTestId('advisor').closest('dialog')).toBe(dialog);
+  cleanup(); dialog.remove();
 });

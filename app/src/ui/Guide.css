@@ -1,17 +1,16 @@
 .guide {
-  width: min(1120px, calc(100vw - 48px));
-  height: min(860px, calc(100dvh - 48px));
+  width: 100vw;
+  height: 100dvh;
   max-width: none;
   max-height: none;
-  margin: auto;
+  margin: 0; inset: 0;
   padding: 0;
   color: var(--ink);
   background:
     linear-gradient(rgba(245, 238, 219, 0.88), rgba(245, 238, 219, 0.92)),
     var(--guide-art) center / cover,
     var(--panel);
-  border: var(--frame-pad) solid transparent;
-  border-image: var(--frame-image);
+  border: 0;
   font-family: var(--sans);
   overflow: hidden;
 }
@@ -107,7 +106,7 @@
 .guide kbd { font: 500 10px/1.5 var(--sans); padding: 2px 4px; border: 1px solid var(--rule); background: var(--panel-2); white-space: nowrap; }
 .guide button:focus-visible, .guide-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 @media (max-width: 760px) {
-  .guide { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+
   .guide-head { padding: 16px; gap: 12px; }
   .guide-head h1 { font-size: 32px; }
   .guide-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

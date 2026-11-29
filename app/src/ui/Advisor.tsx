@@ -66,24 +66,16 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
-    case 'researchQueue': return first('dialog.tech-modal[open] .research-queue')
-      ?? first('dialog.tech-modal[open] .tree-node.available')
+    case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
       ?? first('dialog.tech-modal[open] .tree-node.researching');
-    case 'queueTech': {
+    case 'queueTech':
+    case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
-      const visible = (el: HTMLElement) => !!el.getClientRects().length && !el.closest('[hidden]');
-      const card = [...(modal?.querySelectorAll<HTMLElement>('.era-card') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      const cardButton = card && [...card.querySelectorAll<HTMLElement>('button')].find((el) => el.dataset.testid === 'queue-add' || el.textContent?.trim().startsWith('+ Queue'));
-      if (cardButton) return cardButton;
-      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      if (node?.classList.contains('asked')) return first('dialog.tech-modal[open] [data-testid="tree-ask-queue"]');
-      return [...(modal?.querySelectorAll<HTMLButtonElement>('[data-testid="tree-queue"]') ?? [])]
-        .find((el) => el.dataset.tech === target.value && visible(el) && !el.disabled && !el.classList.contains('on')) ?? null;
+      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
+      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
+      const selector = target.name === 'queueTech' ? '[data-testid="tree-queue"], [data-testid="tree-ask-queue"], [data-testid="research-now"]' : '[data-testid="research-now"], [data-testid="tree-ask-queue"]';
+      return modal?.querySelector<HTMLElement>(selector) ?? node;
     }
-    // The tech tree's node for it, or on the This era view its card's Research now.
-    case 'tech': return [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .tree-node')].find((e) => e.dataset.tech === target.value)
-      ?? [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .era-card')]
-        .find((e) => e.dataset.tech === target.value)?.querySelector<HTMLElement>('button[data-testid="research-now"]') ?? null;
   }
 }
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
@@ -231,7 +223,16 @@ export function Advisor() {
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
-  useEffect(() => { setModal(techOpen ? document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]') : null); }, [techOpen]);
+  useEffect(() => {
+    if (!techOpen) { setModal(null); return; }
+    // Research loads lazily: techOpen can change before its dialog exists. Follow the actual
+    // top-layer element so guidance never remains behind the full-screen takeover.
+    const sync = () => setModal(document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [techOpen]);
   // The card's top edge in pixels when the usual slot would cover the step's target or the selected tile; null keeps the CSS slot.
   const [cardTop, setCardTop] = useState<number | null>(null);
   // When no height clears a city's banner, the card's centre moves to the left edge of the map instead (null: the CSS slot).

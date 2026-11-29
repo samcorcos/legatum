@@ -3,18 +3,15 @@
    the right. Sized to fit whole, without scrolling, at 1000x600 (the user's laptop) and comfortably
    at 1440x900. */
 .faction-stage {
-  width: min(1040px, calc(100vw - 12px));
-  /* Capped well under the room a big screen offers: the longest sheet (Sparta, three pairs)
-     only needs about 570px at 1000x600; taller windows get the roomier layout at the bottom. */
-  height: min(620px, calc(100dvh - 12px));
+  width: 100vw;
+  height: 100dvh;
   max-width: none;
   max-height: none;
-  margin: auto;
+  margin: 0; inset: 0;
   padding: 0;
   color: var(--ink);
   background: var(--panel);
-  border: var(--frame-pad) solid transparent;
-  border-image: var(--frame-image);
+  border: 0;
   font-family: var(--sans);
   overflow: hidden;
 }
@@ -451,7 +448,7 @@
 /* Taller windows get a bigger portrait and a taller stage; the 1000x600 laptop stays the tight case. */
 @media (min-height: 760px) {
   .faction-stage {
-    height: min(750px, calc(100dvh - 24px));
+    height: 100dvh;
   }
   .fs-hero {
     --pw: 136px;
