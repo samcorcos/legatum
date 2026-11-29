@@ -1,5 +1,7 @@
 # Unit cinematic production inventory
 
+Production complete for all 47 eligible identities on November 28: 47 immutable R2 films uploaded, one Heir deferred. Coverage rechecked against origin/master 956777cd (48 art identities). No barbarian-only duplicates.
+
 Expanded scope approved November 28 in #500. Snapshot: current base and faction art mappings; no barbarian-only duplicates. `byzantine-heir` is deferred while its replacement/reassignment is unsettled. A film listed as uploaded still needs independent art/listening and in-app checks.
 
 | Art identity | Delivery status |
@@ -48,7 +50,7 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `eagle-warrior` | Uploaded; provisional visual review |
 | `chariot-archer` | Uploaded; provisional visual review |
 | `gaesatae` | Uploaded; provisional visual review |
-| `peltast` | Queued |
-| `war-elephant` | Queued |
-| `reislaufer` | Queued |
-| `panzer` | Queued |
+| `peltast` | Uploaded; provisional visual review |
+| `war-elephant` | Uploaded; provisional visual review |
+| `reislaufer` | Uploaded; provisional visual review |
+| `panzer` | Uploaded; provisional visual review |

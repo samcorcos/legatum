@@ -433,6 +433,30 @@
       "sha256": "607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481",
       "bytes": 1296372,
       "durationSeconds": 8.043
+    },
+    "unit/peltast": {
+      "url": "https://cinematics.playlegatum.com/unit/peltast/fffb50795394ceda9e9bccec93b679786449acac0ae25dea14982bf1ca7adfda.mp4",
+      "sha256": "fffb50795394ceda9e9bccec93b679786449acac0ae25dea14982bf1ca7adfda",
+      "bytes": 1715862,
+      "durationSeconds": 8.043
+    },
+    "unit/war-elephant": {
+      "url": "https://cinematics.playlegatum.com/unit/war-elephant/e41245cb153b855a316cb09a482497acaa2ecfc9334fa4b4ced6a096d83abb7f.mp4",
+      "sha256": "e41245cb153b855a316cb09a482497acaa2ecfc9334fa4b4ced6a096d83abb7f",
+      "bytes": 2248112,
+      "durationSeconds": 10.027
+    },
+    "unit/reislaufer": {
+      "url": "https://cinematics.playlegatum.com/unit/reislaufer/b3369f989991317fa7bb0fae2fa1b43c9b49a6c018b707f803ab06afffc78d86.mp4",
+      "sha256": "b3369f989991317fa7bb0fae2fa1b43c9b49a6c018b707f803ab06afffc78d86",
+      "bytes": 830869,
+      "durationSeconds": 8.043
+    },
+    "unit/panzer": {
+      "url": "https://cinematics.playlegatum.com/unit/panzer/015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d.mp4",
+      "sha256": "015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d",
+      "bytes": 1029860,
+      "durationSeconds": 8.043
     }
   }
 }
