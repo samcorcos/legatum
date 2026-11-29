@@ -39,3 +39,25 @@ Cloudflare. Local download and Chrome playback succeeded. Do not weaken R2 or
 zone security to compensate for the cloud proxy; resolve allowed network
 access separately. Cloud can still implement and run checks against the
 manifest while that environment restriction is addressed.
+
+## Unit prototype addition (#500 / #501)
+
+The manifest now includes `unit/keshig` (12.917s) and `unit/musketman` (12.032s),
+bringing the set to 31 films. Both new R2 objects passed full GET checksum/bytes,
+video type and range/CORS checks; each played to completion in local Chrome,
+1280x720, readyState 4, no media error. The selected Keshig edit and Musketman take
+passed provisional visual review; automated speech screens were empty.
+Independent art/listening and actual #501 film-to-card behavior remain pending.
+
+The Musketman result depicts a generic seventeenth-century flintlock volley,
+not the matchlock mechanism requested in the original prompt. Its selection
+record preserves this distinction and museum evidence. The card's plug-bayonet
+miniature depicts a different non-firing phase; the film's muzzles are bare.
+The Keshig has separate formation and stationary archery scenes, not a combined
+shoot/charge game action. Copy both manifest entries and adjacent `unit/` prompt
+records to #501; no fabricated fallback URL is needed. Keep current stat/card
+copy data-derived and leave the PR draft for Sam.
+
+Three targeted manifest/lookup/CSP tests pass after these additions. The known
+source-binary removal guard was excluded from that focused run; the inherited
+11 tracked MP4s remain a separate #477 migration blocker. No new binary was added.
