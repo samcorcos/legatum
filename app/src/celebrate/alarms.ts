@@ -256,11 +256,13 @@ export function peaceOfferFacts(view: PlayerView, a: Alarm): { tone: 'good' | 'b
     { tone: 'bad', strong: true, text: `The war with ${them} continues.` },
     { tone: 'neutral', text: `${label}: ${terms}.` },
   ];
-  const blocked = view.diplomacy?.actions?.find(
+  const atWar = view.diplomacy?.relations.some((r) =>
+    r.state === 'War' && ((r.a === view.team && r.b === a.team) || (r.b === view.team && r.a === a.team)));
+  const blocked = atWar ? view.diplomacy?.actions?.find(
     (act) => act.order.type === 'ProposeTreaty' && act.order.to === a.team && (act.order.kind ?? 'Peace') === 'Peace',
-  )?.blocked_reason;
-  if (blocked) facts.push({ tone: 'neutral', text: blocked });
-  else if (a.peaceOffer?.retryTurn !== undefined) facts.push({ tone: 'neutral', text: `Peace cooldown until turn ${a.peaceOffer.retryTurn}.` });
+  )?.blocked_reason : null;
+  if (a.peaceOffer?.retryTurn !== undefined) facts.push({ tone: 'neutral', text: `Peace cooldown until turn ${a.peaceOffer.retryTurn}.` });
+  else if (blocked) facts.push({ tone: 'neutral', text: blocked });
   return facts;
 }
 

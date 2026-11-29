@@ -282,14 +282,21 @@ describe('peace refusal alarm', () => {
     created_turn: view.turn - 1, respond_by: view.turn, relation_version: 1,
     ...overrides,
   });
-  const withCooldown = (retryTurn: number, kind: TreatyKind = 'Peace', from = 0, to = 1): PlayerView => {
+  const warView = (retryTurn?: number, kind: TreatyKind = 'Peace', from = 0, to = 1): PlayerView => {
     const v = structuredClone(view);
-    v.diplomacy.peace_cooldowns = [{ from, to, retry_turn: retryTurn, kind }];
+    const rel = v.diplomacy.relations.find((r) => (r.a === from && r.b === to) || (r.a === to && r.b === from));
+    if (rel) rel.state = 'War';
+    for (const act of v.diplomacy.actions) {
+      if (act.order.type === 'ProposeTreaty' && act.order.to === to && (act.order.kind ?? 'Peace') === 'Peace') {
+        act.blocked_reason = null;
+      }
+    }
+    if (retryTurn !== undefined) v.diplomacy.peace_cooldowns = [{ from, to, retry_turn: retryTurn, kind }];
     return v;
   };
 
   it('declined Peace offer sent by your team raises a clear refusal alarm with terms and cooldown', () => {
-    const after = withCooldown(view.turn + 5);
+    const after = warView(view.turn + 5);
     const rejected: Event = { type: 'ProposalRejected', proposal: offer({ gold: 50 }), effective_turn: view.turn };
     const alarms = alarmsForTurn([rejected], prev, after);
     expect(alarms).toHaveLength(1);
@@ -305,21 +312,22 @@ describe('peace refusal alarm', () => {
   });
 
   it('shows demanded Gold direction and even Peace terms, and omits missing cooldown', () => {
+    const after = warView();
     const demanded: Event = { type: 'ProposalRejected', proposal: offer({ id: 42, gold: -35 }), effective_turn: view.turn };
-    const [a1] = alarmsForTurn([demanded], prev, view);
+    const [a1] = alarmsForTurn([demanded], prev, after);
     expect(a1.peaceOffer).toEqual({ proposalId: 42, gold: -35 });
-    expect(peaceOfferFacts(view, a1).map((f) => f.text)).toEqual([
+    expect(peaceOfferFacts(after, a1).map((f) => f.text)).toEqual([
       expect.stringMatching(/^The war with .+ continues\.$/),
       expect.stringMatching(/^Declined terms: Peace \+ 35 Gold demanded from .+\.$/),
     ]);
 
     const even: Event = { type: 'ProposalRejected', proposal: offer({ id: 43, gold: 0 }), effective_turn: view.turn };
-    const [a2] = alarmsForTurn([even], prev, view);
-    expect(peaceOfferFacts(view, a2)[1].text).toBe('Declined terms: Peace (no Gold).');
+    const [a2] = alarmsForTurn([even], prev, after);
+    expect(peaceOfferFacts(after, a2)[1].text).toBe('Declined terms: Peace (no Gold).');
   });
 
   it('expired Peace offer sent by your team raises an unanswered alarm', () => {
-    const after = withCooldown(view.turn + 5);
+    const after = warView(view.turn + 5);
     const expired: Event = { type: 'ProposalExpired', proposal: offer({ id: 44, gold: 25 }), effective_turn: view.turn };
     const alarms = alarmsForTurn([expired], prev, after);
     expect(alarms).toHaveLength(1);
