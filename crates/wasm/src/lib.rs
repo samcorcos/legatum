@@ -820,6 +820,7 @@ impl Game {
                 acceptable: false,
                 gold: 0,
                 affordable: false,
+                no_answer: false,
             });
         };
         let ai_view = player_view(&self.session.state, to_id);
@@ -842,11 +843,19 @@ impl Game {
                 acceptable: true,
                 gold,
                 affordable,
+                no_answer: false,
             },
             legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
                 acceptable: false,
                 gold: 0,
                 affordable: false,
+                no_answer: false,
+            },
+            legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
+                acceptable: false,
+                gold: 0,
+                affordable: false,
+                no_answer: true,
             },
         };
         to_json(&payload)
@@ -858,6 +867,8 @@ struct DealSuggestionJson {
     acceptable: bool,
     gold: i32,
     affordable: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    no_answer: bool,
 }
 
 fn parse_treaty_kind(s: &str) -> Result<legatum_core::diplomacy::TreatyKind, String> {

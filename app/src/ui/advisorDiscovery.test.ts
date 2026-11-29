@@ -428,35 +428,44 @@ describe('feature discovery', () => {
     // Basic diplomacy fires first before deals.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('diplomacy');
 
-    // Once diplomacy is learned, deals fires with rivalRow + dealSuggest for an AI rival.
+    // Once diplomacy is learned, deals fires a single reachable step mentioning What would it take?
+    // when the client supports quotes and the rival is AI.
     const afterDiplomacy = [...seen, 'diplomacy'];
-    const advice = discoverySuggestion(ctx, afterDiplomacy, [], {});
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(advice).toMatchObject({
       id: 'deals',
       current: 0,
       acknowledge: true,
       steps: [
         { target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } },
-        { target: { kind: 'control', name: 'dealSuggest' } },
       ],
     });
     expect(advice!.why).toContain('Open Borders');
     expect(advice!.why).toContain('Gold');
-    expect(advice!.why).toContain('what it would take');
+    expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
-    expect(advice!.steps[1].instruction).toContain('What would it take?');
-    expect(discoverySuggestion({ ...ctx, touch: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
+    expect(advice!.steps[0].instruction).toContain('What would it take?');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
 
-    // For a human rival, the deals lesson omits the AI-only What would it take? step.
+    // Without client quote capability (e.g. remote multiplayer), the deals lesson omits What would it take?.
+    const noCapAdvice = discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDiplomacy, [], {});
+    expect(noCapAdvice!.id).toBe('deals');
+    expect(noCapAdvice!.steps).toHaveLength(1);
+    expect(noCapAdvice!.why).not.toContain('What would it take?');
+    expect(noCapAdvice!.steps[0].instruction).not.toContain('What would it take?');
+
+    // For a human rival, the deals lesson omits the AI-only What would it take? guidance.
     const humanRivalView = {
       ...view,
       players: view.players.map((p) => (p.team === rival.team ? { ...p, is_human: true } : p)),
     };
-    const humanAdvice = discoverySuggestion({ ...ctx, view: humanRivalView }, afterDiplomacy, [], {});
+    const humanAdvice = discoverySuggestion({ ...ctx, view: humanRivalView, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(humanAdvice).toMatchObject({
       id: 'deals',
       steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
     });
+    expect(humanAdvice!.why).not.toContain('What would it take?');
+    expect(humanAdvice!.steps[0].instruction).not.toContain('What would it take?');
 
     // Guard: does not fire when deals are disabled.
     view.diplomacy.deals = false;

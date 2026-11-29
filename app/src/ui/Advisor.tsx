@@ -36,7 +36,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         : null;
       return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button');
     }
-    case 'dealSuggest': return first('[data-testid="deal-suggest"]');
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
     case 'fortify': return action(/^(Fortify|Wait)/i);
@@ -223,7 +222,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;

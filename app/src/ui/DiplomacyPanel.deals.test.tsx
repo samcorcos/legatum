@@ -162,7 +162,13 @@ it('What would it take? binds its quote to the chosen treaty so Alliance and Ope
   expect(button('Offer Alliance')!.textContent).toContain('60');
   expect(button('Offer Open Borders')!.querySelector('[data-cost-chip]')).toBeNull();
 
-  // Clicking Offer Open Borders while Alliance is quoted sends Open Borders with no Gold, not 60.
+  // Editing the quoted Gold via the stepper (+10 -> 70) keeps it bound to Alliance, not Open Borders.
+  act(() => (container.querySelector('[data-testid="deal-gold"] button[aria-label="10 Gold more"]') as HTMLButtonElement).click());
+  expect(container.querySelector<HTMLInputElement>('[data-testid="deal-gold"] input[aria-label="Gold you pay"]')?.value).toBe('70');
+  expect(button('Offer Alliance')!.textContent).toContain('70');
+  expect(button('Offer Open Borders')!.querySelector('[data-cost-chip]')).toBeNull();
+
+  // Clicking Offer Open Borders while the edited Alliance quote is active still sends Open Borders with no Gold.
   act(() => button('Offer Open Borders')!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]);
 
@@ -173,5 +179,11 @@ it('What would it take? binds its quote to the chosen treaty so Alliance and Ope
   suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
   act(() => quoteBtn('OpenBorders')!.click());
   expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not accept Open Borders right now.');
+  expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+
+  // Easy response lapse reports a distinct no-answer status without setting Gold.
+  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false, no_answer: true });
+  act(() => quoteBtn('Alliance')!.click());
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not answer Alliance right now.');
   expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
 });

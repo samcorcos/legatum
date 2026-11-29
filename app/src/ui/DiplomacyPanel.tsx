@@ -239,8 +239,8 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   useEffect(() => { setNote(null); }, [team, view.turn]);
   const amount = Math.abs(gold);
   const sign = mode === 'ask' ? -1 : 1;
-  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a, null); };
-  const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last), null); };
+  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a); };
+  const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
   const members = team !== undefined ? empireMembers(view, team) : [];
   const aiTarget = members.length > 0 && members.every((p) => !p.is_human) ? members[0] : undefined;
   const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
@@ -248,6 +248,11 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
     if (!aiTarget || !client?.suggestDealGold) return;
     const res = client.suggestDealGold(view.me, aiTarget.id, kind);
     const treaty = treatyLabel(kind);
+    if (res.no_answer) {
+      onChange(0, null);
+      setNote(`They would not answer ${treaty} right now.`);
+      return;
+    }
     if (!res.acceptable) {
       onChange(0, null);
       setNote(`They would not accept ${treaty} right now.`);
@@ -317,7 +322,8 @@ function EmpireActions({ actions, view, forecastView, orders, team }: { actions:
   }, [quotedKind, offerKindsKey]);
   const handleGoldChange = (next: number, kind?: TreatyKind | null) => {
     setGold(next);
-    setQuotedKind(kind ?? null);
+    if (kind !== undefined) setQuotedKind(kind);
+    else if (next === 0) setQuotedKind(null);
   };
   const offers = offerKinds.length > 0;
   const goldFor = (a: DiplomaticAction) =>

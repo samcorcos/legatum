@@ -194,21 +194,18 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (dealRival != null) {
       const rivalName = empireTitle(v, dealRival);
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
-      const isAiRival = members.length > 0 && members.every((p) => !p.is_human);
-      const instruction = ctx.touch
-        ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-        : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`;
-      const steps: AdvisorStep[] = [{ instruction, target: control('rivalRow', String(dealRival)) }];
-      if (isAiRival) {
-        steps.push({
-          instruction: `${click} What would it take? to see what Gold they would accept now.`,
-          target: control('dealSuggest'),
-        });
-      }
-      const why = isAiRival
-        ? 'Offer Open Borders, add Gold to treaties, or ask an AI rival what it would take.'
+      const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
+      const instruction = canQuote
+        ? (ctx.touch
+            ? `Tap ${rivalName} in the rivals list, then use What would it take? to check their price.`
+            : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`)
+        : (ctx.touch
+            ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
+            : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`);
+      const why = canQuote
+        ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
         : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
-      return lesson('deals', `Negotiate deals with ${rivalName}`, why, steps, 0);
+      return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {

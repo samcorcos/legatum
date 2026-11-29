@@ -768,6 +768,8 @@ export interface DealSuggestion {
   gold: number;
   /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
   affordable: boolean;
+  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  no_answer?: boolean;
 }
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
