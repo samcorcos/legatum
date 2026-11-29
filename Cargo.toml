@@ -37,8 +37,9 @@ codegen-units = 1
 
 # Shipped browser engine. Keep native release builds and correctness tests separate.
 # Optimize dependencies and glue for size (`opt-level = "s"`, `panic = "abort"`) while keeping
-# `legatum-core` and `legatum-ai` at `opt-level = 2`: global `opt-level = "s"` regressed late-game
-# turns by ~41%, whereas this hybrid cuts ~9.8% raw / ~11.3% gzip at ~4-6% late-game CPU cost.
+# `legatum-core` and `legatum-ai` at `opt-level = 3`: global `opt-level = "s"` regressed late-game
+# turns by ~41% and `opt-level = 2` still regressed by ~4-6%, whereas keeping core/AI at `opt-level = 3`
+# preserves late-game turn speed while cutting binary size (~5.3% raw / ~7.5% gzip).
 [profile.wasm-release]
 inherits = "release"
 opt-level = "s"
@@ -47,10 +48,10 @@ codegen-units = 1
 panic = "abort"
 
 [profile.wasm-release.package.legatum-core]
-opt-level = 2
+opt-level = 3
 
 [profile.wasm-release.package.legatum-ai]
-opt-level = 2
+opt-level = 3
 
 # Opt-in faster WASM build for playtest builds (LEGATUM_PLAYTEST_PROFILE=1, see scripts/build-wasm.sh):
 # inherits `wasm-release` (opt-level, panic, package overrides) with thin LTO and 16 codegen units.
