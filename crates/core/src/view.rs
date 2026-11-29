@@ -1903,7 +1903,10 @@ pub enum ViewDetail {
     ///   `turns_to_eight_at_gate`), and its `yields_after` (`CityYields::empty`) and
     ///   `food_surplus_after` (0) except for the Forge and Factory, whose Production
     ///   gain the AI prices;
-    /// - `TechOption::income_change` and `TechEffects::growth`;
+    /// - `TechOption::income_change`, `TechOption::effects` (in `research.catalog` and
+    ///   `research.available`), and `TechEffects::growth`;
+    /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`, and
+    ///   `PlayerView::objective_accounting`;
     /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
     ///   `resource_blocker`, `UnavailableOption::reason`): set
