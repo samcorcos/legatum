@@ -20,7 +20,7 @@ import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
-import { cityDrawDrop, cityDrawScale, cityStem, cityTier } from './cityArt';
+import { cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
 import { getTerrainVariant } from './terrainVariant';
@@ -1283,9 +1283,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
         if (!c) return null;
-        const p = S2(c.pos), era = Math.max(0, (view.players.find((x) => x.id === c.owner)?.era ?? 1) - 1);
-        // The same ground anchor used by the town/ring artwork, not the hex centre above the roofs.
-        return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop(cityDrawScale(cityStem(era, cityTier(c.population))))) * z };
+        const p = S2(c.pos);
+        // Use the same ground anchor as the town/ring artwork.
+        return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
     }, (d) => deathPos(inp.fx!.plan, d));
     const fms = performance.now() - f0;
@@ -1507,7 +1507,7 @@ function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: n
     // production meters, readable from normal zoom in, so the player can watch them without
     // opening the city.
     const meters = mine && c.visible && hexPx >= 20 ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb) : [];
-    const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege);
+    const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population))));
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null }];
   });
   // The Yam Relay Station's badge sits beside its city's seal: names keep clear of it.
@@ -1537,13 +1537,13 @@ function barHurt(c: CityView, hpNow: number): boolean {
 }
 
 /** A named banner's block (plate, meters, siege or damage bar) for a city centred at `p`, in screen px. */
-function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>) {
+function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>, townScale: number) {
   const metersH = meters.length ? bannerMetersSize(look, meters, dpr).h + 1 : 0;
-  // The block (plate and meters) ends BANNER_BOTTOM above the centre, over the town's roofline: the meters are a fixed
-  // 17 px, so hung under the plate they covered the top of the town, most of it at small zoom.
-  const y = p.y - hexPx * BANNER_BOTTOM - metersH;
+  const damageH = siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0;
+  // The complete banner block moves above the roof; the town footprint stays on its hex.
+  const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
   const rect = bannerRect(look, spec, p.x, y, fs, dpr);
-  return { y, cover: { ...rect, h: rect.h + (siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0) + metersH } };
+  return { y, cover: { ...rect, h: rect.h + damageH + metersH } };
 }
 
 /**
@@ -1563,7 +1563,7 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     // The painted town too, so a wonder beside a city never stands on its towers (UI review, 2026-11-22).
-    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege).cover, townCover(at, hexPx)];
+    return [bannerBlock(c, spec, meters, at, hexPx, fs, look, 1, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)))).cover, townCover(at, hexPx)];
   }).flat();
   refCoverMemo.set(view, { look, siege, covers });
   return covers;

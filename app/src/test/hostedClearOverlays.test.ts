@@ -6,7 +6,7 @@ function mockPage(state: {
   openCount: () => number;
   storeFlags: () => Record<string, boolean>;
   reportVisible?: () => boolean;
-  onReportClick?: () => void;
+  onReportClick?: (opts?: { timeout?: number }) => void | Promise<void>;
   onEscape?: () => void;
   onWait?: (ms: number) => void;
 }): Page {
@@ -18,7 +18,7 @@ function mockPage(state: {
     },
     getByRole: () => ({
       isVisible: async () => state.reportVisible?.() ?? false,
-      click: async () => { state.onReportClick?.(); },
+      click: async (opts?: { timeout?: number }) => { await state.onReportClick?.(opts); },
     }),
     keyboard: {
       press: async (key: string) => {
@@ -50,7 +50,6 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
       onEscape: escapes,
       onWait: () => {
         ticks += 1;
-        // Simulate lazy chunk finishing after 4 polling intervals.
         if (ticks === 4 && techOpen) dialogMounted = true;
       },
     });
@@ -62,6 +61,46 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
     expect(dialogMounted).toBe(false);
   });
 
+  it('dismisses open modals via Escape before clicking Close report underneath', async () => {
+    const order: string[] = [];
+    let dialogOpen = true;
+    let reportOpen = true;
+
+    const page = mockPage({
+      openCount: () => (dialogOpen ? 1 : 0),
+      storeFlags: () => ({}),
+      reportVisible: () => reportOpen,
+      onEscape: () => {
+        order.push('Escape');
+        dialogOpen = false;
+      },
+      onReportClick: () => {
+        order.push('CloseReport');
+        expect(dialogOpen).toBe(false);
+        reportOpen = false;
+      },
+    });
+
+    await clearOverlays(page, { timeoutMs: 2_000, intervalMs: 5, dismiss: async () => {} });
+    expect(order).toEqual(['Escape', 'CloseReport']);
+  });
+
+  it('falls back to Escape when clicking Close report is intercepted', async () => {
+    let reportOpen = true;
+    const escapes = vi.fn(() => { reportOpen = false; });
+    const page = mockPage({
+      openCount: () => 0,
+      storeFlags: () => ({}),
+      reportVisible: () => reportOpen,
+      onReportClick: () => { throw new Error('intercepts pointer events'); },
+      onEscape: escapes,
+    });
+
+    await clearOverlays(page, { timeoutMs: 2_000, intervalMs: 5, dismiss: async () => {} });
+    expect(escapes).toHaveBeenCalledTimes(1);
+    expect(reportOpen).toBe(false);
+  });
+
   it('throws a clear timeout error when a pending lazy panel never resolves', async () => {
     const page = mockPage({
       openCount: () => 0,
@@ -70,7 +109,7 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
 
     await expect(
       clearOverlays(page, { timeoutMs: 30, intervalMs: 5, dismiss: async () => {} }),
-    ).rejects.toThrow(/clearOverlays timed out.*0 open DOM overlay\(s\).*\[techOpen\]/);
+    ).rejects.toThrow(/clearOverlays timed out.*0 open DOM overlay\(s\), reportVisible=false.*\[techOpen\]/);
   });
 
   it('throws a clear timeout error when a mounted dialog never clears', async () => {
@@ -83,7 +122,7 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
 
     await expect(
       clearOverlays(page, { timeoutMs: 30, intervalMs: 5, dismiss: async () => {} }),
-    ).rejects.toThrow(/clearOverlays timed out.*1 open DOM overlay\(s\)/);
+    ).rejects.toThrow(/clearOverlays timed out.*1 open DOM overlay\(s\), reportVisible=false/);
     expect(escapes).toHaveBeenCalled();
   });
 });

@@ -919,6 +919,7 @@ mod tests {
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
+                walled: false,
             },
             Event::PlayerEliminated {
                 player: PlayerId(0),

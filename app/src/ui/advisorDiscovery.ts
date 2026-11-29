@@ -12,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage', 'breachWalls'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -58,6 +58,37 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  if (available('breachWalls')) {
+    const breachActive = v.objective_progress?.some((p) =>
+      p.entered
+      && !p.era_scored
+      && p.current < p.target
+      && v.eras?.some((era) =>
+        era.era === p.era
+        && era.objectives.some((o) => o.slot === p.slot && o.objective?.kind === 'Breach')));
+    if (breachActive) {
+      const breachedCity = v.cities.find((c) =>
+        c.visible
+        && c.walls_breached
+        && !c.walls
+        && !c.is_capital
+        && !c.original_capital
+        && (c.great_works?.length ?? 0) === 0
+        && v.players.some((p) => p.id === c.owner && p.team !== v.team));
+      if (breachedCity) {
+        return lesson(
+          'breachWalls',
+          `${breachedCity.name} still counts for Breach`,
+          `Your team broke ${breachedCity.name}’s Walls. Capturing it still counts for Breach during this war.`,
+          [
+            { instruction: `${click} ${breachedCity.name} to inspect the breached target.`, target: { kind: 'tile', hex: breachedCity.pos } },
+            { instruction: `${click} the Victory race to track your Breach card.`, target: control('race') },
+          ],
+          0,
+        );
+      }
+    }
+  }
   if (available('pillage')) {
     const pillager = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)

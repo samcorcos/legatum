@@ -150,7 +150,7 @@ impl Planner<'_> {
                     .ctx
                     .enemy_cities
                     .iter()
-                    .any(|c| c.walls && !c.is_capital))
+                    .any(|c| (c.walls || c.walls_breached) && !c.is_capital))
             .then_some(130),
             Objective::Cities { .. } => {
                 let sites = self.count_good_sites(rem + 1);
@@ -308,7 +308,9 @@ impl Planner<'_> {
                     .iter()
                     .filter(|city| match o.objective {
                         Objective::HumbleTheMighty => humbles(v, city.owner) && !city.is_capital,
-                        Objective::Breach => city.walls && !city.is_capital,
+                        Objective::Breach => {
+                            (city.walls || city.walls_breached) && !city.is_capital
+                        }
                         _ => true,
                     })
                     .filter_map(|city| {
@@ -599,7 +601,9 @@ impl Planner<'_> {
             Objective::Cities { .. } => counts && o.remaining() == 1,
             Objective::Territory { .. } => counts && land >= 1 && o.remaining() as i32 <= land,
             Objective::HumbleTheMighty => o.remaining() == 1 && humbled && !city.is_capital,
-            Objective::Breach => o.remaining() == 1 && city.walls && !city.is_capital,
+            Objective::Breach => {
+                o.remaining() == 1 && (city.walls || city.walls_breached) && !city.is_capital
+            }
             _ => false,
         };
         let point_value = if self.decisions.vp_race > 0 {

@@ -236,3 +236,12 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
   expect(plainGuide).toContain('Corruption cuts all four yields by 10% per tile beyond 4 from the capital.');
   expect(cityGuide).toContain('New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart.');
 });
+
+it('explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
+  const victory = renderToStaticMarkup(<GuideContent section="victory" />);
+  expect(victory).toContain('Breach (take a city with Walls, or one whose Walls your team broke during this war)');
+  expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
+  expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
+  expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
+  expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
+});

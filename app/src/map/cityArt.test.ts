@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, cityArtArrivals, cityArtEpoch, cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
-import { HEX_SIZE, HEX_W, BANNER_BOTTOM } from './grid';
+import { HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
 
 const only = (...stems: string[]) => (stem: string, size: 64 | 128 | 512) => size === 512 && stems.includes(stem);
@@ -22,8 +22,9 @@ describe('city art', () => {
       expect(width, stem).toBeLessThanOrEqual(bounds[index][1]);
       expect(wallDrawScale(cityDrawScale(stem)) * WALLED_TOWN_SCALE, stem).toBeCloseTo(Math.min(cityDrawScale(stem), WALLED_TOWN_SCALE));
       // A conservative high roof (master y=60) ends below the banner's lower edge.
-      const roofY = cityDrawDrop(cityDrawScale(stem)) - (CITY_GROUND.middle - 60) * CITY_WORLD / 512 * cityDrawScale(stem);
-      expect(roofY, stem).toBeGreaterThan(-BANNER_BOTTOM * HEX_SIZE);
+      const roofY = cityDrawDrop() - (CITY_GROUND.middle - 60) * CITY_WORLD / 512 * cityDrawScale(stem);
+      expect(roofY, stem).toBeGreaterThan(-cityBannerRise(cityDrawScale(stem)));
+      expect(cityDrawDrop(), `${stem} ground centre`).toBe(0);
     }
   });
   it('measures opaque sprite widths at map scale, including the hamlet floor and hamlet-to-town separation', () => {
@@ -36,8 +37,8 @@ describe('city art', () => {
         left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y);
       }
       const scale = cityDrawScale(stem);
-      const roofTop = cityDrawDrop(scale) + (top - CITY_GROUND.middle) * CITY_WORLD / png.height * scale;
-      expect(roofTop, `${stem} roof and banner`).toBeGreaterThan(-BANNER_BOTTOM * HEX_SIZE);
+      const roofTop = cityDrawDrop() + (top - CITY_GROUND.middle) * CITY_WORLD / png.height * scale;
+      expect(roofTop, `${stem} roof and banner`).toBeGreaterThan(-cityBannerRise(scale));
       return (right - left + 1) * CITY_WORLD / png.width * scale / HEX_W;
     }).sort((a, b) => a - b);
     const hamlets = widths('hamlet');

@@ -240,6 +240,7 @@ mod tests {
             from: PlayerId(0),
             to: PlayerId(2),
             bounty: None,
+            walled: false,
         };
         let hit = Event::Battle {
             attacker: UnitId(999).into(),

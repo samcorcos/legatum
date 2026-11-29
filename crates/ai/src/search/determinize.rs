@@ -278,6 +278,7 @@ pub(crate) fn determinize_with(
                     original_capital: capital,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
+                    walls_breached_by: None,
                     founded_turn: 1,
                     resistance: 0,
                 },
@@ -811,6 +812,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         star_fort: c.star_fort,
         has_workshop: c.has_workshop,
         has_air_defence: c.has_air_defence,
+        walls_breached_by: live.and_then(|l| l.walls_breached_by),
         is_capital: c.is_capital,
     }
 }
@@ -866,6 +868,7 @@ fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
             Default::default()
         },
         occupied_from: (c.owner == me).then_some(c.occupation_lock).flatten(),
+        walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
     };

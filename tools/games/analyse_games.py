@@ -416,7 +416,12 @@ def telemetry(args) -> int:
 
 # Keys the website adds to the uploaded copy only; the engine's Recording denies unknown fields, so they are
 # stripped before any record goes back to the engine.
-UPLOAD_ONLY_KEYS = ("coach_answers", "rewinds")
+UPLOAD_ONLY_KEYS = ("coach_answers", "rewinds", "perf")
+
+
+def strip_upload_only(record: dict) -> dict:
+    """Return a copy of `record` without website upload-only keys (safe for `Recording`)."""
+    return {k: v for k, v in record.items() if k not in UPLOAD_ONLY_KEYS}
 
 
 def build_facts(record: dict, events: list[dict] | None = None, narrative: str | None = None,
@@ -644,6 +649,8 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
     (game_dir / "record.json.gz").write_bytes(gzip.compress(json.dumps(record).encode()))
     if record.get("coach_answers"):
         (game_dir / "coach-answers.json").write_text(json.dumps(record["coach_answers"], indent=1))
+    if isinstance(record.get("perf"), dict):
+        (game_dir / "perf.json").write_text(json.dumps(record["perf"], indent=1))
     events = narrative = None
     replay_note = "not replayed"
     commit = record["metadata"].get("engine_commit", "")
@@ -663,7 +670,7 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
                 events = [json.loads(line) for line in (dump_dir / "events.jsonl").open()]
                 (dump_dir / "events.jsonl").replace(game_dir / "events.jsonl")
                 shutil.rmtree(dump_dir, ignore_errors=True)  # snaps are large; re-run game_dump to get them back
-            engine_record = {k: v for k, v in record.items() if k not in UPLOAD_ONLY_KEYS}
+            engine_record = strip_upload_only(record)
             archive = game_dir / "archive.json"
             archive.write_text(json.dumps(engine_record))
             a = run([str(bins["analyze"]), str(archive), "--out", str(game_dir / "ai-analysis")], log, check=False, timeout=600)

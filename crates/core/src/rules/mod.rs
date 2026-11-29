@@ -679,6 +679,7 @@ pub(crate) mod test_support {
                 original_capital: true,
                 greece_captive_paid: Default::default(),
                 occupied_from: None,
+                walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
             },

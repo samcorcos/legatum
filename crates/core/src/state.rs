@@ -493,6 +493,10 @@ pub struct City {
     /// completed Walls build restores it, and a bar that reaches 0 destroys the Walls.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
+    /// Empire that breached this city's Walls during the current war (`Event::WallsBreached`).
+    /// Cleared on capture, on rebuilding Walls, or when peace is established with the breacher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub hp: i32,
     /// Tiles gained after founding and still held through population growth.
     pub tiles_claimed: i32,
@@ -676,6 +680,10 @@ pub struct CityMemory {
     /// shows it, as it shows Walls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_air_defence: bool,
+    /// Last observed wall breacher (`City::walls_breached_by`), projected per-team in `CityView`
+    /// so third-party breaches and unseen rebuilds in fog are never revealed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub is_capital: bool,
 }
 
@@ -706,6 +714,7 @@ impl From<&City> for CityMemory {
                 .iter()
                 .any(|building| crate::data::is_workshop_line_building(*building)),
             has_air_defence: crate::data::has_building(&city.buildings, BuildingKind::AirDefence),
+            walls_breached_by: city.walls_breached_by,
             is_capital: city.is_capital,
         }
     }
@@ -731,8 +740,12 @@ impl CityMemory {
                 star_fort: false,
                 has_workshop: false,
                 has_air_defence: false,
+                walls_breached_by: None,
                 is_capital: false,
             });
+        if memory.owner != current.owner {
+            memory.walls_breached_by = None;
+        }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);
         memory

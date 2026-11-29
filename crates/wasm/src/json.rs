@@ -177,9 +177,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-68 saved state as a current (rules-69) one, for analysis that starts from
+/// Read a rules-49 to rules-69 saved state as a current (rules-70) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 68) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 69) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -189,7 +189,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         None if carries_rules_49_fields(&v) => upgrade_value_from_49(v),
         None | Some(50) | Some(51) | Some(52) | Some(53) | Some(54) | Some(55) | Some(56)
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
-        | Some(65) | Some(66) | Some(67) | Some(68) => upgrade_value_from_50(v),
+        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -412,7 +412,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_69_saves_round_trip_and_a_version_68_save_is_refused() {
+    fn rules_70_saves_round_trip_and_a_version_69_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -437,7 +437,9 @@ mod tests {
         // Rules 68: pillaging (`Tile::pillaged`, `Order::Pillage`, `Event::TilePillaged`) and
         // enemy-occupied tile yield & strategic-resource denial; optional `Tile::pillaged` field.
         // Rules 69: Egypt +50% Food; save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 69);
+        // Rules 70: Breach scoring records `walled` on `Event::CityCaptured` and tracks siege
+        // breaches via optional `City::walls_breached_by`.
+        assert_eq!(legatum_core::RULES_VERSION, 70);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -460,7 +462,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":69"));
+        assert!(save.contains("\"save_version\":70"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -471,12 +473,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(68);
+        old["save_version"] = Value::from(69);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(68), current {}",
+                    "incompatible rules version: saved Some(69), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

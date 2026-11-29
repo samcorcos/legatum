@@ -516,6 +516,8 @@ export interface CityView {
   revenue_office_upkeep_savings?: number;
   revenue_office_remittance_gain?: number;
   walls: boolean;
+  /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
+  walls_breached?: boolean;
   walls_level?: number;
   /** Last observed Walls bar and its full size at this level (core `combat::walls_hp`). Hits land on it before the city's HP; it never heals. */
   walls_hp?: number;
