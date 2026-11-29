@@ -373,9 +373,7 @@ describe('feature discovery', () => {
         { target: { kind: 'control', name: 'race' } },
       ],
     });
-    expect(advice!.why).toContain('even though its Walls are down');
-    expect(advice!.why).toContain('unless Peace is signed');
-    expect(advice!.why).not.toContain('rebuilt');
+    expect(advice!.why).toBe('Your team broke Breached Fort’s Walls. Capturing it still counts for Breach during this war.');
 
     // Rival-opened Breach Age while viewer is still in an earlier era: SHOWS lesson.
     view.research.era = 1;

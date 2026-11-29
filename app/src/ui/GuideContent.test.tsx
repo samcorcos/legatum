@@ -241,5 +241,7 @@ it('explains Breach continuing eligibility after breaking Walls, capital/wonder 
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   expect(victory).toContain('Breach (take a city with Walls, or one whose Walls your team broke during this war)');
   expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
-  expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war until the city is captured or Peace is signed (rebuilding Walls clears the remembered breach, though standing Walls still count).');
+  expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
+  expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
+  expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
 });
