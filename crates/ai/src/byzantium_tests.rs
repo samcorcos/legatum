@@ -732,3 +732,64 @@ fn pillar_six_unseen_enemies_behind_fog_do_not_trigger_existential_defense() {
         "legitimately remembered approaching threat should trigger defense: {threat:?}"
     );
 }
+
+#[test]
+fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare() {
+    let mut v = ViewBuilder::new(40, 24)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 5)
+        .city(2, ME, off(12, 4), 4)
+        .unit(1, ME, UnitKind::Spearman, off(4, 4))
+        .unit(2, ME, UnitKind::Spearman, off(6, 4)) // distance 2: value 80, credited 60
+        .unit(3, ME, UnitKind::Spearman, off(8, 4)) // distance 4: spare reinforcement
+        .unit(90, ENEMY, UnitKind::Spearman, off(4, 9)) // distance 5 enemy
+        .city(20, ENEMY, off(30, 18), 5)
+        .build();
+    for (id, strength) in [(1, 20), (2, 40), (3, 40), (90, 40)] {
+        let u = v.units.iter_mut().find(|u| u.id == UnitId(id)).unwrap();
+        u.strength = strength;
+        u.hp = 100;
+        u.max_moves = 2;
+    }
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+        refuge: None,
+    }];
+
+    let mut p = existential_planner(&v);
+    let threat = p.byz_capital_threat(&v.cities[0]);
+    assert!(threat.threatened, "{threat:?}");
+    assert_eq!(threat.local_defense, 80, "{threat:?}");
+    assert_eq!(threat.required_defense, 130, "{threat:?}");
+    assert_eq!(threat.defense_shortfall, 50, "{threat:?}");
+
+    let army: Vec<_> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.secure_capital(&army);
+
+    let moved_to_ring = |id: u32| {
+        p.orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                    if *unit == UnitId(id) && to.distance(off(4, 4)) <= 1
+            )
+        })
+    };
+    assert!(
+        moved_to_ring(2),
+        "expected distance-2 defender unit 2 to move into the capital ring, got {:?}",
+        p.orders
+    );
+    assert!(
+        moved_to_ring(3),
+        "expected farther spare unit 3 to also be recalled since unit 2 only adds +20 incremental defense, got {:?}",
+        p.orders
+    );
+}

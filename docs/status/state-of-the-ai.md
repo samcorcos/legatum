@@ -79,6 +79,12 @@ Defaults on in master. Effects are the measured ones in the cited place.
 - **Alliance offer guard (2026-11-27, `claude/project-thread-pu9v64`, not measured):** `plan_diplomacy` (`crates/ai/src/diplomacy.rs`) skips an Alliance offer to a team at War with anyone whose Peace the seat accepts the same turn; the core now withdraws such offers at the boundary anyway (`resolve_boundary`, rules reference diplomacy).
 - **Pillaging, economic raids, and blocked-tile repair guard (no gene; rules 68, 2026-11-28, `gemini/pillaging-and-tile-denial`, PR #426, not gate-measured):** `military.rs::pillage_heal` pillages enemy Farms/Pastures to heal wounded units before `recover_wounded`, `pillage_standing` pillages valuable enemy improvements after combat passes, and `raid_enemy_resources` sends spare mobile units to deny enemy strategic deposits and pillageable tiles. `economic_automation.rs` and `production.rs::improvement_value` skip building or repairing improvements on `TileView::blocked` tiles while an enemy occupies them, and `search/determinize.rs` preserves observed/remembered `improved` and `pillaged` tile state in rollout maps.
 
+## 2b. Opt-in candidates (default off, unvalidated)
+
+Landed behind default-`0` genes; not active in shipped Hard defaults and not yet validated by paired hill-climb or full-game acceptance runs.
+
+- **Byzantium existential capital defense (`byz_capital_existential` 0, opt-in; 2026-11-28, `gemini/byzantium-existential-capital-defense`, Issue #482 / PR #496):** when set to `1` and Constantinople carries dependent cities without an Heir refuge, assesses visible and remembered approaching threats (`crates/ai/src/byzantium.rs::byz_capital_threat`), weights effective local defense against era/Siege/wall-adjusted threat, prices capital loss by the dependent empire's keep value, and prioritizes defender upgrades, emergency defense buys, Walls/reinforcement production, and multi-unit reinforcement recall (`capitals.rs::secure_capital`) while deferring city buys, Settlers, and new offensive campaigns. Stays `0` by default pending paired validation and #487; see [AI Hard genes](../../.claude/skills/legatum-rules/references/ai-hard-genes.md).
+
 ## 3. Tried and failed (do not re-propose)
 
 | Idea | Why it failed | Where |

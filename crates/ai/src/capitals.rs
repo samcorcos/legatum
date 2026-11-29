@@ -290,7 +290,16 @@ impl Planner<'_> {
                             u.level,
                             u.unsupplied.is_some(),
                         );
-                        remaining -= cv;
+                        // `byz_capital_threat` already credits non-Scout military units at
+                        // distance 2 with 75% of their combat value in `local_defense`.
+                        let already_counted = if u.pos.distance(pos) == 2
+                            && u.kind != legatum_core::types::UnitKind::Scout
+                        {
+                            cv * 75 / 100
+                        } else {
+                            0
+                        };
+                        remaining -= cv - already_counted;
                         called += 1;
                     }
                 }
