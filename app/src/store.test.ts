@@ -80,9 +80,9 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(onlineSaveFile(current.client!.save(), current.views!).unitIntros).toEqual(saved.unitIntros);
     useGame.setState({ unitIntros: [] });
     await useGame.getState().loadSave(saved);
-    expect(useGame.getState().unitIntros).toEqual(['0:keshig', '0:musketman']);
+    expect(useGame.getState().unitIntros).toEqual(['0:keshig', '0:musketman', '0:scout', '0:spearman']);
     await useGame.getState().startGame(coopVsAiSetup('501', [{ name: 'Ann', faction: 'Mongols' }]));
-    expect(useGame.getState().unitIntros).toEqual([]);
+    expect(useGame.getState().unitIntros).toEqual(['0:scout', '0:spearman']);
   });
 
   it('explains why a save from the retired TypeScript engine cannot load', async () => {

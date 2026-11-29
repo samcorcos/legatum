@@ -1,7 +1,7 @@
-# Unit introduction prototype
+# Unit introduction cinematics
 
-Issue #500 / draft #501 authorizes two films only: `unit/keshig` and
-`unit/musketman`. The manifest ids match `UnitIntro`'s lookup. This directory
+Issue #500 now authorizes all remaining current unit identities after Sam approved
+the Keshig/Musketman prototype. See INVENTORY.md for the sequential production queue. The manifest ids match `UnitIntro`'s lookup. This directory
 contains exact prompts, selection decisions and cut recipes; masters and MP4s
 remain outside git in the R2 pipeline.
 

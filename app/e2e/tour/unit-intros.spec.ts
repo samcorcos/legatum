@@ -6,7 +6,7 @@ import { loadFixture, type GameWindow } from './helpers';
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 375, height: 812 }]) {
   test.describe(`unit intros ${viewport.width}`, () => {
     test.use({ viewport });
-    test('both held cards fit and remain keyboard dismissible with reduced motion', async ({ page }, info) => {
+    test('representative held cards fit and remain keyboard dismissible with reduced motion', async ({ page }, info) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const { fixture } = wallsFixture();
       await loadFixture(page, coreFixture(fixture), fixture.turn);
@@ -16,9 +16,11 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         store.setState({ reportOpen: false, report: { turn: view.turn, lines: [[]], events: [[]], hash: 'unit-tour', moments: [[
           { id: 'keshig-tour', eventIndex: 0, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Keshig', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
           { id: 'musket-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Musketman', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
+          { id: 'settler-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Settler', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'settler', kind: 'Settler', faction: 'Mongols' } },
+          { id: 'bomber-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Bomber', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'bomber', kind: 'Bomber', faction: 'Mongols' } },
         ]] } });
       });
-      for (const name of ['Keshig', 'Musketman']) {
+      for (const name of ['Keshig', 'Musketman', 'Settler', 'Bomber']) {
         const card = page.getByTestId('unit-intro');
         await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(card.locator('video')).toHaveCount(0);

@@ -116,8 +116,8 @@ it('rejoins with saved first-unit history but does not carry it into a new proto
   const socket = Socket.instances[0]; socket.open();
   socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
   socket.push({ type: 'view', view });
-  expect(useGame.getState().unitIntros).toEqual(['0:musketman']);
+  expect(useGame.getState().unitIntros).toEqual(['0:musketman', '0:scout', '0:spearman']);
   socket.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
   socket.push({ type: 'view', view });
-  expect(useGame.getState().unitIntros).toEqual([]);
+  expect(useGame.getState().unitIntros).toEqual(['0:scout', '0:spearman']);
 });

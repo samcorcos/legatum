@@ -130,3 +130,18 @@ for (const id of ['keshig', 'musketman'] as const) {
     expect(host.querySelector('[data-testid=unit-intro]')).not.toBeNull();
   });
 }
+
+it('shows a complete faction card while its film is pending instead of substituting a base-unit film', () => {
+  const report = useGame.getState().report!;
+  const moment = report.moments![0][0];
+  useGame.setState({ report: { ...report, moments: [[{ ...moment, unitIntro: { id: 'panzer', kind: 'Tank', faction: 'Germany' } }]] } });
+  render();
+  expect(filmManifest.films).not.toHaveProperty('unit/panzer');
+  expect(filmUrl).toHaveBeenCalledWith('unit/panzer');
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Panzer');
+  expect(host.textContent).toContain('Strength');
+  expect(document.activeElement?.textContent).toBe('Continue');
+  press('Enter');
+  expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
+});

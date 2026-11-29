@@ -1,9 +1,10 @@
 import { beforeAll, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PlayerView, UnitKind } from '../types';
-import { baselineUnitIntros, unitIntroCopy, unitIntroMoments } from './unitIntroModel';
+import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
+import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
-import { unitStatsFor } from '../data';
+import { FACTIONS, UNIT_KINDS, unitStatsFor, itemName, itemDescription } from '../data';
 let base: PlayerView;
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -12,7 +13,8 @@ beforeAll(async () => {
 });
 function acquired(kind: UnitKind = 'Cataphract') {
   const after = structuredClone(base);
-  after.units.push({ ...base.units.find(u => u.owner === base.me)!, id: 9000, kind });
+  if (isAircraft(kind)) after.aircraft = [...(after.aircraft ?? []), { id: 9000, owner: base.me, kind, city: after.cities[0].id, hp: 100 }];
+  else after.units.push({ ...base.units.find(u => u.owner === base.me)!, id: 9000, kind });
   const event: Event = { type: 'ProductionCompleted', owner: base.me, city: 0, item: { kind: 'Unit', unit: kind } };
   return { after, event };
 }
@@ -40,7 +42,7 @@ it('accepts bought Musketmen and real upgrades, not other owners or unchanged un
 it('never calls a non-Mongol Cataphract a Keshig', () => {
   const { after, event } = acquired();
   after.players.find(p => p.id === base.me)!.faction = 'Rome';
-  expect(unitIntroMoments([event], base, after, [])).toEqual([]);
+  expect(unitIntroMoments([event], base, after, [])[0].unitIntro?.id).toBe('cataphract');
 });
 it('baselines starting/loaded units, preserves exported history of lost units and isolates a new campaign', () => {
   const { after, event } = acquired();
@@ -60,4 +62,39 @@ it('keeps both introductions in a crowded queue and derives every stat from fact
     expect(unitIntroCopy(card).stats).toEqual(unitStatsFor(card.faction, card.kind));
   }
   expect(unitIntroCopy(first.unitIntro!).description).toMatch(/shoot|shot/i);
+});
+
+it('covers every base and faction identity except the deferred Heir, including films not yet delivered', () => {
+  const identities = new Set<string>();
+  for (const faction of FACTIONS) for (const kind of UNIT_KINDS) {
+    const { after, event } = acquired(kind);
+    after.players.find(p => p.id === base.me)!.faction = faction;
+    const cards = unitIntroMoments([event], base, after, []);
+    if (kind === 'HeirToTheThrone') { expect(cards).toEqual([]); continue; }
+    expect(cards).toHaveLength(1);
+    const card = cards[0].unitIntro!;
+    identities.add(card.id);
+    expect(card.id).toBe(unitIntroId(kind, faction));
+    const copy = unitIntroCopy(card);
+    expect(copy.name).toBe(itemName({ kind: 'Unit', unit: kind }, faction));
+    expect(copy.stats).toEqual(unitStatsFor(faction, kind));
+    if (card.id !== 'keshig') expect(copy.description).toBe(itemDescription({ kind: 'Unit', unit: kind }, faction));
+    const saved = baselineUnitIntros([], [`0:${card.id}`]);
+    expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
+  }
+  expect(identities.size).toBe(47);
+  expect(identities).toContain('panzer');
+  expect(identities).toContain('drone-swarm');
+  expect(baselineUnitIntros([], ['0:byzantine-heir', '0:invented', 'bad', '0:panzer'])).toEqual(['0:panzer']);
+});
+
+it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and civilian guides', () => {
+  const { after, event } = acquired('Bomber');
+  expect(unitIntroMoments([event], base, after, baselineUnitIntros([after]))).toEqual([]);
+  const before = structuredClone(after); before.aircraft!.find(a => a.id === 9000)!.kind = 'Biplane';
+  const upgrade: Event = { type: 'UnitUpgraded', owner: base.me, unit: 9000, to: 'Bomber', gold: 10 };
+  const card = unitIntroMoments([upgrade], before, after, [])[0].unitIntro!;
+  expect(unitIntroCopy(card)).toMatchObject({ aircraft: true, strikeRange: strikeRange('Bomber'), guide: 'combat' });
+  expect(unitIntroCopy({ id: 'settler', kind: 'Settler', faction: 'Rome' }).guide).toBe('cities');
+  expect(unitIntroCopy({ id: 'scout', kind: 'Scout', faction: 'Rome' }).guide).toBe('start');
 });

@@ -1,22 +1,24 @@
-# First-unit introduction prototype (#500 / Draft #501)
+# First-unit introductions (#500 / Draft #501)
 
-Approved scope: Keshig and Musketman only. This implementation is stacked on Draft #477 for the shared cinematic lifecycle and immutable R2 manifest loader. No game rules or unit balance change.
+Approved scope: every current player-acquirable unit identity, including faction replacements; Heir remains deferred. This implementation is stacked on Draft #477 for the shared cinematic lifecycle and immutable R2 manifest loader. No game rules or unit balance change.
 
 ## Delivery state
 
-Neither film has been generated. There are no unit-film URLs or provenance claims. Missing manifest ids `unit/keshig` and `unit/musketman` reveal the data-derived card immediately. Generation access, R2 verification, and independent art/listening review remain required before calling the movie work complete. Do not substitute placeholder media. The inherited #477 tracked-MP4 guard remains intentionally failing while its independent remote verification is blocked; this prototype does not remove those files or weaken the guard.
+The fixed producer handoff `099c89ff76f56d12871f34c9567240190c72fc56` supplies 32 unit film records. This branch imports only those unit entries, exact prompt/selection records, unit inventory and unit provenance rows; non-unit manifest entries are preserved. The registry covers 47 eligible identities using the existing art mapping. The remaining 15 identities reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement.
+
+Producer reports of delivery verification, provisional frame review and speech screening remain attributed evidence. Cloud live decoding/playback remains blocked by the unchanged network condition; independent art and listening reviews remain required. Exact prompt records preserve rejected sources, selected cuts and historical deviations (including the Musketman flintlock selection). The inherited #477 tracked-MP4 guard still fails for eleven intentionally retained files; this integration does not weaken it.
 
 ## Behavior
 
-The player's first successful built, bought, or upgraded matching unit after resolution produces a held introduction. A matching actual own unit must exist in the resulting view. A queued order, research unlock, enemy unit or failed acquisition does not trigger it. Keshig means the Mongols' Cataphract; another faction's Cataphract does not qualify. Current capture events concern Settlers; there is no unit gift mechanic to synthesize. Both introductions remain in the existing celebration queue even on a crowded turn.
+The player's first successful built, bought, or upgraded matching unit after resolution produces a held introduction. A matching actual own unit must exist in the resulting view. A queued order, research unlock, enemy unit or failed acquisition does not trigger it. Keshig means the Mongols' Cataphract; another faction's Cataphract receives its own Cataphract introduction. Current capture events concern Settlers; there is no unit gift mechanic to synthesize. Introductions remain in the existing celebration queue even on a crowded turn.
 
 Seen history travels in the optional UI-only `unitIntros` save envelope field, including autosaves and host exports. New campaigns reset it. Loading an old save baselines currently owned units without retrospective cards; old saves cannot recover a previously lost type's missing UI history. Same-game online rejoining uses the protocol game id and player, with bounded browser-local history. A host import carries its saved UI history; private guest histories are not exported by the host to another device. Blocked/cleared browser storage similarly cannot preserve a guest's lost-unit history across rejoining.
 
-The card draws its name, role, abilities and numbers from existing unit/faction data. Keshig explicitly repeats the existing shoot-or-charge and shot/city limits. Select a unit for its orders and abilities; the card's How to Play button opens the existing How to Play section, also reachable from the game menu after a unit is lost. Reduced motion and Map animations off suppress optional films. Skip/error proceeds to the card, with a short protected settling interval and Continue focus.
+The card draws its name, role, abilities and numbers from existing unit/faction data. Keshig explicitly repeats the existing shoot-or-charge and shot/city limits. Select a unit for its orders and abilities; the card's How to Play button opens the existing How to Play section, also reachable from Menu after a unit is lost. Reduced motion and Map animations off suppress optional films. Skip/error proceeds to the card, with a short protected settling interval and Continue focus.
 
-## Generation briefs (not generated)
+## Original prototype briefs (historical planning; selected outputs documented in unit prompt records)
 
-Both films: two moving shots at most, roughly 8 seconds each; edit into a short introduction using the existing production pipeline. Match existing painted miniature costume/palette, historically grounded material and natural movement. No captions, logos, modern equipment, gore, or fake interface. Keep dialogue absent and sound restrained for the game's effects bus. Do not spend credits until the correct authorized account is available.
+Both films: two moving shots at most, roughly 8 seconds each; edit into a short introduction using the existing production pipeline. Match existing painted miniature costume/palette, historically grounded material and natural movement. No captions, logos, modern equipment, gore, or fake interface. Keep dialogue absent and sound restrained for the game's effects bus. These planning briefs are not claims about the selected outputs.
 
 ### Keshig — medieval Mongol guards, 13th-century steppe
 

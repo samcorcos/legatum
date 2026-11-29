@@ -1,19 +1,28 @@
 import type { Event, Faction, PlayerView, UnitKind } from '../types';
-import { itemName, itemSummary, KESHIG_CHOICE, KESHIG_SHOT_LIMIT, KESHIG_KIND, unitStatsFor } from '../data';
+import { itemName, itemSummary, itemDescription, KESHIG_CHOICE, KESHIG_SHOT_LIMIT, UNIT_KINDS, FACTIONS, unitStatsFor } from '../data';
+import { isAircraft, strikeRange } from '../airText';
+import { unitArtSlug } from '../unitArt';
 import type { Moment } from './moments';
 
-export type UnitIntroId = 'keshig' | 'musketman';
+export type UnitIntroId = string;
 export interface UnitIntroCard { id: UnitIntroId; kind: UnitKind; faction: Faction }
+/** Reuse the existing art identity, including faction replacements; films may arrive later. */
 export const unitIntroId = (kind: UnitKind, faction: Faction): UnitIntroId | null =>
-  kind === KESHIG_KIND && faction === 'Mongols' ? 'keshig' : kind === 'Musketman' ? 'musketman' : null;
+  kind === 'HeirToTheThrone' ? null : unitArtSlug(kind, faction);
+const eligibleIds = new Set(FACTIONS.flatMap(faction => UNIT_KINDS.map(kind => unitIntroId(kind, faction)).filter(id => id !== null)));
+const validHistory = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d+):([a-z-]+)$/.exec(value);
+  return !!match && eligibleIds.has(match[2]);
+};
 const key = (owner: number, id: UnitIntroId) => `${owner}:${id}`;
 /** UI history travels with exported saves. Older saves baseline their existing units, without a backlog. */
 export function baselineUnitIntros(views: PlayerView[], saved: unknown = []): string[] {
-  const seen = new Set(Array.isArray(saved) ? saved.filter((s): s is string => typeof s === 'string' && /^\d+:(keshig|musketman)$/.test(s)) : []);
+  const seen = new Set(Array.isArray(saved) ? saved.filter(validHistory) : []);
   for (const view of views) {
     const faction = view.players.find(p => p.id === view.me)?.faction;
     if (!faction) continue;
-    for (const unit of view.units.filter(u => u.owner === view.me)) {
+    for (const unit of [...view.units, ...(view.aircraft ?? [])].filter(u => u.owner === view.me)) {
       const id = unitIntroId(unit.kind, faction);
       if (id) seen.add(key(view.me, id));
     }
@@ -22,7 +31,7 @@ export function baselineUnitIntros(views: PlayerView[], saved: unknown = []): st
 }
 export function unitIntroCopy(card: UnitIntroCard) {
   const item = { kind: 'Unit' as const, unit: card.kind };
-  return { name: itemName(item, card.faction), summary: itemSummary(item, card.faction), description: card.id === 'keshig' ? `${KESHIG_CHOICE} ${KESHIG_SHOT_LIMIT}` : unitStatsFor(card.faction, card.kind).blurb, stats: unitStatsFor(card.faction, card.kind) };
+  return { name: itemName(item, card.faction), summary: itemSummary(item, card.faction), description: card.id === 'keshig' ? `${KESHIG_CHOICE} ${KESHIG_SHOT_LIMIT}` : itemDescription(item, card.faction), stats: unitStatsFor(card.faction, card.kind), aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
 }
 /** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */
 export function unitIntroMoments(events: Event[], before: PlayerView | null, after: PlayerView, history: string[]): Moment[] {
@@ -36,13 +45,15 @@ export function unitIntroMoments(events: Event[], before: PlayerView | null, aft
     if (!kind || !('owner' in event) || event.owner !== after.me) return;
     const id = unitIntroId(kind, faction);
     if (!id || history.includes(key(after.me, id))) return;
-    const unit = after.units.find(u => u.owner === after.me && u.kind === kind &&
-      (event.type === 'UnitUpgraded' ? u.id === event.unit && before.units.some(old => old.id === u.id && old.kind !== kind) : !before.units.some(old => old.id === u.id)));
+    const beforeUnits = isAircraft(kind) ? before.aircraft ?? [] : before.units;
+    const afterUnits = isAircraft(kind) ? after.aircraft ?? [] : after.units;
+    const unit = afterUnits.find(u => u.owner === after.me && u.kind === kind &&
+      (event.type === 'UnitUpgraded' ? u.id === event.unit && beforeUnits.some(old => old.id === u.id && old.kind !== kind) : !beforeUnits.some(old => old.id === u.id)));
     if (!unit) return;
     history.push(key(after.me, id));
     const card = { id, kind, faction };
     result.push({ id: `unit-intro:${after.turn}:${after.me}:${id}`, eventIndex, tier: 'major', owner: after.me, faction,
-      partner: false, at: unit.pos, title: unitIntroCopy(card).name, effect: '', lore: '', details: [], deltas: [], unitIntro: card });
+      partner: false, at: 'pos' in unit ? unit.pos : after.cities.find(city => city.id === unit.city)?.pos ?? null, title: unitIntroCopy(card).name, effect: '', lore: '', details: [], deltas: [], unitIntro: card });
   });
   return result;
 }

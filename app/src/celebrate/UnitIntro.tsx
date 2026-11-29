@@ -51,11 +51,11 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
       <img src={unitMiniatureUrl(card.kind, card.faction) ?? undefined} alt="" />
       <div className="unit-intro-copy"><p className="unit-intro-kicker">Your first {copy.name}</p>
         <h2>{copy.name}</h2><p>{copy.summary}</p>
-        <dl><div><dt>Strength</dt><dd>{copy.stats.strength}</dd></div><div><dt>Movement</dt><dd>{copy.stats.moves}</dd></div>
-          {copy.stats.ranged > 0 && <><div><dt>Ranged</dt><dd>{copy.stats.ranged}</dd></div><div><dt>Range</dt><dd>{copy.stats.range}</dd></div></>}
+        <dl><div><dt>Strength</dt><dd>{copy.stats.strength}</dd></div>{!copy.aircraft && <div><dt>Movement</dt><dd>{copy.stats.moves}</dd></div>}{copy.aircraft && <div><dt>Strike range</dt><dd>{copy.strikeRange}</dd></div>}
+          {!copy.aircraft && copy.stats.ranged > 0 && <><div><dt>Ranged</dt><dd>{copy.stats.ranged}</dd></div><div><dt>Range</dt><dd>{copy.stats.range}</dd></div></>}
         </dl><p>{copy.description}</p>
         <p className="unit-intro-note">Select a unit to revisit its abilities and orders, or open How to Play from Menu.</p>
-        <button className="btn quiet" data-unit-intro-guide onClick={() => useGuide.getState().show('combat')}>How to Play</button>
+        <button className="btn quiet" data-unit-intro-guide onClick={() => useGuide.getState().show(copy.guide)}>How to Play</button>
         <button className="btn primary" ref={primary} aria-disabled={settling || undefined} onClick={() => { if (!settling) dismiss(); }}>Continue</button>
       </div>
     </div>
