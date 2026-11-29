@@ -760,3 +760,88 @@ it('draws one full unclipped settle frame when a unit glide finishes before resu
   expect(clipSpy).toHaveBeenCalledTimes(1);
 });
 
+it('city title banners are full pass-through: overhanging banners never capture clicks, right-clicks, or hover, while the city hex still selects the city', () => {
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  state.terrain.fill('Grassland');
+  state.players.forEach((player) => player.explored.fill(1));
+  const cityPos = { q: 8, r: 8 };
+  const behindPos = { q: 8, r: 7 };
+  const mover = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  const behindUnit = state.units.find((u) => u.owner === 0 && u.kind === 'Settler')!;
+  state.units = [mover, behindUnit];
+  mover.pos = { q: 7, r: 8 };
+  behindUnit.pos = behindPos;
+  const city = {
+    id: 99,
+    owner: 0,
+    name: 'Testopolis',
+    pos: cityPos,
+    population: 3,
+    hp: 20,
+    max_hp: 20,
+    strength: 10,
+    visible: true,
+    is_capital: true,
+    original_capital: true,
+    original_capital_of: 0,
+    walls: false,
+    walls_level: 0,
+    walls_hp: 0,
+    walls_max_hp: 0,
+    production: null,
+    production_progress: 0,
+    production_cost: 0,
+    food: 0,
+    food_needed: 10,
+    tiles: [cityPos],
+    worked: [cityPos],
+    buildings: [],
+    yields: { food: 2, prod: 2, gold: 2, science: 2 },
+  };
+  const view = { ...client.view(0), cities: [city] } as never;
+  const toScreen = (h: { q: number; r: number }) =>
+    (window as unknown as { legatumMap: { toScreen(hex: { q: number; r: number }): { x: number; y: number } } }).legatumMap.toScreen(h);
+  const t0 = performance.now();
+  act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: mover.id }, focus: { hex: cityPos, seq: 99 } }));
+  frame(t0);
+  frame(t0 + 500);
+
+  // Mock a city banner whose rect/parts directly overhang `behindPos`.
+  const behindPt = toScreen(behindPos);
+  const overhangBox = { x: behindPt.x - 50, y: behindPt.y - 16, w: 100, h: 32 };
+  vi.mocked(draw).mockReturnValue({
+    pending: false,
+    labelRects: [],
+    bannerRects: [overhangBox],
+    bannerHits: [{ city, rect: overhangBox, cover: overhangBox, parts: [overhangBox], far: false }],
+    liftedHits: [],
+    ambient: [],
+  } as never);
+  frame(t0 + 550);
+
+  // 1. Hovering over the overhanging banner targets `behindPos` and never shows a banner tooltip.
+  act(() => map.dispatchEvent(new PointerEvent('pointermove', { clientX: behindPt.x, clientY: behindPt.y, pointerType: 'mouse', bubbles: true })));
+  expect(document.querySelector('[data-testid="banner-tooltip"]')).toBeNull();
+  frame(t0 + 600);
+  expect(vi.mocked(draw).mock.lastCall![1].hover).toEqual(behindPos);
+
+  // 2. Right-clicking on the overhanging banner issues a move order to `behindPos`, NOT `cityPos`.
+  act(() => map.dispatchEvent(new MouseEvent('contextmenu', { clientX: behindPt.x, clientY: behindPt.y, bubbles: true, cancelable: true })));
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: mover.id, to: behindPos }]);
+
+  // 3. Left-clicking on the overhanging banner selects `behindUnit`, NOT the city.
+  capture();
+  act(() => map.dispatchEvent(new PointerEvent('pointerdown', { clientX: behindPt.x, clientY: behindPt.y, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true })));
+  act(() => map.dispatchEvent(new PointerEvent('pointerup', { clientX: behindPt.x, clientY: behindPt.y, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true })));
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: behindUnit.id });
+
+  // 4. Left-clicking the city's own hex still selects the city cleanly.
+  act(() => useGame.setState({ selection: null }));
+  const cityPt = toScreen(cityPos);
+  act(() => map.dispatchEvent(new PointerEvent('pointerdown', { clientX: cityPt.x, clientY: cityPt.y, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true })));
+  act(() => map.dispatchEvent(new PointerEvent('pointerup', { clientX: cityPt.x, clientY: cityPt.y, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true })));
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
+
