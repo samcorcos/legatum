@@ -240,3 +240,27 @@ it('What would it take? queries AI threshold, fills exact Gold, and stays hidden
   act(() => useGame.setState({ views: [humanView] }));
   expect(askButton()).toBeNull();
 });
+
+it('keeps high-contrast dark ink on PeaceTalks deal-gold, forecast, and suggestion text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const peaceTalksCss = readFileSync(resolve(process.cwd(), 'src/celebrate/peaceTalks.css'), 'utf8');
+  const diplomacyCss = readFileSync(resolve(process.cwd(), 'src/ui/DiplomacyPanel.css'), 'utf8');
+
+  const rules = (css: string) =>
+    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]+)\}/g)]
+      .map((m) => ({ selector: m[1].trim(), body: m[2].trim() }));
+
+  const ptRules = rules(peaceTalksCss);
+  const creamOnCard = ptRules.filter(
+    (r) => /\.(deal-gold|deal-forecast|deal-suggestion|order-error)\b/.test(r.selector)
+      && /color:\s*var\(--panel(?:-2)?\)/.test(r.body),
+  );
+  expect(creamOnCard).toEqual([]);
+  expect(ptRules.find((r) => r.selector === '.pt-add .deal-gold .deal-forecast')?.body).toMatch(/\bcolor:\s*var\(--ink\)/);
+  expect(ptRules.find((r) => r.selector === '.pt-add .deal-gold .order-error')?.body).toMatch(/\bcolor:\s*var\(--bad\)/);
+
+  const diploRules = rules(diplomacyCss);
+  expect(diploRules.find((r) => r.selector === '.deal-suggestion')?.body).toMatch(/\bcolor:\s*var\(--ink\)/);
+  expect(diploRules.find((r) => r.selector === '.deal-suggest + .deal-suggest')?.body).toMatch(/\bmargin-left:\s*0\b/);
+});
