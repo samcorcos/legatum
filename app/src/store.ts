@@ -1525,7 +1525,8 @@ export const useGame = create<State>((set, get) => {
           writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), asyncRes.result.training_lines);
         }
         resetActivePlayTurn();
-        remember(client, asyncRes.save);
+        if (asyncRes.save !== null) remember(client, asyncRes.save);
+        else if (asyncRes.saveError) console.warn('legatum: turn save serialization failed; turn resolved without updated recovery snapshot', asyncRes.saveError);
         const tCommit0 = perfNow();
         measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result));
         const tCommitSync = perfNow();
@@ -1922,7 +1923,11 @@ export const useGame = create<State>((set, get) => {
       // A join owns a socket before its first view installs the remote client.
       if (remote || get().client?.kind === 'remote') get().leaveOnline();
       else {
-        if (get().busy) set({ busy: null });
+        const s = get();
+        if (s.busy) {
+          s.client?.cancelPending?.('Exited to title');
+          set({ busy: null, ready: s.humans.map(() => false) });
+        }
         get().goto('title');
       }
     },
@@ -2346,7 +2351,7 @@ export const useGame = create<State>((set, get) => {
           const cur = get();
           if (seq !== turnSeq || cur.client !== client || !cur.observer.active) return;
           const nextView = asyncRes.views[0];
-          const snap = { turn: nextView.turn, save: asyncRes.save, hash: asyncRes.result.hash, turnResult: asyncRes.result };
+          const snap = { turn: nextView.turn, save: asyncRes.save ?? '', hash: asyncRes.result.hash, turnResult: asyncRes.result };
           const history = [...cur.observer.history, snap];
           applyTurn([prevView], [nextView], asyncRes.result);
           set({

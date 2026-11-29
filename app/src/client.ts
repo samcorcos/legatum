@@ -41,7 +41,8 @@ export interface EndTurnAsyncOptions {
 export interface EndTurnAsyncResult {
   result: TurnResult;
   views: PlayerView[];
-  save: string;
+  save: string | null;
+  saveError?: string | null;
   whyQuestion?: WhyQuestion | null;
   whyError?: string | null;
   archive?: string | null;
@@ -81,6 +82,8 @@ export interface GameClient {
    * Falls back to synchronous execution when no Worker is available.
    */
   endTurnAsync?(humanOrders: Record<number, Order[]>, options?: EndTurnAsyncOptions): Promise<EndTurnAsyncResult>;
+  /** Cancel any in-flight off-thread turn/planning work without mutating the current turn state. */
+  cancelPending?(reason?: string): void;
   /** Return the cached save string for the current turn if already serialized, without blocking WASM. */
   cachedSave?(): string | null;
   /** Off-main-thread save serialization (returns cached save immediately when already current). */

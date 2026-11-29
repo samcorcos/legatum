@@ -244,3 +244,148 @@ it('end-turn -> replace game (afterLoad) before rAF cancels pending turn so it n
   for (const cb of game1Callbacks) cb(clockMs);
   expect(getPerfSummary().turns).toEqual({});
 });
+
+class DeferredWorkerStubClient extends StubGameClient {
+  readonly usesWorker = true;
+  private deferred: {
+    resolve: (res: import('./client').EndTurnAsyncResult) => void;
+    reject: (err: unknown) => void;
+    cancelled: boolean;
+    nextTurn: number;
+    endTurnMs: number;
+  } | null = null;
+  private cached: string | null = null;
+
+  constructor(
+    gameId: string,
+    private readonly workerTimings: { endTurnMs?: number; viewMs?: number; saveMs?: number } = {},
+  ) {
+    super(gameId, workerTimings);
+  }
+
+  cachedSave(): string | null { return this.cached; }
+
+  override save(): string {
+    if (this.cached !== null) return this.cached;
+    return super.save();
+  }
+
+  cancelPending(): void {
+    if (this.deferred) {
+      this.deferred.cancelled = true;
+      const d = this.deferred;
+      this.deferred = null;
+      const err = Object.assign(new Error('WASM worker request cancelled'), { cancelled: true });
+      d.reject(err);
+    }
+  }
+
+  endTurnAsync(): Promise<import('./client').EndTurnAsyncResult> {
+    return new Promise((resolve, reject) => {
+      const curTurn = JSON.parse(super.save()).turn as number;
+      this.deferred = {
+        resolve,
+        reject,
+        cancelled: false,
+        nextTurn: curTurn + 1,
+        endTurnMs: this.workerTimings.endTurnMs ?? 35,
+      };
+    });
+  }
+
+  deliverWorkerResponse(): void {
+    const d = this.deferred;
+    if (!d) return;
+    this.deferred = null;
+    if (d.cancelled) return;
+    const result = super.endTurn();
+    const views = [makeView(d.nextTurn)];
+    const save = super.save();
+    this.cached = save;
+    d.resolve({ result, views, save });
+  }
+}
+
+it('worker-resolved turn records perfTelemetry for the current game, and cancelled worker response from replaced game does not leak', async () => {
+  const game1Id = 'web-1795310626069-0000000000000001-0000000000000001';
+  const game2Id = 'web-1795310626069-0000000000000002-0000000000000002';
+  const client1 = new DeferredWorkerStubClient(game1Id, { endTurnMs: 42 });
+  nextClient = client1;
+
+  await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+
+  await useGame.getState().toggleReady();
+  expect(useGame.getState().busy).toBe('Resolving turn…');
+  client1.deliverWorkerResponse();
+
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(2);
+    expect(useGame.getState().busy).toBeNull();
+  }, { timeout: 2000 });
+
+  // Flush the pending commit rAF and verify Worker endTurn timing was recorded for Game 1.
+  clockMs += 5;
+  for (const cb of Array.from(rafQueue.values())) cb(clockMs);
+  expect(getPerfSummary().turns.early).toEqual({
+    n: 1,
+    wasm: { p50: 42, p95: 42, max: 42 },
+    io: { p50: 0, p95: 0, max: 0 },
+    commit: { p50: 5, p95: 5, max: 5 },
+    total: { p50: 47, p95: 47, max: 47 },
+  });
+
+  // Start a second worker turn in Game 1, then replace with Game 2 BEFORE Game 1's worker responds.
+  await useGame.getState().toggleReady();
+  expect(useGame.getState().busy).toBe('Resolving turn…');
+
+  const client2 = new DeferredWorkerStubClient(game2Id, { endTurnMs: 15 });
+  nextClient = client2;
+  await useGame.getState().startGame(coopVsAiSetup('8', [{ name: 'Player 1', faction: 'India' }]));
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+
+  // Late response from Game 1's worker must not leak into Game 2's perfTelemetry or turn state.
+  client1.deliverWorkerResponse();
+  await Promise.resolve();
+  for (const cb of Array.from(rafQueue.values())) cb(clockMs);
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(getPerfSummary().turns).toEqual({});
+});
+
+it('exitToTitle during an in-flight Worker turn cancels cleanly so Resume keeps UI, hash, and save on the same turn', async () => {
+  const gameId = 'web-1795310626069-0000000000000003-0000000000000003';
+  const client = new DeferredWorkerStubClient(gameId, { endTurnMs: 30 });
+  nextClient = client;
+
+  await useGame.getState().startGame(coopVsAiSetup('9', [{ name: 'Player 1', faction: 'India' }]));
+  const turn1Hash = client.hash();
+  const turn1Save = client.save();
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+
+  // Start resolving Turn 1 in the Worker, then exit to title before it finishes.
+  await useGame.getState().toggleReady();
+  expect(useGame.getState().busy).toBe('Resolving turn…');
+  useGame.getState().exitToTitle();
+
+  expect(useGame.getState().screen).toBe('title');
+  expect(useGame.getState().busy).toBeNull();
+  expect(useGame.getState().ready).toEqual([false]);
+
+  // Late delivery from the cancelled worker turn must not advance the client or store.
+  client.deliverWorkerResponse();
+  await Promise.resolve();
+
+  // Resume returns to the exact same Turn 1 state across UI view, engine hash, and save.
+  useGame.getState().goto('game');
+  expect(useGame.getState().screen).toBe('game');
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(useGame.getState().client?.hash?.()).toBe(turn1Hash);
+  expect(useGame.getState().client?.save()).toBe(turn1Save);
+
+  // Ending Turn 1 after Resume resolves cleanly to Turn 2.
+  await useGame.getState().toggleReady();
+  client.deliverWorkerResponse();
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(2);
+  }, { timeout: 2000 });
+});

@@ -104,7 +104,13 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
               g.record_frame_time(args.frameTimeJson);
             } catch { /* Non-fatal telemetry; matches main-thread behavior. */ }
           }
-          const save = g.save();
+          let save: string | null = null;
+          let saveError: string | null = null;
+          try {
+            save = g.save();
+          } catch (e) {
+            saveError = e instanceof Error ? e.message : String(e);
+          }
           const viewsJson = args.observerView
             ? [typeof g.observer_view === 'function' ? g.observer_view() : g.view(0)]
             : args.viewsFor.map((p) => g.view(p));
@@ -126,6 +132,7 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           const response: WorkerEndTurnResponse = {
             resultJson,
             save,
+            saveError,
             viewsJson,
             whyJson,
             whyError,

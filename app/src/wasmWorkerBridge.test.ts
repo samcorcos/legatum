@@ -149,7 +149,8 @@ describe('WasmWorkerBridge', () => {
     expect(await bridge.call('planAhead', undefined)).toEqual({ left: 0 });
     const res = await bridge.call('endTurn', { humanOrdersJson: '{}', viewsFor: [0], includeArchive: true });
     expect(JSON.parse(res.resultJson).turn).toBe(5);
-    expect(JSON.parse(res.save).turn).toBe(6);
+    expect(res.save).not.toBeNull();
+    expect(JSON.parse(res.save!).turn).toBe(6);
     expect(JSON.parse(res.viewsJson[0]).turn).toBe(6);
     expect(res.archiveJson).toContain('"turn":6');
     expect(workerSide.counts.endTurns).toBe(1);
@@ -287,5 +288,113 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     await expect(inFlight).rejects.toSatisfy(isWorkerCancelledError);
     await mockWorker.flushAll();
     expect(client.view(0).turn).toBe(99);
+  });
+
+  it('disables the worker and falls back cleanly to main thread when worker init/load fails', async () => {
+    const mainSide = makeFakeGameClass();
+    // Worker construction succeeds, but WASM fetch/init rejects on the initial load RPC.
+    const dispatcher = createWorkerDispatcher(async () => {
+      throw new Error('Failed to fetch legatum_bg.wasm');
+    });
+    let terminated = false;
+    const brokenWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(message: unknown) {
+        void dispatcher.dispatch(message as WorkerRequest).then((res) => {
+          if (!terminated) brokenWorker.onmessage?.({ data: res });
+        });
+      },
+      terminate() { terminated = true; },
+    };
+    const bridge = new WasmWorkerBridge(() => brokenWorker);
+    const client = new WasmClient(mainSide.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 7 }));
+    expect(client.usesWorker).toBe(true);
+
+    // Worker init fails during ensureWorkerSynced -> worker is permanently disabled and turn runs once on main thread.
+    const res = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(res.result.turn).toBe(7);
+    expect(res.views[0].turn).toBe(8);
+    expect(mainSide.counts.endTurns).toBe(1);
+    expect(client.usesWorker).toBe(false);
+    expect(terminated).toBe(true);
+
+    // Subsequent planAheadAsync uses main thread directly without retrying the dead worker.
+    expect(await client.planAheadAsync()).toBe(1);
+    expect(mainSide.counts.planAheads).toBe(1);
+  });
+
+  it('resolves the turn cleanly without rollback when g.save() throws after g.end_turn() in the Worker', async () => {
+    const mainSide = makeFakeGameClass();
+    const workerSide = makeFakeGameClass();
+    class ThrowingSaveGame extends workerSide.FakeGame {
+      static override load(json: string) {
+        workerSide.counts.loads++;
+        const parsed = JSON.parse(json) as { turn?: number };
+        return new ThrowingSaveGame(parsed.turn ?? 1);
+      }
+      override save(): string {
+        throw new Error('Out of memory serializing save');
+      }
+    }
+    const mockWorker = makeMockWorker({ Game: ThrowingSaveGame as unknown as WorkerWasmModule['Game'] });
+    const bridge = new WasmWorkerBridge(() => mockWorker);
+    const client = new WasmClient(mainSide.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 4 }));
+
+    const res = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(res.result.turn).toBe(4);
+    expect(res.views[0].turn).toBe(5);
+    expect(res.save).toBeNull();
+    expect(res.saveError).toContain('Out of memory serializing save');
+    expect(workerSide.counts.endTurns).toBe(1);
+    expect(mainSide.counts.endTurns).toBe(0);
+
+    // save() surfaces the error (triggering autosaveNotice) instead of silently returning stale Turn 4 state.
+    expect(() => client.save()).toThrow('Out of memory serializing save');
+    expect(client.cachedSave()).toBeNull();
+
+    client.dispose();
+  });
+
+  it('cancelPending() rejects in-flight endTurnAsync without advancing client state and re-syncs the Worker on Resume', async () => {
+    const mainSide = makeFakeGameClass();
+    const workerSide = makeFakeGameClass();
+    const mockWorker = makeMockWorker({ Game: workerSide.FakeGame as unknown as WorkerWasmModule['Game'] }, { manual: true });
+    const bridge = new WasmWorkerBridge(() => mockWorker);
+    const client = new WasmClient(mainSide.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 5 }));
+    const turn5Hash = client.hash();
+    const turn5Save = client.save();
+
+    const inFlight = client.endTurnAsync({}, { viewsFor: [0] });
+    await vi.waitFor(() => expect(bridge.active).toBe(true));
+
+    // Cancel while in flight (simulating exitToTitle).
+    client.cancelPending('Exited to title');
+    await expect(inFlight).rejects.toSatisfy(isWorkerCancelledError);
+
+    // Late worker completion must not advance main client state, cached save, or hash.
+    await mockWorker.flushAll();
+    expect(client.hash()).toBe(turn5Hash);
+    expect(client.save()).toBe(turn5Save);
+    expect(client.view(0).turn).toBe(5);
+
+    // Next turn after Resume re-loads Turn 5 into the Worker and resolves cleanly to Turn 6.
+    const workerLoadsBeforeResume = workerSide.counts.loads;
+    let resolved: import('./client').EndTurnAsyncResult | null = null;
+    const nextTurnPromise = client.endTurnAsync({}, { viewsFor: [0] }).then((r) => { resolved = r; return r; });
+    await vi.waitFor(async () => {
+      await mockWorker.flushAll();
+      expect(resolved).not.toBeNull();
+    });
+    const res = await nextTurnPromise;
+    expect(workerSide.counts.loads).toBe(workerLoadsBeforeResume + 1);
+    expect(res.result.turn).toBe(5);
+    expect(res.views[0].turn).toBe(6);
+
+    client.dispose();
   });
 });

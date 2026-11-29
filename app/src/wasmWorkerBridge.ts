@@ -31,7 +31,8 @@ export interface WorkerEndTurnRequest {
 
 export interface WorkerEndTurnResponse {
   resultJson: string;
-  save: string;
+  save: string | null;
+  saveError?: string | null;
   viewsJson: string[];
   whyJson?: string | null;
   whyError?: string | null;
@@ -188,6 +189,12 @@ export class WasmWorkerBridge {
         reject(err);
       }
     });
+  }
+
+  /** Permanently disable this worker (e.g. WASM fetch/init or initial sync failed) and terminate it. */
+  disable(error = new Error('WASM worker disabled')): void {
+    if (this.disposed || this.failed) return;
+    this.failAll(error);
   }
 
   dispose(): void {
