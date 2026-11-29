@@ -241,8 +241,8 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   const sign = mode === 'ask' ? -1 : 1;
   const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a); };
   const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
-  const members = team !== undefined ? empireMembers(view, team) : [];
-  const aiTarget = members.length > 0 && members.every((p) => !p.is_human) ? members[0] : undefined;
+  const livingMembers = team !== undefined ? empireMembers(view, team).filter((p) => p.alive) : [];
+  const aiTarget = livingMembers.length > 0 && livingMembers.every((p) => !p.is_human) ? livingMembers[0] : undefined;
   const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
   const ask = (kind: TreatyKind) => {
     if (!aiTarget || !client?.suggestDealGold) return;

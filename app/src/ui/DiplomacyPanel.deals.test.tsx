@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DealGold, DiplomacyPanel } from './DiplomacyPanel';
 import type { PeaceProposal, PlayerView } from '../types';
 
 let container: HTMLDivElement, root: Root, client: FixtureClient;
@@ -186,4 +186,36 @@ it('What would it take? binds its quote to the chosen treaty so Alliance and Ope
   act(() => quoteBtn('Alliance')!.click());
   expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not answer Alliance right now.');
   expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+});
+
+it('What would it take? queries the living AI seat on a 2-AI team when the first seat is eliminated', async () => {
+  const baseView = await start({ gold: 200 });
+  const deadAi = { ...baseView.players.find((p) => p.team === 1)!, id: 1, alive: false, is_human: false };
+  const livingAi = { ...deadAi, id: 2, name: 'Cyrus', alive: true, is_human: false };
+  const teamView: PlayerView = {
+    ...baseView,
+    players: [...baseView.players.filter((p) => p.team !== 1), deadAi, livingAi],
+  };
+  const suggestDealGold = vi.fn().mockReturnValue({ acceptable: true, gold: 40, affordable: true });
+  const prevClient = useGame.getState().client!;
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(prevClient)), prevClient, { suggestDealGold });
+  useGame.setState({ client: stubClient, views: [teamView] });
+  render();
+
+  const openBordersBtn = container.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"][data-treaty-kind="OpenBorders"]');
+  expect(openBordersBtn).toBeTruthy();
+  act(() => openBordersBtn!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Open Borders for 40 Gold now.');
+
+  // Peace Talks uses DealGold with kinds=['Peace']; verify it also queries the living teammate.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 80, affordable: true });
+  const onChange = vi.fn();
+  act(() => root.render(<DealGold view={teamView} orders={[]} gold={0} onChange={onChange} team={1} kinds={['Peace']} />));
+  const peaceBtn = container.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"][data-treaty-kind="Peace"]');
+  expect(peaceBtn).toBeTruthy();
+  act(() => peaceBtn!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, livingAi.id, 'Peace');
+  expect(onChange).toHaveBeenLastCalledWith(80, 'Peace');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 80 Gold now.');
 });

@@ -445,7 +445,29 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
     expect(advice!.steps[0].instruction).toContain('What would it take?');
+    expect(advice!.steps[0].instruction).not.toContain('Offer Peace');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
+
+    // For a wartime Peace-only rival, the guidance explicitly names Offer Peace before What would it take?.
+    const peaceOnlyView = {
+      ...view,
+      diplomacy: {
+        ...view.diplomacy,
+        actions: [{ order: { type: 'ProposeTreaty' as const, to: rival.team, kind: 'Peace' as const }, effective_turn: 9, cost: 0, blocked_reason: null }],
+      },
+    };
+    const peaceAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(peaceAdvice!.id).toBe('deals');
+    expect(peaceAdvice!.steps).toHaveLength(1);
+    expect(peaceAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceAdvice!.steps[0].instruction).toContain('What would it take?');
+    const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('What would it take?');
+    const peaceNoCapAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: false }, afterDiplomacy, [], {});
+    expect(peaceNoCapAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceNoCapAdvice!.steps[0].instruction).not.toContain('What would it take?');
 
     // Without client quote capability (e.g. remote multiplayer), the deals lesson omits What would it take?.
     const noCapAdvice = discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDiplomacy, [], {});
