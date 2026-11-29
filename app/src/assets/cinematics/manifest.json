@@ -187,6 +187,42 @@
       "sha256": "09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988",
       "bytes": 1927629,
       "durationSeconds": 12.032
+    },
+    "unit/scout": {
+      "url": "https://cinematics.playlegatum.com/unit/scout/7f1421f230142558a3397bd27624d0ee32b5ec6171f5e7a9ac97b5f343ec455c.mp4",
+      "sha256": "7f1421f230142558a3397bd27624d0ee32b5ec6171f5e7a9ac97b5f343ec455c",
+      "bytes": 1478300,
+      "durationSeconds": 8.043
+    },
+    "unit/settler": {
+      "url": "https://cinematics.playlegatum.com/unit/settler/bc6b5662453cb46c111941c8ab6a320a4dabb0bd566c500224bd1a83cd79c7b9.mp4",
+      "sha256": "bc6b5662453cb46c111941c8ab6a320a4dabb0bd566c500224bd1a83cd79c7b9",
+      "bytes": 2143910,
+      "durationSeconds": 10.027
+    },
+    "unit/spearman": {
+      "url": "https://cinematics.playlegatum.com/unit/spearman/d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d.mp4",
+      "sha256": "d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d",
+      "bytes": 1302089,
+      "durationSeconds": 8.043
+    },
+    "unit/archer": {
+      "url": "https://cinematics.playlegatum.com/unit/archer/f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059.mp4",
+      "sha256": "f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059",
+      "bytes": 1176484,
+      "durationSeconds": 8.043
+    },
+    "unit/horseman": {
+      "url": "https://cinematics.playlegatum.com/unit/horseman/9680fc0cfc20f469ebebe565f601a7cd3beb0fc9fe0aeaae97f6f812a65e3f32.mp4",
+      "sha256": "9680fc0cfc20f469ebebe565f601a7cd3beb0fc9fe0aeaae97f6f812a65e3f32",
+      "bytes": 1748228,
+      "durationSeconds": 8.043
+    },
+    "unit/phalangite": {
+      "url": "https://cinematics.playlegatum.com/unit/phalangite/1b7aaf2a48043ef12d1bbb9c7722391ed2281e7bac776d5c45a04cedf2188eb0.mp4",
+      "sha256": "1b7aaf2a48043ef12d1bbb9c7722391ed2281e7bac776d5c45a04cedf2188eb0",
+      "bytes": 1584495,
+      "durationSeconds": 8.043
     }
   }
 }
