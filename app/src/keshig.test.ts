@@ -47,7 +47,7 @@ describe('the Keshig piece', () => {
   it('is on the faction sheet as a strength with its real cost as the price', () => {
     const pair = FACTION_SHEETS.Mongols.pairs.find((p) => p.strengthIcon === 'unit-keshig')!;
     expect(pair.strength).toBe(`Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`);
-    expect(pair.price).toBe(`A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production with the horse discount (${keshig.cost} base).`);
+    expect(pair.price).toBe(`A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`);
     expect(iconUrl('unit-keshig')).toBeTruthy();
   });
 

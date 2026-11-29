@@ -1515,6 +1515,7 @@ export interface GameSetup {
 
 /** The core rule switches the app reads. */
 export interface RuleSwitches {
+  faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
   walls_cost?: number;
