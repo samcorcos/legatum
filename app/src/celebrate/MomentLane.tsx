@@ -1,3 +1,4 @@
+import { UnitIntro } from './UnitIntro';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -154,6 +155,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         const target = e.target instanceof Element ? e.target : null;
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+        if (active.unitIntro && e.key === 'Enter' && target?.closest('[data-unit-intro-guide]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
@@ -234,6 +236,7 @@ export function MomentLane() {
       {card?.unlock && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
       {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
+      {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MeetingTakeover moment={card} dismiss={dismiss} />}
       {card && !heldMoment(card) && <article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''}`} data-tier={card.tier} aria-label={card.title} onClick={(e) => { if (!(e.target as Element).closest('button')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>

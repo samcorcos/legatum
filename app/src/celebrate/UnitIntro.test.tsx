@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import { useGuide } from '../ui/guideState';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { CelebrationProvider, MomentLane } from './MomentLane';
+import { celebrationFixture } from '../test/celebrationFixture';
+import { useGame } from '../store';
+import { cancelFeedback, useCombatFx } from '../feel';
+import { onlineUnitIntros } from './unitIntro';
+import { filmUrl } from './filmManifest';
+vi.mock('./filmManifest', () => ({ filmUrl: vi.fn(() => null) }));
+let host: HTMLDivElement, root: Root;
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  useGame.setState(useGame.getInitialState(), true);
+  await celebrationFixture('notable', 1);
+  const report = useGame.getState().report!;
+  const base = report.moments![0][0];
+  useGame.setState({ report: { ...report, moments: [[
+    { ...base, id: 'first-unit', unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
+    { ...base, id: 'second-unit', unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
+  ]] } });
+  useCombatFx.getState().update({ enabled: true });
+  vi.mocked(filmUrl).mockReturnValue(null);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); cancelFeedback(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const render = () => act(() => root.render(<CelebrationProvider><MomentLane /></CelebrationProvider>));
+const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+it('missing films reveal held cards, focus Continue, and progress through both types', () => {
+  render();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(host.textContent).toContain('Shoots or charges each turn, never both.');
+  expect(host.querySelector('video')).toBeNull();
+  press('Enter');
+  expect(host.querySelector('h2')?.textContent).toBe('Musketman');
+  press('Escape');
+  expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
+});
+it('composed queue consumes film skip and rapid second Escape without discarding the card', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  render(); await act(async () => {});
+  expect(host.querySelector('video')).not.toBeNull();
+  press('Escape'); press('Escape');
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  expect(document.activeElement?.textContent).toBe('Continue');
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  await act(async () => { dialog.setAttribute('open', ''); });
+  expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
+  await act(async () => { dialog.remove(); });
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 650)); });
+  press('Enter');
+  expect(host.querySelector('video')).not.toBeNull();
+});
+it('map animation preference suppresses optional films', () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  useCombatFx.getState().update({ enabled: false }); render();
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+});
+it('reduced motion suppresses optional films', () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList);
+  render(); expect(host.querySelector('video')).toBeNull();
+});
+it('media errors reveal the same card without skipping the next introduction', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('no media'));
+  render(); await act(async () => {});
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+});
+
+it('online history survives a same-game rejoin and cannot bleed into a new game or another seat', () => {
+  onlineUnitIntros('game-a', 0, ['0:keshig']);
+  expect(onlineUnitIntros('game-a', 0)).toEqual(['0:keshig']);
+  expect(onlineUnitIntros('game-b', 0)).toEqual([]);
+  expect(onlineUnitIntros('game-a', 1)).toEqual([]);
+  expect(onlineUnitIntros(null, 0)).toEqual([]);
+});
+
+it('lets the focused How to Play button receive Enter without closing the held card', () => {
+  render();
+  const button = host.querySelector<HTMLButtonElement>('[data-unit-intro-guide]')!;
+  button.focus();
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => button.dispatchEvent(event));
+  expect(event.defaultPrevented).toBe(false);
+  act(() => button.click());
+  expect(useGuide.getState()).toMatchObject({ open: true, section: 'combat' });
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  useGuide.getState().close();
+});
+
+it('cycles Tab within the card and lets an open native guide own keyboard focus', () => {
+  render();
+  const guide = host.querySelector<HTMLButtonElement>('[data-unit-intro-guide]')!;
+  press('Tab'); expect(document.activeElement).toBe(guide);
+  act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })));
+  expect(document.activeElement?.textContent).toBe('Continue');
+  const dialog = document.body.appendChild(document.createElement('dialog')); dialog.setAttribute('open', '');
+  const close = dialog.appendChild(document.createElement('button')); close.focus();
+  press('Tab'); expect(document.activeElement).toBe(close);
+  dialog.remove(); guide.focus(); press('Tab'); expect(document.activeElement?.textContent).toBe('Continue');
+});

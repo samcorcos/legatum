@@ -1,0 +1,64 @@
+import type { Event, Faction, PlayerView, UnitKind } from '../types';
+import { itemName, itemSummary, KESHIG_CHOICE, KESHIG_SHOT_LIMIT, KESHIG_KIND, unitStatsFor } from '../data';
+import type { Moment } from './moments';
+
+export type UnitIntroId = 'keshig' | 'musketman';
+export interface UnitIntroCard { id: UnitIntroId; kind: UnitKind; faction: Faction }
+export const unitIntroId = (kind: UnitKind, faction: Faction): UnitIntroId | null =>
+  kind === KESHIG_KIND && faction === 'Mongols' ? 'keshig' : kind === 'Musketman' ? 'musketman' : null;
+const key = (owner: number, id: UnitIntroId) => `${owner}:${id}`;
+/** UI history travels with exported saves. Older saves baseline their existing units, without a backlog. */
+export function baselineUnitIntros(views: PlayerView[], saved: unknown = []): string[] {
+  const seen = new Set(Array.isArray(saved) ? saved.filter((s): s is string => typeof s === 'string' && /^\d+:(keshig|musketman)$/.test(s)) : []);
+  for (const view of views) {
+    const faction = view.players.find(p => p.id === view.me)?.faction;
+    if (!faction) continue;
+    for (const unit of view.units.filter(u => u.owner === view.me)) {
+      const id = unitIntroId(unit.kind, faction);
+      if (id) seen.add(key(view.me, id));
+    }
+  }
+  return [...seen];
+}
+export function unitIntroCopy(card: UnitIntroCard) {
+  const item = { kind: 'Unit' as const, unit: card.kind };
+  return { name: itemName(item, card.faction), summary: itemSummary(item, card.faction), description: card.id === 'keshig' ? `${KESHIG_CHOICE} ${KESHIG_SHOT_LIMIT}` : unitStatsFor(card.faction, card.kind).blurb, stats: unitStatsFor(card.faction, card.kind) };
+}
+/** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */
+export function unitIntroMoments(events: Event[], before: PlayerView | null, after: PlayerView, history: string[]): Moment[] {
+  if (!before) return [];
+  const faction = after.players.find(p => p.id === after.me)?.faction;
+  if (!faction) return [];
+  const result: Moment[] = [];
+  events.forEach((event, eventIndex) => {
+    const kind = event.type === 'UnitUpgraded' ? event.to :
+      (event.type === 'ProductionCompleted' || event.type === 'ItemBought') && event.item.kind === 'Unit' ? event.item.unit : null;
+    if (!kind || !('owner' in event) || event.owner !== after.me) return;
+    const id = unitIntroId(kind, faction);
+    if (!id || history.includes(key(after.me, id))) return;
+    const unit = after.units.find(u => u.owner === after.me && u.kind === kind &&
+      (event.type === 'UnitUpgraded' ? u.id === event.unit && before.units.some(old => old.id === u.id && old.kind !== kind) : !before.units.some(old => old.id === u.id)));
+    if (!unit) return;
+    history.push(key(after.me, id));
+    const card = { id, kind, faction };
+    result.push({ id: `unit-intro:${after.turn}:${after.me}:${id}`, eventIndex, tier: 'major', owner: after.me, faction,
+      partner: false, at: unit.pos, title: unitIntroCopy(card).name, effect: '', lore: '', details: [], deltas: [], unitIntro: card });
+  });
+  return result;
+}
+
+const ONLINE_MEMORY = 'legatum.unit-intros.v1';
+/** Stable protocol game id, never a seed or seat credential. Browser-local guest history survives rejoin. */
+export function onlineUnitIntros(gameId: string | null, owner: number, seen?: string[]): string[] {
+  if (!gameId) return [];
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(ONLINE_MEMORY) ?? '{}');
+    const records = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    const identity = JSON.stringify([gameId, owner]);
+    if (seen) {
+      const entries = Object.entries(records).filter(([k]) => k !== identity).slice(-63);
+      localStorage.setItem(ONLINE_MEMORY, JSON.stringify(Object.fromEntries([...entries, [identity, baselineUnitIntros([], seen)]])));
+    }
+    return baselineUnitIntros([], seen ?? records[identity]);
+  } catch { return baselineUnitIntros([], seen); }
+}

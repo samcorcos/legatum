@@ -105,3 +105,6 @@ Run the consistency audit (`references/process-and-audit.md`) once per release (
 ## Wonder selection (maintainer, 2026-11-28)
 
 Select wonders for historical function and consequential achievement, not recognizability or visual spectacle alone. The Library of Alexandria is a positive knowledge example; the Eiffel Tower is not an accepted choice merely for its appearance. Kennedy Space Center and Los Alamos were illustrative suggestions, not approved replacements. The roster discussion is tracked in #499; pause Eiffel completion-film production and confirm wonder selections before spending further generation on them. Preserve existing work; no gameplay replacement is settled by this preference.
+
+### First-unit prototype (maintainer, #500)
+The approved bounded prototype is Keshig and Musketman introductions on first successful acquisition, not every unit or every technology unlock. Keshig art is 13th-century Mongol guard cavalry despite the game's Classical slot; Musketman is Renaissance matchlock infantry. Use the existing cinematic/R2 pipeline and preserve unavailable films as absent manifest entries, never fabricated URLs or generated provenance. Briefs and current delivery limitations: `docs/art/unit-intros-500.md`. Independent art/listening review follows real generation.

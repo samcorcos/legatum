@@ -1,3 +1,4 @@
+import type { UnitIntroCard } from './unitIntro';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TreatyKind, UnitKind } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
@@ -41,6 +42,7 @@ export interface Moment {
   scout?: { unit: number; to: Hex }; kicker?: string;
   /** Your own finished technology: the centred unlock card, which waits for you rather than timing out. */
   unlock?: UnlockCard;
+  unitIntro?: UnitIntroCard;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -135,7 +137,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -763,8 +765,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
  * never folded into "+N more" (it happens once per empire); then up to three of the rest.
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
-  const meets = moments.filter((m) => m.meeting);
-  const rest = planOthers(moments.filter((m) => !m.meeting));
+  const meets = moments.filter((m) => m.meeting || m.unitIntro);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

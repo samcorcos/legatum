@@ -1,3 +1,4 @@
+import { onlineUnitIntros } from './celebrate/unitIntro';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { FixtureClient } from './test/fixtureEngine';
@@ -105,4 +106,18 @@ it('keeps an online seat Ready after clearing an idle unit or repeating an uncha
   expect(socket.sent).toEqual(readySent);
   useGame.getState().toggleReady();
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: false });
+});
+
+it('rejoins with saved first-unit history but does not carry it into a new protocol game', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+  onlineUnitIntros('g1', 0, ['0:musketman']);
+  useGame.getState().joinSeat(0, 'Ana');
+  const socket = Socket.instances[0]; socket.open();
+  socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+  socket.push({ type: 'view', view });
+  expect(useGame.getState().unitIntros).toEqual(['0:musketman']);
+  socket.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
+  socket.push({ type: 'view', view });
+  expect(useGame.getState().unitIntros).toEqual([]);
 });
