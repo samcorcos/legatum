@@ -5025,7 +5025,7 @@ mod pillage_ai_tests {
         opt.turns = 2;
         opt.improvement = Some(ImprovementPreview {
             tile,
-            resource: Resource::Iron,
+            resource: Some(Resource::Iron),
             gain: Yields::new(0, 2, 0, 0),
             repair: true,
             upgrade: None,

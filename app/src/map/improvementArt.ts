@@ -20,6 +20,8 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
     case 'Pasture': return upgraded ? 'ranch' : 'pasture';
     case 'Quarry': return upgraded ? 'deep-quarry' : 'quarry';
     case 'Mine': return upgraded ? 'deep-mine' : 'mine';
+    case 'LumberMill': return upgraded ? 'rail-lumber-mill' : 'lumber-mill';
+    case 'Aquaculture': return 'aquaculture';
     case 'SaltpetreWorks': return 'saltpetre-works';
     case 'OilWell': return 'oil-well';
     case 'QuartzMine': return 'quartz-mine';
@@ -78,6 +80,124 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
+/**
+ * Understated procedural ground art for non-resource terrain improvements so resource deposits
+ * remain visually dominant even when most of the map is improved.
+ */
+function drawTerrainImprovement(
+  ctx: CanvasRenderingContext2D,
+  kind: ImprovementKind,
+  upgraded: boolean,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  if (kind === 'Farm') {
+    // Subtle ground-level plowed furrows (never the ornate Wheat Farm sprite).
+    ctx.rotate(-0.28);
+    const w = r * 0.64, h = r * 0.44;
+    ctx.fillStyle = upgraded ? 'rgba(138, 118, 66, 0.28)' : 'rgba(136, 108, 64, 0.24)';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = 'rgba(104, 78, 42, 0.48)';
+    ctx.lineWidth = Math.max(1, r * 0.032);
+    const rows = 5;
+    for (let k = 0; k < rows; k++) {
+      const ry = -h * 0.38 + (k / (rows - 1)) * h * 0.76;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.44, ry);
+      ctx.lineTo(w * 0.44, ry);
+      ctx.stroke();
+    }
+    if (upgraded) {
+      // Thin irrigation ditch along the edge of the furrows.
+      ctx.strokeStyle = 'rgba(72, 146, 178, 0.55)';
+      ctx.lineWidth = Math.max(1, r * 0.036);
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.48, h * 0.48);
+      ctx.lineTo(w * 0.48, h * 0.48);
+      ctx.stroke();
+    }
+  } else if (kind === 'Mine') {
+    // Subtle dark hillside adit arch + timber beam + small ore tailing crescent.
+    const s = r * 0.24;
+    ctx.fillStyle = 'rgba(92, 86, 76, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.45, s * 1.15, s * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(34, 30, 26, 0.68)';
+    ctx.beginPath();
+    ctx.arc(0, s * 0.2, s * 0.52, Math.PI, 0);
+    ctx.lineTo(s * 0.52, s * 0.45);
+    ctx.lineTo(-s * 0.52, s * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(124, 90, 54, 0.78)';
+    ctx.lineWidth = Math.max(1.2, r * 0.04);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.58, s * 0.45);
+    ctx.lineTo(-s * 0.58, -s * 0.36);
+    ctx.lineTo(s * 0.58, -s * 0.36);
+    ctx.lineTo(s * 0.58, s * 0.45);
+    ctx.stroke();
+    if (upgraded) {
+      ctx.strokeStyle = 'rgba(70, 76, 84, 0.7)';
+      ctx.lineWidth = Math.max(1, r * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.22, s * 0.42);
+      ctx.lineTo(-s * 0.28, s * 0.95);
+      ctx.moveTo(s * 0.22, s * 0.42);
+      ctx.lineTo(s * 0.28, s * 0.95);
+      ctx.stroke();
+    }
+  } else if (kind === 'LumberMill') {
+    // Small timber sawmill shed + stacked log pile nestled in a subtle forest clearing.
+    const s = r * 0.24;
+    ctx.fillStyle = 'rgba(128, 104, 68, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.15, s * 1.25, s * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Mill roof
+    ctx.fillStyle = 'rgba(136, 92, 52, 0.76)';
+    ctx.fillRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
+    ctx.strokeStyle = 'rgba(76, 50, 28, 0.72)';
+    ctx.lineWidth = Math.max(1, r * 0.03);
+    ctx.strokeRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
+    // Stacked logs beside the shed
+    ctx.strokeStyle = 'rgba(110, 74, 40, 0.8)';
+    ctx.lineWidth = Math.max(1.2, r * 0.045);
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      const ly = -s * 0.1 + k * s * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.34, ly);
+      ctx.lineTo(s * 0.88, ly);
+      ctx.stroke();
+    }
+    if (upgraded) {
+      // Subtle iron rail spur
+      ctx.strokeStyle = 'rgba(64, 70, 78, 0.68)';
+      ctx.lineWidth = Math.max(1, r * 0.028);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.9, s * 0.55);
+      ctx.lineTo(s * 0.9, s * 0.55);
+      ctx.stroke();
+    }
+  } else if (kind === 'Aquaculture') {
+    // Small floating wooden-framed fish pens/nets on Coast water.
+    const s = r * 0.22;
+    ctx.strokeStyle = 'rgba(186, 154, 108, 0.76)';
+    ctx.fillStyle = 'rgba(44, 118, 148, 0.32)';
+    ctx.lineWidth = Math.max(1, r * 0.035);
+    for (const [ox, oy] of [[-s * 0.55, -s * 0.22], [s * 0.45, s * 0.18]]) {
+      ctx.fillRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
+      ctx.strokeRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
+    }
+  }
+  ctx.restore();
+}
+
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId): void {
   const r = HEX_SIZE * cam.zoom;
@@ -95,8 +215,9 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
-    const img = improvementImage(improvementStem(imp.kind, !!imp.upgraded), size * dpr);
-    if (!img) continue;
+    const isTerrainOnly = !t.resource && (imp.kind === 'Farm' || imp.kind === 'Mine' || imp.kind === 'LumberMill' || imp.kind === 'Aquaculture');
+    const img = isTerrainOnly ? null : improvementImage(improvementStem(imp.kind, !!imp.upgraded), size * dpr);
+    if (!isTerrainOnly && !img) continue;
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
@@ -109,7 +230,11 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       else ctx.rect(x + f.x, y + f.y, f.w, f.h);
       ctx.clip('evenodd');
     }
-    ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+    if (isTerrainOnly) {
+      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, x, y, r);
+    } else if (img) {
+      ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+    }
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
       ctx.fillStyle = 'rgba(42, 22, 16, 0.34)';

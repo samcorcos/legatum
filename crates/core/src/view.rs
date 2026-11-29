@@ -102,7 +102,9 @@ pub struct PillagePreview {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementPreview {
     pub tile: Hex,
-    pub resource: crate::resources::Resource,
+    /// Known resource on the tile, if any (`None` for non-resource terrain improvements).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<crate::resources::Resource>,
     /// What the tile gains when built (or repaired), at the owner's current technology.
     pub gain: Yields,
     /// True when this item repairs a pillaged improvement (half Production/Gold cost).
@@ -1614,7 +1616,7 @@ fn improvement_view(
     if !improved {
         return None;
     }
-    let kind = crate::improvements::kind_for(t.resource?);
+    let kind = crate::improvements::tile_kind(state, t)?;
     let upgraded = t.owner == Some(me)
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
     Some(TileImprovement {
@@ -1626,21 +1628,39 @@ fn improvement_view(
 
 /// The preview shown with an Improvement production option.
 fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<ImprovementPreview> {
-    let resource = state.map.get(tile)?.resource?;
+    let t = state.map.get(tile)?;
     let techs = &state.player(c.owner).techs;
-    let knows = |t: TechId| techs.contains(&t);
-    let kind = crate::improvements::kind_for(resource);
-    let upgrade_tech = crate::improvements::upgrade_tech(kind);
+    let knows = |tech: TechId| techs.contains(&tech);
+    let known_resource = t.resource.filter(|r| crate::resources::known(*r, knows));
+    let kind = if let Some(resource) = known_resource {
+        crate::improvements::kind_for(resource)
+    } else {
+        crate::improvements::terrain_kind(t.terrain)?
+    };
+    let (gain, upgrade_gain) = if let Some(resource) = known_resource {
+        (
+            crate::improvements::resource_yields(resource, knows),
+            crate::improvements::upgrade_yields(resource),
+        )
+    } else {
+        (
+            crate::improvements::terrain_yields(kind, knows),
+            crate::improvements::terrain_upgrade_yields(kind),
+        )
+    };
+    let upgrade = crate::improvements::upgrade_tech(kind)
+        .filter(|tech| !knows(*tech) && upgrade_gain != Yields::ZERO)
+        .map(|tech| ImprovementUpgrade {
+            tech,
+            name: crate::improvements::name(kind, true).to_string(),
+            gain: upgrade_gain,
+        });
     Some(ImprovementPreview {
         tile,
-        resource,
-        gain: crate::improvements::resource_yields(resource, knows),
+        resource: known_resource,
+        gain,
         repair: crate::improvements::is_repair(state, tile),
-        upgrade: (!knows(upgrade_tech)).then(|| ImprovementUpgrade {
-            tech: upgrade_tech,
-            name: crate::improvements::name(kind, true).to_string(),
-            gain: crate::improvements::upgrade_yields(resource),
-        }),
+        upgrade,
     })
 }
 

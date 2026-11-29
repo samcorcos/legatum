@@ -18,7 +18,10 @@ export const improvementKindFor = (r: Resource): ImprovementKind => FOR_RESOURCE
 export const improvementUpgradeYields = (r: Resource): Yields => ({ ...FOR_RESOURCE[r].upgradeYields });
 
 /** Whether an owner with this knowledge has the upgraded form (core `improvements::upgraded`). */
-export const improvementUpgraded = (kind: ImprovementKind, knows: (t: TechId) => boolean): boolean => knows(IMPROVEMENT_INFO[kind].upgradeTech);
+export const improvementUpgraded = (kind: ImprovementKind, knows: (t: TechId) => boolean): boolean => {
+  const tech = IMPROVEMENT_INFO[kind].upgradeTech;
+  return !!tech && knows(tech);
+};
 
 const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 
@@ -74,6 +77,8 @@ export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improveme
 /** The Nile: Egypt has no Production, so it isn't offered the Quarry (core `view.rs::city_detail`). */
 export const offersImprovement = (faction: string | undefined, kind: ImprovementKind): boolean => !(faction === 'Egypt' && kind === 'Quarry');
 
-/** The technology note for an improvement: "Irrigated Farm with Intensive Cultivation". */
-export const improvementUpgradeNote = (kind: ImprovementKind): string =>
-  `${IMPROVEMENT_INFO[kind].upgradedName} with ${TECH_NAME[IMPROVEMENT_INFO[kind].upgradeTech]}`;
+/** The technology note for an improvement: "Irrigated Farm with Intensive Cultivation", or empty when none. */
+export const improvementUpgradeNote = (kind: ImprovementKind): string => {
+  const tech = IMPROVEMENT_INFO[kind].upgradeTech;
+  return tech ? `${IMPROVEMENT_INFO[kind].upgradedName} with ${TECH_NAME[tech]}` : '';
+};

@@ -228,14 +228,14 @@ pub fn tile_bonus(resource: Option<Resource>, knows: impl Fn(TechId) -> bool) ->
     }
 }
 
-/// What a worked tile yields: terrain (faction-adjusted) plus its resource, which counts only
-/// once the tile is improved (`improvements::tile_resource_yields`).
+/// What a worked tile yields: terrain (faction-adjusted) plus its improvement (resource or
+/// non-resource terrain), which counts only once the tile is improved (`improvements::tile_improvement_yields`).
 pub fn tile_yields(faction: Faction, tile: &Tile, knows: impl Fn(TechId) -> bool) -> Yields {
     if tile.landmark.is_some() {
         return Yields::ZERO;
     }
     data::terrain_yields(faction, tile.terrain)
-        + crate::improvements::tile_resource_yields(tile, false, knows)
+        + crate::improvements::tile_improvement_yields(tile, false, knows)
 }
 
 /// What a tile would yield with its known resource improved: the land's worth when choosing which
