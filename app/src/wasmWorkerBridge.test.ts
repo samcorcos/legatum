@@ -63,6 +63,7 @@ function makeFakeGameClass() {
     planAheads: 0,
     views: 0,
     validates: 0,
+    lastValidatedTurn: null as number | null,
     archives: 0,
     freed: 0,
   };
@@ -97,6 +98,7 @@ function makeFakeGameClass() {
     }
     validate() {
       counts.validates++;
+      counts.lastValidatedTurn = this.turnNum;
       return '[]';
     }
     forecast() { return 'null'; }
@@ -326,7 +328,7 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     expect(mainSide.counts.planAheads).toBe(1);
   });
 
-  it('resolves the turn cleanly without rollback when g.save() throws after g.end_turn() in the Worker', async () => {
+  it('disables the worker and falls back to main thread when worker save() throws after end_turn(), keeping all sync queries coherent', async () => {
     const mainSide = makeFakeGameClass();
     const workerSide = makeFakeGameClass();
     class ThrowingSaveGame extends workerSide.FakeGame {
@@ -347,14 +349,89 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     const res = await client.endTurnAsync({}, { viewsFor: [0] });
     expect(res.result.turn).toBe(4);
     expect(res.views[0].turn).toBe(5);
-    expect(res.save).toBeNull();
-    expect(res.saveError).toContain('Out of memory serializing save');
+    expect(res.save).not.toBeNull();
+    expect(JSON.parse(res.save!).turn).toBe(5);
+    expect(res.saveError).toBeNull();
     expect(workerSide.counts.endTurns).toBe(1);
-    expect(mainSide.counts.endTurns).toBe(0);
+    expect(mainSide.counts.endTurns).toBe(1);
+    expect(client.usesWorker).toBe(false);
+    expect(mockWorker.terminated()).toBe(true);
 
-    // save() surfaces the error (triggering autosaveNotice) instead of silently returning stale Turn 4 state.
-    expect(() => client.save()).toThrow('Out of memory serializing save');
+    // Retained synchronous queries must all reflect Turn 5, never stale Turn 4.
+    expect(client.view(0).turn).toBe(5);
+    expect(client.hash()).toBe('5');
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(5);
+    expect(client.save()).toBe(res.save);
+    expect(client.cachedSave()).toBe(res.save);
+
+    // Subsequent turn continues cleanly on main thread from Turn 5 -> Turn 6.
+    const nextRes = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(nextRes.result.turn).toBe(5);
+    expect(nextRes.views[0].turn).toBe(6);
+    expect(client.view(0).turn).toBe(6);
+    expect(client.hash()).toBe('6');
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(6);
+
+    client.dispose();
+  });
+
+  it('keeps sync queries coherent and surfaces saveError if both worker and main-thread save() fail on the resolved turn', async () => {
+    const mainSide = makeFakeGameClass();
+    class Turn5ThrowingSaveGame extends mainSide.FakeGame {
+      static override load(json: string) {
+        mainSide.counts.loads++;
+        const parsed = JSON.parse(json) as { turn?: number };
+        return new Turn5ThrowingSaveGame(parsed.turn ?? 1);
+      }
+      override save(): string {
+        if (this.turnNum === 5) throw new Error('Main-thread save serialization failed');
+        return super.save();
+      }
+    }
+    const workerSide = makeFakeGameClass();
+    class WorkerThrowingSaveGame extends workerSide.FakeGame {
+      static override load(json: string) {
+        workerSide.counts.loads++;
+        const parsed = JSON.parse(json) as { turn?: number };
+        return new WorkerThrowingSaveGame(parsed.turn ?? 1);
+      }
+      override save(): string {
+        throw new Error('Worker save serialization failed');
+      }
+    }
+    const mockWorker = makeMockWorker({ Game: WorkerThrowingSaveGame as unknown as WorkerWasmModule['Game'] });
+    const bridge = new WasmWorkerBridge(() => mockWorker);
+    const client = new WasmClient(Turn5ThrowingSaveGame as never, bridge);
+    client.load(JSON.stringify({ turn: 4 }));
+
+    const res = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(res.result.turn).toBe(4);
+    expect(res.views[0].turn).toBe(5);
+    expect(res.save).toBeNull();
+    expect(res.saveError).toContain('Main-thread save serialization failed');
+    expect(client.usesWorker).toBe(false);
+    expect(mockWorker.terminated()).toBe(true);
+
+    // Even when save() fails on main thread too, the retained game IS at Turn 5.
+    expect(client.view(0).turn).toBe(5);
+    expect(client.hash()).toBe('5');
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(5);
+    expect(() => client.save()).toThrow('Main-thread save serialization failed');
     expect(client.cachedSave()).toBeNull();
+
+    // Next turn advances coherently from Turn 5 -> Turn 6 and recovers save serialization.
+    const nextRes = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(nextRes.result.turn).toBe(5);
+    expect(nextRes.views[0].turn).toBe(6);
+    expect(nextRes.save).not.toBeNull();
+    expect(JSON.parse(nextRes.save!).turn).toBe(6);
+    expect(client.view(0).turn).toBe(6);
+    expect(client.hash()).toBe('6');
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(6);
 
     client.dispose();
   });

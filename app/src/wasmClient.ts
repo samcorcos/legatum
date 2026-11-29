@@ -387,17 +387,26 @@ export class WasmClient implements GameClient, TrainingEngine {
     };
     const res = await this.worker.call('endTurn', req);
     if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    if (res.save === null) {
+      // Without a serialized snapshot we cannot advance the retained main-thread WasmGame
+      // to match the Worker. Disable the Worker and replay the turn deterministically on
+      // the unchanged main-thread engine so all synchronous queries stay coherent.
+      this.worker.disable(new Error(res.saveError ?? 'Worker could not serialize save'));
+      this.workerSyncedGen = null;
+      this.workerLoadPromise = null;
+      return this.endTurnSyncFallback(humanOrders, options);
+    }
     this.generation++;
     const nextGen = this.generation;
     this.workerSyncedGen = nextGen;
     this.mainSyncPending = res.save;
     this.lastSave = res.save;
-    this.saveError = res.save === null ? (res.saveError ?? 'Could not serialize save') : null;
+    this.saveError = null;
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
     const result = JSON.parse(res.resultJson) as TurnResult;
     const views = res.viewsJson.map((json) => JSON.parse(json) as PlayerView);
-    if (!options.observerView && res.save !== null) {
+    if (!options.observerView) {
       const liveEngine = this.createLiveViewEngine();
       for (const v of views) {
         this.liveViews.set(v, { generation: nextGen, player: v.me });
@@ -412,7 +421,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       result,
       views,
       save: res.save,
-      saveError: res.saveError ?? null,
+      saveError: null,
       whyQuestion,
       whyError: res.whyError ?? null,
       archive: res.archiveJson ?? null,
