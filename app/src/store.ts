@@ -1823,7 +1823,10 @@ export const useGame = create<State>((set, get) => {
       stopResolving();
       // A join owns a socket before its first view installs the remote client.
       if (remote || get().client?.kind === 'remote') get().leaveOnline();
-      else get().goto('title');
+      else {
+        if (get().busy) set({ busy: null });
+        get().goto('title');
+      }
     },
 
     enterStaging: (host = false) => {

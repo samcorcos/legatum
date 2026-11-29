@@ -113,6 +113,7 @@ export async function createWasmClient(): Promise<GameClient> {
   }
   const mod = await loadWasmModule();
   const bridge = typeof Worker !== 'undefined' ? new WasmWorkerBridge() : null;
+  bridge?.ensureStarted();
   return timedClient(new WasmClient(mod.Game, bridge));
 }
 

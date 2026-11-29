@@ -97,7 +97,7 @@ interface PendingCall {
 export function createBrowserWasmWorker(): WorkerLike | null {
   if (typeof Worker === 'undefined') return null;
   try {
-    return new Worker(new URL('./wasmWorker.ts', import.meta.url), { type: 'module' });
+    return new Worker(new URL('./wasmWorker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike;
   } catch {
     return null;
   }

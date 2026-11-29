@@ -169,10 +169,22 @@ const workerSelf = globalThis as unknown as {
 };
 
 if (typeof workerSelf.document === 'undefined' && typeof workerSelf.postMessage === 'function') {
-  const dispatcher = createWorkerDispatcher(async () => {
+  // Begin fetching and instantiating WASM immediately on Worker startup so it runs in parallel with main-thread setup.
+  let eagerMod: Promise<WorkerWasmModule> | null = (async () => {
     const mod = (await import('./wasm-pkg/legatum.js')) as unknown as WorkerWasmModule;
     if (typeof mod.default === 'function') await mod.default();
     return mod;
+  })().catch((err) => {
+    eagerMod = null;
+    throw err;
+  });
+  const dispatcher = createWorkerDispatcher(() => {
+    if (eagerMod) return eagerMod;
+    return (async () => {
+      const mod = (await import('./wasm-pkg/legatum.js')) as unknown as WorkerWasmModule;
+      if (typeof mod.default === 'function') await mod.default();
+      return mod;
+    })();
   });
 
   // Process messages strictly in FIFO order so `load` always finishes before `planAhead`/`endTurn`.
