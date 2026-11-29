@@ -1,7 +1,7 @@
 // The Mongol Keshig (user, 2026-10-17): the Mongols' Classical mounted unit (the Cataphract's slot), a mounted archer. Copy, art, upgrade wording and the
 // order UX read the same rule everywhere; the numbers come from core's rules export, never from prose.
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, attacksInMelee, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, uniquePieceHead, uniquePieceRules, unitStatsFor } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, attacksInMelee, effectiveUnitCost, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, uniquePieceHead, uniquePieceRules, unitStatsFor } from './data';
 import { pieceComparison } from './pieceCompare';
 import { FACTION_SHEETS } from './factionSheets';
 import { iconUrl } from './icons';
@@ -37,11 +37,12 @@ describe('the Keshig piece', () => {
     expect(uniquePieceRules('Mongols')).toBe('');
     expect(pieceComparison('Mongols', keshigItem)!.rules.map((r) => r.text)).toEqual([KESHIG_CHOICE]);
     const s = unitStatsFor('Mongols', 'Cataphract');
-    expect(FACTION_INFO.Mongols.unique).toBe(`Keshig replaces Cataphract: ${s.cost} Production, ${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves.`);
+    const discountedCost = effectiveUnitCost('Mongols', 'Cataphract');
+    expect(FACTION_INFO.Mongols.unique).toBe(`Keshig replaces Cataphract: ${discountedCost} Production, ${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves.`);
     expect(uniquePieceGain('Mongols')).toContain(`${s.ranged} ranged · range ${s.range}`);
     // The build card leads with the difference and its price is in the tooltip prose.
     expect(itemCardText(keshigItem, 'Mongols')).toBe(`Also shoots, at range ${keshig.range} with no return fire; a shot cannot take a city. Replaces Cataphract.`);
-    expect(itemDescription(keshigItem, 'Mongols')).toContain(`${keshig.cost} Production`);
+    expect(itemDescription(keshigItem, 'Mongols')).toContain(`${discountedCost} Production`);
   });
 
   it('is on the faction sheet as a strength with its real cost as the price', () => {

@@ -494,7 +494,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
     const s = unitStatsFor('Mongols', KESHIG_KIND);
-    return { name: 'Keshig', replaces: 'Cataphract', cost: s.cost, effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
+    return { name: 'Keshig', replaces: 'Cataphract', cost: effectiveUnitCost('Mongols', KESHIG_KIND), effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
   },
   Sparta: { name: 'Spartan Hoplite', replaces: 'Spearman', cost: 80, effect: '20 strength, 2 moves', rules: [], other: ['Military units trained at the Agoge start one level higher.'] },
   Athens: { name: 'Lyceum', replaces: 'Library', cost: 70, effect: '+6 Science', requires: 'Writing', rules: [] },
@@ -1060,6 +1060,13 @@ export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
 
 export function unitStatsFor(faction: Faction, kind: UnitKind) {
   return { ...UNIT_STATS[kind], ...factionUnitStats[faction][kind] };
+}
+/** The Production cost `faction` pays to build `kind` before city/tech modifiers (core `economy::production_cost`: Mongols horse discount). */
+export function effectiveUnitCost(faction: Faction, kind: UnitKind): number {
+  const base = unitStatsFor(faction, kind).cost;
+  return faction === 'Mongols' && HORSE_MOUNTED.includes(kind)
+    ? Math.floor((base * RULES.mongolsHorseCostPercent) / 100)
+    : base;
 }
 /** The standard unit as `faction` would field it with only its faction-wide rules: what a faction piece is compared against ("Archer: 15 ranged"). */
 export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {
