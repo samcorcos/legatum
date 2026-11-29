@@ -145,3 +145,13 @@ it('shows a complete faction card while its film is pending instead of substitut
   press('Enter');
   expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
 });
+
+it('aircraft cards use hangar rules without a ground movement stat or preamble', () => {
+  const report = useGame.getState().report!;
+  const moment = report.moments![0][0];
+  useGame.setState({ report: { ...report, moments: [[{ ...moment, unitIntro: { id: 'bomber', kind: 'Bomber', faction: 'Rome' } }]] } });
+  render();
+  expect(host.textContent).toContain('Strike range');
+  expect(host.textContent).toContain('hangar');
+  expect(host.textContent).not.toMatch(/moves|Movement/);
+});

@@ -78,7 +78,8 @@ it('covers every base and faction identity except the deferred Heir, including f
     const copy = unitIntroCopy(card);
     expect(copy.name).toBe(itemName({ kind: 'Unit', unit: kind }, faction));
     expect(copy.stats).toEqual(unitStatsFor(faction, kind));
-    if (card.id !== 'keshig') expect(copy.description).toBe(itemDescription({ kind: 'Unit', unit: kind }, faction));
+    if (isAircraft(kind)) expect(copy.description).toBe(unitStatsFor(faction, kind).blurb);
+    else if (card.id !== 'keshig') expect(copy.description).toBe(itemDescription({ kind: 'Unit', unit: kind }, faction));
     const saved = baselineUnitIntros([], [`0:${card.id}`]);
     expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
   }

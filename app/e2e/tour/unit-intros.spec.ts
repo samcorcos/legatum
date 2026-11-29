@@ -24,6 +24,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         const card = page.getByTestId('unit-intro');
         await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(card.locator('video')).toHaveCount(0);
+        if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
         if (name === 'Keshig') {
           await card.getByRole('button', { name: 'How to Play', exact: true }).click();
           await expect(page.locator('dialog.guide[open]')).toBeVisible();

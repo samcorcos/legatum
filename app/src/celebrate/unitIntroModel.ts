@@ -31,7 +31,7 @@ export function baselineUnitIntros(views: PlayerView[], saved: unknown = []): st
 }
 export function unitIntroCopy(card: UnitIntroCard) {
   const item = { kind: 'Unit' as const, unit: card.kind };
-  return { name: itemName(item, card.faction), summary: itemSummary(item, card.faction), description: card.id === 'keshig' ? `${KESHIG_CHOICE} ${KESHIG_SHOT_LIMIT}` : itemDescription(item, card.faction), stats: unitStatsFor(card.faction, card.kind), aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
+  return { name: itemName(item, card.faction), summary: itemSummary(item, card.faction), description: card.id === 'keshig' ? `${KESHIG_CHOICE} ${KESHIG_SHOT_LIMIT}` : isAircraft(card.kind) ? unitStatsFor(card.faction, card.kind).blurb : itemDescription(item, card.faction), stats: unitStatsFor(card.faction, card.kind), aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
 }
 /** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */
 export function unitIntroMoments(events: Event[], before: PlayerView | null, after: PlayerView, history: string[]): Moment[] {
