@@ -202,8 +202,7 @@ impl Planner<'_> {
         self.assault_groups.push(group);
         let map = self.movement_map();
         let mut conflict_ctx = ConflictCtx::new(self, map);
-        let conflict =
-            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
+        let conflict = self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
         self.assault_groups.pop();
         self.assault_attacks = attacks;
         conflict
@@ -416,8 +415,7 @@ impl Planner<'_> {
                     let staying = pos.distance(goto) == 1
                         && map.index(goto).is_some_and(|gi| {
                             let hf = ctx.hostile_flags[gi];
-                            (hf & (H_CITY | H_MILITARY)) != 0
-                                || (!u.military && (hf & H_ANY) != 0)
+                            (hf & (H_CITY | H_MILITARY)) != 0 || (!u.military && (hf & H_ANY) != 0)
                         });
                     if staying {
                         ctx.round_flags[m][pi] |= R_PASSABLE;
@@ -428,8 +426,7 @@ impl Planner<'_> {
             }
             let mut next = positions.clone();
             let budgets_before = budgets.clone();
-            let mut reservations: BTreeMap<(PlayerId, bool), BTreeMap<Hex, bool>> =
-                BTreeMap::new();
+            let mut reservations: BTreeMap<(PlayerId, bool), BTreeMap<Hex, bool>> = BTreeMap::new();
             // The resolver declares claims in unit-id order. Tactical priority only decides
             // which order to drop if a conflict cannot be reconciled.
             for &id in &active {
@@ -486,9 +483,8 @@ impl Planner<'_> {
                 };
                 // Answers for the goal too: a crossing cannot land on a hostile goal. The
                 // route searches exempt the goal themselves.
-                let avoid = |i: usize| {
-                    (hostile_flags[i] & avoid_mask) != 0 || reserved_hard.contains(&i)
-                };
+                let avoid =
+                    |i: usize| (hostile_flags[i] & avoid_mask) != 0 || reserved_hard.contains(&i);
                 // Friends that stay this round are crossed, never ended on (`path::hop`).
                 let passable = |i: usize| (round_flags[i] & R_PASSABLE) != 0;
                 let waiting = |i: usize| (round_flags[i] & R_WAITING) != 0;
@@ -501,8 +497,8 @@ impl Planner<'_> {
                     if settler_blocked.is_some_and(|sb| sb[bi]) {
                         return None;
                     }
-                    let border_ok = open_at[bi]
-                        || (!open_at[ai] && exits_ref.is_some_and(|d| d[bi] < d[ai]));
+                    let border_ok =
+                        open_at[bi] || (!open_at[ai] && exits_ref.is_some_and(|d| d[bi] < d[ai]));
                     if !border_ok {
                         return None;
                     }
@@ -520,10 +516,7 @@ impl Planner<'_> {
                     // A confirmed step into a friend that stays crosses it when the rest of
                     // the route lands (the resolver's `next_step`).
                     step.map(|s| {
-                        if rest.len() > 1
-                            && s != goto
-                            && map.index(s).is_some_and(passable)
-                        {
+                        if rest.len() > 1 && s != goto && map.index(s).is_some_and(passable) {
                             rest.to_vec()
                         } else {
                             vec![s]
@@ -562,8 +555,8 @@ impl Planner<'_> {
                     )
                 {
                     let li = view.index(landing).expect("on map");
-                    let foe = (hostile_flags[li] & (H_ANY | H_CITY)) != 0
-                        || self.ctx.neutral_at[li];
+                    let foe =
+                        (hostile_flags[li] & (H_ANY | H_CITY)) != 0 || self.ctx.neutral_at[li];
                     if !foe && total <= budgets[&id] {
                         step = landing;
                         step_cost = total;
@@ -579,8 +572,7 @@ impl Planner<'_> {
                 let attacks_from_next = step.distance(goto) == 1
                     && map.index(goto).is_some_and(|gi| {
                         let hf = hostile_flags[gi];
-                        (hf & (H_CITY | H_MILITARY)) != 0
-                            || (!u.military && (hf & H_ANY) != 0)
+                        (hf & (H_CITY | H_MILITARY)) != 0 || (!u.military && (hf & H_ANY) != 0)
                     });
                 reservations
                     .entry((u.owner, u.military))
@@ -732,9 +724,12 @@ mod tests {
             1,
         );
         let movers = BTreeMap::from([(UnitId(1), off(9, 4)), (UnitId(2), off(8, 4))]);
+        let map = planner.movement_map();
+        let mut conflict_ctx = ConflictCtx::new(&planner, map);
         assert_eq!(
             planner.movement_conflict(
-                planner.movement_map(),
+                map,
+                &mut conflict_ctx,
                 &movers,
                 &BTreeMap::new(),
                 &[UnitId(1), UnitId(2)]

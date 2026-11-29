@@ -843,7 +843,8 @@ fn next_step(
 
     let avoid = |i: usize| -> bool { (flags[i] & BIT_AVOID) != 0 || reserved_hard.contains(&i) };
     let passable = |i: usize| -> bool {
-        (flags[i] & BIT_PASSABLE_CITY) != 0 || (i != start_idx && (flags[i] & BIT_PASSABLE_FRIEND) != 0)
+        (flags[i] & BIT_PASSABLE_CITY) != 0
+            || (i != start_idx && (flags[i] & BIT_PASSABLE_FRIEND) != 0)
     };
     let cost = |ai: usize, bi: usize| -> Option<i32> {
         let border_ok = (flags[bi] & BIT_OPEN) != 0

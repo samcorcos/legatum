@@ -532,14 +532,8 @@ pub fn route_around_friends_indexed(
                         !avoid
                     })
                 })?;
-                let faults = crossing_faults(
-                    &path,
-                    from,
-                    &cost_hex,
-                    &blocked_hex,
-                    &passable_hex,
-                    max_moves,
-                );
+                let faults =
+                    crossing_faults(&path, from, cost_hex, blocked_hex, passable_hex, max_moves);
                 match faults.iter().find(|f| !waiting(idx(**f))) {
                     None => return Some((path, !faults.is_empty())),
                     Some(&first) => walls.push(idx(first)),

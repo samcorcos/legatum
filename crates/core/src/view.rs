@@ -2670,8 +2670,7 @@ fn unit_view(
             .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
 
         unsupplied,
-        unsupplied_loss: unsupplied
-            .map(|_| crate::resources::unsupplied_penalty(stats.strength)),
+        unsupplied_loss: unsupplied.map(|_| crate::resources::unsupplied_penalty(stats.strength)),
         upgrade_supply_blocker,
         siege: u.siege,
         siege_offer: (own
@@ -2689,14 +2688,6 @@ fn unit_view(
                 }
             }),
     }
-}
-
-/// Gold to upgrade this unit now: in its owner's territory, with the tech, and affordable.
-#[cfg(test)]
-fn upgrade_cost(state: &GameState, u: &Unit) -> Option<i32> {
-    crate::rules::units::check_upgrade(state, u.owner, u.id, state.player(u.owner).gold)
-        .ok()
-        .map(|(_, cost)| cost)
 }
 
 /// The upkeep effect of building one more of `item` now, given `military_units` (the player's

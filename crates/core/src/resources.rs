@@ -633,8 +633,11 @@ impl ViewSupply {
             if !centre && tile_occupied_by_enemy(state, player, at) {
                 continue;
             }
-            supplied_counts[resource as usize] +=
-                deposit_supply(p.faction, faction_rules_off, (t.improved && !t.pillaged) || centre);
+            supplied_counts[resource as usize] += deposit_supply(
+                p.faction,
+                faction_rules_off,
+                (t.improved && !t.pillaged) || centre,
+            );
         }
         // Single pass over cities for building in_use and producing reservations.
         for city in state.cities_of(player) {
@@ -645,10 +648,7 @@ impl ViewSupply {
                     used_counts[r as usize] += 1;
                 }
             }
-            if let Some(resource) = city
-                .producing
-                .and_then(|item| item_need_for(p, item))
-            {
+            if let Some(resource) = city.producing.and_then(|item| item_need_for(p, item)) {
                 reserved_counts[resource as usize] += 1;
             }
         }
