@@ -223,7 +223,7 @@ test('Online: host in one browser, a guest joins from the game list, both Ready 
 });
 
 
-test('Research: a queue of current-era technologies advances through saved turns', async ({ page }, testInfo) => {
+test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await startSolo(page, '737373');
   await chooseCapitalProduction(page);
