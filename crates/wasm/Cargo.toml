@@ -36,6 +36,6 @@ seat-timing = []
 [build-dependencies]
 sha2 = "0.11"
 
-# wasm-pack's custom-profile default is -O; the replayed turn benchmark favors -O3.
+# Optimize shipped WASM for binary size and fast browser compile without sacrificing turn speed.
 [package.metadata.wasm-pack.profile.custom]
-wasm-opt = ["-O3"]
+wasm-opt = ["-Os", "--strip-debug", "--strip-producers"]

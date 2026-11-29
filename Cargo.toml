@@ -38,8 +38,10 @@ codegen-units = 1
 # Shipped browser engine. Keep native release builds and correctness tests separate.
 [profile.wasm-release]
 inherits = "release"
+opt-level = "s"
 lto = "fat"
 codegen-units = 1
+panic = "abort"
 
 # Opt-in faster WASM build for playtest builds (LEGATUM_PLAYTEST_PROFILE=1, see scripts/build-wasm.sh):
 # thin LTO and 16 codegen units. Same engine output, about 12% slower turns than wasm-release, a few

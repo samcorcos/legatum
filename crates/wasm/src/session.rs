@@ -57,9 +57,16 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
                 faction, seed, player, difficulty,
             )),
         },
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Random => Box::new(legatum_ai::RandomBrain::new(seed, player)),
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Proxy => Box::new(legatum_ai::ProxyBrain),
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::ProxyV2 => Box::new(legatum_ai::ProxyV2Brain),
+        #[cfg(target_arch = "wasm32")]
+        BrainKind::Random | BrainKind::Proxy | BrainKind::ProxyV2 => {
+            unreachable!("non-scripted AI brains are native-only")
+        }
     }
 }
 
