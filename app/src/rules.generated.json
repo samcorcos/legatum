@@ -18478,7 +18478,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18609,7 +18609,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18746,7 +18746,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18883,7 +18883,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19013,7 +19013,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19150,7 +19150,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19287,7 +19287,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19424,7 +19424,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19561,7 +19561,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19698,7 +19698,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19835,7 +19835,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -20833,6 +20833,9 @@
       "upgradesTo": "Infantry"
     }
   },
+  "unlimitedAirRange": [
+    "StealthBomber"
+  ],
   "wallTiers": [
     [
       0,

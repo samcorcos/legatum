@@ -378,7 +378,7 @@ fn validate_strike(
         return Err(format!("{} cannot strike", data::unit_name(a.kind)));
     }
     let dist = city.pos.distance(target);
-    if dist < 1 || dist > stats.range {
+    if dist < 1 || (!data::has_unlimited_air_range(a.kind) && dist > stats.range) {
         return Err(format!(
             "target is out of range: {dist} tiles from {}, range {}",
             city.name, stats.range
@@ -413,7 +413,7 @@ fn validate_recon(
     if dist < 1 {
         return Err(format!("pick a tile away from {}", city.name));
     }
-    if dist > range {
+    if !data::has_unlimited_air_range(a.kind) && dist > range {
         return Err(format!(
             "target is out of range: {dist} tiles from {}, range {range}",
             city.name
@@ -1944,6 +1944,136 @@ mod tests {
         assert!(
             errors[0].message.contains("is being razed this turn"),
             "{errors:?}"
+        );
+    }
+
+    fn wide_arena() -> (GameState, CityId) {
+        let setup = crate::GameSetup {
+            seed: 7,
+            width: 40,
+            height: 16,
+            players: [0u8, 1]
+                .iter()
+                .enumerate()
+                .map(|(i, t)| crate::PlayerSetup {
+                    name: format!("P{i}"),
+                    faction: Faction::Switzerland,
+                    team: TeamId(*t),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                })
+                .collect(),
+            turn_limit: Some(150),
+            legacy_all_war: false,
+            ai_alliances: false,
+            barbarians: false,
+            rule_experiments: Default::default(),
+            deals: false,
+        };
+        let mut s =
+            crate::game::blank_game(&setup, crate::state::Map::new(40, 16, Terrain::Grassland));
+        for relation in &mut s.diplomacy.as_mut().unwrap().relations {
+            relation.state = crate::diplomacy::RelationState::War;
+        }
+        let a = city(&mut s, 0, hex(2, 8), 3);
+        (s, a)
+    }
+
+    #[test]
+    fn stealth_bomber_strikes_visible_enemy_anywhere_on_the_map() {
+        let (mut s, a) = wide_arena();
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let plane = s.aircraft[0].id;
+        let far = hex(35, 8);
+        assert!(s.cities[&a].pos.distance(far) > 25);
+        let target = unit(&mut s, 1, UnitKind::Infantry, far);
+        // Spot the distant target with a Scout so visibility is satisfied.
+        unit(&mut s, 0, UnitKind::Scout, hex(34, 8));
+        let view = crate::player_view(&s, P0);
+        let forecast = crate::forecast_attack_mode(&view, plane, far, crate::AttackMode::Ranged);
+        assert!(
+            forecast.is_some_and(|f| f.ranged && f.expected_damage_to_defender > 0),
+            "forecast should succeed for long-range Stealth Bomber strike"
+        );
+        let os = orders(0, vec![Order::AirStrike { plane, target: far }]);
+        assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
+        let (next, _) = resolve_tactical_turn(&s, &os);
+        let hp_after = next.units.get(&target).map_or(0, |u| u.hp);
+        assert!(
+            hp_after < s.units[&target].hp,
+            "target should take damage from long-range Stealth Bomber strike"
+        );
+    }
+
+    #[test]
+    fn stealth_bomber_cannot_strike_unseen_enemy_far_away() {
+        let (mut s, a) = wide_arena();
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let plane = s.aircraft[0].id;
+        let far = hex(35, 8);
+        assert!(s.cities[&a].pos.distance(far) > 25);
+        unit(&mut s, 1, UnitKind::Infantry, far);
+        let os = vec![Order::AirStrike { plane, target: far }];
+        let errors = validate_orders(&s, P0, &os);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].message.to_lowercase().contains("see")
+                || errors[0].message.to_lowercase().contains("visib"),
+            "expected visibility error, got: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn stealth_bomber_recons_anywhere_on_the_map() {
+        let (mut s, a) = wide_arena();
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let plane = s.aircraft[0].id;
+        let far = hex(35, 8);
+        assert!(s.cities[&a].pos.distance(far) > 25);
+        let os = orders(0, vec![Order::AirRecon { plane, target: far }]);
+        assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
+        let (next, _) = resolve_tactical_turn(&s, &os);
+        assert!(
+            crate::visibility::visible_tiles(&next, next.team_of(P0))
+                .get(next.map.index(far).unwrap()),
+            "Stealth Bomber recon should reveal a distant tile next turn"
+        );
+    }
+
+    #[test]
+    fn stealth_fighter_intercepts_long_range_stealth_bomber_strike() {
+        let (mut s, a) = wide_arena();
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let bomber = s.aircraft[0].id;
+        let far = hex(35, 8);
+        assert!(s.cities[&a].pos.distance(far) > 25);
+        let target = unit(&mut s, 1, UnitKind::Infantry, far);
+        unit(&mut s, 0, UnitKind::Scout, hex(34, 8));
+        let enemy_base = city(&mut s, 1, hex(37, 8), 2);
+        assert!(
+            s.cities[&enemy_base].pos.distance(far)
+                <= data::fighter_guard_radius(UnitKind::StealthFighter)
+        );
+        base_new(&mut s, enemy_base, UnitKind::StealthFighter);
+        let fighter = s.aircraft[1].id;
+        let os = orders(
+            0,
+            vec![Order::AirStrike {
+                plane: bomber,
+                target: far,
+            }],
+        );
+        assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
+        let (next, _) = resolve_tactical_turn(&s, &os);
+        assert_eq!(
+            next.units[&target].hp, s.units[&target].hp,
+            "intercepted long-range Stealth Bomber strike should not damage ground target"
+        );
+        assert!(
+            find(&next, bomber).is_none_or(|p| p.hp < data::UNIT_HP)
+                && find(&next, fighter).is_none_or(|p| p.hp < data::UNIT_HP),
+            "Stealth Bomber and intercepting Stealth Fighter should trade damage"
         );
     }
 }

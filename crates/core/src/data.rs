@@ -693,6 +693,10 @@ pub fn is_bomber(kind: UnitKind) -> bool {
         UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
     )
 }
+/// Whether an aircraft can strike visible enemies and scout any tile on the map (no finite range cap).
+pub fn has_unlimited_air_range(kind: UnitKind) -> bool {
+    matches!(kind, UnitKind::StealthBomber)
+}
 /// A Bomber strikes a tile this many hexes from its base, a Fighter (shorter, user 2026-10-17)
 /// this many; a Fighter on guard intercepts strikes on tiles `FIGHTER_RANGE` hexes from its base.
 pub const BOMBER_RANGE: i32 = 8;
@@ -1004,7 +1008,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
                 Other,
             ),
             (
-                "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+                "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
             (
