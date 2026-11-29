@@ -73,6 +73,18 @@
       "sha256": "efd09ea573b6e3d8c30fb1e5c9acf53c11b6fada96d09566c700f11e71d58383",
       "bytes": 805688,
       "durationSeconds": 8.043
+    },
+    "unit/keshig": {
+      "url": "https://cinematics.playlegatum.com/unit/keshig/68e51f7aef17281170dacb19161d20b6d07bc444307858bee2be9d231823df64.mp4",
+      "sha256": "68e51f7aef17281170dacb19161d20b6d07bc444307858bee2be9d231823df64",
+      "bytes": 1750933,
+      "durationSeconds": 12.917
+    },
+    "unit/musketman": {
+      "url": "https://cinematics.playlegatum.com/unit/musketman/09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988.mp4",
+      "sha256": "09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988",
+      "bytes": 1927629,
+      "durationSeconds": 12.032
     }
   }
 }

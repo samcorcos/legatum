@@ -9,6 +9,7 @@ import { useGame } from '../store';
 import { cancelFeedback, useCombatFx } from '../feel';
 import { onlineUnitIntros } from './unitIntroModel';
 import { filmUrl } from './filmManifest';
+import filmManifest from '../assets/cinematics/manifest.json';
 vi.mock('./filmManifest', () => ({ filmUrl: vi.fn(() => null) }));
 let host: HTMLDivElement, root: Root;
 beforeEach(async () => {
@@ -111,3 +112,21 @@ it('cycles Tab within the card and lets an open native guide own keyboard focus'
   press('Tab'); expect(document.activeElement).toBe(close);
   dialog.remove(); guide.focus(); press('Tab'); expect(document.activeElement?.textContent).toBe('Continue');
 });
+
+for (const id of ['keshig', 'musketman'] as const) {
+  it(`holds the ${id} ability card when its manifest film ends`, async () => {
+    vi.mocked(filmUrl).mockImplementation(key => key === `unit/${id}` ? filmManifest.films[`unit/${id}`].url : null);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const report = useGame.getState().report!;
+    useGame.setState({ report: { ...report, moments: [[report.moments![0][id === 'keshig' ? 0 : 1]]] } });
+    render(); await act(async () => {});
+    const video = host.querySelector('video')!;
+    expect(video.src).toBe(filmManifest.films[`unit/${id}`].url);
+    act(() => video.dispatchEvent(new Event('ended')));
+    expect(host.querySelector('video')).toBeNull();
+    expect(host.querySelector('h2')?.textContent).toBe(id === 'keshig' ? 'Keshig' : 'Musketman');
+    expect(document.activeElement?.textContent).toBe('Continue');
+    press('Escape');
+    expect(host.querySelector('[data-testid=unit-intro]')).not.toBeNull();
+  });
+}

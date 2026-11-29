@@ -6,7 +6,8 @@ import { loadFixture, type GameWindow } from './helpers';
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 375, height: 812 }]) {
   test.describe(`unit intros ${viewport.width}`, () => {
     test.use({ viewport });
-    test('both held cards fit and remain keyboard dismissible without generated films', async ({ page }, info) => {
+    test('both held cards fit and remain keyboard dismissible with reduced motion', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const { fixture } = wallsFixture();
       await loadFixture(page, coreFixture(fixture), fixture.turn);
       await page.evaluate(() => {
