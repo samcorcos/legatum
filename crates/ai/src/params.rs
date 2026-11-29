@@ -1128,8 +1128,7 @@ mod tests {
     #[test]
     fn round_two_lists_germany_gates_and_dormant_commitments_without_changing_defaults() {
         let set: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tools/evolve/genesets/climb-r2.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("fixtures/climb-r2.json")).unwrap();
         let genes: Vec<&str> = set["genes"]
             .as_array()
             .unwrap()
