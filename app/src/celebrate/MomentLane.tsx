@@ -1,3 +1,4 @@
+import { MomentFilm } from './MomentFilm';
 import { UnitIntro } from './UnitIntro';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
@@ -159,7 +160,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
-          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting);
+          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.wonder) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
       window.addEventListener('keydown', held, true);
@@ -237,8 +238,8 @@ export function MomentLane() {
       {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
-      {card?.meeting && !deferred && <MeetingTakeover moment={card} dismiss={dismiss} />}
-      {card && !heldMoment(card) && <article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''}`} data-tier={card.tier} aria-label={card.title} onClick={(e) => { if (!(e.target as Element).closest('button')) dismiss(); }}>
+      {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
+      {card && (!heldMoment(card) || (card.wonder && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''}`} data-tier={card.tier} aria-label={card.title} onClick={(e) => { if (!(e.target as Element).closest('button')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(card.kicker ?? (card.partner ? 'From your ally' : null)) && <div className="moment-kicker">{card.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -271,9 +272,13 @@ export function MomentLane() {
           <button className="btn primary moment-primary" data-primary-action onClick={() => { feel.select(); momentPrimary(card).act(); dismiss(); }}>
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
-      </article>}
+      </article></MomentCardFilm>}
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;
+}
+
+function MomentCardFilm({ card, children }: { card: Moment; children: ReactNode }) {
+  return card.wonder ? <MomentFilm moment={card}>{children}</MomentFilm> : children;
 }

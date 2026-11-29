@@ -43,6 +43,8 @@ export interface Moment {
   /** Your own finished technology: the centred unlock card, which waits for you rather than timing out. */
   unlock?: UnlockCard;
   unitIntro?: UnitIntroCard;
+  /** Only the viewer completing a current world wonder opens its film and held reward card. */
+  wonder?: BuildingKind;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -137,7 +139,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -406,7 +408,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const built = e.item.building;
           const vp = events.find((x): x is Extract<Event, { type: 'GreatWorkCompleted' }> => x.type === 'GreatWorkCompleted' && !x.again && x.player === e.owner && x.building === built)?.vp;
           const gives = wonderYieldLine(built, cityName(e.city));
-          push(i, e.owner, { tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
+          push(i, e.owner, { wonder: e.owner === viewer ? built : undefined, tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
             title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
             lore: 'Let those who follow know what these hands have made.', details: [WONDER_ONLY_ONE],
             deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork' });

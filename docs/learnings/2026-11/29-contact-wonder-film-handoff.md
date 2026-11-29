@@ -1,0 +1,5 @@
+# Contact and wonder film handoff
+
+First contact and own completed current-roster wonders use the same Cinematic lifecycle as unit introductions. Keep the moment held during both film and card: a timed reward could otherwise expire while its movie plays. Missing manifest entries, disabled animations, reduced motion and playback failure reveal the existing card and focus its primary action. A short keyboard-only settling guard prevents a repeated skip key discarding that card; its pointer primary remains available immediately. Remember the exact moment object across a temporary dialog unmount so the film does not restart.
+
+The seven current wonder identifiers are not interchangeable with the proposed replacement roster. Historical context and later reopening requested in #530 remain separate from this runtime wiring; the existing reward copy is not a historical explanation. DOM media mocks in focused lifecycle tests do not prove remote decoding. The opt-in live harness must run against real R2 media on the integrated head.
