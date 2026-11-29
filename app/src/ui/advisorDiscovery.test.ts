@@ -428,19 +428,35 @@ describe('feature discovery', () => {
     // Basic diplomacy fires first before deals.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('diplomacy');
 
-    // Once diplomacy is learned, deals fires with the exact rival row target.
+    // Once diplomacy is learned, deals fires with rivalRow + dealSuggest for an AI rival.
     const afterDiplomacy = [...seen, 'diplomacy'];
     const advice = discoverySuggestion(ctx, afterDiplomacy, [], {});
     expect(advice).toMatchObject({
       id: 'deals',
       current: 0,
       acknowledge: true,
-      steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
+      steps: [
+        { target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } },
+        { target: { kind: 'control', name: 'dealSuggest' } },
+      ],
     });
     expect(advice!.why).toContain('Open Borders');
     expect(advice!.why).toContain('Gold');
+    expect(advice!.why).toContain('what it would take');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
+    expect(advice!.steps[1].instruction).toContain('What would it take?');
     expect(discoverySuggestion({ ...ctx, touch: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
+
+    // For a human rival, the deals lesson omits the AI-only What would it take? step.
+    const humanRivalView = {
+      ...view,
+      players: view.players.map((p) => (p.team === rival.team ? { ...p, is_human: true } : p)),
+    };
+    const humanAdvice = discoverySuggestion({ ...ctx, view: humanRivalView }, afterDiplomacy, [], {});
+    expect(humanAdvice).toMatchObject({
+      id: 'deals',
+      steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
+    });
 
     // Guard: does not fire when deals are disabled.
     view.diplomacy.deals = false;

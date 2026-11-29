@@ -238,4 +238,16 @@ says whether it is on.
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
     them for Gold.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
+    `DealGold` in `app/src/ui/DiplomacyPanel.tsx` and `app/src/celebrate/PeaceTalks.tsx`): read-only valuation query against
+    the AI recipient's own fogged `PlayerView` (never mutates brain or game state; refused for human targets). Runs the
+    shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `diplomatic_action_legal`,
+    `response_base_score`) on a read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory
+    selection and `OpeningBrain`'s rushing Alliance strip) so earlier accepted incoming proposals' Gold reservations and
+    Alliance-count penalties are accounted for. Reports a current-turn forecast ("They would accept Peace for 40 Gold now.",
+    "They would pay up to 120 Gold for Peace now.", "They would accept Peace for no Gold now.", "They would not accept Peace
+    right now.") since wars, treasuries or other offers can change before the AI answers next turn. Gated on legal treaty
+    availability (separately from player Gold affordability) and bound to the quoted treaty in `EmpireActions` so a quote
+    for one treaty cannot silently set the terms of another. Taught in the `deals` advisor lesson for eligible AI rivals
+    (`advisorDiscovery.ts`).
 - **Tests:** `crates/core/tests/deals.rs`.

@@ -139,3 +139,39 @@ it('an incoming offer says its Gold in the headline and the For-you terms', asyn
   expect(card().querySelector('.offer-headline')!.textContent).toMatch(/offers Peace and 40 Gold$/);
   expect(card().textContent).toContain('You get 40 Gold');
 });
+
+it('What would it take? binds its quote to the chosen treaty so Alliance and Open Borders do not cross-apply', async () => {
+  const view = await start({ gold: 200 });
+  const aiPlayer = view.players.find((p) => p.team === 1)!;
+  const suggestDealGold = vi.fn();
+  const prevClient = useGame.getState().client!;
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(prevClient)), prevClient, { suggestDealGold });
+  useGame.setState({ client: stubClient });
+  render();
+
+  const quoteBtn = (kind: 'Alliance' | 'OpenBorders') =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="deal-suggest"][data-treaty-kind="${kind}"]`);
+  expect(quoteBtn('Alliance')).toBeTruthy();
+  expect(quoteBtn('OpenBorders')).toBeTruthy();
+
+  // Quote Alliance at 60 Gold: Alliance button gets the 60 Gold cost chip, Open Borders does not.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 60, affordable: true });
+  act(() => quoteBtn('Alliance')!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Alliance');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Alliance for 60 Gold now.');
+  expect(button('Offer Alliance')!.textContent).toContain('60');
+  expect(button('Offer Open Borders')!.querySelector('[data-cost-chip]')).toBeNull();
+
+  // Clicking Offer Open Borders while Alliance is quoted sends Open Borders with no Gold, not 60.
+  act(() => button('Offer Open Borders')!.click());
+  expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]);
+
+  // Cancel Open Borders, then quote Open Borders refused -> clears the prior quote cleanly.
+  act(() => (container.querySelector('[data-testid=diplomacy-queued] button') as HTMLButtonElement).click());
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 60, affordable: true });
+  act(() => quoteBtn('Alliance')!.click());
+  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
+  act(() => quoteBtn('OpenBorders')!.click());
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not accept Open Borders right now.');
+  expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+});

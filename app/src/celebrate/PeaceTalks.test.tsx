@@ -191,26 +191,48 @@ it('What would it take? queries AI threshold, fills exact Gold, and stays hidden
   act(() => askButton()!.click());
   expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace');
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.value).toBe('40');
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will accept if you pay 40 Gold.');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 40 Gold now.');
 
   // 2) AI will pay up to 120 Gold -> selects You ask + 120 Gold.
   suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: -120, affordable: true });
   act(() => askButton()!.click());
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you ask for"]')?.value).toBe('120');
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will pay up to 120 Gold.');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would pay up to 120 Gold for Peace now.');
 
   // 3) AI accepts with no Gold -> selects No Gold.
   suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 0, affordable: true });
   act(() => askButton()!.click());
   expect(host.querySelector('input[aria-label^="Gold you"]')).toBeNull();
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will accept with no Gold.');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for no Gold now.');
 
   // 4) AI refuses at any Gold -> shows refusal status.
   suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
   act(() => askButton()!.click());
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will not accept right now.');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not accept Peace right now.');
 
-  // 5) Human empire -> button is hidden.
+  // 5) Legal treaty remains quotable even when the player cannot afford a positive Gold quote.
+  const lowGoldView = { ...view, economy: { ...view.economy, gold: 10 } };
+  act(() => useGame.setState({ views: [lowGoldView] }));
+  expect(askButton()).not.toBeNull();
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 40, affordable: false });
+  act(() => askButton()!.click());
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 40 Gold now (you have 10 Gold).');
+
+  // 6) Blocked Peace treaty (e.g. outstanding offer) hides the quote button.
+  const blockedView = {
+    ...view,
+    diplomacy: {
+      ...view.diplomacy,
+      actions: view.diplomacy.actions.map((a) =>
+        a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1
+          ? { ...a, blocked_reason: 'This pair already has an outstanding proposal' }
+          : a),
+    },
+  };
+  act(() => useGame.setState({ views: [blockedView] }));
+  expect(askButton()).toBeNull();
+
+  // 7) Human empire -> button is hidden.
   const humanView = {
     ...view,
     players: view.players.map((p) => (p.team === 1 ? { ...p, is_human: true } : p)),

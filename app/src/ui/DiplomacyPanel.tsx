@@ -228,7 +228,7 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   view: PlayerView;
   orders: Order[];
   gold: number;
-  onChange: (gold: number) => void;
+  onChange: (gold: number, quotedKind?: TreatyKind | null) => void;
   team?: TeamId;
   kinds?: TreatyKind[];
 }) {
@@ -239,31 +239,32 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   useEffect(() => { setNote(null); }, [team, view.turn]);
   const amount = Math.abs(gold);
   const sign = mode === 'ask' ? -1 : 1;
-  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a); };
-  const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
+  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a, null); };
+  const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last), null); };
   const members = team !== undefined ? empireMembers(view, team) : [];
   const aiTarget = members.length > 0 && members.every((p) => !p.is_human) ? members[0] : undefined;
   const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
   const ask = (kind: TreatyKind) => {
     if (!aiTarget || !client?.suggestDealGold) return;
     const res = client.suggestDealGold(view.me, aiTarget.id, kind);
-    const suffix = kinds.length > 1 ? ` for ${treatyLabel(kind)}` : '';
+    const treaty = treatyLabel(kind);
     if (!res.acceptable) {
-      setNote(`They will not accept${suffix} right now.`);
+      onChange(0, null);
+      setNote(`They would not accept ${treaty} right now.`);
       return;
     }
     const next = clampDealGold(res.gold);
     if (next !== 0) setLast(Math.abs(next));
-    onChange(next);
+    onChange(next, kind);
     if (next < 0) {
-      setNote(`They will pay up to ${-next} Gold${suffix}.`);
+      setNote(`They would pay up to ${-next} Gold for ${treaty} now.`);
     } else if (next === 0) {
-      setNote(`They will accept${suffix} with no Gold.`);
+      setNote(`They would accept ${treaty} for no Gold now.`);
     } else {
       const have = freeGold(view, orders);
       setNote(res.affordable && next <= have
-        ? `They will accept${suffix} if you pay ${next} Gold.`
-        : `They want ${next} Gold${suffix} (you have ${have} Gold).`);
+        ? `They would accept ${treaty} for ${next} Gold now.`
+        : `They would accept ${treaty} for ${next} Gold now (you have ${have} Gold).`);
     }
   };
   const forecast = offerGoldForecast(view, gold, orders);
@@ -275,7 +276,7 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
         <button key={m} type="button" className={`deal-mode${mode === m ? ' on' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)}>{text}</button>)}
       {mode !== 'none' && <GoldStepper value={String(amount)} onChange={set} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} label={mode === 'pay' ? 'Gold you pay' : 'Gold you ask for'} />}
       {canAsk && kinds.map((kind) => (
-        <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" onClick={() => ask(kind)}>
+        <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" data-treaty-kind={kind} onClick={() => ask(kind)}>
           {kinds.length > 1 ? `What would it take? (${treatyLabel(kind)})` : 'What would it take?'}
         </button>
       ))}
@@ -294,6 +295,7 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
  */
 function EmpireActions({ actions, view, forecastView, orders, team }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId }) {
   const [gold, setGold] = useState(0);
+  const [quotedKind, setQuotedKind] = useState<TreatyKind | null>(null);
   const deals = dealsOn(view);
   const offerKinds: TreatyKind[] = deals
     ? actions
@@ -302,14 +304,34 @@ function EmpireActions({ actions, view, forecastView, orders, team }: { actions:
         .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
         .filter((k): k is TreatyKind => k !== null)
     : [];
+  const offerKindsKey = offerKinds.join(',');
+  useEffect(() => {
+    setGold(0);
+    setQuotedKind(null);
+  }, [team, view.turn]);
+  useEffect(() => {
+    if (quotedKind !== null && !offerKinds.includes(quotedKind)) {
+      setGold(0);
+      setQuotedKind(null);
+    }
+  }, [quotedKind, offerKindsKey]);
+  const handleGoldChange = (next: number, kind?: TreatyKind | null) => {
+    setGold(next);
+    setQuotedKind(kind ?? null);
+  };
   const offers = offerKinds.length > 0;
-  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace' ? gold : 0} />;
+  const goldFor = (a: DiplomaticAction) =>
+    a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace'
+      && (quotedKind === null || quotedKind === a.order.kind)
+      ? gold
+      : 0;
+  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={goldFor(a)} />;
   if (!deals) return <>{actions.map(one)}</>;
   const proposals = actions.filter((a) => a.order.type === 'ProposeTreaty');
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const hostile = actions.filter((a) => a.order.type !== 'ProposeTreaty' && a.order.type !== 'BreakTreaty');
   return <>
-    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={setGold} team={team} kinds={offerKinds} />}
+    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={handleGoldChange} team={team} kinds={offerKinds} />}
     {proposals.map(one)}
     <RivalGift view={view} team={team} orders={orders} />
     {endings.map(one)}
