@@ -481,6 +481,30 @@
       "sha256": "94eac05758a39c1b858d7d9878a5e4b62324267007565ccb5640322353fe70b2",
       "bytes": 977152,
       "durationSeconds": 10.027
+    },
+    "wonders/HighlandParkFordPlant": {
+      "url": "https://cinematics.playlegatum.com/wonders/HighlandParkFordPlant/06a0eb2ad350b518db795bc2b73c326800f5cb300dc05063c7ba2a4157ef7767.mp4",
+      "sha256": "06a0eb2ad350b518db795bc2b73c326800f5cb300dc05063c7ba2a4157ef7767",
+      "bytes": 1410652,
+      "durationSeconds": 10.027
+    },
+    "wonders/BletchleyPark": {
+      "url": "https://cinematics.playlegatum.com/wonders/BletchleyPark/e7b59c38a38c02e24cf8e2890e6148c95bb510c73bd0c3f42971ddff22e1f43e.mp4",
+      "sha256": "e7b59c38a38c02e24cf8e2890e6148c95bb510c73bd0c3f42971ddff22e1f43e",
+      "bytes": 1346312,
+      "durationSeconds": 10.027
+    },
+    "wonders/KennedySpaceCenter": {
+      "url": "https://cinematics.playlegatum.com/wonders/KennedySpaceCenter/a92c77565395666870d4469816848437afeb9c850cddda8b634630a302975dd3.mp4",
+      "sha256": "a92c77565395666870d4469816848437afeb9c850cddda8b634630a302975dd3",
+      "bytes": 1079503,
+      "durationSeconds": 10.027
+    },
+    "wonders/Fab18": {
+      "url": "https://cinematics.playlegatum.com/wonders/Fab18/3220ab19b961d5282e2b46d3006254367f56bdaf3390a5ed753171a42f900e7b.mp4",
+      "sha256": "3220ab19b961d5282e2b46d3006254367f56bdaf3390a5ed753171a42f900e7b",
+      "bytes": 868796,
+      "durationSeconds": 10.027
     }
   }
 }

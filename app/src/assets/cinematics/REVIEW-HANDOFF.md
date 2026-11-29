@@ -77,4 +77,10 @@ Sam rejected selected v2's helicopter-like sound. The unit/drone-swarm entry now
 points to a new immutable cut with original synthesized electric multirotor
 audio; the picture stream is unchanged. Pick up the new entry and the updated
 prompt/provenance record; do not restore the previous soundtrack. Technical
-audio/delivery checks pass. Sam listened on November29 and approved the correction: “sounds better.” Cloud imported it at a1f163be. This approval covers the corrected Drone Swarm sound; independent whole-set art and listening review remain pending.
+audio/delivery checks pass. Sam listened on November 29 and approved the correction: “sounds better.” Cloud imported it at a1f163be. This approval covers the corrected Drone Swarm sound; independent whole-set art and listening review remain pending.
+
+## Approved replacement wonder roster — November 29
+
+The old 76-film count covered the old seven wonders, not #530. The manifest now has 84 entries: eight new wonder objects while preserving every older entry, plus the existing Alexandria film reused for the ninth approved subject. `wonders/INVENTORY.md` is the exact roster ledger. New keys are MaribDam, GrandCanal, VenetianArsenal, SuezCanal, HighlandParkFordPlant, BletchleyPark, KennedySpaceCenter and Fab18; Library of Alexandria uses GreatLibrary. Cloud must explicitly map final engine IDs rather than substitute mismatched legacy subjects.
+
+Every new object passed full GET SHA/bytes/type, Range206/CORS, provisional visual review and empty speech screening. Marib 10.026667s and selected GrandCanal 4s completed public Chrome playback at 1280x720, readyState 4, no errors. GrandCanal and VenetianArsenal use selected 0–4s human-work intervals, excluding later modern tire/aerial details. Kennedy v2 removes flags/lettering; Fab18 v2 shows one supported wafer throughout after rejecting a merging transfer. Suez's distant fenders/pennant and Bletchley's unreadable plate-like details remain explicit independent-review follow-ups. No generation remains running. Full listening, independent Claude review, final card art matching and real wonder-completion playback/skip/error/preferences still require completion by integration owners. No new MP4 was committed.
