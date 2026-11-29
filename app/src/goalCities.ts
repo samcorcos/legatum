@@ -103,11 +103,6 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
     : `${what}: ${holder} scores ${vp} VP while holding it. Take the city to take the points.`;
 }
 
-/** The banner's hover part, in the order the banner draws it: "Colonia Victrix of Rome · whoever holds it scores 2 VP". */
-export function goalCityBannerPart(view: Pick<PlayerView, 'players'>, g: GoalCity): string {
-  return `${GOAL_CITY_TITLE[g.kind]} of ${empireOfPlayer(view, g.of)} · whoever holds it scores ${goalVp(g.kind)} VP`;
-}
-
 /** The goal points a capture of `city` by `captor` would take: one entry per goal city there that a rival team holds now. */
 export function goalCityCaptures(view: Pick<PlayerView, 'players' | 'colonias' | 'royal_tombs'>, city: CityId, captor: PlayerId): { g: GoalCity; vp: number }[] {
   const captorTeam = view.players.find((p) => p.id === captor)?.team;

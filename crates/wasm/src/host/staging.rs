@@ -71,19 +71,6 @@ pub struct StagingSeat {
     pub search: bool,
 }
 
-/// Rule experiments a host can switch on in the lobby. None remain since World Ages became the
-/// only Age system (rules 50); the field stays so a room from an older client, which may still
-/// send `objectives_deck`, parses (unknown fields are ignored).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct StagingRules {}
-
-impl StagingRules {
-    fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StagingConfig {
     pub seed: String,
@@ -104,8 +91,6 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    #[serde(default, skip_serializing_if = "StagingRules::is_default")]
-    pub rule_experiments: StagingRules,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -155,8 +140,6 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    #[serde(skip_serializing_if = "StagingRules::is_default")]
-    pub rule_experiments: StagingRules,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -257,7 +240,6 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
-                rule_experiments: self.config.rule_experiments,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -535,8 +517,10 @@ impl Room {
             .copied()
             .filter(|f| !used.contains(f))
             .collect();
-        let offset = (seed % pool.len() as u64) as usize;
-        pool.rotate_left(offset);
+        if !pool.is_empty() {
+            let offset = (seed % pool.len() as u64) as usize;
+            pool.rotate_left(offset);
+        }
         let mut remaining = pool.into_iter();
         let players = self
             .player_slots()
@@ -558,7 +542,7 @@ impl Room {
                         if choice != FactionChoice::Random {
                             choice.resolve(seed, i)
                         } else {
-                            remaining.next().expect("more factions than seats")
+                            remaining.next().unwrap_or_else(|| choice.resolve(seed, i))
                         }
                     },
                     team: TeamId(team as u8),
@@ -625,7 +609,6 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
-                rule_experiments: StagingRules::default(),
                 seats,
             },
         );
@@ -658,29 +641,27 @@ mod faction_tests {
 
     #[test]
     fn an_older_rooms_world_ages_switch_is_ignored_and_rules_stay_default() {
-        let room = |rules: serde_json::Value| {
-            let mut config: StagingConfig = serde_json::from_value(serde_json::json!({
+        let room = |extra: Option<serde_json::Value>| {
+            let mut payload = serde_json::json!({
                 "seed": "5", "width": 24, "height": 20,
                 "seats": [
                     {"kind":"host", "name":"Host", "faction":"Random", "team":0},
                     {"kind":"open", "name":"Guest", "faction":"Random", "team":1}
                 ]
-            }))
-            .unwrap();
-            if !rules.is_null() {
-                config.rule_experiments = serde_json::from_value(rules).unwrap();
+            });
+            if let Some(rules) = extra {
+                payload["rule_experiments"] = rules;
             }
+            let config: StagingConfig = serde_json::from_value(payload).unwrap();
             Room::new("t".into(), config)
         };
-        let off = room(serde_json::Value::Null);
+        let off = room(None);
         assert_eq!(
             off.setup().rule_experiments,
             legatum_core::experiments::RuleExperiments::default()
         );
-        assert!(off.config.rule_experiments.is_default());
         // World Ages is the only Age system: an older client's switch parses and changes nothing.
-        let ages = room(serde_json::json!({"objectives_deck": true}));
-        assert!(ages.config.rule_experiments.is_default());
+        let ages = room(Some(serde_json::json!({"objectives_deck": true})));
         assert_eq!(
             ages.setup().rule_experiments,
             legatum_core::experiments::RuleExperiments::default()

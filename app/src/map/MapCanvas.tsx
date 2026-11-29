@@ -37,7 +37,6 @@ import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
 import { empireTitle } from '../empires';
-import { bannerCityAt, bannerTooltip } from './bannerTooltip';
 import { TileCard } from '../ui/TileCard';
 import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
@@ -103,8 +102,6 @@ export function fullMotionEnding(hadFullMotion: boolean, fullMotion: boolean): b
 
 interface Hover {
   hex: Hex;
-  sx: number;
-  sy: number;
 }
 
 export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
@@ -160,7 +157,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const [tapPreview, setTapPreview] = useState<TapOrder | null>(null);
   const [touchInfo, setTouchInfo] = useState<{ hex: Hex; context: boolean; placement: 'top' | 'bottom' } | null>(null);
   const inspectorRef = useRef<HTMLElement>(null);
-  const bannerTipRef = useRef<HTMLDivElement>(null);
 
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
@@ -671,7 +667,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get reportArrow() { return drawnArrow.current; },
       /** The lens tiles as last built (Settle: one per legal site, with its band). */
       get lensTiles() { return frame.current.lensTiles; },
-      /** The city banners as last drawn: the name plate (hover) and the whole cover with meters (click), in CSS pixels. */
+      /** The city banners as last drawn (pass-through overlays): the name plate and the whole cover with meters, in CSS pixels. */
       get banners() { return bannerHits.current.map((b) => ({ city: b.city.id, rect: b.rect, cover: b.cover, parts: b.parts, far: b.far })); },
       /** The cities drawn alarmed (under attack), by id. */
       get siege() { return [...frame.current.siege.keys()]; },
@@ -1077,13 +1073,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const w = screenToWorld(cam.current, size.current.w, size.current.h, sx, sy);
     return pixelToHex(w.x, w.y, HEX_SIZE);
   };
-  // What a click or hover at a screen point acts on: a city banner is drawn above the units, so the
-  // banner's city wins where the banner overhangs the hex above, then a token raised clear of a banner
-  // (its head pokes above its own hex), then the hex (except while picking a tile or a plane's target).
+  // What a click or hover at a screen point acts on: a token raised clear of a banner (its head pokes
+  // above its own hex) wins first, then the hex underneath (except while picking a tile or a plane's target).
+  // City title banners are full pass-through so overhanging banners never capture clicks, orders, or hover.
   const targetAtScreen = (sx: number, sy: number): Hex => {
     if (pickerOpen()) return hexAtScreen(sx, sy);
-    return bannerCityAt(bannerHits.current, sx, sy)?.pos
-      ?? liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
+    return liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
       ?? hexAtScreen(sx, sy);
   };
 
@@ -1097,12 +1092,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     dirty.current = true;
   };
 
-  // A city banner under a screen point (not while picking a tile): clicking a banner always opens that city, in one click,
-  // even with units standing in it. Clicking the hex itself still cycles the units there and the city.
-  const bannerCityIdAt = (sx: number, sy: number): number | null =>
-    pickerOpen() ? null : bannerCityAt(bannerHits.current, sx, sy)?.id ?? null;
-
-  const clickHex = (h: Hex, allowRanged = true, bannerCity: number | null = null) => {
+  const clickHex = (h: Hex, allowRanged = true) => {
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || tileIndex(h, v.width, v.height) < 0) return;
@@ -1118,11 +1108,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
     if (pickerClick(h)) return;
-    if (bannerCity !== null && v.cities.some((c) => c.id === bannerCity)) {
-      s.select({ kind: 'city', id: bannerCity });
-      feel.select();
-      return;
-    }
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const city = v.cities.find((c) => hexEq(c.pos, h));
     // Cycle: own units on the tile, then the city (a foreign city's card before its garrison), then other units.
@@ -1191,7 +1176,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
-    if (!context) clickHex(hex, false, bannerCityIdAt(point.x, point.y));
+    if (!context) clickHex(hex, false);
     setTouchInfo(context || !phone ? { hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' } : null);
   };
 
@@ -1228,7 +1213,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const hex = targetAtScreen(intent.point.x, intent.point.y);
       if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
         setTouchInfo({ hex, context: false, placement: intent.point.y > size.current.h / 2 ? 'top' : 'bottom' });
-      } else clickHex(hex, true, bannerCityIdAt(intent.point.x, intent.point.y));
+      } else clickHex(hex, true);
     } else touchHex(intent.point, false);
   };
 
@@ -1247,22 +1232,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
   };
 
-  // The map re-renders (and redraws) only when the hovered tile or city banner changes, never for each pixel the mouse
-  // moves inside them: on a crowded late-game map that per-pixel work made hover and clicks lag. The banner tooltip
-  // follows the pointer by moving its element directly.
-  const bannerAt = (point: Point) =>
-    bannerHits.current.findLast(({ rect }) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h)?.city.id ?? null;
+  // The map re-renders (and redraws) only when the hovered tile changes, never for each pixel the mouse
+  // moves inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
   const updateMouseHover = (point: Point) => {
     const h = targetAtScreen(point.x, point.y);
-    if (!hover || !hexEq(hover.hex, h) || bannerAt({ x: hover.sx, y: hover.sy }) !== bannerAt(point)) {
-      setHover({ hex: h, sx: point.x, sy: point.y });
-      return;
-    }
-    const tip = bannerTipRef.current;
-    if (tip) {
-      tip.style.left = `${bannerTipLeft(point.x)}px`;
-      tip.style.top = `${bannerTipTop(point.y)}px`;
-    }
+    if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -1309,13 +1283,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, []);
 
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
-  const hoveredBanner = hover && lastPointerType.current === 'mouse' && !gesture.current.contacts.length
-    ? bannerHits.current.findLast(({ rect }) => hover.sx >= rect.x && hover.sx <= rect.x + rect.w && hover.sy >= rect.y && hover.sy <= rect.y + rect.h)
-    : undefined;
-  const sidebarLeft = () => raceRect.current && canvasRef.current
-    ? raceRect.current.left - canvasRef.current.getBoundingClientRect().left : size.current.w;
-  const bannerTipLeft = (sx: number) => Math.min(Math.max(8, sx + 12), Math.max(8, sidebarLeft() - 328));
-  const bannerTipTop = (sy: number) => Math.min(sy + 16, size.current.h - 64);
   // Settle lens: explored land that is not tinted says why (the core's rule, not a local copy), so no legal-looking tile is a mystery.
   const blockedSiteNote = useMemo(() => {
     if (lens !== 'settle' || !view || !hover || !hoverTile?.explored || !hoverTile.terrain || !scoreUnit || siteAt(hover.hex)) return undefined;
@@ -1362,10 +1329,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         onWheel={onWheel}
       />
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
-      {!touchInfo && hoveredBanner && view && <div className="map-banner-tip" role="tooltip" data-testid="banner-tooltip"
-        ref={bannerTipRef} style={{ left: bannerTipLeft(hover!.sx), top: bannerTipTop(hover!.sy) }}>
-        {bannerTooltip(view, hoveredBanner.city)}
-      </div>}
       <CompassRose ref={compassRef} />
       <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
         useGame.getState().jumpTo(hex);
@@ -1426,7 +1389,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} />
       )}
       {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
-      {!touchInfo && !hoveredBanner && !forecast && !airForecast && !peaceHere && hover && hoverTile && (hoverTile.explored || (view?.units.some((u) => u.heir_of != null && hexEq(u.pos, hover.hex)) ?? false)) && tileHoverReady && view && !gesture.current.contacts.length && (
+      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && (hoverTile.explored || (view?.units.some((u) => u.heir_of != null && hexEq(u.pos, hover.hex)) ?? false)) && tileHoverReady && view && !gesture.current.contacts.length && (
         inspectedSite ? <SettlementCard site={inspectedSite} anchor={cardAnchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={cardAnchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
       )}
     </div>

@@ -54,12 +54,6 @@ impl Resource {
         Resource::Oil,
         Resource::Silicon,
     ];
-    pub const BONUS: [Resource; 4] = [
-        Resource::Wheat,
-        Resource::Cattle,
-        Resource::Stone,
-        Resource::Copper,
-    ];
     /// In era order (`ERA_RESOURCES`).
     pub const STRATEGIC: [Resource; 5] = [
         Resource::Iron,
@@ -977,11 +971,6 @@ pub fn shortage_after_orders(
     earlier: i32,
 ) -> Option<String> {
     shortage_after(state, p, resource, None, earlier)
-}
-
-/// The supply upgrading this unit adds.
-pub fn unit_upgrade_need(unit: &Unit) -> Option<Resource> {
-    unit_upgrade_need_to(unit, data::unit_stats(unit.kind).upgrades_to?)
 }
 
 /// Additional supply for the final form of a multi-step upgrade.

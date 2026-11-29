@@ -5,7 +5,7 @@ use legatum_core::{
     Yields, data,
 };
 
-pub(crate) fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
+pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     let city = view
         .cities
         .iter()

@@ -79,11 +79,17 @@ it('offers only signed one-time Gold, caps it, quotes the 3-turn answer window, 
   const view = client.view(0);
   useGame.setState({ views: [view], diplomacyTakeover: { mode: 'terms', team: 1 } });
   render();
+  expect(host.textContent).toContain('10-turn Peace');
+  expect(host.textContent).toContain('If they accept, Peace starts the following turn.');
+  expect(host.textContent).not.toContain('starts next turn');
+  expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
   expect(host.textContent).toContain(`has up to 3 turns to answer (by turn ${view.turn + 3}).`);
   expect(document.activeElement?.textContent).toMatch(/^Send terms to /);
   press('You pay');
+  expect(host.querySelector('.pt-deal-summary')?.textContent).toContain('50 Gold');
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.max).toBe('999');
-  expect(host.textContent).toContain('You have 30 Gold, so offer at most 30.');
+  expect(host.textContent?.match(/You have 30 Gold, so offer at most 30\./g)).toHaveLength(1);
+  expect(host.querySelector('.pt-deal-foot .pt-blocked')).toBeNull();
   expect([...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith('Send terms'))!.disabled).toBe(true);
   for (let i = 0; i < 3; i++) act(() => host.querySelector<HTMLButtonElement>('button[aria-label="10 Gold less"]')!.click());
   expect(host.textContent).not.toContain('offer at most');
@@ -93,6 +99,7 @@ it('offers only signed one-time Gold, caps it, quotes the 3-turn answer window, 
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: 1 } }));
   render();
   press('You ask');
+  expect(host.querySelector('.pt-deal-summary')?.textContent).toContain('50 Gold');
   press('Send terms');
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: -50 });
 });

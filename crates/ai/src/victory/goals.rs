@@ -132,7 +132,9 @@ impl Planner<'_> {
             else {
                 continue;
             };
-            let d = city.detail.as_ref().unwrap();
+            let Some(d) = city.detail.as_ref() else {
+                continue;
+            };
             if d.resistance > 0 || self.ctx.threat[ci] > self.local_defense(city)
                 || self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == id)) { continue; }
             // A goal item that is not yet startable is pursued through whatever it waits
@@ -270,13 +272,14 @@ impl Planner<'_> {
                     });
                     if let Some(next) = pending {
                         usize::from(item(next))
-                    } else {
-                        let d = c.detail.as_ref().unwrap();
+                    } else if let Some(d) = c.detail.as_ref() {
                         d.producing
                             .into_iter()
                             .chain(d.production_queue.iter().copied())
                             .filter(|i| item(*i))
                             .count()
+                    } else {
+                        0
                     }
                 })
                 .sum::<usize>()
