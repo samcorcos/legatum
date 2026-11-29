@@ -289,6 +289,8 @@ decision_params! {
     frontline_purchase_radius: 5, 2, 9, "Visible enemy approach distance that triggers defensive purchases";
     research_military_percent: 100, 40, 200, "Weight military technology preferences";
     counter_tech: 0, 0, 1, "Hard: when an observed rival outclasses the field army, research the cheapest available matching counter or advance toward its era";
+    trailing_science_focus: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting hill-climb gate): when trailing the public leader in era, VP, or science pace, boost Library, University, and Research Lab in safe productive cities (never overriding city defense emergencies) and boost science-building techs (0: off)";
+    leader_counter_research: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting hill-climb gate): steer tech value toward current-era units and Air Defence that counter visible units of leading rivals, respecting value-per-Science and hysteresis (strict Pillar 6: visible units and air contacts only; 0: off)";
     research_economy_percent: 100, 40, 200, "Weight economic technology preferences";
     research_science_percent: 100, 40, 200, "Weight science technology preferences";
     production_military_percent: 100, 40, 200, "Weight military unit production preferences";
