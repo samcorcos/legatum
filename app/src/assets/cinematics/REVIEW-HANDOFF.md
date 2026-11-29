@@ -77,4 +77,4 @@ Sam rejected selected v2's helicopter-like sound. The unit/drone-swarm entry now
 points to a new immutable cut with original synthesized electric multirotor
 audio; the picture stream is unchanged. Pick up the new entry and the updated
 prompt/provenance record; do not restore the previous soundtrack. Technical
-audio/delivery checks pass; actual listening approval is still pending.
+audio/delivery checks pass. Sam listened on November29 and approved the correction: “sounds better.” Cloud imported it at a1f163be. This approval covers the corrected Drone Swarm sound; independent whole-set art and listening review remain pending.
