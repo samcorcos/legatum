@@ -3,10 +3,10 @@
   "baseUrl": "https://cinematics.playlegatum.com",
   "films": {
     "classical": {
-      "url": "https://cinematics.playlegatum.com/classical/5604140130a401a220369615c0cf5f40edd8788f25363306c5e5f26b27956ab5.mp4",
-      "sha256": "5604140130a401a220369615c0cf5f40edd8788f25363306c5e5f26b27956ab5",
-      "bytes": 3247470,
-      "durationSeconds": 15.485
+      "url": "https://cinematics.playlegatum.com/classical/44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17.mp4",
+      "sha256": "44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17",
+      "bytes": 2227931,
+      "durationSeconds": 15.417
     },
     "contemporary": {
       "url": "https://cinematics.playlegatum.com/contemporary/22f01903ec29960ec780c8724e9e4789c8b57afe174207619019efa28462d34c.mp4",
@@ -133,6 +133,48 @@
       "sha256": "ad4813af9dd9bf70c2c02f2530535a7117adbbf9a49bbdebd931c96e67f952ca",
       "bytes": 1297354,
       "durationSeconds": 8.043
+    },
+    "wonders/GrandBazaar": {
+      "url": "https://cinematics.playlegatum.com/wonders/GrandBazaar/d2031e05ede49bcce3bdeed673bc1b0888f9c5bd34225d481824e810c145b127.mp4",
+      "sha256": "d2031e05ede49bcce3bdeed673bc1b0888f9c5bd34225d481824e810c145b127",
+      "bytes": 1691853,
+      "durationSeconds": 12.032
+    },
+    "wonders/RoyalArsenal": {
+      "url": "https://cinematics.playlegatum.com/wonders/RoyalArsenal/3d339bc97e79b0fe02734c88dad0736289d920646d8cc9681f1bb691906f02bc.mp4",
+      "sha256": "3d339bc97e79b0fe02734c88dad0736289d920646d8cc9681f1bb691906f02bc",
+      "bytes": 1941396,
+      "durationSeconds": 12.032
+    },
+    "wonders/IterFusionReactor": {
+      "url": "https://cinematics.playlegatum.com/wonders/IterFusionReactor/0e7fe6de7e86fc42975003fe62e205dd290af622cf6abfd79f2c76c528da591a.mp4",
+      "sha256": "0e7fe6de7e86fc42975003fe62e205dd290af622cf6abfd79f2c76c528da591a",
+      "bytes": 813954,
+      "durationSeconds": 10.0
+    },
+    "wonders/Pyramids": {
+      "url": "https://cinematics.playlegatum.com/wonders/Pyramids/04b662fa67c9db2b5425d6e88bf3b9479cdb604df3dfc0899819d59182fe26d0.mp4",
+      "sha256": "04b662fa67c9db2b5425d6e88bf3b9479cdb604df3dfc0899819d59182fe26d0",
+      "bytes": 865052,
+      "durationSeconds": 12.032
+    },
+    "wonders/GreatLibrary": {
+      "url": "https://cinematics.playlegatum.com/wonders/GreatLibrary/34609f0c907716703629d75ac8b60bee2f43982c38cd23449e4bc04c81b94bb5.mp4",
+      "sha256": "34609f0c907716703629d75ac8b60bee2f43982c38cd23449e4bc04c81b94bb5",
+      "bytes": 1534400,
+      "durationSeconds": 12.032
+    },
+    "wonders/HagiaSophia": {
+      "url": "https://cinematics.playlegatum.com/wonders/HagiaSophia/c620faa3f65a1fa701049bc25eb91d642e01f2f465aeffa23f000b8d8a67ee5e.mp4",
+      "sha256": "c620faa3f65a1fa701049bc25eb91d642e01f2f465aeffa23f000b8d8a67ee5e",
+      "bytes": 1407669,
+      "durationSeconds": 12.032
+    },
+    "wonders/EiffelTower": {
+      "url": "https://cinematics.playlegatum.com/wonders/EiffelTower/0a3afb8b667fab14dcbbf9cb6e533449e901f7b596c558c99b22a1fa371ffd7b.mp4",
+      "sha256": "0a3afb8b667fab14dcbbf9cb6e533449e901f7b596c558c99b22a1fa371ffd7b",
+      "bytes": 468835,
+      "durationSeconds": 10.027
     }
   }
 }

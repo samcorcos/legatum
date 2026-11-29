@@ -4,4 +4,4 @@ Ten-second first-contact cinematic: meeting an unnamed Mughal court official and
 
 Automated speech screen returned no segments.
 
-Cut: ffmpeg -i india-v1.mp4 -t 10 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.5:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart first-contact-india.mp4
+Cut: ffmpeg -i india-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart first-contact-india.mp4

@@ -139,3 +139,13 @@ The maintainer chose historical vignettes for opening, victory and defeat: found
 Choose duration for the action, not a fixed eight-second template. Omni supports up to 15 seconds per generation. Brief first-contact greetings can remain short; an arrival, human activity or wonder reveal can use more time, with the final edit trimmed to the strongest pacing. Multi-shot era films remain appropriate. The maintainer leaves the choice to art judgment.
 
 First-contact lessons (2026-11-28): Rome's two-step approach and Athens' tablet-and-seat invitation make the encounter about people. Sparta's restrained greeting works, but decorative armor/shield details can survive a plain-surface prompt; record visible deviations rather than invent an emblem identity. Byzantium's 1050 skyline inherited an Ottoman minaret despite an explicit negative prompt; a period-specific interior avoids that modern landmark association. Portrait continuity can use wardrobe and palette without claiming identical generated faces.
+
+Encounter cleanup lesson: targeted video edits left both the Byzantine minaret and Celtic wire fence unchanged. Fresh scenes with an interior-only background and an entirely unfenced grove passed provisional visual review. Do not treat the editing instruction as evidence that a defect disappeared. Duration follows action: Egypt and India use ten-second work-to-welcome beats; the Mongol twelve-second generation was trimmed to nine after the greeting ended.
+
+### November 28 wonder and Classical production lessons
+
+- Recognizable monuments can pull generation toward modern tourist details. Eiffel retries retained mesh barriers or a lettered plaque; a distant open-ground composition is a better correction than repeatedly asking an edit to remove one plaque.
+- Newly completed Pyramids should show finished casing, not the weathered stepped tourist landmark. Great Library interiors can invent shelf labels; a courtyard avoids that recurring text artifact. Hagia Sophia requires a deliberate early Byzantine context, with no later Ottoman calligraphy or minarets.
+- ITER is an artistic future completion scene, not documentary evidence of the present facility. Trim the selected take before the late crane plate with letter-like marks.
+- Classical wide trireme attempts did not establish three working oar banks. A single rower with a distinct shaft/pivot gives inspectable action; do not claim hidden banks or submerged blade geometry were validated. The replacement combines that shot with the workshop using a short dissolve.
+- Record actual source duration and fade positions from ffprobe, including container padding. Rounded editorial labels such as 10 seconds are not exact reproduction commands.

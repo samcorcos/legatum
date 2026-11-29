@@ -16,3 +16,5 @@ Historical/architectural appearance follows the corresponding
 The Great Library is an artistic reconstruction, not a claim of exact known
 architecture. ITER should show grounded engineering, without invented glowing
 reactor cores or claims that today's research site produces electricity.
+
+Production status, November 28: all seven selected films passed provisional visual review and automated speech screening, and are available through the R2 manifest. Independent art/listening approval and app integration remain pending. Selected durations vary by scene (10–12 seconds).
