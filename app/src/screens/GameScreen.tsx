@@ -4,6 +4,7 @@ import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt } from '../artWarm';
 import { canUse3d, useMapView } from '../map3d/mapPrefs';
+import { setRendererMode } from '../perfTelemetry';
 import { isEliminated, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -215,6 +216,7 @@ export function GameScreen() {
   const mapKind = useMapView((m) => m.kind);
   const [can3d] = useState(canUse3d);
   const show3d = can3d && mapKind === '3d';
+  useEffect(() => { setRendererMode(show3d ? '3d' : '2d'); }, [show3d]);
   if (me === null) return null;
 
   return (

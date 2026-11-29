@@ -9,6 +9,7 @@
 // forecast() returns BattleForecast JSON or the string "null". A Rust panic throws
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
+import { perfNow, recordWasmLoadMs } from './perfTelemetry';
 import type { GameClient } from './client';
 import { registerLiveView } from './settlement';
 import type { WhyCategory, WhyQuestion } from './why';
@@ -92,8 +93,11 @@ export function loadWasmModule(): Promise<WasmModule> {
   return modulePromise ??= (async () => {
     const loader = Object.values(pkg)[0];
     if (!loader) throw new Error('Auto-explore needs the WASM package. Run scripts/build-wasm.sh.');
+    const t0 = perfNow();
     const mod = await loader();
     if (typeof mod.default === 'function') await mod.default();
+    const t1 = perfNow();
+    if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
     loadedModule = mod;
     return mod;
   })().catch((error) => { modulePromise = null; throw error; });

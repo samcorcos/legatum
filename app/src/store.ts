@@ -64,6 +64,7 @@ import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { historyToRecord, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { takeTurnFrameTime } from './frameTelemetry';
+import { addTurnIoMs, getPerfSummary, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -576,12 +577,6 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
  * engine again. `uploadNow` sends the game record now rather than at the next checkpoint (after a rewind).
  */
 function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = false): string | null {
-  if (client.archive && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
-    try {
-      const { why, rewinds } = useGame.getState();
-      void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds)).catch((error) => useGame.getState().set({ error: String(error) }));
-    } catch (error) { useGame.getState().set({ error: `Could not record game history: ${String(error)}` }); }
-  }
   const game = campaign;
   const failed = () => {
     // The game goes on, but never silently: one calm notice per game offers Save to file.
@@ -589,18 +584,30 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
     noticedCampaign = game;
     useGame.getState().set({ autosaveNotice: true });
   };
+  let savedGame: string | null = null;
   try {
+    const tSave0 = perfNow();
     const save = saveFile(client, views);
     const contents = JSON.stringify(save);
+    const tSave1 = perfNow();
+    if (tSave0 !== null && tSave1 !== null && views[0].turn > 1) {
+      addTurnIoMs(views[0].turn - 1, tSave1 - tSave0);
+    }
     checkSaveText(contents);
     void keepAutosave({ campaign: game, turn: save.turn, savedAt: save.savedAt, label: save.names.join(' & '), faction: views[0].players.filter((p) => p.is_human).map((p) => p.faction).join(' & '), text: contents })
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
-    return save.game;
+    savedGame = save.game;
   } catch {
     failed();
-    return null;
   }
+  if (client.archive && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
+    try {
+      const { why, rewinds } = useGame.getState();
+      void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary())).catch((error) => useGame.getState().set({ error: String(error) }));
+    } catch (error) { useGame.getState().set({ error: `Could not record game history: ${String(error)}` }); }
+  }
+  return savedGame;
 }
 
 function capitalOrUnit(v: PlayerView): Hex | null {
@@ -733,14 +740,16 @@ export const useGame = create<State>((set, get) => {
 
   const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
     const previous = get().client;
+    let replacingSameGame = false;
     if (previous !== client && previous?.archive) {
       try {
-        const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds);
-        const replacingSameGame = client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id;
+        const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary());
+        replacingSameGame = Boolean(client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id);
         if (!replacingSameGame) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
       }
       catch (error) { set({ error: String(error) }); }
     }
+    if (!previous || (previous !== client && !replacingSameGame)) resetGamePerf();
     stopResolving();
     clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.
@@ -1362,6 +1371,8 @@ export const useGame = create<State>((set, get) => {
           console.warn('legatum: training question check failed; the turn goes ahead', e);
         }
       }
+      const resolvedTurn = views[0].turn;
+      const tWasm0 = perfNow();
       try {
         result = measureTurn('endTurn', () => client.endTurn(Object.fromEntries(humans.map((p, i) => [p, submitted[i]]))));
       } catch (e) {
@@ -1393,6 +1404,8 @@ export const useGame = create<State>((set, get) => {
         });
         return;
       }
+      const tWasm1 = perfNow();
+      const wasmMs = tWasm0 !== null && tWasm1 !== null ? tWasm1 - tWasm0 : 0;
       failedTurn = null;
       if (get().turnFailure) set({ turnFailure: null });
       if (asked) {
@@ -1421,8 +1434,23 @@ export const useGame = create<State>((set, get) => {
         }
       }
       resetActivePlayTurn();
+      const tIo0 = perfNow();
       const nextViews = measureTurn('readViews', () => readViews(client, humans));
+      const tIo1 = perfNow();
+      const ioMs = tIo0 !== null && tIo1 !== null ? tIo1 - tIo0 : 0;
+      const tCommit0 = perfNow();
       measureTurn('applyTurn', () => applyTurn(views, nextViews, result));
+      const tCommitSync = perfNow();
+      const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
+      if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
+        requestAnimationFrame(() => {
+          const tRaf = perfNow();
+          const commitMs = tCommit0 !== null && tRaf !== null ? tRaf - tCommit0 : syncCommitMs;
+          recordEndTurn(resolvedTurn, { wasm: wasmMs, io: ioMs, commit: commitMs, total: wasmMs + ioMs + commitMs });
+        });
+      } else {
+        recordEndTurn(resolvedTurn, { wasm: wasmMs, io: ioMs, commit: syncCommitMs, total: wasmMs + ioMs + syncCommitMs });
+      }
       queueAutosave(client);
       startTraining();
       startPlanningAhead();
@@ -1821,10 +1849,13 @@ export const useGame = create<State>((set, get) => {
         return;
       }
       set({ busy: 'Surveying the map…', error: null });
+      const tStart = perfNow();
       try {
         const client = await createClient();
         await client.newGame(setup);
         afterLoad(client);
+        const tReady = perfNow();
+        if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
         const isObserver = get().observer.active;
         if (isObserver) {
           set({ rewinds: [], introSeats: [] });
