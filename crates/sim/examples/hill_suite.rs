@@ -464,7 +464,7 @@ fn science_trace_line(view: &PlayerView, memory: &OpponentMemory, orders: &[Orde
     json!({
         "turn": view.turn,
         "observer": view.me,
-        "observer_science": view.economy.science_per_turn,
+        "observer_science": view.economy.science_per_turn.total,
         "lyceum_production_cost": lyceum.cost,
         "rivals": rivals,
         "plan": memory.campaigns.plan.active,
@@ -1407,6 +1407,10 @@ mod tests {
         view.players[1].cities = 7;
         view.players[1].science = 16;
         let wide = science_trace_line(&view, &memory, &[]);
+        assert_eq!(
+            wide["observer_science"],
+            view.economy.science_per_turn.total
+        );
         assert_eq!(wide["rivals"][0]["vp"], 0);
         assert_eq!(wide["rivals"][0]["science"], 16);
         assert_eq!(wide["rivals"][0]["nominal_lyceum_city_base_edge"], 21);
