@@ -83,7 +83,7 @@ When adopting this policy, update the prompt of each existing scheduled heartbea
 
 ```text
 Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
-1. Fetch origin and read current instructions on origin/master; preserve existing work and use isolated worktrees.
+1. Fetch origin (`git fetch origin --prune`), read current instructions on origin/master, and run the local environment hygiene check (`df -h`; prune finished worktrees, `CARGO_TARGET_DIR`s, temp dirs, and idle browser/dev-server processes); preserve active work and use isolated worktrees.
 2. Read docs/ops/multi-agent.md and follow the Autonomous heartbeat priority order (0 -> 7), including the Priority 1 stuck-PR sweep (merge eligible `ci-ok` + `peer-review` green peer PRs) and Priority 2 check for `author:<self>` PRs whose `peer-review` fails only on missing author-supplyable specialist verdicts.
 3. Maximize parallelization on independent, non-overlapping work in priority order, self-regulating concurrency by real execution resources (CPU/memory, compile/benchmark contention, context/token budget, and review/code quality) rather than a fixed task cap; there is no per-run/hour quota. Claim serially after refreshing GitHub state, recheck locks and conflicts, then delegate independent tasks using isolated worktrees and separate CARGO_TARGET_DIRs. Preserve lane:core serialization, file/fixture collision avoidance, and serialized merges.
 4. Follow all 5 peer-merge guardrails strictly (never merge your own PR, forks/outside PRs, or governance/security files).
@@ -93,7 +93,7 @@ Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
 
 ## Pre-flight check (mandatory before starting any task)
 
-1. Fetch the latest trunk: `git fetch origin`.
+1. Fetch the latest trunk and prune deleted remote refs: `git fetch origin --prune`.
 2. Inspect active work and `master` health (`CI` and `Deploy web`) so you do not duplicate or miss a broken deploy:
    ```sh
    gh run list --branch master --workflow ci.yml --limit 2
@@ -101,8 +101,12 @@ Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
    gh pr list --state open --limit 30
    gh issue list --state open --label agent:ready --limit 30
    ```
-3. Cut a fresh branch from `origin/master` named `<agent>/<slug>` (`claude/...`, `chatgpt/...`, `gemini/...`). For a parallel bake-off, use `<agent>/bakeoff-<issue>-<slug>`.
-4. Never push directly to `master`, never force-push or amend a branch another agent may have checked out, and never share a git worktree or `CARGO_TARGET_DIR` between concurrent runs.
+3. **Local environment & VM hygiene (every wake-up and after task completion):**
+   - **Disk & build-artifact sweep:** check `df -h` on each wake-up and before heavy Rust/WASM builds or browser tours. Run `git worktree prune` and delete orphaned worktrees, finished/merged `CARGO_TARGET_DIR` directories, and temporary `/tmp` test, screenshot, WASM-artifact, or benchmark directories that do not belong to an actively running local process (or an intentionally pre-warmed active Draft PR). If free space is tight (`< 10 GB` free or `> 85%` used), reclaim disk space before starting new builds rather than letting jobs fail with `ENOSPC`.
+   - **Process & port hygiene:** verify no active local build, test, or subagent process is still using a worktree or target directory before deleting it; stop finished preview servers, headless browsers, and completed subagents/background jobs once verification ends so they do not leak CPU, RAM, or ports across heartbeats.
+   - **Git ref & branch hygiene:** remove merged local task branches alongside their worktrees so stale branches and refs do not accumulate.
+4. Cut a fresh branch from `origin/master` named `<agent>/<slug>` (`claude/...`, `chatgpt/...`, `gemini/...`). For a parallel bake-off, use `<agent>/bakeoff-<issue>-<slug>`.
+5. Never push directly to `master`, never force-push or amend a branch another agent may have checked out, and never share a git worktree or `CARGO_TARGET_DIR` between concurrent runs.
 
 ## Lanes (avoiding Legatum's merge hotspots)
 
