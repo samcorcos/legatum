@@ -243,3 +243,5 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 ### Research and strategic screens (Sam, 2026-11-29)
 
 Research is one full-screen tech tree, without a This era toggle. Browsing a technology explains its named benefits before committing a clear research action. Number the actual research queue from 1 on its nodes; distinguish proposed paths from committed orders. Keep future eras quieter than available choices, and give cards horizontal breathing room. Large browse-and-compare screens (factions, city overview, victory and guide) use full-screen takeovers; focused confirmations remain compact.
+
+The technology layout must communicate development, not arbitrary staggering (Sam, 2026-11-29). Compare visual variants before another structural rewrite. Sam permits proposing new prerequisites where they improve meaningful research paths; distinguish proposed rule changes from the currently implemented era gates.
