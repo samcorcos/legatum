@@ -7,7 +7,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
-import { dismissInterstitials, endPlanning } from '../e2e/turnActions';
+import { endPlanning } from '../e2e/turnActions';
+import { clearOverlays } from './clearOverlays';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 
@@ -80,17 +81,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
 }
 
 /** Close whatever the turn opened (alarms, the report, research, celebrations), as Escape does for a player. */
-async function clear(page: Page) {
-  await dismissInterstitials(page);
-  for (let i = 0; i < 6; i++) {
-    const open = await page.locator('dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]').count();
-    const report = page.getByRole('button', { name: 'Close report', exact: true });
-    if (await report.isVisible()) await report.click();
-    else if (open) await page.keyboard.press('Escape');
-    else break;
-    await page.waitForTimeout(150);
-  }
-}
+const clear = (page: Page) => clearOverlays(page);
 
 async function endTurn(page: Page) {
   const counter = page.getByTestId('turn-number');
