@@ -367,6 +367,36 @@
       "sha256": "8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9",
       "bytes": 536510,
       "durationSeconds": 8.043
+    },
+    "unit/stealth-fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/stealth-fighter/ff01791bb81f25cea34f223c9e68bb026b01b9971c0871ed7c0ade83fbef0608.mp4",
+      "sha256": "ff01791bb81f25cea34f223c9e68bb026b01b9971c0871ed7c0ade83fbef0608",
+      "bytes": 417633,
+      "durationSeconds": 8.043
+    },
+    "unit/hunter-killer": {
+      "url": "https://cinematics.playlegatum.com/unit/hunter-killer/907b9db84e9e4e77057491675c3e4b3ac5954b59a9a44d176dfe8f1639e74f46.mp4",
+      "sha256": "907b9db84e9e4e77057491675c3e4b3ac5954b59a9a44d176dfe8f1639e74f46",
+      "bytes": 893184,
+      "durationSeconds": 8.043
+    },
+    "unit/stealth-bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/stealth-bomber/306fc6e2d46b2936fcbc4dd4856aa8a45074072899a86cd657a2cecdab030a7c.mp4",
+      "sha256": "306fc6e2d46b2936fcbc4dd4856aa8a45074072899a86cd657a2cecdab030a7c",
+      "bytes": 432542,
+      "durationSeconds": 8.043
+    },
+    "unit/autonomous-armour": {
+      "url": "https://cinematics.playlegatum.com/unit/autonomous-armour/521dd30a83a6cc76839cf944fbeea2e76eafcc80614837f6bf43705983d3da5e.mp4",
+      "sha256": "521dd30a83a6cc76839cf944fbeea2e76eafcc80614837f6bf43705983d3da5e",
+      "bytes": 916604,
+      "durationSeconds": 8.043
+    },
+    "unit/drone-swarm": {
+      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650.mp4",
+      "sha256": "316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650",
+      "bytes": 1348397,
+      "durationSeconds": 8.043
     }
   }
 }

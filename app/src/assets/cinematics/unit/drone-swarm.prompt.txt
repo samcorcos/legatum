@@ -1,0 +1,20 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: existing unit miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second cinematic of exactly three compact autonomous reconnaissance quadcopters on a dusty concrete staging pad in a restrained near-future setting. Each has a gunmetal and muted olive angular body, four separate rotor arms and spinning rotors, a small front camera gimbal, practical landing feet. One coherent action: all three lift slowly from the pad to shoulder height, stabilize in a loose triangular formation and drift forward slightly. Maintain exactly three distinct aircraft with fixed geometry and realistic aerodynamic movement; dust moves beneath them. Medium wide low camera tracks gently, keeping all aircraft visible. Refined painterly realism, tangible metal and rubber, warm morning light, olive gray and ochre palette consistent with a painted strategy-game miniature. No brands, logos, letters, numbers, flags, national symbols, fantasy glow, weapons firing or explosions. Native audio only soft rotor buzz and outdoor wind; no speech, radio, voices, narration or music.
+
+Source v1: https://aistudio.google.com/prompts/1FEaOruSUByDfXr5u15hVGVc6NexkV0qD
+
+REJECTED v1: definite pale product-style lettering on foreground drone arms, consumer casing farther from original miniature. Three-device count and rotor/body continuity otherwise stable. Local Whisper empty segments. Regenerate original angular housings with blank arms.
+
+Prompt v2 (fresh original design):
+Eight-second cinematic of three ORIGINAL fictional reconnaissance quadcopters hovering over a dry rocky valley. Each machine is a compact armored olive-gray angular metal box with four short rigid rotor arms, four spinning rotors, a protected small black front sensor and short integrated landing pads. Heavy utilitarian miniature military design, NOT consumer camera drones, no folding arms or spindly legs. Every arm and casing is entirely blank unpainted gray-olive metal, with absolutely no lettering, branding, decals, numbers, logos, stripes or symbols. Exactly three distinct devices fly slowly together in a loose triangle, stabilize, then turn their sensor heads slightly. Continuous fixed aircraft geometry, plausible rotor blur and soft ground shadows. Wide three-quarter shot, gentle tracking, all three fully visible. Refined painterly realism, muted olive and ochre, warm natural daylight, tangible metal. No firing, combat, people, fantasy or glowing parts. Audio only rotor hum and wind, no speech, radio, voices, music or narration.
+
+Source v2: https://aistudio.google.com/prompts/1VwIx4gmOH-UejmiVSi779NmKh4CPVBC-
+Local Whisper speech screen: empty segments; full listening and independent review pending.
+
+Selected v2: provisional visual pass, full 8s. Three devices preserve four rotor hubs, angular housings, sensors and skids in airborne formation travel. Former arm labels absent; pale wear flecks not readable text. No ground liftoff shown; describe as hovering and traveling. Independent Claude review and full listening pending.
+
+Selected v2, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i drone-swarm-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-drone-swarm.mp4

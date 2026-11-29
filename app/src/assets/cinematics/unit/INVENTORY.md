@@ -17,21 +17,21 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `musketman` | Uploaded; provisional visual review |
 | `rifleman` | Uploaded; provisional visual review |
 | `infantry` | Uploaded; provisional visual review |
-| `hunter-killer` | Queued |
+| `hunter-killer` | Uploaded; provisional visual review |
 | `archer` | Uploaded; provisional visual review |
 | `crossbowman` | Uploaded; provisional visual review |
 | `field-cannon` | Uploaded; provisional visual review |
 | `artillery` | Uploaded; provisional visual review |
-| `drone-swarm` | Queued |
+| `drone-swarm` | Uploaded; provisional visual review |
 | `horseman` | Uploaded; provisional visual review |
 | `knight` | Uploaded; provisional visual review |
 | `cavalry` | Uploaded; provisional visual review |
 | `tank` | Uploaded; provisional visual review |
-| `autonomous-armour` | Queued |
+| `autonomous-armour` | Uploaded; provisional visual review |
 | `fighter` | Uploaded; provisional visual review |
 | `bomber` | Uploaded; provisional visual review |
-| `stealth-fighter` | Queued |
-| `stealth-bomber` | Queued |
+| `stealth-fighter` | Uploaded; provisional visual review |
+| `stealth-bomber` | Uploaded; provisional visual review |
 | `trench-infantry` | Uploaded; provisional visual review |
 | `howitzer` | Uploaded; provisional visual review |
 | `landship` | Uploaded; provisional visual review |
