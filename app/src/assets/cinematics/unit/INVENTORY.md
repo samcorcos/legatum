@@ -8,18 +8,18 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `settler` | Uploaded; provisional visual review |
 | `byzantine-heir` | Deferred: heir replacement/reassignment |
 | `phalangite` | Uploaded; provisional visual review |
-| `composite-archer` | Queued |
-| `cataphract` | Queued |
-| `arquebusier` | Queued |
-| `cuirassier` | Queued |
+| `composite-archer` | Uploaded; provisional visual review |
+| `cataphract` | Uploaded; provisional visual review |
+| `arquebusier` | Uploaded; provisional visual review |
+| `cuirassier` | Uploaded; provisional visual review |
 | `spearman` | Uploaded; provisional visual review |
-| `pikeman` | Queued |
+| `pikeman` | Uploaded; provisional visual review |
 | `musketman` | Uploaded; provisional visual review |
 | `rifleman` | Queued |
 | `infantry` | Queued |
 | `hunter-killer` | Queued |
 | `archer` | Uploaded; provisional visual review |
-| `crossbowman` | Queued |
+| `crossbowman` | Uploaded; provisional visual review |
 | `field-cannon` | Queued |
 | `artillery` | Queued |
 | `drone-swarm` | Queued |
