@@ -42,10 +42,12 @@ dialog.peace-talks::backdrop { background: transparent; }
 .pt-term h1 { margin: 0 0 10px; }
 .pt-term-box { min-height: 130px; padding: 12px; border: 1px solid var(--pt-gold); background: color-mix(in srgb, var(--ink) 75%, transparent); }
 .pt-add { max-width: 760px; }
-.pt-add .deal-gold { color: var(--panel); }
+.pt-add .deal-gold { color: var(--ink); }
+.pt-add .deal-gold input { color: var(--ink); }
 .pt-add .deal-gold .deal-mode { min-height: 44px; }
 .pt-add .gold-step { min-width: 44px; min-height: 44px; }
-.pt-add .deal-forecast, .pt-add .order-error { color: var(--panel); }
+.pt-add .deal-gold .deal-forecast { color: var(--ink); }
+.pt-add .deal-gold .order-error { color: var(--bad); }
 .pt-bottom { display: flex; justify-content: space-between; align-items: end; gap: 18px; border-top: 1px solid var(--pt-gold); padding-top: 12px; }
 .pt-bottom p + p { margin-top: 5px; }
 .pt-bottom .pt-actions { flex: none; }
