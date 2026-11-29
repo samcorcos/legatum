@@ -343,10 +343,25 @@ describe('feature discovery', () => {
       entered_by: [view.me],
       scored_by: [] as { player: number; slot: number; turn: number }[],
     };
+    const openProgress = {
+      era: 2,
+      slot: 0,
+      current: 0,
+      target: 1,
+      entered: true,
+      era_scored: false,
+    };
     view.cities = [...view.cities, baseCity];
     view.eras = [breachEra];
 
-    // Positive: active unfinished Breach card + visible eligible enemy city with walls_breached=true.
+    // Globally unopened Breach Age (present in era_views, absent from objective_progress): NO lesson.
+    view.objective_progress = [];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    view.objective_progress = [{ ...openProgress, entered: false }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+
+    // Positive: globally opened unfinished Breach card + visible eligible enemy city with walls_breached=true.
+    view.objective_progress = [openProgress];
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({
       id: 'breachWalls',
@@ -359,20 +374,35 @@ describe('feature discovery', () => {
       ],
     });
     expect(advice!.why).toContain('even though its Walls are down');
-    expect(advice!.why).toContain('Peace is signed or Walls are rebuilt');
+    expect(advice!.why).toContain('unless Peace is signed');
+    expect(advice!.why).not.toContain('rebuilt');
+
+    // Rival-opened Breach Age while viewer is still in an earlier era: SHOWS lesson.
+    view.research.era = 1;
+    view.eras = [{ ...breachEra, entered_by: [rival.id] }];
+    view.objective_progress = [openProgress];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
+
+    // Already-open Breach Age whose original opener has been eliminated (entered_by empty): STILL shows lesson.
+    view.eras = [{ ...breachEra, entered_by: [] }];
+    view.objective_progress = [openProgress];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
 
     // Suppressed once seen or skipped.
     expect(discoverySuggestion(ctx, [...seen, 'breachWalls'], [], {})?.id).not.toBe('breachWalls');
     expect(discoverySuggestion(ctx, seen, ['breachWalls'], {})?.id).not.toBe('breachWalls');
 
-    // Negative: no active Breach card, or Breach era already scored by this player.
-    view.eras = [];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    // Negative: Breach era already scored by this player or already at target.
     view.eras = [{ ...breachEra, scored_by: [{ player: view.me, slot: 0, turn: view.turn - 1 }] }];
+    view.objective_progress = [{ ...openProgress, era_scored: true, current: 1 }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    view.eras = [breachEra];
+    view.objective_progress = [{ ...openProgress, current: 1 }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
 
-    // Restore active unfinished Breach card and test ineligible city cases.
+    // Restore opened unfinished Breach card and test ineligible city cases.
     view.eras = [breachEra];
+    view.objective_progress = [openProgress];
     for (const ineligible of [
       { ...baseCity, is_capital: true },
       { ...baseCity, original_capital: true },

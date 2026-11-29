@@ -59,9 +59,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
   if (available('breachWalls')) {
-    const breachActive = v.eras?.some((era) =>
-      !era.scored_by.some((s) => s.player === v.me)
-      && era.objectives.some((o) => o.objective?.kind === 'Breach'));
+    const breachActive = v.objective_progress?.some((p) =>
+      p.entered
+      && !p.era_scored
+      && p.current < p.target
+      && v.eras?.some((era) =>
+        era.era === p.era
+        && era.objectives.some((o) => o.slot === p.slot && o.objective?.kind === 'Breach')));
     if (breachActive) {
       const breachedCity = v.cities.find((c) =>
         c.visible
@@ -75,7 +79,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         return lesson(
           'breachWalls',
           `${breachedCity.name} still counts for Breach`,
-          `Your team broke ${breachedCity.name}’s Walls during this war, so capturing it still completes your Breach objective even though its Walls are down — unless Peace is signed or Walls are rebuilt.`,
+          `Your team broke ${breachedCity.name}’s Walls during this war, so capturing it still completes your Breach objective even though its Walls are down — unless Peace is signed.`,
           [
             { instruction: `${click} ${breachedCity.name} to inspect the breached target.`, target: { kind: 'tile', hex: breachedCity.pos } },
             { instruction: `${click} the Victory race to track your Breach card.`, target: control('race') },
