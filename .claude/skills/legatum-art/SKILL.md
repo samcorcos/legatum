@@ -101,3 +101,7 @@ Run the consistency audit (`references/process-and-audit.md`) once per release (
 | `references/direction-terrain-units.md` | Working on city or unit miniatures, terrain features and organic terrain, wonder map art, era distinctness, siege props |
 | `references/marketing-and-animation.md` | Making trailers or README media, combat or construction animation, wonder or future-unit paintings, figure review, portrait fixes |
 | `references/rulings-2026-11.md` | Heraldry, launch audit fixes, figure bases, the unit sweep rulings, keying thin weapons |
+
+## Wonder selection (maintainer, 2026-11-28)
+
+Select wonders for historical function and consequential achievement, not recognizability or visual spectacle alone. The Library of Alexandria is a positive knowledge example; the Eiffel Tower is not an accepted choice merely for its appearance. Kennedy Space Center and Los Alamos were illustrative suggestions, not approved replacements. The roster discussion is tracked in #499; pause Eiffel completion-film production and confirm wonder selections before spending further generation on them. Preserve existing work; no gameplay replacement is settled by this preference.
