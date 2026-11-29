@@ -771,6 +771,18 @@ impl Brain for OpeningBrain {
         }
     }
 
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.base
+            .suggest_deal_gold(view, from_team, kind, max_payer_gold, max_receiver_gold)
+    }
+
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
         self.base.opponent_memory()
     }

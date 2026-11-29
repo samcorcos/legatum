@@ -506,6 +506,8 @@ dialog.diplomacy-takeover::backdrop {
 .deal-forecast { margin: 6px 0 0; font-size: 13px; }
 .deal-forecast.cost { color: var(--ink); }
 .deal-forecast.gain { color: var(--ink); }
+.deal-suggest { margin-left: auto; }
+.deal-suggestion { font-weight: 600; }
 .deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .deal-gift-title { margin: 0; font-size: 13px; }
 .deal-gift .muted { margin: 4px 0 0; font-size: 12px; }

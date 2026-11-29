@@ -48,7 +48,8 @@ pub use diplomacy::{
 pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 mod contest;
-mod deals;
+pub mod deals;
+pub use deals::DealSuggestion;
 mod decision_trace;
 pub mod designer;
 mod development;
@@ -255,6 +256,19 @@ pub trait Brain: Send {
     /// Add aircraft actions after ground and goal orders are known. Policy wrappers forward
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
+
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).
+    fn suggest_deal_gold(
+        &self,
+        _view: &PlayerView,
+        _from_team: legatum_core::TeamId,
+        _kind: legatum_core::diplomacy::TreatyKind,
+        _max_payer_gold: i32,
+        _max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        DealSuggestion::Refused
+    }
 
     /// Every brain sees only production it has strategic supply for and never starts more
     /// supply users than are spare, so its orders stay valid.

@@ -12,10 +12,23 @@
 //!   partner becomes one (`open_borders_score`, `borders_threat`).
 //!
 //! Every number is read from the AI's own view: public armies and treasuries, visible units.
-use crate::diplomacy::{nearest_known, strength};
+use crate::diplomacy::{TreatyBudget, nearest_known, strength};
 use crate::scripted::Planner;
-use legatum_core::diplomacy::{PeaceProposal, RelationState, TreatyKind};
+use legatum_core::diplomacy::{
+    MAX_DEAL_GOLD, PeaceProposal, ProposalId, RelationState, TreatyKind,
+};
 use legatum_core::{Order, PlayerId, TeamId, UnitKind};
+
+/// Result of asking an AI what Gold term makes a treaty offer acceptable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DealSuggestion {
+    /// The AI will accept with `gold` on the offer (positive = proposer pays AI,
+    /// negative = AI pays proposer, zero = no Gold). `affordable` is true when
+    /// `gold <= max_payer_gold` (always true when `gold <= 0`).
+    Accepted { gold: i32, affordable: bool },
+    /// The AI will not accept at any Gold within `[-MAX_DEAL_GOLD..=MAX_DEAL_GOLD]`.
+    Refused,
+}
 
 /// Our side's army against theirs at or below this percent: we are losing the war.
 pub(crate) const LOSING_PERCENT: i32 = 70;
@@ -346,6 +359,97 @@ impl Planner<'_> {
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
     }
+
+    /// Find the exact integer Gold threshold at which this AI accepts an incoming `kind` offer
+    /// from `from_team`.
+    ///
+    /// Reuses the exact `treaty_score` + `deal_response_score` logic from `plan_diplomacy` and
+    /// binary-searches `[-max_receiver_gold..=MAX_DEAL_GOLD]`:
+    /// - Negative `gold`: AI will pay up to `-gold` Gold (exact maximum the proposer can demand).
+    /// - Zero `gold`: AI accepts with no Gold (and refuses to pay even 1 Gold).
+    /// - Positive `gold`: exact minimum Gold the proposer must pay for the AI to accept.
+    /// - `Refused`: AI will not accept at any Gold within `[-MAX_DEAL_GOLD..=MAX_DEAL_GOLD]`.
+    pub(crate) fn suggest_deal_gold(
+        &self,
+        from_team: TeamId,
+        kind: TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        let v = self.view();
+        if v.diplomacy.legacy || from_team == v.team {
+            return DealSuggestion::Refused;
+        }
+        let oath_target = self.sparta_expedition_target();
+        let budget = TreatyBudget::of(v);
+        let probe = Order::ProposeTreaty {
+            to: from_team,
+            kind,
+            gold: 0,
+        };
+        let base_score = if (oath_target == Some(from_team) && kind == TreatyKind::Alliance)
+            || (kind == TreatyKind::Peace && !self.wants_peace(from_team))
+        {
+            Some(-100)
+        } else {
+            self.treaty_score(from_team, kind, &probe, &budget)
+        };
+        let deals = self.deals_on();
+        let accepts = |gold: i32| -> bool {
+            let score = if deals {
+                let proposal = PeaceProposal {
+                    id: ProposalId(0),
+                    kind,
+                    from: from_team,
+                    to: v.team,
+                    proposer: PlayerId(0),
+                    created_turn: v.turn,
+                    respond_by: v.turn + 1,
+                    relation_version: 0,
+                    gold,
+                    consents: Vec::new(),
+                    needs: vec![v.team],
+                    required_teams: vec![from_team, v.team],
+                    explanation: None,
+                };
+                self.deal_response_score(&proposal, from_team, base_score)
+            } else {
+                base_score
+            };
+            score.is_some_and(|s| s >= 0)
+        };
+
+        if !deals {
+            return if accepts(0) {
+                DealSuggestion::Accepted {
+                    gold: 0,
+                    affordable: true,
+                }
+            } else {
+                DealSuggestion::Refused
+            };
+        }
+
+        let max_pay = max_payer_gold.clamp(0, MAX_DEAL_GOLD);
+        let max_recv = max_receiver_gold.clamp(0, MAX_DEAL_GOLD);
+        let mut lo = -max_recv;
+        let mut hi = MAX_DEAL_GOLD;
+        if !accepts(hi) {
+            return DealSuggestion::Refused;
+        }
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if accepts(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        DealSuggestion::Accepted {
+            gold: lo,
+            affordable: lo <= max_pay,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -480,5 +584,170 @@ mod tests {
         assert_eq!(p.gold_left, 400);
         // The truce offer is a fifth of what is left.
         assert_eq!(p.truce_offer(), 80);
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_exact_max_extraction_when_ai_is_losing() {
+        let enemy = TeamId(1);
+        let v = war_view(40); // AI army 40 vs enemy 100 -> losing war
+        let p = planner(&v);
+        assert!(p.losing_war(enemy));
+        let cap = p.truce_cap(); // 33% of 500 = 165
+        assert_eq!(cap, 165);
+
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        assert_eq!(
+            suggestion,
+            DealSuggestion::Accepted {
+                gold: -cap,
+                affordable: true,
+            }
+        );
+
+        // Verify exact threshold: accepts at -cap, rejects at -(cap + 1).
+        let probe = Order::ProposeTreaty {
+            to: enemy,
+            kind: TreatyKind::Peace,
+            gold: 0,
+        };
+        let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
+        assert!(
+            p.deal_response_score(&peace_from_enemy(-cap), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+        assert!(
+            !p.deal_response_score(&peace_from_enemy(-cap - 1), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+
+        // Respects receiver treasury cap when AI has less liquid Gold than truce_cap.
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 80),
+            DealSuggestion::Accepted {
+                gold: -80,
+                affordable: true,
+            }
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_exact_min_payment_when_ai_is_winning() {
+        let enemy = TeamId(1);
+        let mut v = war_view(200); // AI army 200 vs enemy 100 -> winning war
+        v.players[0].faction = Faction::India;
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+        p.plan_routing = true;
+        p.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Peace { with: enemy },
+            start_turn: v.turn - 5,
+            review_turn: v.turn + 5,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(p.winning_war(enemy));
+        // tribute = 25% of 500 = 125; AI refuses while pays_us * 2 < 125, so min is 63.
+        assert_eq!(p.tribute(enemy), 125);
+
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        let DealSuggestion::Accepted { gold, affordable } = suggestion else {
+            panic!("expected Accepted, got {suggestion:?}");
+        };
+        assert!(
+            gold >= 63,
+            "expected at least half tribute (63), got {gold}"
+        );
+        assert!(affordable);
+
+        // Verify exact threshold: accepts at `gold`, rejects at `gold - 1`.
+        let probe = Order::ProposeTreaty {
+            to: enemy,
+            kind: TreatyKind::Peace,
+            gold: 0,
+        };
+        let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
+        assert!(
+            p.deal_response_score(&peace_from_enemy(gold), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+        assert!(
+            !p.deal_response_score(&peace_from_enemy(gold - 1), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+
+        // Reports affordable: false when proposer cannot afford the threshold.
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, gold - 1, 500),
+            DealSuggestion::Accepted {
+                gold,
+                affordable: false,
+            }
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_refused_when_ai_will_not_accept() {
+        let enemy = TeamId(1);
+        let mut v = war_view(200);
+        // Fresh war on turn 50 (effective_turn == turn) with no danger -> wants_peace is false.
+        v.diplomacy.relations[0].effective_turn = 50;
+        let p = planner(&v);
+        assert!(!p.wants_peace(enemy));
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500),
+            DealSuggestion::Refused
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_handles_open_borders_harmless_and_threat() {
+        let other = TeamId(1);
+        // Harmless distant neighbour at Peace -> accepts Open Borders for 1 Gold.
+        let mut v = war_view(100);
+        v.diplomacy.relations[0].state = RelationState::Peace;
+        let p = planner(&v);
+        assert!(!p.borders_threat(other, Threat::Open));
+        assert_eq!(
+            p.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 1,
+                affordable: true,
+            }
+        );
+
+        // Threatening neighbour (military unit next to our city) -> Refused at any Gold.
+        let mut s = blank_game(
+            &{
+                let mut setup = GameSetup::all_ai(44);
+                setup.width = 28;
+                setup.height = 20;
+                setup.players.truncate(2);
+                setup.deals = true;
+                setup
+            },
+            Map::new(28, 20, Terrain::Grassland),
+        );
+        for (player, pos) in [(0, Hex::from_offset(4, 6)), (1, Hex::from_offset(24, 15))] {
+            let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6),
+        );
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        let v_threat = player_view(&s, PlayerId(0));
+        let p_threat = planner(&v_threat);
+        assert!(p_threat.borders_threat(other, Threat::Open));
+        assert_eq!(
+            p_threat.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            DealSuggestion::Refused
+        );
     }
 }

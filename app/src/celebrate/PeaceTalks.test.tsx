@@ -168,3 +168,53 @@ it('the War plate names defenders and calls, and keeps Peace on Return', () => {
   expect(host.textContent).toContain('Peace guaranteed through turn 10');
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Declare War')).toBe(false);
 });
+
+it('What would it take? queries AI threshold, fills exact Gold, and stays hidden for human empires', () => {
+  client.debugState().diplomacy!.proposals = [];
+  client.debugState().setup.deals = true;
+  client.debugState().players[0].gold = 100;
+  // Team 1 has AI player 2 in standardSetup (players 0 & 1 are human on team 0).
+  const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
+  expect(aiPlayer.isHuman).toBe(false);
+
+  const suggestDealGold = vi.fn();
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold });
+  const view = client.view(0);
+  useGame.setState({ client: stubClient, views: [view], diplomacyTakeover: { mode: 'terms', team: 1 } });
+  render();
+
+  const askButton = () => host.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"]');
+  expect(askButton()?.textContent).toBe('What would it take?');
+
+  // 1) Human must pay 40 Gold -> selects You pay + 40 Gold.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 40, affordable: true });
+  act(() => askButton()!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace');
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.value).toBe('40');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will accept if you pay 40 Gold.');
+
+  // 2) AI will pay up to 120 Gold -> selects You ask + 120 Gold.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: -120, affordable: true });
+  act(() => askButton()!.click());
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you ask for"]')?.value).toBe('120');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will pay up to 120 Gold.');
+
+  // 3) AI accepts with no Gold -> selects No Gold.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 0, affordable: true });
+  act(() => askButton()!.click());
+  expect(host.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will accept with no Gold.');
+
+  // 4) AI refuses at any Gold -> shows refusal status.
+  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
+  act(() => askButton()!.click());
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They will not accept right now.');
+
+  // 5) Human empire -> button is hidden.
+  const humanView = {
+    ...view,
+    players: view.players.map((p) => (p.team === 1 ? { ...p, is_human: true } : p)),
+  };
+  act(() => useGame.setState({ views: [humanView] }));
+  expect(askButton()).toBeNull();
+});

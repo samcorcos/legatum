@@ -194,7 +194,7 @@ function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; clo
       <div className="pt-term"><h1>You demand</h1><div className="pt-term-box"><p>Peace, guaranteed 10 turns</p>{gold < 0 && <p className="gain">{-gold} Gold</p>}</div></div>
       <People view={view} team={team} />
     </main>
-    <div className="pt-add"><h2>Add a term</h2>{dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} /> : <p>Peace has no Gold term in this game.</p>}</div>
+    <div className="pt-add"><h2>Add a term</h2>{dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} team={team} kinds={['Peace']} /> : <p>Peace has no Gold term in this game.</p>}</div>
     <footer className="pt-bottom"><div><p>{warFacts(view, team).join(' · ')}{armyLine(view, team) ? ` · ${armyLine(view, team)}` : ''}</p><p>{empireTitle(view, team)} has up to 3 turns to answer (by turn {view.turn + 3}).</p>{blocked && <p className="pt-blocked">{blocked}</p>}</div>
       <div className="pt-actions"><button ref={cancelButton} className="btn quiet" onClick={close}>Cancel</button><button ref={sendButton} className="btn primary" disabled={!!blocked} onClick={send}>Send terms to {empireTitle(view, team)}</button></div>
     </footer>
