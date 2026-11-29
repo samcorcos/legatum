@@ -1924,9 +1924,10 @@ export const useGame = create<State>((set, get) => {
       if (remote || get().client?.kind === 'remote') get().leaveOnline();
       else {
         const s = get();
-        if (s.busy) {
+        if (s.busy || observerStepping) {
           s.client?.cancelPending?.('Exited to title');
-          set({ busy: null, ready: s.humans.map(() => false) });
+          observerStepping = false;
+          if (s.busy) set({ busy: null, ready: s.humans.map(() => false) });
         }
         get().goto('title');
       }
@@ -2343,17 +2344,22 @@ export const useGame = create<State>((set, get) => {
       if (client.usesWorker && typeof client.endTurnAsync === 'function') {
         observerStepping = true;
         const seq = turnSeq;
-        const opts: EndTurnAsyncOptions = observer.perspective === 'god'
+        const requestedPerspective = observer.perspective;
+        const opts: EndTurnAsyncOptions = requestedPerspective === 'god'
           ? { observerView: true }
-          : { viewsFor: [observer.perspective] };
+          : { viewsFor: [requestedPerspective] };
         void client.endTurnAsync({}, opts).then((asyncRes) => {
-          observerStepping = false;
+          if (seq === turnSeq) observerStepping = false;
           const cur = get();
           if (seq !== turnSeq || cur.client !== client || !cur.observer.active) return;
-          const nextView = asyncRes.views[0];
+          const currentPerspective = cur.observer.perspective;
+          const nextView = currentPerspective === requestedPerspective
+            ? asyncRes.views[0]
+            : readObserverView(client, currentPerspective);
+          const prevForAnim = cur.views?.[0] ?? prevView;
           const snap = { turn: nextView.turn, save: asyncRes.save ?? '', hash: asyncRes.result.hash, turnResult: asyncRes.result };
           const history = [...cur.observer.history, snap];
-          applyTurn([prevView], [nextView], asyncRes.result);
+          applyTurn([prevForAnim], [nextView], asyncRes.result);
           set({
             observer: {
               ...get().observer,
@@ -2366,7 +2372,7 @@ export const useGame = create<State>((set, get) => {
           if (nextView.finished) clearObserverTimer();
           else if (get().observer.playing) scheduleObserverStep();
         }, (e) => {
-          observerStepping = false;
+          if (seq === turnSeq) observerStepping = false;
           if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
           stopObserverPlayback();
           set({ error: `Could not resolve turn: ${String(e)}` });

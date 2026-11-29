@@ -57,10 +57,18 @@ vi.mock('./ui/forecastWarnings', () => ({
   occupationRefusal: () => null,
 }));
 
-function makeView(turn: number): PlayerView {
+function makeView(turn: number, opts?: { me?: number; observer?: boolean; god?: boolean }): PlayerView {
+  const me = opts?.god ? 0 : (opts?.me ?? 0);
+  const observer = opts?.observer ?? false;
+  const tiles = observer
+    ? [
+        { pos: { q: 0, r: 0 }, terrain: 'Grassland', explored: opts?.god ? true : me === 0, visible: opts?.god ? true : me === 0, owner: 0 },
+        { pos: { q: 1, r: 0 }, terrain: 'Grassland', explored: opts?.god ? true : me === 1, visible: opts?.god ? true : me === 1, owner: 1 },
+      ]
+    : [];
   return {
-    me: 0,
-    team: 0,
+    me,
+    team: me,
     turn,
     finished: false,
     winner: null,
@@ -70,10 +78,10 @@ function makeView(turn: number): PlayerView {
     map_height: 10,
     rules_version: 1,
     players: [
-      { id: 0, name: 'Player 1', faction: 'India', team: 0, is_human: true, alive: true, eliminated: false, era: 1, gold: 50, science: 0, culture: 0, vp: 0, cities: 1, units: 1, techs: [], researching: null, diplomacy: {} },
+      { id: 0, name: 'Player 1', faction: 'India', team: 0, is_human: !observer, alive: true, eliminated: false, era: 1, gold: 50, science: 0, culture: 0, vp: 0, cities: 1, units: 1, techs: [], researching: null, diplomacy: {} },
       { id: 1, name: 'AI 2', faction: 'Rome', team: 1, is_human: false, alive: true, eliminated: false, era: 1, gold: 50, science: 0, culture: 0, vp: 0, cities: 1, units: 1, techs: [], researching: null, diplomacy: {} },
     ],
-    tiles: [],
+    tiles,
     cities: [
       { id: 1, owner: 0, name: 'Delhi', pos: { q: 2, r: 2 }, is_capital: true, hp: 100, max_hp: 100, pop: 1, food: 0, food_needed: 10, production: null, prod_progress: 0, buildings: [], territory: [{ q: 2, r: 2 }] },
     ],
@@ -95,13 +103,18 @@ class StubGameClient implements GameClient {
   private turn = 1;
   constructor(
     readonly gameId: string,
-    private readonly timings: { endTurnMs?: number; viewMs?: number; saveMs?: number } = {},
+    private readonly timings: { endTurnMs?: number; viewMs?: number; saveMs?: number; observer?: boolean } = {},
   ) {}
+  protected get isObserverMode(): boolean { return this.timings.observer ?? false; }
   async newGame() { this.turn = 1; }
   async standardSetup() { return coopVsAiSetup('1', [{ name: 'Player 1', faction: 'India' }]); }
-  view(): PlayerView {
+  view(player = 0): PlayerView {
     clockMs += this.timings.viewMs ?? 0;
-    return makeView(this.turn);
+    return makeView(this.turn, { me: player, observer: this.isObserverMode });
+  }
+  observerView(): PlayerView {
+    clockMs += this.timings.viewMs ?? 0;
+    return makeView(this.turn, { me: 0, observer: this.isObserverMode, god: true });
   }
   validate() { return []; }
   forecast() { return null; }
@@ -253,12 +266,13 @@ class DeferredWorkerStubClient extends StubGameClient {
     cancelled: boolean;
     nextTurn: number;
     endTurnMs: number;
+    opts?: import('./client').EndTurnAsyncOptions;
   } | null = null;
   private cached: string | null = null;
 
   constructor(
     gameId: string,
-    private readonly workerTimings: { endTurnMs?: number; viewMs?: number; saveMs?: number } = {},
+    private readonly workerTimings: { endTurnMs?: number; viewMs?: number; saveMs?: number; observer?: boolean } = {},
   ) {
     super(gameId, workerTimings);
   }
@@ -280,7 +294,7 @@ class DeferredWorkerStubClient extends StubGameClient {
     }
   }
 
-  endTurnAsync(): Promise<import('./client').EndTurnAsyncResult> {
+  endTurnAsync(_humanOrders?: unknown, opts?: import('./client').EndTurnAsyncOptions): Promise<import('./client').EndTurnAsyncResult> {
     return new Promise((resolve, reject) => {
       const curTurn = JSON.parse(super.save()).turn as number;
       this.deferred = {
@@ -289,6 +303,7 @@ class DeferredWorkerStubClient extends StubGameClient {
         cancelled: false,
         nextTurn: curTurn + 1,
         endTurnMs: this.workerTimings.endTurnMs ?? 35,
+        opts,
       };
     });
   }
@@ -299,7 +314,9 @@ class DeferredWorkerStubClient extends StubGameClient {
     this.deferred = null;
     if (d.cancelled) return;
     const result = super.endTurn();
-    const views = [makeView(d.nextTurn)];
+    const views = d.opts?.observerView
+      ? [makeView(d.nextTurn, { me: 0, observer: this.isObserverMode, god: true })]
+      : (d.opts?.viewsFor ?? [0]).map((p) => makeView(d.nextTurn, { me: p, observer: this.isObserverMode }));
     const save = super.save();
     this.cached = save;
     d.resolve({ result, views, save });
@@ -389,3 +406,94 @@ it('exitToTitle during an in-flight Worker turn cancels cleanly so Resume keeps 
     expect(useGame.getState().views?.[0].turn).toBe(2);
   }, { timeout: 2000 });
 });
+
+it('observer exitToTitle during an in-flight Worker step cancels cleanly so Resume keeps UI and engine on the same turn', async () => {
+  const gameId = 'web-1795310626069-0000000000000004-0000000000000004';
+  const client = new DeferredWorkerStubClient(gameId, { endTurnMs: 25, observer: true });
+  nextClient = client;
+
+  await useGame.getState().startGame(coopVsAiSetup('10', [{ name: 'Player 1', faction: 'India' }]));
+  expect(useGame.getState().observer.active).toBe(true);
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(useGame.getState().busy).toBeNull();
+  const turn1Hash = client.hash();
+  const turn1Save = client.save();
+
+  // Start stepping forward in the Worker (busy stays null in observer mode), then exit to title before completion.
+  useGame.getState().observerStepForward();
+  expect(useGame.getState().busy).toBeNull();
+  useGame.getState().exitToTitle();
+  expect(useGame.getState().screen).toBe('title');
+
+  // Delivering the cancelled worker response must not advance the retained client or UI.
+  client.deliverWorkerResponse();
+  await Promise.resolve();
+
+  // Resume renders the exact retained Turn 1 state coherently across view, history, hash, and save.
+  useGame.getState().goto('game');
+  expect(useGame.getState().screen).toBe('game');
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(useGame.getState().observer.cursor).toBe(0);
+  expect(useGame.getState().observer.history).toHaveLength(1);
+  expect(useGame.getState().client?.hash?.()).toBe(turn1Hash);
+  expect(useGame.getState().client?.save()).toBe(turn1Save);
+
+  // Stepping forward after Resume is not wedged and advances cleanly to Turn 2.
+  useGame.getState().observerStepForward();
+  client.deliverWorkerResponse();
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(2);
+    expect(useGame.getState().observer.cursor).toBe(1);
+  }, { timeout: 2000 });
+});
+
+it('observer perspective switch during an in-flight Worker step preserves the newly selected perspective across God and faction views', async () => {
+  const gameId = 'web-1795310626069-0000000000000005-0000000000000005';
+  const client = new DeferredWorkerStubClient(gameId, { endTurnMs: 20, observer: true });
+  nextClient = client;
+
+  await useGame.getState().startGame(coopVsAiSetup('11', [{ name: 'Player 1', faction: 'India' }]));
+  expect(useGame.getState().observer.active).toBe(true);
+  expect(useGame.getState().observer.perspective).toBe('god');
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+
+  // 1. God -> faction 1 while Worker step is in flight.
+  useGame.getState().observerStepForward();
+  useGame.getState().observerSetPerspective(1);
+  expect(useGame.getState().observer.perspective).toBe(1);
+  expect(useGame.getState().views?.[0].me).toBe(1);
+  client.deliverWorkerResponse();
+
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(2);
+  }, { timeout: 2000 });
+  expect(useGame.getState().observer.perspective).toBe(1);
+  expect(useGame.getState().views?.[0].me).toBe(1);
+  expect(useGame.getState().views?.[0].tiles.map((t) => t.visible)).toEqual([false, true]);
+
+  // 2. Faction 1 -> faction 0 while Worker step is in flight.
+  useGame.getState().observerStepForward();
+  useGame.getState().observerSetPerspective(0);
+  expect(useGame.getState().observer.perspective).toBe(0);
+  client.deliverWorkerResponse();
+
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(3);
+  }, { timeout: 2000 });
+  expect(useGame.getState().observer.perspective).toBe(0);
+  expect(useGame.getState().views?.[0].me).toBe(0);
+  expect(useGame.getState().views?.[0].tiles.map((t) => t.visible)).toEqual([true, false]);
+
+  // 3. Faction 0 -> God while Worker step is in flight.
+  useGame.getState().observerStepForward();
+  useGame.getState().observerSetPerspective('god');
+  expect(useGame.getState().observer.perspective).toBe('god');
+  client.deliverWorkerResponse();
+
+  await vi.waitFor(() => {
+    expect(useGame.getState().views?.[0].turn).toBe(4);
+  }, { timeout: 2000 });
+  expect(useGame.getState().observer.perspective).toBe('god');
+  expect(useGame.getState().views?.[0].tiles.map((t) => t.visible)).toEqual([true, true]);
+});
+
