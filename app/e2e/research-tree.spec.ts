@@ -60,6 +60,7 @@ for (const size of SIZES) {
     await load(page, []);
     const panel = page.locator('dialog.tech-modal');
     const tree = page.getByTestId('tech-tree');
+    // gate-allow: negative assertion proves the obsolete view toggle is absent.
     await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
     expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     await expect(tree.locator('.tree-node')).toHaveCount(45);

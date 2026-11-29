@@ -281,7 +281,7 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
     await page.locator('.topbar .research-chip').click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
     await park(page, size);
-    await shot(page, size, 'd44-research-modern-era');
+    await shot(page, size, 'd44-modern-tech-tree');
   });
 
   test('research: the Medieval and Renaissance era cards', async ({ page }) => {
