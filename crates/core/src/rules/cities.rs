@@ -943,6 +943,7 @@ fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> 
 /// A city in resistance produces nothing; its counter ticks down at the end of
 /// `process_borders`.
 pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
+    crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1029,6 +1030,12 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
         history.push(income.science.total.clamp(0, crate::validation::MAX_STORED));
         let excess = history.len().saturating_sub(history_turns);
         history.drain(..excess);
+    }
+    if let Some(d) = state.diplomacy.as_mut() {
+        for deal in &mut d.gpt_deals {
+            deal.turns_left = deal.turns_left.saturating_sub(1);
+        }
+        d.gpt_deals.retain(|deal| deal.turns_left > 0);
     }
     let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
     // Power remains public for AI economic threat estimates and optional decadence.

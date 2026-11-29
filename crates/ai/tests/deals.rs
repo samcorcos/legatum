@@ -93,6 +93,7 @@ fn offered(s: &GameState, from: u8, kind: TreatyKind, gold: i32) -> GameState {
                 to: TeamId(0),
                 kind,
                 gold,
+                gold_per_turn: 0,
             }],
         )]),
     );
@@ -138,6 +139,7 @@ fn a_losing_ai_pays_a_fifth_of_its_gold_for_a_truce_and_only_with_deals_on() {
         to: TeamId(2),
         kind: TreatyKind::Peace,
         gold,
+        gold_per_turn: 0,
     };
     // Without deals the offer is plain, as before.
     assert_eq!(choices(&view_with(&at_war(50, false), &losing)), [peace(0)]);
@@ -196,6 +198,7 @@ fn open_borders_offer(to: u8) -> Order {
         to: TeamId(to),
         kind: TreatyKind::OpenBorders,
         gold: 0,
+        gold_per_turn: 0,
     }
 }
 

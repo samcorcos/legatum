@@ -41,6 +41,7 @@ fn offer(to: u8) -> Order {
         to: TeamId(to),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     }
 }
 fn response(id: u32, accept: bool) -> Order {
@@ -844,6 +845,7 @@ fn ally_offer(to: u8) -> Order {
         to: TeamId(to),
         kind: TreatyKind::Alliance,
         gold: 0,
+        gold_per_turn: 0,
     }
 }
 fn alliance(s: &GameState, from: u8, to: u8) -> GameState {

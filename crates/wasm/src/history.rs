@@ -966,6 +966,7 @@ mod tests {
                     to: TeamId(1),
                     kind: TreatyKind::Peace,
                     gold: 0,
+                    gold_per_turn: 0,
                 },
             ),
             (

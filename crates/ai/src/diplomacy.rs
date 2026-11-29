@@ -734,11 +734,20 @@ impl Planner<'_> {
                     let score = self.treaty_score(to, kind, &a.order, &budget);
                     if let Some(score) = score.filter(|s| *s >= 0) {
                         // Deals (rules 61): a losing AI pays for its truce, a winning one asks.
-                        let gold = if deals { self.offer_gold(to, kind) } else { 0 };
-                        let order = if gold == 0 {
+                        let (gold, gold_per_turn) = if deals {
+                            self.offer_terms(to, kind)
+                        } else {
+                            (0, 0)
+                        };
+                        let order = if gold == 0 && gold_per_turn == 0 {
                             a.order.clone()
                         } else {
-                            Order::ProposeTreaty { to, kind, gold }
+                            Order::ProposeTreaty {
+                                to,
+                                kind,
+                                gold,
+                                gold_per_turn,
+                            }
                         };
                         offers.push((std::cmp::Reverse(score), to, kind, order));
                     }
@@ -1729,6 +1738,7 @@ impl Planner<'_> {
             to: against,
             kind: TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         };
         let age = v
             .diplomacy
@@ -3129,6 +3139,7 @@ mod tests {
             to: rival,
             kind: TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         };
         p.decisions.peace_withdraw_price = 0;
         let flat = p
@@ -3158,6 +3169,7 @@ mod tests {
             to: enemy,
             kind: TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         };
         let score = |plan: Option<PlanKind>, gene: i32| {
             let mut p = Planner::new(&v, Knobs::new(50, 50, 50, 50, 100), Faction::Celts, 1);
@@ -3746,6 +3758,7 @@ mod tests {
             to: rival,
             kind: TreatyKind::Alliance,
             gold: 0,
+            gold_per_turn: 0,
         };
         let score = |price: bool| {
             let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
@@ -3809,6 +3822,7 @@ mod tests {
             to: TeamId(3),
             kind: TreatyKind::Alliance,
             gold: 0,
+            gold_per_turn: 0,
         };
         let score = |v: &PlayerView, gene| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::India), Faction::India, 1);

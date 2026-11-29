@@ -160,6 +160,16 @@ says whether it is on.
   Otherwise the Gold moves and `Event::GoldGiven { from, to, amount }` follows `ProposalAccepted`. A Peace pays only when
   the Peace is made. `DiplomaticAction::cost` quotes the Gold the ordering empire would pay (an accept of an offer that
   asks for Gold). Deal Gold moves after income, so it is not part of this turn's Swiss interest.
+- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn }` and
+  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **10-turn**
+  per-turn transfer (`data::GPT_DEAL_TURNS = 10`, stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals` and exposed
+  for the viewer's team in `DiplomacyView::gpt_deals`). Solvency cap (`diplomacy::available_gpt`): outgoing GPT cannot
+  exceed the payer's positive net Gold per turn (checked at proposal, acceptance, cumulative same-turn orders, and
+  boundary resolution). Active GPT deals appear in `economy::player_income` (so top bar and forecasts reflect exact net
+  Gold/turn), settle during `cities::process_cities` (treasury clamped at 0 via `pay_gold` on insolvency), decrement
+  `turns_left`, and expire at 0. Active GPT deals cancel immediately if **War** breaks out between the two teams or
+  either empire is **eliminated**. The AI (`crates/ai/src/deals.rs`) values 10-turn GPT at an **80% discount rate**
+  (`GPT_DISCOUNT_PERCENT = 80`: `1 GPT × 10 turns = 8 lump-sum Gold`) and respects its positive net GPT solvency cap.
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them; never with a closed country
   (Sakoku, `closed_refusal`: "a closed country can't open its borders"; `vow_conflict` likewise). State:

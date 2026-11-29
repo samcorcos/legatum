@@ -26,6 +26,7 @@ fn main() {
         to: TeamId(2),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     };
     for turn in 1..=12 {
         let orders = match turn {

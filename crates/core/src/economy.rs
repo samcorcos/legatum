@@ -1219,6 +1219,32 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
         gold.parts.push((revenue_offices_label(&offices), offset));
         gold.total += offset;
     }
+    if let Some(d) = state.diplomacy.as_ref() {
+        for deal in &d.gpt_deals {
+            if deal.turns_left == 0 || deal.gold_per_turn <= 0 {
+                continue;
+            }
+            if deal.from == p {
+                gold.add(
+                    format!(
+                        "Deal to {} ({}t)",
+                        data::faction_name(state.player(deal.to).faction),
+                        deal.turns_left
+                    ),
+                    -deal.gold_per_turn,
+                );
+            } else if deal.to == p {
+                gold.add(
+                    format!(
+                        "Deal from {} ({}t)",
+                        data::faction_name(state.player(deal.from).faction),
+                        deal.turns_left
+                    ),
+                    deal.gold_per_turn,
+                );
+            }
+        }
+    }
     PlayerIncome {
         cities,
         upkeep,
