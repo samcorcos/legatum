@@ -389,6 +389,7 @@ fn ui_rules_match_core() {
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,
         "startGold": data::START_GOLD,
         "cityUpkeepFree": data::CITY_UPKEEP_FREE,
+        "cityUpkeepRateCap": data::CITY_UPKEEP_RATE_CAP,
         "resources": resources,
         "improvements": {
             "kinds": improvement_kinds,

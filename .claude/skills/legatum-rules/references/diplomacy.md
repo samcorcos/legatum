@@ -42,7 +42,7 @@ Alliances cost per turn only (designer decision 2026-10-31). Each empire on both
 - **Tests:** `crates/core/tests/diplomacy.rs` (defenders join at once, the call and its answers, lapse, void calls, signing in wartime, guarantees, Peace without the decliner, chains), `crates/ai/tests/proxy_alliances.rs`, WASM behavior checks in `app/src/test/diplomacy.wasm.test.ts`, the card in `app/src/ui/AlliesFight.test.tsx`.
 
 **Offers end when answered or overtaken (2026-10-17, playtest 8.9.2 T20 loop).** An offer (`PeaceProposal`, any kind) records
-the pair's `relation_version`; `resolve_boundary` drops it when declined (`ProposalRejected`, 5-turn cooldown), withdrawn,
+the pair's `relation_version`; `resolve_boundary` drops it when declined (`ProposalRejected`, `PEACE_OFFER_COOLDOWN_TURNS` = 10-turn cooldown for Peace, `DEAL_OFFER_COOLDOWN_TURNS` = 5-turn cooldown for Open Borders and Alliance), withdrawn,
 accepted, expired, or when the pair's relation changed this turn: `ProposalInvalidated` with reason `diplomacy::WAR_ENDS_OFFERS`
 ("War was declared") when the pair is now at War (a surprise war at the start of resolution or a boundary declaration), else
 "Relationship changed" (an Alliance left, bought peace). An Alliance offer that the turn's other diplomacy made impossible

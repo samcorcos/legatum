@@ -968,8 +968,9 @@ pub(crate) fn upkeep_breakdown_with_military(
 /// The breakdown line for city upkeep.
 pub fn city_upkeep_label(state: &GameState) -> String {
     format!(
-        "City upkeep (free up to {} cities)",
-        state.setup.rule_experiments.city_upkeep_free()
+        "City upkeep (free up to {} cities, max {} Gold/city)",
+        state.setup.rule_experiments.city_upkeep_free(),
+        crate::data::CITY_UPKEEP_RATE_CAP
     )
 }
 

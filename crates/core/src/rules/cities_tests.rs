@@ -3014,6 +3014,55 @@ fn city_upkeep_is_paid_and_forecast_and_no_tech_discounts_it() {
 }
 
 #[test]
+fn city_upkeep_rate_caps_at_four_gold_per_city() {
+    let rules = crate::experiments::RuleExperiments::default();
+    for cities in 1..=6 {
+        assert_eq!(rules.city_upkeep(cities), 0, "{cities} cities must be free");
+    }
+    for (cities, expected) in [
+        (7, 7),
+        (8, 16),
+        (9, 27),
+        (10, 40),
+        (11, 44),
+        (16, 64),
+        (18, 72),
+        (25, 100),
+    ] {
+        assert_eq!(
+            rules.city_upkeep(cities),
+            expected,
+            "{cities} cities must cost {expected} GPT"
+        );
+    }
+
+    // Verify in-game economy totals, added-city forecast, breakdown label, and India Revenue
+    // Office exemption at the 4 GPT/city cap.
+    let mut s = test_game(&[(Faction::India, 0)]);
+    let mut ids = Vec::new();
+    for i in 0..11 {
+        let pos = at(2 + (i % 6) * 3, 2 + (i / 6) * 5);
+        ids.push(found(&mut s, P0, pos));
+    }
+    assert_eq!(economy::city_upkeep(&s, P0), 44);
+    assert_eq!(economy::added_city_upkeep(&s, P0), 4);
+    assert_eq!(
+        economy::city_upkeep_label(&s),
+        "City upkeep (free up to 6 cities, max 4 Gold/city)"
+    );
+    assert_eq!(
+        economy::revenue_office_upkeep_savings(&s, city(&s, ids[0])),
+        4,
+        "India Revenue Office must save 4 GPT at the per-city rate cap"
+    );
+    city_mut(&mut s, ids[0])
+        .buildings
+        .insert(BuildingKind::Market);
+    assert_eq!(economy::city_upkeep(&s, P0), 40);
+    assert_eq!(economy::added_city_upkeep(&s, P0), 4);
+}
+
+#[test]
 fn india_revenue_office_upkeep_and_remittance_have_separate_ablations() {
     let mut s = test_game(&[(Faction::India, 0)]);
     let capital = found(&mut s, P0, at(5, 5));

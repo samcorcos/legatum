@@ -1397,6 +1397,7 @@
   "cityHeal": 20,
   "cityHp": 200,
   "cityUpkeepFree": 6,
+  "cityUpkeepRateCap": 4,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 3,

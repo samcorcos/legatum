@@ -2001,3 +2001,124 @@ fn entering_war_and_signing_peace_with_unmet_empire_records_contact() {
         "PlayerView.diplomacy.met must include the Peace partner"
     );
 }
+
+#[test]
+fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
+    use legatum_core::diplomacy::{DEAL_OFFER_COOLDOWN_TURNS, PEACE_OFFER_COOLDOWN_TURNS};
+
+    // Peace offer declined: 10-turn cooldown.
+    let s = establish_war(&game(&[0, 1]));
+    let (s, _) = step(&s, &[(0, vec![offer(1)])]);
+    let p = proposal_to(&s, 1);
+    let (s, _) = step(&s, &[(1, vec![response(p.id.0, false)])]);
+    let declined_turn = s.turn;
+    let cd = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .peace_cooldowns
+        .iter()
+        .find(|c| c.from == TeamId(0) && c.to == TeamId(1) && c.kind == TreatyKind::Peace)
+        .expect("declined Peace offer must record a cooldown");
+    assert_eq!(cd.retry_turn, declined_turn + PEACE_OFFER_COOLDOWN_TURNS);
+    assert_eq!(PEACE_OFFER_COOLDOWN_TURNS, 10);
+
+    // Retained in state and PlayerView through turn declined_turn + 9; pruned on declined_turn + 10.
+    let mut s = s;
+    for _ in 0..(PEACE_OFFER_COOLDOWN_TURNS - 1) {
+        assert!(
+            player_view(&s, PlayerId(0))
+                .diplomacy
+                .peace_cooldowns
+                .iter()
+                .any(|c| c.from == TeamId(0)
+                    && c.to == TeamId(1)
+                    && c.kind == TreatyKind::Peace
+                    && c.retry_turn == declined_turn + PEACE_OFFER_COOLDOWN_TURNS),
+            "Peace cooldown must remain active on turn {} before retry_turn {}",
+            s.turn,
+            declined_turn + PEACE_OFFER_COOLDOWN_TURNS
+        );
+        s = step(&s, &[]).0;
+    }
+    assert!(
+        player_view(&s, PlayerId(0))
+            .diplomacy
+            .peace_cooldowns
+            .iter()
+            .any(|c| c.kind == TreatyKind::Peace),
+        "Peace cooldown must still be active on turn {}",
+        s.turn
+    );
+    s = step(&s, &[]).0;
+    assert_eq!(s.turn, declined_turn + PEACE_OFFER_COOLDOWN_TURNS);
+    assert!(
+        s.diplomacy
+            .as_ref()
+            .unwrap()
+            .peace_cooldowns
+            .iter()
+            .all(|c| c.kind != TreatyKind::Peace),
+        "Peace cooldown must clear on turn {}",
+        s.turn
+    );
+
+    // Open Borders and Alliance offers declined: 5-turn cooldown.
+    for kind in [TreatyKind::OpenBorders, TreatyKind::Alliance] {
+        let mut base = rich(game(&[0, 1]));
+        base.setup.deals = true;
+        let order = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind,
+            gold: 0,
+        };
+        let (s, _) = step(&base, &[(0, vec![order])]);
+        let p = proposal_to(&s, 1);
+        let (mut s, _) = step(&s, &[(1, vec![response(p.id.0, false)])]);
+        let declined = s.turn;
+        let cd = s
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .peace_cooldowns
+            .iter()
+            .find(|c| c.from == TeamId(0) && c.to == TeamId(1) && c.kind == kind)
+            .expect("declined treaty offer must record a cooldown");
+        assert_eq!(cd.retry_turn, declined + DEAL_OFFER_COOLDOWN_TURNS);
+        assert_eq!(DEAL_OFFER_COOLDOWN_TURNS, 5);
+
+        for _ in 0..(DEAL_OFFER_COOLDOWN_TURNS - 1) {
+            assert!(
+                player_view(&s, PlayerId(0))
+                    .diplomacy
+                    .peace_cooldowns
+                    .iter()
+                    .any(|c| c.kind == kind && c.retry_turn == declined + DEAL_OFFER_COOLDOWN_TURNS),
+                "{kind:?} cooldown must remain active on turn {}",
+                s.turn
+            );
+            s = step(&s, &[]).0;
+        }
+        assert!(
+            player_view(&s, PlayerId(0))
+                .diplomacy
+                .peace_cooldowns
+                .iter()
+                .any(|c| c.kind == kind),
+            "{kind:?} cooldown must still be active on turn {}",
+            s.turn
+        );
+        s = step(&s, &[]).0;
+        assert_eq!(s.turn, declined + DEAL_OFFER_COOLDOWN_TURNS);
+        assert!(
+            s.diplomacy
+                .as_ref()
+                .unwrap()
+                .peace_cooldowns
+                .iter()
+                .all(|c| c.kind != kind),
+            "{kind:?} cooldown must clear on turn {}",
+            s.turn
+        );
+    }
+}

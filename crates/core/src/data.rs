@@ -169,10 +169,13 @@ pub const SETTLER_BASE_COST: i32 = 70;
 /// discount that kept the first Settler near turn 18 at Standard is no longer needed.
 pub const FIRST_SETTLER_PERCENT: i32 = 100;
 pub const SETTLER_COST_STEP: i32 = 50;
-/// City upkeep (rules 63): an empire with up to this many cities pays none; past that, every city
-/// it owns costs (cities - this) Gold a turn, so the total grows with the square of its size
-/// and a runaway empire stays catchable.
+/// City upkeep (rules 63; rate cap): an empire with up to this many cities pays none; past
+/// that, every city it owns costs `(cities - this).min(CITY_UPKEEP_RATE_CAP)` Gold a turn,
+/// scaling quadratically through `CITY_UPKEEP_FREE + CITY_UPKEEP_RATE_CAP` cities and then
+/// linearly at `CITY_UPKEEP_RATE_CAP` Gold per city.
 pub const CITY_UPKEEP_FREE: i32 = 6;
+/// Maximum Gold per city charged by city upkeep.
+pub const CITY_UPKEEP_RATE_CAP: i32 = 4;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
 /// The Heir's Production cost (provisional, to calibrate): expensive on purpose, and the Byzantium

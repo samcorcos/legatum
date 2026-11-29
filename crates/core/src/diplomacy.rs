@@ -67,6 +67,11 @@ pub const PEACE_TRUCE_TURNS: u32 = 10;
 pub const ALLIANCE_PROTECTED_TURNS: u32 = 10;
 /// Turns a betrayed team refuses Alliance offers from its betrayer.
 pub const BETRAYAL_TURNS: u32 = 20;
+/// Turns a team must wait after a declined or expired Peace offer before sending another.
+pub const PEACE_OFFER_COOLDOWN_TURNS: u32 = 10;
+/// Turns a team must wait after a declined or expired non-Peace treaty offer (Open Borders or
+/// Alliance) before sending another.
+pub const DEAL_OFFER_COOLDOWN_TURNS: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Agreement {
@@ -2494,12 +2499,16 @@ fn close_lapsed_borders(
 }
 
 fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
+    let wait = match p.kind {
+        TreatyKind::Peace => PEACE_OFFER_COOLDOWN_TURNS,
+        TreatyKind::OpenBorders | TreatyKind::Alliance => DEAL_OFFER_COOLDOWN_TURNS,
+    };
     d.peace_cooldowns
         .retain(|c| (c.from, c.to, c.kind) != (p.from, p.to, p.kind));
     d.peace_cooldowns.push(PeaceCooldown {
         from: p.from,
         to: p.to,
-        retry_turn: turn + 5,
+        retry_turn: turn + wait,
         kind: p.kind,
     });
     d.peace_cooldowns.sort_by_key(|c| (c.from, c.to, c.kind));
