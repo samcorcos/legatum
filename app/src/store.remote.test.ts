@@ -1,4 +1,4 @@
-import { onlineUnitIntros } from './celebrate/unitIntro';
+import { onlineUnitIntros } from './celebrate/unitIntroModel';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { FixtureClient } from './test/fixtureEngine';

@@ -7,7 +7,7 @@ import { CelebrationProvider, MomentLane } from './MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { cancelFeedback, useCombatFx } from '../feel';
-import { onlineUnitIntros } from './unitIntro';
+import { onlineUnitIntros } from './unitIntroModel';
 import { filmUrl } from './filmManifest';
 vi.mock('./filmManifest', () => ({ filmUrl: vi.fn(() => null) }));
 let host: HTMLDivElement, root: Root;

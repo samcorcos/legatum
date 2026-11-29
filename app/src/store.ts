@@ -1,4 +1,4 @@
-import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntro';
+import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntroModel';
 import { soundHooksForMoments } from './celebrate/feedback';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';

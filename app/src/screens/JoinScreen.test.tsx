@@ -53,7 +53,7 @@ it.each(['connecting', 'welcomed'] as const)('Back cancels a %s join, clears bus
   expect(socket.readyState).toBe(3);
   expect(useGame.getState()).toMatchObject({ screen: 'title', busy: null, client: null, views: null, net: { conn: 'closed', mySeat: null } });
 
-  const lateView = { me: 0, turn: 1, units: [], cities: [], finished: true } as unknown as PlayerView;
+  const lateView = { me: 0, turn: 1, players: [{ id: 0, faction: 'India' }], units: [], cities: [], finished: true } as unknown as PlayerView;
   act(() => {
     socket.open();
     socket.push({ type: 'welcome', seat: 0, game_id: 'old-game', orders: [] });

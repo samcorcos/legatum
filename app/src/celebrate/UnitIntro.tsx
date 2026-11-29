@@ -6,7 +6,7 @@ import { unitMiniatureUrl } from '../unitArt';
 import { Cinematic } from './Cinematic';
 import { filmUrl } from './filmManifest';
 import { FILM_SETTLE_MS } from './EraUpTakeover';
-import { unitIntroCopy, type UnitIntroCard } from './unitIntro';
+import { unitIntroCopy, type UnitIntroCard } from './unitIntroModel';
 import './unitIntro.css';
 
 // Opening How to Play temporarily unmounts the held card; returning must not restart its film.
@@ -54,7 +54,7 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
         <dl><div><dt>Strength</dt><dd>{copy.stats.strength}</dd></div><div><dt>Movement</dt><dd>{copy.stats.moves}</dd></div>
           {copy.stats.ranged > 0 && <><div><dt>Ranged</dt><dd>{copy.stats.ranged}</dd></div><div><dt>Range</dt><dd>{copy.stats.range}</dd></div></>}
         </dl><p>{copy.description}</p>
-        <p className="unit-intro-note">Select a unit to revisit its abilities and orders, or open How to Play from the game menu.</p>
+        <p className="unit-intro-note">Select a unit to revisit its abilities and orders, or open How to Play from Menu.</p>
         <button className="btn quiet" data-unit-intro-guide onClick={() => useGuide.getState().show('combat')}>How to Play</button>
         <button className="btn primary" ref={primary} aria-disabled={settling || undefined} onClick={() => { if (!settling) dismiss(); }}>Continue</button>
       </div>

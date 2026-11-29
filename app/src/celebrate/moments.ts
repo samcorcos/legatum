@@ -1,4 +1,4 @@
-import type { UnitIntroCard } from './unitIntro';
+import type { UnitIntroCard } from './unitIntroModel';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TreatyKind, UnitKind } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';

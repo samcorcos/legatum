@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PlayerView, UnitKind } from '../types';
-import { baselineUnitIntros, unitIntroCopy, unitIntroMoments } from './unitIntro';
+import { baselineUnitIntros, unitIntroCopy, unitIntroMoments } from './unitIntroModel';
 import { heldMoment, planMoments } from './moments';
 import { unitStatsFor } from '../data';
 let base: PlayerView;

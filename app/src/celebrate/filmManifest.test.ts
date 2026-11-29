@@ -16,7 +16,9 @@ it('pins immutable HTTPS films with provenance and delivery metadata', () => {
     expect(film.bytes).toBeGreaterThan(0);
     expect(Number.isSafeInteger(film.bytes)).toBe(true);
     expect(film.durationSeconds).toBeGreaterThan(0);
-    expect(existsSync(new URL(`${id}.prompt.txt`, films)), id).toBe(true);
+    // Rome's verbatim historical prompt lives in the established period-art provenance directory.
+    const prompt = id === 'first-contact/rome' ? '../art/cinematic-first-contact-rome.prompt.txt' : `${id}.prompt.txt`;
+    expect(existsSync(new URL(prompt, films)), id).toBe(true);
     expect(filmUrl(id)).toBe(film.url);
   }
 });
