@@ -259,6 +259,42 @@
       "sha256": "b0c840ea3305c8055628a38a865c427bb5e4b05fe20deb3a52014b4c2f2fa2a9",
       "bytes": 1252152,
       "durationSeconds": 8.043
+    },
+    "unit/knight": {
+      "url": "https://cinematics.playlegatum.com/unit/knight/44950f05fe3719af60b28d76c913aa651ee51f50aafd7722fcc443a6dbca3b14.mp4",
+      "sha256": "44950f05fe3719af60b28d76c913aa651ee51f50aafd7722fcc443a6dbca3b14",
+      "bytes": 1822796,
+      "durationSeconds": 8.043
+    },
+    "unit/rifleman": {
+      "url": "https://cinematics.playlegatum.com/unit/rifleman/fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157.mp4",
+      "sha256": "fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157",
+      "bytes": 1472820,
+      "durationSeconds": 8.043
+    },
+    "unit/cavalry": {
+      "url": "https://cinematics.playlegatum.com/unit/cavalry/a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608.mp4",
+      "sha256": "a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608",
+      "bytes": 1461335,
+      "durationSeconds": 8.043
+    },
+    "unit/field-cannon": {
+      "url": "https://cinematics.playlegatum.com/unit/field-cannon/37be2cd747d9edc46c00c47ca505d63a8bd2a3850650f456397f4d9c86b77a78.mp4",
+      "sha256": "37be2cd747d9edc46c00c47ca505d63a8bd2a3850650f456397f4d9c86b77a78",
+      "bytes": 1251681,
+      "durationSeconds": 10.027
+    },
+    "unit/trench-infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/trench-infantry/e024dac85430f70b13db319b855b74b3c2730be01a196a7594263ef1ac945319.mp4",
+      "sha256": "e024dac85430f70b13db319b855b74b3c2730be01a196a7594263ef1ac945319",
+      "bytes": 1906613,
+      "durationSeconds": 10.027
+    },
+    "unit/howitzer": {
+      "url": "https://cinematics.playlegatum.com/unit/howitzer/c4c1a75b571c07210819350a9ba21587665e46f4a48046794b6ee7298af1f5fd.mp4",
+      "sha256": "c4c1a75b571c07210819350a9ba21587665e46f4a48046794b6ee7298af1f5fd",
+      "bytes": 753150,
+      "durationSeconds": 6.0
     }
   }
 }
