@@ -1657,4 +1657,135 @@ mod tests {
         assert_eq!((old.xp, old.hp), (0, 60));
         assert!(!serde_json::to_string(&old).unwrap().contains("xp"));
     }
+
+    #[test]
+    fn jet_bomber_and_stealth_bomber_strike_and_recon_range_boundaries() {
+        let mut s = game(&[0, 1]);
+        s.map = crate::state::Map::new(26, 8, Terrain::Grassland);
+        let base_hex = hex(2, 4);
+        let a = city(&mut s, 0, base_hex, 2);
+        base_new(&mut s, a, UnitKind::JetBomber);
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let jet = s.aircraft[0].id;
+        let stealth = s.aircraft[1].id;
+
+        // Place spotters and enemy targets at distances 16, 17, 20, 21 from base_hex (2, 4).
+        let d16 = hex(18, 4);
+        let d17 = hex(19, 4);
+        let d20 = hex(22, 4);
+        let d21 = hex(23, 4);
+        assert_eq!(base_hex.distance(d16), 16);
+        assert_eq!(base_hex.distance(d17), 17);
+        assert_eq!(base_hex.distance(d20), 20);
+        assert_eq!(base_hex.distance(d21), 21);
+
+        // Spotters give team 0 live vision of all four targets without changing aircraft passive sight.
+        unit(&mut s, 0, UnitKind::Scout, hex(18, 3));
+        unit(&mut s, 0, UnitKind::Scout, hex(22, 3));
+        unit(&mut s, 1, UnitKind::Spearman, d16);
+        unit(&mut s, 1, UnitKind::Spearman, d17);
+        unit(&mut s, 1, UnitKind::Spearman, d20);
+        unit(&mut s, 1, UnitKind::Spearman, d21);
+        crate::visibility::update_explored(&mut s);
+
+        // Jet Bomber: distance 16 succeeds for AirStrike and AirRecon; distance 17 is refused.
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: jet,
+                    target: d16
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber strikes at distance 16"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: jet,
+                    target: d17
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber cannot strike at distance 17"
+        );
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: jet,
+                    target: d16
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber recons at distance 16"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: jet,
+                    target: d17
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber cannot recon at distance 17"
+        );
+
+        // Stealth Bomber: distance 20 succeeds for AirStrike and AirRecon; distance 21 is refused.
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: stealth,
+                    target: d20
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber strikes at distance 20"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: stealth,
+                    target: d21
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber cannot strike at distance 21"
+        );
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: stealth,
+                    target: d20
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber recons at distance 20"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: stealth,
+                    target: d21
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber cannot recon at distance 21"
+        );
+    }
 }

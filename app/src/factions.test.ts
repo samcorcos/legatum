@@ -106,20 +106,20 @@ describe('faction content and setup', () => {
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).toContain('Spartan Hoplite replaces Spearman');
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).not.toContain('starts promoted');
     expect(FACTION_INFO.Mongols.ability).toContain('Settlers keep 2 moves');
-    expect(FACTION_INFO.Mongols.weakness).toContain('buy no Siege before the Medieval era');
+    expect(FACTION_INFO.Mongols.ability).toContain('Horse-mounted units cost 33% less Production and Gold.');
+    expect(FACTION_INFO.Mongols.weakness).not.toContain('buy no Siege');
     expect(FACTION_INFO.Mongols.weakness).toContain('The Mongols never build or upgrade Walls');
+    expect(FACTION_INFO.Sparta.ability).toContain('surviving Spartan melee infantry');
+    expect(FACTION_INFO.Sparta.ability).toContain('heals Spartan melee infantry within 2 tiles');
     expect(FACTION_INFO.Switzerland.ability).toContain('You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).');
     expect(FACTION_INFO.Switzerland.weakness).toContain('Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).');
   });
 });
 
 describe('faction-accurate items', () => {
-  it('never gives the Mongols Walls, and unlocks their Siege from the Medieval era', async () => {
-    const { availableToPlayer, factionUnavailableReason, isWorkshopLineBuilding, siegeAvailable } = await import('./data');
+  it('never gives the Mongols Walls', async () => {
+    const { availableToPlayer, factionUnavailableReason, isWorkshopLineBuilding } = await import('./data');
     const walls = { kind: 'Building', building: 'Walls' } as const;
-    expect(siegeAvailable('Mongols', 1)).toBe(false);
-    expect(siegeAvailable('Mongols', 2)).toBe(true);
-    expect(siegeAvailable('Switzerland', 0)).toBe(true);
     expect(availableToPlayer('Mongols', walls)).toBe(false);
     expect(availableToPlayer('Mongols', { kind: 'Building', building: 'UpgradeWalls' })).toBe(false);
     expect(factionUnavailableReason(walls, 'Mongols')).toBe('The Mongols never build Walls');

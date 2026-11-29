@@ -1,7 +1,7 @@
 // The Mongol Keshig (user, 2026-10-17): the Mongols' Classical mounted unit (the Cataphract's slot), a mounted archer. Copy, art, upgrade wording and the
 // order UX read the same rule everywhere; the numbers come from core's rules export, never from prose.
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, UNIT_STATS, attacksInMelee, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, uniquePieceHead, uniquePieceRules, unitStatsFor } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, attacksInMelee, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, uniquePieceHead, uniquePieceRules, unitStatsFor } from './data';
 import { pieceComparison } from './pieceCompare';
 import { FACTION_SHEETS } from './factionSheets';
 import { iconUrl } from './icons';
@@ -47,7 +47,7 @@ describe('the Keshig piece', () => {
   it('is on the faction sheet as a strength with its real cost as the price', () => {
     const pair = FACTION_SHEETS.Mongols.pairs.find((p) => p.strengthIcon === 'unit-keshig')!;
     expect(pair.strength).toBe(`Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`);
-    expect(pair.price).toBe(`A Keshig costs ${keshig.cost} Production, ${keshig.cost - UNIT_STATS.Cataphract.cost} more than a Cataphract.`);
+    expect(pair.price).toBe(`A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production with the horse discount (${keshig.cost} base).`);
     expect(iconUrl('unit-keshig')).toBeTruthy();
   });
 

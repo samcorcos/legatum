@@ -197,12 +197,16 @@ fn mechanised_infantry_has_three_moves_and_the_main_battle_tank_five() {
 }
 
 #[test]
-fn jets_reach_one_tile_farther_and_stealth_still_reaches_farther_than_jets() {
+fn jets_reach_farther_and_stealth_still_reaches_farther_than_jets() {
     let range = |k: UnitKind| data::unit_stats(k).range;
     assert_eq!(range(UnitKind::JetFighter), 6);
     assert_eq!(range(UnitKind::Fighter), 5);
-    assert_eq!(range(UnitKind::JetBomber), 9);
+    assert_eq!(range(UnitKind::JetBomber), 16);
     assert_eq!(range(UnitKind::Bomber), 8);
+    assert_eq!(range(UnitKind::StealthFighter), 7);
+    assert_eq!(range(UnitKind::StealthBomber), 20);
+    assert_eq!(data::AIRCRAFT_SIGHT, 4);
+    assert_eq!(data::RECON_RADIUS, 2);
     assert!(range(UnitKind::StealthFighter) > range(UnitKind::JetFighter));
     assert!(range(UnitKind::StealthBomber) > range(UnitKind::JetBomber));
     assert!(data::is_fighter(UnitKind::JetFighter) && !data::is_bomber(UnitKind::JetFighter));
