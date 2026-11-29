@@ -12,7 +12,6 @@ import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
 import { Icon, Kbd } from './bits';
-import { Star } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unitsNearOurs } from '../empires';
 import { playerColor, playerInk } from '../theme';
@@ -807,7 +806,6 @@ export function DiplomacyPanel() {
     }}>
     <header className="diplo-head">
       <div className="diplo-head-title">
-        <span className="diplo-kick"><Star size={8} /> Foreign affairs · turn {view.turn}</span>
         <h2>Diplomacy</h2>
       </div>
       <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${view.turn}`}>

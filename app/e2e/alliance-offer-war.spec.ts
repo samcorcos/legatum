@@ -57,7 +57,7 @@ test('declining Switzerland’s Alliance, then declaring War and attacking, neve
   await open(page);
   const cta = page.locator('.seatbar .cta').first();
   const inboxButton = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ });
-  const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(cta).toContainText('Respond to offer');
   await expect(inboxButton).toHaveText('Diplomacy (1)');
 
