@@ -331,6 +331,42 @@
       "sha256": "33d68af654758e9a165f66e97b62ff182affa3d91f1c9b7d2db3ea9daa43bd5a",
       "bytes": 543516,
       "durationSeconds": 8.043
+    },
+    "unit/bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/bomber/447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619.mp4",
+      "sha256": "447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619",
+      "bytes": 678040,
+      "durationSeconds": 8.043
+    },
+    "unit/mechanised-infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/mechanised-infantry/8a5a87d8c8599309e293327f891759329bd434629ec4400132a31423e23896ee.mp4",
+      "sha256": "8a5a87d8c8599309e293327f891759329bd434629ec4400132a31423e23896ee",
+      "bytes": 1020582,
+      "durationSeconds": 8.043
+    },
+    "unit/main-battle-tank": {
+      "url": "https://cinematics.playlegatum.com/unit/main-battle-tank/0a4039db91daec82b3ce57a3930969eebe319d799f1ddfce1ae2785261f9684e.mp4",
+      "sha256": "0a4039db91daec82b3ce57a3930969eebe319d799f1ddfce1ae2785261f9684e",
+      "bytes": 808951,
+      "durationSeconds": 8.043
+    },
+    "unit/rocket-artillery": {
+      "url": "https://cinematics.playlegatum.com/unit/rocket-artillery/43d3c972d63eac1fcc86df4ec2a75e921e7955ec4de900892788a0054cd8bee2.mp4",
+      "sha256": "43d3c972d63eac1fcc86df4ec2a75e921e7955ec4de900892788a0054cd8bee2",
+      "bytes": 837722,
+      "durationSeconds": 8.043
+    },
+    "unit/jet-fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/jet-fighter/e1d21eee8479b6a9bcfa38caaa6b267c18b684738507c876dea69cac4dd76fec.mp4",
+      "sha256": "e1d21eee8479b6a9bcfa38caaa6b267c18b684738507c876dea69cac4dd76fec",
+      "bytes": 566060,
+      "durationSeconds": 8.043
+    },
+    "unit/jet-bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/jet-bomber/8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9.mp4",
+      "sha256": "8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9",
+      "bytes": 536510,
+      "durationSeconds": 8.043
     }
   }
 }

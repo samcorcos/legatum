@@ -29,18 +29,18 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `tank` | Uploaded; provisional visual review |
 | `autonomous-armour` | Queued |
 | `fighter` | Uploaded; provisional visual review |
-| `bomber` | Queued |
+| `bomber` | Uploaded; provisional visual review |
 | `stealth-fighter` | Queued |
 | `stealth-bomber` | Queued |
 | `trench-infantry` | Uploaded; provisional visual review |
 | `howitzer` | Uploaded; provisional visual review |
 | `landship` | Uploaded; provisional visual review |
 | `biplane` | Uploaded; provisional visual review |
-| `mechanised-infantry` | Queued |
-| `main-battle-tank` | Queued |
-| `rocket-artillery` | Queued |
-| `jet-fighter` | Queued |
-| `jet-bomber` | Queued |
+| `mechanised-infantry` | Uploaded; provisional visual review |
+| `main-battle-tank` | Uploaded; provisional visual review |
+| `rocket-artillery` | Uploaded; provisional visual review |
+| `jet-fighter` | Uploaded; provisional visual review |
+| `jet-bomber` | Uploaded; provisional visual review |
 | `spartan-hoplite` | Queued |
 | `keshig` | Uploaded; provisional visual review |
 | `tagmatic-soldier` | Queued |
