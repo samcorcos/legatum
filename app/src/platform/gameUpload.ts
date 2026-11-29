@@ -1,4 +1,5 @@
 import { localGet, localSet } from './storage';
+import type { PerfSummary } from '../perfTelemetry';
 
 /**
  * Game uploads (infra/games): the hosted web build sends each game's record to a private Cloudflare R2 bucket,
@@ -22,19 +23,25 @@ export const isHistoryCheckpoint = (turnsEnded: number): boolean => turnsEnded <
 
 /**
  * The record to keep and upload: names removed when uploads are on, the player's coach-question answers added as
- * `coach_answers`, and the times the player went back to an earlier turn as `rewinds` (store.ts Rewind: the tape
- * holds only the line kept, so analysis learns nothing from the turns discarded). Only this upload copy carries
- * them: the engine's `Recording` refuses unknown keys, so exports and anything fed back to the engine strip them
- * (archive.ts).
+ * `coach_answers`, the times the player went back to an earlier turn as `rewinds` (store.ts Rewind: the tape
+ * holds only the line kept, so analysis learns nothing from the turns discarded), and the compact zero-PII
+ * performance summary as `perf` (perfTelemetry.ts). Only this upload copy carries them: the engine's `Recording`
+ * refuses unknown keys, so exports and anything fed back to the engine strip them (archive.ts).
  */
-export function historyToRecord(client: { archive(): string; publicArchive?(): string }, answers: readonly unknown[] = [], rewinds: readonly unknown[] = []): string {
+export function historyToRecord(
+  client: { archive(): string; publicArchive?(): string },
+  answers: readonly unknown[] = [],
+  rewinds: readonly unknown[] = [],
+  perf?: PerfSummary | null,
+): string {
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
-  if (!answers.length && !rewinds.length) return json;
+  if (!answers.length && !rewinds.length && !perf) return json;
   return JSON.stringify({
     ...(JSON.parse(json) as object),
     ...(answers.length ? { coach_answers: answers } : {}),
     ...(rewinds.length ? { rewinds } : {}),
+    ...(perf ? { perf } : {}),
   });
 }
 

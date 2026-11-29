@@ -28,11 +28,20 @@ const WORK_KINDS: WorkKind[] = ['draw', 'terrain', 'engine'];
 /** Gaps between frames are kept in a histogram of 1 ms buckets (the last one holds everything from 500 ms up). */
 const BUCKETS = 501;
 const SLOW_MS = 50;
+const DROPPED_MS = 33;
+
+/** Compact game-wide frame and input health for the upload perf summary. */
+export interface FrameHealth {
+  frames: number;
+  frameP95Ms: number;
+  droppedPct: number;
+  inputP95Ms: number;
+}
 
 export class FrameStats {
   private gaps = new Uint32Array(BUCKETS);
   private inputs = new Uint32Array(BUCKETS);
-  frames = 0; frameMax = 0; slow = 0;
+  frames = 0; frameMax = 0; slow = 0; dropped = 0;
   inputCount = 0; inputMax = 0;
   longTasks = 0; longTaskMs = 0;
   longBy: Record<WorkKind, number> = { draw: 0, terrain: 0, engine: 0 };
@@ -43,6 +52,7 @@ export class FrameStats {
     this.gaps[Math.min(BUCKETS - 1, Math.max(0, Math.round(gapMs)))]++;
     this.frameMax = Math.max(this.frameMax, gapMs);
     if (gapMs > SLOW_MS) this.slow++;
+    if (gapMs > DROPPED_MS) this.dropped++;
   }
   input(latencyMs: number) {
     this.inputCount++;
@@ -57,6 +67,30 @@ export class FrameStats {
     for (const k of WORK_KINDS) this.longBy[k] += (by[k] ?? 0) * scale;
   }
   draw(ms: number) { this.draws++; this.drawMs += ms; this.drawMax = Math.max(this.drawMax, ms); }
+
+  /** Fold another `FrameStats`'s frame/input histograms into this one (used only on turn end / upload). */
+  mergeFrom(other: FrameStats) {
+    for (let i = 0; i < BUCKETS; i++) {
+      this.gaps[i] += other.gaps[i];
+      this.inputs[i] += other.inputs[i];
+    }
+    this.frames += other.frames;
+    this.frameMax = Math.max(this.frameMax, other.frameMax);
+    this.slow += other.slow;
+    this.dropped += other.dropped;
+    this.inputCount += other.inputCount;
+    this.inputMax = Math.max(this.inputMax, other.inputMax);
+  }
+
+  /** Compact frame/input health across accumulated samples. */
+  health(): FrameHealth {
+    return {
+      frames: this.frames,
+      frameP95Ms: Math.round(percentile(this.gaps, this.frames, 0.95)),
+      droppedPct: this.frames ? Math.round((this.dropped / this.frames) * 1000) / 10 : 0,
+      inputP95Ms: Math.round(percentile(this.inputs, this.inputCount, 0.95)),
+    };
+  }
 
   summary(turn: number, scene: Scene): TurnFrameTime {
     const p50 = percentile(this.gaps, this.frames, 0.5), p95 = percentile(this.gaps, this.frames, 0.95);
@@ -86,6 +120,7 @@ function percentile(hist: Uint32Array, count: number, k: number): number {
 }
 
 let stats = new FrameStats();
+let gameStats = new FrameStats();
 let started = false;
 
 /** Recent named work, newest last. `share` is the part of the span that was this kind (terrain inside a draw). */
@@ -162,6 +197,21 @@ export function noteMapDraw(ms: number, terrainMs = 0) {
 /** This turn's summary, and start the next turn's from zero. */
 export function takeTurnFrameTime(turn: number, scene: Scene): TurnFrameTime {
   const out = stats.summary(turn, scene);
+  gameStats.mergeFrom(stats);
   stats = new FrameStats();
   return out;
+}
+
+/** Cumulative frame/input health across the current game (computed on demand for uploads). */
+export function getGameFrameHealth(): FrameHealth {
+  const combined = new FrameStats();
+  combined.mergeFrom(gameStats);
+  combined.mergeFrom(stats);
+  return combined.health();
+}
+
+/** Clear cumulative per-game frame/input samples when starting a new game. */
+export function resetGameFrameTelemetry() {
+  gameStats = new FrameStats();
+  stats = new FrameStats();
 }

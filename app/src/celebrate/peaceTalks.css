@@ -30,8 +30,11 @@ dialog.peace-talks::backdrop { background: transparent; }
 .pt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pt-actions .btn { min-height: 44px; padding: 10px 18px; font: 700 14px/1.2 var(--sans); }
 .pt-actions .btn.primary { background: var(--pt-gold); color: var(--ink); border-color: var(--pt-gold); }
+.pt-actions .btn.primary:hover:not(:disabled) { background: var(--pt-gold); color: var(--ink); border-color: var(--pt-gold); filter: brightness(1.08); }
 .peace-talks.war .pt-actions .btn.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.peace-talks.war .pt-actions .btn.primary:hover:not(:disabled) { background: var(--accent); color: var(--panel); border-color: var(--accent); filter: brightness(1.08); }
 .pt-actions .btn.quiet { color: var(--panel); border: 1px solid color-mix(in srgb, var(--pt-gold) 65%, transparent); background: color-mix(in srgb, var(--ink) 70%, transparent); }
+.pt-actions .btn.quiet:hover:not(:disabled) { color: var(--panel); background: color-mix(in srgb, var(--ink) 88%, var(--pt-gold) 12%); }
 .pt-actions .btn:focus-visible { outline: 3px solid var(--panel); outline-offset: 3px; }
 .pt-blocked { margin: 0; color: var(--panel); font: 600 13px/1.35 var(--sans); }
 .pt-terms-main { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(110px, 1fr); gap: clamp(10px, 2vw, 28px); align-items: start; flex: 1; min-height: 0; }

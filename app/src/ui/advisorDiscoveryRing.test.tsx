@@ -119,3 +119,56 @@ it('rings the exact rival row named in the diplomacy lesson even when another me
   expect(ringed?.dataset.rivalTeam).toBe(String(firstMet.team));
   expect(ringed?.textContent).toContain(namedRival);
 });
+
+it('rings the exact rival row named in the Diplomatic Deals lesson', () => {
+  const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
+  const [dealRival, otherRival] = rivals;
+  view.turn = 8;
+  view.diplomacy.deals = true;
+  view.diplomacy.met = [view.team, otherRival.team, dealRival.team];
+  view.diplomacy.actions = [
+    { order: { type: 'ProposeTreaty', to: dealRival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null },
+  ];
+  const advice = discoverySuggestion({ view, orders: [], selection: null, humans: 1, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'diplomacy'], [], {});
+  expect(advice?.id).toBe('deals');
+  const namedRival = empireTitle(view, dealRival.team);
+  expect(advice!.title).toBe(`Negotiate deals with ${namedRival}`);
+
+  const model = buildVpModel(view);
+  render(
+    <div className="game">
+      <section className="panel vp">
+        <RivalsTable view={view} model={model} relationOf={() => ({ kind: 'peace', text: 'Peace', title: 'At Peace' })} onOpen={() => {}} />
+        <footer className="rivals-foot"><button>Diplomacy</button></footer>
+      </section>
+    </div>,
+  );
+  const target = advice!.steps[0].target;
+  expect(target?.kind).toBe('control');
+  const ringed = target?.kind === 'control' ? targetElement(target) : null;
+  expect(ringed?.dataset.rivalTeam).toBe(String(dealRival.team));
+  expect(ringed?.textContent).toContain(namedRival);
+});
+
+it('rings the Grow instead control on an Egyptian building CityPanel (and falls back to Project:Grow)', () => {
+  const me = view.players.find((p) => p.id === view.me)!;
+  me.faction = 'Egypt';
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  city.population = 2;
+  const d = city.detail!;
+  d.producing = { kind: 'Building', building: 'Granary' };
+  d.turns_to_grow = null;
+  d.yields = { ...d.yields, total: { ...d.yields.total, food: 4 } };
+  d.options.push({ ...d.options[0], item: { kind: 'Project', project: 'Grow' }, turns: 0, resource_blocker: null });
+
+  const mounted = render(<CityPanel city={city} view={view} />);
+  const ringed = targetElement({ kind: 'control', name: 'egyptGrow' });
+  expect(ringed?.getAttribute('data-testid')).toBe('egypt-grow-instead');
+  expect(ringed?.textContent).toContain('Grow instead');
+
+  // When the city is not actively building (so egypt-grow-instead is absent), it falls back to the Grow project card button.
+  d.producing = null;
+  mounted.rerender(<CityPanel city={city} view={view} />);
+  const fallback = targetElement({ kind: 'control', name: 'egyptGrow' });
+  expect(fallback?.getAttribute('aria-label')).toBe('Run Grow');
+});

@@ -4,6 +4,7 @@ import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt } from '../artWarm';
 import { canUse3d, useMapView } from '../map3d/mapPrefs';
+import { setRendererMode } from '../perfTelemetry';
 import { isEliminated, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -88,6 +89,7 @@ import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
+import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 
@@ -118,6 +120,7 @@ const MemoEraNotice = memo(EraNotice);
 const MemoPeopleIntro = memo(PeopleIntro);
 const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoAdvisor = memo(Advisor);
+const MemoObserverBar = memo(ObserverBar);
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
@@ -176,6 +179,7 @@ const BusyOverlay = memo(function BusyOverlay() {
 
 export function GameScreen() {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
+  const observerActive = useGame((s) => s.observer.active);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
@@ -212,6 +216,7 @@ export function GameScreen() {
   const mapKind = useMapView((m) => m.kind);
   const [can3d] = useState(canUse3d);
   const show3d = can3d && mapKind === '3d';
+  useEffect(() => { setRendererMode(show3d ? '3d' : '2d'); }, [show3d]);
   if (me === null) return null;
 
   return (
@@ -226,21 +231,22 @@ export function GameScreen() {
       <SelectionDock />
       <MemoTurnReport />
       <MemoDiplomacyPanel />
-      <MemoDeclareWarPrompt />
-      <MemoGoalActionDialog />
-      <MemoFreeTechPicker />
-      <MemoDecisionNotice />
+      {!observerActive && <MemoDeclareWarPrompt />}
+      {!observerActive && <MemoGoalActionDialog />}
+      {!observerActive && <MemoFreeTechPicker />}
+      {!observerActive && <MemoDecisionNotice />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />
       <MemoTechPanel />
       <MemoCitiesOverview />
       <MemoGameOver />
-      <MemoAlarmScreen />
-      <MemoPeopleIntro />
-      <MemoFreeTechsPrompt />
-      <MemoAdvisor />
-      <MemoWhyCard />
+      {!observerActive && <MemoAlarmScreen />}
+      {!observerActive && <MemoPeopleIntro />}
+      {!observerActive && <MemoFreeTechsPrompt />}
+      {!observerActive && <MemoAdvisor />}
+      <MemoObserverBar />
+      {!observerActive && <MemoWhyCard />}
       <BusyOverlay />
       {credentialRejected ? (
         <div className="conn-banner">

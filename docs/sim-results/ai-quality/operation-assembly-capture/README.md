@@ -1,8 +1,8 @@
 # Assembly capture candidate preparation
 
-Follow-up to #472 and the diagnosis in #470. This branch does not change shipped
-AI behavior or defaults. It records preparation for a narrowly scoped candidate;
-it does not claim improved win rate.
+Follow-up to #472 and the diagnosis in #470. The candidate is implemented behind the default-off
+`operation_assembly_capture` gene. Shipped defaults are unchanged; no improved
+win rate is claimed.
 
 ## Candidate scope
 
@@ -18,13 +18,20 @@ The implementation must be behind a new off-by-default
 `operation_assembly_capture` decision gene. Existing `operations` and
 `runaway_coalition` switches must retain their meanings. No new game rule is needed.
 
-## Coordination dependency
+## Implementation
 
-The required gene belongs in `crates/ai/src/params.rs`, currently owned by active
-PR #438. Under the file-collision rule, this preparation does not edit that file
-or ship an ungated policy. Resume after that ownership is released, recheck
-master, add the gene, and apply the locally tested candidate. This is an agent
-coordination dependency, not a request for a maintainer decision.
+The original preparation waited for #438's `params.rs` ownership. That change
+and #496 have merged. `operation.rs::execute_operation` now checks the opt-in
+gene before the ordinary assembly hold. It issues at most one capture order,
+using the existing known-path/reach and melee-risk checks, and leaves the phase
+and the other units' assembly orders alone. It checks the target still belongs
+to the operation's enemy team and rejects any military occupant, including a
+friendly one. Occupation-lock targets are excluded when Rome recruit substitution
+is active or the selected unit is Colonia-reserved: the ordinary order guards can
+otherwise substitute a unit outside the operation, including a released home
+defender. A regression demonstrates that substitution and prevents the shortcut
+from invoking it. Existing operation activation and home-defense releases remain
+in force.
 
 ## Validation plan
 
@@ -43,19 +50,17 @@ full-game evaluation. Before any default change, complete the designer-seat
 hill-climb gate documented in `tools/hill-climb/README.md`; a one-turn capture or
 synthetic test cannot substitute for those results.
 
-## Executed local check
+## Evidence and limits
 
-An isolated candidate against base `aa6bf22b` passed the constructed positive
-case and nine negative cases in a single Rust test. The release command was
-`cargo test -p legatum-ai --release assembly_capture -- --nocapture` with a
-separate target directory. The remaining tests were filtered out; this is not a
-full-suite result. The candidate patch and test source are saved in the execution
-workspace for handoff, outside Git, and production source was restored before
-this documentation commit. There is no candidate implementation in this PR.
+The original preparation against `aa6bf22b` tested an unshipped candidate on a
+synthetic positive case and nine negative cases. The implementation now retains
+those cases, compares enabled and disabled gene arms, checks that other roster
+units retain their assembly moves, verifies the gene does not itself enable
+operations, and exercises an already-enabled coalition operation. A separate
+engine test reconstructs a synthetic state, projects its real PlayerView,
+validates the emitted orders and resolves capture through `legatum-core`.
 
-The baseline failure is established by the source-level assembly gate and the
-recorded-game reproduction in #470; a separate baseline build of this synthetic
-test was not run. Neither paired full-game evaluation nor the hill-climb gate has
-run for this candidate. Next work must add and test the disabled/enabled gene
-arms, retain the synthetic tests in code, validate the resulting order in an
-engine position, and measure longer-term outcomes before proposing a default.
+This is synthetic correctness evidence, not campaign-outcome evidence. Targeted
+private continuations, paired full-game evaluation and the 96-paired-run
+hill-climb gate have not run. Keep the gene off by default pending those gates.
+Raw recordings and state fixtures are not committed.
