@@ -36,6 +36,21 @@ async function openDiplomacy(page: import('@playwright/test').Page) {
 for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
+  test('AI deal quote fills terms without sending an offer', async ({ page }) => {
+    await loadFixture(page, dealsSave((s) => {
+      s.setup.players[1].is_human = false;
+      s.players[1].isHuman = false;
+    }), TURN);
+    const panel = await openDiplomacy(page);
+    const ask = panel.getByRole('button', { name: 'What would it take? (Open Borders)', exact: true });
+    await ask.click();
+    await expect(panel.getByRole('status')).toContainText('Their answer may change');
+    await expect(panel.getByTestId('diplomacy-queued')).toHaveCount(0);
+    await ask.scrollIntoViewIfNeeded();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'ai-deal-quote');
+  });
+
   test('an empire at Peace: Gold with the offer, Offer Open Borders, Give Gold', async ({ page }) => {
     await loadFixture(page, dealsSave(), TURN);
     const panel = await openDiplomacy(page);

@@ -194,6 +194,16 @@ pub struct OpponentMemory {
 }
 
 pub trait Brain: Send {
+    /// Exact current signed Gold threshold for a hypothetical incoming offer already present
+    /// in `view`. None means this brain has no quote capability; Some(None) means refusal.
+    fn deal_counter_offer(
+        &self,
+        _view: &PlayerView,
+        _proposal: legatum_core::diplomacy::ProposalId,
+    ) -> Option<Option<i32>> {
+        None
+    }
+
     /// None for brains that do not maintain the opponent-assessment layer.
     fn opponent_memory(&self) -> Option<OpponentMemory> {
         None

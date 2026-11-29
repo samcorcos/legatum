@@ -50,6 +50,9 @@ export interface EndTurnAsyncResult {
 }
 
 export interface GameClient {
+  /** Current AI quote, signed from the proposer: positive pays, negative demands. */
+  dealCounterOffer?(player: number, team: number, kind: import('./types').TreatyKind): number | null;
+
   readonly kind: 'wasm' | 'remote';
   /** True when heavy AI planning, turn resolution, and save serialization run in a background Web Worker. */
   readonly usesWorker?: boolean;

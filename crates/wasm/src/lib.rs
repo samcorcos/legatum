@@ -464,6 +464,101 @@ impl Game {
         })
     }
 
+    /// Quote today's AI valuation. Only the hypothetical state's proposal list changes;
+    /// neither the live state nor its brains are mutated. Actual acceptance is next turn.
+    pub fn deal_counter_offer_json(
+        &self,
+        player: u8,
+        other: u8,
+        kind_json: &str,
+    ) -> Result<String, String> {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
+        let player = self.check_player(player)?;
+        let other = legatum_core::TeamId(other);
+        let kind: TreatyKind = serde_json::from_str(kind_json).map_err(|e| e.to_string())?;
+        let state = &self.session.state;
+        if !state.setup.deals {
+            return Err("Gold deals are unavailable in this game.".into());
+        }
+        let order = Order::ProposeTreaty {
+            to: other,
+            kind,
+            gold: 0,
+        };
+        let errors = validate_orders(state, player, &[order]);
+        if !errors.is_empty() {
+            return Err("These terms cannot be proposed right now.".into());
+        }
+        let rivals: Vec<_> = state
+            .players
+            .iter()
+            .filter(|p| p.team == other && p.alive)
+            .map(|p| p.id)
+            .collect();
+        if rivals.is_empty() || rivals.iter().any(|p| !self.session.is_ai(*p)) {
+            return Err("Ask the human player to name their terms.".into());
+        }
+        let mut hypothetical = state.clone();
+        let team = state.player(player).team;
+        let diplomacy = hypothetical
+            .diplomacy
+            .as_mut()
+            .ok_or("Diplomacy is unavailable.")?;
+        let version = diplomacy
+            .relation(team, other)
+            .ok_or("No such empire.")?
+            .version;
+        let id = ProposalId(
+            diplomacy
+                .next_proposal_id
+                .checked_add(1)
+                .ok_or("No proposal IDs remain.")?,
+        );
+        diplomacy.proposals.push(PeaceProposal {
+            explanation: None,
+            id,
+            kind,
+            from: team,
+            to: other,
+            proposer: player,
+            created_turn: state.turn,
+            respond_by: state.turn + 3,
+            relation_version: version,
+            gold: 0,
+            consents: if kind == TreatyKind::Peace {
+                vec![team]
+            } else {
+                Vec::new()
+            },
+            needs: Vec::new(),
+            required_teams: Vec::new(),
+        });
+        let mut best = None;
+        for rival in rivals {
+            let view = player_view(&hypothetical, rival);
+            let accept = Order::RespondToProposal {
+                proposal: id,
+                accept: true,
+                explanation: None,
+            };
+            if !view.diplomacy.actions.iter().any(|a| {
+                legatum_core::diplomacy::same_action(&a.order, &accept)
+                    && a.blocked_reason.is_none()
+            }) {
+                continue;
+            }
+            let quote = self
+                .session
+                .brain(rival)
+                .and_then(|brain| brain.deal_counter_offer(&view, id))
+                .ok_or("This AI cannot quote deal prices.")?;
+            if let Some(gold) = quote {
+                best = Some(best.map_or(gold, |old: i32| old.min(gold)));
+            }
+        }
+        to_json(&best)
+    }
+
     pub fn view_json(&self, player: u8) -> Result<String, String> {
         let p = self.check_player(player)?;
         if let Some(cached) = self.view_cache.borrow().as_ref()
@@ -1158,6 +1253,18 @@ impl Game {
         js(guard(|| self.training_finish_json(elapsed_ms)))
     }
 
+    /// Minimum payment / maximum demand this AI would accept at today's position.
+    pub fn deal_counter_offer(
+        &self,
+        player: u8,
+        other: u8,
+        kind_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.deal_counter_offer_json(player, other, kind_json)
+        }))
+    }
+
     /// Coach questions (see `why_review_json`).
     pub fn why_review(
         &mut self,
@@ -1270,6 +1377,39 @@ impl Game {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn deal_quote_is_read_only_repeatable_and_rejects_human_counterparties() {
+        let mut setup = GameSetup::all_ai(7);
+        setup.players.truncate(2);
+        setup.players[0].is_human = true;
+        setup.deals = true;
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let other = game.session.state.players[1].team;
+        let ours = game.session.state.players[0].team;
+        let d = game.session.state.diplomacy.as_mut().unwrap();
+        let r = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(ours, other))
+            .unwrap();
+        r.state = legatum_core::diplomacy::RelationState::War;
+        r.war_id = Some(1);
+        let before = game.save_json();
+        let quote = game
+            .deal_counter_offer_json(0, other.0, "\"Peace\"")
+            .unwrap();
+        assert_eq!(
+            quote,
+            game.deal_counter_offer_json(0, other.0, "\"Peace\"")
+                .unwrap()
+        );
+        assert_eq!(before, game.save_json());
+        assert!(
+            game.deal_counter_offer_json(1, ours.0, "\"Peace\"")
+                .is_err()
+        );
+    }
 
     #[test]
     fn advisor_plans_turn_one_from_its_own_view() {

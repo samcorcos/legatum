@@ -1,3 +1,4 @@
+import { DealCounterOffer } from './DealCounterOffer';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
@@ -263,7 +264,10 @@ function EmpireActions({ actions, view, forecastView, orders, team }: { actions:
   const hostile = actions.filter((a) => a.order.type !== 'ProposeTreaty' && a.order.type !== 'BreakTreaty');
   return <>
     {offers && <DealGold view={view} orders={orders} gold={gold} onChange={setGold} />}
-    {proposals.map(one)}
+    {proposals.map((a) => <div key={JSON.stringify(a.order)}>{one(a)}
+      {a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace' && !a.blocked_reason
+        && <DealCounterOffer view={view} team={team} kind={a.order.kind} orders={orders} onQuote={setGold} />}
+    </div>)}
     <RivalGift view={view} team={team} orders={orders} />
     {endings.map(one)}
     {hostile.length > 0 && <div className="diplomacy-hostile">{hostile.map(one)}</div>}

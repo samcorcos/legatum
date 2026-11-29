@@ -985,6 +985,31 @@ impl ScriptedBrain {
 }
 
 impl Brain for ScriptedBrain {
+    fn deal_counter_offer(
+        &self,
+        view: &PlayerView,
+        proposal: legatum_core::diplomacy::ProposalId,
+    ) -> Option<Option<i32>> {
+        let view = crate::supply::affordable(view);
+        let mut copy = self.diagnostic_copy();
+        copy.assess_opponents(&view);
+        if let Some((turn, memory)) = &copy.planning_campaigns
+            && *turn == view.turn
+        {
+            copy.campaigns = memory.clone();
+        }
+        let mut planner = copy.planner_through_plan(&view, false);
+        let (budget, _, _) = planner.respond_to_proposals(Some(proposal));
+        let mut offer = view
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.id == proposal)?
+            .clone();
+        let base = planner.incoming_treaty_score(&offer, &budget);
+        Some(planner.minimum_deal_gold(&mut offer, base))
+    }
+
     fn orders_with_decision_trace(
         &mut self,
         view: &PlayerView,

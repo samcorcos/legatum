@@ -5,6 +5,7 @@ description: This skill should be used when designing, building or reviewing any
 
 # Legatum UI preferences
 
+- AI negotiation quotes reveal the exact current minimum payment or maximum Gold demand, with no artificial margin (maintainer, 2026-11-29, #560). Filling terms does not send them; state changes before delivery can change the answer.
 - War and peace are full-screen moments (peace talks, declarations), in the first-contact plate's language.
 
 Pillars 5 (no hidden math) and 9 (the next action is always obvious) from CLAUDE.md govern everything here.

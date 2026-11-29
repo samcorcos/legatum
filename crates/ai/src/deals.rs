@@ -66,6 +66,24 @@ pub(crate) enum Threat {
 }
 
 impl Planner<'_> {
+    /// Most favorable legal lump sum for the proposer, at a fixed response context.
+    /// Exhaust the small legal domain: do not assume score monotonicity around vetoes.
+    pub(crate) fn minimum_deal_gold(
+        &self,
+        offer: &mut PeaceProposal,
+        score: Option<i32>,
+    ) -> Option<i32> {
+        let other = self.view().diplomacy.counterparty(offer, self.view().team);
+        let cap = legatum_core::diplomacy::MAX_DEAL_GOLD;
+        (-cap..=cap).find(|gold| {
+            offer.gold = *gold;
+            (*gold >= 0 || -*gold <= self.gold_left.max(0))
+                && self
+                    .deal_response_score(offer, other, score)
+                    .is_some_and(|s| s >= 0)
+        })
+    }
+
     pub(crate) fn deals_on(&self) -> bool {
         self.view().diplomacy.deals
     }
@@ -408,6 +426,51 @@ mod tests {
 
     fn planner(v: &PlayerView) -> Planner<'_> {
         Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1)
+    }
+
+    #[test]
+    fn quotes_exact_integer_boundaries_and_preserves_vetoes() {
+        let winner = war_view(200);
+        let p = planner(&winner);
+        // Half of 125 rounds up to 63, not the UI stepper's 10-Gold increment.
+        assert_eq!(
+            p.minimum_deal_gold(&mut peace_from_enemy(0), Some(10)),
+            Some(63)
+        );
+        assert!(
+            p.deal_response_score(&peace_from_enemy(62), TeamId(1), Some(10))
+                .unwrap()
+                < 0
+        );
+        assert_eq!(p.minimum_deal_gold(&mut peace_from_enemy(0), None), None);
+        assert_eq!(
+            p.minimum_deal_gold(&mut peace_from_enemy(0), Some(-100)),
+            None
+        );
+        let loser = war_view(50);
+        let mut p = planner(&loser);
+        p.gold_left = 101;
+        assert_eq!(
+            p.minimum_deal_gold(&mut peace_from_enemy(0), Some(0)),
+            Some(-33)
+        );
+        assert!(
+            p.deal_response_score(&peace_from_enemy(-34), TeamId(1), Some(0))
+                .unwrap()
+                < 0
+        );
+        p.gold_left = 0;
+        assert_eq!(
+            p.minimum_deal_gold(&mut peace_from_enemy(0), Some(0)),
+            Some(0)
+        );
+        // Negative base scores need exact multiples of ten; even the legal maximum may fail.
+        let even = war_view(100);
+        let p = planner(&even);
+        assert_eq!(
+            p.minimum_deal_gold(&mut peace_from_enemy(0), Some(-7)),
+            Some(70)
+        );
     }
 
     #[test]

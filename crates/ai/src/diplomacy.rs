@@ -527,20 +527,13 @@ impl Planner<'_> {
             .max()
     }
 
-    pub fn plan_diplomacy(&mut self) {
+    /// Shared incoming-offer ordering and reservations. Quotes stop just before their
+    /// hypothetical offer; live planning answers every real offer.
+    pub(crate) fn respond_to_proposals(
+        &mut self,
+        stop_before: Option<legatum_core::diplomacy::ProposalId>,
+    ) -> (TreatyBudget, BTreeSet<TeamId>, Vec<Order>) {
         let v = self.view();
-        if v.diplomacy.legacy {
-            return;
-        }
-        let alive = |team| v.players.iter().any(|p| p.team == team && p.alive);
-        let wars: Vec<_> = v
-            .standings
-            .iter()
-            .filter(|s| alive(s.team) && v.teams_at_war(v.team, s.team))
-            .map(|s| s.team)
-            .collect();
-        let target = self.diplomatic_target();
-        let oath_target = self.sparta_expedition_target();
         let legal = |order: &Order| {
             v.diplomacy
                 .actions
@@ -577,25 +570,16 @@ impl Planner<'_> {
             .collect();
         incoming.sort_by_key(|(first, id, _)| (*first, *id));
         for (_, _, p) in incoming {
+            if stop_before == Some(p.id) {
+                break;
+            }
             let other = v.diplomacy.counterparty(p, v.team);
             let accept = Order::RespondToProposal {
                 proposal: p.id,
                 accept: true,
                 explanation: None,
             };
-            let score = if (oath_target == Some(other) && p.kind == TreatyKind::Alliance)
-                || (p.kind == TreatyKind::Peace && !self.wants_peace(other))
-            {
-                Some(-100)
-            } else {
-                self.treaty_score(other, p.kind, &accept, &budget)
-            };
-            // Deals (rules 61): count the offer's Gold (`deals.rs`).
-            let score = if deals {
-                self.deal_response_score(p, other, score)
-            } else {
-                score
-            };
+            let score = self.incoming_deal_score(p, &budget);
             let order = Order::RespondToProposal {
                 proposal: p.id,
                 accept: legal(&accept) && score.is_some_and(|s| s >= 0),
@@ -617,6 +601,67 @@ impl Planner<'_> {
                 handled.insert(other);
             }
         }
+        (budget, handled, decisions)
+    }
+
+    pub(crate) fn incoming_treaty_score(
+        &self,
+        p: &legatum_core::diplomacy::PeaceProposal,
+        budget: &TreatyBudget,
+    ) -> Option<i32> {
+        let other = self.view().diplomacy.counterparty(p, self.view().team);
+        let accept = Order::RespondToProposal {
+            proposal: p.id,
+            accept: true,
+            explanation: None,
+        };
+        let oath_target = self.sparta_expedition_target();
+        if (oath_target == Some(other) && p.kind == TreatyKind::Alliance)
+            || (p.kind == TreatyKind::Peace && !self.wants_peace(other))
+        {
+            Some(-100)
+        } else {
+            self.treaty_score(other, p.kind, &accept, budget)
+        }
+    }
+
+    pub(crate) fn incoming_deal_score(
+        &self,
+        p: &legatum_core::diplomacy::PeaceProposal,
+        budget: &TreatyBudget,
+    ) -> Option<i32> {
+        let score = self.incoming_treaty_score(p, budget);
+        if self.deals_on() {
+            let other = self.view().diplomacy.counterparty(p, self.view().team);
+            self.deal_response_score(p, other, score)
+        } else {
+            score
+        }
+    }
+
+    pub fn plan_diplomacy(&mut self) {
+        let v = self.view();
+        if v.diplomacy.legacy {
+            return;
+        }
+        let alive = |team| v.players.iter().any(|p| p.team == team && p.alive);
+        let wars: Vec<_> = v
+            .standings
+            .iter()
+            .filter(|s| alive(s.team) && v.teams_at_war(v.team, s.team))
+            .map(|s| s.team)
+            .collect();
+        let target = self.diplomatic_target();
+        let oath_target = self.sparta_expedition_target();
+        let legal = |order: &Order| {
+            v.diplomacy
+                .actions
+                .iter()
+                .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
+                .is_some_and(|a| a.blocked_reason.is_none())
+        };
+        let deals = v.diplomacy.deals;
+        let (mut budget, mut handled, mut decisions) = self.respond_to_proposals(None);
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
         // and at Peace with the rest.
         for call in &v.diplomacy.calls {

@@ -206,3 +206,8 @@ STALE = last ran before a rules change that affects what it measures. `RULES_VER
 - Building: increment 1, `siege_oracle` (Codex). **Landing check for `siege-oracle`:** the feature vector is one exported Rust function shared by the log, the lab fit and the live gate, the weights live in one JSON data file, and calibration is reported on realised self-play outcomes too.
 - Convergence metric to track: the deviation rate on a fixed engagement set, falling round over round, versioned by `RULES_VERSION`. Stop after two rounds without a fall.
 - **Data and cost (designer, 2026-11-07):** Training data comes from his local Training-mode playtests, from overnight re-search of their battles with variants on his Mac (free), and from combat-lab sweeps. There are no $25–40 cloud label batches, and any cloud training run over about $5 needs his OK. Cloud Hard-vs-Hard stays for balance and gates. This supersedes the cloud self-play batches in `learning-loop.md`.
+
+- 2026-11-29 (#560): local negotiations can query the current scripted AI's exact lump-sum
+  acceptance threshold through a read-only diagnostic copy. Offer ordering, reserved Gold and
+  the existing deal evaluator are shared with live responses; no AI strategy/default changes.
+  The price is a current-position quote, not a promise about the next turn.

@@ -36,6 +36,8 @@ import {
 } from './wasmWorkerBridge';
 
 interface WasmGame {
+  deal_counter_offer?(player: number, team: number, kindJson: string): string;
+
   view(p: number): string;
   observer_view?(): string;
   validate(p: number, ordersJson: string): string;
@@ -298,6 +300,11 @@ export class WasmClient implements GameClient, TrainingEngine {
   /** Coach questions: what Hard would have ordered in his seat, compared with his orders. */
   whyReview(player: number, orders: Order[], asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] }): { question: WhyQuestion | null; candidates: WhyQuestion[]; hard_orders: Order[] } {
     return JSON.parse(this.g.why_review!(player, JSON.stringify(orders), JSON.stringify(asked)));
+  }
+
+  dealCounterOffer(player: number, team: number, kind: import('./types').TreatyKind): number | null {
+    if (!this.g.deal_counter_offer) throw new Error('Deal prices are unavailable in this engine.');
+    return JSON.parse(this.g.deal_counter_offer(player, team, JSON.stringify(kind)));
   }
 
   settlementSites(view: PlayerView, unit: number, reserved: Hex[]): SettlementScore[] {

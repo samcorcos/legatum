@@ -197,7 +197,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
         : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`;
       return lesson('deals', `Negotiate deals with ${rivalName}`,
-        'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.',
+        'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers. Against an AI, What would it take? fills its current Gold price.',
         [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }

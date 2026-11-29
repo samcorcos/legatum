@@ -239,3 +239,18 @@ says whether it is on.
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
     them for Gold.
 - **Tests:** `crates/core/tests/deals.rs`.
+
+### Asking an AI for terms
+
+With deals enabled, local scripted AI negotiations offer **What would it take?** for Peace,
+Alliance and Open Borders. This read-only quote fills the exact minimum one-time Gold payment
+or maximum demand the AI accepts in the current position; it does not submit an order. The
+current legal range is -999 to 999 Gold. Refusal throughout that range is reported explicitly;
+a price above the player's available treasury is shown but cannot be sent. The answer can
+change before delivery. Human-controlled teams and clients without the query do not show it.
+
+`Game::deal_counter_offer_json` constructs a hypothetical proposal in a cloned state and
+builds the rival's fogged view through the core. `Brain::deal_counter_offer` uses a diagnostic
+copy of the live scripted brain; `respond_to_proposals` preserves live offer priority, Alliance
+budgets and Gold reservations, then `deals::minimum_deal_gold` scans every legal integer using
+the existing evaluator. No saved state, rules version or AI policy is changed.
