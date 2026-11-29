@@ -18,3 +18,7 @@ Selected v2: provisional visual pass, full 8s. Three devices preserve four rotor
 
 Selected v2, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
 Cut: ffmpeg -i drone-swarm-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-drone-swarm.mp4
+
+
+Maintainer audio rejection — 2026-11-29 (#501):
+The supplied 10_40PM attachment matches the selected drone-swarm-v2.mp4 source SHA-256 8650ffcd8aa1b90435a70c67ae4316822b381b92eb8c6d8d4196c7c8896be119. The maintainer reports helicopter-like sound instead of small electric multirotors. Visuals remain accepted; the current soundtrack is rejected. The derived delivery object 316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650 (1348397 bytes, 8.043 seconds) is withheld from the runtime manifest. Preserve the accepted footage and historical objects; replace only audio with appropriate small multirotor electric buzz/whine, perform a full listening review, and publish/verify a new immutable hash before restoring the entry. Empty speech screening is not sound-design approval. The other clip mentioned by the maintainer is unidentified; no other soundtrack is rejected by this correction.

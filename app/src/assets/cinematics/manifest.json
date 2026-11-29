@@ -290,12 +290,6 @@
       "bytes": 916604,
       "durationSeconds": 8.043
     },
-    "unit/drone-swarm": {
-      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650.mp4",
-      "sha256": "316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650",
-      "bytes": 1348397,
-      "durationSeconds": 8.043
-    },
     "unit/tagmatic-soldier": {
       "url": "https://cinematics.playlegatum.com/unit/tagmatic-soldier/4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483.mp4",
       "sha256": "4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483",

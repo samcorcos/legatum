@@ -4,7 +4,7 @@ Approved scope: every current player-acquirable unit identity, including faction
 
 ## Delivery state
 
-The fixed producer handoff `9165498e` supplies all 47 eligible unit film records. This branch imports only those unit entries, exact prompt/selection records, unit inventory and unit provenance rows; non-unit manifest entries are preserved. The registry covers 47 eligible identities using the existing art mapping. All eligible identities now have producer-delivered films. Missing manifest entries still reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement. Heir remains excluded.
+The fixed producer handoff `9165498e` supplies all 47 eligible unit film records. This branch imports only those unit entries, exact prompt/selection records, unit inventory and unit provenance rows; non-unit manifest entries are preserved. The registry covers 47 eligible identities using the existing art mapping. All eligible identities have producer-delivered films, but only 46 unit films remain in the runtime manifest: drone-swarm is withheld after the maintainer rejected its helicopter-like soundtrack (2026-11-29). Its normal unit card remains available. Missing manifest entries still reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement. Heir remains excluded.
 
 Producer reports of delivery verification, provisional frame review and speech screening remain attributed evidence. Cloud live decoding/playback remains blocked by the unchanged network condition; independent art and listening reviews remain required. Exact prompt records preserve rejected sources, selected cuts and historical deviations (including the Musketman flintlock selection and Panzer’s stylized six-large-wheel/no-skirts vehicle, not a verified Panzer IV). The inherited #477 tracked-MP4 guard still fails for eleven intentionally retained files; this integration does not weaken it.
 
@@ -33,3 +33,7 @@ Shot 1: Slow lateral track along a small Renaissance infantry formation preparin
 Shot 2: A measured single volley from the formation, smoke drifting across the line, then soldiers holding their ground while the camera moves to a steady full figure. Natural matchlock ignition and distant report, not rapid automatic fire. Convey formation discipline and ground holding; do not invent mechanical reload or morale rules.
 
 After generation: retain exact prompts, model/account method and output attribution; verify immutable R2 objects and manifest entries; inspect desktop/phone playback and perform independent art plus listening review. No film quality is asserted by card-only tests.
+
+## Drone-swarm audio release gate (2026-11-29)
+
+Preserve the accepted v2 footage; replace only its soundtrack with a small electric multirotor buzz/whine. The rejected source and derived delivery hashes remain recorded in `drone-swarm.prompt.txt`. Do not restore `unit/drone-swarm` until the replacement has a full listening review and a newly verified immutable R2 URL/hash (full GET, bytes and Range 206). Speech screening alone does not approve sound design. Other films are unaffected; the maintainer's “other clip” is not identified.
