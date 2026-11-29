@@ -22,3 +22,18 @@ Cut: ffmpeg -i drone-swarm-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=o
 
 Maintainer audio rejection — 2026-11-29 (#501):
 The supplied 10_40PM attachment matches the selected drone-swarm-v2.mp4 source SHA-256 8650ffcd8aa1b90435a70c67ae4316822b381b92eb8c6d8d4196c7c8896be119. The maintainer reports helicopter-like sound instead of small electric multirotors. Visuals remain accepted; the current soundtrack is rejected. The derived delivery object 316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650 (1348397 bytes, 8.043 seconds) is withheld from the runtime manifest. Preserve the accepted footage and historical objects; replace only audio with appropriate small multirotor electric buzz/whine, perform a full listening review, and publish/verify a new immutable hash before restoring the entry. Empty speech screening is not sound-design approval. The other clip mentioned by the maintainer is unidentified; no other soundtrack is rejected by this correction.
+
+
+Replacement imported for draft review from producer b2e5fd60e49b70bdcd04a2e76ed3e70e0f5bd739:
+Audio correction, 2026-11-29 (maintainer request):
+The selected v2 picture remains accepted, but Sam rejected its generated soundtrack as helicopter-like. His supplied 10_40PM download matched drone-swarm-v2.mp4 byte-for-byte. The original v2 audio is superseded, not listening-approved.
+
+New v3 soundtrack is original procedural synthesis from tools/audio/drone-cinematic-audio.py: three spatially separated four-motor layers, blade-harmonic buzz, slight RPM drift and filtered air noise, no low-frequency rotor chopping and no source-video audio. It uses no recordings or third-party samples. Stereo 48kHz WAV, encoded AAC128k. Measured WAV peak -14.0dBFS and RMS -26.8dBFS; no clipping. This is a designed multirotor impression, not a recording of a particular aircraft. Human listening/independent release approval remains pending.
+
+Rebuild the selected v2 cut above, then replace its audio without re-encoding its video:
+python3 tools/audio/drone-cinematic-audio.py drone-swarm-electric-v3.wav
+ffmpeg -i unit-drone-swarm-v2-cut.mp4 -i drone-swarm-electric-v3.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 128k -movflags +faststart -shortest drone-swarm-audio-v3.mp4
+
+Video elementary-stream SHA256 matched the previous cut exactly before upload. Output is 8.0 seconds with H264 picture and stereo AAC. Full remote GET SHA256/bytes/type and Range206/CORS verified. The new manifest entry supersedes the old immutable URL; the old object remains for historical builds. Only unit/drone-swarm changes; other films are untouched.
+
+Rebuild script is preserved on the producer branch at the commit above; it was not copied into this integration branch. Delivery verification and stream equality above are producer-reported evidence, not a new listening approval by the integrator.

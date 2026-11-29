@@ -349,6 +349,12 @@
       "sha256": "015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d",
       "bytes": 1029860,
       "durationSeconds": 8.043
+    },
+    "unit/drone-swarm": {
+      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54.mp4",
+      "sha256": "c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54",
+      "bytes": 1379143,
+      "durationSeconds": 8.0
     }
   }
 }
