@@ -78,7 +78,6 @@ dialog.diplomacy-takeover::backdrop {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .diplomacy-tabs [role="tab"][aria-selected="true"] {
   border-color: var(--primary-bg);
@@ -452,7 +451,7 @@ dialog.diplomacy-takeover::backdrop {
 }
 
 /* ---- Premium pass: the proposer's leader, their quote, a treaty emblem and medallion terms ---- */
-.offer-top, .sent-top { display: flex; align-items: flex-start; gap: 20px; margin: 0 0 4px; }
+.offer-top, .sent-top { display: flex; align-items: flex-start; gap: 20px; margin: 0 0 12px; }
 .sent-top { align-items: center; gap: 12px; margin-bottom: 6px; }
 .offer-top-text, .sent-top-text { flex: 1; min-width: 0; }
 .sent-top .te { margin-top: 2px; }
