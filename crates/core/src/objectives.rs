@@ -252,7 +252,9 @@ impl Objective {
             Objective::HumbleTheMighty => {
                 "Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP".into()
             }
-            Objective::Breach => "Breach: capture a walled city".into(),
+            Objective::Breach => {
+                "Breach: capture a city with Walls, or one whose Walls your team broke during this war".into()
+            }
             Objective::Cities { .. } => format!("Dominion: gain {n} {cities}"),
             Objective::Population { .. } => format!("Prosperity: grow your population by {n}"),
             Objective::Territory { .. } => format!("Frontier: gain {n} tiles of territory"),

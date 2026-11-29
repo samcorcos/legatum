@@ -312,4 +312,78 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'DeclareWar', against: rival.team }])).toContain('diplomacy');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'DeclareWar', against: rival.team }] }, seen, [], {})?.id).not.toBe('diplomacy');
   });
+
+  it('explains continuing Breach eligibility when a visible eligible enemy city has breached Walls, and suppresses when inapplicable', async () => {
+    const { ctx, view } = await fixture();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const baseCity = {
+      ...view.cities[0],
+      id: 901,
+      owner: rival.id,
+      name: 'Breached Fort',
+      is_capital: false,
+      original_capital: false,
+      original_capital_of: null,
+      walls: false,
+      walls_breached: true,
+      great_works: [] as typeof view.cities[0]['great_works'],
+      visible: true,
+      detail: null,
+    };
+    const breachEra = {
+      era: 2,
+      name: 'Classical',
+      objectives: [{
+        slot: 0,
+        family: 'Fight' as const,
+        text: 'Breach: capture a city with Walls, or one whose Walls your team broke during this war',
+        target: 1,
+        objective: { kind: 'Breach' },
+      }],
+      entered_by: [view.me],
+      scored_by: [] as { player: number; slot: number; turn: number }[],
+    };
+    view.cities = [...view.cities, baseCity];
+    view.eras = [breachEra];
+
+    // Positive: active unfinished Breach card + visible eligible enemy city with walls_breached=true.
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({
+      id: 'breachWalls',
+      title: 'Breached Fort still counts for Breach',
+      current: 0,
+      acknowledge: true,
+      steps: [
+        { target: { kind: 'tile', hex: baseCity.pos } },
+        { target: { kind: 'control', name: 'race' } },
+      ],
+    });
+    expect(advice!.why).toContain('even though its Walls are down');
+    expect(advice!.why).toContain('Peace is signed or Walls are rebuilt');
+
+    // Suppressed once seen or skipped.
+    expect(discoverySuggestion(ctx, [...seen, 'breachWalls'], [], {})?.id).not.toBe('breachWalls');
+    expect(discoverySuggestion(ctx, seen, ['breachWalls'], {})?.id).not.toBe('breachWalls');
+
+    // Negative: no active Breach card, or Breach era already scored by this player.
+    view.eras = [];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    view.eras = [{ ...breachEra, scored_by: [{ player: view.me, slot: 0, turn: view.turn - 1 }] }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+
+    // Restore active unfinished Breach card and test ineligible city cases.
+    view.eras = [breachEra];
+    for (const ineligible of [
+      { ...baseCity, is_capital: true },
+      { ...baseCity, original_capital: true },
+      { ...baseCity, great_works: ['Pyramids' as const] },
+      { ...baseCity, walls_breached: false },
+      { ...baseCity, walls: true },
+      { ...baseCity, visible: false },
+      { ...baseCity, owner: view.me },
+    ]) {
+      view.cities = [view.cities[0], ineligible];
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    }
+  });
 });

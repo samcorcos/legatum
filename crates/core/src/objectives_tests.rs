@@ -1617,3 +1617,12 @@ fn peace_rebuild_and_third_party_capture_do_not_falsely_score_breach() {
     record_fights(&mut s, &events, &vp);
     assert_eq!(s.player(P0).fight.walled, 0);
 }
+
+#[test]
+fn breach_text_explains_standing_and_broken_walls_during_war() {
+    let text = Objective::Breach.text();
+    assert!(
+        text.contains("Walls") && text.contains("broke during this war"),
+        "Breach text should explain both standing Walls and continuing eligibility after breaking Walls: {text}"
+    );
+}
