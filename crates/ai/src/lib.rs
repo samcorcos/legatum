@@ -75,12 +75,9 @@ pub mod plan;
 mod production;
 pub use production::{city_automation_choice, city_automation_choice_with_pipeline};
 mod proxy;
+mod proxy_playbook;
 mod proxy_v4;
 mod proxy_v5;
-mod proxy_v6;
-mod proxy_v7;
-mod proxy_v8_mongols;
-mod proxy_v8_sparta;
 mod purchase_defense;
 pub use purchase_defense::city_siege_times;
 mod random;
@@ -169,12 +166,12 @@ pub use military::AssaultProbe;
 pub use params::{AiParams, DecisionOverrides, DecisionParams, KnobValues, PARAMS_SCHEMA};
 pub use production::{ProductionTrace, SettlerGates};
 pub use proxy::{PROXY_V2_VERSION, ProxyV2Brain};
+pub use proxy_playbook::{
+    HumanMongolsBrain, HumanPlaybookV6Brain, HumanPlaybookV7Brain, HumanSpartaBrain,
+    PROXY_V6_VERSION, PROXY_V7_VERSION, PROXY_V8_MONGOLS_VERSION, PROXY_V8_SPARTA_VERSION,
+};
 pub use proxy_v4::{PROXY_VERSION, ProxyBrain};
 pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
-pub use proxy_v6::{HumanPlaybookV6Brain, PROXY_V6_VERSION};
-pub use proxy_v7::{HumanPlaybookV7Brain, PROXY_V7_VERSION};
-pub use proxy_v8_mongols::{HumanMongolsBrain, PROXY_V8_MONGOLS_VERSION};
-pub use proxy_v8_sparta::{HumanSpartaBrain, PROXY_V8_SPARTA_VERSION};
 pub use random::RandomBrain;
 pub use scripted::{OrderStage, OrderTrace, RejectedOrder, ScriptedBrain};
 pub use strategy::Strategy;

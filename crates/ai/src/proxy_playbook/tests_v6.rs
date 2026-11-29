@@ -146,18 +146,18 @@ fn view_memory_is_repeatable_and_two_captures_do_not_end_a_campaign() {
     captured.cities[3].detail = detail;
     captured.turn += 1;
     assert_eq!(a.orders(&captured), b.orders(&captured));
-    assert_eq!(a.captured_cities.len(), 1);
+    assert_eq!(a.0.captured_cities.len(), 1);
     let orders = a.orders(&captured);
     assert_eq!(orders, a.orders(&captured));
-    assert_eq!(a.captured_cities.len(), 1);
+    assert_eq!(a.0.captured_cities.len(), 1);
     captured.cities[4].owner = ME;
     captured.cities[4].detail = captured.cities[0].detail.clone();
     a.orders(&captured);
-    assert_ne!(a.phase, Phase::Consolidate);
+    assert_ne!(a.0.phase, Phase::Consolidate);
     captured.turn = 230;
     a.orders(&captured);
-    assert_eq!(a.phase, Phase::Consolidate);
-    assert_eq!(a.target, None);
+    assert_eq!(a.0.phase, Phase::Consolidate);
+    assert_eq!(a.0.target, None);
     captured.finished = true;
     assert!(a.orders(&captured).is_empty());
 }
@@ -208,10 +208,9 @@ fn idles_instead_of_building_unwanted_scouts() {
 }
 
 fn conquering() -> HumanPlaybookV6Brain {
-    HumanPlaybookV6Brain {
-        phase: Phase::Conquer,
-        ..Default::default()
-    }
+    let mut b = HumanPlaybookV6Brain::default();
+    b.0.phase = Phase::Conquer;
+    b
 }
 
 /// The same view as a two-player lobby: me and the one rival.
@@ -232,13 +231,13 @@ fn duel_campaign_never_consolidates_into_peace_with_its_only_rival() {
     view.turn = 230 + 20;
     let mut brain = HumanPlaybookV6Brain::default();
     brain.orders(&view);
-    assert_ne!(brain.phase, Phase::Consolidate);
+    assert_ne!(brain.0.phase, Phase::Consolidate);
     // The eight-player schedule is unchanged.
     let mut crowded = economy();
     crowded.turn = view.turn;
     let mut brain = HumanPlaybookV6Brain::default();
     brain.orders(&crowded);
-    assert_eq!(brain.phase, Phase::Consolidate);
+    assert_eq!(brain.0.phase, Phase::Consolidate);
 }
 
 #[test]
@@ -250,10 +249,10 @@ fn duel_marches_on_a_rival_city_beyond_the_crowded_lobby_range() {
         .build();
     let mut brain = conquering();
     brain.orders(&duel(view.clone()));
-    assert_eq!(brain.target, Some(CityId(2)));
+    assert_eq!(brain.0.target, Some(CityId(2)));
     let mut crowded = conquering();
     crowded.orders(&view);
-    assert_eq!(crowded.target, None);
+    assert_eq!(crowded.0.target, None);
 }
 
 #[test]

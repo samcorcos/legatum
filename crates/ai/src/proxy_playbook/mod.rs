@@ -1,8 +1,8 @@
-//! Opt-in human playbook v7 (conqueror): a Settler-less, Spearman-only serial conqueror that
-//! snipes Settlers, assaults defended cities with 3+ Spearmen, never consolidates, and uses
-//! peace only to move a stalled army to another front.
-//! Forked from frozen v6. All decisions and memory derive exclusively from PlayerView;
-//! no engine state, observer feedback, seed inspection or random choices.
+//! Opt-in human playbook proxy brains (v6, v7, v8 Mongols, v8 Sparta).
+//!
+//! All four variants share the same fogged-view `PlaybookBrain` and `Plan` implementation,
+//! parameterized by [`ProxyProfile`]. All decisions and memory derive exclusively from
+//! `PlayerView`; no engine state, observer feedback, seed inspection or random choices.
 
 use crate::Brain;
 use crate::analysis::{Ctx, UNREACHABLE};
@@ -19,36 +19,203 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[cfg(test)]
-#[path = "proxy_v7/tests.rs"]
-mod tests;
-
 mod campaign;
 mod economy;
 mod tactics;
 
+#[cfg(test)]
+mod tests_v6;
+#[cfg(test)]
+mod tests_v7;
+
+pub const PROXY_V6_VERSION: u32 = 6;
 pub const PROXY_V7_VERSION: u32 = 7;
+pub const PROXY_V8_MONGOLS_VERSION: u32 = 8;
+pub const PROXY_V8_SPARTA_VERSION: u32 = 8;
 
-/// Spearmen wanted: a first wave, then more for every city the army holds.
-const GOAL_BASE: usize = 6;
-const GOAL_PER_CITY: usize = 2;
-const GOAL_MAX: usize = 16;
-/// Archers kept per Spearman-goal divisor, and their ceiling; more while the target has Walls.
+/// Archers kept per Spearman-goal divisor (v7+ profiles).
 const RANGED_DIV: usize = 2;
-const RANGED_MAX: usize = 4;
-const WALL_RANGED: usize = 4;
-/// A Settler wave starts once this many Spearmen exist, up to this many cities.
+/// A Settler wave starts once this many Spearmen exist (v7/v8 Sparta).
 const SETTLE_AFTER_SPEARMEN: usize = 2;
-const SETTLE_CITIES: usize = 5;
-const SETTLE_PRIORITY: i32 = 780;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProxyProfile {
+    /// Balanced 3-city expand -> muster -> conquer -> consolidate playbook.
+    V6,
+    /// Spearman-first serial conqueror that uses peace only to rotate off stalled wars.
+    V7,
+    /// Mongols 8.5 proxy: brief mobile raid, rapid settlement, early Walls, Yam Relay Station.
+    V8Mongols,
+    /// Sparta 8.4 proxy: five early Spearmen, early war, serial captures and veteran fighting.
+    V8Sparta,
+}
+
+impl ProxyProfile {
+    const fn is_v6(self) -> bool {
+        matches!(self, Self::V6)
+    }
+
+    const fn initial_phase(self) -> Phase {
+        match self {
+            Self::V6 => Phase::Expand,
+            Self::V7 | Self::V8Mongols | Self::V8Sparta => Phase::Muster,
+        }
+    }
+
+    const fn goal_base(self) -> usize {
+        match self {
+            Self::V6 | Self::V7 => 6,
+            Self::V8Mongols => 1,
+            Self::V8Sparta => 7,
+        }
+    }
+
+    const fn goal_per_city(self) -> usize {
+        match self {
+            Self::V8Mongols => 0,
+            Self::V6 | Self::V7 | Self::V8Sparta => 2,
+        }
+    }
+
+    const fn goal_max(self) -> usize {
+        match self {
+            Self::V8Mongols => 4,
+            Self::V6 | Self::V7 | Self::V8Sparta => 16,
+        }
+    }
+
+    const fn ranged_max(self) -> usize {
+        match self {
+            Self::V8Mongols => 2,
+            Self::V6 | Self::V7 | Self::V8Sparta => 4,
+        }
+    }
+
+    const fn wall_ranged(self) -> usize {
+        match self {
+            Self::V8Mongols => 2,
+            Self::V6 | Self::V7 | Self::V8Sparta => 4,
+        }
+    }
+
+    const fn settle_cities(self) -> usize {
+        match self {
+            Self::V6 | Self::V7 => 5,
+            Self::V8Mongols => 9,
+            Self::V8Sparta => 1,
+        }
+    }
+
+    const fn settle_priority(self) -> i32 {
+        match self {
+            Self::V8Mongols => 900,
+            Self::V6 | Self::V7 | Self::V8Sparta => 780,
+        }
+    }
+
+    const fn tech_priorities(self) -> &'static [TechId] {
+        use TechId::*;
+        match self {
+            Self::V6 => &[
+                Irrigation,
+                BronzeWorking,
+                Currency,
+                Writing,
+                Masonry,
+                Feudalism,
+                IronWorking,
+                Mathematics,
+                Education,
+                CropRotation,
+                Philosophy,
+                CodeOfLaws,
+                Electricity,
+                Philosophy,
+                Banking,
+                Engineering,
+                Machinery,
+                Industrialization,
+                Gunpowder,
+            ],
+            Self::V7 => &[
+                Irrigation,
+                Currency,
+                BronzeWorking,
+                Masonry,
+                Feudalism,
+                Writing,
+                Engineering,
+                IronWorking,
+                Mathematics,
+                Education,
+                CropRotation,
+                Philosophy,
+                CodeOfLaws,
+                Electricity,
+                Philosophy,
+                Banking,
+                Machinery,
+                Industrialization,
+                Gunpowder,
+            ],
+            Self::V8Mongols => &[
+                Masonry,
+                Irrigation,
+                Currency,
+                BronzeWorking,
+                Writing,
+                CropRotation,
+                IronWorking,
+                Education,
+                Banking,
+                Feudalism,
+                Engineering,
+                Mathematics,
+                Philosophy,
+                CodeOfLaws,
+                Electricity,
+                Philosophy,
+                Machinery,
+                Industrialization,
+                Gunpowder,
+            ],
+            Self::V8Sparta => &[
+                Irrigation,
+                Masonry,
+                Engineering,
+                Currency,
+                BronzeWorking,
+                Feudalism,
+                Writing,
+                IronWorking,
+                Mathematics,
+                Education,
+                CropRotation,
+                Philosophy,
+                CodeOfLaws,
+                Electricity,
+                Philosophy,
+                Banking,
+                Machinery,
+                Industrialization,
+                Gunpowder,
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    /// Spearmen are still being trained; the army gathers at home.
-    #[default]
+    /// Early three-city expansion (v6 only).
+    Expand,
+    /// Spearmen/first wave are being trained; the army gathers at home.
     Muster,
-    /// The army marches on the nearest or weakest rival city, forever.
+    /// The army marches on the nearest or weakest rival city.
     Conquer,
+    /// Post-campaign consolidation and peace (v6 only).
+    Consolidate,
+    /// The one early raid is over; settlement and held VP decide the game (v8 Mongols only).
+    Settle,
 }
 
 /// What this brain has seen of one war, from its own view only.
@@ -60,14 +227,16 @@ struct WarLog {
     losses: u32,
 }
 
-#[derive(Default)]
-pub struct HumanPlaybookV7Brain {
+struct PlaybookBrain {
+    profile: ProxyProfile,
     phase: Phase,
     target: Option<legatum_core::CityId>,
     owners: BTreeMap<legatum_core::CityId, legatum_core::PlayerId>,
     city_hp: BTreeMap<legatum_core::CityId, i32>,
     captured_cities: BTreeSet<legatum_core::CityId>,
     original_homes: BTreeSet<legatum_core::CityId>,
+    campaign_started: Option<u32>,
+    burst_open: bool,
     wars: BTreeMap<legatum_core::TeamId, WarLog>,
     /// Rivals we asked for peace: their cities are not targets until the turn given.
     avoid: BTreeMap<legatum_core::TeamId, u32>,
@@ -77,8 +246,27 @@ pub struct HumanPlaybookV7Brain {
     seen: BTreeMap<legatum_core::UnitId, (Hex, legatum_core::TeamId)>,
 }
 
-impl HumanPlaybookV7Brain {
-    fn observe(&mut self, view: &PlayerView) {
+impl PlaybookBrain {
+    fn new(profile: ProxyProfile) -> Self {
+        Self {
+            profile,
+            phase: profile.initial_phase(),
+            target: None,
+            owners: BTreeMap::new(),
+            city_hp: BTreeMap::new(),
+            captured_cities: BTreeSet::new(),
+            original_homes: BTreeSet::new(),
+            campaign_started: None,
+            burst_open: false,
+            wars: BTreeMap::new(),
+            avoid: BTreeMap::new(),
+            military: 0,
+            captures: 0,
+            seen: BTreeMap::new(),
+        }
+    }
+
+    fn observe_city_owners(&mut self, view: &PlayerView) {
         for city in &view.cities {
             if city.owner == view.me {
                 match self.owners.get(&city.id) {
@@ -93,6 +281,10 @@ impl HumanPlaybookV7Brain {
             }
             self.owners.insert(city.id, city.owner);
         }
+    }
+
+    fn observe(&mut self, view: &PlayerView) {
+        self.observe_city_owners(view);
         let military = view
             .units
             .iter()
@@ -179,13 +371,16 @@ impl HumanPlaybookV7Brain {
 
     fn build_plan<'a>(&self, view: &'a PlayerView) -> Plan<'a> {
         let duel = view.players.len() == 2;
-        let mut stalled = if duel {
+        let mut stalled = if self.profile.is_v6() || duel {
             BTreeSet::new()
         } else {
             self.stalled(view)
         };
-        stalled.extend(self.avoid.keys().copied());
+        if !self.profile.is_v6() {
+            stalled.extend(self.avoid.keys().copied());
+        }
         let mut p = Plan {
+            profile: self.profile,
             ctx: Ctx::new(view),
             map: Map::new(view.width, view.height, Terrain::Mountains),
             orders: Vec::new(),
@@ -197,10 +392,28 @@ impl HumanPlaybookV7Brain {
             rotating: BTreeSet::new(),
             gold: view.economy.gold,
             phase: self.phase,
+            duel,
+            burst_open: self.burst_open,
             stalled,
             peace_offers: Vec::new(),
             target: self.target,
         };
+        if self.profile == ProxyProfile::V8Sparta {
+            for rival in view
+                .players
+                .iter()
+                .filter(|r| r.alive && view.at_war(view.me, r.id))
+            {
+                let known: Vec<_> = view.cities.iter().filter(|c| c.owner == rival.id).collect();
+                if !known.is_empty()
+                    && known
+                        .iter()
+                        .all(|c| c.walls && !p.assault_ready(c) && !p.siege_feasible(c))
+                {
+                    p.stalled.insert(rival.team);
+                }
+            }
+        }
         for (tile, known) in p.map.tiles.iter_mut().zip(&view.tiles) {
             if let Some(terrain) = known.terrain {
                 tile.terrain = terrain;
@@ -208,12 +421,13 @@ impl HumanPlaybookV7Brain {
         }
         p
     }
-}
 
-impl Brain for HumanPlaybookV7Brain {
     fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
         if view.finished {
             return Vec::new();
+        }
+        if self.profile.is_v6() {
+            return self.plan_v6(view);
         }
         self.observe(view);
         let infantry = view
@@ -223,8 +437,27 @@ impl Brain for HumanPlaybookV7Brain {
                 u.owner == view.me && u.military && u.ranged == 0 && u.kind != UnitKind::Scout
             })
             .count();
-        if self.phase == Phase::Muster && infantry >= 3 {
-            self.phase = Phase::Conquer;
+        match self.profile {
+            ProxyProfile::V7 => {
+                if self.phase == Phase::Muster && infantry >= 3 {
+                    self.phase = Phase::Conquer;
+                }
+            }
+            ProxyProfile::V8Sparta => {
+                if self.phase == Phase::Muster && infantry >= 4 && view.turn >= 20 {
+                    self.phase = Phase::Conquer;
+                }
+            }
+            ProxyProfile::V8Mongols => {
+                if self.phase == Phase::Muster && infantry >= 2 {
+                    self.phase = Phase::Conquer;
+                }
+                if view.turn >= 35 || !self.captured_cities.is_empty() {
+                    self.phase = Phase::Settle;
+                    self.target = None;
+                }
+            }
+            ProxyProfile::V6 => unreachable!(),
         }
         let mut first = self.build_plan(view);
         first.select_campaign();
@@ -286,6 +519,90 @@ impl Brain for HumanPlaybookV7Brain {
         for team in p.peace_offers.clone() {
             self.avoid.insert(team, view.turn + 24);
         }
+        self.finish_turn(&mut p);
+        p.orders
+    }
+
+    fn plan_v6(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.observe_city_owners(view);
+        let held_captures = self
+            .captured_cities
+            .iter()
+            .filter(|id| {
+                view.cities
+                    .iter()
+                    .any(|c| c.id == **id && c.owner == view.me)
+            })
+            .count();
+        let cities = view.cities.iter().filter(|c| c.owner == view.me).count();
+        let shooters = view
+            .units
+            .iter()
+            .filter(|u| u.owner == view.me && u.ranged > 0)
+            .count();
+        let infantry = view
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == view.me && u.military && u.ranged == 0 && u.kind != UnitKind::Scout
+            })
+            .count();
+        if self.phase == Phase::Expand && cities >= 3 {
+            self.phase = Phase::Muster;
+        }
+        if self.phase == Phase::Muster && shooters >= 3 && infantry >= 2 {
+            self.phase = Phase::Conquer;
+            self.campaign_started = Some(view.turn);
+        }
+        // In a duel the campaign never ends: consolidating means peace with the only rival,
+        // which hands the rest of the game to its economy. Eight-player lobbies keep the
+        // v6 schedule, so the calibrated benchmark is unchanged.
+        let duel = view.players.len() == 2;
+        if !duel
+            && (held_captures >= 3
+                || cities >= 7
+                || self
+                    .campaign_started
+                    .is_some_and(|start| view.turn.saturating_sub(start) >= 130)
+                || view.turn >= 230)
+        {
+            self.phase = Phase::Consolidate;
+        }
+        let shot_price = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me)
+            .filter_map(|c| c.detail.as_ref())
+            .flat_map(|d| &d.options)
+            .filter(|o| {
+                o.item
+                    == ProductionItem::Unit {
+                        unit: UnitKind::Archer,
+                    }
+            })
+            .filter_map(|o| o.buy_cost)
+            .min()
+            .unwrap_or(200);
+        let mut wave_budget = shot_price * 3 + 50;
+        if view
+            .players
+            .iter()
+            .any(|p| p.id == view.me && p.faction == Faction::Switzerland)
+        {
+            wave_budget = wave_budget.max(legatum_core::goals::SWISS_HOARD_GOLD + 50);
+        }
+        if self.phase != Phase::Expand && view.economy.gold >= wave_budget {
+            self.burst_open = true;
+        }
+        let mut p = self.build_plan(view);
+        p.select_campaign();
+        self.target = p.target;
+        p.diplomacy();
+        self.finish_turn(&mut p);
+        p.orders
+    }
+
+    fn finish_turn(&self, p: &mut Plan<'_>) {
         p.research();
         p.volley();
         p.finish_captures();
@@ -298,17 +615,84 @@ impl Brain for HumanPlaybookV7Brain {
             }
             match u.kind {
                 UnitKind::Settler => p.settler(u),
-                UnitKind::Scout => p.explore(u),
+                UnitKind::Scout => {
+                    if self.profile == ProxyProfile::V8Mongols && p.capture_settler(u) {
+                        continue;
+                    }
+                    p.explore(u);
+                }
                 _ => p.army(u),
             }
         }
         p.cities();
         p.buy_infrastructure();
-        p.orders
+    }
+}
+
+/// Opt-in human playbook v6: 3-city expand -> muster -> conquer -> consolidate.
+pub struct HumanPlaybookV6Brain(PlaybookBrain);
+
+impl Default for HumanPlaybookV6Brain {
+    fn default() -> Self {
+        Self(PlaybookBrain::new(ProxyProfile::V6))
+    }
+}
+
+impl Brain for HumanPlaybookV6Brain {
+    fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.0.plan(view)
+    }
+}
+
+/// Opt-in human playbook v7 (conqueror): Spearman-first serial conqueror.
+pub struct HumanPlaybookV7Brain(PlaybookBrain);
+
+impl Default for HumanPlaybookV7Brain {
+    fn default() -> Self {
+        Self(PlaybookBrain::new(ProxyProfile::V7))
+    }
+}
+
+impl Brain for HumanPlaybookV7Brain {
+    fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.0.plan(view)
+    }
+}
+
+/// Opt-in Mongols playtest 8.5 proxy: brief mobile raid, rapid settlement,
+/// early Walls, and a protected Yam Relay Station for the VP race.
+pub struct HumanMongolsBrain(PlaybookBrain);
+
+impl Default for HumanMongolsBrain {
+    fn default() -> Self {
+        Self(PlaybookBrain::new(ProxyProfile::V8Mongols))
+    }
+}
+
+impl Brain for HumanMongolsBrain {
+    fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.0.plan(view)
+    }
+}
+
+/// Opt-in Sparta playtest 8.4 proxy: five early Spearmen, an early war,
+/// then serial captures and veteran fighting.
+pub struct HumanSpartaBrain(PlaybookBrain);
+
+impl Default for HumanSpartaBrain {
+    fn default() -> Self {
+        Self(PlaybookBrain::new(ProxyProfile::V8Sparta))
+    }
+}
+
+impl Brain for HumanSpartaBrain {
+    fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.0.plan(view)
     }
 }
 
 struct Plan<'a> {
+    profile: ProxyProfile,
     ctx: Ctx<'a>,
     // Only dimensions: all path costs come from the fogged view.
     map: Map,
@@ -322,6 +706,9 @@ struct Plan<'a> {
     rotating: BTreeSet<legatum_core::UnitId>,
     gold: i32,
     phase: Phase,
+    /// A two-player lobby: one rival, so no neighbour to pick among and nobody to ally with.
+    duel: bool,
+    burst_open: bool,
     /// Rivals whose war has stalled or whom we have asked for peace.
     stalled: BTreeSet<legatum_core::TeamId>,
     /// Peace offers made this turn.
@@ -418,17 +805,23 @@ impl Plan<'_> {
         }
     }
 
-    /// The playbook is Spearmen. Sparta refill their ranks by killing, so they keep one Archer;
-    /// every other faction needs a firing line (an Archer per two Spearmen) to trade fairly.
-    fn ranged_goal(&self) -> usize {
+    /// Ranged unit goal for v6 (duel override on `v6_base`) or v7+ profiles.
+    fn ranged_goal(&self, v6_base: usize) -> usize {
+        if self.profile.is_v6() {
+            return if self.duel { 8 } else { v6_base };
+        }
         let base = if self.fights_wounded() {
-            1
+            if self.profile == ProxyProfile::V8Sparta && self.ctx.view.turn < 40 {
+                0
+            } else {
+                1
+            }
         } else {
-            (self.infantry_goal() / RANGED_DIV).clamp(1, RANGED_MAX)
+            (self.infantry_goal() / RANGED_DIV).clamp(1, self.profile.ranged_max())
         };
         // Walls make a city fire at whoever stands near it: shoot it from outside.
         if self.walled_target() {
-            base.max(WALL_RANGED)
+            base.max(self.profile.wall_ranged())
         } else {
             base
         }
@@ -439,14 +832,30 @@ impl Plan<'_> {
             .is_some_and(|id| self.ctx.view.cities.iter().any(|c| c.id == id && c.walls))
     }
 
-    /// Spearmen grow with the empire: captured cities train them too.
     fn infantry_goal(&self) -> usize {
-        (GOAL_BASE + GOAL_PER_CITY * self.ctx.own_cities.len().saturating_sub(1)).min(GOAL_MAX)
+        match self.profile {
+            ProxyProfile::V6 => {
+                if self.duel || self.goal_pending(Faction::Sparta) {
+                    4
+                } else {
+                    3
+                }
+            }
+            ProxyProfile::V8Mongols
+                if self.ctx.view.turn >= 65 && self.ctx.own_cities.len() >= 5 =>
+            {
+                4
+            }
+            ProxyProfile::V8Sparta if self.ctx.view.turn < 40 => 5,
+            _ => (self.profile.goal_base()
+                + self.profile.goal_per_city() * self.ctx.own_cities.len().saturating_sub(1))
+            .min(self.profile.goal_max()),
+        }
     }
 
-    /// Kills and captures refill an Sparta army, so it fights on while wounded.
+    /// Kills and captures refill a Sparta army, so it fights on while wounded (v7+).
     fn fights_wounded(&self) -> bool {
-        self.goal_faction(Faction::Sparta)
+        !self.profile.is_v6() && self.goal_faction(Faction::Sparta)
     }
 
     fn goal_faction(&self, faction: Faction) -> bool {
@@ -501,31 +910,10 @@ impl Plan<'_> {
         if self.ctx.view.research.current.is_some() {
             return;
         }
-        use TechId::*;
-        let priorities = [
-            Irrigation,
-            Currency,
-            BronzeWorking,
-            Masonry,
-            Feudalism,
-            Writing,
-            Engineering,
-            IronWorking,
-            Mathematics,
-            Education,
-            CropRotation,
-            Philosophy,
-            CodeOfLaws,
-            Electricity,
-            Philosophy,
-            Banking,
-            Machinery,
-            Industrialization,
-            Gunpowder,
-        ];
+        let priorities = self.profile.tech_priorities();
         if let Some(t) = self.ctx.view.research.available.iter().min_by_key(|t| {
             let rank = priorities.iter().position(|p| *p == t.tech).unwrap_or(100);
-            let rank = if self.goal_pending(Faction::Byzantium) && t.tech == Philosophy {
+            let rank = if self.goal_pending(Faction::Byzantium) && t.tech == TechId::Philosophy {
                 rank.min(5)
             } else {
                 rank
@@ -547,14 +935,24 @@ impl Plan<'_> {
                 *pipeline.entry(unit).or_default() += 1;
             }
         }
-        let room = self.ctx.site_score.iter().enumerate().any(|(i, score)| {
-            score.is_some_and(|s| s >= 90)
-                && !self.ctx.in_danger(self.ctx.hex_at(i))
-                && self.ctx.own_cities.iter().any(|c| {
-                    c.pos.distance(self.ctx.hex_at(i)) <= 9
-                        && self.ctx.reachable(c.pos, self.ctx.hex_at(i))
-                })
-        });
+        let room = if self.profile == ProxyProfile::V8Mongols {
+            self.ctx.site_score.iter().enumerate().any(|(i, score)| {
+                score.is_some_and(|s| s >= 60)
+                    && self.ctx.own_cities.iter().any(|c| {
+                        c.pos.distance(self.ctx.hex_at(i)) <= 15
+                            && self.ctx.reachable(c.pos, self.ctx.hex_at(i))
+                    })
+            })
+        } else {
+            self.ctx.site_score.iter().enumerate().any(|(i, score)| {
+                score.is_some_and(|s| s >= 90)
+                    && !self.ctx.in_danger(self.ctx.hex_at(i))
+                    && self.ctx.own_cities.iter().any(|c| {
+                        c.pos.distance(self.ctx.hex_at(i)) <= 9
+                            && self.ctx.reachable(c.pos, self.ctx.hex_at(i))
+                    })
+            })
+        };
         let count = |ranged: bool| {
             self.ctx
                 .own_units
@@ -572,6 +970,9 @@ impl Plan<'_> {
                 .standings
                 .iter()
                 .any(|s| s.team == self.ctx.view.team && s.vp + 2 >= s.target);
+        let burst = self.phase != Phase::Expand
+            && self.target.is_some()
+            && (self.burst_open || self.phase == Phase::Conquer && ranged < 4);
         let target = self
             .target
             .and_then(|id| self.ctx.view.cities.iter().find(|c| c.id == id))
@@ -584,13 +985,16 @@ impl Plan<'_> {
             if d.resistance > 0 {
                 continue;
             }
+            if self.profile == ProxyProfile::V8Mongols && self.mongols_capital_queue(c, d) {
+                continue;
+            }
             let emergency = self.emergency_defender(c);
-            let option = emergency
-                .or_else(|| {
-                    d.producing
-                        .and_then(|item| d.options.iter().find(|o| o.item == item))
-                })
-                .or_else(|| {
+            let work = (self.profile.is_v6()
+                && (self.phase == Phase::Consolidate || self.ctx.own_cities.len() >= 4))
+                .then(|| self.great_work(c))
+                .flatten();
+            let option = if self.profile == ProxyProfile::V8Mongols {
+                emergency.or_else(|| {
                     d.options
                         .iter()
                         .filter(|o| {
@@ -598,12 +1002,35 @@ impl Plan<'_> {
                         })
                         .max_by_key(|o| {
                             (
-                                self.production_priority(c, o, &pipeline, room),
+                                self.production_priority(c, o, &pipeline, room)
+                                    + i32::from(d.producing == Some(o.item)) * 60,
                                 Reverse(o.cost),
                                 Reverse(o.item),
                             )
                         })
-                });
+                })
+            } else {
+                emergency
+                    .or(work)
+                    .or_else(|| {
+                        d.producing
+                            .and_then(|item| d.options.iter().find(|o| o.item == item))
+                    })
+                    .or_else(|| {
+                        d.options
+                            .iter()
+                            .filter(|o| {
+                                o.turns > 0 && self.production_priority(c, o, &pipeline, room) > 0
+                            })
+                            .max_by_key(|o| {
+                                (
+                                    self.production_priority(c, o, &pipeline, room),
+                                    Reverse(o.cost),
+                                    Reverse(o.item),
+                                )
+                            })
+                    })
+            };
             if let Some(o) = option
                 && d.producing != Some(o.item)
             {
@@ -618,12 +1045,26 @@ impl Plan<'_> {
                     *pipeline.entry(unit).or_default() += 1;
                 }
             }
-            if saving_wins || !self.can_support_unit() {
+            let skip_buy = match self.profile {
+                ProxyProfile::V6 => saving_wins || (!burst && emergency.is_none()),
+                ProxyProfile::V8Mongols => {
+                    saving_wins || !self.can_support_unit() || self.ctx.view.turn < 85
+                }
+                ProxyProfile::V7 | ProxyProfile::V8Sparta => {
+                    saving_wins || !self.can_support_unit()
+                }
+            };
+            if skip_buy {
                 continue;
             }
-            // Gold is spent on Spearmen as fast as the army is short of them.
-            let want_ranged = melee >= 2 && ranged < self.ranged_goal();
-            if emergency.is_none() && !want_ranged && melee >= self.infantry_goal() {
+            let ranged_cap = self.ranged_goal(6);
+            let want_ranged = melee >= 2 && ranged < ranged_cap;
+            let army_full = if self.profile.is_v6() {
+                ranged >= ranged_cap && melee >= self.infantry_goal()
+            } else {
+                !want_ranged && melee >= self.infantry_goal()
+            };
+            if emergency.is_none() && army_full {
                 continue;
             }
             let buy = d
@@ -668,6 +1109,108 @@ impl Plan<'_> {
         }
     }
 
+    /// Mongols opening banks a Quarry and Granary at T2, then commits the capital to
+    /// a Farm and five Settlers at T12. Queueing preserves that decision through pop dips.
+    fn mongols_capital_queue(&mut self, c: &CityView, d: &legatum_core::view::CityDetail) -> bool {
+        if !c.is_capital {
+            return false;
+        }
+        if self.ctx.view.turn == 2 {
+            let quarry = d.options.iter().find(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Improvement {
+                        improvement: legatum_core::ImprovementKind::Quarry,
+                        ..
+                    }
+                )
+            });
+            let granary = d.options.iter().find(|o| {
+                o.item
+                    == ProductionItem::Building {
+                        building: BuildingKind::Granary,
+                    }
+            });
+            let queue: Vec<_> = quarry.into_iter().chain(granary).map(|o| o.item).collect();
+            if !queue.is_empty() {
+                self.orders
+                    .push(Order::SetProductionQueue { city: c.id, queue });
+                return true;
+            }
+        }
+        if self.ctx.view.turn == 12 {
+            let farm = d.options.iter().find(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Improvement {
+                        improvement: legatum_core::ImprovementKind::Farm,
+                        ..
+                    }
+                )
+            });
+            let settler = d.options.iter().find(|o| {
+                o.item
+                    == ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    }
+            });
+            if let Some(settler) = settler {
+                let mut queue: Vec<_> = farm.into_iter().map(|o| o.item).collect();
+                queue.extend(std::iter::repeat_n(settler.item, 5));
+                self.orders
+                    .push(Order::SetProductionQueue { city: c.id, queue });
+                return true;
+            }
+        }
+        self.ctx.view.turn < 70
+            && d.production_queue.iter().any(|item| {
+                matches!(
+                    item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Settler
+                    }
+                )
+            })
+    }
+
+    fn great_work<'c>(&self, city: &'c CityView) -> Option<&'c ProductionOption> {
+        if self.ctx.own_cities.iter().any(|c| {
+            c.detail
+                .as_ref()
+                .and_then(|d| d.producing)
+                .is_some_and(legatum_core::data::is_great_work_item)
+        }) || self.orders.iter().any(|o| {
+            matches!(o, Order::SetProduction { item, .. } if legatum_core::data::is_great_work_item(*item))
+        }) {
+            return None;
+        }
+        let host = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| {
+                let d = c.detail.as_ref()?;
+                if d.resistance > 0 {
+                    return None;
+                }
+                let option = d
+                    .options
+                    .iter()
+                    .filter(|o| legatum_core::data::is_great_work_item(o.item) && o.turns > 0)
+                    .min_by_key(|o| (o.turns, o.item))?;
+                Some((option.turns, c.id, option.item))
+            })
+            .min()?;
+        if host.1 != city.id {
+            return None;
+        }
+        city.detail
+            .as_ref()?
+            .options
+            .iter()
+            .find(|o| o.item == host.2)
+    }
+
     fn emergency_defender<'c>(&self, city: &'c CityView) -> Option<&'c ProductionOption> {
         let enemy: i32 = self
             .ctx
@@ -691,12 +1234,29 @@ impl Plan<'_> {
         if enemy <= friendly {
             return None;
         }
-        city.detail.as_ref()?.options.iter().filter(|o| o.buy_cost.is_some_and(|cost| cost <= self.gold - 10))
-            .filter(|o| matches!(o.item, ProductionItem::Unit { unit } if unit != UnitKind::Scout && unit != UnitKind::Settler))
+        city.detail
+            .as_ref()?
+            .options
+            .iter()
+            .filter(|o| o.buy_cost.is_some_and(|cost| cost <= self.gold - 10))
+            .filter(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit { unit }
+                        if unit != UnitKind::Scout && unit != UnitKind::Settler
+                )
+            })
             .max_by_key(|o| {
-                let ProductionItem::Unit { unit } = o.item else { unreachable!() };
-                let stats = legatum_core::data::unit_stats_for(self.ctx.view.faction_of(self.ctx.me), unit);
-                (stats.strength.max(stats.ranged), Reverse(o.buy_cost), Reverse(unit))
+                let ProductionItem::Unit { unit } = o.item else {
+                    unreachable!()
+                };
+                let stats =
+                    legatum_core::data::unit_stats_for(self.ctx.view.faction_of(self.ctx.me), unit);
+                (
+                    stats.strength.max(stats.ranged),
+                    Reverse(o.buy_cost),
+                    Reverse(unit),
+                )
             })
     }
 
@@ -722,39 +1282,109 @@ impl Plan<'_> {
             ProductionItem::Project { .. } => 0,
             // A human fills improvements in around the main plan.
             ProductionItem::Improvement { .. } => 200,
-            // A Settler only once rich and safe, if at all: the army is the expansion.
-            ProductionItem::Unit { unit: Settler } => {
-                if room
-                    && !threatened
-                    && cities + count(Settler) < SETTLE_CITIES
-                    && count(Settler) == 0
-                    && melee >= SETTLE_AFTER_SPEARMEN
-                {
-                    SETTLE_PRIORITY
-                } else {
-                    -200
+            ProductionItem::Unit { unit: Settler } => match self.profile {
+                ProxyProfile::V6 => {
+                    let goal = if self.phase == Phase::Expand { 3 } else { 6 };
+                    if room && cities + count(Settler) < goal && count(Settler) < 2 {
+                        if cities < 3 { 800 } else { 580 }
+                    } else {
+                        -200
+                    }
                 }
-            }
-            // A scout finds rivals and unescorted Settlers while the Spearmen train.
+                ProxyProfile::V8Mongols => {
+                    let already_building = c
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| d.producing == Some(o.item));
+                    if room
+                        && cities + count(Settler) < self.profile.settle_cities()
+                        && (count(Settler) < 3 || already_building)
+                        && (c.is_capital || cities >= 4)
+                    {
+                        self.profile.settle_priority()
+                    } else {
+                        -200
+                    }
+                }
+                ProxyProfile::V7 | ProxyProfile::V8Sparta => {
+                    if room
+                        && !threatened
+                        && cities + count(Settler) < self.profile.settle_cities()
+                        && count(Settler) == 0
+                        && melee >= SETTLE_AFTER_SPEARMEN
+                    {
+                        self.profile.settle_priority()
+                    } else {
+                        -200
+                    }
+                }
+            },
             ProductionItem::Unit { unit: Scout } => {
-                if count(Scout) == 0 && self.rival_unknown() && melee >= 2 {
-                    650
+                let want_scout = if self.profile.is_v6() {
+                    self.duel
+                        && self.phase != Phase::Expand
+                        && count(Scout) == 0
+                        && self.rival_unknown()
                 } else {
-                    -100
-                }
+                    count(Scout) == 0 && self.rival_unknown() && melee >= 2
+                };
+                if want_scout { 650 } else { -100 }
             }
             ProductionItem::Unit { unit } => {
                 let ranged_unit = unit_stats(unit).ranged > 0;
+                let infantry_goal = self.infantry_goal();
+                if self.profile.is_v6() {
+                    let needed = if ranged_unit {
+                        ranged < self.ranged_goal(5)
+                    } else {
+                        melee < infantry_goal
+                    };
+                    if !needed || self.ctx.view.economy.gold_per_turn.total < -2 {
+                        return -100;
+                    }
+                    let base = if melee == 0 && !ranged_unit {
+                        750
+                    } else if (self.phase != Phase::Expand
+                        && self.phase != Phase::Consolidate
+                        && (ranged_unit && ranged < 3 || !ranged_unit && melee < 2))
+                        || (!ranged_unit
+                            && melee < 2
+                            && self.ctx.view.research.known.contains(&TechId::Feudalism))
+                    {
+                        760
+                    } else if self.phase == Phase::Expand {
+                        100
+                    } else if !ranged_unit && melee < infantry_goal && ranged >= 2 {
+                        720
+                    } else if threatened {
+                        740
+                    } else if self.phase == Phase::Consolidate || cities >= 5 {
+                        200
+                    } else {
+                        620
+                    };
+                    return base
+                        + if ranged_unit { 20 } else { 0 }
+                        + match unit {
+                            Crossbowman | Musketman => 15,
+                            Pikeman => 10,
+                            _ => 0,
+                        };
+                }
                 let needed = if ranged_unit {
-                    ranged < self.ranged_goal() && melee >= 2
+                    ranged < self.ranged_goal(5) && melee >= 2
                 } else {
-                    melee < self.infantry_goal()
+                    melee < infantry_goal
                 };
-                if !needed || !self.can_support_unit() {
+                let mongols_pause = self.profile == ProxyProfile::V8Mongols
+                    && (35..65).contains(&self.ctx.view.turn);
+                if !needed || !self.can_support_unit() || mongols_pause {
                     return -100;
                 }
                 let base = if ranged_unit {
                     720
+                } else if self.profile == ProxyProfile::V8Sparta {
+                    1000
                 } else if melee < 3 {
                     800
                 } else {
@@ -783,6 +1413,8 @@ impl Plan<'_> {
                             || c.is_capital && self.goal_pending(Faction::Germany)
                         {
                             710
+                        } else if self.profile == ProxyProfile::V8Mongols {
+                            740
                         } else {
                             400
                         }
@@ -799,7 +1431,41 @@ impl Plan<'_> {
                         }
                     }
                     Walls => {
-                        if c.is_capital && self.goal_pending(Faction::Germany) {
+                        if self.profile.is_v6() {
+                            if self.goal_pending(Faction::Sparta)
+                                && self.phase != Phase::Expand
+                                && melee >= 2
+                                && self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .take(2)
+                                    .any(|home| home.id == c.id)
+                            {
+                                return 750;
+                            }
+                            if (self.phase != Phase::Expand && self.goal_pending(Faction::Sparta))
+                                || c.is_capital && self.goal_pending(Faction::Germany)
+                            {
+                                695
+                            } else if threatened {
+                                580
+                            } else {
+                                100
+                            }
+                        } else if self.profile == ProxyProfile::V8Mongols {
+                            if self.ctx.view.turn < 36 {
+                                -100
+                            } else if !c.walls {
+                                if threatened { 980 } else { 830 }
+                            } else if c.is_capital && self.goal_pending(Faction::Germany) {
+                                695
+                            } else if threatened {
+                                580
+                            } else {
+                                100
+                            }
+                        } else if c.is_capital && self.goal_pending(Faction::Germany) {
                             695
                         } else if threatened {
                             580
@@ -814,12 +1480,37 @@ impl Plan<'_> {
                             50
                         }
                     }
+                    YamRelayStation if self.profile == ProxyProfile::V8Mongols => {
+                        let first_expansion = self
+                            .ctx
+                            .own_cities
+                            .iter()
+                            .filter(|city| !city.is_capital)
+                            .map(|city| city.id)
+                            .min();
+                        if cities >= 5 && self.ctx.view.turn >= 60 && first_expansion == Some(c.id)
+                        {
+                            980
+                        } else {
+                            -200
+                        }
+                    }
                     StarFort | GreatLibrary | Pyramids | HagiaSophia | EiffelTower
                     | IterFusionReactor | RoyalArsenal | GrandBazaar | YamRelayStation
                     | ImperialDiwan | Roadworks | AirDefence => -200,
                     ResearchLab => 520,
                     Factory => 440,
-                    Agoge => 80,
+                    Agoge => {
+                        if self.profile == ProxyProfile::V8Sparta
+                            && !c.is_capital
+                            && cities >= 3
+                            && melee >= 5
+                        {
+                            1100
+                        } else {
+                            80
+                        }
+                    }
                 }
             }
         }
@@ -886,15 +1577,14 @@ impl Plan<'_> {
             .tile(u.pos)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = legatum_core::combat::unit_defense_strength_for(
+        let defense = legatum_core::combat::unit_defense_total(
             self.ctx.view.faction_of(u.owner),
             u.kind,
             u.hp,
             terrain,
             u.fortify,
             u.level,
-        )
-        .total;
+        );
         let units: i32 = self
             .ctx
             .enemy_units
@@ -902,13 +1592,12 @@ impl Plan<'_> {
             .filter(|e| e.ranged > 0 && e.pos.distance(u.pos) <= e.range)
             .map(|e| {
                 legatum_core::combat::damage(
-                    legatum_core::combat::unit_ranged_strength_for(
+                    legatum_core::combat::unit_ranged_total(
                         self.ctx.view.faction_of(e.owner),
                         e.kind,
                         e.hp,
                         e.level,
-                    )
-                    .total,
+                    ),
                     defense,
                     120,
                 )
@@ -924,15 +1613,14 @@ impl Plan<'_> {
             .tile(h)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = legatum_core::combat::unit_defense_strength_for(
+        let defense = legatum_core::combat::unit_defense_total(
             self.ctx.view.faction_of(u.owner),
             u.kind,
             u.hp,
             terrain,
             if h == u.pos { u.fortify } else { 0 },
             u.level,
-        )
-        .total;
+        );
         let shield = self.shielding_city(h).filter(|_| u.military);
         let worst = |attack: i32, vs_city: i32| {
             (
@@ -952,13 +1640,12 @@ impl Plan<'_> {
                 let hp = e.hp - self.damage.get(&e.pos).copied().unwrap_or(0);
                 let faction = self.ctx.view.faction_of(e.owner);
                 if e.ranged > 0 && e.pos.distance(h) <= e.range && (hp > 0 || h == u.pos) {
-                    let attack = legatum_core::combat::unit_ranged_strength_for(
+                    let attack = legatum_core::combat::unit_ranged_total(
                         faction,
                         e.kind,
                         if h == u.pos { e.hp } else { hp },
                         e.level,
-                    )
-                    .total;
+                    );
                     let (to_unit, to_city) = worst(
                         attack,
                         attack + legatum_core::data::siege_city_bonus(e.kind),
@@ -991,10 +1678,8 @@ impl Plan<'_> {
                     })
                 });
                 if reachable {
-                    let attack = legatum_core::combat::unit_attack_strength_for(
-                        faction, e.kind, hp, e.level,
-                    )
-                    .total;
+                    let attack =
+                        legatum_core::combat::unit_attack_total(faction, e.kind, hp, e.level);
                     let (to_unit, to_city) = worst(attack, attack);
                     (to_unit, to_city, false)
                 } else {
@@ -1147,6 +1832,27 @@ impl Plan<'_> {
         if u.hp >= if self.fights_wounded() { 25 } else { 50 } {
             return false;
         }
+        if self.profile == ProxyProfile::V8Sparta
+            && self.fights_wounded()
+            && let Some(home) = self.ctx.nearest_own_city(u.pos)
+        {
+            let mut haven: Vec<_> = home
+                .pos
+                .within(1)
+                .into_iter()
+                .filter(|h| self.free(u, *h) && self.incoming(u, *h) == 0)
+                .collect();
+            haven.sort_by_key(|h| (u.pos.distance(*h), *h));
+            for h in haven {
+                if h == u.pos {
+                    self.hold(u);
+                    return true;
+                }
+                if self.go(u, h, false) {
+                    return true;
+                }
+            }
+        }
         if self.exposure(u.pos) == 0 {
             self.hold(u);
             return true;
@@ -1198,9 +1904,6 @@ impl Plan<'_> {
                 {
                     return None;
                 }
-                // The original radius sum preferred distant future tiles over the
-                // first citizens' actual output. Value the center and first ring:
-                // productive, growing cities repay their settler much sooner.
                 let faction = self.ctx.view.faction_of(u.owner);
                 let mut worked: Vec<_> = h
                     .neighbors()
@@ -1219,23 +1922,24 @@ impl Plan<'_> {
                 let center = legatum_core::data::CITY_CENTER_YIELDS
                     + legatum_core::data::terrain_yields(faction, self.ctx.view.tile(h)?.terrain?);
                 let first = worked.iter().take(2).fold(center, |sum, y| sum + *y);
-                // Siege and upgraded infantry need actual, revealed deposits. Claim
-                // a missing strategic supply in the founding ring, not unseen ore.
-                let supply: i32 = self
-                    .ctx
-                    .view
-                    .supply
-                    .iter()
-                    .filter(|s| s.revealed && s.supplied.total == 0)
-                    .map(|s| {
-                        i32::from(h.within(1).into_iter().any(|n| {
-                            self.ctx.view.tile(n).is_some_and(|t| {
-                                t.resource == Some(s.resource)
-                                    && t.owner.is_none_or(|owner| owner == u.owner)
-                            })
-                        })) * 180
-                    })
-                    .sum();
+                let supply: i32 = if self.profile == ProxyProfile::V8Mongols {
+                    0
+                } else {
+                    self.ctx
+                        .view
+                        .supply
+                        .iter()
+                        .filter(|s| s.revealed && s.supplied.total == 0)
+                        .map(|s| {
+                            i32::from(h.within(1).into_iter().any(|n| {
+                                self.ctx.view.tile(n).is_some_and(|t| {
+                                    t.resource == Some(s.resource)
+                                        && t.owner.is_none_or(|owner| owner == u.owner)
+                                })
+                            })) * 180
+                        })
+                        .sum()
+                };
                 let value = score / 3
                     + first.production.max(3) * 45
                     + (first.food - 4).clamp(-2, 5) * 18
@@ -1244,10 +1948,15 @@ impl Plan<'_> {
                 if first_city && field[i] > u.max_moves * 3 {
                     return None;
                 }
+                let dist_weight = if self.profile == ProxyProfile::V8Mongols {
+                    50
+                } else {
+                    10
+                };
                 let value = if first_city {
                     value - 20 * ((field[i] + u.max_moves - 1) / u.max_moves)
                 } else {
-                    value * 100 / (100 + 10 * field[i])
+                    value * 100 / (100 + dist_weight * field[i])
                 };
                 let value = value
                     + if first_city && self.ctx.view.turn >= 4 && h == u.pos {
@@ -1343,6 +2052,9 @@ impl Plan<'_> {
         if u.kind == UnitKind::Scout && self.stalk_settler(u) {
             return;
         }
+        if u.kind == UnitKind::Scout && self.profile_scout_patrol(u) {
+            return;
+        }
         let field = self.ctx.distance_field(u.pos, true);
         let mut frontier: Vec<_> = self
             .ctx
@@ -1368,6 +2080,133 @@ impl Plan<'_> {
             }
         }
         self.hold(u);
+    }
+
+    fn profile_scout_patrol(&mut self, u: &UnitView) -> bool {
+        match self.profile {
+            ProxyProfile::V8Mongols => {
+                // Keep one mobile Scout near a known rival's settlement corridor during the
+                // early Settler wave.
+                if (22..=30).contains(&self.ctx.view.turn)
+                    && self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|v| v.kind == UnitKind::Scout)
+                        .map(|v| v.id)
+                        .nth(1)
+                        .or_else(|| {
+                            self.ctx
+                                .own_units
+                                .iter()
+                                .filter(|v| v.kind == UnitKind::Scout)
+                                .map(|v| v.id)
+                                .min()
+                        })
+                        == Some(u.id)
+                    && let Some(home) = self.ctx.own_cities.iter().find(|c| c.is_capital)
+                    && let Some(rival) = self
+                        .ctx
+                        .view
+                        .cities
+                        .iter()
+                        .filter(|c| !self.ctx.view.same_team(c.owner, home.owner))
+                        .filter(|c| (5..=12).contains(&home.pos.distance(c.pos)))
+                        .min_by_key(|c| (u.pos.distance(c.pos), c.id))
+                {
+                    let mut watch: Vec<_> = rival
+                        .pos
+                        .within(2)
+                        .into_iter()
+                        .filter(|h| (1..=2).contains(&h.distance(rival.pos)))
+                        .filter(|h| h.distance(home.pos) < rival.pos.distance(home.pos))
+                        .filter(|h| self.free(u, *h) && self.exposure(*h) == 0)
+                        .collect();
+                    watch.sort_by_key(|h| {
+                        (h.distance(rival.pos), Reverse(h.r), u.pos.distance(*h), *h)
+                    });
+                    for h in watch {
+                        if h == u.pos {
+                            self.hold(u);
+                            return true;
+                        }
+                        if self.go(u, h, false) {
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            ProxyProfile::V8Sparta => {
+                // Follow the starting Scout's western approach long enough to reveal the
+                // near neighbour before its first Wall closes the cheap-conquest window.
+                if self.ctx.view.turn <= 12
+                    && let Some(home) = self.ctx.own_cities.iter().find(|c| c.is_capital)
+                    && !self.ctx.view.cities.iter().any(|c| {
+                        !self.ctx.view.same_team(c.owner, home.owner) && c.pos.q < home.pos.q
+                    })
+                {
+                    let field = self.ctx.distance_field(u.pos, true);
+                    let mut west: Vec<_> = self
+                        .ctx
+                        .frontier
+                        .iter()
+                        .copied()
+                        .filter(|h| h.q <= home.pos.q - 2 && h.r <= home.pos.r)
+                        .filter(|h| self.exposure(*h) == 0)
+                        .filter_map(|h| {
+                            let d = field[self.ctx.view.index(h)?];
+                            (d != UNREACHABLE)
+                                .then_some((d * 5 - self.ctx.unexplored_near(h) * 4 + h.q * 10, h))
+                        })
+                        .collect();
+                    west.sort();
+                    for (_, h) in west {
+                        if self.go(u, h, false) {
+                            return true;
+                        }
+                    }
+                }
+                // The first war is already fixed by T24. Search the nearer eastern
+                // corridor now so the army knows its next neighbour when that war ends.
+                if (24..=35).contains(&self.ctx.view.turn)
+                    && let Some(home) = self.ctx.own_cities.iter().find(|c| c.is_capital)
+                    && self.ctx.view.cities.iter().any(|c| {
+                        !self.ctx.view.same_team(c.owner, home.owner) && c.pos.q < home.pos.q
+                    })
+                    && !self.ctx.view.cities.iter().any(|c| {
+                        !self.ctx.view.same_team(c.owner, home.owner) && c.pos.q > home.pos.q + 4
+                    })
+                {
+                    let field = self.ctx.distance_field(u.pos, true);
+                    let mut corridor: Vec<_> = self
+                        .ctx
+                        .frontier
+                        .iter()
+                        .copied()
+                        .filter(|h| h.q > home.pos.q + 2 && h.r < home.pos.r)
+                        .filter(|h| (4..=10).contains(&h.distance(home.pos)))
+                        .filter(|h| self.exposure(*h) == 0)
+                        .filter_map(|h| {
+                            let d = field[self.ctx.view.index(h)?];
+                            (d != UNREACHABLE).then_some((
+                                (h.distance(home.pos) - 7).abs() * 8 + d * 6
+                                    - self.ctx.unexplored_near(h) * 5,
+                                h,
+                            ))
+                        })
+                        .collect();
+                    corridor.sort();
+                    for (_, h) in corridor {
+                        if self.go(u, h, false) {
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            ProxyProfile::V6 | ProxyProfile::V7 => false,
+        }
     }
 
     fn army(&mut self, u: &UnitView) {
@@ -1432,6 +2271,11 @@ impl Plan<'_> {
                 .cities
                 .iter()
                 .find(|c| c.owner != u.owner && c.pos == h);
+            if self.profile == ProxyProfile::V8Sparta
+                && city.is_some_and(|c| c.walls && !self.assault_ready(c))
+            {
+                continue;
+            }
             let remaining = f.defender_hp
                 - if u.ranged > 0 {
                     self.damage.get(&h).copied().unwrap_or(0)
@@ -1443,9 +2287,7 @@ impl Plan<'_> {
                     continue;
                 }
             } else {
-                // A city assault trades hit points for the city; an Sparta army that
-                // fights on while wounded accepts any attack it survives.
-                let assault = city.is_some() && self.assault_force(h) >= 2;
+                let assault = !self.profile.is_v6() && city.is_some() && self.assault_force(h) >= 2;
                 let reserve = if self.fights_wounded() {
                     0
                 } else if f.win_chance >= 90 {
@@ -1511,11 +2353,14 @@ impl Plan<'_> {
             }
             return;
         }
-        let besieging = self.target.is_some_and(|id| {
-            self.ctx.view.cities.iter().any(|c| {
-                c.id == id && self.ctx.view.at_war(u.owner, c.owner) && c.pos.distance(u.pos) <= 2
-            })
-        });
+        let besieging = !self.profile.is_v6()
+            && self.target.is_some_and(|id| {
+                self.ctx.view.cities.iter().any(|c| {
+                    c.id == id
+                        && self.ctx.view.at_war(u.owner, c.owner)
+                        && c.pos.distance(u.pos) <= 2
+                })
+            });
         if u.hp < self.rest_hp() && danger == 0 && !(besieging && u.hp >= 40) {
             self.hold(u);
             return;
@@ -1526,11 +2371,30 @@ impl Plan<'_> {
         if self.capture_settler(u) {
             return;
         }
-        if self.guard_city(u) {
-            return;
-        }
-        if self.intercept(u) {
-            return;
+        if self.profile.is_v6() {
+            if self.goal_garrison(u) {
+                return;
+            }
+            if self.intercept(u) {
+                return;
+            }
+        } else {
+            let at_front = self.profile == ProxyProfile::V8Sparta
+                && self.ctx.own_cities.len() >= 5
+                && self.target.is_some_and(|id| {
+                    self.ctx.view.cities.iter().any(|c| {
+                        c.id == id
+                            && self.ctx.view.at_war(u.owner, c.owner)
+                            && u.pos.distance(c.pos) <= 6
+                            && self.assault_force(c.pos) >= 3
+                    })
+                });
+            if !at_front && self.guard_city(u) {
+                return;
+            }
+            if !at_front && self.intercept(u) {
+                return;
+            }
         }
         // Hold a fresh capture against visible counterattacks until the city recovers.
         if u.ranged == 0
@@ -1551,7 +2415,7 @@ impl Plan<'_> {
             self.explore(u);
             return;
         }
-        if u.ranged == 0 && self.stalk_settler(u) {
+        if !self.profile.is_v6() && u.ranged == 0 && self.stalk_settler(u) {
             return;
         }
         if self.march(u) {
@@ -1563,6 +2427,23 @@ impl Plan<'_> {
     /// With no rival city known (the scouts are dead or never found it), one infantryman
     /// looks for it while the rest of the army waits: a campaign needs a target.
     fn seek_rival(&self, u: &UnitView) -> bool {
+        if self.profile.is_v6() {
+            return self.duel
+                && self.phase != Phase::Expand
+                && self.target.is_none()
+                && self.rival_unknown()
+                && u.ranged == 0
+                && u.kind != UnitKind::Scout
+                && !self.ctx.own_units.iter().any(|v| v.kind == UnitKind::Scout)
+                && self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|v| v.military && v.ranged == 0 && v.kind != UnitKind::Scout)
+                    .map(|v| v.id)
+                    .min()
+                    == Some(u.id);
+        }
         let mut infantry: Vec<_> = self
             .ctx
             .own_units
@@ -1705,6 +2586,74 @@ impl Plan<'_> {
             }
             if self.go(u, h, false) {
                 return true;
+            }
+        }
+        false
+    }
+
+    fn goal_garrison(&mut self, u: &UnitView) -> bool {
+        if !self.goal_pending(Faction::Sparta) || !legatum_core::data::sparta_home_guard(u.kind) {
+            return false;
+        }
+        let mut assigned = BTreeSet::new();
+        for city in self
+            .ctx
+            .own_cities
+            .clone()
+            .into_iter()
+            .filter(|c| c.walls)
+            .take(2)
+        {
+            let nearest = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|v| {
+                    legatum_core::data::sparta_home_guard(v.kind) && !assigned.contains(&v.id)
+                })
+                .min_by_key(|v| {
+                    (
+                        legatum_core::data::is_veteran_infantry(v.kind),
+                        v.pos.distance(city.pos),
+                        v.id,
+                    )
+                });
+            if let Some(v) = nearest {
+                assigned.insert(v.id);
+                if v.id == u.id {
+                    if u.pos == city.pos {
+                        self.hold(u);
+                        return true;
+                    }
+                    return self.go(u, city.pos, false);
+                }
+            }
+        }
+        if assigned.len() == 2 && legatum_core::data::is_veteran_infantry(u.kind) && u.hp >= 80 {
+            let mut positions: Vec<_> = self
+                .ctx
+                .view
+                .tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| {
+                    let h = self.ctx.hex_at(i);
+                    (t.owner
+                        .is_some_and(|owner| self.ctx.view.at_war(u.owner, owner))
+                        && self.free(u, h)
+                        && self.exposure(h) == 0)
+                        .then_some(h)
+                })
+                .collect();
+            positions.sort_by_key(|h| (u.pos.distance(*h), *h));
+            for h in positions {
+                if h == u.pos {
+                    self.hold(u);
+                    return true;
+                }
+                if self.go(u, h, false) {
+                    return true;
+                }
             }
         }
         false

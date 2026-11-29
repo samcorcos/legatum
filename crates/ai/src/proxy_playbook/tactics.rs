@@ -9,7 +9,7 @@ impl Plan<'_> {
             return false;
         };
         let reserve = 30 + (-self.ctx.view.economy.gold_per_turn.total).max(0) * 12;
-        if self.gold < cost + reserve {
+        if (self.profile.is_v6() && self.phase == Phase::Expand) || self.gold < cost + reserve {
             return false;
         }
         self.gold -= cost;
@@ -21,10 +21,17 @@ impl Plan<'_> {
     /// Scout raids follow only visible settlers; a remembered sighting never
     /// becomes a live target. At Peace, stage outside borders for a legal war.
     pub(super) fn stalk_settler(&mut self, u: &UnitView) -> bool {
-        if u.hp < 60 {
+        let min_hp = if self.profile.is_v6() { 75 } else { 60 };
+        if u.hp < min_hp {
             return false;
         }
         let v = self.ctx.view;
+        let can_open_war = if self.profile.is_v6() {
+            self.ctx.own_cities.len() >= 2
+                && !v.players.iter().any(|p| p.alive && v.at_war(u.owner, p.id))
+        } else {
+            !self.ctx.own_cities.is_empty()
+        };
         let mut targets: Vec<_> = v
             .units
             .iter()
@@ -33,7 +40,7 @@ impl Plan<'_> {
                     && !v.same_team(u.owner, e.owner)
                     && e.pos.distance(u.pos) <= 6
                     && (v.at_war(u.owner, e.owner)
-                        || !self.ctx.own_cities.is_empty()
+                        || can_open_war
                             && self.legal(&Order::DeclareWar {
                                 against: v.team_of(e.owner),
                                 breach: false,

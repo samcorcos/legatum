@@ -3,7 +3,9 @@ use super::*;
 
 impl Plan<'_> {
     pub(super) fn buy_infrastructure(&mut self) {
-        if self.ctx.own_cities.len() < 5 {
+        if (!self.profile.is_v6() || self.phase != Phase::Consolidate)
+            && self.ctx.own_cities.len() < 5
+        {
             return;
         }
         let mut reserve = 50 + (-self.ctx.view.economy.gold_per_turn.total).max(0) * 12;

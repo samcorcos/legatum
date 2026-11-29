@@ -28,7 +28,7 @@ fn movement_will_not_stage_units_inside_an_allied_city() {
             war_id: None,
             declarers: vec![],
         });
-    let mut plan = HumanPlaybookV7Brain::default().build_plan(&view);
+    let mut plan = HumanPlaybookV7Brain::default().0.build_plan(&view);
     for unit in view.units.iter().filter(|u| u.owner == ME) {
         assert!(
             !plan.go(unit, city_pos, false),
@@ -188,10 +188,9 @@ fn assault_view() -> PlayerView {
 }
 
 fn conquering() -> HumanPlaybookV7Brain {
-    HumanPlaybookV7Brain {
-        phase: Phase::Conquer,
-        ..Default::default()
-    }
+    let mut b = HumanPlaybookV7Brain::default();
+    b.0.phase = Phase::Conquer;
+    b
 }
 
 #[test]
@@ -284,23 +283,23 @@ fn never_consolidates_after_captures_and_rolls_on_to_the_next_city() {
     let view = economy();
     let mut brain = conquering();
     brain.orders(&view);
-    assert!(brain.target.is_some());
+    assert!(brain.0.target.is_some());
     let mut captured = view.clone();
     captured.cities[3].owner = ME;
     captured.cities[3].detail = captured.cities[0].detail.clone();
     captured.turn += 1;
     brain.orders(&captured);
-    assert_eq!(brain.captured_cities.len(), 1);
+    assert_eq!(brain.0.captured_cities.len(), 1);
     // The army's next target is the rival's other city.
-    assert_eq!(brain.target, Some(CityId(5)));
+    assert_eq!(brain.0.target, Some(CityId(5)));
     captured.cities[4].owner = ME;
     captured.cities[4].detail = captured.cities[0].detail.clone();
     let orders = brain.orders(&captured);
-    assert_eq!(brain.phase, Phase::Conquer);
+    assert_eq!(brain.0.phase, Phase::Conquer);
     // Late in the game, with five cities and three captures, there is still no peace.
     captured.turn = 230 + 40;
     let orders_late = brain.orders(&captured);
-    assert_eq!(brain.phase, Phase::Conquer);
+    assert_eq!(brain.0.phase, Phase::Conquer);
     for orders in [orders, orders_late] {
         assert!(
             !orders
@@ -358,6 +357,7 @@ fn a_stalled_war_asks_for_peace_and_moves_the_army_to_another_front() {
     );
     let owner_of_target = |brain: &HumanPlaybookV7Brain| {
         brain
+            .0
             .target
             .and_then(|id| view.cities.iter().find(|c| c.id == id))
             .map(|c| c.owner)
