@@ -620,23 +620,25 @@ impl Planner<'_> {
                 && city.hp == 0
                 && v.tile(pos).is_some_and(|t| t.visible)
                 && !v.units.iter().any(|e| e.pos == pos && e.military)
-            {
-                if let Some(u) = self.free(&active).into_iter().find(|u| {
+                && let Some(u) = self.free(&active).into_iter().find(|u| {
                     u.military
                         && u.pos.distance(pos) == 1
                         && data::attacks_in_melee(u.kind)
                         && !data::is_aircraft(u.kind)
+                        // Rome capture guards can substitute a unit outside the active roster.
+                        && !(city.occupation_lock.is_some()
+                            && (self.rome_recruit_captures() || self.colonia_reserved(u)))
                         && self.reaches_this_turn(u, pos)
                         && !self.too_risky(u, pos)
-                }) {
-                    self.unit_order(
-                        u.id,
-                        Order::MoveUnit {
-                            unit: u.id,
-                            to: pos,
-                        },
-                    );
-                }
+                })
+            {
+                self.unit_order(
+                    u.id,
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: pos,
+                    },
+                );
             }
             for u in self.free(&active) {
                 if u.pos.distance(pos) <= ASSEMBLED {
@@ -1019,6 +1021,65 @@ mod tests {
             unit: UnitId(1),
             to: off(18, 5)
         }));
+    }
+
+    #[test]
+    fn assembly_capture_cannot_substitute_a_released_roman_recruit() {
+        let mut v = capture_view();
+        v.players[ME.0 as usize].faction = Faction::Rome;
+        v.cities.iter_mut().find(|c| c.id == CityId(1)).unwrap().pos = off(23, 5);
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .occupation_lock = Some(ENEMY);
+        let veteran = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+        veteran.level = 1;
+        veteran.xp = Some(16);
+        let extra = ViewBuilder::new(40, 20)
+            .unit(4, ME, UnitKind::Spearman, off(19, 5))
+            .unit(99, ENEMY, UnitKind::Spearman, off(24, 5))
+            .build();
+        v.units.extend(extra.units);
+        let setup = || {
+            let mut p = planner(&v, 1, strike(&v));
+            p.faction = Faction::Rome;
+            p.decisions.operation_assembly_capture = 1;
+            p.decisions.roman_founders = 1;
+            p.decisions.rome_found_now = 1;
+            p.decisions.rome_recruit_captures = 1;
+            p.decisions.rome_colonia = 0;
+            p
+        };
+        // Prove the ordinary order helper can redirect this veteran to the home recruit.
+        let mut control = setup();
+        control.unit_order(
+            UnitId(1),
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: off(18, 5),
+            },
+        );
+        assert!(control.orders.contains(&Order::MoveUnit {
+            unit: UnitId(4),
+            to: off(18, 5)
+        }));
+        let mut p = setup();
+        p.execute_operation();
+        assert_eq!(
+            p.campaigns.operation.as_ref().unwrap().phase,
+            Phase::Assemble
+        );
+        assert_eq!(p.campaigns.operation.as_ref().unwrap().log.overrides, 1);
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if *to == off(18, 5)))
+        );
+        assert!(
+            !p.has_acted(UnitId(4)),
+            "home defender remains available to defense"
+        );
     }
 
     #[test]

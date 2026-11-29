@@ -26,7 +26,11 @@ gene before the ordinary assembly hold. It issues at most one capture order,
 using the existing known-path/reach and melee-risk checks, and leaves the phase
 and the other units' assembly orders alone. It checks the target still belongs
 to the operation's enemy team and rejects any military occupant, including a
-friendly one. Existing operation activation and home-defense releases remain
+friendly one. Occupation-lock targets are excluded when Rome recruit substitution
+is active or the selected unit is Colonia-reserved: the ordinary order guards can
+otherwise substitute a unit outside the operation, including a released home
+defender. A regression demonstrates that substitution and prevents the shortcut
+from invoking it. Existing operation activation and home-defense releases remain
 in force.
 
 ## Validation plan
