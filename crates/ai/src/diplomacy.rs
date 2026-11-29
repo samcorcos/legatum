@@ -661,7 +661,7 @@ impl Planner<'_> {
                 .is_some_and(|a| a.blocked_reason.is_none())
         };
         let deals = v.diplomacy.deals;
-        let (mut budget, mut handled, mut decisions) = self.respond_to_proposals(None);
+        let (budget, mut handled, mut decisions) = self.respond_to_proposals(None);
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
         // and at Peace with the rest.
         for call in &v.diplomacy.calls {
