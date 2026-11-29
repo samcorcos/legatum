@@ -39,17 +39,17 @@ it('lists the ally who would join the war you are defending', () => {
   show(client.view(0), { diplomacyTeam: 1 });
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 1, enemy: 2 }]);
-  expect(container.querySelector('.empire-row.open')!.textContent).toMatch(/would join your war against/);
-  expect(container.querySelector('.empire-row.open')!.textContent).not.toMatch(/You would join the war/);
+  expect(container.querySelector('.empire-detail')!.textContent).toMatch(/would join your war against/);
+  expect(container.querySelector('.empire-detail')!.textContent).not.toMatch(/You would join the war/);
 });
 
 it('says which war you would join before you sign', () => {
   Object.assign(relation(1, 2), { state: 'War', war_id: 1, declarers: [2], effective_turn: 2 });
   client.debugState().diplomacy!.next_war_id = 1;
   show(client.view(0), { diplomacyTeam: 1 });
-  expect(container.querySelector('.empire-row.open')!.textContent).toMatch(/Joins you to the war against/);
+  expect(container.querySelector('.empire-detail')!.textContent).toMatch(/Joins you to the war against/);
   // Directly under the Offer Alliance button.
-  expect(container.querySelector('.empire-row.open .diplomacy-action button[aria-label="Offer Alliance"] + [data-testid=join-war]')).not.toBeNull();
+  expect(container.querySelector('.empire-detail .diplomacy-action button[aria-label="Offer Alliance"] + [data-testid=join-war]')).not.toBeNull();
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 0, enemy: 2 }]);
 });
@@ -59,7 +59,7 @@ it('says which allies defend a declaration\'s target and which of yours are aske
   Object.assign(relation(2, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
   client.debugState().diplomacy!.next_treaty_id = 2;
   show(client.view(0), { diplomacyTeam: 2 });
-  const text = container.querySelector('.empire-row.open')!.textContent!;
+  const text = container.querySelector('.empire-detail')!.textContent!;
   expect(text).toMatch(/would defend them and be at War with you at once/);
   expect(text).toMatch(/your ally, would be asked to join this war\. Each may decline/);
 });
@@ -137,7 +137,7 @@ it('names the allied enemy on an outgoing Peace action', () => {
   const view = client.view(0);
   expect(view.diplomacy.actions.some((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 2)).toBe(true);
   show(view, { diplomacyTeam: 2 });
-  const text = container.querySelector('.empire-row.open')!.textContent!;
+  const text = container.querySelector('.empire-detail')!.textContent!;
   expect(text).toMatch(/Peace with .+: ends only your war with/);
   expect(text).toMatch(/Your war with .+ continues/);
 });

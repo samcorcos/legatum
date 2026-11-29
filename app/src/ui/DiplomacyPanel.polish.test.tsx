@@ -75,7 +75,7 @@ describe('an offer waiting for an answer', () => {
     render();
     const them = possessiveName(empireTitle(view, 1));
     expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
-    expect(container.querySelector('.empire-row.open .diplomacy-unavailable')!.textContent)
+    expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
       .toBe(`Not now: Offer Alliance, Offer Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.textContent).not.toContain('outstanding proposal');
   });
@@ -137,7 +137,7 @@ describe('one diplomatic order per empire per turn', () => {
     render();
     act(() => button('Offer Open Borders')!.click());
     expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]);
-    const notes = [...container.querySelectorAll('.empire-row.open .diplomacy-action')]
+    const notes = [...container.querySelectorAll('.empire-detail .diplomacy-action')]
       .flatMap((a) => a.querySelector('[data-testid=diplomacy-replaces]') ? [[a.querySelector('button')!.textContent, a.querySelector('[data-testid=diplomacy-replaces]')!.textContent]] : []);
     expect(notes).toContainEqual(['Offer Alliance', ' Replaces your Open Borders offer']);
     expect(notes.find(([b]) => b?.startsWith('Declare War'))?.[1]).toBe(' Replaces your Open Borders offer');

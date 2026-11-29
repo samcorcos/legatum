@@ -6,6 +6,7 @@ import { LoadingScreen, useLoadingPlate } from './screens/LoadingScreen';
 import { usePerfOverlay } from './ui/perfOverlayState';
 import { installPressFeedback } from './feel/pressFeedback';
 import { ClientErrorScreen } from './screens/ClientErrorScreen';
+import { markTitleReady } from './perfTelemetry';
 import './feel/pressFeedback.css';
 
 // Non-initial screens and the opt-in performance overlay stay out of the Title screen entry bundle.
@@ -30,6 +31,9 @@ export function App() {
   useEffect(() => {
     boot();
   }, [boot]);
+  useEffect(() => {
+    if (booted && screen === 'title') markTitleReady();
+  }, [booted, screen]);
   const loading = !!busy && LOADING_TASKS.has(busy);
   const plate = useLoadingPlate(loading, busy);
   if (!booted) return <LoadingScreen task="Loading…" />;

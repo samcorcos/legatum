@@ -10,6 +10,25 @@ name: Deploy web
 on:
   push:
     branches: [master]
+    # Only deploy when files that can affect app/dist or the hosted smoke check change;
+    # docs, learnings, skills, sim/analysis crates, and non-hosted tests skip deploy.
+    paths:
+      - 'app/**'
+      - '!app/**/*.test.ts'
+      - '!app/**/*.test.tsx'
+      - '!app/e2e/tour/**'
+      - 'crates/core/**'
+      - 'crates/ai/**'
+      - 'crates/wasm/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.nvmrc'
+      - 'scripts/build-wasm.sh'
+      - 'scripts/build-web.sh'
+      - 'tools/release/**'
+      - 'docs/media/legatum-teaser.mp4'
+      - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
 permissions:
