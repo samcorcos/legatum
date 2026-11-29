@@ -206,11 +206,6 @@ dialog.diplomacy-takeover::backdrop {
 .vp-foot { flex-wrap: wrap; gap: 8px; }
 .vp-foot .link + .link { margin-left: 12px; }
 
-/* The name gives way (ellipsis) so the relation badge is never cut; the label itself doesn't clip, or it
-   shaves the badge's frame (Playtest 8: "Alliance" and "War · new" cut off in race rows). */
-.vp-row .vp-label { overflow: visible; text-overflow: clip; min-width: 0; }
-.vp-row .vp-team-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-
 /* Race-row crests open diplomacy. Keep the medallion's footprint so eight empires still fit
    above the This Turn panel; a ring (not a 32px box) shows they are clickable before hover. */
 .vp-player.icon-btn { width: auto; height: auto; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--rule-2); }

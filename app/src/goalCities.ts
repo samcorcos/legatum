@@ -152,15 +152,6 @@ export function tombPublicLine(st: TombStatus): string {
     : `Royal Tomb paused at ${st.turns} of ${st.target} turns.`;
 }
 
-/** Egypt's own meter label, from the structured view (the core's label says the same in its own words). */
-export function ownTombLabel(view: PlayerView): string | null {
-  const t = view.actions?.tomb;
-  if (!t) return null;
-  const standing = goalCities(view).find((g) => g.kind === 'tomb' && g.of === view.me);
-  if (standing) return standing.holder === view.me ? `The Royal Tomb stands in ${standing.name}` : `A rival holds the Royal Tomb in ${standing.name}`;
-  return t.working ? `Building the Royal Tomb · ${t.turns} of ${t.target} turns` : `${t.turns} of ${t.target} turns of work on the Royal Tomb`;
-}
-
 /** The city the tomb would stand in now, named, for the confirm ("it will stand in Thebes"). */
 export function tombSiteName(view: PlayerView): string | null {
   const id = view.actions?.tomb?.site;
@@ -185,8 +176,6 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
 
 /** The city panel's and the overview's note on a stopped city. */
 export const TOMB_CITY_NOTE = 'Working on the Royal Tomb: this city does not build or grow.';
-/** The core's breakdown line for the stop (`economy.rs`): a yield row with this label is the tomb's. */
-export const TOMB_BREAKDOWN_LABEL = 'The Royal Tomb: this city works on it';
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {
