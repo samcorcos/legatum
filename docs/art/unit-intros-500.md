@@ -4,9 +4,9 @@ Approved scope: every current player-acquirable unit identity, including faction
 
 ## Delivery state
 
-The fixed producer handoff `be7fa460` supplies 43 unit film records. This branch imports only those unit entries, exact prompt/selection records, unit inventory and unit provenance rows; non-unit manifest entries are preserved. The registry covers 47 eligible identities using the existing art mapping. The remaining four identities reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement.
+The fixed producer handoff `9165498e` supplies all 47 eligible unit film records. This branch imports only those unit entries, exact prompt/selection records, unit inventory and unit provenance rows; non-unit manifest entries are preserved. The registry covers 47 eligible identities using the existing art mapping. All eligible identities now have producer-delivered films. Missing manifest entries still reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement. Heir remains excluded.
 
-Producer reports of delivery verification, provisional frame review and speech screening remain attributed evidence. Cloud live decoding/playback remains blocked by the unchanged network condition; independent art and listening reviews remain required. Exact prompt records preserve rejected sources, selected cuts and historical deviations (including the Musketman flintlock selection). The inherited #477 tracked-MP4 guard still fails for eleven intentionally retained files; this integration does not weaken it.
+Producer reports of delivery verification, provisional frame review and speech screening remain attributed evidence. Cloud live decoding/playback remains blocked by the unchanged network condition; independent art and listening reviews remain required. Exact prompt records preserve rejected sources, selected cuts and historical deviations (including the Musketman flintlock selection and Panzer’s stylized six-large-wheel/no-skirts vehicle, not a verified Panzer IV). The inherited #477 tracked-MP4 guard still fails for eleven intentionally retained files; this integration does not weaken it.
 
 ## Behavior
 

@@ -131,12 +131,14 @@ for (const id of ['keshig', 'musketman'] as const) {
   });
 }
 
-it('shows a complete faction card while its film is pending instead of substituting a base-unit film', () => {
+it('shows a complete faction card when its film lookup is unavailable instead of substituting a base-unit film', () => {
   const report = useGame.getState().report!;
   const moment = report.moments![0][0];
   useGame.setState({ report: { ...report, moments: [[{ ...moment, unitIntro: { id: 'panzer', kind: 'Tank', faction: 'Germany' } }]] } });
   render();
-  expect(filmManifest.films).not.toHaveProperty('unit/panzer');
+  expect(filmManifest.films).toHaveProperty('unit/panzer');
+  // Simulate unavailable metadata even after the production roster is complete.
+  expect(vi.mocked(filmUrl).mock.results.at(-1)?.value).toBeNull();
   expect(filmUrl).toHaveBeenCalledWith('unit/panzer');
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('h2')?.textContent).toBe('Panzer');
