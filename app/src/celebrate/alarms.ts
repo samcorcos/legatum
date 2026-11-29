@@ -50,8 +50,8 @@ export interface Alarm {
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
-  /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms and cooldown. */
-  peaceOffer?: { proposalId: number; gold: number; retryTurn?: number };
+  /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
+  peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId };
 }
 
 // A team starting its win countdown comes right after a war on you: it decides the game.
@@ -130,16 +130,13 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       && (e.proposal.kind ?? 'Peace') === 'Peace' && e.proposal.from === me) {
       const p = e.proposal;
       if (out.some((a) => a.peaceOffer?.proposalId === p.id)) return;
-      const retryTurn = after.diplomacy?.peace_cooldowns?.find(
-        (c) => c.from === me && c.to === p.to && (c.kind ?? 'Peace') === 'Peace' && c.retry_turn > after.turn,
-      )?.retry_turn;
       out.push({
         kind: e.type === 'ProposalRejected' ? 'peaceDeclined' : 'peaceExpired',
         team: p.to,
         events: [i],
         line: line(e),
         effectiveTurn: e.effective_turn,
-        peaceOffer: { proposalId: p.id, gold: p.gold ?? 0, ...(retryTurn !== undefined ? { retryTurn } : {}) },
+        peaceOffer: { proposalId: p.id, gold: p.gold ?? 0, proposer: p.proposer },
       });
     } else if (e.type === 'TreatyActivated') {
       const r = e.relation;
@@ -246,23 +243,25 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
 export function peaceOfferFacts(view: PlayerView, a: Alarm): { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] {
   const them = empireTitle(view, a.team);
   const gold = a.peaceOffer?.gold ?? 0;
+  const proposer = a.peaceOffer?.proposer;
+  const actor = proposer === undefined || proposer === view.me
+    ? 'You'
+    : (view.players.find((p) => p.id === proposer)?.name ?? 'Your team');
   const terms = gold > 0
-    ? `Peace + ${gold} Gold paid to ${them}`
+    ? `${actor} offered ${gold} Gold for Peace.`
     : gold < 0
-      ? `Peace + ${-gold} Gold demanded from ${them}`
-      : 'Peace (no Gold)';
-  const label = a.kind === 'peaceDeclined' ? 'Declined terms' : 'Unanswered terms';
+      ? `${actor} asked for ${-gold} Gold for Peace.`
+      : `${actor} offered Peace (no Gold).`;
   const facts: { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] = [
     { tone: 'bad', strong: true, text: `The war with ${them} continues.` },
-    { tone: 'neutral', text: `${label}: ${terms}.` },
+    { tone: 'neutral', text: terms },
   ];
   const atWar = view.diplomacy?.relations.some((r) =>
     r.state === 'War' && ((r.a === view.team && r.b === a.team) || (r.b === view.team && r.a === a.team)));
   const blocked = atWar ? view.diplomacy?.actions?.find(
     (act) => act.order.type === 'ProposeTreaty' && act.order.to === a.team && (act.order.kind ?? 'Peace') === 'Peace',
   )?.blocked_reason : null;
-  if (a.peaceOffer?.retryTurn !== undefined) facts.push({ tone: 'neutral', text: `Peace cooldown until turn ${a.peaceOffer.retryTurn}.` });
-  else if (blocked) facts.push({ tone: 'neutral', text: blocked });
+  if (blocked) facts.push({ tone: 'neutral', text: blocked });
   return facts;
 }
 
