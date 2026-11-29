@@ -404,19 +404,24 @@ pub fn check_heal(state: &GameState, u: &crate::state::Unit) -> Result<(), Strin
     Ok(())
 }
 
-/// Occupation lock: the refusal when `order` would take a locked unit out of its city, or
-/// disband it to dodge the lock (`rules::occupation`). Staying put, fortifying, healing and
-/// shooting are never refused.
+/// Occupation lock: the refusal when `order` would take a locked unit out of its city, disband it
+/// to dodge the lock, or shoot / enable auto-fire while holding the city (`rules::occupation`).
+/// Staying put, fortifying, and healing are never refused.
 fn occupation_refusal(state: &GameState, u: &crate::state::Unit, order: &Order) -> Option<String> {
-    let leaves = match order {
-        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => *to != u.pos,
-        Order::SetAutomation { automation, .. } => automation.is_some(),
-        Order::DisbandUnit { .. } => true,
-        _ => false,
-    };
-    leaves
-        .then(|| super::occupation::refusal(state, u))
-        .flatten()
+    match order {
+        Order::RangedAttack { .. } | Order::SetAutoFire { enabled: true, .. } => {
+            super::occupation::ranged_refusal(state, u)
+        }
+        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos => {
+            super::occupation::refusal(state, u)
+        }
+        Order::SetAutomation {
+            automation: Some(_),
+            ..
+        }
+        | Order::DisbandUnit { .. } => super::occupation::refusal(state, u),
+        _ => None,
+    }
 }
 
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
