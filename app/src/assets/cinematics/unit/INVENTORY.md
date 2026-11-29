@@ -41,13 +41,13 @@ Expanded scope approved November 28 in #500. Snapshot: current base and faction 
 | `rocket-artillery` | Uploaded; provisional visual review |
 | `jet-fighter` | Uploaded; provisional visual review |
 | `jet-bomber` | Uploaded; provisional visual review |
-| `spartan-hoplite` | Queued |
+| `spartan-hoplite` | Uploaded; provisional visual review |
 | `keshig` | Uploaded; provisional visual review |
-| `tagmatic-soldier` | Queued |
-| `legionary` | Queued |
-| `eagle-warrior` | Queued |
-| `chariot-archer` | Queued |
-| `gaesatae` | Queued |
+| `tagmatic-soldier` | Uploaded; provisional visual review |
+| `legionary` | Uploaded; provisional visual review |
+| `eagle-warrior` | Uploaded; provisional visual review |
+| `chariot-archer` | Uploaded; provisional visual review |
+| `gaesatae` | Uploaded; provisional visual review |
 | `peltast` | Queued |
 | `war-elephant` | Queued |
 | `reislaufer` | Queued |

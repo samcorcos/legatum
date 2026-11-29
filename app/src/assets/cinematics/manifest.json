@@ -397,6 +397,42 @@
       "sha256": "316ab199c12419ec943f1a4c0780b8632a27b433d161708813a98b4c0eee4650",
       "bytes": 1348397,
       "durationSeconds": 8.043
+    },
+    "unit/tagmatic-soldier": {
+      "url": "https://cinematics.playlegatum.com/unit/tagmatic-soldier/4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483.mp4",
+      "sha256": "4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483",
+      "bytes": 465800,
+      "durationSeconds": 4.5
+    },
+    "unit/spartan-hoplite": {
+      "url": "https://cinematics.playlegatum.com/unit/spartan-hoplite/b91c806c1f103948dae05e6fb499cb9e0b6b69acf110cc47c6a41c5da2f56991.mp4",
+      "sha256": "b91c806c1f103948dae05e6fb499cb9e0b6b69acf110cc47c6a41c5da2f56991",
+      "bytes": 1797604,
+      "durationSeconds": 8.043
+    },
+    "unit/legionary": {
+      "url": "https://cinematics.playlegatum.com/unit/legionary/0319fafb60ab0ab94391884c6695731b6b42865dc181aa8b383d401f4963a75c.mp4",
+      "sha256": "0319fafb60ab0ab94391884c6695731b6b42865dc181aa8b383d401f4963a75c",
+      "bytes": 1060345,
+      "durationSeconds": 8.043
+    },
+    "unit/eagle-warrior": {
+      "url": "https://cinematics.playlegatum.com/unit/eagle-warrior/24662c9795ad39b5f7920f3f807c20db9f390d5bc46a88c3cc1dd2deae713c41.mp4",
+      "sha256": "24662c9795ad39b5f7920f3f807c20db9f390d5bc46a88c3cc1dd2deae713c41",
+      "bytes": 879763,
+      "durationSeconds": 8.043
+    },
+    "unit/chariot-archer": {
+      "url": "https://cinematics.playlegatum.com/unit/chariot-archer/f71c01de7ee200e84aedea9427f230a377f788d9edea0557482770b2ebb1572c.mp4",
+      "sha256": "f71c01de7ee200e84aedea9427f230a377f788d9edea0557482770b2ebb1572c",
+      "bytes": 1789362,
+      "durationSeconds": 10.027
+    },
+    "unit/gaesatae": {
+      "url": "https://cinematics.playlegatum.com/unit/gaesatae/607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481.mp4",
+      "sha256": "607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481",
+      "bytes": 1296372,
+      "durationSeconds": 8.043
     }
   }
 }
