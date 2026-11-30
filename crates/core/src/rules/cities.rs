@@ -626,15 +626,21 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
 
 /// Aircraft based in `city` that would be destroyed if `player` razed `city` alongside `orders`
 /// (including the prospective `Order::Raze { city }` if not yet queued). Runs the exact same
-/// city-order validation and same-turn aircraft evacuation as turn resolution.
+/// pre-city unit-phase projection, city-order validation, and same-turn aircraft evacuation as
+/// turn resolution.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
     city: CityId,
     orders: &[Order],
 ) -> Vec<UnitId> {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
+        return Vec::new();
+    }
     let prospective = orders_with_prospective_raze(city, orders);
-    let (_, sim, _) = validate_city_orders_with_evacuations(state, player, &prospective);
+    let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
+    let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
+    let (_, sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
     let mut lost: Vec<UnitId> = state
         .aircraft
         .iter()
@@ -645,12 +651,137 @@ pub fn projected_raze_lost_aircraft(
     lost
 }
 
+/// Mirror `rules::project_unit_orders_before_cities` on a `PlayerView`: apply valid unit-phase
+/// disbands, upgrades, and Siege purchases to `gold` and `spare_supply` before city orders run.
+fn apply_view_unit_orders_before_cities(
+    view: &crate::view::PlayerView,
+    orders: &[Order],
+    gold: &mut i32,
+    spare_supply: &mut BTreeMap<crate::resources::Resource, i32>,
+) {
+    let own_units: BTreeMap<UnitId, &crate::view::UnitView> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me)
+        .map(|u| (u.id, u))
+        .collect();
+    let mut acted: BTreeSet<UnitId> = BTreeSet::new();
+    let mut disbanded: Vec<UnitId> = Vec::new();
+    let mut candidate_upgrades: Vec<(UnitId, UnitKind, Option<crate::resources::Resource>)> =
+        Vec::new();
+    let mut candidate_siege: Vec<UnitId> = Vec::new();
+
+    for order in orders {
+        let Some(id) = super::units::order_unit(order) else {
+            continue;
+        };
+        let Some(&u) = own_units.get(&id) else {
+            continue;
+        };
+        if !acted.insert(id) {
+            continue;
+        }
+        let in_allied_city = view
+            .cities
+            .iter()
+            .any(|c| c.pos == u.pos && view.allied(c.owner, view.me));
+        if in_allied_city
+            && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
+        {
+            continue;
+        }
+        match order {
+            Order::DisbandUnit { .. } => {
+                if u.occupation_lock.is_none() {
+                    disbanded.push(id);
+                }
+            }
+            Order::UpgradeUnit { .. } => {
+                if let (Some(cost), Some(to)) = (u.upgrade_cost, u.upgrade_to)
+                    && *gold >= cost
+                {
+                    *gold -= cost;
+                    candidate_upgrades.push((id, to, u.upgrade_need));
+                }
+            }
+            Order::UpgradeSiege { .. } => {
+                if let Some(offer) = &u.siege_offer
+                    && offer.blocker.is_none()
+                    && *gold >= offer.price.total
+                {
+                    *gold -= offer.price.total;
+                    candidate_siege.push(id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let start_spare = spare_supply.clone();
+    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
+    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
+    for (id, to, need) in candidate_upgrades {
+        if let Some(res) = need {
+            let earlier = taken.entry(res).or_default();
+            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
+                continue;
+            }
+            *earlier += 1;
+        }
+        upgraded.push((id, to));
+    }
+    let mut sieged: Vec<UnitId> = Vec::new();
+    for id in candidate_siege {
+        if let Some(res) = crate::resources::siege_need() {
+            let earlier = taken.entry(res).or_default();
+            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
+                continue;
+            }
+            *earlier += 1;
+        }
+        sieged.push(id);
+    }
+
+    for (id, to) in upgraded {
+        let u = own_units[&id];
+        if let Some(old_res) = crate::resources::unit_need(u.kind) {
+            *spare_supply.entry(old_res).or_insert(0) += 1;
+        }
+        if let Some(new_res) = crate::resources::unit_need(to) {
+            *spare_supply.entry(new_res).or_insert(0) -= 1;
+        }
+        if u.siege
+            && data::built_in_siege(to)
+            && let Some(res) = crate::resources::siege_need()
+        {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+    }
+    for _ in sieged {
+        if let Some(res) = crate::resources::siege_need() {
+            *spare_supply.entry(res).or_insert(0) -= 1;
+        }
+    }
+    for id in disbanded {
+        let u = own_units[&id];
+        if let Some(res) = crate::resources::unit_need(u.kind) {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+        if u.siege
+            && let Some(res) = crate::resources::siege_need()
+        {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+    }
+}
+
 /// View-only counterpart to [`projected_raze_lost_aircraft`] for clients that hold a
 /// [`crate::view::PlayerView`] without the full [`GameState`] (such as online remote clients).
-/// Mirrors `validate_city_orders_with_evacuations`: uses the same core hangar capacity
-/// (`data::air_base_cap`), shared `first_rebase_orders` aircraft-id evacuation order,
-/// simultaneous-raze refusal, and preceding city-order effects (including queued aircraft
-/// purchases that fill destination hangars, plus treasury, supply, and one-purchase-per-city limits).
+/// Mirrors `project_unit_orders_before_cities` + `validate_city_orders_with_evacuations`: uses the
+/// same core hangar capacity (`data::air_base_cap`), shared `first_rebase_orders` aircraft-id
+/// evacuation order, simultaneous-raze refusal, pre-city unit disband/upgrade treasury and supply
+/// effects, and preceding city-order effects (including queued aircraft purchases that fill
+/// destination hangars, plus treasury, supply, and one-purchase-per-city limits).
 pub fn projected_raze_lost_aircraft_from_view(
     view: &crate::view::PlayerView,
     city: CityId,
@@ -713,6 +844,7 @@ pub fn projected_raze_lost_aircraft_from_view(
         .iter()
         .map(|s| (s.resource, s.supplied.total - s.used.total))
         .collect();
+    apply_view_unit_orders_before_cities(view, &prospective, &mut gold, &mut spare_supply);
     let mut bought: BTreeSet<CityId> = BTreeSet::new();
     let mut settlers_bought: i32 = 0;
     let mut purchased_hangar: BTreeMap<CityId, usize> = BTreeMap::new();

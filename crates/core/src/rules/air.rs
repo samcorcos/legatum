@@ -2117,6 +2117,116 @@ mod tests {
         assert_eq!(from_view_poor, Vec::<UnitId>::new());
     }
 
+    #[test]
+    fn projected_raze_lost_aircraft_matches_resolution_after_unit_disband_and_purchase() {
+        let (mut s, home, _enemy) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        {
+            let c = s.cities.get_mut(&source).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        // One improved Oil deposit supplies exactly 3 Oil (2 base + 1 mine).
+        s.player_mut(P0).techs.insert(TechId::AirPower);
+        s.player_mut(P0).techs.insert(TechId::Combustion);
+        let oil_tile = hex(3, 5);
+        {
+            let t = s.map.get_mut(oil_tile).unwrap();
+            t.owner = Some(P0);
+            t.city = Some(home);
+            t.resource = Some(crate::resources::Resource::Oil);
+            t.improved = true;
+        }
+        s.player_mut(P0).gold = 5000;
+
+        // Allocate all 3 Oil: 1 Fighter in `home`, 1 Bomber in `source`, and 1 Tank on the map.
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, source, UnitKind::Bomber);
+        let bomber_id = s.aircraft.last().unwrap().id;
+        let tank_id = unit(&mut s, 0, UnitKind::Tank, hex(2, 4));
+        assert_eq!(hangar(&s, home).count(), 1);
+        let view_base = crate::view::player_view(&s, P0);
+        let oil_supply = view_base
+            .supply
+            .iter()
+            .find(|r| r.resource == crate::resources::Resource::Oil)
+            .expect("Oil supply entry");
+        assert_eq!(
+            oil_supply.supplied.total - oil_supply.used.total,
+            0,
+            "all 3 Oil must be allocated before disbanding the Tank"
+        );
+
+        let fighter_buy = Order::BuyItem {
+            city: home,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+        };
+        let without_disband = vec![
+            fighter_buy.clone(),
+            Order::Rebase {
+                plane: bomber_id,
+                to: home,
+            },
+            Order::Raze { city: source },
+        ];
+        // Without disbanding the Tank, Oil is exhausted -> Fighter purchase fails -> Bomber evacuates.
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &without_disband),
+            Vec::<UnitId>::new()
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view_base,
+                source,
+                &without_disband
+            ),
+            Vec::<UnitId>::new()
+        );
+        let (resolved_without, _) = crate::rules::resolve_turn(&s, &orders(0, without_disband));
+        assert!(
+            resolved_without.aircraft.iter().any(|a| a.id == bomber_id),
+            "without disband, Bomber must evacuate cleanly"
+        );
+
+        // With Tank disband -> Fighter purchase -> Bomber rebase -> source raze:
+        // unit phase frees 1 Oil, Fighter fills `home`'s 2nd hangar slot, evacuation fails,
+        // and actual resolution destroys the Bomber. Both live and view projections must match.
+        let with_disband = vec![
+            Order::DisbandUnit { unit: tank_id },
+            fighter_buy,
+            Order::Rebase {
+                plane: bomber_id,
+                to: home,
+            },
+            Order::Raze { city: source },
+        ];
+        let from_state =
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &with_disband);
+        let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
+            &view_base,
+            source,
+            &with_disband,
+        );
+        let (resolved_with, _) = crate::rules::resolve_turn(&s, &orders(0, with_disband));
+        assert!(
+            !resolved_with.aircraft.iter().any(|a| a.id == bomber_id),
+            "actual turn resolution must destroy the Bomber when Tank disband enables the Fighter purchase"
+        );
+        assert_eq!(hangar(&resolved_with, home).count(), 2);
+        assert_eq!(
+            from_state,
+            vec![bomber_id],
+            "live state projection must match resolution"
+        );
+        assert_eq!(
+            from_view,
+            vec![bomber_id],
+            "view projection must match resolution"
+        );
+    }
+
     fn wide_arena() -> (GameState, CityId) {
         let setup = crate::GameSetup {
             seed: 7,
