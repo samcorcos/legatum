@@ -342,7 +342,7 @@ export interface UnitView {
   upgrade_held_back?: { to: UnitKind; need: Resource; reason: string } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
   siege?: boolean;
-  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, Mongol era, territory, Gold, Iron). */
+  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, territory, Gold, Iron). */
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
@@ -1525,6 +1525,7 @@ export interface GameSetup {
 
 /** The core rule switches the app reads. */
 export interface RuleSwitches {
+  faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
   walls_cost?: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_PIECES, KESHIG_KIND, RULES, buildingStatsFor, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, unitStatsFor } from './data';
+import { FACTIONS, FACTION_PIECES, KESHIG_KIND, RULES, buildingStatsFor, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, unitStatsFor } from './data';
 import { comparedItems, comparisonSentence, diffText, isIdentical, isStrictlyWorse, pieceComparison, summaryText } from './pieceCompare';
 import { auditBlocks } from './test/textArtifacts';
 import type { Faction, ProductionItem } from './types';
@@ -26,12 +26,13 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(compare('Germany').diffs.map((d) => d.id)).not.toContain('cost');
   });
 
-  it('the Mongols: the Keshig is a Cataphract with a bow for more Production; its extra Mongol move is not its own', () => {
-    const k = { ...RULES.keshig, ranged: unitStatsFor('Mongols', KESHIG_KIND).ranged };
+  it('the Mongols: the Keshig is a Cataphract with a bow for less Production under the horse discount; its extra Mongol move is not its own', () => {
+    const k = { ...RULES.keshig, cost: effectiveUnitCost('Mongols', KESHIG_KIND), ranged: unitStatsFor('Mongols', KESHIG_KIND).ranged };
     expect(lines('Mongols')).toEqual([`${k.cost} Production (Cataphract: ${RULES.unitStats.Cataphract.cost})`, `${k.ranged} ranged (Cataphract: 0)`]);
+    expect(compare('Mongols').diffs.find((d) => d.id === 'cost')?.tone).toBe('good');
     expect(compare('Mongols').diffs.map((d) => d.id)).not.toContain('moves');
     expect(compare('Mongols').diffs.map((d) => d.id)).not.toContain('range');
-    expect(summaryText(compare('Mongols'))).toBe(`vs Cataphract: +${k.ranged} ranged, costs ${k.cost - RULES.unitStats.Cataphract.cost} more Production, shoots or charges each turn, never both`);
+    expect(summaryText(compare('Mongols'))).toBe(`vs Cataphract: +${k.ranged} ranged, costs ${RULES.unitStats.Cataphract.cost - k.cost} less Production, shoots or charges each turn, never both`);
   });
 
   it('the cost gap comes from the two quoted prices, not the static tables (a quoted price can differ from the listed one)', () => {
@@ -91,7 +92,7 @@ describe('every unique piece has a comparison, built from the rules data', () =>
         if (item.kind === 'Unit') {
           const s = unitStatsFor(f, item.unit);
           const standard = standardUnitStatsFor(f, item.unit);
-          const now = { cost: s.cost, moves: s.moves, strength: s.strength, ranged: s.ranged, range: s.range };
+          const now = { cost: effectiveUnitCost(f, item.unit), moves: s.moves, strength: s.strength, ranged: s.ranged, range: s.range };
           const was = { cost: standard.cost, moves: standard.moves, strength: standard.strength, ranged: standard.ranged, range: standard.range };
           for (const d of c.diffs) {
             const key = d.id as keyof typeof now;

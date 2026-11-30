@@ -73,7 +73,3 @@ export function observerEventsFor(result: TurnResult, perspective: ObserverPersp
 export function canStepBack(obs: ObserverState): boolean {
   return obs.active && obs.cursor > 0;
 }
-
-export function isGodView(obs: ObserverState): boolean {
-  return obs.active && obs.perspective === 'god';
-}
