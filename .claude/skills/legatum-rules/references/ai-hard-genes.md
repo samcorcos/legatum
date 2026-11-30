@@ -280,13 +280,21 @@ ordinary runs allocate no decision records.
   army fielded. At level 1, a combat unit at least two eras behind can draw on Gold
   reserved for a faction goal to refit, while ordinary solvency and a live scored
   hoard remain protected. Routine city production (`production.rs::choose_item`, `city_combat_floor`),
-  ranged-relief priority (`production.rs::item_value`, `threat.rs::plan_threat_production`),
-  walled-city and deadline emergency defense (`production.rs::plan_defense_production`),
-  door-defense production (`door.rs`), and quick/war-footing defender choices
+  ranged-relief priority (`production.rs::item_value`), emergency production
+  (`production.rs::plan_emergency_production`), threat defense (`threat.rs::plan_threat_defense`),
+  siege-deadline defense (`production.rs::enforce_siege_deadlines`), door-defense production
+  (`door.rs::door_production`), and quick/war-footing defender choices
   (`production.rs::quick_defender`) all apply `modern_floor`: they exclude combat units
   more than one era behind the newest unblocked (`resource_blocker.is_none()`) eligible
-  unit, after their existing deadline and affordability filters. Walled-city and quick-defender
-  scoring use `modernization_power` / combat value, including class matchups, when enabled.
+  unit in each pass's candidate pool. `enforce_siege_deadlines` and `door_production`
+  apply their deadline/door timing filters before computing `modern_floor`, and
+  `plan_emergency_production` applies its deadline and upkeep-affordability filters first;
+  by contrast, `plan_threat_defense` ranged threat selection computes `modern_floor` and
+  picks the best unblocked ranged unit first, then checks Gold affordability afterward
+  (buying if affordable at `exposure >= 2`, otherwise queuing production). Walled-city
+  defense (`choose_item`, `plan_threat_defense`) and conqueror-alarm defense
+  (`choose_item`) score candidates with `modernization_power` (including class matchups)
+  when `modern_army > 0`, whereas `quick_defender` still scores raw strength/cost.
   Level 2 also retires one unrefittable unit at least three eras behind per turn on Hard when
   more than one such unit per city remains. Level 0 restores the prior decisions. This is
   an AI preference only; production, upgrade, and combat rules are unchanged.
