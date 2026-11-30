@@ -458,9 +458,8 @@ fn ui_rules_match_core() {
             "builtInNote": data::BUILT_IN_SIEGE_NOTE,
         },
         "mountedMoves": data::MOUNTED_MOVES,
-        "mongolSiegeEra": data::MONGOL_SIEGE_ERA,
         "mongolWallsReason": data::MONGOL_WALLS_REASON,
-        "mongolSiegeReason": data::MONGOL_SIEGE_REASON,
+        "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
         "indirectFire": UnitKind::ALL
@@ -475,6 +474,7 @@ fn ui_rules_match_core() {
         "bomberRange": data::BOMBER_RANGE,
         "jetFighterStrikeRange": data::JET_FIGHTER_STRIKE_RANGE,
         "jetBomberRange": data::JET_BOMBER_RANGE,
+        "stealthBomberRange": data::STEALTH_BOMBER_RANGE,
         "rocketArtilleryRange": data::ROCKET_ARTILLERY_RANGE,
         "mechanisedInfantryMoves": data::MECHANISED_INFANTRY_MOVES,
         "biplaneStrikeRange": data::BIPLANE_STRIKE_RANGE,

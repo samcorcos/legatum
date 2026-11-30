@@ -146,7 +146,13 @@ test('an engine that cannot download shows Reload, never a blank page', async ({
 });
 
 test('a kept build plays from its own address, and sends new games to the newest version', async ({ page, baseURL }) => {
-  const problems = watch(page, new URL(baseURL!).origin);
+  let navigating = false;
+  const whileNavigating = async <T>(fn: () => Promise<T>): Promise<T> => {
+    navigating = true;
+    try { return await fn(); }
+    finally { navigating = false; }
+  };
+  const problems = watch(page, new URL(baseURL!).origin, () => navigating);
   // tools/release/keep-builds.mjs lists this build first and publishes it at v/<id>/ too.
   const list = JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as { builds: { id: string }[] };
   const mine = list.builds[0];
@@ -156,16 +162,25 @@ test('a kept build plays from its own address, and sends new games to the newest
   await expect(solo).not.toContainText('New games start on the newest version');
   // A newer deploy lands while this tab sits on the title: it says so, and a new game opens on the newest version.
   await page.route('**/versions.json', (route) => route.fulfill({ json: { builds: [{ ...mine, id: 'newer00', label: 'Newer' }, { ...mine, retiredAt: new Date().toISOString() }] } }));
-  await page.reload();
+  await whileNavigating(() => page.reload());
   await expect(solo).toContainText('New games start on the newest version');
-  await solo.click();
+  await whileNavigating(async () => {
+    await solo.click();
+    await page.waitForURL((u) => u.pathname === '/');
+  });
   await expect(page.getByRole('button', { name: /^Start game/ })).toBeVisible({ timeout: 60_000 });
   expect(new URL(page.url()).pathname).toBe('/');
   expect(problems).toEqual([]);
 });
 
 test('an autosave from older rules continues in the build that made it', async ({ page, baseURL }) => {
-  const problems = watch(page, new URL(baseURL!).origin);
+  let navigating = false;
+  const whileNavigating = async <T>(fn: () => Promise<T>): Promise<T> => {
+    navigating = true;
+    try { return await fn(); }
+    finally { navigating = false; }
+  };
+  const problems = watch(page, new URL(baseURL!).origin, () => navigating);
   const dist = new URL('../dist/', import.meta.url);
   const list = JSON.parse(readFileSync(new URL('versions.json', dist), 'utf8')) as { builds: { id: string; rules: number }[] };
   const mine = list.builds[0];
@@ -190,12 +205,14 @@ test('an autosave from older rules continues in the build that made it', async (
         tx.onerror = () => reject(tx.error);
       };
     }), JSON.stringify(save));
-    await page.reload();
+    await whileNavigating(() => page.reload());
     const resume = page.getByRole('button', { name: /^Continue/ });
     await expect(resume).toContainText('opens in the version it started on');
     await expect(page.locator('.title-notice')).toHaveCount(0);
-    await resume.click();
-    await page.waitForURL(/\/v\/old0049\//);
+    await whileNavigating(async () => {
+      await resume.click();
+      await page.waitForURL(/\/v\/old0049\//);
+    });
     // The stand-in is this build, so it cannot open the older rules: it says so and sends the game nowhere else.
     await expect(page.locator('.title-notice')).toContainText('older rules', { timeout: 60_000 });
     expect(new URL(page.url()).pathname).toBe('/v/old0049/');

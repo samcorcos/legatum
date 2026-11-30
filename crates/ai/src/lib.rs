@@ -15,8 +15,9 @@ mod adaptation;
 mod air;
 mod analysis;
 mod army_commit;
-mod barbarians;
 #[doc(hidden)]
+pub mod assembly_trace;
+mod barbarians;
 pub mod buy_trace;
 mod byzantium;
 mod campaign;
