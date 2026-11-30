@@ -7,7 +7,7 @@ The raw sheets and all rejected experiments live outside Git in .progress/terrai
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 FAMILIES = {
@@ -58,11 +58,6 @@ def cut_beds(raw: Path):
         # A broad, low base becomes a filled rocky mass at 36 px radius.
         subject = subject.resize((242, 190), Image.Resampling.LANCZOS)
         large = Image.new('RGBA', (256, 256))
-        shore = [(-2, 1), (2, -2), (0, 2), (3, -1)][index]
-        ImageDraw.Draw(large).polygon([
-            (128 + shore[0], 18), (217, 66 + shore[1]), (229, 179),
-            (128 + shore[1], 241), (27, 183), (37, 67 + shore[0]),
-        ], fill=(155, 151, 138, 114))
         large.alpha_composite(subject, (7, 225 - subject.height))
         for size in (128, 256):
             out = ROOT / 'app/public/terrain/mountains' / str(size) / f'ridge-bed-0{index + 1}.png'
