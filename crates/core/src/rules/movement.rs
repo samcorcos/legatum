@@ -248,6 +248,11 @@ struct Pursuit {
     chasing: BTreeMap<UnitId, (UnitId, Hex)>,
     /// Distant melee attacks on pre-Modern horses keep aiming at the horse's turn-start tile.
     outrider: BTreeSet<UnitId>,
+    /// Pre-Modern mounted units charging a target reachable at turn start (Harrying): if the
+    /// target retreats, they may pursue past normal moves until they overtake and strike it.
+    harrying: BTreeSet<UnitId>,
+    /// Tiles visited by each harrying pursuer this turn, guaranteeing loop termination.
+    harrying_visited: BTreeMap<UnitId, BTreeSet<Hex>>,
     /// Pursuers holding for a War declared this turn.
     awaiting: BTreeSet<UnitId>,
     /// Pursuer -> the tile where it fought its target.
@@ -335,6 +340,81 @@ fn next_target_on(state: &GameState, player: PlayerId, at: Hex) -> Option<UnitId
         .map(|u| u.id)
 }
 
+/// True if `id` can reach `at` this turn from its turn-start position and moves, routing
+/// around hostile/neutral units and cities (the target tile `at` itself is allowed).
+fn can_reach_at_turn_start(
+    state: &GameState,
+    occ: &BTreeMap<Hex, Occ>,
+    id: UnitId,
+    at: Hex,
+) -> bool {
+    let u = &state.units[&id];
+    if u.moves_left <= 0 || u.pos == at {
+        return false;
+    }
+    let owner = u.owner;
+    let max_moves = state.unit_moves_of(u);
+    let open = |h: Hex| {
+        state
+            .map
+            .get(h)
+            .is_some_and(|t| state.passage_allowed(owner, u.kind, t.owner))
+    };
+    let in_closed = !open(u.pos);
+    let exits = in_closed.then(|| exits_from(state, open));
+    let avoid = |h: Hex| -> bool {
+        if h == at {
+            return false;
+        }
+        let Some(o) = occ.get(&h) else {
+            return false;
+        };
+        if o.city.is_some_and(|c| {
+            let co = state.cities[&c].owner;
+            !state.same_team(owner, co) && !state.allied(co, owner)
+        }) {
+            return true;
+        }
+        [o.military, o.civilian].into_iter().flatten().any(|v| {
+            let uo = state.units[&v].owner;
+            !state.same_team(owner, uo) && !state.allied(owner, uo)
+        })
+    };
+    let Some(route) = path::find_path_by_step(&state.map, u.pos, at, |a, b| {
+        if avoid(b) {
+            return None;
+        }
+        if !path::border_step(&state.map, a, b, open, exits.as_deref()) {
+            return None;
+        }
+        state.unit_step_cost(u, b)
+    }) else {
+        return false;
+    };
+    path::path_turns(
+        &route,
+        |h| state.unit_step_cost(u, h).unwrap_or(1),
+        (u.pos, u.moves_left, max_moves),
+        |_| false,
+        |_| false,
+    ) == 1
+}
+
+/// True when a pre-Modern mounted unit is actively Harrying: it started a melee charge on a
+/// target it could reach at turn start, and that target has retreated from its turn-start tile.
+fn is_harrying_active(state: &GameState, pursuit: &Pursuit, id: UnitId) -> bool {
+    if !pursuit.harrying.contains(&id) {
+        return false;
+    }
+    let Some(&(target, start_pos)) = pursuit.chasing.get(&id) else {
+        return false;
+    };
+    let Some(u) = state.units.get(&id) else {
+        return false;
+    };
+    u.attack_target == Some(target) && state.units.get(&target).is_some_and(|t| t.pos != start_pos)
+}
+
 fn start_pursuits(
     state: &mut GameState,
     awaiting_war: &BTreeSet<UnitId>,
@@ -350,6 +430,7 @@ fn start_pursuits(
         .map(|u| u.id)
         .collect();
     let mut sight = BTreeMap::new();
+    let mut occ_start: Option<BTreeMap<Hex, Occ>> = None;
     for id in ids {
         let u = &state.units[&id];
         let (owner, target) = (u.owner, u.attack_target.expect("target"));
@@ -387,6 +468,8 @@ fn start_pursuits(
             false
         };
         let (at, target_owner) = (t.pos, t.owner);
+        let horse_mounted = data::is_horse_mounted(u.kind);
+        let start_hex = u.pos;
         if escapes {
             p.outrider.insert(id);
         }
@@ -403,6 +486,13 @@ fn start_pursuits(
         }
         if team_sees(state, &mut sight, owner, at) {
             aim_at(state, id, at);
+            if horse_mounted {
+                let occ = occ_start.get_or_insert_with(|| occupancy(state));
+                if can_reach_at_turn_start(state, occ, id, at) {
+                    p.harrying.insert(id);
+                    p.harrying_visited.entry(id).or_default().insert(start_hex);
+                }
+            }
         } else {
             stopped.insert(id);
         }
@@ -798,6 +888,7 @@ fn next_step(
     reserved: &BTreeMap<Hex, bool>,
     unit: UnitId,
     goto: Hex,
+    harrying: bool,
 ) -> Option<Vec<Hex>> {
     let u = &state.units[&unit];
     let owner = u.owner;
@@ -805,7 +896,11 @@ fn next_step(
     let pos = u.pos;
     let start_idx = state.map.index(pos)?;
     let max_moves = state.unit_moves_of(u);
-    let moves_left = u.moves_left;
+    let moves_left = if harrying {
+        u.moves_left.max(max_moves)
+    } else {
+        u.moves_left
+    };
     let is_chariot = state.is_chariot_archer(u);
 
     // Pre-extract lower-id friend reservations on the 6 adjacent tiles (avoiding BTreeMap lookups
@@ -1290,7 +1385,11 @@ fn movement_round(
     let movers: BTreeSet<UnitId> = state
         .units
         .values()
-        .filter(|u| u.goto.is_some() && u.moves_left > 0 && !stopped.contains(&u.id))
+        .filter(|u| {
+            u.goto.is_some()
+                && !stopped.contains(&u.id)
+                && (u.moves_left > 0 || is_harrying_active(state, pursuit, u.id))
+        })
         .map(|u| u.id)
         .collect();
     if movers.is_empty() {
@@ -1305,6 +1404,7 @@ fn movement_round(
     let mut intents: BTreeMap<UnitId, Intent> = BTreeMap::new();
     let mut reservations: BTreeMap<(PlayerId, bool), BTreeMap<Hex, bool>> = BTreeMap::new();
     for &id in &movers {
+        let harrying = is_harrying_active(state, pursuit, id);
         let u = &state.units[&id];
         let goto = u.goto.expect("mover has a goto");
         let reserved = reservations
@@ -1340,6 +1440,7 @@ fn movement_round(
                 reserved,
                 id,
                 goto,
+                harrying,
             )
         };
         let u = &state.units[&id];
@@ -1398,7 +1499,7 @@ fn movement_round(
                         !state.same_team(u.owner, state.units[v].owner)
                             && !state.allied(u.owner, state.units[v].owner)
                     });
-                if !foe && total <= u.moves_left {
+                if !foe && (total <= u.moves_left || (harrying && total <= max_moves)) {
                     to = landing;
                     hop_cost = Some(total);
                 } else if !foe && total <= max_moves {
@@ -1433,7 +1534,20 @@ fn movement_round(
                 .unit_step_cost(u, to)
                 .expect("path steps are passable")
         });
-        if !can_step(u.moves_left, state.unit_moves_of(u), cost) {
+        let normal_step = can_step(u.moves_left, max_moves, cost);
+        if !normal_step && !harrying {
+            stopped.insert(id);
+            continue;
+        }
+        // Harrying extra steps must visit a new tile (unless striking the target at `goto`),
+        // guaranteeing deterministic loop termination even in multi-unit pursuit cycles.
+        if !normal_step
+            && to != goto
+            && pursuit
+                .harrying_visited
+                .get(&id)
+                .is_some_and(|v| v.contains(&to))
+        {
             stopped.insert(id);
             continue;
         }
@@ -1584,7 +1698,7 @@ fn movement_round(
                         .is_some_and(|v| hostile(state, u.owner, state.units[&v].owner)));
         reserved
             .entry(to)
-            .or_insert(to != goto && u.moves_left > cost && !attacks_from_next);
+            .or_insert(to != goto && (u.moves_left > cost || harrying) && !attacks_from_next);
     }
     // A barbarian never enters a tile a Celtic unit steps onto this round: that would be a
     // meeting the barbarians started, and they never fight the Celts.
@@ -2291,6 +2405,13 @@ fn movement_round(
     // 7. Apply: moves, captures, ruins, stops.
     for id in &succeeded {
         let i = intents[id];
+        if pursuit.harrying.contains(id) {
+            pursuit
+                .harrying_visited
+                .entry(*id)
+                .or_default()
+                .insert(i.to);
+        }
         let u = state.units.get_mut(id).expect("advancing unit is alive");
         u.pos = i.to;
         if let Some(k) = u.path.iter().position(|h| *h == i.to) {
