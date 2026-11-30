@@ -49,4 +49,17 @@ describe('siege gear belongs to the unit\'s own era (user, 2026-10-28)', () => {
       expect(siegePropFor(view(...all), unit(kind)), kind).toBeNull();
     }
   });
+  it('rival Classical units with Siege (e.g. Mongols after Mathematics) show tier I gear', () => {
+    const rivalView = {
+      me: 0,
+      research: { known: [] },
+      players: [{ id: 1, faction: 'Mongols', era: 1 }],
+    } as unknown as PlayerView;
+    const rivalUnit = (kind: UnitKind, siege = true) => ({ owner: 1, kind, military: true, siege }) as unknown as UnitView;
+    expect(siegePropFor(rivalView, rivalUnit('Archer'))).toBe('catapult');
+    expect(siegePropFor(rivalView, rivalUnit('CompositeArcher'))).toBe('catapult');
+    expect(siegePropFor(rivalView, rivalUnit('Cataphract'))).toBe('ladders');
+    expect(siegePropFor(rivalView, rivalUnit('Horseman'))).toBe('ladders');
+    expect(siegePropFor(rivalView, rivalUnit('Archer', false))).toBeNull();
+  });
 });

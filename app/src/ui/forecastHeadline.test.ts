@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { forecastHeadline } from './ForecastCard';
+import { forecastHeadline, killHeals } from './ForecastCard';
+import type { PlayerView, UnitKind, UnitView } from '../types';
 
 const base = { win: 0, loss: 0, winLabel: 'destroy it', unitLabel: 'Spearman', defName: 'Spearman', cityName: null, youLose: 37, theyLose: 23, ranged: false };
 
@@ -30,5 +31,30 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline(city).title).toBe('Lugano holds this turn');
     expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose about 50 health, Lugano about 20.');
     expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses about 31 health, you none.');
+  });
+});
+
+describe('killHeals: Spartan kill-heal forecast predicate (#495)', () => {
+  const unitOf = (kind: UnitKind): UnitView => ({ id: 1, owner: 0, kind, pos: { q: 0, r: 0 }, hp: 100, moves_left: 2, max_moves: 2, military: true } as UnitView);
+  const viewOf = (faction: 'Sparta' | 'India', disabled?: string[]): PlayerView => ({
+    players: [{ id: 0, faction }],
+    rule_experiments: disabled ? { faction_rules_off: disabled } : undefined,
+  } as unknown as PlayerView);
+  const militaryTarget = { defUnit: { military: true }, city: undefined } as Parameters<typeof killHeals>[2];
+  const healthyCity = { defUnit: { military: true }, city: { hp: 50 } } as Parameters<typeof killHeals>[2];
+
+  it('is true only for Spartan Melee infantry against military targets', () => {
+    for (const kind of ['Spearman', 'Phalangite', 'Pikeman', 'Rifleman', 'Infantry'] as const) {
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(true);
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), healthyCity), `${kind} vs city`).toBe(false);
+      expect(killHeals(viewOf('India'), unitOf(kind), militaryTarget), `India ${kind}`).toBe(false);
+    }
+  });
+
+  it('is false for non-Melee units (Archer, Horseman, Tank) and when sparta_kill_heal is ablated', () => {
+    for (const kind of ['Archer', 'Horseman', 'Knight', 'Tank', 'Artillery', 'Scout'] as const) {
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(false);
+    }
+    expect(killHeals(viewOf('Sparta', ['sparta_kill_heal']), unitOf('Spearman'), militaryTarget)).toBe(false);
   });
 });
