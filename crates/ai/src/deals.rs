@@ -99,7 +99,8 @@ impl Planner<'_> {
     /// multiple fronts while outnumbered across all active wars.
     pub(crate) fn losing_war(&self, enemy: TeamId) -> bool {
         let v = self.view();
-        let multifront_outnumbered = self.active_war_teams().len() >= 2
+        let multifront_outnumbered = self.decisions.multifront_war_cap > 0
+            && self.active_war_teams().len() >= 2
             && strength(v, v.team) * 100
                 <= self.total_war_enemies_strength().max(1) * LOSING_PERCENT;
         v.teams_at_war(v.team, enemy)
@@ -110,11 +111,12 @@ impl Planner<'_> {
     }
 
     /// At War with `enemy` and winning it: our side's army is at least `WINNING_PERCENT` of
-    /// theirs, none of our cities is in danger, and if fighting multiple fronts our army still
-    /// clears `WINNING_PERCENT` against all active enemies combined.
+    /// theirs, none of our cities is in danger, and (when `multifront_war_cap > 0` on 2+
+    /// fronts) our army still clears `WINNING_PERCENT` against all active enemies combined.
     pub(crate) fn winning_war(&self, enemy: TeamId) -> bool {
         let v = self.view();
-        let multifront_overextended = self.active_war_teams().len() >= 2
+        let multifront_overextended = self.decisions.multifront_war_cap > 0
+            && self.active_war_teams().len() >= 2
             && strength(v, v.team) * 100
                 < self.total_war_enemies_strength().max(1) * WINNING_PERCENT;
         v.teams_at_war(v.team, enemy)
