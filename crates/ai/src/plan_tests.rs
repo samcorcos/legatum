@@ -1085,3 +1085,117 @@ fn capture_horizon_slows_only_a_walled_siege_without_siege() {
         "the march stands, the four siege rounds count double"
     );
 }
+
+#[test]
+fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
+    let mut view = ViewBuilder::new(28, 16)
+        .faction(legatum_core::Faction::Celts)
+        .city(1, ME, Hex::new(3, 6), 6)
+        .city(2, ENEMY, Hex::new(11, 6), 8)
+        .walled(2)
+        .unit(10, ME, UnitKind::Spearman, Hex::new(5, 6))
+        .unit(11, ME, UnitKind::Spearman, Hex::new(5, 7))
+        .unit(12, ME, UnitKind::Archer, Hex::new(4, 6))
+        .unit(13, ME, UnitKind::Spearman, Hex::new(6, 6))
+        .unit(20, ENEMY, UnitKind::Spearman, Hex::new(11, 6))
+        .gold(200)
+        .build();
+    view.turn = 144;
+    view.diplomacy.legacy = false;
+    let rival = view.team_of(ENEMY);
+    view.diplomacy.met.push(rival);
+    view.diplomacy
+        .relations
+        .push(legatum_core::diplomacy::Relation {
+            a: view.team,
+            b: rival,
+            state: legatum_core::diplomacy::RelationState::Peace,
+            effective_turn: 10,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+    view.diplomacy
+        .actions
+        .push(legatum_core::diplomacy::DiplomaticAction {
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            order: Order::DeclareWar {
+                against: rival,
+                breach: false,
+            },
+            effective_turn: view.turn,
+            cost: 0,
+            blocked_reason: None,
+            upkeep: 0,
+            betrayal: false,
+        });
+    crate::fixture::set_armies(&mut view, &[(ME, 870), (ENEMY, 700)]);
+
+    let choose = |with_hold: bool, gene: i32| {
+        let mut v = view.clone();
+        v.standings = [
+            (v.team, ME, 4, None),
+            (
+                rival,
+                ENEMY,
+                if with_hold { 10 } else { 5 },
+                with_hold.then_some(legatum_core::view::VictoryHold {
+                    turns_held: 4,
+                    turns_needed: 10,
+                }),
+            ),
+        ]
+        .map(
+            |(team, member, vp, victory_hold)| legatum_core::view::TeamStanding {
+                team,
+                members: vec![member],
+                vp,
+                target: 10,
+                victory_hold,
+            },
+        )
+        .to_vec()
+        .into();
+        let mut p = crate::scripted::Planner::new(
+            &v,
+            Knobs::for_faction(legatum_core::Faction::Celts),
+            legatum_core::Faction::Celts,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.vp_hold_contain_coalition = gene;
+        p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Economy,
+            start_turn: 79,
+            review_turn: 159,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        p.choose_plan();
+        p.campaigns.plan.active.expect("active plan").kind
+    };
+
+    assert_eq!(
+        choose(true, 0),
+        PlanKind::Economy,
+        "default vp_hold_contain_coalition=0 preserves shipped Economy review_turn lock"
+    );
+    assert_eq!(
+        choose(false, 1),
+        PlanKind::Economy,
+        "without a rival VP hold, Economy keeps its review_turn lock even with gene enabled"
+    );
+    assert_eq!(
+        choose(true, 1),
+        PlanKind::Contain { against: rival },
+        "with vp_hold_contain_coalition=1, an active rival VP hold breaks the Economy review_turn lock immediately to Contain"
+    );
+}

@@ -273,7 +273,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   - **What the Celts gain:** the Gold the sack pays (population × 60 since 2026-11-06, previously × 30; `opportunity.rs::sack_gold_value`; before 2026-11-03 population × 25 plus a quarter of an estimated treasury), turned into the army it would buy (`plan.rs::gold_as_army`), and a "capture" objective if the city completes one. They gain **no** city, population, land, output, supply deposit, "four cities" or "20 population" milestone or title: none of `conquest_victory_value`'s keep terms, and no "Own N cities" or land count is credited by `objective_capture_value`.
   - **What the victim loses:** the city, its people, land and public output share (as for any capture), **and its VP**: the held faction goal the city props up (Swiss hoard, Germany Ruhr Foundries, the Heir, the Hall, a closed Japan's vow; `victory.rs::sack_vp_denied`). Age cards and milestones already scored are permanent and the progress a sack sets back on an unscored one is private to its owner, so neither counts.
   - **A strike's worth (Production):** a kept city is worth `city_keep_value` to its captor; a sacked one is worth `sack_loss_percent` of that (the victim's lost output) plus the Gold term; the race, hold and last-city terms (what the victim loses) are unchanged.
-  - **`sack_commit`:** a new Celtic Contain war needs a funded siege route to a named city with at least `contain_min_odds` capture odds (the Sparta's `contain_commit`).
+  - **`sack_commit`:** a new Celtic Contain war needs a funded siege route to a named city with at least `contain_min_odds` capture odds (the Sparta's `contain_commit`), except against a rival actively holding victory (`hold::rival_hold_of`) when opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), which bypasses the funded-forecast gate.
   - **Also lifted for the Celts:** `scout_front`, `diplomacy::border_raid_opportunity` and the "never sieges" test of `diplomatic_campaign` (Germany kept these gates until the 2026-11-05 rework), `peace_would_be_broken`, `second_front_temperament` (now 0). `war_siege` now includes the Celts; `siege_exempt` 1 restores the earlier exclusion for a comparison arm.
   - **Measured** (2026-10-23, master `de34c553a` as control; `docs/sim-results/ai-quality/celts-sack.md`): the 8.9.7 tag read Celts 2.4% (gates lifted 5.2%), but master had already moved to **8.3%** (the camp-count fix `e840acb4b`, 8.9.7 to now); balanced 8-empire Hard, 2,048 games: control 8.3%, sack priced 7.7%, gates lifted with keep pricing (`sack_price` 0) 6.5%, sack plus `sack_commit` 7.6%; on fresh seeds (9310001) control 7.3% against 8.1% (paired deltas -0.6 and +0.7 pp, each ±1.5: no change in win share). What changed is what the Celts do: sacks per seat 0.01 -> 2.0 to 2.7 (1,024 seats each, tape replay), wars declared 1.4 -> 1.1 to 1.9, era-objective VP 2.4 -> 2.8, Raise the Warbands held at the end 78% -> 67%, Gold taken about 300 a seat; seats with three or more sacks win 14 to 18%, seats with none 2%. Human-seat benchmark (8 maps x 128 salts, reseeded dice): every map without a Celtic seat is identical to the control (the changes touch only Celts), the Celtic seat's map 10.9% -> 20.3% (priced), 25.0% (keep pricing), +9.4 pp ±8.5; opponents-only is zero by construction (no Celtic rival on those maps). War suite 42% -> 42% (only `war-german-stand` 100% -> 96%).
 
@@ -500,7 +500,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   from its assault tiles and loses a tenth of the odds per turn on the road, and opens no
   second front); Contain a rival (the coalition or threat target) priced by the VP the war denies it, not by captures; Snipe an exposed rival
   Settler. The plan persists in `CampaignMemory::plan` (saved with the opponent memory); a
-  challenger must beat it by 40 (80 before its review turn). An Sparta Campaign may keep
+  challenger must beat it by 40 (80 before its review turn), except when opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), a passive Economy or Peace plan switches immediately (0 extra margin, breaking its `review_turn` lock) to any higher-valued war plan whose target is actively holding victory (`hold::rival_hold_of`). An Sparta Campaign may keep
   marching for up to `campaign_march_patience` (6 Standard turns) through a missing
   prospective forecast while its known city remains unwalled and two healthy, reachable
   troops including infantry remain; other war plans survive one missed turn. It ends early
@@ -636,9 +636,12 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   has a body: while at war its free field units (after home defence and garrisons) march on the
   target's city with the most VP at stake for the least defence and distance
   (`campaign_target_for(.., contain = true)`: +400 per title its capture takes, the Heir it shelters,
-  plus the ordinary denial, hoard and bounty terms; for Sparta, `contain_commit` (default on)
-  requires `campaign_against` to find a funded, reachable forecast with at least
-  `contain_min_odds` (30%) calibrated capture odds before a new declaration. Its
+  plus the ordinary denial, hoard and bounty terms; for Sparta (and Celts under `sack_commit`, or
+  `leader_commit >= 2`), `contain_commit` (default on) requires `campaign_against` to find a
+  funded, reachable forecast with at least `contain_min_odds` (30%) calibrated capture odds before
+  a new declaration, except against a rival actively holding victory (`hold::rival_hold_of`) when
+  opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), which bypasses the
+  funded-forecast gate. Its
   march chooses only forecastable cities, including a softer unwalled city when one qualifies;
   range 20 measured from our cities or the marching army; the early Sparta restraint on walled or
   Celts cities is lifted; Germany may march, and so may Celts since 2026-10-23). Once two or more units stand within 4 of

@@ -384,6 +384,7 @@ decision_params! {
     contain_share: 250, 0, 1000, "Hard: permille of the leader's win chance a containment war at full strength and reach takes away";
     contain_campaign: 1, 0, 1, "Hard: a containment war marches on the target's softest VP-bearing city and runs a campaign there (playtest 8.4)";
     coalition_alliance: 1, 0, 1, "Hard: an Alliance between two teams at war with the same leader weighs upkeep against the leader's win instead of applying the 20-turn treasury veto (playtest 8.4)";
+    vp_hold_contain_coalition: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired hill-suite/AI-gate validation, #607): during an active rival VP hold (hold::rival_hold_of), break passive Economy/Peace review_turn locks to switch to a higher-valued war plan against the holder, allow Contain against the holder to bypass the funded-forecast commit gate and +100 urgent_front gap with 2+ non-Scout military units or an active leader front, and (with coalition_alliance) accept/retain a non-holding partner already fighting the holder even before our own declaration (0: off, preserves shipped behavior)";
     search_race: 1, 0, 1, "Hard+Search: a containment option's rollout mean gains its analytic leader's race, the part of its worth past the rollout horizon (playtest 8.4)";
     campaign_march_patience: 0, 0, 24, "Hard Sparta: turns a chosen, still-unwalled Campaign may stage despite a temporarily missing siege forecast";
     planned_stage: 0, 0, 1, "Hard Sparta: stage the field force toward a chosen Campaign city before its local siege can open";
