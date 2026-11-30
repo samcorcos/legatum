@@ -1345,6 +1345,8 @@ fn undiscounted_production_cost(
         };
     let full = if sparta_nonmilitary_premium(state, owner, item) {
         (faction_cost * 3 + 1) / 2
+    } else if mongols_horse_discount(state, owner, item) {
+        faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else {
         faction_cost
     };
@@ -1359,6 +1361,25 @@ fn undiscounted_production_cost(
     } else {
         full
     }
+}
+
+/// The Mongols pay this percent of the listed Production (and therefore Gold) price for
+/// pre-Modern horse-mounted units (#463: 33% off, integer floor).
+pub const MONGOLS_HORSE_COST_PERCENT: i32 = 67;
+
+/// The Mongols' 33% discount applies to pre-Modern horse-mounted units (`data::is_horse_mounted`:
+/// Horseman, Keshig, Knight, Cuirassier and Cavalry), naturally expiring at Early Tank.
+pub fn mongols_horse_discount(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> bool {
+    state.player(owner).faction == Faction::Mongols
+        && !state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::MongolsHorseDiscount)
+        && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
 }
 
 fn military_science_discount(
@@ -1549,6 +1570,12 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     );
     if sparta_nonmilitary_premium(state, city.owner, item) {
         production.add("Sparta: non-military +50%", (production.total + 1) / 2);
+    }
+    if mongols_horse_discount(state, city.owner, item) {
+        production.add(
+            "Mongols: horse-mounted -33%",
+            production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
+        );
     }
     if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
     {

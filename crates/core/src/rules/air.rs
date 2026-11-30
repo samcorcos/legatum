@@ -1657,4 +1657,230 @@ mod tests {
         assert_eq!((old.xp, old.hp), (0, 60));
         assert!(!serde_json::to_string(&old).unwrap().contains("xp"));
     }
+
+    #[test]
+    fn jet_bomber_and_stealth_bomber_strike_and_recon_range_boundaries() {
+        let mut s = game(&[0, 1]);
+        s.map = crate::state::Map::new(26, 8, Terrain::Grassland);
+        let base_hex = hex(2, 4);
+        let a = city(&mut s, 0, base_hex, 2);
+        base_new(&mut s, a, UnitKind::JetBomber);
+        base_new(&mut s, a, UnitKind::StealthBomber);
+        let jet = s.aircraft[0].id;
+        let stealth = s.aircraft[1].id;
+
+        // Place spotters and enemy targets at distances 16, 17, 20, 21 from base_hex (2, 4).
+        let d16 = hex(18, 4);
+        let d17 = hex(19, 4);
+        let d20 = hex(22, 4);
+        let d21 = hex(23, 4);
+        assert_eq!(base_hex.distance(d16), 16);
+        assert_eq!(base_hex.distance(d17), 17);
+        assert_eq!(base_hex.distance(d20), 20);
+        assert_eq!(base_hex.distance(d21), 21);
+
+        // Spotters give team 0 live vision of all four targets without changing aircraft passive sight.
+        unit(&mut s, 0, UnitKind::Scout, hex(18, 3));
+        unit(&mut s, 0, UnitKind::Scout, hex(22, 3));
+        unit(&mut s, 1, UnitKind::Spearman, d16);
+        unit(&mut s, 1, UnitKind::Spearman, d17);
+        unit(&mut s, 1, UnitKind::Spearman, d20);
+        unit(&mut s, 1, UnitKind::Spearman, d21);
+        crate::visibility::update_explored(&mut s);
+
+        // Jet Bomber: distance 16 succeeds for AirStrike and AirRecon; distance 17 is refused.
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: jet,
+                    target: d16
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber strikes at distance 16"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: jet,
+                    target: d17
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber cannot strike at distance 17"
+        );
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: jet,
+                    target: d16
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber recons at distance 16"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: jet,
+                    target: d17
+                }]
+            )
+            .is_empty(),
+            "Jet Bomber cannot recon at distance 17"
+        );
+
+        // Stealth Bomber: distance 20 succeeds for AirStrike and AirRecon; distance 21 is refused.
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: stealth,
+                    target: d20
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber strikes at distance 20"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirStrike {
+                    plane: stealth,
+                    target: d21
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber cannot strike at distance 21"
+        );
+        assert!(
+            crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: stealth,
+                    target: d20
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber recons at distance 20"
+        );
+        assert!(
+            !crate::validate_orders(
+                &s,
+                P0,
+                &[Order::AirRecon {
+                    plane: stealth,
+                    target: d21
+                }]
+            )
+            .is_empty(),
+            "Stealth Bomber cannot recon at distance 21"
+        );
+    }
+
+    #[test]
+    fn long_range_bombers_still_meet_air_defence_and_fighter_interception() {
+        // 1. Air Defence intercepts a Jet Bomber striking at max range (16), city takes 0 damage.
+        let mut s = game(&[0, 1]);
+        s.map = crate::state::Map::new(26, 8, Terrain::Grassland);
+        let base_hex = hex(2, 4);
+        let target_city_hex = hex(18, 4);
+        assert_eq!(base_hex.distance(target_city_hex), 16);
+        let a = city(&mut s, 0, base_hex, 2);
+        let b = city(&mut s, 1, target_city_hex, 2);
+        s.cities
+            .get_mut(&b)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::AirDefence);
+        base_new(&mut s, a, UnitKind::JetBomber);
+        let jet = s.aircraft[0].id;
+        unit(&mut s, 0, UnitKind::Scout, hex(18, 3));
+
+        let city_hp_before = s.cities[&b].hp;
+        let (met, events) = resolve_tactical_turn(&s, &strike(jet, target_city_hex));
+        assert_eq!(
+            met.cities[&b].hp, city_hp_before,
+            "Air Defence must block Jet Bomber strike at distance 16"
+        );
+        let intercepted = events.iter().any(|e| {
+            matches!(
+                e,
+                Event::Battle {
+                    attacker,
+                    defender: crate::events::Defender::Unit { unit_kind, .. },
+                    ranged: false,
+                    damage_to_attacker,
+                    ..
+                } if attacker.unit() == Some(jet)
+                    && *unit_kind == super::AIR_DEFENCE_INTERCEPTOR
+                    && *damage_to_attacker > 0
+            )
+        });
+        assert!(
+            intercepted,
+            "Air Defence must intercept Jet Bomber at distance 16: {events:?}"
+        );
+
+        // 2. Jet Fighter intercepts Jet Bomber at distance 16 within guard radius 4, not at 5.
+        for (guard_dist, should_intercept) in [(4, true), (5, false)] {
+            let mut s = game(&[0, 1]);
+            s.map = crate::state::Map::new(28, 8, Terrain::Grassland);
+            let base_hex = hex(2, 4);
+            let target_hex = hex(18, 4);
+            let guard_city_hex = hex(18 + guard_dist, 4);
+            assert_eq!(base_hex.distance(target_hex), 16);
+            assert_eq!(target_hex.distance(guard_city_hex), guard_dist);
+            let a = city(&mut s, 0, base_hex, 2);
+            let b = city(&mut s, 1, guard_city_hex, 2);
+            base_new(&mut s, a, UnitKind::JetBomber);
+            base_new(&mut s, b, UnitKind::JetFighter);
+            let jet = s.aircraft[0].id;
+            unit(&mut s, 0, UnitKind::Scout, hex(18, 3));
+            let victim = unit(&mut s, 1, UnitKind::Infantry, target_hex);
+
+            let (met, _) = resolve_tactical_turn(&s, &strike(jet, target_hex));
+            let victim_damaged = met.units.get(&victim).is_none_or(|u| u.hp < data::UNIT_HP);
+            assert_eq!(
+                victim_damaged, !should_intercept,
+                "Jet Fighter guard_dist={guard_dist} intercept={should_intercept}"
+            );
+        }
+
+        // 3. Stealth Fighter intercepts Stealth Bomber at distance 20 within guard radius 5, not at 6.
+        for (guard_dist, should_intercept) in [(5, true), (6, false)] {
+            let mut s = game(&[0, 1]);
+            s.map = crate::state::Map::new(32, 8, Terrain::Grassland);
+            let base_hex = hex(2, 4);
+            let target_hex = hex(22, 4);
+            let guard_city_hex = hex(22 + guard_dist, 4);
+            assert_eq!(base_hex.distance(target_hex), 20);
+            assert_eq!(target_hex.distance(guard_city_hex), guard_dist);
+            let a = city(&mut s, 0, base_hex, 2);
+            let b = city(&mut s, 1, guard_city_hex, 2);
+            base_new(&mut s, a, UnitKind::StealthBomber);
+            base_new(&mut s, b, UnitKind::StealthFighter);
+            let stealth = s.aircraft[0].id;
+            unit(&mut s, 0, UnitKind::Scout, hex(22, 3));
+            let victim = unit(&mut s, 1, UnitKind::Infantry, target_hex);
+
+            let (met, _) = resolve_tactical_turn(&s, &strike(stealth, target_hex));
+            let victim_damaged = met.units.get(&victim).is_none_or(|u| u.hp < data::UNIT_HP);
+            assert_eq!(
+                victim_damaged, !should_intercept,
+                "Stealth Fighter guard_dist={guard_dist} intercept={should_intercept}"
+            );
+        }
+    }
 }
