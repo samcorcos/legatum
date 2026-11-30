@@ -3733,6 +3733,17 @@ impl Planner<'_> {
                             && standing.vp + 2 >= highest);
                     let turns = crate::hold::rival_hold_of(v, *against)
                         .map_or(self.plan_horizon(), |h| h.turns_left as i32);
+                    let hold_contender = standing.victory_hold.is_some()
+                        && v.cities
+                            .iter()
+                            .any(|city| v.team_of(city.owner) == *against)
+                        && self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .filter(|u| u.military && u.kind != UnitKind::Scout)
+                            .count()
+                            >= 2;
                     let urgent_gap = if standing.victory_hold.is_some() {
                         c.value > next
                     } else {
@@ -3741,9 +3752,10 @@ impl Planner<'_> {
                     (race
                         && urgent_gap
                         && (self.reachable_war_force_by(*against, turns)
+                            || hold_contender
                             || (standing.victory_hold.is_some()
                                 && self.busy_leader_front(*against))))
-                        .then_some(*against)
+                    .then_some(*against)
                 }
                 _ => None,
             })
@@ -3852,10 +3864,9 @@ impl Planner<'_> {
                         Some(same) => {
                             let breaks_passive_for_hold =
                                 matches!(plan.kind, PlanKind::Economy | PlanKind::Peace { .. })
-                                    && best
-                                        .kind
-                                        .war_target()
-                                        .is_some_and(|t| crate::hold::rival_hold_of(v, t).is_some());
+                                    && best.kind.war_target().is_some_and(|t| {
+                                        crate::hold::rival_hold_of(v, t).is_some()
+                                    });
                             let margin = if breaks_passive_for_hold {
                                 0
                             } else if v.turn < plan.review_turn {

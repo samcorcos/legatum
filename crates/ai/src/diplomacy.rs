@@ -3916,6 +3916,83 @@ mod tests {
             .into();
         assert_eq!(score(&close, 1), None);
     }
+
+    /// During an active rival VP hold, an aggressive Hard AI (e.g. Celts) does not hard-veto
+    /// or drown out a defensive coalition Alliance with a partner already fighting the VP holder,
+    /// even before the AI itself has declared war on the holder, while still refusing bankrupt
+    /// upkeep and keeping normal peacetime restraint once no hold is active.
+    #[test]
+    fn coalition_alliance_accepts_anti_holder_partner_during_rival_vp_hold() {
+        // Team 3 (Sparta) is already at war with Team 2 (Aztecs); Team 0 (Celts, us) is not yet.
+        let mut v = coalition_view(200, &[(2, 3)]);
+        v.standings = [
+            (0, 4, None),
+            (
+                2,
+                10,
+                Some(legatum_core::view::VictoryHold {
+                    turns_held: 4,
+                    turns_needed: 10,
+                }),
+            ),
+            (3, 7, None),
+        ]
+        .map(|(team, vp, victory_hold)| TeamStanding {
+            team: TeamId(team),
+            members: vec![PlayerId(team)],
+            vp,
+            target: 10,
+            victory_hold,
+        })
+        .to_vec()
+        .into();
+        let order = Order::ProposeTreaty {
+            to: TeamId(3),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+        };
+        let eval = |view: &PlayerView| {
+            let mut p = Planner::new(view, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.treaty_score(
+                TeamId(3),
+                TreatyKind::Alliance,
+                &order,
+                &TreatyBudget::of(view),
+            )
+        };
+        assert_eq!(
+            treaty_upkeep(&v, TreatyKind::Alliance, TeamId(3)),
+            0,
+            "upkeep is waived when partner fights a VP holder"
+        );
+        let during_hold = eval(&v);
+        assert!(
+            during_hold.is_some_and(|s| s >= 0),
+            "coalition alliance against VP holder must not be hard-vetoed or drowned out: {during_hold:?}"
+        );
+        // Once the rival VP hold is gone, normal near-winner restraint returns.
+        let mut no_hold = v.clone();
+        no_hold.standings[1].victory_hold = None;
+        no_hold.standings[1].vp = 8;
+        assert_eq!(
+            eval(&no_hold),
+            None,
+            "without an active VP hold, a 70% partner is still refused"
+        );
+        // Genuine insolvency protection still applies when upkeep is non-zero and treasury is negative.
+        let mut bankrupt = v.clone();
+        bankrupt.economy.gold = -10;
+        bankrupt.economy.gold_per_turn.total = -5;
+        bankrupt.standings[1].victory_hold = None;
+        bankrupt.standings[1].vp = 5;
+        bankrupt.standings[2].vp = 3;
+        assert_eq!(
+            eval(&bankrupt),
+            None,
+            "insolvent treasury still refuses paid alliances"
+        );
+    }
 }
 
 #[cfg(test)]
