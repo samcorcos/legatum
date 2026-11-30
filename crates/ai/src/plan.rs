@@ -1666,6 +1666,15 @@ impl Planner<'_> {
         if captive_tech > 0 && in_time {
             terms.push(("Athenian technology".into(), p * captive_tech / 100));
         }
+        if self.difficulty == AiDifficulty::Hard && in_time {
+            let science_pressure = crate::threat::science_pressure(v, owner).total();
+            if science_pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR {
+                terms.push((
+                    "science containment".into(),
+                    p * (science_pressure * 6 / 10) / 100,
+                ));
+            }
+        }
         if in_time {
             let objective_denial = self.rival_objective_denial(city);
             if objective_denial > 0 {
@@ -2373,12 +2382,22 @@ impl Planner<'_> {
         {
             teams.push(*against);
         }
+        // Early science-growth containment: a rival with strong public Science or Athenian
+        // city-base capacity can be considered before the VP-only gate, strictly subject to
+        // home-safety, funded siege-route, and non-outmatched force guardrails below.
+        let science_only_target = self
+            .science_containment_target()
+            .filter(|t| !teams.contains(t));
+        if let Some(t) = science_only_target {
+            teams.push(t);
+        }
         let h = self.plan_horizon();
         teams
             .into_iter()
             .filter(|t| alive(v, *t) && *t != v.team)
             .filter_map(|t| {
                 let at_war = v.teams_at_war(v.team, t);
+                let science_only = science_only_target == Some(t);
                 let progress = v
                     .standings
                     .iter()
@@ -2397,6 +2416,26 @@ impl Planner<'_> {
                     });
                 if !at_war && !legal_declaration(v, t) && !breach {
                     return None;
+                }
+                if !at_war && science_only {
+                    // Never open a speculative early science-containment war while defending at
+                    // home or already fighting another living rival.
+                    if self.ctx.threat.iter().any(|threat| *threat > 0)
+                        || v.standings.iter().any(|s| {
+                            s.team != v.team
+                                && s.team != t
+                                && alive(v, s.team)
+                                && v.teams_at_war(v.team, s.team)
+                        })
+                    {
+                        return None;
+                    }
+                    if !self
+                        .campaign_against(t)
+                        .is_ok_and(|outlook| outlook.odds >= self.decisions.contain_min_odds)
+                    {
+                        return None;
+                    }
                 }
                 // A new containment declaration needs a funded route to a city that the
                 // normal siege forecast can take. Otherwise the plan would declare first,
@@ -2485,6 +2524,9 @@ impl Planner<'_> {
                 // The war slows their race only where armies can meet: full effect within 5
                 // hexes of their nearest known city, none beyond 15.
                 let ratio = (coalition * 100 / theirs).min(100);
+                if !at_war && science_only && (own_force <= 0 || coalition * 100 < theirs * 80) {
+                    return None;
+                }
                 let old_army_near = if holder || self.decisions.contain_campaign > 0 {
                     army_near
                 } else {
@@ -2534,6 +2576,15 @@ impl Planner<'_> {
                     ("war footing".into(), c_footing - c0),
                     ("attrition".into(), worn.chance() - deny.chance()),
                 ];
+                if self.difficulty == AiDifficulty::Hard && ratio > 0 && reach > 0 {
+                    let science_pressure = crate::threat::science_pressure(v, t).total();
+                    if science_pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR {
+                        terms.push((
+                            "science containment".into(),
+                            (science_pressure * ratio * reach / 1000).min(120),
+                        ));
+                    }
+                }
                 if let prize @ 1.. = self.busy_front_prize(t) {
                     terms.push(("exposed leader city".into(), prize));
                 }
@@ -2641,6 +2692,23 @@ impl Planner<'_> {
             return Some(lead.team);
         }
         self.hollow_leader()
+    }
+
+    /// A rival team with enough public science-growth pressure (realized Science lead and/or
+    /// discounted Athenian city-base capacity) to consider proportionate early containment
+    /// before VP gates open (Hard only).
+    pub(crate) fn science_containment_target(&self) -> Option<TeamId> {
+        if self.difficulty != AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        v.standings
+            .iter()
+            .filter(|s| s.team != v.team && alive(v, s.team))
+            .map(|s| (crate::threat::science_pressure(v, s.team).total(), s.team))
+            .filter(|(pressure, _)| *pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR)
+            .max_by_key(|(pressure, team)| (*pressure, std::cmp::Reverse(*team)))
+            .map(|(_, team)| team)
     }
 
     /// A rival close enough to the public VP lead to finish a held goal before
@@ -4025,6 +4093,7 @@ impl Planner<'_> {
                 };
                 let nominated = self.diplomatic_target() == Some(team)
                     || self.contain_leader() == Some(team)
+                    || self.science_containment_target() == Some(team)
                     || crate::hold::holds(v).iter().any(|h| h.team == team)
                     || (fought == Some(team) && at_war);
                 let progress = 100 * standing.vp / standing.target.max(1);
