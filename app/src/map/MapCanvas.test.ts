@@ -410,7 +410,7 @@ it('clicking an occupation-locked garrison never enters unit selection and shows
   });
   tap(city.pos);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
-  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at war with .+ and cannot be given orders until Peace or their elimination\.$/);
+  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at War with .+ and cannot be given orders until Peace or their elimination\.$/);
 });
 
 it('desktop hover keeps the city selection affordance and right-click still orders a garrison move', () => {

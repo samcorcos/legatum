@@ -194,7 +194,7 @@ it('targets desktop Diplomacy and leaves the phone lesson without a ring', () =>
   render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
-  expect(card.textContent).toContain('locked holding the city down and cannot take orders or shoot until Peace');
+  expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBeNull();
   expect(screen.queryByTestId('advisor-ring')).toBeNull();
 });

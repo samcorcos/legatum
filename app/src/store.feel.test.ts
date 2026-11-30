@@ -99,7 +99,7 @@ it('refuses selecting an occupation-locked unit with a toast notice, and refuses
   useGame.getState().select({ kind: 'unit', id: unit.id });
   expect(useGame.getState().selection).toBeNull();
   expect(feel.invalid).toHaveBeenCalledTimes(1);
-  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at war with .+ and cannot be given orders until Peace or their elimination\.$/);
+  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at War with .+ and cannot be given orders until Peace or their elimination\.$/);
   // Even if state directly holds the unit, move/disband commands refuse and queue nothing.
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   moveSelected({ q: unit.pos.q + 1, r: unit.pos.r });

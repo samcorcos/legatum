@@ -462,7 +462,7 @@ describe('occupation lock experiment', () => {
     const heldName = itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction);
     expect(occupationRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot leave until Peace with ${ownerName(view, rival.id)}`);
     expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot shoot until Peace with ${ownerName(view, rival.id)} or their elimination`);
-    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is occupying ${city.name} while you are at war with ${ownerName(view, rival.id)} and cannot be given orders until Peace or their elimination.`);
+    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is occupying ${city.name} while you are at War with ${ownerName(view, rival.id)} and cannot be given orders until Peace or their elimination.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
     expect(occupationTileLine(view, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
