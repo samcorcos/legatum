@@ -192,6 +192,7 @@ it('routes worker-returned live views through player_raze_lost_aircraft via crea
       throw new Error(`unexpected worker method ${method}`);
     }),
     disable: vi.fn(),
+    invalidate: vi.fn(),
   };
 
   const client = new WasmClient(WorkerFakeGame, fakeWorker as never);
