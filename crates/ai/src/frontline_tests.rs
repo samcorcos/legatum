@@ -242,6 +242,7 @@ fn last_city_at_war_with_one_unit_suppresses_quarry_buy_and_prioritizes_defender
         7,
     );
     p_save.difficulty = AiDifficulty::Hard;
+    p_save.decisions.imminent_city_defense = 1;
     p_save.plan_cities();
     assert!(
         !p_save
@@ -272,6 +273,7 @@ fn last_city_at_war_with_one_unit_suppresses_quarry_buy_and_prioritizes_defender
         7,
     );
     p_buy.difficulty = AiDifficulty::Hard;
+    p_buy.decisions.imminent_city_defense = 1;
     p_buy.plan_cities();
     assert!(
         p_buy.orders.contains(&Order::BuyItem {
@@ -339,6 +341,7 @@ fn late_game_city_with_enemy_army_two_turns_away_buys_or_trains_defender() {
         7,
     );
     p_gold.difficulty = AiDifficulty::Hard;
+    p_gold.decisions.imminent_city_defense = 1;
     assert_eq!(p_gold.decisions.buy_hold, 3);
     p_gold.plan_cities();
     assert!(
@@ -371,6 +374,7 @@ fn late_game_city_with_enemy_army_two_turns_away_buys_or_trains_defender() {
         7,
     );
     p_train.difficulty = AiDifficulty::Hard;
+    p_train.decisions.imminent_city_defense = 1;
     p_train.plan_cities();
     assert!(
         !p_train
@@ -418,6 +422,7 @@ fn peaceful_unthreatened_city_still_buys_economic_item_normally() {
         }
     }
     let mut p = planner(&v);
+    p.decisions.imminent_city_defense = 1;
     assert!(!p.suppress_economic_buy());
     p.plan_buy(&mut tally());
     assert!(
@@ -427,5 +432,85 @@ fn peaceful_unthreatened_city_still_buys_economic_item_normally() {
         }),
         "peaceful unthreatened city should still buy Granary: {:?}",
         p.orders
+    );
+}
+
+#[test]
+fn imminent_city_defense_default_off_preserves_shipped_behavior() {
+    let mut v = ViewBuilder::new(28, 16)
+        .faction(Faction::Germany)
+        .known_techs(&TechId::ALL)
+        .gold(350)
+        .city(1, ME, Hex::from_offset(6, 6), 8)
+        .city(2, ME, Hex::from_offset(18, 6), 8)
+        .city(3, ENEMY, Hex::from_offset(24, 6), 8)
+        .unit(50, ENEMY, UnitKind::Rifleman, Hex::from_offset(10, 6))
+        .unit(51, ENEMY, UnitKind::Rifleman, Hex::from_offset(10, 7))
+        .unit(52, ENEMY, UnitKind::FieldCannon, Hex::from_offset(11, 6))
+        .build();
+    v.turn = 140;
+    v.economy.gold_per_turn.total = 40;
+    let rifle = ProductionItem::Unit {
+        unit: UnitKind::Rifleman,
+    };
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.producing = Some(GRANARY);
+    d.turns_to_complete = Some(8);
+    for o in &mut d.options {
+        if o.item == rifle {
+            o.turns = 4;
+            o.buy_cost = Some(300);
+            o.buy_block = None;
+        } else if o.item == GRANARY {
+            o.turns = 8;
+            o.buy_cost = Some(120);
+            o.buy_block = None;
+        }
+    }
+
+    let mut p_off = Planner::new(
+        &v,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    p_off.difficulty = AiDifficulty::Hard;
+    assert_eq!(p_off.decisions.imminent_city_defense, 0);
+    assert!(!p_off.suppress_economic_buy());
+    p_off.buy_ready_defenders();
+    p_off.buy_frontline_defender(&mut tally());
+    assert!(
+        !p_off.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem {
+                city: CityId(1),
+                item
+            } if is_military_unit(*item)
+        )),
+        "default imminent_city_defense=0 must keep buy_hold=3 reserve intact: {:?}",
+        p_off.orders
+    );
+
+    let mut p_on = Planner::new(
+        &v,
+        Knobs::for_faction(Faction::Germany),
+        Faction::Germany,
+        7,
+    );
+    p_on.difficulty = AiDifficulty::Hard;
+    p_on.decisions.imminent_city_defense = 1;
+    assert!(p_on.suppress_economic_buy());
+    p_on.buy_ready_defenders();
+    p_on.buy_frontline_defender(&mut tally());
+    assert!(
+        p_on.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem {
+                city: CityId(1),
+                item
+            } if is_military_unit(*item)
+        )),
+        "imminent_city_defense=1 should release held Gold for a 2-turn threat: {:?}",
+        p_on.orders
     );
 }

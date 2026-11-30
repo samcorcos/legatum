@@ -469,7 +469,10 @@ impl Planner<'_> {
                     )
                 })
                 .or_else(|| {
-                    (f.arrival <= 2 && fall_turn.is_none()).then(|| {
+                    (self.decisions.imminent_city_defense > 0
+                        && f.arrival <= 2
+                        && fall_turn.is_none())
+                    .then(|| {
                         d.options
                             .iter()
                             .filter(|o| {

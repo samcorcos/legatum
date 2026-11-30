@@ -1197,6 +1197,9 @@ impl Planner<'_> {
     /// when at war with an imminently threatened city or last-city existential war that
     /// has not yet bought a defender this turn and still has a buyable combat unit option.
     pub(crate) fn suppress_economic_buy(&self) -> bool {
+        if self.decisions.imminent_city_defense == 0 {
+            return false;
+        }
         let v = self.view();
         if !v
             .players
@@ -5696,12 +5699,14 @@ impl Planner<'_> {
         let added_upkeep = upkeep(military + purchased + 1) - upkeep(military);
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let d = c.detail.as_ref().expect("own city");
-            let imminent_undefended = self.imminent_city_threat(c)
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent_undefended = imminent_defense
+                && self.imminent_city_threat(c)
                 && !self.ctx.own_units.iter().any(|u| {
                     u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
                 });
             let exposed_capture = self.last_city_front(c)
-                || self.last_city_at_war_underdefended(c)
+                || (imminent_defense && self.last_city_at_war_underdefended(c))
                 || imminent_undefended
                 || self.ctx.own_cities.iter().any(|front| {
                     front.id != c.id
@@ -6307,8 +6312,9 @@ impl Planner<'_> {
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
         for (threat, c) in cities {
-            let imminent = self.imminent_city_threat(c);
-            let last_city = self.last_city_at_war_underdefended(c);
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
             let held = self
                 .ctx
                 .own_units
@@ -6344,9 +6350,15 @@ impl Planner<'_> {
                 .max(0)
                 * 10;
             let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive
-            // within 2 turns or this is the empire's last underdefended city at war.
-            let keep = if self.decisions.buy_hold >= 2 && !imminent && !last_city {
+            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now
+            // (or, with `imminent_city_defense` > 0, within 2 turns or at an empire's lone
+            // underdefended city at war).
+            let release_hold = if imminent_defense {
+                imminent || last_city
+            } else {
+                self.defense_risk(c, None).threatened
+            };
+            let keep = if self.decisions.buy_hold >= 2 && !release_hold {
                 keep.max(self.gold_reserve() + self.held_gold())
             } else {
                 keep
@@ -6980,8 +6992,9 @@ impl Planner<'_> {
                     .sum();
                 enemy > self.local_defense(c)
             };
-            let imminent = self.imminent_city_threat(c);
-            let last_city = self.last_city_at_war_underdefended(c);
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
             if ((!near_enemy || (held >= 2 && !outmatched)) && !last_city) || d.resistance > 0 {
                 continue;
             }
@@ -6997,9 +7010,9 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Imminent 2-turn threats and last-city existential wars spend held Gold down to
-            // solvency and live goals (while still respecting a saved cash goal unless falling);
-            // preemptive buys keep the usual reserve and held Gold.
+            // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
+            // wars spend held Gold down to solvency and live goals (while still respecting a saved
+            // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
             let keep = if (imminent || last_city)
                 && !(self.saving_for_goal() && !self.hoard_spent_at_war())
             {
@@ -7013,7 +7026,12 @@ impl Planner<'_> {
                     * 10)
                     .max(self.gold_reserve())
                     .max(self.live_goal_floor());
-                if self.decisions.buy_hold >= 2 && !imminent && !last_city {
+                let release_hold = if imminent_defense {
+                    imminent || last_city
+                } else {
+                    self.defense_risk(c, None).threatened
+                };
+                if self.decisions.buy_hold >= 2 && !release_hold {
                     keep.max(self.gold_reserve() + self.held_gold())
                 } else {
                     keep
