@@ -1947,6 +1947,91 @@ mod tests {
         );
     }
 
+    #[test]
+    fn projected_raze_lost_aircraft_matches_evacuation_capacity_and_contention() {
+        let (mut s, home, _enemy) = arena();
+        let cap_a = city(&mut s, 0, hex(6, 2), 2);
+        let cap_b = city(&mut s, 0, hex(8, 2), 2);
+        for cid in [cap_a, cap_b] {
+            let c = s.cities.get_mut(&cid).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        base_new(&mut s, cap_a, UnitKind::JetBomber);
+        let p_a1 = s.aircraft.last().unwrap().id;
+
+        let check_both =
+            |state: &GameState, city: CityId, queued: &[Order], expected: &[UnitId]| {
+                let from_state =
+                    crate::rules::cities::projected_raze_lost_aircraft(state, P0, city, queued);
+                let view = crate::view::player_view(state, P0);
+                let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view, city, queued,
+                );
+                assert_eq!(from_state, expected, "state projection mismatch");
+                assert_eq!(from_view, expected, "view projection mismatch");
+            };
+
+        // (a) Successful evacuation to a destination with hangar room -> 0 aircraft lost,
+        //     even before Order::Raze is added to `orders` (prospective confirm dialog).
+        let rebase_home = vec![Order::Rebase {
+            plane: p_a1,
+            to: home,
+        }];
+        check_both(&s, cap_a, &rebase_home, &[]);
+
+        // (b) Failed evacuation to a full destination city -> aircraft reported as lost!
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, home, UnitKind::Bomber);
+        assert_eq!(hangar(&s, home).count(), data::AIR_BASE_CAP);
+        check_both(&s, cap_a, &rebase_home, &[p_a1]);
+
+        // (c) Competing departures from the same city to a destination with 1 free slot:
+        //     lower ID evacuates, higher ID is reported as lost!
+        s.aircraft.pop(); // home now has 1 aircraft -> 1 slot left
+        base_new(&mut s, cap_a, UnitKind::JetFighter);
+        let p_a2 = s.aircraft.last().unwrap().id;
+        assert!(p_a1 < p_a2);
+        let competing = vec![
+            Order::Rebase {
+                plane: p_a2,
+                to: home,
+            },
+            Order::Rebase {
+                plane: p_a1,
+                to: home,
+            },
+        ];
+        check_both(&s, cap_a, &competing, &[p_a2]);
+
+        // (d) Competing departure from another city already queued for Raze fills the last slot
+        //     in `home`, so prospective raze of `cap_a` loses `p_a1` (and `p_a2`).
+        base_new(&mut s, cap_b, UnitKind::Biplane);
+        let p_b = s.aircraft.last().unwrap().id;
+        let other_raze_first = vec![
+            Order::Raze { city: cap_b },
+            Order::Rebase {
+                plane: p_b,
+                to: home,
+            },
+            Order::Rebase {
+                plane: p_a1,
+                to: home,
+            },
+        ];
+        check_both(&s, cap_a, &other_raze_first, &[p_a1, p_a2]);
+
+        // (e) Rebase into a destination city that is also being razed fails -> aircraft lost.
+        let to_razed = vec![
+            Order::Raze { city: cap_b },
+            Order::Rebase {
+                plane: p_a1,
+                to: cap_b,
+            },
+        ];
+        check_both(&s, cap_a, &to_razed, &[p_a1, p_a2]);
+    }
+
     fn wide_arena() -> (GameState, CityId) {
         let setup = crate::GameSetup {
             seed: 7,

@@ -605,6 +605,157 @@ pub(crate) fn validate_city_orders_with_evacuations(
     (errors, sim, evacuated)
 }
 
+/// Build the order list that Confirm Raze submits for `city`: if `orders` already includes
+/// `Order::Raze { city }`, keep `orders` unchanged (preserving its order relative to other
+/// razes); otherwise strip any other city orders targeting `city` and append `Order::Raze { city }`.
+fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
+    if orders
+        .iter()
+        .any(|o| matches!(o, Order::Raze { city: c } if *c == city))
+    {
+        return orders.to_vec();
+    }
+    let mut prospective: Vec<Order> = orders
+        .iter()
+        .filter(|o| city_of_order(o) != Some(city))
+        .cloned()
+        .collect();
+    prospective.push(Order::Raze { city });
+    prospective
+}
+
+/// Aircraft based in `city` that would be destroyed if `player` razed `city` alongside `orders`
+/// (including the prospective `Order::Raze { city }` if not yet queued). Runs the exact same
+/// city-order validation and same-turn aircraft evacuation as turn resolution.
+pub fn projected_raze_lost_aircraft(
+    state: &GameState,
+    player: PlayerId,
+    city: CityId,
+    orders: &[Order],
+) -> Vec<UnitId> {
+    let prospective = orders_with_prospective_raze(city, orders);
+    let (_, sim, _) = validate_city_orders_with_evacuations(state, player, &prospective);
+    let mut lost: Vec<UnitId> = state
+        .aircraft
+        .iter()
+        .filter(|a| a.city == city && !sim.aircraft.iter().any(|s| s.id == a.id))
+        .map(|a| a.id)
+        .collect();
+    lost.sort();
+    lost
+}
+
+/// View-only counterpart to [`projected_raze_lost_aircraft`] for clients that hold a
+/// [`crate::view::PlayerView`] without the full [`GameState`] (such as online remote clients).
+/// Uses the same core hangar capacity (`data::air_base_cap`), aircraft-id evacuation order,
+/// first-order-per-aircraft rule, and simultaneous-raze refusal as turn resolution.
+pub fn projected_raze_lost_aircraft_from_view(
+    view: &crate::view::PlayerView,
+    city: CityId,
+    orders: &[Order],
+) -> Vec<UnitId> {
+    let prospective = orders_with_prospective_raze(city, orders);
+    let mut own_cities: BTreeSet<CityId> = view
+        .cities
+        .iter()
+        .filter(|c| c.owner == view.me)
+        .map(|c| c.id)
+        .collect();
+    let razeable: BTreeSet<CityId> = view
+        .cities
+        .iter()
+        .filter(|c| {
+            c.owner == view.me
+                && c.detail
+                    .as_ref()
+                    .is_some_and(|d| d.captured && d.raze_blocker.is_none())
+        })
+        .map(|c| c.id)
+        .collect();
+
+    let mut razing: BTreeSet<CityId> = BTreeSet::new();
+    let mut touched: BTreeSet<CityId> = BTreeSet::new();
+    for order in &prospective {
+        if let Order::Raze { city: c } = *order {
+            if !touched.contains(&c) && razeable.contains(&c) {
+                razing.insert(c);
+                touched.insert(c);
+            }
+        } else if let Some(c) = city_of_order(order)
+            && own_cities.contains(&c)
+        {
+            touched.insert(c);
+        }
+    }
+
+    let mut plane_city: BTreeMap<UnitId, CityId> = view
+        .aircraft
+        .iter()
+        .filter(|a| own_cities.contains(&a.city))
+        .map(|a| (a.id, a.city))
+        .collect();
+    let initial_at_city: Vec<UnitId> = plane_city
+        .iter()
+        .filter_map(|(&id, &c)| (c == city).then_some(id))
+        .collect();
+    if initial_at_city.is_empty() {
+        return Vec::new();
+    }
+
+    let known_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let cap = data::air_base_cap(&known_techs);
+
+    let mut seen_planes: BTreeSet<UnitId> = BTreeSet::new();
+    let mut first_rebase: BTreeMap<UnitId, CityId> = BTreeMap::new();
+    for order in &prospective {
+        let plane = match order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => *plane,
+            _ => continue,
+        };
+        if !seen_planes.insert(plane) {
+            continue;
+        }
+        if let Order::Rebase { to, .. } = *order {
+            first_rebase.insert(plane, to);
+        }
+    }
+
+    let mut applied_razes: BTreeSet<CityId> = BTreeSet::new();
+    for order in &prospective {
+        let Order::Raze { city: raze_city } = *order else {
+            continue;
+        };
+        if !razing.contains(&raze_city) || !applied_razes.insert(raze_city) {
+            continue;
+        }
+        let evac_candidates: Vec<(UnitId, CityId)> = first_rebase
+            .iter()
+            .filter_map(|(&plane, &to)| {
+                (plane_city.get(&plane) == Some(&raze_city)).then_some((plane, to))
+            })
+            .collect();
+        for (plane, to) in evac_candidates {
+            if own_cities.contains(&to)
+                && to != raze_city
+                && !razing.contains(&to)
+                && plane_city.values().filter(|&&c| c == to).count() < cap
+            {
+                plane_city.insert(plane, to);
+            }
+        }
+        plane_city.retain(|_, &mut c| c != raze_city);
+        own_cities.remove(&raze_city);
+    }
+
+    initial_at_city
+        .into_iter()
+        .filter(|id| !plane_city.contains_key(id))
+        .collect()
+}
+
 /// Orders split by [`defer_contested_tile_buys`]: each empire's kept list, then the deferred
 /// losing tile buys in drawn order.
 pub(crate) type ContestedTileBuys = (BTreeMap<PlayerId, Vec<Order>>, Vec<(PlayerId, Order)>);

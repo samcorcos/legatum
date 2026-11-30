@@ -1,9 +1,12 @@
 // What razing a captured city destroys, from the core's raze rule (`rules/cities.rs::apply_order`, Order::Raze): the city and every
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
+import { Game } from './wasm-pkg/legatum.js';
 import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName } from './data';
+import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
+import { liveEngineFor } from './settlement';
 import type { BuildingKind, CityView, Faction, Order, PlayerView } from './types';
 
 export interface RazeLosses {
@@ -22,19 +25,22 @@ const GOAL_BUILDING_FACTION: Partial<Record<BuildingKind, Faction>> = { YamRelay
 
 const named = (name: string) => (/^Hagia /.test(name) ? name : `the ${name}`);
 
+/** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */
+export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orders: readonly Order[] = []): number[] {
+  if (!(view.aircraft ?? []).some((a) => a.city === cityId)) return [];
+  const ordersJson = JSON.stringify(orders);
+  const live = liveEngineFor(view);
+  return engineWork(() => JSON.parse(
+    live?.engine.player_raze_lost_aircraft
+      ? live.engine.player_raze_lost_aircraft(live.player, cityId, ordersJson)
+      : Game.raze_lost_aircraft(JSON.stringify(view), cityId, ordersJson),
+  ) as number[]);
+}
+
 export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = []): RazeLosses {
   const owner = view.players.find((p) => p.id === city.owner)?.faction;
   const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark.building] : []));
   const detail = city.detail;
-  const razed = new Set(orders.flatMap((o) => (o.type === 'Raze' ? [o.city] : [])));
-  const seen = new Set<number>();
-  const evacuating = new Set<number>();
-  for (const o of orders) {
-    if (o.type !== 'AirStrike' && o.type !== 'Rebase' && o.type !== 'AirRecon' && o.type !== 'UpgradeAircraft') continue;
-    if (seen.has(o.plane)) continue;
-    seen.add(o.plane);
-    if (o.type === 'Rebase' && o.to !== city.id && !razed.has(o.to)) evacuating.add(o.plane);
-  }
   return {
     works: landmarks.filter(isGreatWork).map((b) => ({ name: BUILDING_NAME[b], vp: GREAT_WORK_VP })),
     goals: [...landmarks.filter((b) => !isGreatWork(b)).map((b) => ({ name: BUILDING_NAME[b], vp: GOAL_BUILDING_FACTION[b] ? factionGoalVp(GOAL_BUILDING_FACTION[b]!) : 0 })),
@@ -42,7 +48,7 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
       ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: factionGoalVp(GOAL_CITY_FACTION[g.kind]) }))],
     buildings: (detail?.buildings ?? []).map((b) => itemName({ kind: 'Building', building: b }, owner)),
     improved: (detail?.territory ?? []).filter((h) => view.tiles[tileIndex(h, view.width, view.height)]?.improvement).length,
-    aircraft: (view.aircraft ?? []).filter((a) => a.city === city.id && !evacuating.has(a.id)).length,
+    aircraft: projectedRazeLostAircraft(view, city.id, orders).length,
   };
 }
 
