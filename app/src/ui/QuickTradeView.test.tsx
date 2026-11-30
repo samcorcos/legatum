@@ -177,7 +177,7 @@ it('ranks buyers in Sell mode by highest Gold offer and shows empty-buyers banne
   // Switch to Alliance where nobody pays Gold -> empty buyers banner appears.
   act(() => (container.querySelector('[data-testid="trade-kind-Alliance"]') as HTMLButtonElement).click());
   expect(container.querySelector('[data-testid="trade-no-buyers"]')?.textContent).toContain(
-    'No met empire will pay Gold for Alliance right now.',
+    'No quoted offers pay Gold for Alliance right now.',
   );
 });
 
@@ -235,4 +235,48 @@ it('hides unmet empires from the Trade list and counts them in the footer', asyn
   expect(teams).not.toContain(2);
   expect(teams).not.toContain(3);
   expect(container.querySelector('[data-testid="trade-unmet"]')?.textContent).toContain('2 empires not met yet');
+});
+
+it('allows offering an affordable replacement deal to the same empire', async () => {
+  const { view } = await start({
+    gold: 100,
+    quotes: (_from, to, kind) => {
+      const team = view.players.find((p) => p.id === to)?.team;
+      if (team === 1 && kind === 'OpenBorders') return { acceptable: true, gold: 80, affordable: true };
+      if (team === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
+      return { acceptable: false, gold: 0, affordable: false };
+    },
+  });
+  useGame.setState({
+    orders: [[{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 }]],
+  });
+  render();
+
+  act(() => tabButton('Trade')!.click());
+  act(() => (container.querySelector('[data-testid="trade-kind-Alliance"]') as HTMLButtonElement).click());
+
+  const row = tradeRows().find((r) => Number(r.dataset.team) === 1)!;
+  expect(row.dataset.status).toBe('willing');
+  expect(row.querySelector('[data-testid="trade-offer"]')).toBeTruthy();
+
+  act(() => (row.querySelector('[data-testid="trade-offer"]') as HTMLButtonElement).click());
+  expect(useGame.getState().orders[0]).toEqual([
+    { type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 50 },
+  ]);
+});
+
+it('does not claim unavailable or human quotes are refusals in Sell mode', async () => {
+  await start({ gold: 100 });
+  const currentClient = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(currentClient)), currentClient, { suggestDealGold: undefined }),
+  });
+  render();
+
+  act(() => tabButton('Trade')!.click());
+  act(() => (container.querySelector('[data-testid="trade-side-sell"]') as HTMLButtonElement).click());
+
+  const banner = container.querySelector('[data-testid="trade-no-buyers"]')?.textContent ?? '';
+  expect(banner).toContain('No quoted offers pay Gold for Open Borders right now.');
+  expect(banner).not.toContain('No met empire will pay Gold');
 });

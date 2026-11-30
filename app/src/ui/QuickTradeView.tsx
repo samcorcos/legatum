@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { aiLevel } from '../aiLevel';
 import { bordersOpen, clampDealGold, freeGold, withDealGold } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
@@ -8,6 +8,7 @@ import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { allianceTerms, treatyDefinition } from '../treaties';
 import type { Order, PlayerView, TeamId, TreatyKind } from '../types';
+import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
 import { Icon } from './bits';
 import { EmpireMark } from './EmpireIdentity';
@@ -203,6 +204,7 @@ export function QuickTradeView({
   const client = useGame((s) => s.client);
   const [side, setSide] = useState<TradeSide>('buy');
   const [kind, setKind] = useState<TreatyKind>('OpenBorders');
+  useEffect(() => { useAdvisor.getState().markSeen('quickTrade', view.turn); }, [view.turn]);
   const have = freeGold(view, orders);
   const rows = useMemo(
     () => buildQuickTradeRows(view, orders, client, side, kind),
@@ -275,7 +277,7 @@ export function QuickTradeView({
         <>
           {side === 'sell' && willingCount === 0 && queuedCount === 0 && (
             <p className="trade-banner" role="status" data-testid="trade-no-buyers">
-              No met empire will pay Gold for {treatyLabel(kind)} right now.
+              No quoted offers pay Gold for {treatyLabel(kind)} right now.
             </p>
           )}
           <ul className="trade-list" aria-label={`${side === 'buy' ? 'Sellers' : 'Buyers'} for ${treatyLabel(kind)}`}>

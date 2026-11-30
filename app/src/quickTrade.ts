@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { bordersOpen, clampDealGold, freeGold } from './deals';
-import { relationWith, sameDiplomaticAction } from './diplomacy';
+import { otherTeam, relationWith, sameDiplomaticAction } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
 import type { DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
@@ -113,7 +113,6 @@ export function buildQuickTradeRows(
   side: TradeSide,
   kind: TreatyKind,
 ): TradeRow[] {
-  const have = freeGold(view, [...orders]);
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
   const canQuery = typeof client?.suggestDealGold === 'function';
@@ -261,6 +260,8 @@ export function buildQuickTradeRows(
     }
 
     // Buy mode: any acceptable deal, flagging when treasury falls short.
+    // `queueDiplomacy` replaces any queued diplomatic order to the same team, so exclude its Gold commitment.
+    const have = freeGold(view, orders.filter((o) => otherTeam(view, o) !== team));
     const affordable = gold <= 0 || (quote.affordable && gold <= have);
     if (!affordable) {
       return {
