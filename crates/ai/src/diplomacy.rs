@@ -527,6 +527,27 @@ impl Planner<'_> {
             .max()
     }
 
+    /// Hard (`coalition_alliance`): `other` is already fighting an alive rival that is actively
+    /// holding victory, and `other` itself is not holding victory. Used to keep defensive
+    /// coalition alliances open during a rival's VP countdown even before we have declared war.
+    pub(crate) fn partner_fights_rival_hold(&self, other: TeamId) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.decisions.coalition_alliance == 0
+        {
+            return false;
+        }
+        let v = self.view();
+        if crate::hold::rival_hold_of(v, other).is_some() {
+            return false;
+        }
+        v.standings.iter().any(|s| {
+            s.team != v.team
+                && s.team != other
+                && crate::hold::rival_hold_of(v, s.team).is_some()
+                && v.teams_at_war(other, s.team)
+        })
+    }
+
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
         self.view()
             .diplomacy
@@ -705,7 +726,8 @@ impl Planner<'_> {
                     agreement: legatum_core::diplomacy::Agreement::Security,
                 } if !handled.contains(&with)
                     && a.cost == 0
-                    && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
+                    && ((progress(v, with) >= (self.decisions.ally_progress_limit as u32)
+                        && !self.partner_fights_rival_hold(with))
                         || v.economy.bankruptcy.is_some()
                         || self.containment_target() == Some(with)
                         || oath_target == Some(with)
@@ -1174,7 +1196,9 @@ impl Planner<'_> {
             reasons.push(reason);
         }
         if p.kind == TreatyKind::Alliance {
-            if progress(v, p.from) >= (self.decisions.ally_offer_progress as u32)
+            let hold_coalition = self.partner_fights_rival_hold(p.from);
+            if !hold_coalition
+                && progress(v, p.from) >= (self.decisions.ally_offer_progress as u32)
                 && self.shared_leader_war(p.from).is_none_or(|lead| {
                     lead < progress(v, p.from) + 10
                         || progress(v, p.from) >= (self.decisions.ally_progress_limit as u32)
@@ -1204,11 +1228,16 @@ impl Planner<'_> {
             }
             let distance = nearest_known(v, p.from);
             let (ours, theirs) = (strength(v, v.team), strength(v, p.from));
+            let opportunity = if hold_coalition {
+                0
+            } else {
+                alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+            };
             reasons.extend(self.alliance_war_value(order).1);
             reasons.push(format!(
                 "Their army it keeps off us: +{}; wars it forecloses: -{}",
                 alliance_security(ours, theirs, distance),
-                alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                opportunity
             ));
             let c = treaty_cost(v, p.kind, p.from);
             reasons.push(format!(
@@ -1221,6 +1250,12 @@ impl Planner<'_> {
                     "We both fight the leader ({lead}% of its target): its win costs more than \
                      the upkeep, +{}",
                     leader_war_value(lead)
+                ));
+            } else if hold_coalition {
+                reasons.push(format!(
+                    "They fight a rival holding victory: stopping the hold outweighs the upkeep, \
+                     +{}",
+                    leader_war_value(100)
                 ));
             } else if !c.affordable {
                 reasons.push("The upkeep would empty our treasury within 20 turns".into());
@@ -1573,15 +1608,20 @@ impl Planner<'_> {
                 // against the wars it forecloses. Price: upkeep and every
                 // Alliance we already carry. A betrayer is refused while its record lasts.
                 let cost = treaty_cost(v, kind, other);
-                // Against a shared leader, the leader's win can outweigh the upkeep deficit.
+                // Against a shared leader (or when the partner is already fighting an active
+                // rival VP hold), the leader's win can outweigh the upkeep deficit while we
+                // remain solvent.
                 let shared_leader = self.shared_leader_war(other);
+                let hold_coalition = self.partner_fights_rival_hold(other);
                 let affordable = cost.affordable
-                    || (shared_leader.is_some()
+                    || ((shared_leader.is_some() || hold_coalition)
                         && cost.treasury >= 0
                         && v.economy.bankruptcy.is_none());
                 // A partner past 60% is still a fair ally against a leader ten points further
-                // ahead, until the partner itself is near winning (the leave threshold).
-                let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
+                // ahead, until the partner itself is near winning (the leave threshold), or
+                // while it is actively fighting another rival's VP hold.
+                let near_winner = !hold_coalition
+                    && progress(v, other) >= (self.decisions.ally_offer_progress as u32)
                     && shared_leader.is_none_or(|lead| {
                         lead < progress(v, other) + 10
                             || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
@@ -1596,6 +1636,12 @@ impl Planner<'_> {
                 };
                 let distance = nearest_known(v, other);
                 let (ours, theirs) = (strength(v, v.team), strength(v, other));
+                let opportunity = if hold_coalition {
+                    0
+                } else {
+                    alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                };
+                let leader_war = shared_leader.or(hold_coalition.then_some(100));
                 let (war_value, _) = self.alliance_war_value(order);
                 // A pact made while a conqueror approaches can draft us into its
                 // next war. Price that commitment until every city has a defender
@@ -1616,14 +1662,14 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 -10 + 25 * i32::from(shared_enemy)
                     + war_value
-                    + shared_leader.map_or(0, leader_war_value)
+                    + leader_war.map_or(0, leader_war_value)
                     + 25 * i32::from(coalition)
                     + 20 * i32::from(shared_threat)
                     + 15 * i32::from(self.endangered())
                     + alliance_security(ours, theirs, distance)
                         * (100 - self.decisions.ally_exit_discount_percent)
                         / 100
-                    - alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                    - opportunity
                     - self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2
                     - self.decisions.ally_passage_cost * treaty_reach(distance) / 100
                     - 80 * i32::from(leader == Some(other))

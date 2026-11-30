@@ -2403,7 +2403,9 @@ impl Planner<'_> {
                 // then find no field campaign (or abort it on arrival).
                 // Gene `leader_commit` asks the same of every faction (user, 2026-10-17: "the
                 // AIs should commit to war if they're going to declare it").
+                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war
+                    && !holder
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -2417,7 +2419,6 @@ impl Planner<'_> {
                     return None;
                 }
                 // No new long war on a runway under the floor, unless the enemy wins otherwise.
-                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war && !holder && self.gold_runway().is_some_and(|r| r < self.runway_floor())
                 {
                     return None;
@@ -3732,7 +3733,16 @@ impl Planner<'_> {
                             && standing.vp + 2 >= highest);
                     let turns = crate::hold::rival_hold_of(v, *against)
                         .map_or(self.plan_horizon(), |h| h.turns_left as i32);
-                    (race && c.value >= next + 100 && self.reachable_war_force_by(*against, turns))
+                    let urgent_gap = if standing.victory_hold.is_some() {
+                        c.value > next
+                    } else {
+                        c.value >= next + 100
+                    };
+                    (race
+                        && urgent_gap
+                        && (self.reachable_war_force_by(*against, turns)
+                            || (standing.victory_hold.is_some()
+                                && self.busy_leader_front(*against))))
                         .then_some(*against)
                 }
                 _ => None,
@@ -3840,7 +3850,15 @@ impl Planner<'_> {
                         }
                         None => Decision::Switch(best, PlanReason::Infeasible),
                         Some(same) => {
-                            let margin = if v.turn < plan.review_turn {
+                            let breaks_passive_for_hold =
+                                matches!(plan.kind, PlanKind::Economy | PlanKind::Peace { .. })
+                                    && best
+                                        .kind
+                                        .war_target()
+                                        .is_some_and(|t| crate::hold::rival_hold_of(v, t).is_some());
+                            let margin = if breaks_passive_for_hold {
+                                0
+                            } else if v.turn < plan.review_turn {
                                 2 * self.decisions.switch_margin
                             } else {
                                 self.decisions.switch_margin
@@ -4046,6 +4064,7 @@ impl Planner<'_> {
                 } else if !at_war && !legal_declaration(v, team) && !breach {
                     "containment declaration illegal"
                 } else if !at_war
+                    && !holder
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
