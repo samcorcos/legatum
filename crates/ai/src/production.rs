@@ -1144,6 +1144,123 @@ impl Planner<'_> {
             }))
     }
 
+    /// True when a visible at-war enemy combat unit can strike `city` within 2 turns
+    /// (or the city is already threatened this turn). Uses only observed view data.
+    pub(crate) fn imminent_city_threat(&self, city: &CityView) -> bool {
+        if self.defense_risk(city, None).threatened {
+            return true;
+        }
+        let v = self.view();
+        self.ctx.enemy_units.iter().any(|e| {
+            e.military
+                && composition::is_combat(e.kind)
+                && !e.owner.is_barbarian()
+                && v.at_war(v.me, e.owner)
+                && self.ctx.reachable(e.pos, city.pos)
+                && crate::door::strike_turns(e, city.pos) <= 2
+        })
+    }
+
+    /// True when this is the empire's last surviving city with a reachable at-war enemy near
+    /// or recently seen near the gate, and our combat army is at most one unit.
+    pub(crate) fn last_city_at_war_underdefended(&self, city: &CityView) -> bool {
+        if self.ctx.own_cities.len() != 1 || city.detail.as_ref().is_none_or(|d| d.resistance > 0) {
+            return false;
+        }
+        let v = self.view();
+        let reachable_enemy = self.ctx.enemy_units.iter().any(|enemy| {
+            enemy.military
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        }) || self.ctx.remembered_threats.iter().any(|enemy| {
+            v.turn.saturating_sub(enemy.seen_turn) <= 5
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        });
+        if !reachable_enemy {
+            return false;
+        }
+        let combat_units = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && composition::is_combat(u.kind))
+            .count();
+        combat_units <= 1
+    }
+
+    /// Suppress optional economic `BuyItem` purchases (buildings, improvements, Settlers)
+    /// when at war with an imminently threatened city or last-city existential war that
+    /// has not yet bought a defender this turn and still has a buyable combat unit option.
+    pub(crate) fn suppress_economic_buy(&self) -> bool {
+        if self.decisions.imminent_city_defense == 0 {
+            return false;
+        }
+        let v = self.view();
+        if !v
+            .players
+            .iter()
+            .any(|p| p.alive && p.id != v.me && v.at_war(v.me, p.id))
+        {
+            return false;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let Some(d) = c.detail.as_ref() else {
+                return false;
+            };
+            if d.resistance > 0
+                || self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
+            {
+                return false;
+            }
+            let can_buy_defender = d.options.iter().any(|o| {
+                is_military_unit(o.item)
+                    && o.buy_cost.is_some_and(|cost| cost > 0)
+                    && o.buy_block
+                        .is_none_or(|b| matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold))
+            });
+            if !can_buy_defender {
+                return false;
+            }
+            if self.last_city_at_war_underdefended(c) {
+                return true;
+            }
+            if !self.imminent_city_threat(c) {
+                return false;
+            }
+            let held = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                })
+                .count();
+            let approaching_power: i32 = self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && composition::is_combat(e.kind)
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && self.ctx.reachable(e.pos, c.pos)
+                        && crate::door::strike_turns(e, c.pos) <= 2
+                })
+                .map(|e| crate::analysis::threat_power(v, e))
+                .sum();
+            held < 2 || approaching_power > self.local_defense(c)
+        })
+    }
+
     /// What losing this unit would cost us, in Production: its Production value scaled by
     /// health, plus the stake it holds. The only defender standing in a city at risk
     /// carries that city (a newly captured city in resistance, a damaged one, or one with
@@ -5582,7 +5699,15 @@ impl Planner<'_> {
         let added_upkeep = upkeep(military + purchased + 1) - upkeep(military);
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let d = c.detail.as_ref().expect("own city");
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent_undefended = imminent_defense
+                && self.imminent_city_threat(c)
+                && !self.ctx.own_units.iter().any(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                });
             let exposed_capture = self.last_city_front(c)
+                || (imminent_defense && self.last_city_at_war_underdefended(c))
+                || imminent_undefended
                 || self.ctx.own_cities.iter().any(|front| {
                     front.id != c.id
                         && front.hp * 2 <= front.max_hp
@@ -6187,8 +6312,21 @@ impl Planner<'_> {
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
         for (threat, c) in cities {
-            if threat == 0
-                || self.local_defense(c) >= threat * 5 / 4
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
+            let held = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                })
+                .count();
+            let needs_defender = (threat > 0 && self.local_defense(c) < threat * 5 / 4)
+                || (imminent && held < 2)
+                || last_city;
+            if !needs_defender
                 || self
                     .orders
                     .iter()
@@ -6200,7 +6338,7 @@ impl Planner<'_> {
             if d.resistance > 0 {
                 continue;
             }
-            if self.military_upgrade_hold(c) {
+            if !imminent && !last_city && self.military_upgrade_hold(c) {
                 continue;
             }
             let units = self.upkeep_unit_count();
@@ -6212,8 +6350,15 @@ impl Planner<'_> {
                 .max(0)
                 * 10;
             let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now.
-            let keep = if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
+            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now
+            // (or, with `imminent_city_defense` > 0, within 2 turns or at an empire's lone
+            // underdefended city at war).
+            let release_hold = if imminent_defense {
+                imminent || last_city
+            } else {
+                self.defense_risk(c, None).threatened
+            };
+            let keep = if self.decisions.buy_hold >= 2 && !release_hold {
                 keep.max(self.gold_reserve() + self.held_gold())
             } else {
                 keep
@@ -6448,6 +6593,9 @@ impl Planner<'_> {
                     return;
                 }
             }
+        }
+        if self.suppress_economic_buy() {
+            return;
         }
         // Gene `buy_hold`: routine purchases leave the Gold the spike and emergencies want.
         let held = self.held_gold();
@@ -6844,10 +6992,13 @@ impl Planner<'_> {
                     .sum();
                 enemy > self.local_defense(c)
             };
-            if !near_enemy || (held >= 2 && !outmatched) || d.resistance > 0 {
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
+            if ((!near_enemy || (held >= 2 && !outmatched)) && !last_city) || d.resistance > 0 {
                 continue;
             }
-            if self.military_upgrade_hold(c) {
+            if !imminent && !last_city && self.military_upgrade_hold(c) {
                 continue;
             }
             // A city that already has this turn's purchase (door defense, a rescue) has its
@@ -6859,18 +7010,32 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Preemptive, not a rescue: the usual reserve (Switzerland' VP goal) stands.
-            let keep = ((self.marginal_military_upkeep()
-                - self.view().economy.gold_per_turn.total)
-                .max(0)
-                * 10)
-                .max(self.gold_reserve());
-            let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: as readiness, unless an attack can arrive this turn.
-            let keep = if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
-                keep.max(self.gold_reserve() + self.held_gold())
+            // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
+            // wars spend held Gold down to solvency and live goals (while still respecting a saved
+            // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
+            let keep = if (imminent || last_city)
+                && !(self.saving_for_goal() && !self.hoard_spent_at_war())
+            {
+                ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)
+                    * 10)
+                    .max(self.door_gold_floor())
             } else {
-                keep
+                let keep = ((self.marginal_military_upkeep()
+                    - self.view().economy.gold_per_turn.total)
+                    .max(0)
+                    * 10)
+                    .max(self.gold_reserve())
+                    .max(self.live_goal_floor());
+                let release_hold = if imminent_defense {
+                    imminent || last_city
+                } else {
+                    self.defense_risk(c, None).threatened
+                };
+                if self.decisions.buy_hold >= 2 && !release_hold {
+                    keep.max(self.gold_reserve() + self.held_gold())
+                } else {
+                    keep
+                }
             };
             // Military units this city could buy once the Gold is there: unblocked, or blocked
             // only by the treasury.
