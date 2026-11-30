@@ -56,7 +56,7 @@ it.skipIf(!available)('offers Egypt a Grow button that sets the Grow project, an
     expect(queueGranary).not.toBeNull();
     act(() => queueGranary!.click());
     expect(container.querySelector('[data-testid="egypt-grow-queue"]')?.textContent).toContain('Grow once, then start the next item');
-    expect(container.querySelector('[data-item="Project:Grow"] .queue-count')?.textContent).toBe('×2');
+    expect(container.querySelector('[data-item="p:Grow"] .queue-count')?.textContent).toBe('×2');
     expect(container.querySelector('[data-testid="production-queue"]')?.textContent).toContain('Grow once, then start the next item');
   } finally {
     act(() => root.unmount());
