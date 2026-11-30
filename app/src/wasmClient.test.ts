@@ -12,6 +12,7 @@ it.each(['Melee', 'Ranged'] as const)('passes explicit %s mode through the WASM 
     static settlement_sites() { return '[]'; }
     static settlement_site() { return 'null'; }
     static site_blocker() { return 'null'; }
+    static raze_lost_aircraft() { return '[]'; }
     static standard_setup() { return '{}'; }
     view() { return '{}'; }
     validate() { return '[]'; }
@@ -45,6 +46,7 @@ it('keeps the live game when replacement construction or loading fails', async (
     static settlement_sites() { return '[]'; }
     static settlement_site() { return 'null'; }
     static site_blocker() { return 'null'; }
+    static raze_lost_aircraft() { return '[]'; }
     view() { return '{}'; }
     validate() { return '[]'; }
     forecast() { return 'null'; }
@@ -89,6 +91,7 @@ it('routes live-view settlement and reach queries through WasmGame instance meth
     static settlement_sites = staticSites;
     static settlement_site = staticSite;
     static site_blocker = staticBlocker;
+    static raze_lost_aircraft() { return '[]'; }
     view() { return JSON.stringify({ me: 0, width: 2, height: 2, units: [], cities: [], players: [], tiles: [] }); }
     validate() { return '[]'; }
     forecast() { return 'null'; }
