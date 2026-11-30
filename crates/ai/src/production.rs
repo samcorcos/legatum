@@ -1396,52 +1396,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_income_delta(&self) -> i32 {
-        self.orders
-            .iter()
-            .filter_map(|order| {
-                let Order::SetProduction { city, item } = order else {
-                    return None;
-                };
-                let c = self.ctx.own_cities.iter().find(|c| c.id == *city)?;
-                let d = c.detail.as_ref()?;
-                let new_gold = d
-                    .options
-                    .iter()
-                    .find(|o| o.item == *item)?
-                    .yields
-                    .total
-                    .gold;
-                Some(
-                    self.remitted_city_gold(c, new_gold)
-                        - self.remitted_city_gold(c, d.yields.total.gold),
-                )
-            })
-            .sum()
+        crate::funding::production_income_delta(self.view(), self.faction, &self.orders)
     }
 
     /// The production option shows gross city Gold. India's provincial court sends none
     /// until its Revenue Office is complete, then all of it (or half with the Office rule off).
     pub(crate) fn remitted_city_gold(&self, city: &CityView, gross: i32) -> i32 {
-        if self.faction == Faction::India
-            && !city.is_capital
-            && self.rule_on(legatum_core::experiments::FactionRule::IndiaRemittance)
-        {
-            if city
-                .detail
-                .as_ref()
-                .is_some_and(|d| data::has_building(&d.buildings, BuildingKind::Market))
-            {
-                if self.rule_on(legatum_core::experiments::FactionRule::IndiaOfficeFull) {
-                    gross
-                } else {
-                    gross / 2
-                }
-            } else {
-                0
-            }
-        } else {
-            gross
-        }
+        crate::funding::remitted_city_gold_for(self.view(), self.faction, city, gross)
     }
 
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
@@ -1608,21 +1569,7 @@ impl Planner<'_> {
     /// The engine's upkeep for this many military units: the free allowance, the faction
     /// rate and Strategic Logistics (`economy::upkeep_breakdown`). What a disband saves.
     pub(crate) fn engine_military_upkeep(&self, units: i32) -> i32 {
-        let base = legatum_core::data::paid_military_upkeep_rules(
-            self.view().rule_experiments.faction_rules_off,
-            self.faction,
-            (units - legatum_core::data::FREE_MILITARY_UNITS).max(0),
-        );
-        if self
-            .view()
-            .research
-            .known
-            .contains(&legatum_core::TechId::MilitaryEngineering)
-        {
-            (3 * base + 3) / 4
-        } else {
-            base
-        }
+        crate::funding::engine_military_upkeep_for(self.view(), self.faction, units)
     }
 
     pub fn plan_cities(&mut self) {

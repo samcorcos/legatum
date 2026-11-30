@@ -216,14 +216,46 @@ says whether it is on.
   minimum one, as Diplomacy prices it); its sound is the `vpGained` feel call voiced by the card's tier (`sting.notable`, `sting.major` for an Alliance). Tour:
   `app/e2e/tour/deals.spec.ts`.
 - **AI** (`crates/ai/src/deals.rs`, wired into `diplomacy.rs::plan_diplomacy`; every scripted difficulty unless noted,
-  only when `DiplomacyView::deals` is on, so games without deals plan exactly as before). "Losing" a war: an enemy army
-  presses one of our cities (`endangered_by`), a city is collapsing, or our side's public army is at most 70% of theirs;
-  "winning": at least 150% and none of our cities in danger.
+  only when `DiplomacyView::deals` is on for Gold/Open Borders). "Losing" a war (`deals.rs::losing_war`): an enemy army
+  presses one of our cities (`endangered_by`), a city is collapsing, our side's public army is at most 70%
+  (`LOSING_PERCENT`) of theirs, or (when opt-in gene `multifront_war_cap > 0` and fighting 2+ living enemies) our own
+  public army is at most 70% of all active enemies combined (`total_war_enemies_strength`). "Winning"
+  (`deals.rs::winning_war`): our side's public army is at least 150% (`WINNING_PERCENT`) of theirs, none of our cities
+  is in danger, and (when `multifront_war_cap > 0` on 2+ living fronts) our own public army is also at least 150% of all
+  active enemies combined.
   - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20). It pays for a Peace
     it is asked to pay for only while losing, and only up to a third of its free Gold, at most 300.
   - A winning AI asks 25% of the smallest public treasury among the enemy team's empires, at most 250 (no price under
     20): its own Peace offers carry that ask, and it refuses a Peace that pays under half of it (it must still want
-    Peace: with no plan, an army at 130% of the enemy's or more wants it only to leave a coalition's war).
+    Peace: with no plan, an army at 130% of the enemy's or more wants Peace only to leave a coalition's war, or when
+    `multifront_war_cap > 0` to close a secondary front under `overextended_multifront`).
+  - **Multi-front war cap & secondary-front Peace (opt-in candidate `multifront_war_cap`, default `0`, range `0..=1`,
+    pending paired `hill_suite` acceptance; `diplomacy.rs::prospective_war_teams`, `multifront_war_blocked`,
+    `secondary_front_peace_bonus`, `overextended_multifront`; `plan.rs`, `operation.rs`):** when `0` (default),
+    shipped diplomacy behavior is unchanged. When enabled (`1`):
+    - **Prospective war cap:** counts deduplicated living enemies resulting from a declaration — existing active wars,
+      the target, and automatic defender joins from `DiplomaticAction::new_wars`. Blocks any offensive declaration that
+      would create 3+ living fronts (or when already in 2+ wars) unless the target holds a victory countdown
+      (`rival_hold_of`). When already in 1 active war and the target neither holds a countdown nor is the formal public
+      `coalition_target`, also blocks a 2nd offensive front if endangered, collapsing, or our public army is under 90%
+      of current enemies' combined strength. Enforced across all offensive declaration paths (`plan_diplomacy`,
+      Roman/Spartan opening and second-war declarations, capital-coalition declarations, plans, and operations).
+    - **Secondary-front Peace (`overextended_multifront`):** `secondary_front_peace_bonus(other)` is positive whenever
+      we fight 2+ living enemies, `other` does not hold a victory countdown, and either `other` is not our
+      `diplomatic_target` or another active enemy is stronger than `other`, holds a countdown, or is our
+      `diplomatic_target`. Bonus: `+20` per other living enemy, `+15` if outnumbered by combined active enemies,
+      endangered, or collapsing, and `+15` if another active enemy is stronger or urgent. Because `overextended_multifront`
+      means any positive bonus, it applies **even to a dominant army fighting two weak opponents** (not only when
+      losing) so the AI consolidates onto one primary front. When true, it adds the bonus to `peace_terms`, zeros the
+      `"truce forgoes pressing"` penalty, quarters `"rival would redeclare"` (`/ 40` instead of `/ 10`), and bypasses
+      `peace_would_be_broken` (`peace_redeclare`), the `rival_redeclare_percent` veto, the `diplomatic_target` veto,
+      and the no-plan age/130%-strength refusal.
+    - **Remaining vetoes:** secondary-front consolidation still respects countdown holders (`rival_hold_of`, bonus 0),
+      a primary `diplomatic_target` with no stronger/urgent other enemy (bonus 0), Sparta follow-up/chain cities,
+      `leader_peace_continuation_value` (when not endangered by `other`), an active routed plan targeting `other`, an
+      active positive-value campaign, a live forecast city capture, Hard's counterattack on a damaged nearby city,
+      `persist_conquest`/`strike_against`, `primitive_persist_siege`, and (when deals are on and the dominant army
+      still clears `winning_war` overall) refusing unpaid Peace below half its tribute ask.
   - Gold paid to the AI adds a point of treaty score per 10 Gold; it never pays for an Alliance or for Open Borders.
   - Gold its open offers may still pay is held back from the turn's purchases (`Planner::gold_left`), as is Gold it
     agrees to pay.
