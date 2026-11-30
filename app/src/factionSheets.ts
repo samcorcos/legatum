@@ -62,19 +62,18 @@ export interface SheetCard {
   text: string;
 }
 
-/** The buildings only a faction can build, each with painted art: its replacements (core `data::building_name_for`) and its goal and war buildings. */
+/** The normal unique buildings only a faction can build, each with painted art (replacements in core `data::building_name_for` and Sparta's Agoge). 2 VP Goal buildings (`ImperialDiwan`, `YamRelayStation`, `RoyalTomb`) live in the Goal block rather than the piece-card row. */
 const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Switzerland: ['Walls'],
-  India: ['Market', 'ImperialDiwan'],
+  India: ['Market'],
   Germany: ['Forge'],
   Egypt: ['Granary'],
   Rome: ['Walls'],
-  Mongols: ['YamRelayStation'],
   Sparta: ['Agoge'],
   Athens: ['Library'],
 };
 
-/** Rules a card must state because its numbers cannot: the Agoge's levels (the Yam and Diwan are told by the goal block). */
+/** Rules a card must state because its numbers cannot: the Agoge's levels. */
 const BUILDING_RULE: Partial<Record<BuildingKind, string>> = { Agoge: BUILDING_STATS.Agoge.summary };
 
 const requiresText = (tech: TechId | null): string[] => tech ? [`Needs ${TECH_NAME[tech]}.`] : [];
