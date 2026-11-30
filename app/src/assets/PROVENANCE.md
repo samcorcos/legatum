@@ -27,7 +27,7 @@ The date range is the range of dates the repository's own records give (prompt h
 | Resource medallions | `app/src/assets/resources/` | Generated; Niter, Oil and Silicon were generated with the existing medallions as visual references | Only for Niter, Oil and Silicon (beside the PNGs). The six originals have none; their review sheets are in `docs/design/resource-art/` | 2026-10-10 (six originals chosen), 2026-10-24 |
 | Map improvements | `app/src/assets/improvements/` | Generated, cut out, resized to 128 and 64 px | No. Review notes in `docs/design/improvements-painted/` | Not recorded |
 | Camp and ruin sprites | `app/src/assets/map-features/` | Generated (direction B of three), with remembered variants at reduced opacity | Yes, in `docs/design/camp-ruin-art/README.md` | 2026-10-10 |
-| Terrain sprites | `app/public/terrain/` | Generated as sprite atlases, then sliced | One shared prompt: `docs/design/terrain-art/stylized-sprites.prompt.txt` | 2026-10-11 |
+| Terrain sprites and ground paintings | `app/public/terrain/` | Generated as sprite atlases and ground textures, then sliced or graded by `tools/art/` | Original atlas: `docs/design/terrain-art/stylized-sprites.prompt.txt`; new woodland, hill, mountain and ground prompts: `app/public/terrain/*/PROMPTS.md` | 2026-10-11 to 2026-11-29 |
 | Natural wonders | `app/public/wonders/` | Generated; the black ground keyed to alpha by `tools/art/wonder-vignette-key.py` (vignettes) and an earlier cut-out (sprites) | Yes, in `docs/design/natural-wonders/README.md` | Not recorded; vignettes keyed 2026-11-21 |
 | Heraldry: seals and glyphs | `app/src/assets/heraldry/seal-*.svg`, `glyph-*.svg` | Code: `heraldry/src/build-seals.mjs` with the engraving kit `kit.mjs` | Not applicable | Redrawn 2026-11-21 |
 | Heraldry: crests | `app/src/assets/heraldry/raster/crest-*-512.png` | Code: rendered from the seals by `heraldry/src/render-crests.mjs` (SVG lighting in Chromium). The earlier generated crests were replaced on 2026-11-21 | Not applicable | 2026-11-21 |
@@ -39,4 +39,4 @@ The date range is the range of dates the repository's own records give (prompt h
 ## Gaps
 
 - No prompt is stored for the map improvements, the six original resource medallions, the aircraft plan sprites or the parchment texture.
-- Where a set was generated from one shared prompt (terrain, city sets, camps and ruins), there is one prompt for the set, not one per file.
+- Where a set was generated from one shared prompt (original terrain atlas, city sets, camps and ruins), there is one prompt for the set, not one per file. The newer terrain pieces have prompts in their own folders.
