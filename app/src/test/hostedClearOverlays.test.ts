@@ -267,4 +267,43 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
       /2 open DOM overlay\(s\) \[article\.moment-card\.major, span\.celebrate-delta\[data-celebrate-delta="gold"\]\], reportVisible=true/,
     );
   });
+
+  it('alternates to Escape when a non-throwing Close report click leaves reportVisible true', async () => {
+    const order: string[] = [];
+    let reportOpen = true;
+    const page = mockPage({
+      openCount: () => 0,
+      storeFlags: () => ({}),
+      reportVisible: () => reportOpen,
+      onReportClick: () => {
+        order.push('CloseReport');
+      },
+      onEscape: () => {
+        order.push('Escape');
+        reportOpen = false;
+      },
+    });
+
+    await clearOverlays(page, { timeoutMs: 2_000, intervalMs: 5, dismiss: async () => {} });
+    expect(order).toEqual(['CloseReport', 'Escape']);
+  });
+
+  it('reports prior overlays and attempt counts when reportVisible remains true at timeout', async () => {
+    let open = 1;
+    const page = mockPage({
+      openCount: (selector) => (selector?.includes('dialog[open],') ? open : 0),
+      storeFlags: () => ({}),
+      reportVisible: () => open === 0,
+      openDescriptors: () => (open > 0 ? ['article.moment-card.major'] : []),
+      onEscape: () => {
+        if (open > 0) open = 0;
+      },
+    });
+
+    await expect(
+      clearOverlays(page, { timeoutMs: 30, intervalMs: 5, dismiss: async () => {} }),
+    ).rejects.toThrow(
+      /0 open DOM overlay\(s\), reportVisible=true, and pending modal flag\(s\): \[\] \(escapes=\d+, reportClicks=\d+; prior overlays: \[article\.moment-card\.major\]\)/,
+    );
+  });
 });
