@@ -25,8 +25,10 @@
 //! faction rules (`plan.rs::choose_plan`), its campaign is not ended by the campaign reconciler,
 //! and its strike refuses Peace with the target's team. Only its own abort conditions end it.
 //!
-//! Gene `operations` (default 0) turns the executor on. Nothing in live play creates an
-//! operation yet: `search::OracleNode::advance_committed` (the offline `operation_search`) does.
+//! Gene `operations` (default 0) turns the executor on directly for offline `operation_search`
+//! (`search::OracleNode::advance_committed`). In live Hard play, `runaway_coalition` (bits 2/8/16,
+//! `runaway.rs`) creates and honours second-front strike operations, and `short_objective`
+//! (`short_objective.rs`) creates and honours pinned-plan operations.
 
 use crate::campaign::Campaign;
 use crate::opportunity::legal_declaration;
@@ -768,8 +770,10 @@ impl Planner<'_> {
         self.attack_force(&near) >= self.city_defence_weight(city)
     }
 
-    /// Move one healthy unit onto ring `UNIT_SIGHT` (2) to reveal a fogged operation target.
+    /// Move one healthy unit onto ring `UNIT_SIGHT` (2) with known-terrain line of sight to
+    /// reveal a fogged operation target, rejecting stationary tiles that already failed to see it.
     fn operation_sight_target(&mut self, active: &[&UnitView], pos: Hex) {
+        let v = self.view();
         let spot = self
             .free(active)
             .into_iter()
@@ -777,7 +781,14 @@ impl Planner<'_> {
             .find_map(|u| {
                 pos.ring(data::UNIT_SIGHT)
                     .into_iter()
-                    .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
+                    .filter(|h| {
+                        *h != u.pos
+                            && self.free_tile_for(u, *h)
+                            && self.reaches_this_turn(u, *h)
+                            && legatum_core::los::visible(*h, pos, |tile| {
+                                v.tile(tile).and_then(|t| t.terrain)
+                            })
+                    })
                     .filter(|h| {
                         u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
                             >= self.march_min_hp()
@@ -797,55 +808,101 @@ impl Planner<'_> {
         }
     }
 
-    /// Commit a group of two or more melee units that can all reach `pos` this turn when their
-    /// shared counterattack passes the melee risk gate (where solo `strike` would otherwise
-    /// evaluate each unit alone and hold every one of them). Re-evaluates the surviving group
-    /// until stable so dropped candidates never inflate the counterattack-sharing count.
+    /// Commit a group of two or more melee units that arrive at `pos` in the same movement round
+    /// when their shared counterattack passes the melee risk gate (where solo `strike` would
+    /// otherwise evaluate each unit alone and hold every one of them). Core shares retaliation
+    /// only among melee fights in the same movement stage, so candidates are grouped by exact
+    /// arrival round and each round's surviving group is re-evaluated until stable.
     fn operation_group_melee_strike(&mut self, active: &[&UnitView], pos: Hex) {
-        let mut group: Vec<(&UnitView, legatum_core::BattleForecast)> = self
-            .free(active)
-            .into_iter()
-            .filter(|u| {
-                crate::composition::charges(u.kind)
-                    && u.hp >= self.march_min_hp()
-                    && u.pos.distance(pos) <= 2
-                    && self.reaches_this_turn(u, pos)
-            })
-            .filter_map(|u| self.melee_forecast(u, pos).map(|f| (u, f)))
-            .collect();
-        if group.len() < 2 {
-            return;
+        let mut by_round: std::collections::BTreeMap<
+            usize,
+            Vec<(&UnitView, legatum_core::BattleForecast)>,
+        > = std::collections::BTreeMap::new();
+        let mut used_intermediate: std::collections::BTreeMap<
+            usize,
+            std::collections::BTreeSet<Hex>,
+        > = std::collections::BTreeMap::new();
+        for u in self.free(active) {
+            if !crate::composition::charges(u.kind)
+                || u.hp < self.march_min_hp()
+                || u.pos.distance(pos) > 2
+            {
+                continue;
+            }
+            let Some(path) = self.known_path_this_turn(u, pos) else {
+                continue;
+            };
+            let round = path.len();
+            if round == 0 {
+                continue;
+            }
+            // Two multi-step units sharing an intermediate tile serialize across rounds.
+            if round > 1 {
+                let intermediate = &path[..round - 1];
+                let used = used_intermediate.entry(round).or_default();
+                if intermediate.iter().any(|h| used.contains(h)) {
+                    continue;
+                }
+                let Some(f) = self.melee_forecast(u, pos) else {
+                    continue;
+                };
+                used.extend(intermediate.iter().copied());
+                by_round.entry(round).or_default().push((u, f));
+            } else if let Some(f) = self.melee_forecast(u, pos) {
+                by_round.entry(round).or_default().push((u, f));
+            }
         }
         let max_loss = crate::search::Stance::max_loss(
             self.campaigns.plan.stance,
             40 + self.knobs.aggression / 3,
         );
-        let already_queued = self.queued_melee_attackers(pos, None);
-        loop {
-            if group.len() < 2 {
-                return;
-            }
-            let total_attackers = already_queued + group.len();
-            let before = group.len();
-            group.retain(|(_, f)| {
-                if f.win_chance >= 50 {
-                    return true;
+        let mut to_commit: Vec<UnitId> = Vec::new();
+        for (round, mut group) in by_round {
+            let already_queued = self
+                .orders
+                .iter()
+                .filter(|order| match order {
+                    Order::MoveUnitPath { to, path, .. } if *to == pos => path.len() == round,
+                    Order::MoveUnit { unit, to } if *to == pos => self
+                        .view()
+                        .units
+                        .iter()
+                        .find(|u| u.id == *unit)
+                        .is_some_and(|u| {
+                            if u.pos.distance(pos) == 1 {
+                                round == 1
+                            } else {
+                                self.known_path_this_turn(u, pos)
+                                    .is_some_and(|p| p.len() == round)
+                            }
+                        }),
+                    _ => false,
+                })
+                .count();
+            loop {
+                if group.is_empty() || already_queued + group.len() < 2 {
+                    group.clear();
+                    break;
                 }
-                let split = Self::split_counterattack_forecast(f.clone(), total_attackers);
-                split.loss_chance as i32 <= max_loss
-            });
-            if group.len() == before {
-                break;
+                let total_attackers = already_queued + group.len();
+                let before = group.len();
+                group.retain(|(_, f)| {
+                    if f.win_chance >= 50 {
+                        return true;
+                    }
+                    let split = Self::split_counterattack_forecast(f.clone(), total_attackers);
+                    split.loss_chance as i32 <= max_loss
+                });
+                if group.len() == before {
+                    break;
+                }
+            }
+            for (u, _) in group {
+                to_commit.push(u.id);
             }
         }
-        for (u, _) in group {
-            self.unit_order(
-                u.id,
-                Order::MoveUnit {
-                    unit: u.id,
-                    to: pos,
-                },
-            );
+        for unit in to_commit {
+            self.unit_order(unit, Order::MoveUnit { unit, to: pos });
         }
     }
 
@@ -1586,8 +1643,8 @@ mod tests {
                 .city(1, ME, off(3, 5), 3)
                 .city(2, ENEMY, target, 5)
                 .unit(1, ME, UnitKind::Pikeman, off(17, 5))
-                .unit(2, ME, UnitKind::Pikeman, off(17, 6))
-                .unit(3, ME, UnitKind::Spearman, off(17, 4))
+                .unit(2, ME, UnitKind::Pikeman, off(18, 6))
+                .unit(3, ME, UnitKind::Spearman, off(18, 4))
                 .unit(9, ENEMY, UnitKind::Knight, target)
                 .build();
             v.diplomacy.legacy = false;
@@ -1704,6 +1761,276 @@ mod tests {
             attackers_commit,
             vec![UnitId(1), UnitId(2)],
             "only the surviving safe participants (U1, U2) should be ordered to attack, excluding U3"
+        );
+    }
+
+    #[test]
+    fn mixed_distance_melee_strike_does_not_share_retaliation_across_rounds() {
+        let target = off(18, 5);
+        let adj_a = off(17, 5);
+        let dist2 = off(17, 4);
+        assert_eq!(adj_a.distance(target), 1);
+        assert_eq!(dist2.distance(target), 2);
+
+        let build_state = |hp: i32, extra_adj: bool| {
+            let mut b = ViewBuilder::new(40, 20)
+                .faction(Faction::Athens)
+                .city(1, ME, off(3, 5), 3)
+                .city(2, ENEMY, target, 5)
+                .unit(1, ME, UnitKind::Pikeman, adj_a)
+                .unit(2, ME, UnitKind::Pikeman, dist2)
+                .unit(9, ENEMY, UnitKind::Knight, target);
+            if extra_adj {
+                let adj_b = off(18, 6);
+                assert_eq!(adj_b.distance(target), 1);
+                b = b.unit(3, ME, UnitKind::Pikeman, adj_b);
+            }
+            let mut v = b.build();
+            v.diplomacy.legacy = false;
+            let against = v.team_of(ENEMY);
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: against,
+                state: RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: vec![],
+            });
+            v.cities
+                .iter_mut()
+                .find(|c| c.id == CityId(2))
+                .unwrap()
+                .walls = true;
+            for u in &mut v.units {
+                if u.owner == ME {
+                    u.hp = hp;
+                }
+            }
+            let prior = crate::search::prior_map(&v, 618);
+            crate::search::determinize(&v, &prior, 618)
+        };
+
+        // Find a Pikeman HP that passes at 2 shared counterattack shares but fails solo (1 share).
+        let probe_state = build_state(100, false);
+        let probe_view = legatum_core::player_view(&probe_state, ME);
+        let mut probe_op = strike(&probe_view);
+        probe_op.phase = Phase::Strike;
+        let probe = planner(&probe_view, 1, probe_op);
+        let min_hp = probe.march_min_hp();
+        let max_loss = crate::search::Stance::max_loss(
+            probe.campaigns.plan.stance,
+            40 + probe.knobs.aggression / 3,
+        );
+        let borderline_hp = (min_hp..=100)
+            .find(|&hp| {
+                let state = build_state(hp, false);
+                let view = legatum_core::player_view(&state, ME);
+                let mut op = strike(&view);
+                op.phase = Phase::Strike;
+                let p = planner(&view, 1, op);
+                let u1 = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+                p.melee_forecast(u1, target).is_some_and(|f| {
+                    f.win_chance < 50
+                        && Planner::split_counterattack_forecast(f.clone(), 1).loss_chance as i32
+                            > max_loss
+                        && Planner::split_counterattack_forecast(f, 2).loss_chance as i32
+                            <= max_loss
+                })
+            })
+            .expect("Pikeman HP safe at 2 shares but unsafe solo");
+
+        // 1. Prove in the real engine that dist==1 (round 1) and dist==2 (round 2) on open ground
+        // do NOT share retaliation: U1 takes the full unsplit round-1 counterattack while U2 takes 0.
+        let mixed_state = build_state(borderline_hp, false);
+        let forced = vec![
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: target,
+            },
+            Order::MoveUnit {
+                unit: UnitId(2),
+                to: target,
+            },
+        ];
+        assert!(legatum_core::rules::validate_orders(&mixed_state, ME, &forced).is_empty());
+        let (_, events) = legatum_core::resolve_turn(
+            &mixed_state,
+            &std::collections::BTreeMap::from([(ME, forced)]),
+        );
+        let u1_retal = events.iter().find_map(|e| match e {
+            legatum_core::Event::Battle {
+                attacker: legatum_core::events::Attacker::Unit(u),
+                damage_to_attacker,
+                ..
+            } if *u == UnitId(1) => Some(*damage_to_attacker),
+            _ => None,
+        });
+        let u2_retal = events.iter().find_map(|e| match e {
+            legatum_core::Event::Battle {
+                attacker: legatum_core::events::Attacker::Unit(u),
+                damage_to_attacker,
+                ..
+            } if *u == UnitId(2) => Some(*damage_to_attacker),
+            _ => None,
+        });
+        assert!(
+            u1_retal.is_some_and(|d| d > 0) && u2_retal == Some(0),
+            "engine must resolve dist==1 alone in round 1 (full counterattack) and dist==2 in round 2 (0 counterattack); got u1={u1_retal:?}, u2={u2_retal:?}"
+        );
+
+        // 2. With only U1 (round 1) and U2 (round 2), neither round has 2 attackers, so
+        // operation_group_melee_strike must NOT dilute U1's risk with U2.
+        let mixed_view = legatum_core::player_view(&mixed_state, ME);
+        let mut op = strike(&mixed_view);
+        op.phase = Phase::Strike;
+        let mut p = planner(&mixed_view, 1, op);
+        let active: Vec<&UnitView> = mixed_view.units.iter().filter(|u| u.owner == ME).collect();
+        p.operation_group_melee_strike(&active, target);
+        let committed: Vec<UnitId> = p
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } if *to == target => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            committed.is_empty(),
+            "dist==1 and dist==2 attackers arrive in different rounds and must not share retaliation: {:?}",
+            committed
+        );
+
+        // 3. Adding a second adjacent unit U3 (round 1) forms a valid 2-unit round-1 group;
+        // only U1 & U3 commit (excluding dist==2 U2) and both share round-1 retaliation in engine.
+        let paired_state = build_state(borderline_hp, true);
+        let paired_view = legatum_core::player_view(&paired_state, ME);
+        let mut op2 = strike(&paired_view);
+        op2.phase = Phase::Strike;
+        let mut p2 = planner(&paired_view, 1, op2);
+        let active2: Vec<&UnitView> = paired_view.units.iter().filter(|u| u.owner == ME).collect();
+        p2.operation_group_melee_strike(&active2, target);
+        let mut committed2: Vec<UnitId> = p2
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } if *to == target => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        committed2.sort_by_key(|id| id.0);
+        assert_eq!(
+            committed2,
+            vec![UnitId(1), UnitId(3)],
+            "only same-round adjacent attackers (U1, U3) should commit, excluding dist==2 U2"
+        );
+        let (_, events2) = legatum_core::resolve_turn(
+            &paired_state,
+            &std::collections::BTreeMap::from([(ME, p2.orders)]),
+        );
+        let pair_retal: Vec<i32> = [UnitId(1), UnitId(3)]
+            .into_iter()
+            .filter_map(|id| {
+                events2.iter().find_map(|e| match e {
+                    legatum_core::Event::Battle {
+                        attacker: legatum_core::events::Attacker::Unit(u),
+                        damage_to_attacker,
+                        ..
+                    } if *u == id => Some(*damage_to_attacker),
+                    _ => None,
+                })
+            })
+            .collect();
+        assert_eq!(pair_retal.len(), 2, "both round-1 attackers must fight");
+        assert!(
+            pair_retal.iter().all(|&d| d > 0 && d < u1_retal.unwrap()),
+            "same-round attackers must split retaliation below solo damage {}: {:?}",
+            u1_retal.unwrap(),
+            pair_retal
+        );
+    }
+
+    #[test]
+    fn obstructed_ring_two_sighting_moves_to_clear_los_tile() {
+        let target = off(18, 5);
+        let blocked_ring2 = off(16, 5);
+        let blocker = off(17, 5);
+        assert_eq!(blocked_ring2.distance(target), data::UNIT_SIGHT);
+        assert_eq!(blocker.distance(target), 1);
+        assert_eq!(blocked_ring2.distance(blocker), 1);
+
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Athens)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, target, 3)
+            // Forest between U1 (on ring 2) and target blocks U1's line of sight.
+            .terrain(blocker, Terrain::Forest)
+            .unit(1, ME, UnitKind::Spearman, blocked_ring2)
+            .unit(2, ME, UnitKind::Spearman, off(15, 5))
+            .unit(3, ME, UnitKind::Spearman, off(15, 6))
+            .unit(4, ME, UnitKind::Spearman, off(15, 4))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+
+        // Determinize into a real engine state so visibility is computed from actual terrain LOS.
+        let prior = crate::search::prior_map(&v, 619);
+        let state = crate::search::determinize(&v, &prior, 619);
+        let view = legatum_core::player_view(&state, ME);
+        assert!(
+            !view.tile(target).unwrap().visible,
+            "target must start fogged behind the intervening forest from U1 at {:?}",
+            blocked_ring2
+        );
+
+        let mut op = strike(&view);
+        op.phase = Phase::Strike;
+        let mut p = planner(&view, 1, op);
+        p.execute_operation();
+
+        let sighting_move = p.orders.iter().find_map(|o| match o {
+            Order::MoveUnit { unit, to } if to.distance(target) == data::UNIT_SIGHT => {
+                Some((*unit, *to))
+            }
+            _ => None,
+        });
+        let (unit, to) = sighting_move.expect("must issue a ring-2 sighting move");
+        let start = view.units.iter().find(|u| u.id == unit).unwrap().pos;
+        assert_ne!(
+            to, start,
+            "sighting must reject the stationary obstructed tile {:?} instead of stalling",
+            start
+        );
+        assert!(
+            legatum_core::los::visible(to, target, |h| view.tile(h).and_then(|t| t.terrain)),
+            "chosen ring-2 sighting tile {:?} must have clear known-terrain LOS to {:?}",
+            to,
+            target
+        );
+
+        // Resolving the move in the engine must actually reveal the target city.
+        assert!(legatum_core::rules::validate_orders(&state, ME, &p.orders).is_empty());
+        let (next, _) =
+            legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, p.orders)]));
+        let next_view = legatum_core::player_view(&next, ME);
+        assert!(
+            next_view.tile(target).unwrap().visible,
+            "chosen ring-2 sighting tile {:?} must reveal {:?} after engine resolution",
+            to,
+            target
         );
     }
 }
