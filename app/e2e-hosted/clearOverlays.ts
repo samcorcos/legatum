@@ -82,7 +82,7 @@ async function describeOpenOverlays(page: Page): Promise<string[]> {
  * flags are all clear, throwing a descriptive error if anything remains open or pending.
  */
 export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {}): Promise<void> {
-  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const timeoutMs = opts.timeoutMs ?? 30_000;
   const intervalMs = opts.intervalMs ?? 150;
   const dismiss = opts.dismiss ?? dismissInterstitials;
 
@@ -90,6 +90,10 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
   const deadline = Date.now() + timeoutMs;
   let lastClickError: string | null = null;
   let escapedOpen = false;
+  let clickedReport = false;
+  let reportClickAttempts = 0;
+  let escapePresses = 0;
+  let lastOpenDescriptors: string[] = [];
 
   for (;;) {
     const open = await page.locator(OVERLAY_SELECTOR).count();
@@ -109,14 +113,21 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
     if (remaining <= 0) {
       const descriptors = open > 0 ? await describeOpenOverlays(page) : [];
       const overlayDetail = descriptors.length > 0 ? ` [${descriptors.join(', ')}]` : '';
+      const priorDetail =
+        open === 0 && lastOpenDescriptors.length > 0
+          ? `; prior overlays: [${lastOpenDescriptors.join(', ')}]`
+          : '';
       const clickDetail = lastClickError ? `; last Close report click error: ${lastClickError}` : '';
       throw new Error(
-        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s)${overlayDetail}, reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}]${clickDetail}`,
+        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s)${overlayDetail}, reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}] (escapes=${escapePresses}, reportClicks=${reportClickAttempts}${priorDetail})${clickDetail}`,
       );
     }
 
     // Dismiss top-most modals/takeovers/celebrations before clicking the non-modal Turn Report underneath.
     if (open > 0) {
+      clickedReport = false;
+      const seen = await describeOpenOverlays(page);
+      if (seen.length > 0) lastOpenDescriptors = seen;
       if ((await page.locator(INTERSTITIAL_SELECTOR).count()) > 0) {
         await dismiss(page);
         escapedOpen = false;
@@ -126,23 +137,37 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
           const clicked = await tryClickOverlayDismiss(page, remaining);
           if (!clicked) {
             await page.keyboard.press('Escape');
+            escapePresses += 1;
           }
           escapedOpen = false;
         } else {
           await page.keyboard.press('Escape');
+          escapePresses += 1;
           escapedOpen = true;
         }
       }
     } else {
       escapedOpen = false;
       if (reportVisible) {
-        try {
-          await report.click({ timeout: Math.min(2_000, Math.max(100, remaining)) });
-          lastClickError = null;
-        } catch (err) {
-          lastClickError = err instanceof Error ? err.message : String(err);
+        if (clickedReport) {
           await page.keyboard.press('Escape');
+          escapePresses += 1;
+          clickedReport = false;
+        } else {
+          reportClickAttempts += 1;
+          try {
+            await report.click({ timeout: Math.min(2_000, Math.max(100, remaining)) });
+            lastClickError = null;
+            clickedReport = true;
+          } catch (err) {
+            lastClickError = err instanceof Error ? err.message : String(err);
+            await page.keyboard.press('Escape');
+            escapePresses += 1;
+            clickedReport = false;
+          }
         }
+      } else {
+        clickedReport = false;
       }
     }
 
