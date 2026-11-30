@@ -520,6 +520,66 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
   });
 
+  it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
+    const { ctx, view } = await fixture();
+    view.turn = 10; view.research.era = 0;
+    const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
+    const [r1, r2] = rivals;
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [view.team, r1.team, r2.team];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+    const afterDeals = [...seen, 'diplomacy', 'deals'];
+
+    // Fires once diplomacy and deals are learned and quote support is available.
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
+    expect(advice).toMatchObject({
+      id: 'quickTrade',
+      title: 'Compare deals in Trade',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
+    });
+    expect(advice!.why).toContain('Trade tab');
+    expect(advice!.steps[0].instruction).toContain('Trade tab');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap the Trade tab');
+
+    // Guard: requires quote support and deals enabled.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = false;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = true;
+
+    // Guard: requires at least two met living AI rivals with unblocked treaty offers.
+    const oneHumanView = {
+      ...view,
+      players: view.players.map((p) => (p.team === r2.team ? { ...p, is_human: true } : p)),
+    };
+    expect(discoverySuggestion({ ...ctx, view: oneHumanView, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: 'Already open' },
+    ];
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+
+    // Priority: mandatory decisions still override quickTrade discovery.
+    const previousActions = view.actions;
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [])?.id).toBe('answer:freeTechs:');
+    view.actions = previousActions;
+
+    // Suppression: seen or skipped prevents re-firing.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, [...afterDeals, 'quickTrade'], [], {})?.id).not.toBe('quickTrade');
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, ['quickTrade'], {})?.id).not.toBe('quickTrade');
+  });
+
   it('teaches Egypt Nile Grow for a peaceful building Pop 1-2 city, and guards faction, attack, tomb, and learned state', async () => {
     const { ctx, view, city } = await fixture();
     view.turn = 5; view.research.era = 0;
