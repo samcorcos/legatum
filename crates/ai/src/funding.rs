@@ -20,6 +20,33 @@ pub(crate) fn runway_of(gold: i32, net: i32) -> Option<u32> {
     (net < 0).then(|| (gold / -net) as u32)
 }
 
+/// Extra Gold/turn upkeep from non-waived Alliances accepted in `orders`.
+pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
+    let cities = view.cities.iter().filter(|c| c.owner == view.me).count();
+    let mut upkeep = 0;
+    for order in orders {
+        let Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } = order
+        else {
+            continue;
+        };
+        let Some(p) = view.diplomacy.proposals.iter().find(|p| p.id == *proposal) else {
+            continue;
+        };
+        if p.kind != legatum_core::diplomacy::TreatyKind::Alliance {
+            continue;
+        }
+        let partner = if p.from == view.team { p.to } else { p.from };
+        if view.alliance_upkeep_waived_by(view.team, partner).is_none() {
+            upkeep += p.kind.upkeep_for_cities(cities);
+        }
+    }
+    upkeep
+}
+
 impl Planner<'_> {
     /// The shortest runway the AI plans to keep, in Standard turns.
     pub(crate) fn runway_floor(&self) -> u32 {
@@ -58,30 +85,7 @@ impl Planner<'_> {
 
     /// Extra Gold/turn upkeep from non-waived Alliances accepted this turn in `plan_diplomacy`.
     fn planned_alliance_upkeep_delta(&self) -> i32 {
-        let v = self.view();
-        let cities = self.ctx.own_cities.len();
-        let mut upkeep = 0;
-        for order in &self.orders {
-            let Order::RespondToProposal {
-                proposal,
-                accept: true,
-                ..
-            } = order
-            else {
-                continue;
-            };
-            let Some(p) = v.diplomacy.proposals.iter().find(|p| p.id == *proposal) else {
-                continue;
-            };
-            if p.kind != legatum_core::diplomacy::TreatyKind::Alliance {
-                continue;
-            }
-            let partner = if p.from == v.team { p.to } else { p.from };
-            if v.alliance_upkeep_waived_by(v.team, partner).is_none() {
-                upkeep += p.kind.upkeep_for_cities(cities);
-            }
-        }
-        upkeep
+        alliance_upkeep_delta(self.view(), &self.orders)
     }
 
     /// Net Gold per turn after this turn's orders so far: purchases' new upkeep, disbands,
