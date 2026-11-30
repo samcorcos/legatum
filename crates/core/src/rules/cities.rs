@@ -647,30 +647,31 @@ pub fn projected_raze_lost_aircraft(
 
 /// View-only counterpart to [`projected_raze_lost_aircraft`] for clients that hold a
 /// [`crate::view::PlayerView`] without the full [`GameState`] (such as online remote clients).
-/// Uses the same core hangar capacity (`data::air_base_cap`), aircraft-id evacuation order,
-/// first-order-per-aircraft rule, and simultaneous-raze refusal as turn resolution.
+/// Mirrors `validate_city_orders_with_evacuations`: uses the same core hangar capacity
+/// (`data::air_base_cap`), shared `first_rebase_orders` aircraft-id evacuation order,
+/// simultaneous-raze refusal, and preceding city-order effects (including queued aircraft
+/// purchases that fill destination hangars, plus treasury, supply, and one-purchase-per-city limits).
 pub fn projected_raze_lost_aircraft_from_view(
     view: &crate::view::PlayerView,
     city: CityId,
     orders: &[Order],
 ) -> Vec<UnitId> {
     let prospective = orders_with_prospective_raze(city, orders);
-    let mut own_cities: BTreeSet<CityId> = view
+    let view_cities: BTreeMap<CityId, &crate::view::CityView> = view
         .cities
         .iter()
         .filter(|c| c.owner == view.me)
-        .map(|c| c.id)
+        .map(|c| (c.id, c))
         .collect();
-    let razeable: BTreeSet<CityId> = view
-        .cities
+    let mut own_cities: BTreeSet<CityId> = view_cities.keys().copied().collect();
+    let razeable: BTreeSet<CityId> = view_cities
         .iter()
-        .filter(|c| {
-            c.owner == view.me
-                && c.detail
-                    .as_ref()
-                    .is_some_and(|d| d.captured && d.raze_blocker.is_none())
+        .filter(|(_, c)| {
+            c.detail
+                .as_ref()
+                .is_some_and(|d| d.captured && d.raze_blocker.is_none())
         })
-        .map(|c| c.id)
+        .map(|(&id, _)| id)
         .collect();
 
     let mut razing: BTreeSet<CityId> = BTreeSet::new();
@@ -688,15 +689,15 @@ pub fn projected_raze_lost_aircraft_from_view(
         }
     }
 
-    let mut plane_city: BTreeMap<UnitId, CityId> = view
+    let mut plane_city: BTreeMap<UnitId, (CityId, UnitKind)> = view
         .aircraft
         .iter()
         .filter(|a| own_cities.contains(&a.city))
-        .map(|a| (a.id, a.city))
+        .map(|a| (a.id, (a.city, a.kind)))
         .collect();
     let initial_at_city: Vec<UnitId> = plane_city
         .iter()
-        .filter_map(|(&id, &c)| (c == city).then_some(id))
+        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
         .collect();
     if initial_at_city.is_empty() {
         return Vec::new();
@@ -704,50 +705,168 @@ pub fn projected_raze_lost_aircraft_from_view(
 
     let known_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
     let cap = data::air_base_cap(&known_techs);
+    let first_rebase = super::air::first_rebase_orders(&prospective);
 
-    let mut seen_planes: BTreeSet<UnitId> = BTreeSet::new();
-    let mut first_rebase: BTreeMap<UnitId, CityId> = BTreeMap::new();
-    for order in &prospective {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
-        };
-        if !seen_planes.insert(plane) {
-            continue;
-        }
-        if let Order::Rebase { to, .. } = *order {
-            first_rebase.insert(plane, to);
-        }
-    }
-
+    let mut gold = view.economy.gold;
+    let mut spare_supply: BTreeMap<crate::resources::Resource, i32> = view
+        .supply
+        .iter()
+        .map(|s| (s.resource, s.supplied.total - s.used.total))
+        .collect();
+    let mut bought: BTreeSet<CityId> = BTreeSet::new();
+    let mut settlers_bought: i32 = 0;
+    let mut purchased_hangar: BTreeMap<CityId, usize> = BTreeMap::new();
     let mut applied_razes: BTreeSet<CityId> = BTreeSet::new();
+
     for order in &prospective {
-        let Order::Raze { city: raze_city } = *order else {
-            continue;
-        };
-        if !razing.contains(&raze_city) || !applied_razes.insert(raze_city) {
-            continue;
-        }
-        let evac_candidates: Vec<(UnitId, CityId)> = first_rebase
-            .iter()
-            .filter_map(|(&plane, &to)| {
-                (plane_city.get(&plane) == Some(&raze_city)).then_some((plane, to))
-            })
-            .collect();
-        for (plane, to) in evac_candidates {
-            if own_cities.contains(&to)
-                && to != raze_city
-                && !razing.contains(&to)
-                && plane_city.values().filter(|&&c| c == to).count() < cap
-            {
-                plane_city.insert(plane, to);
+        match *order {
+            Order::Raze { city: raze_city } => {
+                if !razing.contains(&raze_city) || !applied_razes.insert(raze_city) {
+                    continue;
+                }
+                let evac_candidates: Vec<(UnitId, CityId)> = first_rebase
+                    .iter()
+                    .filter_map(|(&plane, &(to, _))| {
+                        plane_city
+                            .get(&plane)
+                            .is_some_and(|&(c, _)| c == raze_city)
+                            .then_some((plane, to))
+                    })
+                    .collect();
+                for (plane, to) in evac_candidates {
+                    let used = plane_city.values().filter(|&&(c, _)| c == to).count()
+                        + purchased_hangar.get(&to).copied().unwrap_or(0);
+                    if own_cities.contains(&to)
+                        && to != raze_city
+                        && !razing.contains(&to)
+                        && used < cap
+                        && let Some((_, kind)) = plane_city.get(&plane).copied()
+                    {
+                        plane_city.insert(plane, (to, kind));
+                    }
+                }
+                for &(c, kind) in plane_city.values() {
+                    if c == raze_city
+                        && let Some(res) = crate::resources::unit_need(kind)
+                    {
+                        *spare_supply.entry(res).or_insert(0) += 1;
+                    }
+                }
+                plane_city.retain(|_, &mut (c, _)| c != raze_city);
+                purchased_hangar.remove(&raze_city);
+                own_cities.remove(&raze_city);
+                if let Some(cv) = view_cities.get(&raze_city) {
+                    gold = crate::validation::credit_gold(
+                        gold,
+                        cv.population.max(0).saturating_mul(10),
+                    );
+                }
             }
+            Order::BuyItem {
+                city: buy_city,
+                item,
+            } => {
+                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
+                    continue;
+                }
+                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
+                else {
+                    continue;
+                };
+                let Some(opt) = detail.options.iter().find(|o| o.item == item) else {
+                    continue;
+                };
+                let Some(base_cost) = opt.buy_cost else {
+                    continue;
+                };
+                let statically_blocked = matches!(
+                    opt.buy_block,
+                    Some(
+                        economy::BuyBlock::AlreadyBought
+                            | economy::BuyBlock::Resistance
+                            | economy::BuyBlock::SettlerPopulation
+                            | economy::BuyBlock::NotBuyable
+                            | economy::BuyBlock::WallsNeedProduction
+                            | economy::BuyBlock::EgyptBuildingsNeedFood
+                            | economy::BuyBlock::NoSpawnTile
+                            | economy::BuyBlock::UnderThreat
+                    )
+                );
+                if statically_blocked {
+                    continue;
+                }
+                let cost = if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                    && settlers_bought > 0
+                    && let Some(q) = &opt.buy_quote
+                {
+                    let extra = q
+                        .additional_settler_production
+                        .saturating_mul(settlers_bought);
+                    (q.production.total + extra) * q.gold_percent / 100
+                } else {
+                    base_cost
+                };
+                if gold < cost {
+                    continue;
+                }
+                if let Some(res) = opt.supply_need
+                    && spare_supply.get(&res).copied().unwrap_or(0) <= 0
+                {
+                    continue;
+                }
+                let is_air =
+                    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit));
+                if is_air {
+                    let used = plane_city.values().filter(|&&(c, _)| c == buy_city).count()
+                        + purchased_hangar.get(&buy_city).copied().unwrap_or(0);
+                    if used >= cap {
+                        continue;
+                    }
+                }
+                gold -= cost;
+                bought.insert(buy_city);
+                if let Some(res) = opt.supply_need {
+                    *spare_supply.entry(res).or_insert(0) -= 1;
+                }
+                if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                {
+                    settlers_bought += 1;
+                }
+                if is_air {
+                    *purchased_hangar.entry(buy_city).or_insert(0) += 1;
+                }
+            }
+            Order::BuyTile {
+                city: buy_city,
+                tile,
+            } => {
+                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
+                    continue;
+                }
+                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
+                else {
+                    continue;
+                };
+                if detail.buy_tile_blocker.is_some() {
+                    continue;
+                }
+                let Some(bt) = detail.buyable_tiles.iter().find(|t| t.tile == tile) else {
+                    continue;
+                };
+                if gold < bt.price {
+                    continue;
+                }
+                gold -= bt.price;
+                bought.insert(buy_city);
+            }
+            _ => {}
         }
-        plane_city.retain(|_, &mut c| c != raze_city);
-        own_cities.remove(&raze_city);
     }
 
     initial_at_city

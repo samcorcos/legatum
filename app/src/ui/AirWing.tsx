@@ -189,11 +189,11 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
-          tip={`${unlimited ? 'Pick any visible target on the map, on the list or on the map.' : `Pick a target within ${range} tiles, on the list or on the map.`} A strike takes no retaliation.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
+          tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} A strike takes no retaliation.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
           reason={reconWhy ?? undefined}
           onClick={() => (shown === 'recon' ? setAir(null, null) : setAir(plane.id, 'recon'))}
-          tip={`${unlimited ? 'Scout any tile on the map' : `Scout a tile up to ${range} tiles from ${city.name}`}: you see every tile within ${RULES.reconRadius} of it (${3 * RULES.reconRadius * (RULES.reconRadius + 1) + 1} tiles) next turn only, terrain ignored, so you can order a strike then. It uses this aircraft's order, so it cannot strike this turn${fighter ? ', but a Fighter still guards' : ''}.`} />}
+          tip={unlimited ? 'Scout any tile on the map to reveal its surroundings next turn.' : `Scout a tile within ${range} tiles to reveal its surroundings next turn.`} />}
         {upgrades.length > 0 && <section className="unit-improve" aria-label="Improve unit">
           <h3><Star size={10} /> Improve <span /></h3>
           {upgrades.length > 1 && <p className="act-reason improve-reason">Choose one: Fighter or Bomber. The upgrade cannot be undone.</p>}

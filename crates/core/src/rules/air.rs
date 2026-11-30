@@ -109,6 +109,29 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
     }
 }
 
+/// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
+/// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
+pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
+    let mut seen = BTreeSet::new();
+    let mut rebases = BTreeMap::new();
+    for (index, order) in orders.iter().enumerate() {
+        let plane = match order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => *plane,
+            _ => continue,
+        };
+        if !seen.insert(plane) {
+            continue;
+        }
+        if let Order::Rebase { to, .. } = *order {
+            rebases.insert(plane, (to, index));
+        }
+    }
+    rebases
+}
+
 /// Evacuate aircraft based in `city` that have a first-listed `Order::Rebase` in `orders` before
 /// `city` is razed. Resolves in aircraft-id order so hangar capacity contention is deterministic.
 /// Destinations in `razing` (cities this player is validly razing this turn) are refused.
@@ -123,26 +146,11 @@ pub(crate) fn evacuate_razed_city(
     handled: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> Vec<crate::orders::OrderError> {
-    let mut seen = BTreeSet::new();
-    let mut rebases: Vec<(UnitId, CityId, usize)> = Vec::new();
-    for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
-        };
-        if !seen.insert(plane) {
-            continue;
-        }
-        if let Order::Rebase { to, .. } = order
-            && find(state, plane).is_some_and(|a| a.city == city)
-        {
-            rebases.push((plane, *to, index));
-        }
-    }
-    rebases.sort_by_key(|(plane, _, _)| *plane);
+    let rebases: Vec<(UnitId, CityId, usize)> = first_rebase_orders(orders)
+        .into_iter()
+        .filter(|(plane, _)| find(state, *plane).is_some_and(|a| a.city == city))
+        .map(|(plane, (to, index))| (plane, to, index))
+        .collect();
     let mut errors = Vec::new();
     for (plane, to, index) in rebases {
         handled.insert(plane);
@@ -2030,6 +2038,83 @@ mod tests {
             },
         ];
         check_both(&s, cap_a, &to_razed, &[p_a1, p_a2]);
+    }
+
+    #[test]
+    fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
+        let (mut s, home, _enemy) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        {
+            let c = s.cities.get_mut(&source).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        // Unlock Fighter (AirPower) and supply Oil so `home` can legally buy a Fighter.
+        s.player_mut(P0).techs.insert(TechId::AirPower);
+        s.player_mut(P0).techs.insert(TechId::Combustion);
+        let oil_tile = hex(3, 5);
+        {
+            let t = s.map.get_mut(oil_tile).unwrap();
+            t.owner = Some(P0);
+            t.city = Some(home);
+            t.resource = Some(crate::resources::Resource::Oil);
+            t.improved = true;
+        }
+        s.player_mut(P0).gold = 5000;
+
+        // `home` holds 1 aircraft (1 of 2 hangar slots used); `source` holds a Bomber.
+        base_new(&mut s, home, UnitKind::Biplane);
+        base_new(&mut s, source, UnitKind::Bomber);
+        let bomber_id = s.aircraft.last().unwrap().id;
+        assert_eq!(hangar(&s, home).count(), 1);
+
+        let fighter_buy = Order::BuyItem {
+            city: home,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+        };
+        assert!(
+            crate::economy::buy_blocker(
+                &s,
+                &s.cities[&home],
+                crate::ProductionItem::Unit {
+                    unit: UnitKind::Fighter,
+                }
+            )
+            .is_none(),
+            "Fighter purchase in destination city must be legal"
+        );
+
+        let queued = vec![
+            fighter_buy,
+            Order::Rebase {
+                plane: bomber_id,
+                to: home,
+            },
+        ];
+
+        // Legal Fighter purchase fills `home`'s 2nd hangar slot -> Bomber cannot evacuate and is lost
+        // in BOTH live state and view projections.
+        let from_state =
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
+        let view = crate::view::player_view(&s, P0);
+        let from_view =
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued);
+        assert_eq!(from_state, vec![bomber_id], "state projection mismatch");
+        assert_eq!(from_view, vec![bomber_id], "view projection mismatch");
+
+        // When treasury cannot afford the Fighter purchase, `home` retains its 2nd hangar slot
+        // -> Bomber evacuates cleanly in BOTH live state and view projections.
+        s.player_mut(P0).gold = 0;
+        let from_state_poor =
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
+        let view_poor = crate::view::player_view(&s, P0);
+        let from_view_poor = crate::rules::cities::projected_raze_lost_aircraft_from_view(
+            &view_poor, source, &queued,
+        );
+        assert_eq!(from_state_poor, Vec::<UnitId>::new());
+        assert_eq!(from_view_poor, Vec::<UnitId>::new());
     }
 
     fn wide_arena() -> (GameState, CityId) {

@@ -214,6 +214,10 @@ export class WasmClient implements GameClient, TrainingEngine {
       engine.player_units_can_reach = (player, units, q, r) =>
         this.g.player_units_can_reach!(player, units, q, r);
     }
+    if (typeof proto?.player_raze_lost_aircraft === 'function') {
+      engine.player_raze_lost_aircraft = (player, city, orders) =>
+        this.g.player_raze_lost_aircraft!(player, city, orders);
+    }
     return engine;
   }
 
