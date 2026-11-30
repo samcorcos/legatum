@@ -149,4 +149,36 @@ describe('ForecastCard', () => {
     expect(byTestId('forecast-aftermath').textContent).toContain('Likely lost');
     expect(byTestId('forecast-fortify').textContent).toContain('stays fortified');
   });
+
+  it('shows Spartan kill-heal only for melee infantry and respects sparta_kill_heal ablation', async () => {
+    for (const kind of ['Spearman', 'Phalangite', 'Infantry'] as const) {
+      const v = await arenaView('Sparta');
+      const attacker = addUnit(v, 0, kind, at(8, 5));
+      const defender = addUnit(v, 2, 'Archer', at(9, 5));
+      const f = charge(attacker, defender);
+      render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
+      render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
+
+      // Ablation: sparta_kill_heal off hides the note even for melee infantry.
+      v.rule_experiments = { faction_rules_off: ['sparta_kill_heal'] };
+      render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+      expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
+      render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+      expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
+    }
+
+    for (const kind of ['Archer', 'Horseman', 'Tank'] as const) {
+      const v = await arenaView('Sparta');
+      const attacker = addUnit(v, 0, kind, at(8, 5));
+      const defender = addUnit(v, 2, 'Spearman', at(9, 5));
+      const ranged = kind === 'Archer';
+      const f = { ...charge(attacker, defender), ranged };
+      render(<ForecastCard forecast={f} ranged={ranged} view={v} unit={attacker} target={defender.pos} />);
+      expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
+      render(<ForecastSummary forecast={f} ranged={ranged} view={v} unit={attacker} target={defender.pos} />);
+      expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
+    }
+  });
 });

@@ -36,6 +36,30 @@ pub fn scale_knobs(k: Knobs, d: AiDifficulty) -> Knobs {
     .clamped()
 }
 
+/// Whether Easy's seeded inattention drops the order at `order_index` on `view.turn`.
+/// Deterministic given (seed, turn, player, order index).
+pub(crate) fn order_lapses(
+    d: AiDifficulty,
+    seed: u64,
+    view: &PlayerView,
+    order_index: usize,
+) -> bool {
+    if d != AiDifficulty::Easy {
+        return false;
+    }
+    let mut r = Rng::derive(
+        seed,
+        &[
+            view.turn as u64,
+            purpose::AI,
+            view.me.0 as u64,
+            LAPSE_STREAM,
+            order_index as u64,
+        ],
+    );
+    r.chance(EASY_LAPSE_PERCENT)
+}
+
 /// Easy AIs miss some of their best moves: each planned order lapses with a seeded chance.
 /// Deterministic given (seed, turn, player, order index).
 pub fn lapse(
@@ -62,17 +86,7 @@ pub fn lapse(
             {
                 return true;
             }
-            let mut r = Rng::derive(
-                seed,
-                &[
-                    view.turn as u64,
-                    purpose::AI,
-                    view.me.0 as u64,
-                    LAPSE_STREAM,
-                    *i as u64,
-                ],
-            );
-            !r.chance(EASY_LAPSE_PERCENT)
+            !order_lapses(d, seed, view, *i)
         })
         .map(|(_, o)| o)
         .collect();

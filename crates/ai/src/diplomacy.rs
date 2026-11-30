@@ -527,29 +527,42 @@ impl Planner<'_> {
             .max()
     }
 
-    pub fn plan_diplomacy(&mut self) {
-        let v = self.view();
-        if v.diplomacy.legacy {
-            return;
-        }
-        let alive = |team| v.players.iter().any(|p| p.team == team && p.alive);
-        let wars: Vec<_> = v
-            .standings
+    pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
+        self.view()
+            .diplomacy
+            .actions
             .iter()
-            .filter(|s| alive(s.team) && v.teams_at_war(v.team, s.team))
-            .map(|s| s.team)
-            .collect();
-        let target = self.diplomatic_target();
+            .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
+            .is_some_and(|a| a.blocked_reason.is_none())
+    }
+
+    pub(crate) fn response_base_score(
+        &self,
+        other: TeamId,
+        kind: TreatyKind,
+        order: &Order,
+        budget: &TreatyBudget,
+        oath_target: Option<TeamId>,
+    ) -> Option<i32> {
+        if (oath_target == Some(other) && kind == TreatyKind::Alliance)
+            || (kind == TreatyKind::Peace && !self.wants_peace(other))
+        {
+            Some(-100)
+        } else {
+            self.treaty_score(other, kind, order, budget)
+        }
+    }
+
+    /// Prepare and answer incoming proposals in priority order, reserving Gold and updating the
+    /// Alliance count after each earlier accepted offer. When `stop_before` is set, stops before a
+    /// hypothetical incoming proposal's `(Reverse(first_score), id)` sort key so `suggest_deal_gold`
+    /// quotes against the exact `TreatyBudget` and `gold_left` left by earlier acceptances.
+    pub(crate) fn prepare_and_answer_incoming(
+        &mut self,
+        stop_before: Option<(std::cmp::Reverse<i32>, legatum_core::diplomacy::ProposalId)>,
+    ) -> (TreatyBudget, Vec<Order>, BTreeSet<TeamId>) {
+        let v = self.view();
         let oath_target = self.sparta_expedition_target();
-        let legal = |order: &Order| {
-            v.diplomacy
-                .actions
-                .iter()
-                .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
-                .is_some_and(|a| a.blocked_reason.is_none())
-        };
-        let mut handled = BTreeSet::new();
-        let mut decisions = Vec::new();
         let deals = v.diplomacy.deals;
         if deals {
             // Deals (rules 61): Gold our open offers may still pay is not spent this turn.
@@ -576,20 +589,20 @@ impl Planner<'_> {
             })
             .collect();
         incoming.sort_by_key(|(first, id, _)| (*first, *id));
-        for (_, _, p) in incoming {
+
+        let mut handled = BTreeSet::new();
+        let mut decisions = Vec::new();
+        for (first, id, p) in incoming {
+            if stop_before.is_some_and(|bound| (first, id) >= bound) {
+                break;
+            }
             let other = v.diplomacy.counterparty(p, v.team);
             let accept = Order::RespondToProposal {
                 proposal: p.id,
                 accept: true,
                 explanation: None,
             };
-            let score = if (oath_target == Some(other) && p.kind == TreatyKind::Alliance)
-                || (p.kind == TreatyKind::Peace && !self.wants_peace(other))
-            {
-                Some(-100)
-            } else {
-                self.treaty_score(other, p.kind, &accept, &budget)
-            };
+            let score = self.response_base_score(other, p.kind, &accept, &budget, oath_target);
             // Deals (rules 61): count the offer's Gold (`deals.rs`).
             let score = if deals {
                 self.deal_response_score(p, other, score)
@@ -598,11 +611,11 @@ impl Planner<'_> {
             };
             let order = Order::RespondToProposal {
                 proposal: p.id,
-                accept: legal(&accept) && score.is_some_and(|s| s >= 0),
+                accept: self.diplomatic_action_legal(&accept) && score.is_some_and(|s| s >= 0),
                 explanation: (p.kind == TreatyKind::Alliance)
                     .then(|| self.explain_response(p, score, &accept, &budget)),
             };
-            if legal(&order) {
+            if self.diplomatic_action_legal(&order) {
                 if matches!(order, Order::RespondToProposal { accept: true, .. })
                     && p.kind == TreatyKind::Alliance
                 {
@@ -617,6 +630,26 @@ impl Planner<'_> {
                 handled.insert(other);
             }
         }
+        (budget, decisions, handled)
+    }
+
+    pub fn plan_diplomacy(&mut self) {
+        let v = self.view();
+        if v.diplomacy.legacy {
+            return;
+        }
+        let alive = |team| v.players.iter().any(|p| p.team == team && p.alive);
+        let wars: Vec<_> = v
+            .standings
+            .iter()
+            .filter(|s| alive(s.team) && v.teams_at_war(v.team, s.team))
+            .map(|s| s.team)
+            .collect();
+        let target = self.diplomatic_target();
+        let oath_target = self.sparta_expedition_target();
+        let deals = v.diplomacy.deals;
+        let (budget, mut decisions, mut handled) = self.prepare_and_answer_incoming(None);
+        let legal = |order: &Order| self.diplomatic_action_legal(order);
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
         // and at Peace with the rest.
         for call in &v.diplomacy.calls {
@@ -827,12 +860,14 @@ impl Planner<'_> {
                     if !wars.is_empty() && (!coalition || wars.len() >= 2) && !holder {
                         continue;
                     }
-                    let relation = v
+                    let Some(relation) = v
                         .diplomacy
                         .relations
                         .iter()
                         .find(|r| r.between(v.team, against))
-                        .unwrap();
+                    else {
+                        continue;
+                    };
                     // War on an ally is always a betrayal. It is reserved for an imminent
                     // public victory, never mere opportunism; otherwise leave the Alliance
                     // honourably first.

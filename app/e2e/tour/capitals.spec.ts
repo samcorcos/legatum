@@ -38,14 +38,6 @@ async function hoverTile(page: Page, cityId: number) {
   return page.locator('.tilecard');
 }
 
-/** The named banner sits above the hex; far-zoom seals sit at its centre. */
-async function hoverBanner(page: Page, cityId: number, far = false) {
-  const p = await hexPoint(page, await posOf(page, 'city', cityId));
-  const zoom = await page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.zoom);
-  await page.mouse.move(p.x, p.y - (far ? 36 * zoom * 0.1 : 36 * zoom * 0.62 + 11), { steps: 3 });
-  return page.getByTestId('banner-tooltip');
-}
-
 for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
@@ -86,27 +78,6 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     await frame(page, setup.captured, 0.42);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'c08-far-zoom');
-  });
-
-  test('the banner tooltip explains population, owner, name and star at both zooms', async ({ page }) => {
-    const setup = capitalsFixture();
-    await loadFixture(page, coreFixture(setup.fixture), 2);
-    await meetEveryone(page);
-    for (const [id, part, name] of [
-      [setup.own, 'India', 'own'], [setup.held, 'Byzantium', 'rival'],
-      [setup.teammateOwn, 'Aztecs', 'allied'], [setup.captured, 'Original capital of Switzerland', 'captured'],
-    ] as const) {
-      await frame(page, id, 0.9);
-      const tip = await hoverBanner(page, id);
-      await expect(tip).toContainText(`Population 3 · ${part === 'Original capital of Switzerland' ? 'Byzantium' : part}`);
-      if (name === 'captured') await expect(tip).toContainText('Original capital of Switzerland · a rival scores 1 VP while holding it');
-      const tipBox = (await tip.boundingBox())!, sideBox = (await page.locator('.right-sidebar').boundingBox())!;
-      expect(tipBox.x + tipBox.width, 'banner tooltip stays clear of the sidebar').toBeLessThanOrEqual(sideBox.x + 1);
-      await shot(page, size, `c09-banner-tip-${name}`);
-    }
-    await frame(page, setup.captured, 0.42);
-    await expect(await hoverBanner(page, setup.captured, true)).toContainText('Population 3 · Byzantium');
-    await shot(page, size, 'c09-banner-tip-far');
   });
 
   test('hover text: held, captured, scored, teammate-scored, own and replacement', async ({ page }) => {

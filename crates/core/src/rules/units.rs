@@ -274,11 +274,21 @@ pub fn supplied_upgrade_plan(
     unit: &crate::state::Unit,
     earlier: impl Fn(crate::resources::Resource) -> i32,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    supplied_upgrade_plan_with_supply(state, player, unit, earlier, None)
+}
+
+pub(crate) fn supplied_upgrade_plan_with_supply(
+    state: &GameState,
+    player: PlayerId,
+    unit: &crate::state::Unit,
+    earlier: impl Fn(crate::resources::Resource) -> i32,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
         let supplied = crate::resources::unit_upgrade_need_to(unit, to).is_none_or(|need| {
-            crate::resources::upgrade_blocker(state, player, unit, to, earlier(need)).is_none()
+            crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
         });
         if supplied {
             if k == steps.len() {
@@ -299,13 +309,25 @@ pub fn upgrade_held_back(
     player: PlayerId,
     unit: &crate::state::Unit,
 ) -> Option<(UnitKind, crate::resources::Resource, String)> {
+    let plan = supplied_upgrade_plan_with_supply(state, player, unit, |_| 0, None);
+    upgrade_held_back_with_supply(state, player, unit, plan.as_ref().map(|p| p.0), None)
+}
+
+pub(crate) fn upgrade_held_back_with_supply(
+    state: &GameState,
+    player: PlayerId,
+    unit: &crate::state::Unit,
+    planned_to: Option<UnitKind>,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Option<(UnitKind, crate::resources::Resource, String)> {
+    let to = planned_to?;
     let (newest, _, _) = upgrade_plan(state, player, unit.kind)?;
-    let (to, _, _) = supplied_upgrade_plan(state, player, unit, |_| 0)?;
     if to == newest {
         return None;
     }
     let need = crate::resources::unit_upgrade_need_to(unit, newest)?;
-    let reason = crate::resources::upgrade_blocker(state, player, unit, newest, 0)?;
+    let reason =
+        crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
     Some((newest, need, supply_headline(&reason)))
 }
 

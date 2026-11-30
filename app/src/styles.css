@@ -140,11 +140,6 @@ p {
 .faction-mark {
   vertical-align: middle;
 }
-.faction-glyph {
-  display: inline-grid;
-  place-items: center;
-  color: var(--accent);
-}
 .star {
   display: inline-block;
   flex: none;
@@ -379,7 +374,6 @@ p {
   overflow: hidden;
   background: var(--bg);
 }
-.hex-backdrop,
 .world-backdrop {
   position: absolute;
   inset: 0;
@@ -837,9 +831,6 @@ dialog.settings-modal {
   font-style: normal;
   color: var(--accent);
 }
-.faction-name {
-  font: var(--display-weight) 20px/1.1 var(--display);
-}
 .faction-motto {
   font: italic 400 14px/1.3 var(--display);
   color: var(--muted);
@@ -1199,16 +1190,6 @@ dialog.settings-modal {
   text-transform: uppercase;
   color: var(--label-color);
 }
-.research-prog {
-  width: 96px;
-  height: 3px;
-  background: var(--panel-3);
-}
-.research-prog span {
-  display: block;
-  height: 100%;
-  background: var(--y-science);
-}
 .tb-right {
   display: flex;
   align-items: center;
@@ -1468,9 +1449,6 @@ dialog.settings-modal {
   color: var(--bad);
   text-align: left;
 }
-.up-status-why.up-pre-rule { color: var(--muted); }
-.up-status-why.up-pre-rule { min-width: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; }
-.unit-panel > .up-pre-rule { grid-column: 1 / -1; padding: 0 16px 10px; }
 .up-status-why.up-lock {
   color: var(--ink);
   font-weight: 700;
@@ -1652,15 +1630,6 @@ dialog.settings-modal {
 .act.primary.active {
   box-shadow: inset 0 0 0 2px var(--primary-bg), inset 0 0 0 3px var(--primary-rule);
 }
-.act-stack {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  padding: 2px 0;
-}
-.act-note { font: 500 12px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
 .act-sub {
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -1801,12 +1770,6 @@ dialog.settings-modal {
 .cp-fire.fires {
   color: var(--ink);
 }
-.cp-heal {
-  color: var(--ink-2);
-}
-.cp-heal.blocked {
-  color: var(--bad);
-}
 /* A foreign city's card: where you stand with its empire, then what you can do about it. */
 .foreign-city {
   padding: 4px 16px 16px;
@@ -1935,32 +1898,8 @@ dialog.settings-modal {
 .cp-automation-inline .kbd { margin-left: 2px; }
 .cp-auto-note.cp-block { padding: 4px 14px 0; }
 .cp-automation-reason { flex-basis: 100%; margin: 0; color: var(--ink-2); font-weight: 500; }
-.cp-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.cp-line .lbl {
-  color: var(--label-color);
-}
-.cp-now {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
 .cp-now-name {
   font: var(--display-weight) 24px/1 var(--display);
-}
-.buy-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
 }
 .btn-buy {
   display: inline-flex;
@@ -2069,23 +2008,9 @@ dialog.settings-modal {
   text-transform: none;
   color: var(--accent);
 }
-/* Nothing queued: the panel states the decision and points at the choices. */
-.cp-choose {
-  margin: 0 0 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--accent);
-  border-left-width: 3px;
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-}
 .cp-choose-title {
   font: var(--display-weight) 20px/1.15 var(--display);
   color: var(--ink);
-}
-.cp-choose p {
-  margin-top: 4px;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--ink-2);
 }
 /* Production choices are controls, not data rows: bordered cards with a trailing chevron,
    name and one-line effect on the left, cost and turns on the right. */
@@ -2484,12 +2409,6 @@ dialog.settings-modal {
 .vp:not(.open) > * {
   flex: none;
 }
-.vp-more {
-  margin-right: 12px;
-  font: 600 11px/1 var(--sans);
-  white-space: nowrap;
-  color: var(--ink-2);
-}
 .vp-foot {
   padding: 8px 16px 16px;
   text-align: center;
@@ -2505,18 +2424,6 @@ dialog.settings-modal {
 @media (min-width: 961px) and (max-height: 960px) and (pointer: fine) {
   :root .game .vp .vp-foot { padding-top: 0; padding-bottom: 7px; }
 }
-.vp-row .relation-badge {
-  border: 5px solid transparent;
-  border-inline-width: 0;
-  margin-block: -5px;
-  padding-inline: 6px;
-  background-clip: padding-box;
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.vp-row .relation-badge.alliance {
-  border-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--control-border);
-}
 /* Right column (desktop and tablets): the race panel on top, the turn dock (and on wide desktops
    the minimap) at the bottom. The turn dock takes the height it needs, up to leaving the race
    --race-min; the race gets the rest (VpTrack publishes --dock-height), so there is never a dead
@@ -2531,12 +2438,6 @@ dialog.settings-modal {
   }
   :root .game .vp:not(.open) {
     max-height: calc(100% - var(--race-top) - var(--dock-height, 300px) - 28px - var(--minimap-space, 0px));
-  }
-  .game .vp:not(.open) .vp-row.mine {
-    position: sticky;
-    top: 0;
-    bottom: 0;
-    z-index: 2;
   }
     }
 /* Short screens: eight empires fit above the This Turn panel without scrolling. */
@@ -2555,9 +2456,6 @@ dialog.settings-modal {
     padding: 4px 16px 10px;
   }
 }
-/* Last turn's title-change chips add a line (about 20 px) under the rows; take it back from the
-   rows' and footer's padding so all eight rows still fit above the turn dock. */
-.ms-check { color: var(--gilt, #8f6f1c); }
 
 /* ---------- Seats, orders and the turn CTA ---------- */
 .seatbar {
@@ -2883,18 +2781,6 @@ dialog.settings-modal {
 }
 
 /* ---------- Forecast & tile cards ---------- */
-.map-banner-tip {
-  position: absolute;
-  z-index: 21;
-  max-width: min(320px, calc(100% - 16px));
-  padding: 7px 10px;
-  color: var(--ink);
-  background: var(--tip-bg);
-  border: var(--slip-border);
-  box-shadow: 0 2px 10px #0002;
-  font: 600 11px/1.35 var(--sans);
-  pointer-events: none;
-}
 .tilecard,
 .forecast {
   position: absolute;
@@ -3281,15 +3167,6 @@ dialog.settings-modal {
 }
 
 /* ---------- Modals ---------- */
-.modal-back {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
-  animation: fade 0.18s ease both;
-}
 @keyframes fade {
   from {
     opacity: 0;
@@ -3589,7 +3466,6 @@ dialog.tech-modal::backdrop {
   font-style: normal;
 }
 .last-turn-counts { display: inline-flex; gap: 6px; }
-.phone-sheet-head .last-turn { width: auto; margin: 0; }
 .sr-only {
   position: absolute;
   width: 1px;
@@ -3765,11 +3641,6 @@ dialog.gameover::backdrop {
   font: italic 400 18px/1.3 var(--display);
   color: var(--ink-2);
 }
-.go-crest {
-  display: flex;
-  justify-content: center;
-  margin: 16px 0 8px;
-}
 .go-kicker {
   display: flex;
   align-items: center;
@@ -3806,24 +3677,6 @@ dialog.gameover::backdrop {
   justify-content: center;
   gap: 12px;
   margin-top: 24px; /* collapses with the results table; spaces the Defeat copy from its actions */
-}
-/* Victory and Defeat (premium): the leader's engraved portrait with a ribbon beside the standings. */
-.gameover.go-premium {
-  width: min(860px, calc(100vw - 16px));
-  max-height: calc(100dvh - 16px);
-  padding: 16px 32px 16px;
-  overflow: auto;
-}
-.gameover.go-premium .wordmark {
-  margin: 0 auto 6px;
-}
-.go-grid {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 30px;
-  align-items: start;
-  margin-top: 6px;
-  text-align: left;
 }
 .go-hero {
   --pw: 150px;
@@ -3933,14 +3786,7 @@ dialog.gameover::backdrop {
 .go-main .go-row b {
   text-align: right;
 }
-.gameover.go-premium .go-actions {
-  margin-top: 12px;
-  justify-content: flex-start;
-}
 @media (min-height: 760px) {
-  .gameover.go-premium {
-    padding: 28px 40px 24px;
-  }
   .go-hero {
     --pw: 200px;
     --ph: 252px;
@@ -3958,9 +3804,6 @@ dialog.gameover::backdrop {
   }
   .go-main .go-row {
     min-height: 44px;
-  }
-  .gameover.go-premium .go-actions {
-    margin-top: 20px;
   }
 }
 
@@ -4190,7 +4033,6 @@ dialog.gameover::backdrop {
 .city-panel .cp-block { padding: 8px 14px 0; }
 .city-panel .production-queue { padding-top: 2px; }
 .city-panel .production-choose-block { padding-top: 4px; }
-.city-panel .cp-line, .city-panel .cp-now { margin-bottom: 4px; }
 .city-panel .cp-now-name { font-size: 20px; }
 .cp-now-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
@@ -4432,6 +4274,12 @@ dialog.gameover::backdrop {
 .cp-great-works .wonder-locked { opacity: 0.68; }
 .cp-great-works .wonder-locked .prod { grid-column: 1 / -1; min-height: 42px; cursor: not-allowed; border-style: dashed; }
 .cp-great-works .wonder-locked .prod-go { color: var(--muted); }
+.cp-great-works .prod-unavailable-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--field); color: var(--ink-2); font: 600 12px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.cp-great-works .prod-unavailable-toggle::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
+.cp-great-works .prod-unavailable-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .cp-great-works .prod-unavailable-toggle:hover { color: var(--accent); border-color: var(--accent); } }
+.cp-great-works .prod-unavailable-list { padding-bottom: 8px; }
 .city-panel.city-placement { overflow: visible; padding: 14px 16px; max-height: none; background: var(--panel); border: 2px solid var(--gilt); box-shadow: 0 8px 32px rgba(24, 18, 8, 0.35); }
 .city-placement-kicker { margin: 0 0 7px; font: 700 11px/1.3 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); }
 .city-placement-instruction { margin: 0; font: 700 19px/1.25 var(--sans); color: var(--ink); text-wrap: pretty; }
@@ -4520,7 +4368,6 @@ dialog.gameover::backdrop {
 .tilecard-benefits .yield-icon { margin-left: 4px; vertical-align: -2px; }
 
 .tb-nav-cities { display: inline-flex; align-items: center; gap: 6px; padding-inline: 14px; }
-.supply-tip .supply-others ul { list-style: none; margin: 2px 0 0; padding: 0; }
 
 .rival-win { display: grid; gap: 6px; }
 .rival-win-line { margin: 0; font: 600 13px/1.35 var(--sans); }

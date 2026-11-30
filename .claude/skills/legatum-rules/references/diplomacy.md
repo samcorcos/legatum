@@ -238,4 +238,21 @@ says whether it is on.
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
     them for Gold.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
+    `DealGold` in `app/src/ui/DiplomacyPanel.tsx` and `app/src/celebrate/PeaceTalks.tsx`): read-only valuation query against
+    the AI recipient's own fogged `PlayerView` (never mutates brain or game state; available in local/WASM games via
+    `WasmClient::suggestDealGold`, omitted on remote multiplayer clients and for human rivals). Validates the hypothetical
+    incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
+    player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
+    runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
+    read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection and `OpeningBrain`'s
+    rushing Alliance strip), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
+    ("They would not answer ... right now.") distinctly from `Refused` when Easy's lapse drops the response order this turn.
+    Reports a current-turn forecast ("They would accept Peace for 40 Gold now.", "They would pay up to 120 Gold for Peace
+    now.", "They would accept Peace for no Gold now.", "They would not accept Peace right now.", "They would not answer
+    Peace right now.") since wars, treasuries or other offers can change before the AI answers next turn. Gated on legal
+    treaty availability (separately from player Gold affordability) and kept bound to the quoted treaty in `EmpireActions`
+    through stepper/input/mode edits until cleared to No Gold, replaced by another quote, or queued. Taught in the
+    reachable single-step `deals` advisor card (`advisorDiscovery.ts`) when `canSuggestDeal` is true and an eligible AI
+    rival has a legal treaty offer.
 - **Tests:** `crates/core/tests/deals.rs`.

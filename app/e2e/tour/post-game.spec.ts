@@ -8,6 +8,7 @@ import { gameOverCoreSave } from '../../src/test/gameOverFixture';
 import { postGameSave } from '../../src/test/postGameFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers';
+import type { Locator } from '@playwright/test';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -151,3 +152,44 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '97d-aircraft-unit-card');
   });
 });
+
+// #494: the settled result must fit a phone as well as the desktop sizes. The tall-window tier once kept 230px
+// portraits beside fixed-width score columns on a 390px phone, squeezing faction names to single letters.
+async function expectResultFits(card: Locator, viewport: { width: number; height: number }) {
+  if (viewport.width <= 600) {
+    for (const crest of await card.locator('.gr-crest .crest').all()) expect((await crest.boundingBox())!.width).toBeLessThanOrEqual(36);
+  }
+  for (const part of await card.locator('.gr-title, .gr-reason, .gr-row, [data-go-primary]').all()) {
+    const box = (await part.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test.describe(`result card ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+    for (const kind of ['victory', 'team-victory', 'defeat', 'observer'] as const) {
+      test(`${kind}: the settled result fits`, async ({ page }, info) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await loadFixture(page, gameOverCoreSave(kind === 'observer' ? 'victory' : kind), 164);
+        if (kind === 'observer') {
+          await page.evaluate(() => {
+            const store = (window as unknown as GameWindow).legatum;
+            store.setState((s) => ({ observer: { ...s.observer, active: true } }));
+          });
+        }
+        const card = page.locator('dialog.gameover');
+        await expect(card).toBeVisible();
+        await page.getByTestId('game-reveal').click({ position: { x: 6, y: 6 } });
+        await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
+        await expectResultFits(card, viewport);
+        await page.mouse.move(2, 2);
+        await page.screenshot({ path: info.outputPath(`${kind}-result.png`), animations: 'disabled' });
+      });
+    }
+  });
+}

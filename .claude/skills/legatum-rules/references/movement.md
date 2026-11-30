@@ -26,7 +26,7 @@ cannot pay for the exit this turn, it stays outside the city or takes another ro
 there.” A unit already in an allied city must move out on its next move. Order validation and the
 scenario state validator mirror this (`rules/units.rs::allied_city_destination`,
 `scenario::validate_state`). AI destination selection, client path preview apply the
-same endpoint rule while leaving the city traversable en route (`proxy_v7.rs::go`, `diplomacy.ts`,
+same endpoint rule while leaving the city traversable en route (`proxy_playbook/mod.rs::go`, `diplomacy.ts`,
 `path.ts::previewRoute`, `map/reach.ts::reachTiles`). Allied same-class units are likewise transit-only;
 `movement.rs::stationary_friend` and `movement_round` hop across their tiles atomically.
 

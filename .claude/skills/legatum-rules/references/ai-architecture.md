@@ -332,11 +332,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   prefers an adjacent tile to stop the city's 20-HP end-turn regeneration. When the top threat
   has no currently visible city, `scout_threat_front` sends one spare field unit to refresh a
   remembered city on that front using only the AI's own fogged view.
-- **Human-playbook proxies** (`proxy.rs`, `proxy_v5.rs`, `proxy_v6.rs`, `proxy_v7.rs`, `proxy_v8_sparta.rs`, `proxy_v8_mongols.rs`): fixed, non-knob benchmark
-  brains, not a player difficulty, used to validate balance. v2: expand to 7 cities, then ranged+melee
-  conquest. **v5** (forked from frozen v2): 3 cities, funded ranged campaign, then science/defense.
-  **v6** (forked from frozen v5): adds economic "consolidation" (reinvest captured-city treasury)
-  and a split tactics module. **v7** (forked from frozen v6, `proxy_v7.rs`, `--proxy-version 7`,
+- **Human-playbook proxies** (`proxy.rs`, `proxy_v5.rs`, and `proxy_playbook/mod.rs` with shared `campaign.rs`, `economy.rs`, and `tactics.rs` modules hosting the preserved `ProxyProfile::{V6, V7, V8Sparta, V8Mongols}` profiles): fixed, non-knob benchmark
+  brains, not a player difficulty, used to validate balance. v2 (`proxy.rs`): expand to 7 cities, then ranged+melee
+  conquest. **v5** (`proxy_v5.rs`, historically forked from frozen v2): 3 cities, funded ranged campaign, then science/defense.
+  **v6** (`ProxyProfile::V6`, historically forked from frozen v5): adds economic "consolidation" (reinvest captured-city treasury)
+  and a split tactics module. **v7** (`ProxyProfile::V7` in `proxy_playbook/mod.rs`, historically forked from frozen v6, `--proxy-version 7`,
   `--duel-opponent proxy7`): the "conqueror" from playtest 8.2. Spearmen from turn 2 (one Settler
   wave only after two Spearmen exist; Sparta keep one Archer, others an Archer per two Spearmen),
   Settler snipes (declare war beside an unescorted Settler and take it the same turn), staging 2-3
@@ -352,7 +352,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   committing to that war. From T20–60 it may declare with four
   infantry against an unwalled city within ten hexes of home, even before the assault stack is
   staged. Its Spearman target is five before T40, then seven plus two per city, and it defers
-  Archers until T40 and researches Feudalism before Currency and Bronze Working. An early
+  Archers until T40 and prioritizes Irrigation, Masonry, Engineering, Currency, Bronze Working,
+  then Feudalism (`ProxyProfile::V8Sparta::tech_priorities`). An early
   Wall aborts a weak assault; a later seasoned army can gather outside one and attacks only
   when the local forecast is favorable. Wounded Spearmen rotate home, and forward cities
   favor War Shrines after the first conquests.

@@ -14,7 +14,7 @@ The centre search sent Sparta to war by T30 more often (78% to 84%) and raised e
 
 The VP intervals use the seedwise difference in final share, its sample standard error, and a two-sided 1.97 standard-error margin. These are nominal intervals for four exploratory arms; the chain's positive margin is narrow. Win counts are observed outcomes, not a claim of a statistically established win-rate increase.
 
-To reproduce independent arms after banking `sparta_chain_opening=1`, explicitly turn it off in every control and other single-gene arm:
+To reproduce independent arms after banking `sparta_chain_opening=1` (from revision `d85c40ab`, the last revision containing `offense_ladder`), explicitly turn it off in every control and other single-gene arm:
 
 ```sh
 cargo build --release -j 6 -p legatum-sim --example offense_ladder

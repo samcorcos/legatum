@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
 import { dismissInterstitials } from '../e2e/turnActions';
 
-const OVERLAY_SELECTOR = 'dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]';
-const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover'] as const;
+const INTERSTITIAL_SELECTOR =
+  '[data-testid="alarm-screen"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="meeting-takeover"]';
+const OVERLAY_SELECTOR =
+  'dialog[open], .moment-card, .era-takeover, [data-celebrate-delta], [data-game-overlay]:not([data-dismissible]), [data-testid="alarm-screen"], [data-testid="meeting-takeover"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="free-techs-prompt"]';
+const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover', 'freeTechsOpen'] as const;
 
 type ModalFlag = (typeof MODAL_FLAGS)[number];
 type OverlayState = Partial<Record<ModalFlag, unknown>>;
@@ -26,6 +29,7 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
 
   await dismiss(page);
   const deadline = Date.now() + timeoutMs;
+  let lastClickError: string | null = null;
 
   for (;;) {
     const open = await page.locator(OVERLAY_SELECTOR).count();
@@ -43,18 +47,26 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
 
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
+      const clickDetail = lastClickError ? `; last Close report click error: ${lastClickError}` : '';
       throw new Error(
-        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s), reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}]`,
+        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s), reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}]${clickDetail}`,
       );
     }
 
-    // Dismiss top-most modals/celebrations before clicking the non-modal Turn Report underneath.
+    // Dismiss top-most modals/takeovers/celebrations before clicking the non-modal Turn Report underneath.
     if (open > 0) {
-      await page.keyboard.press('Escape');
+      if ((await page.locator(INTERSTITIAL_SELECTOR).count()) > 0) {
+        await dismiss(page);
+      }
+      if ((await page.locator(OVERLAY_SELECTOR).count()) > 0) {
+        await page.keyboard.press('Escape');
+      }
     } else if (reportVisible) {
       try {
         await report.click({ timeout: Math.min(2_000, Math.max(100, remaining)) });
-      } catch {
+        lastClickError = null;
+      } catch (err) {
+        lastClickError = err instanceof Error ? err.message : String(err);
         await page.keyboard.press('Escape');
       }
     }

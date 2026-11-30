@@ -97,6 +97,12 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
     if economy::sparta_nonmilitary_premium(state, player, item) {
         result.add("Sparta: non-military +50%", (result.total + 1) / 2);
     }
+    if economy::mongols_horse_discount(state, player, item) {
+        result.add(
+            "Mongols: horse-mounted -33%",
+            result.total * economy::MONGOLS_HORSE_COST_PERCENT / 100 - result.total,
+        );
+    }
     result
 }
 

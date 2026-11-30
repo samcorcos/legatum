@@ -3,7 +3,7 @@ import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, sameDiplomaticAction } from '../diplomacy';
 import { bordersOpen, canGiftTo, clampDealGold, DEAL_GOLD_STEP, dealsOn, freeGold, giftRecipient, goldForViewer, incomingOfferHeadline, MAX_DEAL_GOLD, offerGoldForecast, sentOfferGold, withDealGold } from '../deals';
-import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, WarCall } from '../types';
+import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { GoldStepper } from './GoldStepper';
@@ -224,13 +224,54 @@ type DealMode = 'none' | 'pay' | 'ask';
  * time). No Gold, You pay or You ask, an amount with a stepper, and the forecast under it
  * (pillar 5): "You pay 40 Gold when they accept. You have 120."
  */
-export function DealGold({ view, orders, gold, onChange }: { view: PlayerView; orders: Order[]; gold: number; onChange: (gold: number) => void }) {
+export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
+  view: PlayerView;
+  orders: Order[];
+  gold: number;
+  onChange: (gold: number, quotedKind?: TreatyKind | null) => void;
+  team?: TeamId;
+  kinds?: TreatyKind[];
+}) {
+  const client = useGame((s) => s.client);
   const mode: DealMode = gold > 0 ? 'pay' : gold < 0 ? 'ask' : 'none';
   const [last, setLast] = useState(50);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { setNote(null); }, [team, view.turn]);
   const amount = Math.abs(gold);
   const sign = mode === 'ask' ? -1 : 1;
-  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); onChange(sign * a); };
-  const pick = (m: DealMode) => onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last));
+  const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a); };
+  const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
+  const livingMembers = team !== undefined ? empireMembers(view, team).filter((p) => p.alive) : [];
+  const aiTarget = livingMembers.length > 0 && livingMembers.every((p) => !p.is_human) ? livingMembers[0] : undefined;
+  const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
+  const ask = (kind: TreatyKind) => {
+    if (!aiTarget || !client?.suggestDealGold) return;
+    const res = client.suggestDealGold(view.me, aiTarget.id, kind);
+    const treaty = treatyLabel(kind);
+    if (res.no_answer) {
+      onChange(0, null);
+      setNote(`They would not answer ${treaty} right now.`);
+      return;
+    }
+    if (!res.acceptable) {
+      onChange(0, null);
+      setNote(`They would not accept ${treaty} right now.`);
+      return;
+    }
+    const next = clampDealGold(res.gold);
+    if (next !== 0) setLast(Math.abs(next));
+    onChange(next, kind);
+    if (next < 0) {
+      setNote(`They would pay up to ${-next} Gold for ${treaty} now.`);
+    } else if (next === 0) {
+      setNote(`They would accept ${treaty} for no Gold now.`);
+    } else {
+      const have = freeGold(view, orders);
+      setNote(res.affordable && next <= have
+        ? `They would accept ${treaty} for ${next} Gold now.`
+        : `They would accept ${treaty} for ${next} Gold now (you have ${have} Gold).`);
+    }
+  };
   const forecast = offerGoldForecast(view, gold, orders);
   const groupId = useId();
   return <div className="deal-gold" role="group" aria-labelledby={groupId} data-testid="deal-gold">
@@ -239,7 +280,13 @@ export function DealGold({ view, orders, gold, onChange }: { view: PlayerView; o
       {([['none', 'No Gold'], ['pay', 'You pay'], ['ask', 'You ask']] as const).map(([m, text]) =>
         <button key={m} type="button" className={`deal-mode${mode === m ? ' on' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)}>{text}</button>)}
       {mode !== 'none' && <GoldStepper value={String(amount)} onChange={set} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} label={mode === 'pay' ? 'Gold you pay' : 'Gold you ask for'} />}
+      {canAsk && kinds.map((kind) => (
+        <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" data-treaty-kind={kind} onClick={() => ask(kind)}>
+          {kinds.length > 1 ? `What would it take? (${treatyLabel(kind)})` : 'What would it take?'}
+        </button>
+      ))}
     </div>
+    {note && <p className="deal-forecast deal-suggestion" role="status" data-testid="deal-suggestion"><Amounts text={note} /></p>}
     {forecast && (forecast.error
       ? <p className="order-error deal-forecast" role="alert" data-testid="deal-forecast"><Amounts text={forecast.error} /></p>
       : <p className={`deal-forecast ${forecast.tone}`} data-testid="deal-forecast"><Amounts text={forecast.text} /></p>)}
@@ -253,16 +300,44 @@ export function DealGold({ view, orders, gold, onChange }: { view: PlayerView; o
  */
 function EmpireActions({ actions, view, forecastView, orders, team }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId }) {
   const [gold, setGold] = useState(0);
+  const [quotedKind, setQuotedKind] = useState<TreatyKind | null>(null);
   const deals = dealsOn(view);
-  const offers = deals && actions.some((a) => a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace' && !a.blocked_reason
-    && !orders.some((o) => sameDiplomaticAction(o, a.order)));
-  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace' ? gold : 0} />;
+  const offerKinds: TreatyKind[] = deals
+    ? actions
+        .filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace' && !a.blocked_reason
+          && !orders.some((o) => sameDiplomaticAction(o, a.order)))
+        .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
+        .filter((k): k is TreatyKind => k !== null)
+    : [];
+  const offerKindsKey = offerKinds.join(',');
+  useEffect(() => {
+    setGold(0);
+    setQuotedKind(null);
+  }, [team, view.turn]);
+  useEffect(() => {
+    if (quotedKind !== null && !offerKinds.includes(quotedKind)) {
+      setGold(0);
+      setQuotedKind(null);
+    }
+  }, [quotedKind, offerKindsKey]);
+  const handleGoldChange = (next: number, kind?: TreatyKind | null) => {
+    setGold(next);
+    if (kind !== undefined) setQuotedKind(kind);
+    else if (next === 0) setQuotedKind(null);
+  };
+  const offers = offerKinds.length > 0;
+  const goldFor = (a: DiplomaticAction) =>
+    a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace'
+      && (quotedKind === null || quotedKind === a.order.kind)
+      ? gold
+      : 0;
+  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={goldFor(a)} />;
   if (!deals) return <>{actions.map(one)}</>;
   const proposals = actions.filter((a) => a.order.type === 'ProposeTreaty');
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const hostile = actions.filter((a) => a.order.type !== 'ProposeTreaty' && a.order.type !== 'BreakTreaty');
   return <>
-    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={setGold} />}
+    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={handleGoldChange} team={team} kinds={offerKinds} />}
     {proposals.map(one)}
     <RivalGift view={view} team={team} orders={orders} />
     {endings.map(one)}

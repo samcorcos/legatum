@@ -60,7 +60,6 @@
 .game .refined-unit-panel .up-hints { position: static; grid-column: 1 / -1; padding: 0; gap: 5px; margin-top: 8px; }
 .game .refined-unit-panel .up-hints:empty { display: none; }
 .game .refined-unit-panel .up-hints > .hint { text-align: left; font-size: 12px; padding: 0; margin: 0; background: none; }
-.game .refined-unit-panel .up-pre-rule { grid-column: 1 / -1; margin: 0; padding: 0; }
 
 /* Reset row-oriented flex bases before laying actions out as a column. */
 .game .refined-unit-panel .actions > * { flex: none; }

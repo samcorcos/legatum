@@ -764,49 +764,15 @@ fn weak_neighbor(v: &PlayerView, p: &OpeningPolicy) -> Option<TeamId> {
         .then(|| v.team_of(c.owner))
 }
 
-impl Brain for OpeningBrain {
-    fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
-        if self.base.decisions.air_wrapper_orders > 0 {
-            self.base.add_air_orders(view, orders);
-        }
-    }
-
-    fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
-        self.base.opponent_memory()
-    }
-    fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
-        self.base.restore_opponent_memory(memory);
-    }
-
-    fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
-        &self.base.strategy_switches
-    }
-    fn threat_log(&self) -> &[crate::threat::ThreatEvent] {
-        &self.base.threat_log
-    }
-    fn campaign_events(&self) -> &[crate::campaign::CampaignEvent] {
-        &self.base.campaigns.events
-    }
-    fn opening_handoff(&self) -> Option<OpeningHandoff> {
-        self.handoff
-    }
-    fn primitive_coalition_march(&self) -> Option<&CoalitionMarch> {
-        self.primitive_march.as_ref()
-    }
-    fn opening_phase_switches(&self) -> &[PhaseSwitch] {
-        &self.switches
-    }
-    fn opening(&self) -> Option<Opening> {
-        Some(self.policy.opening)
-    }
-    fn plan(&mut self, v: &PlayerView) -> Vec<Order> {
+impl OpeningBrain {
+    /// Observe the turn and check opening handoff, returning `Some(strategy)` when the opening
+    /// remains active or `None` when finished / handed off to `self.base`.
+    fn observe_and_check_handoff(&mut self, v: &PlayerView) -> Option<Strategy> {
         if self.handoff.is_some()
             || self.policy.opening == Opening::Default && !self.primitives_enabled
+            || v.finished
         {
-            return self.base.plan(v);
-        }
-        if v.finished {
-            return Vec::new();
+            return None;
         }
         if self.observed_turn != Some(v.turn) {
             self.base.opponents.threats.runaway_read = self.base.decisions.runaway_read;
@@ -875,12 +841,12 @@ impl Brain for OpeningBrain {
                 reason,
             });
             self.primitive_march = None;
-            return self.base.plan(v);
+            return None;
         }
         let strategy = match self.phase {
             Phase::Close => {
                 self.primitive_march = None;
-                return self.base.plan(v);
+                return None;
             }
             Phase::Expand => Strategy::Wide,
             Phase::Conquer => Strategy::Rush,
@@ -892,6 +858,11 @@ impl Brain for OpeningBrain {
                 _ => Strategy::Economic,
             },
         };
+        Some(strategy)
+    }
+
+    /// Build the opening planner up through `reconcile_campaign`, matching `OpeningBrain::plan`.
+    fn build_opening_planner<'a>(&'a self, v: &'a PlayerView, strategy: Strategy) -> Planner<'a> {
         let a = self.base.knobs;
         let b = strategy.knobs();
         let knobs = if self.policy.opening == Opening::Default {
@@ -916,7 +887,7 @@ impl Brain for OpeningBrain {
         } else {
             Some(strategy)
         };
-        let opening = (self.policy.opening != Opening::Default).then_some(OpeningPlan {
+        p.opening = (self.policy.opening != Opening::Default).then_some(OpeningPlan {
             policy: &self.policy,
             phase: self.phase,
             investment: Some(&self.investment),
@@ -924,7 +895,6 @@ impl Brain for OpeningBrain {
                 .then(|| self.next_build())
                 .flatten(),
         });
-        p.opening = opening;
         p.primitives = self.primitives_enabled.then_some(PrimitivePlan {
             params: &self.policy.primitives,
             memory: &self.primitive_memory,
@@ -950,6 +920,86 @@ impl Brain for OpeningBrain {
             }
         }
         p.reconcile_campaign();
+        p
+    }
+}
+
+impl Brain for OpeningBrain {
+    fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
+        if self.base.decisions.air_wrapper_orders > 0 {
+            self.base.add_air_orders(view, orders);
+        }
+    }
+
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        if view.finished {
+            return crate::DealSuggestion::Refused;
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.rollout_copy();
+        copy.base = self.base.quote_copy();
+        let Some(strategy) = copy.observe_and_check_handoff(&affordable) else {
+            return copy.base.suggest_deal_gold(
+                view,
+                from_team,
+                kind,
+                max_payer_gold,
+                max_receiver_gold,
+            );
+        };
+        let mut p = copy.build_opening_planner(&affordable, strategy);
+        if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
+            return crate::DealSuggestion::Refused;
+        }
+        p.suggest_deal_gold(from_team, kind, max_payer_gold, max_receiver_gold)
+    }
+
+    fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
+        self.base.opponent_memory()
+    }
+    fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
+        self.base.restore_opponent_memory(memory);
+    }
+
+    fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
+        &self.base.strategy_switches
+    }
+    fn threat_log(&self) -> &[crate::threat::ThreatEvent] {
+        &self.base.threat_log
+    }
+    fn campaign_events(&self) -> &[crate::campaign::CampaignEvent] {
+        &self.base.campaigns.events
+    }
+    fn opening_handoff(&self) -> Option<OpeningHandoff> {
+        self.handoff
+    }
+    fn primitive_coalition_march(&self) -> Option<&CoalitionMarch> {
+        self.primitive_march.as_ref()
+    }
+    fn opening_phase_switches(&self) -> &[PhaseSwitch] {
+        &self.switches
+    }
+    fn opening(&self) -> Option<Opening> {
+        Some(self.policy.opening)
+    }
+    fn plan(&mut self, v: &PlayerView) -> Vec<Order> {
+        let Some(strategy) = self.observe_and_check_handoff(v) else {
+            return if v.finished {
+                Vec::new()
+            } else {
+                self.base.plan(v)
+            };
+        };
+        let mut p = self.build_opening_planner(v, strategy);
+        let knobs = p.knobs;
+        let opening = p.opening;
         p.plan_diplomacy();
         if p.rushing() {
             // Do not sign away the rush before reconnaissance identifies its target.
@@ -969,7 +1019,7 @@ impl Brain for OpeningBrain {
             });
         }
         p.plan_primitive_war();
-        if opening.is_some() {
+        if p.opening.is_some() {
             p.orders.retain(|o| !matches!(o, Order::DeclareWar { .. }));
             p.plan_opening_war();
         }
@@ -1079,11 +1129,18 @@ impl Brain for OpeningBrain {
         }
         let final_orders = p.orders.clone();
         p.adopt_started_siege(v, &final_orders);
-        self.primitive_march = p.primitive_march;
-        self.strike_target = p.strike_target;
-        self.strike_city = p.strike_city;
-        self.base.campaigns = p.campaigns;
-        p.orders
+        let (primitive_march, strike_target, strike_city, campaigns, orders) = (
+            p.primitive_march,
+            p.strike_target,
+            p.strike_city,
+            p.campaigns,
+            p.orders,
+        );
+        self.primitive_march = primitive_march;
+        self.strike_target = strike_target;
+        self.strike_city = strike_city;
+        self.base.campaigns = campaigns;
+        orders
     }
 }
 

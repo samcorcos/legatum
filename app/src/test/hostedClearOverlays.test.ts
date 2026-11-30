@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 
 function mockPage(state: {
-  openCount: () => number;
+  openCount: (selector?: string) => number;
   storeFlags: () => Record<string, boolean>;
   reportVisible?: () => boolean;
   onReportClick?: (opts?: { timeout?: number }) => void | Promise<void>;
@@ -11,7 +11,7 @@ function mockPage(state: {
   onWait?: (ms: number) => void;
 }): Page {
   return {
-    locator: () => ({ count: async () => state.openCount() }),
+    locator: (selector: string) => ({ count: async () => state.openCount(selector) }),
     evaluate: async (_fn: (arg: string[]) => string[], arg: string[]) => {
       const flags = state.storeFlags();
       return arg.filter((k) => Boolean(flags[k]));
@@ -99,6 +99,55 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
     await clearOverlays(page, { timeoutMs: 2_000, intervalMs: 5, dismiss: async () => {} });
     expect(escapes).toHaveBeenCalledTimes(1);
     expect(reportOpen).toBe(false);
+  });
+
+  it('re-invokes dismiss when a late takeover/interstitial mounts before clicking Close report', async () => {
+    const order: string[] = [];
+    let takeoverOpen = false;
+    let reportOpen = true;
+    let dismissCalls = 0;
+
+    const dismiss = vi.fn(async () => {
+      dismissCalls += 1;
+      if (dismissCalls === 1) {
+        // Simulate an era-takeover or score-check mounting right after the initial dismiss returns.
+        takeoverOpen = true;
+        return;
+      }
+      order.push('DismissInterstitial');
+      takeoverOpen = false;
+    });
+
+    const page = mockPage({
+      openCount: (selector) => {
+        if (!takeoverOpen) return 0;
+        return selector && (selector.includes('era-takeover') || selector.includes('score-check')) ? 1 : 0;
+      },
+      storeFlags: () => ({}),
+      reportVisible: () => reportOpen,
+      onReportClick: () => {
+        order.push('CloseReport');
+        expect(takeoverOpen).toBe(false);
+        reportOpen = false;
+      },
+    });
+
+    await clearOverlays(page, { timeoutMs: 2_000, intervalMs: 5, dismiss });
+    expect(dismiss).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(['DismissInterstitial', 'CloseReport']);
+  });
+
+  it('includes the last Close report click error when reportVisible stays true until timeout', async () => {
+    const page = mockPage({
+      openCount: () => 0,
+      storeFlags: () => ({}),
+      reportVisible: () => true,
+      onReportClick: () => { throw new Error('subtree intercepts pointer events'); },
+    });
+
+    await expect(
+      clearOverlays(page, { timeoutMs: 30, intervalMs: 5, dismiss: async () => {} }),
+    ).rejects.toThrow(/clearOverlays timed out.*reportVisible=true.*last Close report click error: subtree intercepts pointer events/);
   });
 
   it('throws a clear timeout error when a pending lazy panel never resolves', async () => {

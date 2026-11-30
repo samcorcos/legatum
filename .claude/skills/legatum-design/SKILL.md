@@ -34,6 +34,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 ## AI principles
 
 - Favorable geography and rivals occupied elsewhere can legitimately allow a quiet economic victory (maintainer, 2026-11-28). Diagnose concrete missed information or opportunities before changing AI aggression; a stronger rival need not always attack.
+- Assess long-term economic danger, observed aggression, and an army's ability to strike now separately. Consider ways to slow an emerging economic leader when the acting empire can afford them and benefit (maintainer, 2026-11-29, [#599](https://github.com/samcorcos/legatum/issues/599)).
 - AI gets harder by deciding better, never by cheating (pillar 6); public treasuries are public to everyone (user, 2026-11-13).
 - AI behaviour emerges from value scoring and search, not hard-coded rules the search cannot reach (user, 2026-10-22). AI strategy is search, not imitation (user, 2026-10-06).
 - Fix weak AI play in the AI, not by bending rules (user, 2026-10-07; again for Rome, 2026-11-21).
