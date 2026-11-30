@@ -46,7 +46,7 @@ ART_KINDS = ("UnitKind", "BuildingKind", "Faction", "Resource", "Improvement")
 NAME_FILES = ("crates/core/src/data.rs", "crates/core/src/eras.rs")
 WIRING = re.compile(r"^app/src/(unitArt|unlockArt|resourceIcons|landmarks|portraits|siegeProps|icons|wonders)\.ts$"
                     r"|^app/src/map/(cityArt|landmarks|improvementArt)\.ts$")
-NOTES = re.compile(r"(\.prompt\.txt|README\.md|PROVENANCE\.md|distinctness\.json)$")
+NOTES = re.compile(r"(\.prompt\.txt|PROMPTS\.md|README\.md|PROVENANCE\.md|distinctness\.json)$")
 
 
 def git(*args, check=True):
@@ -300,7 +300,9 @@ def impact(base, tip):
         stem = re.sub(r"-(\d+|card|panel|source|roundel)$", "", Path(old).stem)
         if st == "D" and stem in dj:
             lines.append(f"deleted {old} but tools/art/distinctness.json still names '{stem}'")
-        if st in "AMRC" and str(Path(path).parent) not in notes_touched and not path.endswith(".svg"):
+        art_dir = Path(path).parent
+        note_nearby = str(art_dir) in notes_touched or str(art_dir.parent) in notes_touched
+        if st in "AMRC" and not note_nearby and not path.endswith(".svg"):
             lines.append(f"{path} changed with no prompt, README or PROVENANCE change in its folder: is its prompt "
                          "and record current?")
         if st in "AMRC":
