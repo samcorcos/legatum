@@ -170,11 +170,11 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   </Plate>;
 }
 
-function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; close(): void }) {
+function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; team: TeamId; initialGold?: number; close(): void }) {
   const sendButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const [gold, setGold] = useState(0);
+  const [gold, setGold] = useState(() => clampDealGold(initialGold));
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === team);
   const peaceAvailable = !!action && !action.blocked_reason;
   const forecast = offerGoldForecast(view, gold, orders);
@@ -316,7 +316,7 @@ export function PeaceTalks() {
   }, [view, request, automatic, story.holding, story.active, seat, offers, warPrompt, diplomacyOpen]);
   const close = () => { setAutomatic(null); useGame.getState().set({ diplomacyTakeover: null }); };
   if (!view || view.finished) return null;
-  if (request?.mode === 'terms') return <TermsPlate key={`${seat}:${request.team}`} view={view} team={request.team} close={close} />;
+  if (request?.mode === 'terms') return <TermsPlate key={`${seat}:${request.team}:${request.gold ?? 0}`} view={view} team={request.team} initialGold={request.gold} close={close} />;
   if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
     const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === request.team && !!a.order.breach === (relationWith(view, request.team)?.state === 'Alliance'));
     if (!action || action.blocked_reason) return;

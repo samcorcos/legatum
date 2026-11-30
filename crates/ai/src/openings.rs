@@ -1602,6 +1602,7 @@ impl Planner<'_> {
                 break;
             }
             if target == unit(UnitKind::Settler) && !self.opening_admits_settler()
+                || !crate::production::is_military_unit(target) && self.suppress_economic_buy()
                 || !self.opening_allows_optional_military(target)
                 || self
                     .orders
