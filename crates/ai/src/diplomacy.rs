@@ -527,12 +527,14 @@ impl Planner<'_> {
             .max()
     }
 
-    /// Hard (`coalition_alliance`): `other` is already fighting an alive rival that is actively
-    /// holding victory, and `other` itself is not holding victory. Used to keep defensive
-    /// coalition alliances open during a rival's VP countdown even before we have declared war.
+    /// Hard (`coalition_alliance` + opt-in `vp_hold_contain_coalition`): `other` is already
+    /// fighting an alive rival that is actively holding victory, and `other` itself is not
+    /// holding victory. Used to keep defensive coalition alliances open during a rival's VP
+    /// countdown even before we have declared war.
     pub(crate) fn partner_fights_rival_hold(&self, other: TeamId) -> bool {
         if self.difficulty != legatum_core::AiDifficulty::Hard
             || self.decisions.coalition_alliance == 0
+            || self.decisions.vp_hold_contain_coalition == 0
         {
             return false;
         }
@@ -3948,10 +3950,12 @@ mod tests {
         assert_eq!(score(&close, 1), None);
     }
 
-    /// During an active rival VP hold, an aggressive Hard AI (e.g. Celts) does not hard-veto
-    /// or drown out a defensive coalition Alliance with a partner already fighting the VP holder,
-    /// even before the AI itself has declared war on the holder, while still refusing bankrupt
-    /// upkeep and keeping normal peacetime restraint once no hold is active.
+    /// With `vp_hold_contain_coalition = 1`, during an active rival VP hold an aggressive Hard AI
+    /// (e.g. Celts) does not hard-veto or drown out a defensive coalition Alliance with a partner
+    /// already fighting the VP holder even before the AI itself has declared war on the holder,
+    /// while keeping normal peacetime restraint once no hold is active and still refusing
+    /// non-zero-upkeep alliances when insolvent. With the default (`vp_hold_contain_coalition = 0`),
+    /// shipped behavior is preserved.
     #[test]
     fn coalition_alliance_accepts_anti_holder_partner_during_rival_vp_hold() {
         // Team 3 (Sparta) is already at war with Team 2 (Aztecs); Team 0 (Celts, us) is not yet.
@@ -3982,9 +3986,10 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
         };
-        let eval = |view: &PlayerView| {
+        let eval_with = |view: &PlayerView, gene: i32| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
             p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions.vp_hold_contain_coalition = gene;
             p.treaty_score(
                 TeamId(3),
                 TreatyKind::Alliance,
@@ -3997,17 +4002,32 @@ mod tests {
             0,
             "upkeep is waived when partner fights a VP holder"
         );
-        let during_hold = eval(&v);
+        // Default (0) preserves shipped behavior: 70% partner is still refused before our own declaration.
+        assert_eq!(
+            eval_with(&v, 0),
+            None,
+            "default vp_hold_contain_coalition=0 preserves shipped refusal of 70% partner"
+        );
+        // Enabled (1): coalition alliance against VP holder is accepted and scored non-negatively.
+        let during_hold = eval_with(&v, 1);
         assert!(
             during_hold.is_some_and(|s| s >= 0),
             "coalition alliance against VP holder must not be hard-vetoed or drowned out: {during_hold:?}"
+        );
+        // Zero-upkeep waived alliance remains affordable regardless of treasury (treaty_cost exception).
+        let mut negative_waived = v.clone();
+        negative_waived.economy.gold = -10;
+        negative_waived.economy.gold_per_turn.total = -5;
+        assert!(
+            eval_with(&negative_waived, 1).is_some_and(|s| s >= 0),
+            "zero-upkeep waived coalition alliance stays affordable even with negative treasury"
         );
         // Once the rival VP hold is gone, normal near-winner restraint returns.
         let mut no_hold = v.clone();
         no_hold.standings[1].victory_hold = None;
         no_hold.standings[1].vp = 8;
         assert_eq!(
-            eval(&no_hold),
+            eval_with(&no_hold, 1),
             None,
             "without an active VP hold, a 70% partner is still refused"
         );
@@ -4019,7 +4039,7 @@ mod tests {
         bankrupt.standings[1].vp = 5;
         bankrupt.standings[2].vp = 3;
         assert_eq!(
-            eval(&bankrupt),
+            eval_with(&bankrupt, 1),
             None,
             "insolvent treasury still refuses paid alliances"
         );
