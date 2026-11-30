@@ -2636,11 +2636,33 @@ impl Planner<'_> {
     /// Public evidence that a signed Peace will be used as a short healing window.
     pub(crate) fn rival_redeclare_permille(&self, other: TeamId) -> i32 {
         let v = self.view();
-        let declared_us = v
+        let inherited = v
             .diplomacy
             .relations
             .iter()
-            .any(|r| r.between(v.team, other) && r.declarers.contains(&other));
+            .find(|r| {
+                r.between(v.team, other) && r.state == RelationState::War && r.war_id.is_some()
+            })
+            .is_some_and(|war| {
+                !war.declarers.contains(&v.team)
+                    && legatum_core::diplomacy::side_of(&v.diplomacy.relations, v.team)
+                        .iter()
+                        .any(|x| {
+                            *x != v.team
+                                && v.diplomacy.relations.iter().any(|r| {
+                                    r.between(*x, other)
+                                        && r.state == RelationState::War
+                                        && r.war_id == war.war_id
+                                        && r.effective_turn <= war.effective_turn
+                                })
+                        })
+            });
+        let declared_us = !inherited
+            && v.diplomacy.relations.iter().any(|r| {
+                r.between(v.team, other)
+                    && r.state == RelationState::War
+                    && r.declarers.contains(&other)
+            });
         let past: u32 = self.opponents.map_or(0, |model| {
             model
                 .rivals
@@ -3910,5 +3932,110 @@ mod peace_strong_tests {
         assert!(endangered(0, 50), "gene off");
         assert!(!endangered(50, 50), "an army half again the proposer's");
         assert!(endangered(50, 20), "an army only a fifth ahead");
+    }
+
+    #[test]
+    fn alliance_war_joins_do_not_count_as_direct_declaration_in_redeclare_risk() {
+        use crate::opponents::OpponentAssessments;
+        use legatum_core::PlayerId;
+        use legatum_core::diplomacy::Relation;
+
+        const THIRD: PlayerId = PlayerId(3);
+        const FOURTH: PlayerId = PlayerId(4);
+        const FIFTH: PlayerId = PlayerId(5);
+
+        let rel =
+            |a: u8, b: u8, state: RelationState, turn: u32, war_id: Option<u32>, decl: &[u8]| {
+                Relation {
+                    a: TeamId(a),
+                    b: TeamId(b),
+                    state,
+                    effective_turn: turn,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id,
+                    declarers: decl.iter().map(|t| TeamId(*t)).collect(),
+                }
+            };
+
+        let eval = |relations: Vec<Relation>| -> (u32, i32) {
+            let mut b = ViewBuilder::new(30, 16);
+            let template = b.view.players[3].clone();
+            for id in [4u8, 5] {
+                let mut p = template.clone();
+                p.id = PlayerId(id);
+                p.team = TeamId(id);
+                p.name = format!("P{id}");
+                b.view.players.push(p);
+            }
+            let mut v = b
+                .city(1, ME, off(4, 8), 3)
+                .city(2, ENEMY, off(14, 8), 3)
+                .city(3, THIRD, off(20, 4), 2)
+                .city(4, FOURTH, off(20, 8), 2)
+                .city(5, FIFTH, off(24, 8), 2)
+                .build();
+            v.diplomacy.legacy = false;
+            v.diplomacy.relations = relations;
+            v.turn = 20;
+            let mut model = OpponentAssessments::default();
+            model.update(&v);
+            let declared = model.rivals[&ENEMY].declared_wars;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+            p.opponents = Some(&model);
+            p.decisions.rival_redeclare_percent = 100;
+            (declared, p.rival_redeclare_permille(TeamId(2)))
+        };
+
+        // Two initiated wars by ENEMY (war_id 1 on THIRD at T10, war_id 2 on FOURTH at T12)
+        // plus two alliance joins: ME joined war 1 via Alliance with THIRD at T15, and
+        // FIFTH joined war 2 via Alliance with FOURTH at T12.
+        let (declared, joined_later_risk) = eval(vec![
+            rel(2, 3, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 15, None, &[]),
+            rel(4, 5, RelationState::Alliance, 8, None, &[]),
+            rel(0, 2, RelationState::War, 15, Some(1), &[2]),
+            rel(2, 5, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2, "two initiated wars, not four");
+        assert_eq!(
+            joined_later_risk, 300,
+            "joining ally keeps genuine past-war distrust (150 * 2) without phantom +250 direct-declaration penalty"
+        );
+
+        // Pre-existing alliance: ME joined THIRD's war on the same turn (T10).
+        let (declared, joined_same_turn_risk) = eval(vec![
+            rel(2, 3, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 5, None, &[]),
+            rel(4, 5, RelationState::Alliance, 8, None, &[]),
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 5, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(joined_same_turn_risk, 300);
+
+        // Original direct target: ENEMY declared on ME at T10, and ally THIRD joined later at T15.
+        let (declared, direct_with_later_ally_risk) = eval(vec![
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 15, None, &[]),
+            rel(2, 3, RelationState::War, 15, Some(1), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(
+            direct_with_later_ally_risk, 550,
+            "original direct target keeps +250 direct-declaration evidence (150 * 2 + 250)"
+        );
+
+        // Solo direct target with no ally in the war.
+        let (declared, solo_direct_risk) = eval(vec![
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(solo_direct_risk, 550);
     }
 }
