@@ -761,6 +761,16 @@ export interface Relation {
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+
+export interface DealSuggestion {
+  acceptable: boolean;
+  /** Signed Gold on the offer: positive = proposer pays AI, negative = AI pays proposer, 0 = no Gold. */
+  gold: number;
+  /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
+  affordable: boolean;
+  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  no_answer?: boolean;
+}
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
 /** The terms of an active Alliance. Leaving before `protected_until` costs Gold and is a betrayal. */

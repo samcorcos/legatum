@@ -592,7 +592,6 @@ decision_params! {
 /// and where a former hard-coded faction gate keeps its old value as a gene
 /// (`docs/sim-results/ai-quality/climb-program/README.md`). A parameter file still wins: its own
 /// `faction_overrides`, and any shared gene it sets away from the shared default.
-/// One entry per line in exactly this form; `tools/evolve/climb_program.py` reads them.
 pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "conquest_min_cities", 0),
     (Faction::Mongols, "conquest_walled_forecast", 1),
@@ -1128,8 +1127,7 @@ mod tests {
     #[test]
     fn round_two_lists_germany_gates_and_dormant_commitments_without_changing_defaults() {
         let set: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tools/evolve/genesets/climb-r2.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("fixtures/climb-r2.json")).unwrap();
         let genes: Vec<&str> = set["genes"]
             .as_array()
             .unwrap()

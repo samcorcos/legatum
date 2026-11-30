@@ -99,7 +99,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         {(['Peace', 'Alliance', 'War'] as const).map((kind) => <li key={kind}><b>{kind}</b> {TREATY_DEFINITION[kind]}</li>)}
       </ol>
       <p>Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation.</p>
-      <p><b>Deals.</b> An offer of Peace, an Alliance or Open Borders can carry Gold: you pay it, or you ask them for it. The Gold moves when the treaty takes effect. If the payer cannot pay then, the offer ends and nothing is signed.</p>
+      <p><b>Deals.</b> An offer of Peace, an Alliance or Open Borders can carry Gold: you pay it, or you ask them for it. The Gold moves when the treaty takes effect. If the payer cannot pay then, the offer ends and nothing is signed. In local games against an AI rival, <b>What would it take?</b> forecasts the Gold it would accept now. Conditions, wars or treasuries can change before it answers next turn.</p>
       <p>You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. {GIFT_ARRIVES}</p>
       <p><b>One order per empire each turn.</b> A new offer, declaration or answer to an empire replaces the one you queued for it. While one offer between you waits for an answer, neither side can make another. Diplomacy shows an offer they turned down or left unanswered on their row for {OUTCOME_TURNS} turns. Empires you haven’t met stay hidden there until you meet them.</p>
       <p><b>Open Borders</b> let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but cannot heal or fortify there. A closed country (Sakoku) never opens its borders.</p>
@@ -355,7 +355,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div className="touch-only"><dt>Drag / pinch / double-tap</dt><dd>Pan with one finger. Pinch to zoom around both fingers. Double-tap a selected unit or an inspection tile to zoom in; a second destination tap confirms its order.</dd></div>
         <div className="touch-only"><dt>Hold a tile</dt><dd>Open its context actions. Use Select here to change selection.</dd></div>
         <div className="touch-only"><dt>Tap a number / ⓘ</dt><dd>Read a breakdown without issuing an action. Close or tap outside to dismiss.</dd></div>
-        <div><dt>Click</dt><dd>Select a unit or city. Click the same tile again to switch between the units and the city there. A city’s banner always opens the city.</dd></div>
+        <div><dt>Click</dt><dd>Select a unit or city. Click the same tile again to switch between the units and the city there. City banners do not intercept clicks; select the city on its tile.</dd></div>
         <div><dt>Right-click / drag from unit</dt><dd>Give the selected unit a destination or melee target.</dd></div>
         <div><dt>Drag map / WASD / arrows</dt><dd>Pan the map. Scroll to zoom. In AI vs AI observer mode, <kbd>←</kbd> and <kbd>→</kbd> step turns instead of panning.</dd></div>
         <div><dt>Space</dt><dd>Skip the selected unit or aircraft for this turn. Aircraft return to the order cycle next turn; a Fighter still intercepts while on guard. In AI vs AI observer mode, Space plays or pauses.</dd></div>

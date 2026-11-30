@@ -46,6 +46,7 @@ export default defineConfig({
     fs: { allow: ['.', realpathSync('node_modules')] },
   },
   build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 750 },
+  worker: { format: 'es' },
   // 30 s per test and 60 s per hook: several WASM-backed tests take 4 to 10 s on a loaded machine,
   // and the 5 s default failed them on busy shared hosts (2026-11-21 audit).
   test: { environment: 'node', setupFiles: ['src/test/setupOffline.ts', 'src/test/setupWasm.ts'], include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'], testTimeout: 30_000, hookTimeout: 60_000 },

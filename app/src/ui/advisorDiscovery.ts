@@ -186,19 +186,37 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
   if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
-    const dealActionFor = (team: number) => (v.diplomacy?.actions ?? []).some((a) =>
-      !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
-      && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
+    const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
+      .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
+        && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
+      .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
+      .filter((k): k is 'OpenBorders' | 'Peace' | 'Alliance' => k !== null);
     const dealRival = v.diplomacy?.met?.find((team) =>
-      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealActionFor(team));
+      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0);
     if (dealRival != null) {
       const rivalName = empireTitle(v, dealRival);
-      const instruction = ctx.touch
-        ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-        : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`;
-      return lesson('deals', `Negotiate deals with ${rivalName}`,
-        'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.',
-        [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+      const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
+      const members = v.players.filter((p) => p.team === dealRival && p.alive);
+      const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
+      const instruction = canQuote
+        ? (peaceOnly
+            ? (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, open Offer Peace, then use What would it take? to check their price.`
+                : `Click ${rivalName} in the right sidebar, open Offer Peace, then use What would it take? to check their price.`)
+            : (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, then use What would it take? to check their price.`
+                : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
+        : (peaceOnly
+            ? (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold terms.`
+                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold terms.`)
+            : (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
+                : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`));
+      const why = canQuote
+        ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
+        : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
+      return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {

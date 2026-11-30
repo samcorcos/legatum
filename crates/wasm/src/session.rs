@@ -57,9 +57,16 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
                 faction, seed, player, difficulty,
             )),
         },
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Random => Box::new(legatum_ai::RandomBrain::new(seed, player)),
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Proxy => Box::new(legatum_ai::ProxyBrain),
+        #[cfg(not(target_arch = "wasm32"))]
         BrainKind::ProxyV2 => Box::new(legatum_ai::ProxyV2Brain),
+        #[cfg(target_arch = "wasm32")]
+        BrainKind::Random | BrainKind::Proxy | BrainKind::ProxyV2 => {
+            unreachable!("non-scripted AI brains are native-only")
+        }
     }
 }
 
@@ -239,20 +246,33 @@ impl Session {
         legatum_ai::why::review(brain, history, &view, his, asked, &next_city_name)
     }
 
-    /// This turn's AI orders, computed once and kept until the turn resolves.
-    pub fn pending_ai_orders(&mut self) -> &OrderMap {
+    fn compute_pending_orders(&mut self) -> OrderMap {
+        let turn = self.state.turn;
+        // Seats planned ahead keep their orders; the rest are planned now.
+        let mut orders = match self.planned.take() {
+            Some((t, planned)) if t == turn => planned,
+            _ => OrderMap::new(),
+        };
+        let rest = self.plan_seats(&orders, usize::MAX);
+        orders.extend(rest);
+        orders
+    }
+
+    fn pending_ai_orders_mut(&mut self) -> &mut OrderMap {
         let turn = self.state.turn;
         if self.pending.as_ref().is_none_or(|(t, _)| *t != turn) {
-            // Seats planned ahead keep their orders; the rest are planned now.
-            let mut orders = match self.planned.take() {
-                Some((t, planned)) if t == turn => planned,
-                _ => OrderMap::new(),
-            };
-            let rest = self.plan_seats(&orders, usize::MAX);
-            orders.extend(rest);
-            self.pending = Some((turn, orders));
+            let orders = self.compute_pending_orders();
+            return &mut self.pending.insert((turn, orders)).1;
         }
-        &self.pending.as_ref().expect("pending orders").1
+        &mut self
+            .pending
+            .get_or_insert_with(|| (turn, OrderMap::new()))
+            .1
+    }
+
+    /// This turn's AI orders, computed once and kept until the turn resolves.
+    pub fn pending_ai_orders(&mut self) -> &OrderMap {
+        self.pending_ai_orders_mut()
     }
 
     /// Plan one more AI seat's orders for this turn, ahead of End Turn, and return how many
@@ -311,8 +331,7 @@ impl Session {
             .copied()
             .filter(|id| self.is_training_seat(*id))
             .collect();
-        self.pending_ai_orders();
-        let pending = &mut self.pending.as_mut().expect("pending orders").1;
+        let pending = self.pending_ai_orders_mut();
         for id in seats {
             pending.insert(id, result.orders[&id].clone());
         }
@@ -324,13 +343,8 @@ impl Session {
     pub fn take_ai_orders(&mut self) -> OrderMap {
         match self.pending.take() {
             Some((turn, orders)) if turn == self.state.turn => orders,
-            _ => self.pending_ai_orders_owned(),
+            _ => self.compute_pending_orders(),
         }
-    }
-
-    fn pending_ai_orders_owned(&mut self) -> OrderMap {
-        self.pending_ai_orders();
-        self.pending.take().expect("pending orders").1
     }
 
     /// Orders for every alive AI player, each computed from that player's own view.

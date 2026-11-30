@@ -103,7 +103,7 @@ fn main() {
                         let mut orders = Vec::new();
                         if idle {
                             let pick = if policy == "automation" {
-                                city_automation_choice(&view, city, CityBuildFocus::Economy)
+                                city_automation_choice(&view, city)
                             } else {
                                 d.options
                                     .iter()

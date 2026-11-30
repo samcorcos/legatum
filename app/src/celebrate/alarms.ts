@@ -4,14 +4,14 @@
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
 import { itemName, pluralUnit } from '../data';
-import { bearing, empireHeadName, empireMembers, isTeamAlive, unmetTeam } from '../empires';
+import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { holdOf, turnsWord } from '../victoryHold';
 
-type AlarmKind = 'war' | 'warByYou' | 'peace' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
+type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
 /** Whose hold it is, from the viewer's side: their own team, a team they have an Alliance with, or a rival. */
 type HoldStance = 'self' | 'ally' | 'rival';
@@ -50,10 +50,16 @@ export interface Alarm {
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
+  /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
+  peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId };
 }
 
 // A team starting its win countdown comes right after a war on you: it decides the game.
-const RANK: Record<AlarmKind, number> = { war: 0, victoryHold: 1, victoryNear: 2, allyWar: 3, warByYou: 4, callJoined: 5, cityLost: 6, breach: 7, allianceEnded: 8, peace: 9, alliance: 10, callDeclined: 11 };
+const RANK: Record<AlarmKind, number> = {
+  war: 0, victoryHold: 1, victoryNear: 2, allyWar: 3, warByYou: 4, callJoined: 5,
+  cityLost: 6, breach: 7, allianceEnded: 8, peace: 9, peaceDeclined: 10, peaceExpired: 11,
+  alliance: 12, callDeclined: 13,
+};
 
 /** Whether `me`'s team has an Alliance with `team`, in any of these views. */
 function alliedWith(views: readonly (PlayerView | null)[], me: TeamId, team: TeamId): boolean {
@@ -120,6 +126,18 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       }
     } else if (e.type === 'PeaceEstablished' && [e.relation.a, e.relation.b].includes(me)) {
       out.push({ kind: 'peace', team: e.relation.a === me ? e.relation.b : e.relation.a, events: [i], line: line(e), effectiveTurn: e.relation.effective_turn });
+    } else if ((e.type === 'ProposalRejected' || e.type === 'ProposalExpired')
+      && (e.proposal.kind ?? 'Peace') === 'Peace' && e.proposal.from === me) {
+      const p = e.proposal;
+      if (out.some((a) => a.peaceOffer?.proposalId === p.id)) return;
+      out.push({
+        kind: e.type === 'ProposalRejected' ? 'peaceDeclined' : 'peaceExpired',
+        team: p.to,
+        events: [i],
+        line: line(e),
+        effectiveTurn: e.effective_turn,
+        peaceOffer: { proposalId: p.id, gold: p.gold ?? 0, proposer: p.proposer },
+      });
     } else if (e.type === 'TreatyActivated') {
       const r = e.relation;
       if ([r.a, r.b].includes(me)) out.push({ kind: 'alliance', team: r.a === me ? r.b : r.a, events: [i], line: line(e), effectiveTurn: r.effective_turn });
@@ -208,6 +226,8 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
   switch (top.kind) {
     case 'warByYou': return `You declare war on ${empireHeadName(view, top.team)}`;
     case 'peace': return `Peace with ${empireHeadName(view, top.team)}`;
+    case 'peaceDeclined': return `${who} declined your Peace offer`;
+    case 'peaceExpired': return `${who} did not answer your Peace offer`;
     case 'alliance': return `Alliance formed with ${empireHeadName(view, top.team)}`;
     case 'allianceEnded': return `Alliance ended with ${empireHeadName(view, top.team)}`;
     case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} answer your call to arms`;
@@ -217,6 +237,32 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
     case 'allyWar': return `${cap(empireHeadName(view, top.enemy!))} attacked ${empireHeadName(view, top.team)}, your ally, and you are at War with them too`;
     default: return '';
   }
+}
+
+/** The facts shown on a declined or unanswered Peace offer alarm. */
+export function peaceOfferFacts(view: PlayerView, a: Alarm): { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] {
+  const them = empireTitle(view, a.team);
+  const gold = a.peaceOffer?.gold ?? 0;
+  const proposer = a.peaceOffer?.proposer;
+  const actor = proposer === undefined || proposer === view.me
+    ? 'You'
+    : (view.players.find((p) => p.id === proposer)?.name ?? 'Your team');
+  const terms = gold > 0
+    ? `${actor} offered ${gold} Gold for Peace.`
+    : gold < 0
+      ? `${actor} asked for ${-gold} Gold for Peace.`
+      : `${actor} offered Peace (no Gold).`;
+  const facts: { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] = [
+    { tone: 'bad', strong: true, text: `The war with ${them} continues.` },
+    { tone: 'neutral', text: terms },
+  ];
+  const atWar = view.diplomacy?.relations.some((r) =>
+    r.state === 'War' && ((r.a === view.team && r.b === a.team) || (r.b === view.team && r.a === a.team)));
+  const blocked = atWar ? view.diplomacy?.actions?.find(
+    (act) => act.order.type === 'ProposeTreaty' && act.order.to === a.team && (act.order.kind ?? 'Peace') === 'Peace',
+  )?.blocked_reason : null;
+  if (blocked) facts.push({ tone: 'neutral', text: blocked });
+  return facts;
 }
 
 export interface Threat {

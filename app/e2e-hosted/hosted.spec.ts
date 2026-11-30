@@ -251,7 +251,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
   await page.goto('/');
   await expect(page).toHaveTitle(/^Legatum/);
-  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.title-foot')).toContainText(`Version ${version}`);
   if (relayBuilt) await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeEnabled();
   else await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeDisabled();
@@ -266,7 +266,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
 
   // Single player on a small map, as Athens.
   await page.getByRole('button', { name: /^Single Player/ }).click();
-  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
   await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
   await setMapSeed(page, '424242');

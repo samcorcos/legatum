@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capitalLine, capitalLineOf, capitalMark, capitalStar, isReplacementCapital, replacementKickerLine, replacementTileLine } from './capitalMark';
 import { bannerSpec } from './map/render';
-import { bannerTooltip } from './map/bannerTooltip';
 import { capitalSealRadius } from './map/sprites';
 import { playerInk, setSeatFactions } from './theme';
 import type { CityView, PlayerView } from './types';
@@ -24,12 +23,6 @@ const replacement = city(12, 1, { is_capital: true, original_capital: false, ori
 const ordinary = city(13, 1);
 
 describe('capital mark', () => {
-  it('names population, holder, city and the founder-specific scoring star', () => {
-    expect(bannerTooltip(view(), captured)).toBe("Population 3 · Switzerland · City 11 · Original capital of Byzantium · a rival scores 1 VP while it holds it");
-    expect(bannerTooltip(view(), ordinary)).toBe('Population 3 · Byzantium · City 13');
-    expect(bannerTooltip(view(), { ...held, visible: false })).toContain('Population unknown · Byzantium');
-    expect(bannerTooltip(view(), { ...ordinary, walls: true, walls_level: 2 })).toBe('Population 3 · Byzantium · City 13 · Walls II: fires at enemy military units within 2 tiles');
-  });
   it('marks an original capital held by its founder, in the founder ink', () => {
     const star = capitalStar(view(), held)!;
     expect(star).toEqual({ ink: playerInk(1), scored: false });

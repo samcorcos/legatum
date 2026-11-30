@@ -320,11 +320,16 @@ impl Map {
     /// Movement cost for a land unit entering `h`, or `None` if impassable or off-map. A road
     /// tile costs 1 whatever its terrain (`crate::roads`).
     pub fn move_cost(&self, h: Hex) -> Option<i32> {
-        self.get(h).and_then(|t| {
-            t.terrain
-                .move_cost()
-                .map(|c| if t.is_road() { 1 } else { c })
-        })
+        self.index(h).and_then(|i| self.move_cost_at(i))
+    }
+
+    /// Movement cost for a land unit entering tile `index`, or `None` if impassable.
+    #[inline]
+    pub fn move_cost_at(&self, index: usize) -> Option<i32> {
+        let t = &self.tiles[index];
+        t.terrain
+            .move_cost()
+            .map(|c| if t.is_road() { 1 } else { c })
     }
 
     /// Whether any tile carries a road.

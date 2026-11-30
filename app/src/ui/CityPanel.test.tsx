@@ -11,7 +11,7 @@ import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
 import { FIRST_GROWTH, TECHS, greatWorkRules } from '../data';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
-import type { BattleForecast, Faction } from '../types';
+import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -685,21 +685,119 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelector(':scope > summary')).toBeNull();
   expect(section.querySelector('.cp-great-works-head')?.textContent).toContain('World wonders');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
+  const buildableCount = section.querySelectorAll('.production-choice.wonder-site').length;
+  expect(buildableCount).toBeGreaterThan(0);
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(buildableCount);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
+  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
+  expect(toggle).not.toBeNull();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.textContent).toBe(`Unavailable wonders (${7 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
   expect(section.textContent).toContain('Wonders are built with Production only');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
-  expect(section.querySelectorAll('.queue-add').length).toBe(section.querySelectorAll('.production-choice:not(.wonder-locked)').length);
+  expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
+  act(() => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7 - buildableCount);
+  expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
 });
 
-it('keeps all seven wonders visible with a reason when their technology is unknown', async () => {
+it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {
   await renderCity('India');
   const section = container.querySelector('.cp-great-works')!;
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
+  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.textContent).toBe('Unavailable wonders (7)');
+  // Actionable unit blocker (Settler needing 2 population) stays visible inline.
+  const settler = container.querySelector('.production-choice[data-item="u:Settler"]')!;
+  expect(settler.getAttribute('data-unavailable')).toBe('true');
+  expect(settler.querySelector('.prod-unavailable')?.textContent).toMatch(/Needs 2 population/);
+  act(() => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7);
   expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
+});
+
+it('tucks rival-completed wonders behind the disclosure while keeping buildable wonders inline', async () => {
+  const { client, city } = await greatWorkCity('India');
+  const baseView = client.view(0);
+  const rival = baseView.players.find((p) => p.id !== 0)!;
+  const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
+  const cityAfterRival: CityView = {
+    ...updatedCity,
+    detail: {
+      ...updatedCity.detail!,
+      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'Pyramids')),
+    },
+  };
+  const view: PlayerView = {
+    ...baseView,
+    cities: baseView.cities.map((c) => (c.id === city.id ? cityAfterRival : c)),
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+  };
+  act(() => useGame.setState({ views: [view] }));
+  act(() => root.render(<CityPanel city={cityAfterRival} view={view} />));
+
+  const section = container.querySelector('.cp-great-works')!;
+  expect(section.querySelectorAll('.production-choice.wonder-site').length).toBeGreaterThan(0);
+  expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
+  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
+  act(() => toggle.click());
+  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain(`Pyramids was completed by ${rival.faction}`);
+});
+
+it('summarizes when another city is building a wonder or when the empire reached its wonder limit', async () => {
+  const { client, city } = await greatWorkCity('India');
+  const baseView = client.view(0);
+  const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
+  const otherCity: CityView = {
+    ...updatedCity,
+    id: updatedCity.id + 100,
+    name: 'Athens',
+    detail: {
+      ...updatedCity.detail!,
+      producing: { kind: 'Wonder', building: 'GreatLibrary', tile: updatedCity.pos },
+      production_queue: [],
+    },
+  };
+  const cityWithoutWonders: CityView = {
+    ...updatedCity,
+    detail: {
+      ...updatedCity.detail!,
+      options: updatedCity.detail!.options.filter((o) => o.item.kind !== 'Wonder'),
+    },
+  };
+  const buildingView: PlayerView = { ...baseView, cities: [cityWithoutWonders, otherCity] };
+  act(() => useGame.setState({ views: [buildingView] }));
+  act(() => root.render(<CityPanel city={cityWithoutWonders} view={buildingView} />));
+
+  const section = container.querySelector('.cp-great-works')!;
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
+  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
+  expect(toggle.textContent).toBe('Unavailable wonders (7) · Athens is building Great Library');
+  act(() => toggle.click());
+  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Athens');
+
+  // Once the empire completes its world wonder, the disclosure states the limit reached.
+  const completedView: PlayerView = {
+    ...baseView,
+    cities: [cityWithoutWonders],
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+  };
+  act(() => useGame.setState({ views: [completedView] }));
+  act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
+
+  const completedSection = container.querySelector('.cp-great-works')!;
+  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(7);
+  const completedToggle = completedSection.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
+  expect(completedToggle.textContent).toBe('Unavailable wonders (7) · Wonder limit reached');
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {

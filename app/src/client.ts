@@ -5,19 +5,56 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  DealSuggestion,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
   PlayerView,
+  TreatyKind,
   TurnResult,
 } from './types';
 
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
+import type { WhyCategory, WhyQuestion } from './why';
+
+export interface EndTurnAsyncOptions {
+  /** Player seats to read PlayerViews for after resolution (ignored when `observerView` is true). */
+  viewsFor?: number[];
+  /** Read the omniscient observer view instead of per-seat views. */
+  observerView?: boolean;
+  /** Optional coach review to evaluate inside the Worker before resolving the turn. */
+  why?: {
+    player: number;
+    orders: Order[];
+    asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] };
+  };
+  /** Optional play-time telemetry recorded on the engine before saving. */
+  turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string };
+  /** Optional frame telemetry recorded on the engine before saving. */
+  frameTime?: TurnFrameTime;
+  /** Pre-serialize the owner archive in the Worker (e.g. at a history checkpoint). */
+  includeArchive?: boolean;
+  /** Pre-serialize the public archive in the Worker (e.g. at a history checkpoint). */
+  includePublicArchive?: boolean;
+}
+
+export interface EndTurnAsyncResult {
+  result: TurnResult;
+  views: PlayerView[];
+  save: string | null;
+  saveError?: string | null;
+  whyQuestion?: WhyQuestion | null;
+  whyError?: string | null;
+  archive?: string | null;
+  publicArchive?: string | null;
+}
 
 export interface GameClient {
   readonly kind: 'wasm' | 'remote';
+  /** True when heavy AI planning, turn resolution, and save serialization run in a background Web Worker. */
+  readonly usesWorker?: boolean;
   newGame(setup: GameSetup): Promise<void>;
   standardSetup(seed: string, faction1: Faction, faction2: Faction, name1: string, name2: string): Promise<GameSetup>;
   view(player: number): PlayerView;
@@ -32,6 +69,8 @@ export interface GameClient {
   forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  /** Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from`. */
+  suggestDealGold?(from: number, to: number, kind: TreatyKind): DealSuggestion;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /**
@@ -40,6 +79,19 @@ export interface GameClient {
    * is called. Local engine only.
    */
   planAhead?(): number;
+  /** Off-main-thread AI planning step (falls back to `planAhead()` when no Worker is available). */
+  planAheadAsync?(): Promise<number>;
+  /**
+   * Off-main-thread turn resolution + save + next views serialization.
+   * Falls back to synchronous execution when no Worker is available.
+   */
+  endTurnAsync?(humanOrders: Record<number, Order[]>, options?: EndTurnAsyncOptions): Promise<EndTurnAsyncResult>;
+  /** Cancel any in-flight off-thread turn/planning work without mutating the current turn state. */
+  cancelPending?(reason?: string): void;
+  /** Return the cached save string for the current turn if already serialized, without blocking WASM. */
+  cachedSave?(): string | null;
+  /** Off-main-thread save serialization (returns cached save immediately when already current). */
+  saveAsync?(): Promise<string>;
   save(): string;
   /** Restore a game from save() output. May need the client to be initialized (see createClient). */
   load(json: string): void;
@@ -51,6 +103,8 @@ export interface GameClient {
   /** Attach a turn's browser frame and input timing (frameTelemetry.ts) to the archive. */
   recordFrameTime?(time: TurnFrameTime): void;
   forkArchive?(): void;
+  /** Release any background Worker and WASM resources when this client is replaced. */
+  dispose?(): void;
 }
 
 export type ClientKind = 'wasm';

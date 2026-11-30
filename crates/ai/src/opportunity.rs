@@ -709,14 +709,26 @@ impl Planner<'_> {
         for round in 1..=approach + window {
             // Enemy fire first: the city's strike (walls only) and any ranged defender.
             let mut incoming = BTreeMap::<UnitId, i32>::new();
-            if let Some(c) = sim.cities.iter().find(|c| c.pos == city.pos && c.hp > 0) {
+            if let Some(c) = sim
+                .cities
+                .iter()
+                .find(|c| c.pos == city.pos && c.hp > 0 && sim.at_war(sim.me, c.owner))
+            {
                 let shot = sim
                     .units
                     .iter()
-                    .filter(|u| ids.contains(&u.id) && u.pos.distance(c.pos) <= 2)
+                    .filter(|u| {
+                        ids.contains(&u.id)
+                            && u.owner == sim.me
+                            && u.military
+                            && u.pos != c.pos
+                            && u.pos.distance(c.pos) <= 2
+                            && sim
+                                .tile(u.pos)
+                                .is_some_and(|t| sim.passage_allowed(u.owner, u.kind, t.owner))
+                    })
                     .filter_map(|u| {
-                        forecast_attack_mode(&sim, u.id, c.pos, AttackMode::Melee)
-                            .and_then(|f| f.city_strike)
+                        legatum_core::forecast::forecast_city_strike(&sim, c, u, u.pos)
                             .map(|s| (u.hp, u.id, s.expected_damage(u.hp)))
                     })
                     .min_by_key(|(hp, id, _)| (*hp, *id));
@@ -724,20 +736,21 @@ impl Planner<'_> {
                     *incoming.entry(id).or_default() += damage;
                 }
             }
-            let enemies: Vec<UnitView> = sim
-                .units
-                .iter()
-                .filter(|e| e.military && e.id != PHANTOM && sim.at_war(me, e.owner))
-                .filter(|e| e.kind != UnitKind::Scout)
-                .cloned()
-                .collect();
-            for enemy in &enemies {
-                // On a surprise declaration the defender chose this turn's orders at
-                // Peace. Its standing city shot still resolves, but its units cannot
-                // retroactively order attacks against a war they had not seen.
+            // On a surprise declaration the defender chose this turn's orders at
+            // Peace. Its standing city shot still resolves, but its units cannot
+            // retroactively order attacks against a war they had not seen.
+            let enemies: Vec<UnitView> =
                 if round == 1 && !self.view().teams_at_war(my_team, sim.team_of(city.owner)) {
-                    continue;
-                }
+                    Vec::new()
+                } else {
+                    sim.units
+                        .iter()
+                        .filter(|e| e.military && e.id != PHANTOM && sim.at_war(me, e.owner))
+                        .filter(|e| e.kind != UnitKind::Scout)
+                        .cloned()
+                        .collect()
+                };
+            for enemy in &enemies {
                 sim.me = enemy.owner;
                 sim.team = sim.team_of(enemy.owner);
                 let mode = if enemy.ranged > 0 {

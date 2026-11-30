@@ -784,6 +784,41 @@ impl ScriptedBrain {
             .peace_diagnosis(against)
     }
 
+    pub(crate) fn quote_copy(&self) -> Self {
+        let mut copy = self.rollout_copy();
+        copy.planning_campaigns = self.planning_campaigns.clone();
+        copy.search = self.search;
+        copy.oracle = self.oracle.clone();
+        copy
+    }
+
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).
+    pub fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        if view.finished {
+            return crate::DealSuggestion::Refused;
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.quote_copy();
+        copy.assess_opponents(&affordable);
+        let starting_campaigns = copy
+            .planning_campaigns
+            .as_ref()
+            .filter(|(turn, _)| *turn == affordable.turn)
+            .map_or_else(|| copy.campaigns.clone(), |(_, memory)| memory.clone());
+        copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
+        copy.campaigns = starting_campaigns;
+        let mut p = copy.planner_through_plan(&affordable, false);
+        p.suggest_deal_gold(from_team, kind, max_payer_gold, max_receiver_gold)
+    }
+
     /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
     /// the local defence
     /// it is weighed against, the exposure to the top threat and whether a rival's border
@@ -1012,6 +1047,24 @@ impl Brain for ScriptedBrain {
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
         );
         extend_air(orders, air);
+    }
+
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        ScriptedBrain::suggest_deal_gold(
+            self,
+            view,
+            from_team,
+            kind,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
 
     /// Plan and return orders using the scripted policy.
