@@ -51,8 +51,8 @@ export function PeopleIntro() {
     const id = setTimeout(() => primary.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(id);
   }, [up, guideOpen, film]);
-  // Leaving the game (exit to title, a loaded save) ends the introduction with it.
-  useEffect(() => () => useGame.setState({ introSeats: [] }), []);
+  // The store clears introductions on load/exit. Effect cleanup also runs during
+  // StrictMode's mount replay, so unmount must not erase a new game's introduction.
   useEffect(() => {
     if (!up) return;
     // Capture phase, ahead of the game's own keys: nothing under this plate may act on them.

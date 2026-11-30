@@ -98,3 +98,13 @@ it('a different film gets fresh playback and completion after the previous film 
   act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
   expect(next).toHaveBeenCalledTimes(1);
 });
+
+
+it('consumes repeated Enter on Skip before native button activation', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const { done, skip } = show();
+  const repeated = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+  act(() => skip.dispatchEvent(repeated));
+  expect(repeated.defaultPrevented).toBe(true);
+  expect(done).not.toHaveBeenCalled();
+});

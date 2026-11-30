@@ -284,6 +284,9 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   // A new game opens on the people's introduction; Begin starts the first turn.
   const intro = page.getByTestId('people-intro');
+  const opening = page.getByTestId('opening-cinematic');
+  await expect(opening.or(intro)).toBeVisible();
+  if (await opening.isVisible()) await opening.getByRole('button', { name: /^Skip/ }).click();
   await expect(intro.getByRole('heading', { name: 'Athens', exact: true })).toBeVisible();
   await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);

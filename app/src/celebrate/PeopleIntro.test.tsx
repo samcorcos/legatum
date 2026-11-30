@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { finishMomentFilm, resetMomentFilms } from './momentFilms';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FACTION_GOAL, FACTION_INFO, FACTIONS } from '../data';
@@ -136,4 +136,19 @@ it('does not replay the completed opening after remount', () => {
   show(as('Rome'));
   expect(host.querySelector('video')).toBeNull();
   expect(plate()).not.toBeNull();
+});
+
+it('preserves a new game opening through StrictMode effect replay', async () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  await act(async () => {
+    useGame.setState({ views: [as('Rome')], seat: 0, introSeats: [0] });
+    root.render(<StrictMode><PeopleIntro /></StrictMode>);
+  });
+  expect(useGame.getState().introSeats).toEqual([0]);
+  expect(host.querySelector('[data-testid="opening-cinematic"]')).not.toBeNull();
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
 });

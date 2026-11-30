@@ -72,6 +72,28 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(useGame.getState().error).toContain('Multiplayer, then Host Game');
   });
 
+  it.skipIf(!available)('starts introductions only for new games and clears them on load or exit', async () => {
+    await useGame.getState().startGame(coopVsAiSetup('502', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().introSeats).toEqual([0]);
+    const current = useGame.getState();
+    const saved = saveFile(current.client!, current.views!);
+    expect(saved.turn).toBe(1);
+    // Loading a turn-one game must not inherit an unacknowledged new-game introduction.
+    await useGame.getState().loadSave(saved);
+    expect(useGame.getState().error).toBeNull();
+    expect(useGame.getState().introSeats).toEqual([]);
+    await useGame.getState().startGame(coopVsAiSetup('503', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().introSeats).toEqual([0]);
+    useGame.getState().exitToTitle();
+    expect(useGame.getState().screen).toBe('title');
+    expect(useGame.getState().introSeats).toEqual([]);
+    await useGame.getState().startGame(coopVsAiSetup('504', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().introSeats).toEqual([0]);
+    useGame.getState().leaveOnline();
+    expect(useGame.getState().screen).toBe('title');
+    expect(useGame.getState().introSeats).toEqual([]);
+  });
+
   it('explains why a save from the retired TypeScript engine cannot load', async () => {
     await useGame.getState().startGame(coopVsAiSetup('776', [{ name: 'Ann', faction: 'India' }]));
     const current = useGame.getState();
