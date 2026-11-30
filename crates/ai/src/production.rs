@@ -6,10 +6,9 @@ use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use legatum_core::data;
 use legatum_core::view::{CityView, ProductionOption, UnitView};
-use legatum_core::{
-    AiDifficulty, BuildingKind, CityBuildFocus, CityId, Faction, Hex, Order, PlayerView,
-    ProductionItem, UnitKind,
-};
+use legatum_core::{AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, UnitKind};
+#[cfg(test)]
+use legatum_core::{CityId, PlayerView};
 
 /// Diagnostics only (`ScriptedBrain::production_diagnosis`): what an idle city weighed and
 /// chose. Recording never changes a decision.
@@ -6927,26 +6926,6 @@ impl Planner<'_> {
     }
 }
 
-/// Stateless, deterministic city production advice. The caller submits the returned item
-/// as an ordinary production order; this function cannot spend Gold or reveal hidden state.
-pub fn city_automation_choice(
-    view: &PlayerView,
-    city: CityId,
-    focus: CityBuildFocus,
-) -> Option<ProductionItem> {
-    city_automation_choice_with_pipeline(view, city, focus, &[])
-}
-
-pub fn city_automation_choice_with_pipeline(
-    view: &PlayerView,
-    city: CityId,
-    focus: CityBuildFocus,
-    planned: &[ProductionItem],
-) -> Option<ProductionItem> {
-    let _ = (focus, planned); // Saved legacy focuses all delegate to the same economic policy.
-    crate::economic_automation::choose(view, city)
-}
-
 #[cfg(test)]
 mod automation_tests {
     use super::*;
@@ -7016,24 +6995,6 @@ mod automation_tests {
         );
     }
 
-    #[test]
-    fn legacy_focus_values_use_the_same_deterministic_economy_policy() {
-        let view = ViewBuilder::new(20, 20)
-            .known_techs(&[TechId::Writing, TechId::Currency])
-            .city(1, ME, off(8, 8), 4)
-            .build();
-        let expected = city_automation_choice(&view, CityId(1), CityBuildFocus::Economy);
-        assert!(expected.is_some());
-        for focus in [
-            CityBuildFocus::Military,
-            CityBuildFocus::Gold,
-            CityBuildFocus::Science,
-            CityBuildFocus::Food,
-        ] {
-            assert_eq!(city_automation_choice(&view, CityId(1), focus), expected);
-        }
-    }
-
     /// A finished Economy city (every building it can use is built) runs a project and never
     /// fills the queue with a Scout, even with land left to explore (Sam, 2026-11-22: Capua on
     /// Gold built Scouts from turn 100).
@@ -7063,7 +7024,7 @@ mod automation_tests {
                 }));
             assert!(
                 matches!(
-                    city_automation_choice(&v, CityId(1), CityBuildFocus::Economy),
+                    crate::economic_automation::choose(&v, CityId(1)),
                     Some(ProductionItem::Project { .. })
                 ),
                 "explore {explore}"
@@ -7086,7 +7047,7 @@ mod automation_tests {
                 b = b.unit(11, ENEMY, UnitKind::Spearman, off(10, 8));
             }
             let view = b.build();
-            let pick = city_automation_choice(&view, CityId(1), CityBuildFocus::Economy);
+            let pick = crate::economic_automation::choose(&view, CityId(1));
             assert!(
                 !matches!(pick, Some(ProductionItem::Unit { .. }) | None),
                 "garrison {garrison} enemy {enemy}: {pick:?}"

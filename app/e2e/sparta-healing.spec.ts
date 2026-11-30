@@ -64,7 +64,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.mouse.move(at.x, at.y);
     const card = page.locator('.forecast');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('A kill heals your surviving attackers +100 health, shared');
+    await expect(card).toContainText('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
     await page.screenshot({ path: testInfo.outputPath(`sparta-forecast-${size.width}x${size.height}.png`), animations: 'disabled' });
 
     // Pressing F (the map hover is off the enemy now) queues Fortify, which heals at the normal rate.

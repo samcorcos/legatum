@@ -137,7 +137,7 @@ only when leaving is free: partner ≥70% progress, a growing aggressor, a lapse
 or a forecast bankruptcy. War on an ally is reserved for a coalition leader at ≥90%. An AI waits
 `ALLIANCE_ACQUAINTANCE_TURNS` (15) before offering; human recipients need no signing treasury (`crates/ai/src/diplomacy.rs::alliance_acquainted,treaty_cost`). **Calls to arms (2026-10-23):** an AI answers each call by
 `Planner::call_value` (§5, "Defenders join at once"): `join_war_value(target)` plus 10 per team of the target's side it already fights. `join_war_value` also charges the front the war
-would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). The shared settlement scorer discounts a colony's
+would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). **Alliance war-join bookkeeping (2026-11-30, #592):** `crates/ai/src/threat.rs` counts distinct initiated `war_id`s rather than pairwise War relations so alliance joins do not inflate `wars_declared` or `offensive`. In `crates/ai/src/diplomacy.rs::rival_redeclare_permille`, a war relation is classified as an inherited alliance join (excluding the +250 direct-declaration term) only when an ally on the viewer's side has a War relation with the same enemy and `war_id` on a strictly earlier `effective_turn` (`r.effective_turn < war.effective_turn`). Because `start_war_effects` assigns identical `war_id`, `declarers`, and `effective_turn` to both the direct target and its pre-existing defending allies and `PlayerView` exposes no separate direct-target field, same-turn ties conservatively retain +250 so the direct victim never loses justified redeclaration-risk evidence. The shared settlement scorer discounts a colony's
 site value by 40% per travel turn after the first city, up from 10%, so both UI advice and AI
 value reaching a city before rival borders close (`core::settlement::analyze_sites`,
 `ai::civilians::choose_site`).
@@ -238,4 +238,21 @@ says whether it is on.
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
     them for Gold.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
+    `DealGold` in `app/src/ui/DiplomacyPanel.tsx` and `app/src/celebrate/PeaceTalks.tsx`): read-only valuation query against
+    the AI recipient's own fogged `PlayerView` (never mutates brain or game state; available in local/WASM games via
+    `WasmClient::suggestDealGold`, omitted on remote multiplayer clients and for human rivals). Validates the hypothetical
+    incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
+    player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
+    runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
+    read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection and `OpeningBrain`'s
+    rushing Alliance strip), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
+    ("They would not answer ... right now.") distinctly from `Refused` when Easy's lapse drops the response order this turn.
+    Reports a current-turn forecast ("They would accept Peace for 40 Gold now.", "They would pay up to 120 Gold for Peace
+    now.", "They would accept Peace for no Gold now.", "They would not accept Peace right now.", "They would not answer
+    Peace right now.") since wars, treasuries or other offers can change before the AI answers next turn. Gated on legal
+    treaty availability (separately from player Gold affordability) and kept bound to the quoted treaty in `EmpireActions`
+    through stepper/input/mode edits until cleared to No Gold, replaced by another quote, or queued. Taught in the
+    reachable single-step `deals` advisor card (`advisorDiscovery.ts`) when `canSuggestDeal` is true and an eligible AI
+    rival has a legal treaty offer.
 - **Tests:** `crates/core/tests/deals.rs`.

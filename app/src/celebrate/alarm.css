@@ -175,8 +175,6 @@
 
 /* The race panel's relation badge for an empire that declared war on you this turn. */
 .relation-badge.war.new { font-weight: 700; color: var(--spend-ink); background: var(--bad); border-color: var(--bad); animation: alarm-badge 1.2s ease-in-out 4; }
-/* In a race row the badge's top and bottom border is transparent padding (a bigger click target), so the red fill must not extend into it. */
-.vp-row .relation-badge.war.new { border-color: transparent; box-shadow: inset 0 0 0 1px var(--bad); }
 @keyframes alarm-badge { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 35%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .relation-badge.war.new { animation: none; } }
 

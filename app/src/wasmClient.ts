@@ -10,8 +10,8 @@
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs } from './perfTelemetry';
-import type { GameClient } from './client';
-import { registerLiveView } from './settlement';
+import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
+import { registerLiveView, type LiveViewEngine } from './settlement';
 import type { WhyCategory, WhyQuestion } from './why';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
@@ -20,14 +20,22 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  DealSuggestion,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
   PlayerView,
+  TreatyKind,
   TurnResult,
 } from './types';
+import {
+  WasmWorkerBridge,
+  WasmWorkerCancelledError,
+  isWorkerCancelledError,
+  type WorkerEndTurnRequest,
+} from './wasmWorkerBridge';
 
 interface WasmGame {
   view(p: number): string;
@@ -55,6 +63,7 @@ interface WasmGame {
   training_finish?(elapsedMs: number): string;
   training_game_id?(): string;
   why_review?(player: number, ordersJson: string, askedJson: string): string;
+  suggest_deal_gold?(from: number, to: number, kind: string): string;
   free?(): void;
 }
 
@@ -111,7 +120,9 @@ export async function createWasmClient(): Promise<GameClient> {
     );
   }
   const mod = await loadWasmModule();
-  return timedClient(new WasmClient(mod.Game));
+  const bridge = typeof Worker !== 'undefined' ? new WasmWorkerBridge() : null;
+  bridge?.ensureStarted();
+  return timedClient(new WasmClient(mod.Game, bridge));
 }
 
 /** Every call into the client counts as engine work in the frame telemetry (what filled a long task). */
@@ -133,24 +144,123 @@ export class WasmClient implements GameClient, TrainingEngine {
   readonly kind = 'wasm' as const;
   private game: WasmGame | null = null;
   private generation = 0;
-  private liveViews = new WeakMap<PlayerView, { game: WasmGame; generation: number; player: number }>();
-  constructor(private readonly Game: WasmGameClass) {}
+  private liveViews = new WeakMap<PlayerView, { generation: number; player: number }>();
+  private lastSave: string | null = null;
+  private saveError: string | null = null;
+  private lastArchive: string | null = null;
+  private lastPublicArchive: string | null = null;
+  private mainSyncPending: string | null = null;
+  private workerSyncedGen: number | null = null;
+  private workerLoadPromise: Promise<boolean> | null = null;
+  private readonly worker: WasmWorkerBridge | null;
+
+  constructor(private readonly Game: WasmGameClass, worker: WasmWorkerBridge | null = null) {
+    this.worker = worker;
+  }
+
+  get usesWorker(): boolean {
+    return Boolean(this.worker?.available);
+  }
+
+  private syncMainNow(): void {
+    if (this.mainSyncPending === null) return;
+    const saveJson = this.mainSyncPending;
+    const replacement = this.Game.load(saveJson);
+    const previous = this.game;
+    this.game = replacement;
+    this.mainSyncPending = null;
+    previous?.free?.();
+  }
 
   private get g(): WasmGame {
+    if (this.mainSyncPending !== null) this.syncMainNow();
     if (!this.game) throw new Error('No game in progress');
     return this.game;
   }
 
   private isLiveView(view: PlayerView): number | null {
     const entry = this.liveViews.get(view);
-    return entry && entry.game === this.game && entry.generation === this.generation ? entry.player : null;
+    return entry && entry.generation === this.generation ? entry.player : null;
+  }
+
+  private invalidateCaches(opts?: { keepSave?: string | null; workerSynced?: boolean }): void {
+    this.lastSave = opts?.keepSave ?? null;
+    this.saveError = null;
+    this.lastArchive = null;
+    this.lastPublicArchive = null;
+    if (!opts?.workerSynced) {
+      this.workerSyncedGen = null;
+      this.workerLoadPromise = null;
+    }
+  }
+
+  private createLiveViewEngine(): LiveViewEngine {
+    const proto = this.game ?? (this.Game.prototype as Partial<WasmGame> | undefined);
+    const engine: LiveViewEngine = {};
+    if (typeof proto?.player_settlement_sites === 'function') {
+      engine.player_settlement_sites = (player, unit, reserved) =>
+        this.g.player_settlement_sites!(player, unit, reserved);
+    }
+    if (typeof proto?.player_settlement_site === 'function') {
+      engine.player_settlement_site = (player, unit, q, r, reserved) =>
+        this.g.player_settlement_site!(player, unit, q, r, reserved);
+    }
+    if (typeof proto?.player_site_blockers === 'function') {
+      engine.player_site_blockers = (player) => this.g.player_site_blockers!(player);
+    }
+    if (typeof proto?.player_units_can_reach === 'function') {
+      engine.player_units_can_reach = (player, units, q, r) =>
+        this.g.player_units_can_reach!(player, units, q, r);
+    }
+    return engine;
+  }
+
+  /**
+   * Ensure the Worker holds the current generation's game state.
+   * Returns `false` (and permanently disables the Worker) if Worker startup, WASM fetch/init,
+   * or the initial `load` RPC fails, so callers can fall back to the unchanged main-thread engine.
+   * Rethrows `WasmWorkerCancelledError` if superseded by a newer state or explicit cancellation.
+   */
+  private async ensureWorkerSynced(): Promise<boolean> {
+    if (!this.worker || !this.worker.available) return false;
+    if (this.workerSyncedGen === this.generation && !this.workerLoadPromise) return true;
+    if (this.workerLoadPromise) return this.workerLoadPromise;
+    const gen = this.generation;
+    const saveJson = this.save();
+    const p = this.worker.call('load', { saveJson })
+      .then(() => {
+        if (this.generation !== gen) throw new WasmWorkerCancelledError();
+        this.workerSyncedGen = gen;
+        return true;
+      })
+      .catch((err) => {
+        if (isWorkerCancelledError(err) || this.generation !== gen) {
+          throw isWorkerCancelledError(err) ? err : new WasmWorkerCancelledError();
+        }
+        this.worker?.disable(err instanceof Error ? err : new Error(String(err)));
+        return false;
+      })
+      .finally(() => {
+        if (this.workerLoadPromise === p) this.workerLoadPromise = null;
+      });
+    this.workerLoadPromise = p;
+    return p;
+  }
+
+  cancelPending(reason = 'Operation cancelled'): void {
+    this.worker?.invalidate(reason);
+    this.workerSyncedGen = null;
+    this.workerLoadPromise = null;
   }
 
   async newGame(setup: GameSetup): Promise<void> {
     const replacement = new this.Game(JSON.stringify(setup));
     const previous = this.game;
     this.game = replacement;
+    this.mainSyncPending = null;
     this.generation++;
+    this.worker?.invalidate('New game started');
+    this.invalidateCaches();
     previous?.free?.();
   }
 
@@ -162,7 +272,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     const g = this.g;
     const gen = this.generation;
     const v = JSON.parse(g.view(player)) as PlayerView;
-    this.liveViews.set(v, { game: g, generation: gen, player });
+    this.liveViews.set(v, { generation: gen, player });
     registerLiveView(v, player, g, () => this.game === g && this.generation === gen);
     return v;
   }
@@ -233,9 +343,18 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(s);
   }
 
+  suggestDealGold(from: number, to: number, kind: TreatyKind): DealSuggestion {
+    if (typeof this.g.suggest_deal_gold !== 'function') {
+      return { acceptable: false, gold: 0, affordable: false };
+    }
+    return JSON.parse(this.g.suggest_deal_gold(from, to, kind)) as DealSuggestion;
+  }
+
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {
     const res = JSON.parse(this.g.end_turn(JSON.stringify(humanOrders))) as TurnResult;
     this.generation++;
+    this.worker?.invalidate('Turn resolved synchronously');
+    this.invalidateCaches();
     return res;
   }
 
@@ -243,26 +362,183 @@ export class WasmClient implements GameClient, TrainingEngine {
     return this.g.plan_ahead?.() ?? 0;
   }
 
-  save(): string {
-    return this.g.save();
+  async planAheadAsync(): Promise<number> {
+    if (!this.worker?.available) return this.planAhead();
+    const gen = this.generation;
+    if (!(await this.ensureWorkerSynced())) return this.planAhead();
+    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    const { left } = await this.worker.call('planAhead', undefined);
+    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    return left;
   }
 
-  archive(): string { return this.g.archive(); }
-  publicArchive(): string { return this.g.public_archive ? this.g.public_archive() : this.g.archive(); }
+  async endTurnAsync(humanOrders: Record<number, Order[]>, options: EndTurnAsyncOptions = {}): Promise<EndTurnAsyncResult> {
+    if (!this.worker?.available) {
+      return this.endTurnSyncFallback(humanOrders, options);
+    }
+    const gen = this.generation;
+    if (!(await this.ensureWorkerSynced())) {
+      return this.endTurnSyncFallback(humanOrders, options);
+    }
+    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    const req: WorkerEndTurnRequest = {
+      humanOrdersJson: JSON.stringify(humanOrders),
+      viewsFor: options.viewsFor ?? [0],
+      observerView: options.observerView,
+      why: options.why ? {
+        player: options.why.player,
+        ordersJson: JSON.stringify(options.why.orders),
+        askedJson: JSON.stringify(options.why.asked),
+      } : undefined,
+      turnTime: options.turnTime,
+      frameTimeJson: options.frameTime ? JSON.stringify(options.frameTime) : undefined,
+      includeArchive: options.includeArchive,
+      includePublicArchive: options.includePublicArchive,
+    };
+    const res = await this.worker.call('endTurn', req);
+    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    if (res.save === null) {
+      // Without a serialized snapshot we cannot advance the retained main-thread WasmGame
+      // to match the Worker. Disable the Worker and replay the turn deterministically on
+      // the unchanged main-thread engine so all synchronous queries stay coherent.
+      this.worker.disable(new Error(res.saveError ?? 'Worker could not serialize save'));
+      this.workerSyncedGen = null;
+      this.workerLoadPromise = null;
+      return this.endTurnSyncFallback(humanOrders, options);
+    }
+    this.generation++;
+    const nextGen = this.generation;
+    this.workerSyncedGen = nextGen;
+    this.mainSyncPending = res.save;
+    this.lastSave = res.save;
+    this.saveError = null;
+    this.lastArchive = res.archiveJson ?? null;
+    this.lastPublicArchive = res.publicArchiveJson ?? null;
+    const result = JSON.parse(res.resultJson) as TurnResult;
+    const views = res.viewsJson.map((json) => JSON.parse(json) as PlayerView);
+    if (!options.observerView) {
+      const liveEngine = this.createLiveViewEngine();
+      for (const v of views) {
+        this.liveViews.set(v, { generation: nextGen, player: v.me });
+        registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
+      }
+    }
+    let whyQuestion: WhyQuestion | null = null;
+    if (res.whyJson) {
+      whyQuestion = (JSON.parse(res.whyJson) as { question: WhyQuestion | null }).question;
+    }
+    return {
+      result,
+      views,
+      save: res.save,
+      saveError: null,
+      whyQuestion,
+      whyError: res.whyError ?? null,
+      archive: res.archiveJson ?? null,
+      publicArchive: res.publicArchiveJson ?? null,
+    };
+  }
+
+  private endTurnSyncFallback(humanOrders: Record<number, Order[]>, options: EndTurnAsyncOptions): EndTurnAsyncResult {
+    let whyQuestion: WhyQuestion | null = null;
+    let whyError: string | null = null;
+    if (options.why && typeof this.g.why_review === 'function') {
+      try {
+        whyQuestion = this.whyReview(options.why.player, options.why.orders, options.why.asked).question;
+      } catch (e) {
+        whyError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    const result = this.endTurn(humanOrders);
+    if (options.turnTime) {
+      try {
+        const t = options.turnTime;
+        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId);
+      } catch { /* non-fatal */ }
+    }
+    if (options.frameTime) {
+      try { this.recordFrameTime(options.frameTime); } catch { /* non-fatal */ }
+    }
+    const views = options.observerView
+      ? [this.observerView()]
+      : (options.viewsFor ?? [0]).map((p) => this.view(p));
+    let save: string | null = null;
+    let saveError: string | null = null;
+    try {
+      save = this.save();
+    } catch (e) {
+      saveError = e instanceof Error ? e.message : String(e);
+      this.saveError = saveError;
+    }
+    const archive = options.includeArchive || result.finished ? this.archive() : null;
+    const publicArchive = options.includePublicArchive || result.finished ? this.publicArchive() : null;
+    return { result, views, save, saveError, whyQuestion, whyError, archive, publicArchive };
+  }
+
+  cachedSave(): string | null {
+    return this.lastSave;
+  }
+
+  async saveAsync(): Promise<string> {
+    if (this.lastSave !== null) return this.lastSave;
+    if (this.saveError !== null) throw new Error(this.saveError);
+    if (!this.worker?.available) return this.save();
+    const gen = this.generation;
+    if (!(await this.ensureWorkerSynced())) return this.save();
+    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    const { save } = await this.worker.call('save', undefined);
+    if (this.generation === gen) this.lastSave = save;
+    return save;
+  }
+
+  save(): string {
+    if (this.lastSave !== null) return this.lastSave;
+    if (this.saveError !== null) throw new Error(this.saveError);
+    const s = this.g.save();
+    this.lastSave = s;
+    return s;
+  }
+
+  archive(): string {
+    if (this.lastArchive !== null) return this.lastArchive;
+    return this.g.archive();
+  }
+  publicArchive(): string {
+    if (this.lastPublicArchive !== null) return this.lastPublicArchive;
+    return this.g.public_archive ? this.g.public_archive() : this.g.archive();
+  }
   recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string) {
     this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId);
+    this.invalidateCaches();
   }
   recordFrameTime(time: TurnFrameTime) {
     this.g.record_frame_time?.(JSON.stringify(time));
+    this.invalidateCaches();
   }
-  forkArchive(): void { this.g.fork_archive(); }
+  forkArchive(): void {
+    this.g.fork_archive();
+    this.worker?.invalidate('Archive forked');
+    this.invalidateCaches();
+  }
 
   load(json: string): void {
     const replacement = this.Game.load(json);
     const previous = this.game;
     this.game = replacement;
+    this.mainSyncPending = null;
     this.generation++;
+    this.worker?.invalidate('Save loaded');
+    this.invalidateCaches();
     previous?.free?.();
   }
 
+  dispose(): void {
+    this.worker?.dispose();
+    const previous = this.game;
+    this.game = null;
+    this.mainSyncPending = null;
+    this.generation++;
+    this.invalidateCaches();
+    previous?.free?.();
+  }
 }
