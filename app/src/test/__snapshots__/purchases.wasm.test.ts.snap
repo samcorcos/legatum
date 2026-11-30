@@ -274,7 +274,7 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -783,7 +783,7 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -1257,7 +1257,7 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -1773,7 +1773,7 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -12962,7 +12962,7 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -13991,7 +13991,7 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -14919,7 +14919,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -18168,7 +18168,7 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
     },
   },
   {
-    "cost": 94,
+    "cost": 229,
     "item": {
       "kind": "Unit",
       "unit": "Settler",
@@ -18942,7 +18942,7 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
     },
   },
   {
-    "cost": 63,
+    "cost": 153,
     "item": {
       "kind": "Unit",
       "unit": "Settler",

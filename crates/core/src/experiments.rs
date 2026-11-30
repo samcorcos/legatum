@@ -617,7 +617,8 @@ impl RuleExperiments {
         crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 }
     }
 
-    /// City upkeep for an empire of `cities` cities: each costs (cities - free) Gold.
+    /// City upkeep for an empire of `cities` cities: each costs
+    /// `(cities - free).clamp(0, data::CITY_UPKEEP_RATE_CAP)` Gold.
     pub fn city_upkeep(self, cities: i32) -> i32 {
         self.city_upkeep_with_liable(cities, cities)
     }
@@ -631,7 +632,7 @@ impl RuleExperiments {
             .city_upkeep_free
             .map_or(crate::data::CITY_UPKEEP_FREE, i32::from);
         let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
-        liable * (cities - free).max(0) * percent / 100
+        liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
     }
 
     /// The cities free of city upkeep.

@@ -34,6 +34,8 @@ fn bombers_likely(
     view.cities.iter().any(|c| {
         let era = view.era_of(c.owner);
         // Before Air Power a rival's only aircraft is the short-ranged Biplane.
+        let unlimited = era >= legatum_core::eras::LAST_ERA
+            && data::has_unlimited_air_range(UnitKind::StealthBomber);
         let bomber_range = if era >= legatum_core::eras::LAST_ERA {
             data::unit_stats(UnitKind::StealthBomber).range
         } else if era >= jet_engines {
@@ -47,7 +49,8 @@ fn bombers_likely(
             && !c.owner.is_barbarian()
             && view.at_war(view.me, c.owner)
             && era >= flight
-            && c.pos.distance(city.pos) <= bomber_range + data::fighter_guard_radius(fighter)
+            && (unlimited
+                || c.pos.distance(city.pos) <= bomber_range + data::fighter_guard_radius(fighter))
     })
 }
 
@@ -133,7 +136,7 @@ pub(crate) fn air_orders_with_prizes(
         };
         let mut best: Option<(i32, legatum_core::Hex, i32)> = None;
         let mut consider = |pos: legatum_core::Hex, worth: i32, hp: i32| {
-            if pos.distance(city.pos) > stats.range {
+            if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
@@ -244,7 +247,10 @@ fn recon_orders(view: &PlayerView, orders: &mut Vec<Order>) {
             .collect();
         for target in approaches {
             let distance = base.pos.distance(target);
-            if distance == 0 || distance > range || view.index(target).is_none() {
+            if distance == 0
+                || (!data::has_unlimited_air_range(plane.kind) && distance > range)
+                || view.index(target).is_none()
+            {
                 continue;
             }
             // Remembered enemy cities and their approaches are public knowledge. Never
@@ -360,7 +366,8 @@ fn hold_or_upgrade(
         && crate::funding::runway_of(gold_left - cost, net_gold)
             .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR)
         && supplied
-        && (data::unit_stats(to).range > data::unit_stats(plane.kind).range
+        && (data::has_unlimited_air_range(to)
+            || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
     {
@@ -443,16 +450,17 @@ pub(crate) fn production_value_with_prizes(
     {
         return 0;
     }
+    let unlimited = data::has_unlimited_air_range(unit);
     let reach = data::unit_stats(unit).range + 1;
     let war_in_reach = view.units.iter().any(|u| {
         u.military
             && view.at_war(me, u.owner)
             && !u.owner.is_barbarian()
-            && u.pos.distance(city.pos) <= reach
+            && (unlimited || u.pos.distance(city.pos) <= reach)
     }) || view
         .cities
         .iter()
-        .any(|c| view.at_war(me, c.owner) && c.pos.distance(city.pos) <= reach);
+        .any(|c| view.at_war(me, c.owner) && (unlimited || c.pos.distance(city.pos) <= reach));
     let legacy = match unit {
         kind if data::is_bomber(kind) && war_in_reach => 1800,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
@@ -500,16 +508,16 @@ pub(crate) fn useful_build(
             coverage::guard_value(view, city, Some(legatum_core::UnitId(u32::MAX)), &[]) > 0
         }
         kind if data::is_bomber(kind) => {
+            let unlimited = data::has_unlimited_air_range(kind);
             let range = data::unit_stats(kind).range;
-            view.cities
-                .iter()
-                .any(|c| view.at_war(view.me, c.owner) && c.pos.distance(city.pos) <= range)
-                || view.units.iter().any(|u| {
-                    u.military
-                        && !u.owner.is_barbarian()
-                        && view.at_war(view.me, u.owner)
-                        && u.pos.distance(city.pos) <= range
-                })
+            view.cities.iter().any(|c| {
+                view.at_war(view.me, c.owner) && (unlimited || c.pos.distance(city.pos) <= range)
+            }) || view.units.iter().any(|u| {
+                u.military
+                    && !u.owner.is_barbarian()
+                    && view.at_war(view.me, u.owner)
+                    && (unlimited || u.pos.distance(city.pos) <= range)
+            })
         }
         _ => false,
     }
@@ -598,6 +606,37 @@ mod tests {
                 .any(|h| view.tile(h).is_some_and(|t| !t.visible))
         );
         assert_eq!(orders, air_orders(&view, true));
+    }
+
+    #[test]
+    fn stealth_bomber_recon_reaches_distant_known_fog() {
+        let mut view = ViewBuilder::new(60, 16)
+            .city(1, ME, off(2, 8), 3)
+            .city(2, RIVAL, off(50, 8), 3)
+            .aircraft(30, UnitKind::StealthBomber, 1)
+            .build();
+        for tile in view.tiles.iter_mut() {
+            tile.visible = false;
+        }
+        view.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .visible = false;
+        let mut orders = Vec::new();
+        recon_orders(&view, &mut orders);
+        let [Order::AirRecon { plane, target }] = orders.as_slice() else {
+            panic!("{orders:?}");
+        };
+        assert_eq!(*plane, UnitId(30));
+        assert!(off(2, 8).distance(*target) > data::unit_stats(UnitKind::StealthBomber).range);
+        view.aircraft[0].kind = UnitKind::Bomber;
+        orders.clear();
+        recon_orders(&view, &mut orders);
+        assert!(
+            orders.is_empty(),
+            "ordinary bombers still have bounded recon reach"
+        );
     }
 
     #[test]
@@ -888,6 +927,69 @@ mod tests {
             .find(|c| c.id == legatum_core::CityId(1))
             .unwrap();
         assert!(production_value(&view, city, UnitKind::Bomber) > 0);
+    }
+
+    #[test]
+    fn stealth_bomber_targets_distant_enemy_without_rebasing_and_threatens_any_city() {
+        let mut view = ViewBuilder::new(40, 16)
+            .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(18, 8), 3)
+            .city(3, RIVAL, off(35, 8), 3)
+            .era_of(2, legatum_core::eras::LAST_ERA + 1)
+            .unit(10, RIVAL, UnitKind::Infantry, off(35, 7))
+            .build();
+        view.aircraft.push(legatum_core::view::AircraftView {
+            id: UnitId(50),
+            owner: ME,
+            kind: UnitKind::StealthBomber,
+            city: legatum_core::CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: Some(15),
+            upgrade_cost: None,
+            upgrade_options: vec![],
+            unsupplied: None,
+        });
+        assert!(off(2, 8).distance(off(35, 7)) > 25);
+        // Strikes distant enemy directly from home base (no rebase).
+        let orders = air_orders_with_policy(&view, true, true, &[], 100, true);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::AirStrike { plane, target }
+                    if *plane == UnitId(50) && (*target == off(35, 7) || *target == off(35, 8))
+            )),
+            "Stealth Bomber should strike distant enemy directly: {orders:?}"
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == UnitId(50))),
+            "Stealth Bomber should not rebase forward when not endangered: {orders:?}"
+        );
+        // Distant Future-era rival threatens our distant home capital.
+        let home = view
+            .cities
+            .iter()
+            .find(|c| c.id == legatum_core::CityId(1))
+            .unwrap();
+        assert!(bombers_likely(&view, home, UnitKind::StealthFighter));
+        assert!(coverage::prize_guard_value(&view, home, None, &[]) > 0);
+        // Even with no visible enemy, Stealth Bomber should not rebase forward when safe.
+        view.units.clear();
+        for c in &mut view.cities {
+            if c.owner == RIVAL {
+                c.visible = false;
+            }
+        }
+        let idle_orders = air_orders_with_policy(&view, true, true, &[], 100, true);
+        assert!(
+            !idle_orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == UnitId(50))),
+            "idle safe Stealth Bomber should not rebase: {idle_orders:?}"
+        );
     }
 
     #[test]

@@ -389,6 +389,7 @@ fn ui_rules_match_core() {
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,
         "startGold": data::START_GOLD,
         "cityUpkeepFree": data::CITY_UPKEEP_FREE,
+        "cityUpkeepRateCap": data::CITY_UPKEEP_RATE_CAP,
         "resources": resources,
         "improvements": {
             "kinds": improvement_kinds,
@@ -412,6 +413,11 @@ fn ui_rules_match_core() {
         "factionUnitStats": faction_unit_stats,
         "standardUnitStats": standard_unit_stats,
         "unitOrder": UnitKind::ALL.iter().map(|u| format!("{u:?}")).collect::<Vec<_>>(),
+        "unlimitedAirRange": UnitKind::ALL
+            .iter()
+            .filter(|u| data::has_unlimited_air_range(**u))
+            .map(|u| format!("{u:?}"))
+            .collect::<Vec<_>>(),
         "unitNames": UnitKind::ALL
             .iter()
             .map(|u| (format!("{u:?}"), data::unit_name(*u)))

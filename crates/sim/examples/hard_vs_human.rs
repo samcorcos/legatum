@@ -1933,13 +1933,14 @@ mod tests {
         // Hard finishing a combat unit under way (keep_unit_build 2, 2026-11-26) leaves two cities at T30 and four at T62.
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) raises T100 VP from 0 to 2 on rules 71.
         // Guarding treasury runway against bankruptcy mass-disbanding (#615) on top of #609 keeps 2 VP at T100 with no win on this tape.
+        // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) returns T100 VP to 0 with no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 2,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
@@ -1979,6 +1980,7 @@ mod tests {
         // Removing artificial Gold-hold and per-turn buy caps lets Hard rivals stop the seat from eliminating them (no win, early checkpoints unchanged).
         // Balance batch (rules 71: Sparta melee-only heal, Mongols Siege & horse discount, Jet/Stealth Bomber range) gives the seat two VP at T100 with no win.
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) turns the rules-71 benchmark into a T178 elimination win.
+        // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
         assert_eq!(
             first_map_game(false),
             json!({
@@ -1987,9 +1989,9 @@ mod tests {
                 "cities_t62": 4,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 178,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }

@@ -50,25 +50,22 @@ pub fn is_military(kind: UnitKind) -> bool {
     data::unit_stats(kind).military && !data::is_aircraft(kind)
 }
 
-/// Check a player's orders without applying them or revealing unexplored terrain.
-/// Movement validation uses the player's knowledge; resolution checks the actual map.
-pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
-    let mut errors = Vec::new();
-    let known = (player.0 as usize) < state.players.len();
-    if !known || !state.player(player).alive {
-        let message = if known {
-            "your empire has been eliminated"
-        } else {
-            "no such player"
-        };
-        return (0..orders.len())
-            .map(|index| OrderError {
-                index,
-                message: message.into(),
-            })
-            .collect();
-    }
+pub(crate) struct PreCityUnitProjection {
+    pub(crate) errors: Vec<OrderError>,
+    pub(crate) diplomacy_errors: Vec<OrderError>,
+    pub(crate) ranged_state: Option<GameState>,
+    pub(crate) after_units: Option<GameState>,
+}
 
+/// Validate unit-phase orders and project the pre-city `GameState` (after valid unit disbands,
+/// upgrades, and Siege purchases update treasury, unit roster, and strategic supply).
+/// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`].
+pub(crate) fn project_unit_orders_before_cities(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> PreCityUnitProjection {
+    let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
     let start_gold = state.player(player).gold;
     let mut vision = None;
@@ -191,7 +188,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             *earlier += 1;
         }
     }
-    // Upgrades are paid before city orders at resolution, so purchases see the gold left.
+    // Upgrades and disbands resolve before city orders, so purchases see the resulting gold and supply.
     let disbanded: Vec<_> = orders
         .iter()
         .enumerate()
@@ -209,30 +206,66 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         })
         .collect();
     let supply_unchanged = taken.is_empty() && sieged.is_empty();
+    let after_units = if gold == start_gold && disbanded.is_empty() && supply_unchanged {
+        None
+    } else {
+        let mut after = state.clone();
+        after.player_mut(player).gold = gold;
+        for (unit, to) in &upgraded {
+            if let Some(u) = after.units.get_mut(unit) {
+                u.kind = *to;
+                u.siege &= !crate::data::built_in_siege(*to);
+            }
+        }
+        for unit in sieged {
+            if let Some(u) = after.units.get_mut(&unit) {
+                u.siege = true;
+            }
+        }
+        for unit in disbanded {
+            after.units.remove(&unit);
+        }
+        Some(after)
+    };
+    PreCityUnitProjection {
+        errors,
+        diplomacy_errors,
+        ranged_state,
+        after_units,
+    }
+}
+
+/// Check a player's orders without applying them or revealing unexplored terrain.
+/// Movement validation uses the player's knowledge; resolution checks the actual map.
+pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
+    let known = (player.0 as usize) < state.players.len();
+    if !known || !state.player(player).alive {
+        let message = if known {
+            "your empire has been eliminated"
+        } else {
+            "no such player"
+        };
+        return (0..orders.len())
+            .map(|index| OrderError {
+                index,
+                message: message.into(),
+            })
+            .collect();
+    }
+
+    let PreCityUnitProjection {
+        mut errors,
+        diplomacy_errors,
+        ranged_state,
+        after_units,
+    } = project_unit_orders_before_cities(state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
-    let (city_errors, after_cities) =
-        if gold == start_gold && disbanded.is_empty() && supply_unchanged {
-            cities::validate_city_orders_projected(state, player, orders)
-        } else {
-            let mut after = state.clone();
-            after.player_mut(player).gold = gold;
-            for (unit, to) in &upgraded {
-                if let Some(u) = after.units.get_mut(unit) {
-                    u.kind = *to;
-                    u.siege &= !crate::data::built_in_siege(*to);
-                }
-            }
-            for unit in sieged {
-                if let Some(u) = after.units.get_mut(&unit) {
-                    u.siege = true;
-                }
-            }
-            for unit in disbanded {
-                after.units.remove(&unit);
-            }
-            cities::validate_city_orders_projected(&after, player, orders)
-        };
+    let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
+        after_units.as_ref().unwrap_or(state),
+        player,
+        orders,
+    );
     errors.extend(city_errors);
     errors.extend(actions::validate_actions(state, player, orders));
     errors.extend(gifts::validate_gifts(state, player, orders));
@@ -243,11 +276,12 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     ));
     // An air strike resolves in the same ranged phase, so it sees the same surprise wars.
-    errors.extend(air::validate_orders(
+    errors.extend(air::validate_orders_with_evacuations(
         ranged_state.as_ref().unwrap_or(state),
         player,
         orders,
         after_cities,
+        &evacuated,
     ));
     errors.extend(diplomacy_errors);
     errors.sort_by_key(|e| e.index);
@@ -319,18 +353,37 @@ pub fn resolve_turn(
         });
     }
     // Same-turn bids on one tile are tried in a seeded order, not by empire id.
+    let mut evacuated = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
-                cities::apply_city_orders(&mut s, *p, os, &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    *p,
+                    os,
+                    &mut evacuated,
+                    &mut events,
+                );
             }
         }
         Some((kept, deferred)) => {
             for (p, os) in &kept {
-                cities::apply_city_orders(&mut s, *p, os, &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    *p,
+                    os,
+                    &mut evacuated,
+                    &mut events,
+                );
             }
             for (p, order) in deferred {
-                cities::apply_city_orders(&mut s, p, std::slice::from_ref(&order), &mut events);
+                cities::apply_city_orders_with_evacuations(
+                    &mut s,
+                    p,
+                    std::slice::from_ref(&order),
+                    &mut evacuated,
+                    &mut events,
+                );
             }
         }
     }
@@ -342,10 +395,11 @@ pub fn resolve_turn(
     // Gifts between teammates move after every purchase, so a teammate spends them next turn.
     gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
-    let held = air::resolve_ranged_phase(
+    let held = air::resolve_ranged_phase_with_evacuations(
         &mut s,
         &orders,
         std::mem::take(&mut plan.ranged),
+        &evacuated,
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).

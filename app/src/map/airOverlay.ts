@@ -3,7 +3,7 @@
 // its own line style and a small label, so no ring is an unexplained mark; while an aircraft's strike or
 // rebase picker is open its candidates are ringed too, and a click on one picks it.
 import type { AirPick, Hex, UnitKind } from '../types';
-import { guardRange, isFighter, strikeRange } from '../airText';
+import { guardRange, hasUnlimitedAirRange, isFighter, strikeRange } from '../airText';
 import { UNIT_NAME } from '../data';
 import { tileIndex, within, hexToPixel } from '../hex';
 import { HEX_SIZE, boundary, hexPath, tracePolylines } from './grid';
@@ -28,14 +28,14 @@ export interface AirOverlay {
   hoverLabel?: string | null;
 }
 
-/** The rings for the kinds of aircraft based in the city, widest first. */
+/** The rings for the kinds of aircraft based in the city, widest first. Unlimited-range aircraft omit a strike ring. */
 export function airRings(kinds: UnitKind[]): AirRing[] {
   const rings: AirRing[] = [];
   for (const kind of ['Bomber', 'JetBomber', 'StealthBomber', 'Fighter', 'JetFighter', 'StealthFighter', 'Biplane'] as const) {
     if (!kinds.includes(kind)) continue;
     const name = UNIT_NAME[kind];
     if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} guards ${guardRange(kind)} tiles`, line: 'dashed' });
-    rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: isFighter(kind) ? 'dotted' : 'solid' });
+    if (!hasUnlimitedAirRange(kind)) rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: isFighter(kind) ? 'dotted' : 'solid' });
   }
   return rings.sort((a, b) => b.radius - a.radius);
 }

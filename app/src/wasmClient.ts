@@ -48,6 +48,7 @@ interface WasmGame {
   player_site_blocker?(player: number, q: number, r: number): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
+  player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
   end_turn(humanOrdersJson: string): string;
   plan_ahead?(): number;
   save(): string;
@@ -74,6 +75,7 @@ interface WasmGameClass {
   settlement_sites(view: string, unit: number, reserved: string): string;
   settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
   site_blocker(view: string, q: number, r: number): string;
+  raze_lost_aircraft(view: string, city: number, orders: string): string;
 }
 
 interface WasmModule {
@@ -211,6 +213,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof proto?.player_units_can_reach === 'function') {
       engine.player_units_can_reach = (player, units, q, r) =>
         this.g.player_units_can_reach!(player, units, q, r);
+    }
+    if (typeof proto?.player_raze_lost_aircraft === 'function') {
+      engine.player_raze_lost_aircraft = (player, city, orders) =>
+        this.g.player_raze_lost_aircraft!(player, city, orders);
     }
     return engine;
   }

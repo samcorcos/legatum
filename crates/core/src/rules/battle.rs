@@ -1148,7 +1148,7 @@ pub fn ranged_target(
         return Err(format!("{} has no ranged attack", data::unit_name(u.kind)));
     }
     let dist = u.pos.distance(target);
-    if dist < 1 || dist > stats.range {
+    if dist < 1 || (!data::has_unlimited_air_range(u.kind) && dist > stats.range) {
         return Err(format!(
             "target is out of range: {dist} tiles away, range {}",
             stats.range

@@ -968,8 +968,9 @@ pub(crate) fn upkeep_breakdown_with_military(
 /// The breakdown line for city upkeep.
 pub fn city_upkeep_label(state: &GameState) -> String {
     format!(
-        "City upkeep (free up to {} cities)",
-        state.setup.rule_experiments.city_upkeep_free()
+        "City upkeep (free up to {} cities, max {} Gold/city)",
+        state.setup.rule_experiments.city_upkeep_free(),
+        crate::data::CITY_UPKEEP_RATE_CAP
     )
 }
 
@@ -1285,14 +1286,26 @@ pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId
     crate::eras::researchable(state.player(p), tech)
 }
 
-/// Production cost of an item for this city's owner. Settlers get pricier with each one trained;
-/// an empire's first Settler costs `data::FIRST_SETTLER_PERCENT` of its price.
+/// Number of additional cities and live Settlers beyond the first, used to scale Settler cost.
+pub fn settler_scale_count(state: &GameState, owner: crate::types::PlayerId) -> i32 {
+    let cities = state.cities.values().filter(|c| c.owner == owner).count();
+    let settlers = state
+        .units
+        .values()
+        .filter(|u| u.owner == owner && u.kind == UnitKind::Settler)
+        .count();
+    (cities + settlers).saturating_sub(1) as i32
+}
+
+/// Production cost of an item for this city's owner. Settlers get pricier with each additional
+/// city or live Settler currently owned; an empire's first Settler costs
+/// `data::FIRST_SETTLER_PERCENT` of its price.
 pub fn production_cost(
     state: &GameState,
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> i32 {
-    production_cost_after(state, owner, item, state.player(owner).settlers_trained)
+    production_cost_after(state, owner, item, settler_scale_count(state, owner))
 }
 
 /// The first-Settler discount on a Settler's otherwise final price (0 for other items).
@@ -1464,17 +1477,16 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
     }
     // `buy_quote`'s production total without its labelled lines: only the first-Settler
     // discount follows the faction-adjusted price.
-    let player = state.player(city.owner);
-    let trained = player.settlers_trained;
+    let scale = settler_scale_count(state, city.owner);
     let full = if item
         == (ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         }) {
         city_production_cost(state, city, item)
     } else {
-        undiscounted_production_cost(state, city.owner, item, trained)
+        undiscounted_production_cost(state, city.owner, item, scale)
     };
-    let total = full + first_settler_discount(item, trained, full);
+    let total = full + first_settler_discount(item, scale, full);
     let percent = buy_percent(state, city.owner);
     let price = total * percent / 100;
     debug_assert_eq!(
@@ -1505,10 +1517,10 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             unit: UnitKind::Settler,
         });
     // Each Settler bought this turn raises the next one (and ends the first-Settler discount).
-    let trained = player.settlers_trained;
+    let scale = settler_scale_count(state, city.owner);
     let additional = if settler {
-        production_cost_after(state, city.owner, item, trained + 1)
-            - production_cost_after(state, city.owner, item, trained)
+        production_cost_after(state, city.owner, item, scale + 1)
+            - production_cost_after(state, city.owner, item, scale)
     } else {
         0
     };
@@ -1561,9 +1573,9 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         },
     );
     production.add(
-        "Previously trained Settlers",
+        "Additional cities and Settlers",
         if settler {
-            state.setup.rule_experiments.settler_cost_step() * player.settlers_trained
+            state.setup.rule_experiments.settler_cost_step() * scale
         } else {
             0
         },
@@ -1587,10 +1599,10 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * 90 / 100 - production.total,
         );
     }
-    let full = undiscounted_production_cost(state, city.owner, item, trained);
+    let full = undiscounted_production_cost(state, city.owner, item, scale);
     production.add(
         format!("First Settler ({}%)", data::FIRST_SETTLER_PERCENT),
-        first_settler_discount(item, trained, full),
+        first_settler_discount(item, scale, full),
     );
     Some(BuyQuote {
         production,
@@ -2382,5 +2394,42 @@ mod tests {
         // A camp outside the work radius changes nothing.
         s.barbarians.as_mut().unwrap().camps[0].pos = Hex::from_offset(11, 11);
         assert_eq!(city_totals(&s, &s.cities[&id]), before);
+    }
+
+    #[test]
+    fn settler_cost_scales_with_owned_cities_and_live_settlers() {
+        let mut s = blank_game(&GameSetup::all_ai(2), Map::new(16, 16, Terrain::Grassland));
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let (c1, _) = owned_city(&mut s);
+        assert_eq!(settler_scale_count(&s, p0), 0);
+        assert_eq!(production_cost(&s, p0, settler), 70);
+
+        // 1 city + 1 live Settler -> 120.
+        let u = crate::game::spawn_unit(&mut s, p0, UnitKind::Settler, Hex::from_offset(4, 3));
+        assert_eq!(settler_scale_count(&s, p0), 1);
+        assert_eq!(production_cost(&s, p0, settler), 120);
+
+        // Replace live Settler with a 2nd city (2 cities + 0 Settlers) -> still 120.
+        s.units.remove(&u);
+        let mut c2 = s.cities[&c1].clone();
+        c2.id = CityId(2);
+        c2.pos = Hex::from_offset(10, 10);
+        c2.is_capital = false;
+        s.cities.insert(c2.id, c2);
+        assert_eq!(settler_scale_count(&s, p0), 1);
+        assert_eq!(production_cost(&s, p0, settler), 120);
+
+        // Enemy cities and Settlers do not affect p0's cost.
+        crate::game::spawn_unit(&mut s, p1, UnitKind::Settler, Hex::from_offset(12, 12));
+        assert_eq!(production_cost(&s, p0, settler), 120);
+
+        // Losing the 2nd city drops back to 1 city + 0 Settlers -> 70.
+        s.cities.get_mut(&CityId(2)).unwrap().owner = p1;
+        assert_eq!(settler_scale_count(&s, p0), 0);
+        assert_eq!(production_cost(&s, p0, settler), 70);
     }
 }

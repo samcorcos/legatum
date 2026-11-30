@@ -5425,7 +5425,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
   "turns_to_grow": 5,
   "unavailable": [
     {
-      "cost": 70,
+      "cost": 120,
       "item": {
         "kind": "Unit",
         "unit": "Settler",
@@ -5932,7 +5932,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     {
       "buy_blocker": null,
-      "buy_cost": 140,
+      "buy_cost": 240,
       "buy_quote": {
         "additional_settler_production": 50,
         "gold_percent": 200,
@@ -5942,18 +5942,22 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "Listed cost",
               70,
             ],
+            [
+              "Additional cities and Settlers",
+              50,
+            ],
           ],
-          "total": 70,
+          "total": 120,
         },
       },
-      "cost": 70,
+      "cost": 120,
       "item": {
         "kind": "Unit",
         "unit": "Settler",
       },
       "production_banked": 0,
       "production_stored": 5,
-      "turns": 10,
+      "turns": 17,
       "yields": {
         "focus": "Balanced",
         "focus_reason": "building Settler",

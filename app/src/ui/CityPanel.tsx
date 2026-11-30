@@ -313,7 +313,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const razeOrdered = orders.some((o) => o.type === 'Raze' && o.city === city.id);
   const razeGold = city.population * 10;
-  const losses = razeLosses(view, city);
+  const losses = razeLosses(view, city, orders);
   const lossLines = razeLossLines(losses);
   const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.

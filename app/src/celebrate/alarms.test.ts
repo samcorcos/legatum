@@ -6,6 +6,7 @@ import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
 import { feedbackForTurn } from '../feel/turnFeedback';
 import { meetEveryone } from '../test/meetEveryone';
+import { UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 
 // Ada (0) and Bo (1) are team 0; the AI empires 2..7 are teams 1..6.
 let view: PlayerView;
@@ -273,6 +274,32 @@ describe('near-victory alarm', () => {
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /Gain 4 cities/.test(t))).toBe(true);
     expect(facts.at(-1)).toBe('World wonders and some faction goals score for whoever holds them. Capture the city that holds one to take its VP.');
+  });
+
+  it('Peace signed after War with an unmet enemy treats them as met and names them instead of an unknown empire (#521)', () => {
+    const truceRel: Relation = {
+      a: 0,
+      b: 1,
+      state: 'Peace',
+      security: null,
+      effective_turn: view.turn,
+      guarantee_until: view.turn + 10,
+      version: 2,
+      war_id: null,
+      declarers: [],
+    };
+    const afterPeace = structuredClone(view);
+    afterPeace.diplomacy!.met = afterPeace.diplomacy!.met!.filter((t) => t !== 1);
+    afterPeace.diplomacy!.relations = afterPeace.diplomacy!.relations.map((r) =>
+      (r.a === 0 && r.b === 1) || (r.a === 1 && r.b === 0) ? truceRel : r,
+    );
+    expect(unmetTeam(afterPeace, 1)).toBe(false);
+    const ev: Event = { type: 'PeaceEstablished', relation: truceRel };
+    const line = formatEvent(ev, contextFromViews(prev, afterPeace));
+    expect(line.text).not.toContain(UNKNOWN_EMPIRE);
+    const [alarm] = alarmsForTurn([ev], prev, afterPeace);
+    expect(alarm.kind).toBe('peace');
+    expect(alarm.line.text).not.toContain(UNKNOWN_EMPIRE);
   });
 });
 

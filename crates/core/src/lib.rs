@@ -67,7 +67,8 @@ pub mod rules;
 /// 69: Egypt's Nile Food bonus is +50% (150% of normal), with unchanged Grow and surplus-Food construction.
 /// 70: Breach ("capture a walled city") records `walled` on `Event::CityCaptured` before Mongols strip Walls and tracks siege wall breaches (`City::walls_breached_by`, cleared on capture, rebuild, or peace) so breaking Walls and capturing the city during the same war counts as walled.
 /// 71: Balance batch (#495, #456, #463, #520): Sparta's kill-heal and city-capture heal apply only to `UnitClass::Melee`; the Mongols have normal Siege access (pre-Medieval restriction removed) and a 33% Production/Gold discount (`cost * 67 / 100`) on pre-Modern horse-mounted units (expiring at Early Tank; upgrades unchanged); Jet Bomber range is 16 and Stealth Bomber range is 20. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 71;
+/// 72: Core bug & balance batch (#519, #521, #570, #565, #586, #588, #591): same-turn `Order::Rebase` evacuates aircraft before voluntary `Order::Raze`; diplomatic transitions (`make_peace`, war/alliance/open-borders) mark teams met; city upkeep capped at 4 Gold/city (`CITY_UPKEEP_PER_CITY_CAP`); declined/expired Peace offers incur a 10-turn cooldown (`PEACE_OFFER_COOLDOWN_TURNS`; Open Borders/Alliance stay 5); Stealth Bombers have unlimited strike and recon range (`has_unlimited_air_range`); `Order::RangedAttack` clears `unit.goto`; Settler cost scales from live cities + owned Settlers (including buying and production-start). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 72;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

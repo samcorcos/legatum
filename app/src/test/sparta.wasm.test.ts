@@ -61,7 +61,7 @@ describe.skipIf(!available)('Sparta WASM behavior', () => {
       .filter((o) => o.item.kind === 'Unit' && ['Spearman', 'Settler'].includes(o.item.unit))
       .map((o) => [o.item, o.cost, o.buy_quote?.production, o.buy_quote?.additional_settler_production]);
     (expect(options(fixtureClient)).toMatchSnapshot(), void (options(core)));
-    s.players[0].settlersTrained = 1;
+    spawnUnit(s, 0, 'Settler', fromOffset(5, 4), false);
     expect(productionCost(s, 0, { kind: 'Unit', unit: 'Settler' })).toBe(180);
     const second = pair(s);
     (expect(options(second.fixtureClient)).toMatchSnapshot(), void (options(second.core)));
