@@ -773,7 +773,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a, b } = fixture();
     if (blocked) block(s, a, 0, 'Settler');
     const { reports, state } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: settler }, { type: 'BuyItem', city: b.id, item: settler }] }]);
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [126] : [126, 216]); // Military Science discounts land units by 10%
+    // 2 cities -> scale 1 (216, then 306); blocking city a with 7 friendly Settlers -> scale 8 (846), with Military Science -10%.
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [846] : [216, 306]);
     expect(state.players[0].settlersTrained).toBe(blocked ? 1 : 2);
   });
 
@@ -784,7 +785,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'BuyItem', city: a.id, item: settler },
       { type: 'BuyItem', city: b.id, item: settler },
     ] }]);
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([188, 324]);
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([324, 458]);
     expect(state.players[0].settlersTrained).toBe(2);
   });
 
