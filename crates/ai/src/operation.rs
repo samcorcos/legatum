@@ -571,7 +571,7 @@ impl Planner<'_> {
         let mut blocked = op.blocked_turns;
         let mut declared = at_war;
         if phase != Phase::Assemble && !at_war {
-            if legal_declaration(v, against) {
+            if legal_declaration(v, against) && !self.multifront_war_blocked(against) {
                 if !self
                     .orders
                     .iter()

@@ -1932,6 +1932,7 @@ mod tests {
         // Breakable Walls (rules 62: a Walls bar in front of city health) leave the seat with no win on this tape.
         // Hard finishing a combat unit under way (keep_unit_build 2, 2026-11-26) leaves two cities at T30 and four at T62.
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) raises T100 VP from 0 to 2 on rules 71.
+        // Guarding treasury runway against bankruptcy mass-disbanding (#615) on top of #609 keeps 2 VP at T100 with no win on this tape.
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) returns T100 VP to 0 with no win.
         assert_eq!(
             first_map_game(true),

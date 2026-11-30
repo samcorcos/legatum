@@ -1644,6 +1644,7 @@ impl<'a> Planner<'a> {
         } else {
             0
         };
+        let deficit = self.deficit_reserve();
         if goal
             && self.faction == Faction::Switzerland
             && self.saving_for_goal()
@@ -1656,30 +1657,26 @@ impl<'a> Planner<'a> {
             // turn's income will draw down) is spendable on routine buys.
             let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
             return defender.max(if self.hoard_held() {
-                hoard + (-self.view().economy.gold_per_turn.total).max(0)
+                hoard + (-self.planned_net_gold(0)).max(0)
             } else {
                 hoard
             });
         }
         if self.faction == Faction::Switzerland {
             let defense = 100;
-            let deficit = self.decisions.reserve_deficit_turns
-                * (-self.view().economy.gold_per_turn.total).max(0);
             return defense.max(deficit).max(defender);
         }
         if let Some(o) = self.opening.filter(|_| !self.rushing()) {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         if let Some(reserve) = self.primitive_gold_reserve() {
-            return reserve.max(defender);
+            return reserve.max(deficit).max(defender);
         }
         if let Some(o) = self.opening {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.
-        let deficit = self.decisions.reserve_deficit_turns
-            * (-self.view().economy.gold_per_turn.total).max(0);
         deficit.max(defender)
     }
 

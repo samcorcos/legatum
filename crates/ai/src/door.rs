@@ -241,8 +241,8 @@ impl Planner<'_> {
 
     /// Gold the door may not spend: solvency, a held Swiss hoard and a live goal's floor.
     pub(crate) fn door_gold_floor(&self) -> i32 {
-        let deficit = (-self.view().economy.gold_per_turn.total).max(0);
-        let solvency = self.decisions.reserve_deficit_turns * deficit;
+        let deficit = (-self.planned_net_gold(0)).max(0);
+        let solvency = self.deficit_reserve();
         let hoard = if self.hoard_held() {
             legatum_core::goals::SWISS_HOARD_GOLD + deficit
         } else {
