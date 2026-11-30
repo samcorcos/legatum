@@ -60,7 +60,18 @@ operations, and exercises an already-enabled coalition operation. A separate
 engine test reconstructs a synthetic state, projects its real PlayerView,
 validates the emitted orders and resolves capture through `legatum-core`.
 
-This is synthetic correctness evidence, not campaign-outcome evidence. Targeted
-private continuations, paired full-game evaluation and the 96-paired-run
-hill-climb gate have not run. Keep the gene off by default pending those gates.
-Raw recordings and state fixtures are not committed.
+The checks above are synthetic correctness evidence, not campaign-outcome evidence.
+Targeted private continuations and the 96-paired-run hill-climb gate have not run.
+Keep the gene off by default pending those gates. Raw recordings and state fixtures
+are not committed.
+
+## Paired full-game measurement (rules 69)
+
+[results.md](results.md) reports 1,200 paired all-AI games (600 discovery seeds and
+600 held-out seeds), each played with the gene off and on. With the gene off, the
+capture was available in 59 of 1,200 games (4.9%, 95% CI 3.8% to 6.3%). With it on,
+50 pairs ended differently, and the seat first offered a capture ended with more
+cities in 18 pairs, fewer in 21 and the same in 20. Every paired interval for that
+seat's final cities and VP includes 0. No improvement or regression is shown, and a
+96-pair run would offer the capture in about 5 pairs. The measurement used every
+seat on the candidate, not the designer-seat gate, and covers rules version 69 only.

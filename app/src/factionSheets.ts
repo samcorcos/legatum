@@ -17,7 +17,6 @@ const keshig = unitStatsFor('Mongols', KESHIG_KIND);
 /** The row for a faction's special unit: what it replaces and the edge that sets it apart (the Guide prints it; the sheet shows the unit's card instead). */
 const specialRow = (faction: Faction, icon: string): FactionPair =>
   ({ strength: `${specialUnitName(faction)} replaces the ${UNIT_NAME[SPECIAL_UNIT[faction]]}: ${specialUnitEdge(faction)}.`, strengthIcon: icon, onCard: true });
-const cataphractCost = UNIT_STATS.Cataphract.cost;
 
 interface FactionPair {
   /** The strength card (green): what the faction can do that others can't. */
@@ -190,11 +189,12 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Mongol horse archers shot at full gallop; the yam relay network linked an empire.',
     ratings: { aggression: 4, economy: 2, complexity: 2 },
     pairs: [
-      { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence. You never build or upgrade Walls and buy no Siege before the Medieval era.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
-      { strength: `Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${keshig.cost} Production, ${keshig.cost - cataphractCost} more than a Cataphract.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
+      { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence. You never build or upgrade Walls.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
+      { strength: 'Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
+      { strength: `Iron Working unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
       { strength: 'A city with a Market at least 8 tiles from your capital earns +2 Gold more.', strengthIcon: 'building-market' },
     ],
-    counteredBy: 'Attack their cities, which never have Walls. Build Walls early: they buy no Siege before the Medieval era.',
+    counteredBy: 'Attack their cities, which never have Walls. Hold behind Walls with Spearmen and Archers.',
   },
   Sparta: {
     identity: 'Raised for war',
@@ -202,10 +202,10 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
       { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain XP 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
-      { strength: 'Kills heal your units, and capturing a city fully heals your military units nearby.', strengthDetail: 'Destroying an enemy unit restores up to 100 health, shared among your units that hit it. Capturing a city fully heals your military units within 2 tiles.', strengthIcon: 'mark-heal' },
+      { strength: 'Kills heal your melee infantry, and capturing a city fully heals nearby melee infantry.', strengthDetail: 'Destroying an enemy unit restores up to 100 health, shared among surviving melee infantry that hit it. Capturing a city fully heals melee infantry within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],
-    counteredBy: 'Hold behind Walls and deny them kills, so their wounded units stay wounded.',
+    counteredBy: 'Hold behind Walls and deny them kills, so their wounded infantry stay wounded.',
   },
   Athens: {
     identity: 'Learning in the agora',

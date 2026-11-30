@@ -408,7 +408,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
         (
             Faction::Mongols,
             data::KESHIG_KIND,
-            data::KESHIG_COST,
+            data::KESHIG_COST * economy::MONGOLS_HORSE_COST_PERCENT / 100,
             data::MOUNTED_MOVES + 1,
             data::unit_stats(data::KESHIG_KIND).strength,
             data::era_scaled(data::KESHIG_RANGED, 1),

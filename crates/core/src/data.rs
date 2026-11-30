@@ -612,7 +612,7 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             1,
             36,
             64,
-            10,
+            STEALTH_BOMBER_RANGE,
             true,
             Some(TechId::StealthTechnology),
             None,
@@ -695,11 +695,12 @@ pub fn is_bomber(kind: UnitKind) -> bool {
 pub const BOMBER_RANGE: i32 = 8;
 pub const FIGHTER_STRIKE_RANGE: i32 = 5;
 pub const FIGHTER_RANGE: i32 = 4;
-/// The Modern jets (Jet Engines, user, 2026-11-14): the Jet Fighter strikes one tile farther than
-/// the Fighter and guards the same `FIGHTER_RANGE`; the Jet Bomber reaches one tile farther than
-/// the Bomber.
+/// The Modern jets (Jet Engines, user, 2026-11-14; Jet Bomber range raised in #520):
+/// the Jet Fighter strikes one tile farther than the Fighter and guards the same `FIGHTER_RANGE`;
+/// the Jet Bomber and Stealth Bomber have long strategic range.
 pub const JET_FIGHTER_STRIKE_RANGE: i32 = 6;
-pub const JET_BOMBER_RANGE: i32 = 9;
+pub const JET_BOMBER_RANGE: i32 = 16;
+pub const STEALTH_BOMBER_RANGE: i32 = 20;
 /// Rocket Artillery (Guided Missiles): a shot one tile farther than the Artillery's 2.
 pub const ROCKET_ARTILLERY_RANGE: i32 = 3;
 /// Mechanised Infantry (Mechanised Warfare): the infantry that keeps up with armour.
@@ -1001,7 +1002,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
                 Other,
             ),
             (
-                "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+                "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
                 Other,
             ),
             (
@@ -1128,10 +1129,6 @@ pub fn tech_has_player_benefit(
         })
 }
 
-/// The era (0 Ancient, 1 Classical, 2 Medieval) from which the Mongols buy Siege (user,
-/// 2026-10-19 and 2026-10-31). Before it, Siege is not available to them.
-pub const MONGOL_SIEGE_ERA: u8 = 2;
-
 /// Whether `building` is in the Walls line, including repeatable upgrades and legacy variants.
 pub fn is_walls_line(building: BuildingKind) -> bool {
     building == BuildingKind::UpgradeWalls || building_family(building) == BuildingKind::Walls
@@ -1164,21 +1161,6 @@ pub fn available_to_player_rules(
     let _ = era;
     available_to_faction_rules(off, faction, item)
 }
-
-/// Whether a player may buy Siege now: the Mongols only from the Medieval era.
-pub fn siege_available(faction: Faction, era: u8) -> bool {
-    siege_available_rules(FactionRuleSet::EMPTY, faction, era)
-}
-
-/// `siege_available` with the faction rules in `off` switched off (ablation).
-pub fn siege_available_rules(off: FactionRuleSet, faction: Faction, era: u8) -> bool {
-    faction != Faction::Mongols
-        || era >= MONGOL_SIEGE_ERA
-        || off.contains(FactionRule::MongolsNoWalls)
-}
-
-/// Why the Mongols cannot buy Siege yet.
-pub const MONGOL_SIEGE_REASON: &str = "No Siege before the Medieval era.";
 
 /// The first era (0-based, `unit_era_tier`) whose land military units have Siege built in:
 /// Industrial (designer, 2026-10-28). Rifleman, Cavalry, Field Cannon and every later land unit
