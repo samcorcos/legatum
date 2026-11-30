@@ -2557,11 +2557,15 @@ impl Planner<'_> {
             && self.count_good_sites(1) == 0
     }
 
-    /// When an unexplored frontier remains and at least one living rival still has cities
-    /// whose locations are unknown in our `PlayerView`, passive sentry posts yield to
-    /// exploration first (active border/war threats still claim sentries before exploring).
+    /// Gene `scout_recon_before_passive_sentry` (default 0, opt-in): when enabled, an
+    /// unexplored frontier remains, and at least one living rival still has cities whose
+    /// locations are unknown in our `PlayerView`, passive sentry posts yield to exploration
+    /// first (active border/war threats still claim sentries before exploring).
     fn scouts_needed_for_recon(&self) -> bool {
-        if !self.hard_defense() || self.ctx.frontier.is_empty() {
+        if !self.hard_defense()
+            || self.decisions.scout_recon_before_passive_sentry == 0
+            || self.ctx.frontier.is_empty()
+        {
             return false;
         }
         let v = self.view();
@@ -2868,11 +2872,10 @@ impl Planner<'_> {
             if !(rusher || self.decisions.sentry >= 2 && d <= crate::opponents::NEIGHBOR_RADIUS) {
                 continue;
             }
-            let active = self.active_sentry_threat(p, assessment);
             let include = match mode {
                 SentryMode::All => true,
-                SentryMode::ActiveOnly => active,
-                SentryMode::PassiveOnly => !active,
+                SentryMode::ActiveOnly => self.active_sentry_threat(p, assessment),
+                SentryMode::PassiveOnly => !self.active_sentry_threat(p, assessment),
             };
             if include {
                 watched.push((!rusher, d, c.pos));
