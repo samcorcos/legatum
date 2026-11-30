@@ -84,3 +84,19 @@ audio/delivery checks pass. Sam listened on November 29 and approved the correct
 The old 76-film count covered the old seven wonders, not #530. The manifest now has 84 entries: eight new wonder objects while preserving every older entry, plus the existing Alexandria film reused for the ninth approved subject. `wonders/INVENTORY.md` is the exact roster ledger. New keys are MaribDam, GrandCanal, VenetianArsenal, SuezCanal, HighlandParkFordPlant, BletchleyPark, KennedySpaceCenter and Fab18; Library of Alexandria uses GreatLibrary. Cloud must explicitly map final engine IDs rather than substitute mismatched legacy subjects.
 
 Every new object passed full GET SHA/bytes/type, Range206/CORS, provisional visual review and empty speech screening. Marib 10.026667s and selected GrandCanal 4s completed public Chrome playback at 1280x720, readyState 4, no errors. GrandCanal and VenetianArsenal use selected 0–4s human-work intervals, excluding later modern tire/aerial details. Kennedy v2 removes flags/lettering; Fab18 v2 shows one supported wafer throughout after rejecting a merging transfer. Suez's distant fenders/pennant and Bletchley's unreadable plate-like details remain explicit independent-review follow-ups. No generation remains running. Full listening, independent Claude review, final card art matching and real wonder-completion playback/skip/error/preferences still require completion by integration owners. No new MP4 was committed.
+
+## Parent migration repair — November 30
+
+Merged parent #477 at `fb11fa2632600212f4ab540cfd26eb4bc04f0eae` to carry its
+verified R2 source cleanup and cinematic lifecycle fixes into this production
+branch. The eleven legacy MP4s are now removed; the source-binary guard is
+unchanged. All 84 manifest entries and their prompt records are preserved.
+Earlier source-removal and cloud-access blockers above describe historical
+checkpoints, not the current branch.
+
+The four focused film-manifest/Cinematic/PeopleIntro/MomentLane suites pass
+(48 tests), including the previously failing source-binary guard. TypeScript
+and Vite packaging pass using the available rules-70 WASM artifact; this branch
+is rules 69, so that packaging check is not matching-engine gameplay evidence
+or a release build. Exact-head CI must rebuild the engine. Independent whole-set
+art/listening and integration review remain pending; keep this PR Draft.

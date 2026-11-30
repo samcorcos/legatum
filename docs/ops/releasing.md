@@ -6,11 +6,20 @@ only in the repository's Actions settings (Settings → Secrets and variables �
 
 ## The web build (Cloudflare Pages)
 
-`.github/workflows/deploy-web.yml` runs on every push to `master` and on a manual run. It builds the engine as
-WebAssembly and the web UI (`scripts/build-web.sh`), plays a short game against the result on a plain static
-server (`npm run e2e:hosted` in `app/`), creates the Cloudflare Pages project if it does not exist, and deploys
-`app/dist` as the production deployment. It never runs for pull requests. Without the two secrets it passes with
-a notice and deploys nothing, so forks stay green.
+`.github/workflows/deploy-web.yml` runs on manual dispatch (`workflow_dispatch`) and on pushes to `master` that
+touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/ai/**`,
+`crates/wasm/**`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`,
+`scripts/build-web.sh`, `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
+Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
+neither rebuild an identical bundle nor cancel an in-flight deploy. When checking deploy health against a newer
+`master` commit that has no run of its own, compare the last green deployed commit against the intervening diff
+(confirming no web-build input changed) or report it unverified rather than assuming a missing run is healthy; use
+`workflow_dispatch` whenever you need an explicit recovery or forced deploy.
+
+When triggered, the workflow builds the engine as WebAssembly and the web UI (`scripts/build-web.sh`), plays a short
+game against the result on a plain static server (`npm run e2e:hosted` in `app/`), creates the Cloudflare Pages
+project if it does not exist, and deploys `app/dist` as the production deployment. It never runs for pull requests.
+Without the two secrets it passes with a notice and deploys nothing, so forks stay green.
 
 ### One-time setup
 
@@ -19,8 +28,8 @@ a notice and deploys nothing, so forks stay green.
 2. Create an API token (My Profile → API Tokens → Create Token → Custom token) with one permission:
    **Account → Cloudflare Pages → Edit**, limited to that account.
 3. Add the repository secrets and, if needed, the variables below.
-4. Run the workflow (Actions → Deploy web → Run workflow) or push to `master`. The run's summary shows the
-   address.
+4. Run the workflow manually (Actions → Deploy web → Run workflow) or push a web-build change to `master`. The
+   run's summary shows the address.
 5. If the address is not `https://playlegatum.com`, correct it in the two places it is written: `homepage` in
    `app/package.json` (the link-preview tags are built from it) and the "Play in your browser" link in
    `README.md`. Then check a preview of the link with a card validator before announcing it.

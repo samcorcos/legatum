@@ -135,3 +135,17 @@ export function gestureLevel(cur: number, wanted: number, missing: number): numb
   if (missing > 0 || wanted === cur) return cur;
   return wanted > cur ? Math.min(wanted, cur + FALLBACK_SPAN) : wanted;
 }
+
+/** Cached chunk coordinates touched by changed world rectangles and their painting reach.
+ * Enumerate locally even for large batches: 401 clustered fog changes must not invalidate
+ * every cached level across the whole map. Upper edges are exclusive, like the painter.
+ */
+export function affectedChunkKeys(rects: readonly (readonly [number, number, number, number])[], levels: ReadonlyMap<number, number>, margin: number): Set<string> {
+  const keys = new Set<string>();
+  for (const [level, width] of levels) for (const [x0, y0, x1, y1] of rects) {
+    for (let y = Math.floor((y0 - margin) / width); y < Math.ceil((y1 + margin) / width); y++) {
+      for (let x = Math.floor((x0 - margin) / width); x < Math.ceil((x1 + margin) / width); x++) keys.add(`${level}:${x}:${y}`);
+    }
+  }
+  return keys;
+}

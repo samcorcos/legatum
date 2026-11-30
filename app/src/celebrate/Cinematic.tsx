@@ -48,13 +48,15 @@ function Film({ src, title, done, started, testId = 'cinematic' }: FilmProps) {
       const modal = document.querySelector('dialog[open]');
       if (modal && !modal.contains(v)) return;
       if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); skip.current?.focus(); return; }
-      if (e.repeat || e.isComposing || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (e.isComposing || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      // Holding Enter on focused Skip must not synthesize a native button click.
+      if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       e.preventDefault(); e.stopImmediatePropagation(); finish();
     };
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
   }, [src, finish]);
-  return <div className="et-cine" data-testid={testId} onClick={finish}>
+  return <div className="et-cine" data-game-overlay data-testid={testId} onClick={finish}>
     <video ref={video} src={src} playsInline preload="auto" onEnded={finish} onError={finish} aria-label={title} />
     <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); finish(); }}>Skip <span className="kbd">Esc</span></button>
   </div>;

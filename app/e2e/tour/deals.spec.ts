@@ -28,7 +28,7 @@ function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => 
 
 async function openDiplomacy(page: import('@playwright/test').Page) {
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: true, diplomacyTeam: 1 }));
-  const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -157,7 +157,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
     await expect(row.getByTestId('offer-outcome')).toHaveText(`Rejected your Alliance offer · turn ${TURN - 1}`);
-    await expect(row.locator('.diplomacy-unavailable')).toHaveText(`Not now: Offer Alliance, Offer Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
+    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Offer Alliance, Offer Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd8-offer-waits-rejected-row');
