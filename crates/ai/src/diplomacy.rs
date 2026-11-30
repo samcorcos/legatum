@@ -2636,6 +2636,15 @@ impl Planner<'_> {
     /// Public evidence that a signed Peace will be used as a short healing window.
     pub(crate) fn rival_redeclare_permille(&self, other: TeamId) -> i32 {
         let v = self.view();
+        // A war joined on a strictly later turn than an ally's same-war relation
+        // (`r.effective_turn < war.effective_turn`) is unambiguously an inherited
+        // alliance join (`alliance_effects`) rather than a direct declaration on us.
+        // On a same-turn declaration against an existing alliance, `crates/core`'s
+        // `start_war_effects` writes identical `war_id`, `declarers`, and
+        // `effective_turn` to both the direct target and its defending allies, and
+        // `PlayerView` exposes no separate direct-target field. Conservatively keep
+        // same-turn ties non-inherited so the direct victim never loses its +250
+        // redeclaration-risk evidence (pre-existing defending allies keep it too).
         let inherited = v
             .diplomacy
             .relations
@@ -2653,7 +2662,7 @@ impl Planner<'_> {
                                     r.between(*x, other)
                                         && r.state == RelationState::War
                                         && r.war_id == war.war_id
-                                        && r.effective_turn <= war.effective_turn
+                                        && r.effective_turn < war.effective_turn
                                 })
                         })
             });
@@ -4005,7 +4014,10 @@ mod peace_strong_tests {
             "joining ally keeps genuine past-war distrust (150 * 2) without phantom +250 direct-declaration penalty"
         );
 
-        // Pre-existing alliance: ME joined THIRD's war on the same turn (T10).
+        // Pre-existing alliance: ME and THIRD share the same war_id, declarers, and
+        // effective_turn (T10). Because PlayerView cannot distinguish the direct victim
+        // from a pre-existing defending ally on the same turn, the conservative policy
+        // keeps +250 so the direct victim never loses justified redeclaration-risk evidence.
         let (declared, joined_same_turn_risk) = eval(vec![
             rel(2, 3, RelationState::War, 10, Some(1), &[2]),
             rel(2, 4, RelationState::War, 12, Some(2), &[2]),
@@ -4015,7 +4027,10 @@ mod peace_strong_tests {
             rel(2, 5, RelationState::War, 12, Some(2), &[2]),
         ]);
         assert_eq!(declared, 2);
-        assert_eq!(joined_same_turn_risk, 300);
+        assert_eq!(
+            joined_same_turn_risk, 550,
+            "same-turn alliance tie conservatively retains +250 so direct victims never lose evidence"
+        );
 
         // Original direct target: ENEMY declared on ME at T10, and ally THIRD joined later at T15.
         let (declared, direct_with_later_ally_risk) = eval(vec![
@@ -4037,5 +4052,181 @@ mod peace_strong_tests {
         ]);
         assert_eq!(declared, 2);
         assert_eq!(solo_direct_risk, 550);
+    }
+
+    #[test]
+    fn engine_alliance_war_joins_redeclare_risk_both_perspectives() {
+        use crate::opponents::OpponentAssessments;
+        use legatum_core::diplomacy::TreatyKind;
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::Map;
+        use legatum_core::{
+            Event, Faction, GameSetup, GameState, Hex, Order, PlayerId, Terrain, UnitKind,
+            player_view, resolve_turn, rules, visibility,
+        };
+        use std::collections::BTreeMap;
+
+        const VICTIM_A: PlayerId = PlayerId(0);
+        const AGGRESSOR_B: PlayerId = PlayerId(1);
+        const ALLY_C: PlayerId = PlayerId(2);
+
+        let base_state = || -> GameState {
+            let mut setup = GameSetup::all_ai(77);
+            setup.width = 30;
+            setup.height = 22;
+            setup.players.truncate(3);
+            for p in &mut setup.players {
+                p.faction = Faction::India;
+            }
+            let mut s = blank_game(&setup, Map::new(30, 22, Terrain::Grassland));
+            for (p, pos) in [
+                (VICTIM_A, Hex::from_offset(4, 4)),
+                (AGGRESSOR_B, Hex::from_offset(18, 4)),
+                (ALLY_C, Hex::from_offset(4, 18)),
+            ] {
+                let settler = spawn_unit(&mut s, p, UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            spawn_unit(&mut s, VICTIM_A, UnitKind::Scout, Hex::from_offset(16, 4));
+            spawn_unit(&mut s, ALLY_C, UnitKind::Scout, Hex::from_offset(16, 6));
+            s.turn = 20;
+            for p in &mut s.players {
+                p.gold = 1000;
+            }
+            visibility::update_explored(&mut s);
+            let teams = s.teams();
+            s.diplomacy.as_mut().unwrap().meet_all(&teams);
+            s
+        };
+
+        let sign_alliance = |s: &GameState, from: PlayerId, to: PlayerId| -> GameState {
+            let (s, _) = resolve_turn(
+                s,
+                &BTreeMap::from([(
+                    from,
+                    vec![Order::ProposeTreaty {
+                        to: s.team_of(to),
+                        kind: TreatyKind::Alliance,
+                        gold: 0,
+                    }],
+                )]),
+            );
+            let proposal = s
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .proposals
+                .iter()
+                .find(|p| p.from == s.team_of(from) && p.to == s.team_of(to))
+                .expect("alliance proposal")
+                .id;
+            let (s, events) = resolve_turn(
+                &s,
+                &BTreeMap::from([(
+                    to,
+                    vec![Order::RespondToProposal {
+                        proposal,
+                        accept: true,
+                        explanation: None,
+                    }],
+                )]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::TreatyActivated { .. })),
+                "alliance must activate: {events:?}"
+            );
+            s
+        };
+
+        let declare_war = |s: &GameState, by: PlayerId, against: PlayerId| -> GameState {
+            let (s, events) = resolve_turn(
+                s,
+                &BTreeMap::from([(
+                    by,
+                    vec![Order::DeclareWar {
+                        against: s.team_of(against),
+                        breach: false,
+                    }],
+                )]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::WarDeclared { .. })),
+                "war must be declared: {events:?}"
+            );
+            s
+        };
+
+        let eval = |s: &GameState, viewer: PlayerId| -> (u32, i32) {
+            let v = player_view(s, viewer);
+            let mut model = OpponentAssessments::default();
+            model.update(&v);
+            let declared = model.rivals[&AGGRESSOR_B].declared_wars;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.opponents = Some(&model);
+            p.decisions.rival_redeclare_percent = 100;
+            (declared, p.rival_redeclare_permille(s.team_of(AGGRESSOR_B)))
+        };
+
+        // 1. Same-turn declaration against a pre-existing alliance: A and C are allied first,
+        //    then B directly declares war on A. Engine `start_war_effects` gives both (A, B)
+        //    and (C, B) identical war_id, declarers, and effective_turn.
+        let same_turn = sign_alliance(&base_state(), VICTIM_A, ALLY_C);
+        let same_turn = declare_war(&same_turn, AGGRESSOR_B, VICTIM_A);
+        let d = same_turn.diplomacy.as_ref().unwrap();
+        let rel_ab = d.relation(TeamId(0), TeamId(1)).unwrap();
+        let rel_cb = d.relation(TeamId(2), TeamId(1)).unwrap();
+        assert_eq!(rel_ab.state, RelationState::War);
+        assert_eq!(rel_cb.state, RelationState::War);
+        assert_eq!(rel_ab.war_id, rel_cb.war_id);
+        assert_eq!(rel_ab.declarers, rel_cb.declarers);
+        assert_eq!(rel_ab.effective_turn, rel_cb.effective_turn);
+
+        let (decl_a, risk_a) = eval(&same_turn, VICTIM_A);
+        let (decl_c, risk_c) = eval(&same_turn, ALLY_C);
+        assert_eq!(decl_a, 1, "A counts 1 distinct initiated war, not 2");
+        assert_eq!(decl_c, 1, "C counts 1 distinct initiated war, not 2");
+        assert_eq!(
+            risk_a, 400,
+            "direct victim A must retain +250 redeclaration-risk evidence (150 * 1 + 250)"
+        );
+        assert_eq!(
+            risk_c, 400,
+            "same-turn defending ally C conservatively retains +250 because PlayerView cannot distinguish A from C"
+        );
+
+        // 2. Later alliance join: B declares war on A first, then A and C sign an Alliance on
+        //    later turns so C joins via `alliance_effects` with a strictly later effective_turn.
+        let later_join = declare_war(&base_state(), AGGRESSOR_B, VICTIM_A);
+        let later_join = sign_alliance(&later_join, VICTIM_A, ALLY_C);
+        let d = later_join.diplomacy.as_ref().unwrap();
+        let rel_ab = d.relation(TeamId(0), TeamId(1)).unwrap();
+        let rel_cb = d.relation(TeamId(2), TeamId(1)).unwrap();
+        assert_eq!(rel_ab.state, RelationState::War);
+        assert_eq!(rel_cb.state, RelationState::War);
+        assert_eq!(rel_ab.war_id, rel_cb.war_id);
+        assert_eq!(rel_ab.declarers, rel_cb.declarers);
+        assert!(
+            rel_ab.effective_turn < rel_cb.effective_turn,
+            "later join must have strictly later effective_turn: {} vs {}",
+            rel_ab.effective_turn,
+            rel_cb.effective_turn
+        );
+
+        let (decl_a, risk_a) = eval(&later_join, VICTIM_A);
+        let (decl_c, risk_c) = eval(&later_join, ALLY_C);
+        assert_eq!(decl_a, 1, "A counts 1 distinct initiated war, not 2");
+        assert_eq!(decl_c, 1, "C counts 1 distinct initiated war, not 2");
+        assert_eq!(
+            risk_a, 400,
+            "original victim A keeps +250 direct-declaration evidence when ally C joins later"
+        );
+        assert_eq!(
+            risk_c, 150,
+            "later-joining ally C drops phantom +250 while keeping genuine past-war distrust (150 * 1)"
+        );
     }
 }
