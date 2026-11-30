@@ -1304,3 +1304,325 @@ fn card_counts_are_the_written_counts_unless_the_knob_scales_them() {
     }
     assert!(counted > 0);
 }
+
+fn breach_walls_bar(s: &mut GameState, attacker_owner: PlayerId, city: CityId) -> Vec<Event> {
+    let pos = s.cities[&city].pos;
+    let adj = pos
+        .neighbors()
+        .into_iter()
+        .find(|h| s.map.contains(*h))
+        .unwrap();
+    let unit = crate::game::spawn_unit(s, attacker_owner, UnitKind::Spearman, adj);
+    let tier = s.cities[&city].wall_tier();
+    s.cities.get_mut(&city).unwrap().walls_damage = crate::combat::walls_max_hp(tier) - 5;
+    let mut fight = crate::rules::battle::plan_fight(
+        s,
+        1,
+        unit,
+        crate::rules::battle::Target::City(city),
+        crate::rules::battle::FightKind::Melee,
+    );
+    fight.damage_to_defender = 40;
+    fight.damage_to_attacker = 0;
+    let mut events = Vec::new();
+    crate::rules::battle::apply_fights(s, &[fight], &mut events);
+    s.units.remove(&unit);
+    events
+}
+
+#[test]
+fn mongols_capturing_a_walled_city_scores_breach_despite_stripping_walls() {
+    let mut s = age_game(age_setup(2, |c| c.contains(&Objective::Breach)));
+    s.player_mut(P0).faction = Faction::Mongols;
+    let capital = found(&mut s, P1, at(10, 10));
+    let walled = found(&mut s, P1, at(15, 10));
+    let wonder = found(&mut s, P1, at(15, 15));
+    for city in [capital, walled, wonder] {
+        let c = s.cities.get_mut(&city).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 2;
+    }
+    s.cities
+        .get_mut(&wonder)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Pyramids);
+    know_eras_before(&mut s, P0, 1);
+    run(&mut s);
+
+    // Capturing walled capital or wonder city strips Walls and does NOT score Breach.
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, capital, P0, &mut events);
+    crate::rules::battle::capture_city(&mut s, wonder, P0, &mut events);
+    assert_eq!(s.cities[&capital].wall_tier(), 0);
+    assert_eq!(s.cities[&wonder].wall_tier(), 0);
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 0);
+
+    // Capturing a walled non-capital, non-wonder city strips Walls AND scores Breach.
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, walled, P0, &mut events);
+    assert_eq!(
+        s.cities[&walled].wall_tier(),
+        0,
+        "Mongols still strip Walls"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityCaptured {
+            city,
+            to,
+            walled: true,
+            ..
+        } if *city == walled && *to == P0
+    )));
+    update(&mut s, &mut events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 1);
+    assert!(
+        s.player(P0).eras[&2].scored.is_some(),
+        "Mongols score Breach"
+    );
+}
+
+#[test]
+fn breaking_walls_and_capturing_same_turn_scores_breach() {
+    let mut s = age_game(age_setup(2, |c| c.contains(&Objective::Breach)));
+    found(&mut s, P1, at(10, 10)); // capital
+    let target = found(&mut s, P1, at(15, 10));
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+    }
+    know_eras_before(&mut s, P0, 1);
+    run(&mut s);
+
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = breach_walls_bar(&mut s, P0, target);
+    assert_eq!(s.cities[&target].wall_tier(), 0);
+    assert_eq!(s.cities[&target].walls_breached_by, Some(P0));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::WallsBreached {
+            city,
+            by: Some(by),
+            ..
+        } if *city == target && *by == P0
+    )));
+
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut events);
+    assert_eq!(
+        s.cities[&target].walls_breached_by, None,
+        "capture clears breach marker"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityCaptured {
+            city,
+            to,
+            walled: true,
+            ..
+        } if *city == target && *to == P0
+    )));
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 1);
+
+    // Recapturing the now-unwalled city does not score Breach.
+    let vp2 = CaptureVpSnapshot::new(&s);
+    let mut events2 = Vec::new();
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut events2);
+    assert!(events2.iter().any(|e| matches!(
+        e,
+        Event::CityCaptured {
+            city,
+            to,
+            walled: false,
+            ..
+        } if *city == target && *to == P1
+    )));
+    record_fights(&mut s, &events2, &vp2);
+    assert_eq!(s.player(P1).fight.walled, 0);
+}
+
+#[test]
+fn breaking_walls_and_capturing_on_a_subsequent_turn_scores_breach() {
+    let mut s = age_game(age_setup(2, |c| c.contains(&Objective::Breach)));
+    found(&mut s, P1, at(10, 10)); // capital
+    let target = found(&mut s, P1, at(15, 10));
+    let sack_target = found(&mut s, P1, at(15, 15));
+    for city in [target, sack_target] {
+        let c = s.cities.get_mut(&city).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 2;
+    }
+    know_eras_before(&mut s, P0, 1);
+    run(&mut s);
+
+    // Turn t: break the Walls bar.
+    breach_walls_bar(&mut s, P0, target);
+    assert_eq!(s.cities[&target].wall_tier(), 0);
+    assert_eq!(s.cities[&target].walls_breached_by, Some(P0));
+
+    // Turn t + 2: capture the city during the same siege.
+    s.turn += 2;
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut events);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityCaptured {
+            city,
+            to,
+            walled: true,
+            ..
+        } if *city == target && *to == P0
+    )));
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 1);
+
+    // Celtic sack of a city whose Walls were breached on a prior turn also counts.
+    s.player_mut(P0).faction = Faction::Celts;
+    breach_walls_bar(&mut s, P0, sack_target);
+    s.turn += 1;
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, sack_target, P0, &mut events);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityRazed {
+            city,
+            by,
+            walled: true,
+            ordered: false,
+            ..
+        } if *city == sack_target && *by == P0
+    )));
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 2);
+}
+
+#[test]
+fn peace_rebuild_and_third_party_capture_do_not_falsely_score_breach() {
+    let mut s = test_game(&[
+        (Faction::Athens, 0),
+        (Faction::Athens, 1),
+        (Faction::Athens, 2),
+    ]);
+    found(&mut s, P0, at(3, 3)); // P0 capital
+    found(&mut s, P2, at(3, 15)); // P2 capital
+    found(&mut s, P1, at(10, 10)); // P1 capital
+    let c_peace = found(&mut s, P1, at(15, 10));
+    let c_rebuild = found(&mut s, P1, at(10, 15));
+    let c_third = found(&mut s, P1, at(15, 15));
+    for city in [c_peace, c_rebuild, c_third] {
+        let c = s.cities.get_mut(&city).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+    }
+
+    // Breach all three as P0.
+    breach_walls_bar(&mut s, P0, c_peace);
+    breach_walls_bar(&mut s, P0, c_rebuild);
+    breach_walls_bar(&mut s, P0, c_third);
+    assert_eq!(s.cities[&c_peace].walls_breached_by, Some(P0));
+    assert_eq!(s.cities[&c_rebuild].walls_breached_by, Some(P0));
+    assert_eq!(s.cities[&c_third].walls_breached_by, Some(P0));
+
+    // Third party (P2) capturing a city whose Walls P0 breached does not score Breach for P2.
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, c_third, P2, &mut events);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityCaptured {
+            city,
+            to,
+            walled: false,
+            ..
+        } if *city == c_third && *to == P2
+    )));
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P2).fight.walled, 0);
+
+    // Rebuilding Walls clears walls_breached_by.
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    s.cities.get_mut(&c_rebuild).unwrap().last_attacked_turn = None;
+    let walls_item = ProductionItem::Building {
+        building: BuildingKind::Walls,
+    };
+    let cost = economy::city_production_cost(&s, &s.cities[&c_rebuild], walls_item);
+    s.cities.get_mut(&c_rebuild).unwrap().producing = Some(walls_item);
+    crate::rules::cities::produce(&mut s, c_rebuild, cost, &mut Vec::new());
+    assert_eq!(s.cities[&c_rebuild].wall_tier(), 1);
+    assert_eq!(s.cities[&c_rebuild].walls_breached_by, None);
+
+    // Making Peace between P0 and P1 clears walls_breached_by on c_peace.
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    let mut war_orders = BTreeMap::new();
+    war_orders.insert(
+        P0,
+        vec![crate::Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        }],
+    );
+    let (s, _) = crate::resolve_turn(&s, &war_orders);
+    let mut offer_orders = BTreeMap::new();
+    offer_orders.insert(
+        P0,
+        vec![crate::Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: crate::diplomacy::TreatyKind::Peace,
+            gold: 0,
+        }],
+    );
+    let (s, _) = crate::resolve_turn(&s, &offer_orders);
+    let proposal = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == crate::diplomacy::TreatyKind::Peace)
+        .expect("peace proposal")
+        .id;
+    let mut accept_orders = BTreeMap::new();
+    accept_orders.insert(
+        P1,
+        vec![crate::Order::RespondToProposal {
+            proposal,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    let (mut s, peace_events) = crate::resolve_turn(&s, &accept_orders);
+    assert!(
+        peace_events
+            .iter()
+            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
+        "peace established: {peace_events:?}"
+    );
+    assert_eq!(
+        s.cities[&c_peace].walls_breached_by, None,
+        "peace clears siege breach marker"
+    );
+
+    // Capturing the unwalled city after Peace does not score Breach.
+    let vp = CaptureVpSnapshot::new(&s);
+    let mut events = Vec::new();
+    crate::rules::battle::capture_city(&mut s, c_peace, P0, &mut events);
+    record_fights(&mut s, &events, &vp);
+    assert_eq!(s.player(P0).fight.walled, 0);
+}
+
+#[test]
+fn breach_text_explains_standing_and_broken_walls_during_war() {
+    let text = Objective::Breach.text();
+    assert!(
+        text.contains("Walls") && text.contains("broke during this war"),
+        "Breach text should explain both standing Walls and continuing eligibility after breaking Walls: {text}"
+    );
+}

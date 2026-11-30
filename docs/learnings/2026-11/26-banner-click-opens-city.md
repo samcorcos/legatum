@@ -1,4 +1,6 @@
-# A city banner click opens the city in one click, on both maps
+# [Superseded by #551] A city banner click opens the city in one click, on both maps
+
+> **Superseded (2026-11-29, issue #551):** City title banners are now **full pass-through** on both 2D (`MapCanvas.tsx`) and 3D (`Map3DView.tsx` / `marks2d.ts`) maps — they never intercept left-clicks, right-clicks, touch taps, or hover. Select/cycle a city or open its `TileCard` on the city's own hex instead. Kept below as historical context only.
 
 - A click on a city with units in it used to cycle: own units first, then the city. A garrisoned city took two
   clicks to open (issue #280). Civ 6 opens the city from its banner, so a banner click now selects the city

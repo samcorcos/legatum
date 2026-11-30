@@ -76,6 +76,7 @@ fn observations_stop_at_the_horizon_and_do_not_count_late_or_captured_production
             from: PlayerId(1),
             to: PlayerId(0),
             bounty: None,
+            walled: false,
         },
     );
     c.observe_event(

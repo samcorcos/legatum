@@ -3,7 +3,7 @@
    never the phone's out-of-flow chooser. */
 .map-lenses { position: absolute; bottom: var(--lens-bottom, 16px); left: 16px; z-index: 4; width: max-content; max-width: min(26rem, calc(100% - 32px)); color: var(--ink); background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
 /* Two exclusive lenses and the Yields checkbox share one row. */
-.lens-bar { display: flex; align-items: stretch; gap: 3px; }
+.lens-bar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; }
 .overlay-tip { display: block; }
 .overlay-toggle { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 1px 4px; color: var(--ink); background: transparent; border: 1px dashed var(--rule); font: inherit; font-size: 11px; cursor: pointer; text-align: left; white-space: nowrap; }
 .overlay-toggle:hover { border-color: var(--accent); background: var(--field); }
@@ -21,13 +21,13 @@
 /* Default lens beside a selection's panel: a small chip to the right of the dock, so the panel runs to the bottom of the window. */
 .game .map-lenses[data-chip='true'] { left: calc(16px + var(--dock-width, 352px) + 8px); width: auto; }
 .game .map-lenses[data-chip='true'] .lens-toggle { width: auto; height: 30px; min-height: 30px; padding: 4px 12px; }
-.game .map-lenses[data-chip='true'] .lens-content { right: auto; width: max-content; }
 @media (pointer: coarse) { .game .map-lenses[data-chip='true'] .lens-toggle { height: 44px; min-height: 44px; } }
 @media (max-width: 1280px) { .game { --dock-width: min(320px, calc(100vw - 32px)); } }
 .game .map-lenses[data-compact='true'] { padding: 0; border: 0; box-shadow: none; background: transparent; }
 @media (min-width: 700px) {
   /* The open chooser floats above the toggle, so the measured dock (and the city panel) keep their size. */
-  .game .map-lenses[data-compact='true'] .lens-content { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); padding: 8px 10px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002; }
+  .game .map-lenses[data-compact='true'] .lens-content { position: absolute; left: 0; width: max-content; min-width: min(20rem, calc(100vw - 32px)); max-width: min(26rem, calc(100vw - 32px)); bottom: calc(100% + 6px); padding: 8px 10px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002; }
+  .game .map-lenses[data-chip='true'] .lens-content { min-width: min(20rem, calc(100vw - var(--dock-width, 352px) - 40px)); max-width: min(26rem, calc(100vw - var(--dock-width, 352px) - 40px)); }
 }
 .lens-options button { min-height: 26px; padding: 1px 9px; color: var(--ink); background: var(--field); border: 1px solid var(--rule); font: inherit; font-size: 10.5px; cursor: pointer; white-space: nowrap; }
 .lens-options button[aria-checked='true'] { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); font-weight: 600; }
@@ -47,7 +47,7 @@
 .lens-legend p { margin: 6px 0 2px; }
 .lens-yield-key, .settlement-yields { display: inline-flex; flex-wrap: wrap; gap: 7px; }
 .lens-yield-key { gap: 2px; vertical-align: -3px; }
-.lens-yield-line { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; white-space: nowrap; }
+.lens-yield-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; white-space: normal; }
 
 .lens-yield-key > span, .settlement-yields > span { display: inline-flex; align-items: center; gap: 2px; }
 /* One scale, five joined swatches, each with its name: darker green is a better place for a city. The swatch is the band's colour at the share of it that covers the ground. */

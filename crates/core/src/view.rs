@@ -50,9 +50,17 @@ pub struct TileView {
     /// current (roads are laid for everyone to see, and never removed). 0 = none.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub road: u8,
+    /// Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and
+    /// strategic supply from this tile are 0 while occupied.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 
@@ -73,6 +81,21 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
+    /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pillaged: bool,
+}
+
+/// What pillaging the tile this unit stands on would yield right now (own units only, when legal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PillagePreview {
+    pub improvement: ImprovementKind,
+    /// Health restored (Farm/Pasture: +50, capped at 100), 0 for Gold improvements.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub heal: i32,
+    /// Instant Gold gained (Quarry/Mine/Saltpetre Works/Oil Well/Quartz Mine: 25 * (era + 1)), 0 for heal improvements.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub gold: i32,
 }
 
 /// What building an improvement does, for its production option.
@@ -80,8 +103,11 @@ pub struct TileImprovement {
 pub struct ImprovementPreview {
     pub tile: Hex,
     pub resource: crate::resources::Resource,
-    /// What the tile gains when built, at the owner's current technology.
+    /// What the tile gains when built (or repaired), at the owner's current technology.
     pub gain: Yields,
+    /// True when this item repairs a pillaged improvement (half Production/Gold cost).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repair: bool,
     /// The automatic upgrade the owner doesn't have yet: its name, technology and extra yields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade: Option<ImprovementUpgrade>,
@@ -252,6 +278,7 @@ fn shared_tiles_clone_copies_only_on_write_and_keeps_json_array() {
         resource: None,
         improvement: None,
         road: 0,
+        blocked: false,
     };
     let original: SharedTileViews = vec![tile.clone()].into();
     let mut projected = original.clone();
@@ -370,6 +397,9 @@ pub struct UnitView {
     /// An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heir_of: Option<PlayerId>,
+    /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pillage: Option<PillagePreview>,
 }
 
 /// The newest researched form a unit's upgrade skips for want of strategic supply.
@@ -748,6 +778,10 @@ pub struct CityView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revenue_office_remittance_gain: Option<i32>,
     pub walls: bool,
+    /// The viewer's team breached this city's Walls during the ongoing war (last observed;
+    /// third-party breaches and unseen fog changes are never exposed).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walls_breached: bool,
     /// Last observed completed Walls level (0 when unwalled).
     #[serde(default)]
     pub walls_level: u8,
@@ -831,6 +865,7 @@ impl CityView {
             revenue_office_upkeep_savings: None,
             revenue_office_remittance_gain: None,
             walls: city.walls,
+            walls_breached: false,
             walls_level: city.walls_level,
             walls_hp: combat::walls_hp(city.walls_level, city.walls_damage),
             walls_max_hp: combat::walls_max_hp(city.walls_level),
@@ -1441,11 +1476,19 @@ impl PlayerView {
     /// routing many units of one owner and kind on one view.
     pub fn movement_path_with(&self, entry: &EntryTable, from: Hex, to: Hex) -> Option<Vec<Hex>> {
         let map = self.tiles.terrain_map(self.width, self.height);
-        let open = |h| self.tile(h).is_some_and(|t| entry.can_enter(self, t.owner));
-        let exits = (!open(from)).then(|| self.exit_distances(map, open));
-        crate::path::find_path_by_step(map, from, to, |a, b| {
-            map.move_cost(b)
-                .filter(|_| crate::path::border_step(map, a, b, open, exits.as_deref()))
+        let tiles = self.tiles.as_slice();
+        let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
+        let from_idx = self.index(from)?;
+        let exits = (!open_idx(from_idx))
+            .then(|| self.exit_distances(map, |h| self.index(h).is_some_and(open_idx)));
+        let exits_ref = exits.as_deref();
+        crate::path::find_path_by_index(map, from, to, |ai, bi| {
+            let border_ok =
+                open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
+            if !border_ok {
+                return None;
+            }
+            map.move_cost_at(bi)
         })
     }
 
@@ -1565,15 +1608,20 @@ fn improvement_view(
     state: &GameState,
     me: PlayerId,
     t: &crate::state::Tile,
-    seen: Option<bool>,
+    seen: Option<(bool, bool)>,
 ) -> Option<TileImprovement> {
-    if seen != Some(true) {
+    let (improved, pillaged) = seen?;
+    if !improved {
         return None;
     }
     let kind = crate::improvements::kind_for(t.resource?);
     let upgraded = t.owner == Some(me)
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
-    Some(TileImprovement { kind, upgraded })
+    Some(TileImprovement {
+        kind,
+        upgraded,
+        pillaged,
+    })
 }
 
 /// The preview shown with an Improvement production option.
@@ -1587,6 +1635,7 @@ fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<Improve
         tile,
         resource,
         gain: crate::improvements::resource_yields(resource, knows),
+        repair: crate::improvements::is_repair(state, tile),
         upgrade: (!knows(upgrade_tech)).then(|| ImprovementUpgrade {
             tech: upgrade_tech,
             name: crate::improvements::name(kind, true).to_string(),
@@ -1859,7 +1908,10 @@ pub enum ViewDetail {
     ///   `turns_to_eight_at_gate`), and its `yields_after` (`CityYields::empty`) and
     ///   `food_surplus_after` (0) except for the Forge and Factory, whose Production
     ///   gain the AI prices;
-    /// - `TechOption::income_change` and `TechEffects::growth`;
+    /// - `TechOption::income_change`, `TechOption::effects` (in `research.catalog` and
+    ///   `research.available`), and `TechEffects::growth`;
+    /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`, and
+    ///   `PlayerView::objective_accounting`;
     /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
     ///   `resource_blocker`, `UnavailableOption::reason`): set
@@ -1913,6 +1965,27 @@ pub fn player_view_cached(
     let supply = (!map_only).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
+    let own_centres: BTreeSet<Hex> = state.cities_of(me).map(|c| c.pos).collect();
+    let mut blocked_hexes: BTreeSet<Hex> = state
+        .units
+        .values()
+        .filter(|u| {
+            !own_centres.contains(&u.pos)
+                && (u.owner.is_barbarian()
+                    || (crate::rules::is_military(u.kind)
+                        && crate::rules::hostile(state, me, u.owner)))
+        })
+        .map(|u| u.pos)
+        .collect();
+    if let Some(barbarians) = &state.barbarians {
+        blocked_hexes.extend(
+            barbarians
+                .camps
+                .iter()
+                .map(|c| c.pos)
+                .filter(|h| !own_centres.contains(h)),
+        );
+    }
 
     let tiles: Vec<TileView> = state
         .map
@@ -1923,6 +1996,7 @@ pub fn player_view_cached(
             let vis = visible.get(i);
             let memory = player.tile_memory.get(i).and_then(Option::as_ref);
             let explored = vis || player.explored.get(i) || memory.is_some();
+            let hex = state.map.hex_at(i);
             TileView {
                 explored,
                 visible: vis,
@@ -1936,7 +2010,7 @@ pub fn player_view_cached(
                 landmark: t.landmark,
                 wonder_found: explored
                     && t.wonder.is_some()
-                    && state.wonders_discovered.contains(&state.map.hex_at(i)),
+                    && state.wonders_discovered.contains(&hex),
                 owner: if explored || t.landmark.is_some() {
                     t.owner
                 } else {
@@ -1948,12 +2022,15 @@ pub fn player_view_cached(
                     me,
                     t,
                     if vis {
-                        Some(t.improved)
+                        Some((t.improved, t.pillaged))
                     } else {
-                        memory.filter(|_| explored).map(|m| m.improved)
+                        memory
+                            .filter(|_| explored)
+                            .map(|m| (m.improved, m.pillaged))
                     },
                 ),
                 road: if explored { t.road } else { 0 },
+                blocked: t.owner == Some(me) && blocked_hexes.contains(&hex),
             }
         })
         .collect();
@@ -1988,7 +2065,7 @@ pub fn player_view_cached(
                 // The Heir's position is public to every empire, in fog too (user, 2026-10-22).
                 || u.kind == UnitKind::HeirToTheThrone
         })
-        .map(|u| unit_view(state, me, u))
+        .map(|u| unit_view(state, me, u, supply.as_ref()))
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
@@ -2051,6 +2128,9 @@ pub fn player_view_cached(
                 .copied()
                 .filter(|building| data::is_great_work(*building))
                 .collect();
+            observed.walls_breached = observation
+                .walls_breached_by
+                .is_some_and(|by| state.team_of(by) == team);
             observed.occupation_lock = (vis || c.owner == me)
                 .then(|| crate::rules::occupation::entering_lock(state, me, c))
                 .flatten();
@@ -2172,7 +2252,11 @@ pub fn player_view_cached(
         gold_per_turn: income.gold,
         science_per_turn: income.science,
         upkeep: income.upkeep,
-        upkeep_breakdown: economy::upkeep_breakdown(state, me),
+        upkeep_breakdown: if full {
+            economy::upkeep_breakdown(state, me)
+        } else {
+            Breakdown::default()
+        },
         bankruptcy: forecasts.bankruptcy,
     };
 
@@ -2195,7 +2279,11 @@ pub fn player_view_cached(
             } else {
                 Vec::new()
             },
-            effects: crate::research::tech_effects_for(state, me, tech),
+            effects: if full {
+                crate::research::tech_effects_for(state, me, tech)
+            } else {
+                Default::default()
+            },
         }
     };
     let queue: Vec<TechId> = if player.research_queue.is_empty() {
@@ -2204,27 +2292,31 @@ pub fn player_view_cached(
         player.research_queue.clone()
     };
     let mut schedule = Vec::new();
-    let mut cumulative = 0;
-    let mut previous: Option<i32> = None;
-    for tech in &queue {
-        let cost = economy::tech_cost(state, me, *tech).total;
-        cumulative += cost;
-        // The engine completes one technology per turn, so each arrives at least a turn after
-        // the one before it however much Science is stored.
-        let turns = turns_needed(cumulative - stored, science)
-            .map(|t| previous.map_or(t, |p: i32| t.max(p + 1)));
-        previous = turns;
-        schedule.push(ScheduleSlot {
-            tech: *tech,
-            cost,
-            turns,
-            arrival_turn: turns.map(|t| state.turn + t as u32),
-        });
+    if full {
+        let mut cumulative = 0;
+        let mut previous: Option<i32> = None;
+        for tech in &queue {
+            let cost = economy::tech_cost(state, me, *tech).total;
+            cumulative += cost;
+            // The engine completes one technology per turn, so each arrives at least a turn after
+            // the one before it however much Science is stored.
+            let turns = turns_needed(cumulative - stored, science)
+                .map(|t| previous.map_or(t, |p: i32| t.max(p + 1)));
+            previous = turns;
+            schedule.push(ScheduleSlot {
+                tech: *tech,
+                cost,
+                turns,
+                arrival_turn: turns.map(|t| state.turn + t as u32),
+            });
+        }
     }
     let era = crate::eras::current_era(&player.techs);
     let skipped: Vec<TechId> =
         crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
     let era_techs = || crate::eras::era_techs(era).filter(|t| !skipped.contains(t));
+    let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
+    let available: Vec<TechOption> = catalog.iter().filter(|t| t.researchable).cloned().collect();
     let research = ResearchView {
         science_conversion: player.science_conversion,
         era,
@@ -2241,13 +2333,9 @@ pub fn player_view_cached(
         known: player.techs.iter().copied().collect(),
         skipped: skipped.clone(),
         goal: player.research_goal,
-        catalog: TechId::ALL.into_iter().map(option).collect(),
+        catalog,
         unlocks: crate::research::tech_unlocks_for(state, me, full, cache),
-        available: TechId::ALL
-            .into_iter()
-            .filter(|t| economy::tech_available(state, me, *t))
-            .map(option)
-            .collect(),
+        available,
     };
 
     let known_cities: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
@@ -2293,7 +2381,11 @@ pub fn player_view_cached(
         },
         eras,
         objective_progress: objective_progress(state, me),
-        objective_accounting: objective_accounting(state, me),
+        objective_accounting: if full {
+            objective_accounting(state, me)
+        } else {
+            Vec::new()
+        },
         development: Some(crate::projects::development_forecast_cached(
             state, me, cache,
         )),
@@ -2329,13 +2421,194 @@ pub fn player_view_cached(
     }
 }
 
-fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
+/// Omniscient view for AI-vs-AI observer mode: every tile explored and visible, all units,
+/// camps, aircraft and cities (with each city's owner detail), and every empire marked as met.
+pub fn observer_view(state: &GameState) -> PlayerView {
+    let mut view = player_view(state, PlayerId(0));
+    let tiles: Vec<TileView> = state
+        .map
+        .tiles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let hex = state.map.hex_at(i);
+            TileView {
+                explored: true,
+                visible: true,
+                terrain: Some(t.terrain),
+                ruin: t.ruin,
+                wonder: t.wonder,
+                landmark: t.landmark,
+                wonder_found: t.wonder.is_some() && state.wonders_discovered.contains(&hex),
+                owner: t.owner,
+                resource: t.resource,
+                improvement: improvement_view(
+                    state,
+                    t.owner.unwrap_or(PlayerId(0)),
+                    t,
+                    Some((t.improved, t.pillaged)),
+                ),
+                road: t.road,
+                blocked: t.owner.is_some_and(|owner| {
+                    crate::resources::tile_occupied_by_enemy(state, owner, hex)
+                }),
+            }
+        })
+        .collect();
+    view.tiles = tiles.into();
+
+    view.units = state
+        .units
+        .values()
+        .map(|u| unit_view(state, u.owner, u, None))
+        .collect();
+    view.barbarian_camps = state
+        .barbarians
+        .as_ref()
+        .map(|b| {
+            b.camps
+                .iter()
+                .map(|c| BarbarianCampView {
+                    pos: c.pos,
+                    visible: true,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut territory: BTreeMap<CityId, Vec<Hex>> = BTreeMap::new();
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        if let Some(cid) = t.city {
+            territory.entry(cid).or_default().push(state.map.hex_at(i));
+        }
+    }
+    let mut owner_ctx = BTreeMap::new();
+    let mut cities: Vec<CityView> = state
+        .cities
+        .values()
+        .map(|c| {
+            let (gold_per_turn, forecasts, supply, cache) =
+                owner_ctx.entry(c.owner).or_insert_with(|| {
+                    let income = economy::player_income(state, c.owner);
+                    let forecasts = forecast::forecast_cities(state, c.owner, &income);
+                    let supply = crate::resources::ViewSupply::new(state, c.owner);
+                    let mut cache = crate::yields_cache::ViewCache::default();
+                    cache.begin(state);
+                    (income.gold.total, forecasts, supply, cache)
+                });
+            let military_units = forecasts.military_units;
+            let observation = CityMemory::from(c);
+            let mut observed = CityView::observed(
+                &observation,
+                c.pos,
+                true,
+                Some(city_detail(
+                    state,
+                    c,
+                    territory.remove(&c.id).unwrap_or_default(),
+                    forecasts.production_costs.remove(&c.id),
+                    forecasts.stalls.remove(&c.id),
+                    military_units,
+                    *gold_per_turn,
+                    ViewDetail::Full,
+                    supply,
+                    cache,
+                )),
+                state.player(c.owner).faction,
+                state.setup.rule_experiments,
+                state.era_of(c.owner),
+            );
+            observed.great_works = c
+                .buildings
+                .iter()
+                .copied()
+                .filter(|building| data::is_great_work(*building))
+                .collect();
+            observed.walls_breached = c.walls_breached_by.is_some();
+            observed.original_capital = c.original_capital;
+            observed.original_capital_of = observed.original_capital.then_some(c.founder);
+            observed.founder = Some(c.founder);
+            observed.walls_building = matches!(
+                c.producing,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::Walls | BuildingKind::UpgradeWalls
+                })
+            );
+            if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
+                let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
+                let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
+                    .clamp(0, 1000) as u16;
+                observed.construction = Some(ConstructionView {
+                    building,
+                    tile,
+                    stage: if progress >= 750 {
+                        3
+                    } else if progress >= 400 {
+                        2
+                    } else if progress >= 100 {
+                        1
+                    } else {
+                        0
+                    },
+                    progress,
+                });
+            }
+            if state.player(c.owner).faction == Faction::Switzerland {
+                observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
+            }
+            observed
+        })
+        .collect();
+    cities.sort_by_key(|c| c.id);
+    view.cities = cities.into();
+
+    let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();
+    view.aircraft = teams
+        .iter()
+        .flat_map(|&team| aircraft_views(state, team))
+        .collect();
+    view.air_sightings = Vec::new();
+    let mut diplomacy = (*view.diplomacy).clone();
+    diplomacy.met = teams.into_iter().filter(|&t| t != view.team).collect();
+    view.diplomacy = diplomacy.into();
+    view
+}
+
+fn unit_view(
+    state: &GameState,
+    me: PlayerId,
+    u: &Unit,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> UnitView {
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
+    let unit_supply = own.then_some(supply).flatten();
     // The upgrade this unit takes: the most advanced researched form its supply allows.
     let plan = own
-        .then(|| crate::rules::units::supplied_upgrade_plan(state, u.owner, u, |_| 0))
+        .then(|| {
+            crate::rules::units::supplied_upgrade_plan_with_supply(
+                state,
+                u.owner,
+                u,
+                |_| 0,
+                unit_supply,
+            )
+        })
         .flatten();
+    let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
+        crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
+    });
+    let upgrade_cost = if own {
+        plan.as_ref().and_then(|(_, _, price)| {
+            (upgrade_supply_blocker.is_none()
+                && state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
+                && state.player(u.owner).gold >= price.total)
+                .then_some(price.total)
+        })
+    } else {
+        None
+    };
+    let unsupplied = crate::resources::unit_unsupplied(state, u);
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -2385,7 +2658,10 @@ fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
         heir_of: u.heir_of,
-        upgrade_cost: if own { upgrade_cost(state, u) } else { None },
+        pillage: own
+            .then(|| crate::rules::units::pillage_preview(state, me, u))
+            .flatten(),
+        upgrade_cost,
         upgrade_to: plan.as_ref().map(|plan| plan.0),
         upgrade_steps: plan.as_ref().map(|plan| plan.1.clone()).unwrap_or_default(),
         upgrade_breakdown: plan.as_ref().map(|plan| plan.2.clone()),
@@ -2393,16 +2669,21 @@ fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
             .as_ref()
             .and_then(|plan| crate::resources::unit_upgrade_need_to(u, plan.0)),
         upgrade_held_back: own
-            .then(|| crate::rules::units::upgrade_held_back(state, u.owner, u))
+            .then(|| {
+                crate::rules::units::upgrade_held_back_with_supply(
+                    state,
+                    u.owner,
+                    u,
+                    plan.as_ref().map(|p| p.0),
+                    unit_supply,
+                )
+            })
             .flatten()
             .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
 
-        unsupplied: crate::resources::unit_unsupplied(state, u),
-        unsupplied_loss: crate::resources::unit_unsupplied(state, u)
-            .map(|_| crate::resources::unsupplied_penalty(stats.strength)),
-        upgrade_supply_blocker: plan
-            .as_ref()
-            .and_then(|plan| crate::resources::upgrade_blocker(state, u.owner, u, plan.0, 0)),
+        unsupplied,
+        unsupplied_loss: unsupplied.map(|_| crate::resources::unsupplied_penalty(stats.strength)),
+        upgrade_supply_blocker,
         siege: u.siege,
         siege_offer: (own
             && data::can_have_siege(u.kind)
@@ -2419,13 +2700,6 @@ fn unit_view(state: &GameState, me: PlayerId, u: &Unit) -> UnitView {
                 }
             }),
     }
-}
-
-/// Gold to upgrade this unit now: in its owner's territory, with the tech, and affordable.
-fn upgrade_cost(state: &GameState, u: &Unit) -> Option<i32> {
-    crate::rules::units::check_upgrade(state, u.owner, u.id, state.player(u.owner).gold)
-        .ok()
-        .map(|(_, cost)| cost)
 }
 
 /// The upkeep effect of building one more of `item` now, given `military_units` (the player's
@@ -2907,6 +3181,7 @@ pub(crate) mod tests {
                 original_capital: is_capital,
                 greece_captive_paid: Default::default(),
                 occupied_from: None,
+                walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
             },
@@ -4019,5 +4294,77 @@ pub(crate) mod tests {
             0,
             "the dead hold nothing"
         );
+    }
+
+    #[test]
+    fn observer_view_preserves_pillaged_and_blocked_tiles() {
+        let mut s = test_state(20, 14);
+        add_city(&mut s, P0, at(3, 3), 2);
+        let p2_city = at(15, 10);
+        add_city(&mut s, P2, p2_city, 2);
+
+        let pillaged_hex = at(16, 10);
+        let blocked_hex = at(14, 10);
+        let friendly_hex = at(15, 9);
+        let empty_owned_hex = at(15, 11);
+
+        let tile = s.map.get_mut(pillaged_hex).unwrap();
+        tile.resource = Some(crate::Resource::Wheat);
+        tile.improved = true;
+        tile.pillaged = true;
+
+        // P3 is at War with P2, while P0 has no vision near P2's territory.
+        spawn_unit(&mut s, P3, UnitKind::Spearman, blocked_hex);
+        spawn_unit(&mut s, P2, UnitKind::Spearman, friendly_hex);
+        visibility::update_explored(&mut s);
+
+        let idx = |hex: Hex| s.map.index(hex).unwrap();
+
+        let god = observer_view(&s);
+        let god_pillaged = &god.tiles[idx(pillaged_hex)];
+        assert!(god_pillaged.visible && god_pillaged.explored);
+        assert!(
+            god_pillaged
+                .improvement
+                .as_ref()
+                .is_some_and(|i| i.pillaged),
+            "observer God view must expose pillaged improvements"
+        );
+        assert!(
+            god.tiles[idx(blocked_hex)].blocked,
+            "observer God view must mark enemy-occupied owned tiles as blocked"
+        );
+        assert!(
+            !god.tiles[idx(friendly_hex)].blocked,
+            "friendly military units must not block their own tile"
+        );
+        assert!(
+            !god.tiles[idx(empty_owned_hex)].blocked,
+            "unoccupied owned tiles must not be blocked"
+        );
+        assert!(
+            !god.tiles[idx(p2_city)].blocked,
+            "city centres must not be blocked"
+        );
+
+        // Faction views retain normal fog-of-war boundaries.
+        let p0_view = player_view(&s, P0);
+        let p0_pillaged = &p0_view.tiles[idx(pillaged_hex)];
+        assert!(!p0_pillaged.explored && !p0_pillaged.visible);
+        assert!(p0_pillaged.improvement.is_none());
+        assert!(!p0_pillaged.blocked);
+        let p0_blocked = &p0_view.tiles[idx(blocked_hex)];
+        assert!(!p0_blocked.explored && !p0_blocked.visible);
+        assert!(!p0_blocked.blocked);
+
+        // The owning faction still sees its own pillaged and blocked tiles.
+        let p2_view = player_view(&s, P2);
+        assert!(
+            p2_view.tiles[idx(pillaged_hex)]
+                .improvement
+                .as_ref()
+                .is_some_and(|i| i.pillaged)
+        );
+        assert!(p2_view.tiles[idx(blocked_hex)].blocked);
     }
 }

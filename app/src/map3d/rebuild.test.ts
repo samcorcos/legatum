@@ -91,4 +91,60 @@ describe('3D rebuild maths', () => {
     expect(field.col).toEqual(expected.col);
     expect(field.height).toEqual(expected.height);
   });
+
+  it('invalidates static 3D layers on pillage and repair transitions', async () => {
+    const { viewDelta } = await import('./rebuildDelta');
+    const w = 6, h = 6;
+    const mkView = (pillaged: boolean) => ({
+      width: w,
+      height: h,
+      cities: [],
+      players: [],
+      tiles: Array.from({ length: w * h }, (_, i) => ({
+        explored: true,
+        visible: true,
+        terrain: 'Plains',
+        owner: i === 10 ? 0 : null,
+        road: 0,
+        improvement: i === 10 ? { kind: 'Farm', pillaged } : null,
+      })),
+    }) as unknown as PlayerView;
+    const intact = mkView(false);
+    const pillaged = mkView(true);
+    const wdIntact = worldFrom(intact);
+    const wdPillaged = worldFrom(pillaged);
+    expect(viewDelta(intact, intact, wdIntact, wdIntact).staticChanged).toBe(false);
+    expect(viewDelta(intact, pillaged, wdIntact, wdPillaged).staticChanged).toBe(true);
+    expect(viewDelta(pillaged, intact, wdPillaged, wdIntact).staticChanged).toBe(true);
+  });
+
+  it('darkens pillaged improvements and adds a charred mark in 3D cityKit', async () => {
+    const THREE = await import('three');
+    const { buildCityKit } = await import('./cityKit');
+    const w = 6, h = 6;
+    const mkView = (pillaged: boolean) => ({
+      width: w,
+      height: h,
+      cities: [],
+      players: [],
+      tiles: Array.from({ length: w * h }, (_, i) => ({
+        explored: true,
+        visible: true,
+        terrain: 'Plains',
+        owner: i === 10 ? 0 : null,
+        road: 0,
+        improvement: i === 10 ? { kind: 'Farm', pillaged } : null,
+      })),
+    }) as unknown as PlayerView;
+    const intact = mkView(false);
+    const pillaged = mkView(true);
+    const intactMeshes = buildCityKit(intact, worldFrom(intact), () => 0);
+    const pillagedMeshes = buildCityKit(pillaged, worldFrom(pillaged), () => 0);
+    expect(intactMeshes.some((m) => m.name === 'pillaged-mark')).toBe(false);
+    expect(pillagedMeshes.some((m) => m.name === 'pillaged-mark')).toBe(true);
+    const intactFarm = intactMeshes[0] as InstanceType<typeof THREE.InstancedMesh>;
+    const pillagedFarm = pillagedMeshes.find((m) => m.name !== 'pillaged-mark') as InstanceType<typeof THREE.InstancedMesh>;
+    expect(intactFarm.instanceColor!.getX(0)).toBeGreaterThan(0.9);
+    expect(pillagedFarm.instanceColor!.getX(0)).toBeLessThan(0.5);
+  });
 });

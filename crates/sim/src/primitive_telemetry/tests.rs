@@ -220,6 +220,7 @@ fn marches_require_real_quota_progress_and_sieges_exclude_captures_and_casualtie
             from: PlayerId(1),
             to: me,
             bounty: None,
+            walled: false,
         }],
         None,
     );

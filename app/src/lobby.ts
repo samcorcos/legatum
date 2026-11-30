@@ -2,6 +2,7 @@
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
+import { localGet, localSet } from './platform/storage';
 import { colorFactions } from './theme';
 import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
 
@@ -39,6 +40,8 @@ export interface Lobby {
   search?: boolean;
   /** Coach questions: Hard plus "why did you do that?" for the human seat. App-side only; never in the game setup. */
   training?: boolean;
+  /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
+  observer?: boolean;
 }
 
 
@@ -83,34 +86,20 @@ const storedLevel = (value: unknown): unknown => value === 'HardSearch' || value
 
 export function readDifficultyPreference(): DifficultyPreference | null {
   try {
-    const raw = globalThis.localStorage?.getItem(LOBBY_DIFFICULTY_KEY);
+    const raw = localGet(LOBBY_DIFFICULTY_KEY);
     if (raw) {
       const value = JSON.parse(raw) as DifficultyPreference;
       const level = storedLevel(value?.level);
       // Older preferences may have per-seat overrides. The saved game-wide level wins.
       if (value && isLevel(level)) return { level };
     }
-  } catch { /* Storage can be unavailable. */ }
+  } catch { /* Malformed JSON. */ }
   return null;
 }
 
 export function rememberDifficulty(lobby: Lobby): boolean {
-  try {
-    if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) }));
-    return true;
-  } catch { return false; }
+  return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
-
-export const DIFFICULTY_LABEL: Record<AiLevel, string> = {
-  Easy: 'Easy',
-  Normal: 'Normal',
-  Hard: 'Hard',
-  Training: 'Training (slower turns)',
-};
-
-/** The closed select and the narrow all-AI control show the short name. */
-export const DIFFICULTY_SHORT: Record<AiLevel, string> = { ...DIFFICULTY_LABEL, Training: 'Training' };
 
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
@@ -177,7 +166,7 @@ function ai(i: number, team: number, level: AiLevel): Slot {
  */
 export function applyPreset(l: Lobby, preset: PresetId): Lobby {
   if (preset === 'custom') return { ...l, preset };
-  const humans = l.mode === 'solo' ? 1 : 2;
+  const humans = l.mode === 'solo' ? (l.observer ? 0 : 1) : 2;
   const keep = l.slots.filter((s) => humanKind(s.kind));
   const slots: Slot[] = [];
   const seats = preset === 'ffa' ? MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default : MAX_PLAYERS;
@@ -238,6 +227,23 @@ export function removeSlot(l: Lobby, i: number): Lobby {
 export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
   const fields = levelFields(level);
   return { ...l, ...fields, slots: l.slots.map((s) => (s.kind === 'ai' ? { ...s, ...fields } : s)) };
+}
+
+/** Toggle AI-vs-AI observer mode (solo lobby only): switches seat 0 between You and AI. */
+export function setObserver(l: Lobby, observer: boolean): Lobby {
+  if (l.mode !== 'solo' || !!l.observer === observer) return l;
+  const slots = l.slots.map((s, i) => {
+    if (i !== 0) return s;
+    const kind: SlotKind = observer ? 'ai' : 'you';
+    const next: Slot = {
+      ...s,
+      kind,
+      ...(observer ? levelFields(levelOf(l)) : {}),
+    };
+    if (isDefaultName(s.name)) next.name = defaultName(kind, 0);
+    return next;
+  });
+  return { ...l, observer, training: observer ? false : l.training, slots };
 }
 
 export function activeCount(l: Lobby): number {

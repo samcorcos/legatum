@@ -7,8 +7,8 @@ import { buildingArtSlug, itemArtUrl } from '../unlockArt';
 import { tintedIcon } from '../icons';
 import { HEX_SIZE, isFar } from './grid';
 import { ATLAS } from './style';
-import { cityArtFootprint } from './cityArt';
-import { CITY_DROP, CITY_WORLD } from './terrain';
+import { cityDrawDrop, cityArtFootprint } from './cityArt';
+import { CITY_WORLD } from './terrain';
 
 export interface Landmark { city: number; owner: number; building: BuildingKind; tile: number; hex: Hex }
 
@@ -80,7 +80,7 @@ function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [numbe
 
 /** A city's painted town and its walls (`cityArtFootprint`: the full ground oval, roofs and walls), for a hex centre on screen. */
 export function townCover(c: { x: number; y: number }, hexPx: number): Rect {
-  const f = cityArtFootprint(CITY_WORLD, CITY_DROP), z = hexPx / HEX_SIZE;
+  const f = cityArtFootprint(CITY_WORLD, cityDrawDrop()), z = hexPx / HEX_SIZE;
   return { x: c.x + f.x0 * z, y: c.y + f.y0 * z, w: (f.x1 - f.x0) * z, h: (f.y1 - f.y0) * z };
 }
 

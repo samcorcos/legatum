@@ -335,6 +335,7 @@ fn apply_order(
                     t.city = None;
                     t.owner = None;
                     t.improved = false;
+                    t.pillaged = false;
                     t.landmark = None;
                 }
             }
@@ -853,6 +854,7 @@ pub(crate) fn found_city_at(
             original_capital,
             greece_captive_paid: BTreeSet::new(),
             occupied_from: None,
+            walls_breached_by: None,
             founded_turn: state.turn,
             resistance: 0,
         },
@@ -874,6 +876,7 @@ pub(crate) fn found_city_at(
             t.city = Some(id);
             // A city on an improved tile replaces the improvement.
             t.improved &= h != pos;
+            t.pillaged &= h != pos;
         }
     }
     events.push(Event::CityFounded {
@@ -1319,6 +1322,7 @@ fn complete_item(
                 city.walls_level = level;
             }
             city.walls_damage = 0;
+            city.walls_breached_by = None;
             city.buildings.remove(&BuildingKind::Castle);
             city.buildings.remove(&BuildingKind::StarFort);
         }
@@ -1331,6 +1335,7 @@ fn complete_item(
                 let city = state.cities.get_mut(&id).expect("city exists");
                 city.walls_level = 1;
                 city.walls_damage = 0;
+                city.walls_breached_by = None;
             }
             if let ProductionItem::Wonder { tile, .. } = item {
                 crate::landmarks::complete(state, id, building, tile);

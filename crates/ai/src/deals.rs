@@ -12,10 +12,26 @@
 //!   partner becomes one (`open_borders_score`, `borders_threat`).
 //!
 //! Every number is read from the AI's own view: public armies and treasuries, visible units.
-use crate::diplomacy::{nearest_known, strength};
+use crate::diplomacy::{TreatyBudget, nearest_known, strength};
 use crate::scripted::Planner;
-use legatum_core::diplomacy::{PeaceProposal, RelationState, TreatyKind};
+use legatum_core::diplomacy::{
+    MAX_DEAL_GOLD, PeaceProposal, ProposalId, RelationState, TreatyKind,
+};
 use legatum_core::{Order, PlayerId, TeamId, UnitKind};
+
+/// Result of asking an AI what Gold term makes a treaty offer acceptable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DealSuggestion {
+    /// The AI will accept with `gold` on the offer (positive = proposer pays AI,
+    /// negative = AI pays proposer, zero = no Gold). `affordable` is true when
+    /// `gold <= max_payer_gold` (always true when `gold <= 0`).
+    Accepted { gold: i32, affordable: bool },
+    /// The AI will not accept at any Gold within `[-MAX_DEAL_GOLD..=MAX_DEAL_GOLD]`.
+    Refused,
+    /// Easy's seeded inattention (`difficulty::order_lapses`) drops the response order this turn,
+    /// so the AI would not answer on this turn regardless of Gold.
+    NoAnswer,
+}
 
 /// Our side's army against theirs at or below this percent: we are losing the war.
 pub(crate) const LOSING_PERCENT: i32 = 70;
@@ -346,6 +362,181 @@ impl Planner<'_> {
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
     }
+
+    /// Whether an incoming `kind` proposal from `from_team` can legally receive an acceptance
+    /// from `v.team`. Differs from `diplomatic_action_legal(&ProposeTreaty { to: from_team, .. })`
+    /// only in betrayal cooldown direction: if `v.team` betrayed `from_team`, `v.team` cannot
+    /// send an Alliance offer to `from_team`, but `from_team` can still send one to `v.team`
+    /// and `v.team` can accept it; conversely, if `from_team` betrayed `v.team`, `from_team`
+    /// cannot send an Alliance offer (and `treaty_score` also refuses a betrayer).
+    fn incoming_treaty_legal(&self, from_team: TeamId, kind: TreatyKind) -> bool {
+        let v = self.view();
+        let probe = Order::ProposeTreaty {
+            to: from_team,
+            kind,
+            gold: 0,
+        };
+        let Some(action) = v
+            .diplomacy
+            .actions
+            .iter()
+            .find(|a| legatum_core::diplomacy::same_action(&a.order, &probe))
+        else {
+            return false;
+        };
+        if kind == TreatyKind::Alliance
+            && v.diplomacy
+                .betrayals
+                .iter()
+                .any(|b| b.by == from_team && b.against == v.team)
+        {
+            return false;
+        }
+        let Some(reason) = action.blocked_reason.as_deref() else {
+            return true;
+        };
+        if kind != TreatyKind::Alliance {
+            return false;
+        }
+        let blocked_by_own_betrayal = v.diplomacy.betrayals.iter().any(|b| {
+            b.by == v.team
+                && b.against == from_team
+                && reason.contains(&format!(
+                    "until turn {}: betrayed on turn {}",
+                    b.until, b.turn
+                ))
+        });
+        let has_outstanding_proposal = v.diplomacy.proposals.iter().any(|p| {
+            (p.from == from_team && p.to == v.team) || (p.from == v.team && p.to == from_team)
+        });
+        blocked_by_own_betrayal && !has_outstanding_proposal
+    }
+
+    /// Find the exact integer Gold threshold at which this AI accepts an incoming `kind` offer
+    /// from `from_team`.
+    ///
+    /// Reuses the shared response preparation, legality, `response_base_score`, and
+    /// `deal_response_score` logic from `plan_diplomacy` and binary-searches
+    /// `[-max_receiver_gold..=MAX_DEAL_GOLD]`:
+    /// - Negative `gold`: AI will pay up to `-gold` Gold (exact maximum the proposer can demand).
+    /// - Zero `gold`: AI accepts with no Gold (and refuses to pay even 1 Gold).
+    /// - Positive `gold`: exact minimum Gold the proposer must pay for the AI to accept.
+    /// - `Refused`: AI will not accept at any Gold within `[-MAX_DEAL_GOLD..=MAX_DEAL_GOLD]`.
+    /// - `NoAnswer`: Easy's seeded lapse would drop the response order this turn.
+    pub(crate) fn suggest_deal_gold(
+        &mut self,
+        from_team: TeamId,
+        kind: TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        let v = self.view();
+        if v.diplomacy.legacy || from_team == v.team {
+            return DealSuggestion::Refused;
+        }
+        let probe = Order::ProposeTreaty {
+            to: from_team,
+            kind,
+            gold: 0,
+        };
+        if !self.incoming_treaty_legal(from_team, kind) {
+            return DealSuggestion::Refused;
+        }
+        let open = TreatyBudget::of(v);
+        let first_score = self
+            .treaty_score(from_team, kind, &probe, &open)
+            .unwrap_or(i32::MIN);
+        let synthetic_id = ProposalId(
+            v.diplomacy
+                .proposals
+                .iter()
+                .map(|p| p.id.0)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1),
+        );
+        let (budget, earlier_decisions, _) =
+            self.prepare_and_answer_incoming(Some((std::cmp::Reverse(first_score), synthetic_id)));
+        let earlier_count = earlier_decisions
+            .iter()
+            .filter(|o| {
+                !(self.rushing()
+                    && matches!(
+                        o,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: true,
+                            ..
+                        } if v
+                            .diplomacy
+                            .proposals
+                            .iter()
+                            .any(|offer| offer.id == *proposal && offer.kind == TreatyKind::Alliance)
+                    ))
+            })
+            .count();
+        let response_index = self.orders.len() + earlier_count;
+        if crate::difficulty::order_lapses(self.difficulty, self.seed, v, response_index) {
+            return DealSuggestion::NoAnswer;
+        }
+        let oath_target = self.sparta_expedition_target();
+        let base_score = self.response_base_score(from_team, kind, &probe, &budget, oath_target);
+        let deals = self.deals_on();
+        let accepts = |gold: i32| -> bool {
+            let score = if deals {
+                let proposal = PeaceProposal {
+                    id: synthetic_id,
+                    kind,
+                    from: from_team,
+                    to: v.team,
+                    proposer: PlayerId(0),
+                    created_turn: v.turn,
+                    respond_by: v.turn + 1,
+                    relation_version: 0,
+                    gold,
+                    consents: Vec::new(),
+                    needs: vec![v.team],
+                    required_teams: vec![from_team, v.team],
+                    explanation: None,
+                };
+                self.deal_response_score(&proposal, from_team, base_score)
+            } else {
+                base_score
+            };
+            score.is_some_and(|s| s >= 0)
+        };
+
+        if !deals {
+            return if accepts(0) {
+                DealSuggestion::Accepted {
+                    gold: 0,
+                    affordable: true,
+                }
+            } else {
+                DealSuggestion::Refused
+            };
+        }
+
+        let max_pay = max_payer_gold.clamp(0, MAX_DEAL_GOLD);
+        let max_recv = max_receiver_gold.clamp(0, MAX_DEAL_GOLD);
+        let mut lo = -max_recv;
+        let mut hi = MAX_DEAL_GOLD;
+        if !accepts(hi) {
+            return DealSuggestion::Refused;
+        }
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if accepts(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        DealSuggestion::Accepted {
+            gold: lo,
+            affordable: lo <= max_pay,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -480,5 +671,639 @@ mod tests {
         assert_eq!(p.gold_left, 400);
         // The truce offer is a fifth of what is left.
         assert_eq!(p.truce_offer(), 80);
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_exact_max_extraction_when_ai_is_losing() {
+        let enemy = TeamId(1);
+        let v = war_view(40); // AI army 40 vs enemy 100 -> losing war
+        let mut p = planner(&v);
+        assert!(p.losing_war(enemy));
+        let cap = p.truce_cap(); // 33% of 500 = 165
+        assert_eq!(cap, 165);
+
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        assert_eq!(
+            suggestion,
+            DealSuggestion::Accepted {
+                gold: -cap,
+                affordable: true,
+            }
+        );
+
+        // Verify exact threshold: accepts at -cap, rejects at -(cap + 1).
+        let probe = Order::ProposeTreaty {
+            to: enemy,
+            kind: TreatyKind::Peace,
+            gold: 0,
+        };
+        let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
+        assert!(
+            p.deal_response_score(&peace_from_enemy(-cap), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+        assert!(
+            !p.deal_response_score(&peace_from_enemy(-cap - 1), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+
+        // Respects receiver treasury cap when AI has less liquid Gold than truce_cap.
+        let mut p2 = planner(&v);
+        assert_eq!(
+            p2.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 80),
+            DealSuggestion::Accepted {
+                gold: -80,
+                affordable: true,
+            }
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_exact_min_payment_when_ai_is_winning() {
+        let enemy = TeamId(1);
+        let mut v = war_view(200); // AI army 200 vs enemy 100 -> winning war
+        v.players[0].faction = Faction::India;
+        let make_planner = || {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.plan_routing = true;
+            p.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Peace { with: enemy },
+                start_turn: v.turn - 5,
+                review_turn: v.turn + 5,
+                reserve: 0,
+                value: 0,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            p
+        };
+        let mut p = make_planner();
+        assert!(p.winning_war(enemy));
+        // tribute = 25% of 500 = 125; AI refuses while pays_us * 2 < 125, so min is 63.
+        assert_eq!(p.tribute(enemy), 125);
+
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        let DealSuggestion::Accepted { gold, affordable } = suggestion else {
+            panic!("expected Accepted, got {suggestion:?}");
+        };
+        assert!(
+            gold >= 63,
+            "expected at least half tribute (63), got {gold}"
+        );
+        assert!(affordable);
+
+        // Verify exact threshold: accepts at `gold`, rejects at `gold - 1`.
+        let probe = Order::ProposeTreaty {
+            to: enemy,
+            kind: TreatyKind::Peace,
+            gold: 0,
+        };
+        let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
+        assert!(
+            p.deal_response_score(&peace_from_enemy(gold), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+        assert!(
+            !p.deal_response_score(&peace_from_enemy(gold - 1), enemy, base)
+                .is_some_and(|s| s >= 0)
+        );
+
+        // Reports affordable: false when proposer cannot afford the threshold.
+        let mut p2 = make_planner();
+        assert_eq!(
+            p2.suggest_deal_gold(enemy, TreatyKind::Peace, gold - 1, 500),
+            DealSuggestion::Accepted {
+                gold,
+                affordable: false,
+            }
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_returns_refused_when_ai_will_not_accept() {
+        let enemy = TeamId(1);
+        let mut v = war_view(200);
+        // Fresh war on turn 50 (effective_turn == turn) with no danger -> wants_peace is false.
+        v.diplomacy.relations[0].effective_turn = 50;
+        let mut p = planner(&v);
+        assert!(!p.wants_peace(enemy));
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500),
+            DealSuggestion::Refused
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_handles_open_borders_harmless_and_threat() {
+        let other = TeamId(1);
+        let peace_state = || {
+            let mut setup = GameSetup::all_ai(44);
+            setup.width = 28;
+            setup.height = 20;
+            setup.players.truncate(2);
+            setup.deals = true;
+            let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+            for (player, pos) in [(0, Hex::from_offset(4, 6)), (1, Hex::from_offset(24, 15))] {
+                let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            visibility::update_explored(&mut s);
+            let teams = s.teams();
+            s.diplomacy.as_mut().unwrap().meet_all(&teams);
+            for p in &mut s.players {
+                p.gold = 500;
+            }
+            s.turn = 50;
+            s
+        };
+
+        // Harmless distant neighbour at Peace -> accepts Open Borders for 1 Gold.
+        let s_harmless = peace_state();
+        let v = player_view(&s_harmless, PlayerId(0));
+        let mut p = planner(&v);
+        assert!(!p.borders_threat(other, Threat::Open));
+        assert_eq!(
+            p.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 1,
+                affordable: true,
+            }
+        );
+
+        // Threatening neighbour (military unit next to our city) -> Refused at any Gold.
+        let mut s_threat = peace_state();
+        spawn_unit(
+            &mut s_threat,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6),
+        );
+        visibility::update_explored(&mut s_threat);
+        let v_threat = player_view(&s_threat, PlayerId(0));
+        let mut p_threat = planner(&v_threat);
+        assert!(p_threat.borders_threat(other, Threat::Open));
+        assert_eq!(
+            p_threat.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            DealSuggestion::Refused
+        );
+    }
+
+    fn three_player_state(at_war: bool) -> GameState {
+        let mut setup = GameSetup::all_ai(44);
+        setup.width = 28;
+        setup.height = 20;
+        setup.players.truncate(3);
+        setup.deals = true;
+        let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+        for (player, pos) in [
+            (0, Hex::from_offset(4, 6)),
+            (1, Hex::from_offset(24, 6)),
+            (2, Hex::from_offset(24, 15)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&teams);
+        if at_war {
+            for r in &mut d.relations {
+                if r.a == TeamId(0) || r.b == TeamId(0) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 1;
+                }
+            }
+        }
+        for p in &mut s.players {
+            p.gold = 500;
+        }
+        s.turn = 50;
+        s
+    }
+
+    fn push_incoming(
+        s: &mut GameState,
+        id: u32,
+        from: TeamId,
+        kind: TreatyKind,
+        gold: i32,
+    ) -> ProposalId {
+        let pid = ProposalId(id);
+        let turn = s.turn;
+        let d = s.diplomacy.as_mut().unwrap();
+        let rel_ver = d
+            .relations
+            .iter()
+            .find(|r| r.between(from, TeamId(0)))
+            .map_or(0, |r| r.version);
+        d.proposals.push(PeaceProposal {
+            id: pid,
+            kind,
+            from,
+            to: TeamId(0),
+            proposer: PlayerId(from.0),
+            created_turn: turn,
+            respond_by: turn + 1,
+            relation_version: rel_ver,
+            gold,
+            consents: vec![from],
+            needs: vec![TeamId(0)],
+            required_teams: vec![from, TeamId(0)],
+            explanation: None,
+        });
+        pid
+    }
+
+    fn response_accept(orders: &[Order], pid: ProposalId) -> Option<bool> {
+        orders.iter().find_map(|o| match o {
+            Order::RespondToProposal {
+                proposal, accept, ..
+            } if *proposal == pid => Some(*accept),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn suggest_deal_gold_accounts_for_earlier_accepted_peace_and_matches_live_orders() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let mut s = three_player_state(true);
+        // Give enemies stronger armies so AI (player 0) is losing both wars.
+        for _ in 0..3 {
+            spawn_unit(
+                &mut s,
+                PlayerId(1),
+                UnitKind::Spearman,
+                Hex::from_offset(23, 6),
+            );
+            spawn_unit(
+                &mut s,
+                PlayerId(2),
+                UnitKind::Spearman,
+                Hex::from_offset(23, 15),
+            );
+        }
+        visibility::update_explored(&mut s);
+
+        // Team 2 already sent a Peace offer asking AI to pay 165 Gold (full 33% of 500).
+        // Accepting it first leaves 335 Gold, so Team 1's truce_cap drops to 335 * 33 / 100 = 110.
+        let p_team2 = push_incoming(&mut s, 1, TeamId(2), TreatyKind::Peace, -165);
+        let v = player_view(&s, PlayerId(0));
+
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
+        let suggestion = brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 500, 500);
+        let DealSuggestion::Accepted { gold, affordable } = suggestion else {
+            panic!("expected Accepted, got {suggestion:?}");
+        };
+        assert_eq!(gold, -110, "expected reduced cap after earlier 165g Peace");
+        assert!(affordable);
+
+        // End-to-end check: run actual Brain::orders with Team 1's offer at `gold` (-110) -> accepted!
+        let mut s_ok = s.clone();
+        let p_ok = push_incoming(&mut s_ok, 2, TeamId(1), TreatyKind::Peace, gold);
+        let v_ok = player_view(&s_ok, PlayerId(0));
+        let mut b_ok =
+            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
+        let orders_ok = b_ok.orders(&v_ok);
+        assert_eq!(response_accept(&orders_ok, p_team2), Some(true));
+        assert_eq!(
+            response_accept(&orders_ok, p_ok),
+            Some(true),
+            "live AI must accept at quoted Gold ({gold})"
+        );
+
+        // End-to-end check: 1 Gold worse for the AI (`gold - 1` = -111) -> rejected!
+        let mut s_worse = s.clone();
+        let p_worse = push_incoming(&mut s_worse, 2, TeamId(1), TreatyKind::Peace, gold - 1);
+        let v_worse = player_view(&s_worse, PlayerId(0));
+        let mut b_worse =
+            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
+        let orders_worse = b_worse.orders(&v_worse);
+        assert_eq!(response_accept(&orders_worse, p_team2), Some(true));
+        assert_eq!(
+            response_accept(&orders_worse, p_worse),
+            Some(false),
+            "live AI must reject at 1 Gold worse ({})",
+            gold - 1
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_accounts_for_earlier_accepted_alliance_and_matches_live_orders() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let mut s = three_player_state(false);
+        let v_alone = player_view(&s, PlayerId(0));
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        let DealSuggestion::Accepted {
+            gold: gold_alone, ..
+        } = brain.suggest_deal_gold(&v_alone, TeamId(1), TreatyKind::Alliance, 999, 500)
+        else {
+            panic!("expected Alliance quote without competing offer");
+        };
+
+        // Team 2 already sent a generous Alliance offer (pays AI 500g) so AI accepts it first,
+        // committing an Alliance slot (+6 penalty for Team 1's Alliance).
+        let p_team2 = push_incoming(&mut s, 1, TeamId(2), TreatyKind::Alliance, 500);
+        let v_competing = player_view(&s, PlayerId(0));
+        let DealSuggestion::Accepted {
+            gold: gold_competing,
+            ..
+        } = brain.suggest_deal_gold(&v_competing, TeamId(1), TreatyKind::Alliance, 999, 500)
+        else {
+            panic!("expected Alliance quote with competing offer");
+        };
+        assert!(
+            gold_competing > gold_alone,
+            "earlier accepted Alliance should raise quote (alone={gold_alone}, competing={gold_competing})"
+        );
+
+        // Live orders accept at `gold_competing` and reject at `gold_competing - 1`.
+        let mut s_ok = s.clone();
+        let p_ok = push_incoming(
+            &mut s_ok,
+            2,
+            TeamId(1),
+            TreatyKind::Alliance,
+            gold_competing,
+        );
+        let v_ok = player_view(&s_ok, PlayerId(0));
+        let mut b_ok =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        let orders_ok = b_ok.orders(&v_ok);
+        assert_eq!(response_accept(&orders_ok, p_team2), Some(true));
+        assert_eq!(
+            response_accept(&orders_ok, p_ok),
+            Some(true),
+            "live AI must accept Alliance at quoted Gold ({gold_competing})"
+        );
+
+        let mut s_worse = s.clone();
+        let p_worse = push_incoming(
+            &mut s_worse,
+            2,
+            TeamId(1),
+            TreatyKind::Alliance,
+            gold_competing - 1,
+        );
+        let v_worse = player_view(&s_worse, PlayerId(0));
+        let mut b_worse =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        let orders_worse = b_worse.orders(&v_worse);
+        assert_eq!(response_accept(&orders_worse, p_team2), Some(true));
+        assert_eq!(
+            response_accept(&orders_worse, p_worse),
+            Some(false),
+            "live AI must reject Alliance at 1 Gold worse ({})",
+            gold_competing - 1
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_refuses_alliance_during_rushing_opening_matching_live_orders() {
+        use crate::openings::{Opening, OpeningBrain, OpeningPolicy};
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let mut s = three_player_state(false);
+        s.turn = 3; // Early turn so Rush opening stays in Phase::Opening (rushing).
+        let v = player_view(&s, PlayerId(0));
+
+        let make_opening = || {
+            let base =
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
+            let policy = OpeningPolicy::builtin(Opening::Rush);
+            OpeningBrain::new(base, policy)
+        };
+
+        let opening = make_opening();
+        assert_eq!(
+            opening.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500),
+            DealSuggestion::Refused,
+            "rushing opening strips accepted Alliances so quote must return Refused"
+        );
+
+        // Verify live OpeningBrain::orders does NOT accept even a 999 Gold Alliance offer.
+        let pid = push_incoming(&mut s, 1, TeamId(1), TreatyKind::Alliance, 999);
+        let v_offer = player_view(&s, PlayerId(0));
+        let mut opening_live = make_opening();
+        let orders = opening_live.orders(&v_offer);
+        assert_ne!(
+            response_accept(&orders, pid),
+            Some(true),
+            "rushing OpeningBrain must not accept Alliance"
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_validates_alliance_betrayal_cooldown_directionally() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+        use legatum_core::diplomacy::Betrayal;
+
+        // Direction 1: AI (Team 0) betrayed player (Team 1).
+        // AI cannot send an outgoing Alliance offer to Team 1, but Team 1's incoming Alliance
+        // offer IS legal and can be accepted by AI.
+        let mut s_ai_betrayed = three_player_state(false);
+        s_ai_betrayed
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .betrayals
+            .push(Betrayal {
+                by: TeamId(0),
+                against: TeamId(1),
+                turn: 45,
+                until: 70,
+            });
+        let v_ai_betrayed = player_view(&s_ai_betrayed, PlayerId(0));
+        let outgoing_probe = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+        };
+        assert!(
+            v_ai_betrayed
+                .diplomacy
+                .actions
+                .iter()
+                .find(|a| legatum_core::diplomacy::same_action(&a.order, &outgoing_probe))
+                .is_some_and(|a| a.blocked_reason.is_some()),
+            "outgoing Alliance from betraying AI must be blocked in AI's view"
+        );
+
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        let DealSuggestion::Accepted { gold, .. } =
+            brain.suggest_deal_gold(&v_ai_betrayed, TeamId(1), TreatyKind::Alliance, 999, 500)
+        else {
+            panic!("AI must still quote incoming Alliance when AI betrayed the sender");
+        };
+
+        // Live orders parity: AI accepts incoming Alliance at quoted gold and declines at gold - 1.
+        let mut s_ok = s_ai_betrayed.clone();
+        let pid_ok = push_incoming(&mut s_ok, 1, TeamId(1), TreatyKind::Alliance, gold);
+        let mut live_ok =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(
+            response_accept(&live_ok.orders(&player_view(&s_ok, PlayerId(0))), pid_ok),
+            Some(true),
+            "live AI must accept incoming Alliance at quoted gold ({gold}) even after AI betrayed sender"
+        );
+
+        let mut s_worse = s_ai_betrayed.clone();
+        let pid_worse = push_incoming(&mut s_worse, 1, TeamId(1), TreatyKind::Alliance, gold - 1);
+        let mut live_worse =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(
+            response_accept(
+                &live_worse.orders(&player_view(&s_worse, PlayerId(0))),
+                pid_worse
+            ),
+            Some(false),
+            "live AI must decline incoming Alliance at 1 Gold worse ({})",
+            gold - 1
+        );
+
+        // Even when AI betrayed sender, an existing outstanding proposal between the pair still blocks.
+        let mut s_dup = s_ai_betrayed.clone();
+        push_incoming(&mut s_dup, 1, TeamId(1), TreatyKind::OpenBorders, 0);
+        assert_eq!(
+            brain.suggest_deal_gold(
+                &player_view(&s_dup, PlayerId(0)),
+                TeamId(1),
+                TreatyKind::Alliance,
+                999,
+                500
+            ),
+            DealSuggestion::Refused,
+            "outstanding proposal between pair must still block Alliance quote"
+        );
+
+        // Direction 2: player (Team 1) betrayed AI (Team 0).
+        // AI refuses the betraying sender in both suggest_deal_gold and live orders.
+        let mut s_sender_betrayed = three_player_state(false);
+        s_sender_betrayed
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .betrayals
+            .push(Betrayal {
+                by: TeamId(1),
+                against: TeamId(0),
+                turn: 45,
+                until: 70,
+            });
+        let v_sender_betrayed = player_view(&s_sender_betrayed, PlayerId(0));
+        assert_eq!(
+            brain.suggest_deal_gold(
+                &v_sender_betrayed,
+                TeamId(1),
+                TreatyKind::Alliance,
+                999,
+                500
+            ),
+            DealSuggestion::Refused,
+            "AI must refuse Alliance quote when sender betrayed AI"
+        );
+
+        let pid_refused = push_incoming(
+            &mut s_sender_betrayed,
+            1,
+            TeamId(1),
+            TreatyKind::Alliance,
+            999,
+        );
+        let mut live_refused =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(
+            response_accept(
+                &live_refused.orders(&player_view(&s_sender_betrayed, PlayerId(0))),
+                pid_refused
+            ),
+            Some(false),
+            "live AI must decline incoming Alliance from betraying sender"
+        );
+    }
+
+    #[test]
+    fn suggest_deal_gold_reports_no_answer_when_easy_response_lapses() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let s = three_player_state(false);
+        let v = player_view(&s, PlayerId(0));
+
+        let lapsed_seed = (0u64..200)
+            .find(|&seed| crate::difficulty::order_lapses(AiDifficulty::Easy, seed, &v, 0))
+            .expect("some seed must trigger Easy lapse on order 0");
+        let kept_seed = (0u64..200)
+            .find(|&seed| !crate::difficulty::order_lapses(AiDifficulty::Easy, seed, &v, 0))
+            .expect("some seed must keep order 0 on Easy");
+
+        let brain_lapsed = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            lapsed_seed,
+            PlayerId(0),
+            AiDifficulty::Easy,
+        );
+        assert_eq!(
+            brain_lapsed.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500),
+            DealSuggestion::NoAnswer,
+            "Easy quote must return NoAnswer when seeded lapse drops the response order"
+        );
+
+        // Live Easy brain drops the response order on the lapsed seed.
+        let mut s_lapsed = s.clone();
+        let pid_lapsed = push_incoming(&mut s_lapsed, 1, TeamId(1), TreatyKind::Alliance, 999);
+        let mut live_lapsed = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            lapsed_seed,
+            PlayerId(0),
+            AiDifficulty::Easy,
+        );
+        assert_eq!(
+            response_accept(
+                &live_lapsed.orders(&player_view(&s_lapsed, PlayerId(0))),
+                pid_lapsed
+            ),
+            None,
+            "live Easy AI must drop the response order on the lapsed seed"
+        );
+
+        // On a non-lapsed seed, Easy returns the exact threshold and accepts live at that Gold.
+        let brain_kept = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            kept_seed,
+            PlayerId(0),
+            AiDifficulty::Easy,
+        );
+        let DealSuggestion::Accepted { gold, .. } =
+            brain_kept.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500)
+        else {
+            panic!("Easy quote must return Accepted on a non-lapsed seed");
+        };
+        let mut s_kept = s.clone();
+        let pid_kept = push_incoming(&mut s_kept, 1, TeamId(1), TreatyKind::Alliance, gold);
+        let mut live_kept = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            kept_seed,
+            PlayerId(0),
+            AiDifficulty::Easy,
+        );
+        assert_eq!(
+            response_accept(
+                &live_kept.orders(&player_view(&s_kept, PlayerId(0))),
+                pid_kept
+            ),
+            Some(true),
+            "live Easy AI must accept at quoted Gold ({gold}) on a non-lapsed seed"
+        );
     }
 }

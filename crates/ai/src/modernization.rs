@@ -427,15 +427,19 @@ impl Planner<'_> {
                 }
                 // The view prices only an upgrade affordable now; the captor's is saved for.
                 let immediate = u.upgrade_cost.or(self.capturer(u).then_some(cost))?;
+                let byz_cap = self.byz_capital_defender_upgrade(u);
                 let score =
                     i64::from(gain) * 1000 * i64::from(self.decisions.modernization_upgrade)
                         / (i64::from(cost.max(1)) * 100);
-                let score = if self.capturer(u) {
+                let score = if byz_cap {
+                    score * 4
+                } else if self.capturer(u) {
                     score * i64::from(100 + self.decisions.capturer_upgrade) / 100
                 } else {
                     score
                 };
-                (wave.is_some() || score > alternative).then_some((score, u, immediate, cost))
+                (wave.is_some() || byz_cap || score > alternative)
+                    .then_some((score, u, immediate, cost))
             })
             .collect();
         candidates.sort_by_key(|(score, u, _, _)| (std::cmp::Reverse(*score), u.id));
@@ -463,9 +467,12 @@ impl Planner<'_> {
             }
         }
         for (_, u, immediate, total) in candidates {
+            let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
                 || (wave.is_some() && self.gold_left < total)
+                || (byz_cap && self.gold_left < immediate)
                 || (wave.is_none()
+                    && !byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
                 || self.upgrade_waits_for_attack(u)

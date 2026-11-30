@@ -15,7 +15,9 @@ export function viewDelta(before: PlayerView, after: PlayerView, a: World, b: Wo
   for (let i = 0; i < b.fog.length; i++) {
     if (a.fog[i] !== b.fog[i]) fogTiles.push(i);
     if (a.owner[i] !== b.owner[i]) ownersChanged = true;
-    if (!staticChanged && (before.tiles[i]?.road !== after.tiles[i]?.road || before.tiles[i]?.improvement?.kind !== after.tiles[i]?.improvement?.kind)) staticChanged = true;
+    if (!staticChanged && (before.tiles[i]?.road !== after.tiles[i]?.road
+      || before.tiles[i]?.improvement?.kind !== after.tiles[i]?.improvement?.kind
+      || before.tiles[i]?.improvement?.pillaged !== after.tiles[i]?.improvement?.pillaged)) staticChanged = true;
   }
   if (!staticChanged) for (let i = 0; i < after.cities.length; i++) {
     const x = before.cities[i], y = after.cities[i];

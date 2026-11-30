@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_SLACK, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, gestureLevel, showLanded, stageFits, type CacheEntry } from './chunkCache';
+import { CACHE_SLACK, MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, gestureLevel, showLanded, stageFits, type CacheEntry } from './chunkCache';
 
 const entry = (key: string, level: number, used: number, pinned = false): CacheEntry => ({ key, level, used, pinned });
 
@@ -30,6 +30,22 @@ describe('evictionPlan', () => {
   it('evicts nothing it must keep when the view pins everything', () => {
     const entries = Array.from({ length: 6 }, (_, i) => entry(`p${i}`, 4, i, true));
     expect(evictionPlan(entries, 3, 0)).toEqual([]);
+  });
+
+  it('caps distinct cached zoom levels to MAX_CACHED_LEVELS even below the global chunk limit', () => {
+    const entries = [
+      entry('standin', 9, 1),
+      entry('l1-a', 1, 10),
+      entry('l1-b', 1, 11),
+      entry('l2-a', 2, 20),
+      entry('l3-a', 3, 30),
+      entry('l4-a', 4, 40),
+      entry('l5-a', 5, 50, true),
+    ];
+    // 5 non-stand-in levels > MAX_CACHED_LEVELS (3): oldest 2 levels (1 and 2) drop, stand-in and pinned stay.
+    expect(MAX_CACHED_LEVELS).toBe(3);
+    const dropped = evictionPlan(entries, 110, 9);
+    expect(dropped.sort()).toEqual(['l1-a', 'l1-b', 'l2-a']);
   });
 });
 
@@ -122,5 +138,30 @@ describe('the level a zoom gesture moves to once the held one no longer fits', (
   it('zooming out goes to the wanted level at once', () => {
     expect(gestureLevel(7, 1, 0)).toBe(1);
     expect(fallbackLevels(1, [7], 0, 9)).toContain(7);
+  });
+});
+
+
+describe('local terrain invalidation', () => {
+  it('matches rectangle intersection at every zoom, including negative and exact chunk edges', async () => {
+    const { affectedChunkKeys } = await import('./chunkCache');
+    const levels = new Map([[0, 512 / 0.3], [4, 512 / 1.2], [8, 512 / 4.8], [9, 512 / 0.3]]);
+    const rects: [number, number, number, number][] = [[0, 0, 0, 0], [512 / 1.2 + 96, 100, 800, 400], [-900, -500, -800, -300]];
+    const keys = affectedChunkKeys(rects, levels, 96);
+    for (const [level, width] of levels) for (let y = -20; y < 20; y++) for (let x = -20; x < 20; x++) {
+      const expected = rects.some(([x0, y0, x1, y1]) => x1 + 96 > x * width && x0 - 96 < (x + 1) * width && y1 + 96 > y * width && y0 - 96 < (y + 1) * width);
+      expect(keys.has(`${level}:${x}:${y}`)).toBe(expected);
+    }
+  });
+
+  it('keeps far chunks clean for over 400 clustered fog changes', async () => {
+    const { affectedChunkKeys } = await import('./chunkCache');
+    const rects: [number, number, number, number][] = Array.from({ length: 441 }, (_, i) => {
+      const x = 1200 + (i % 21) * 10, y = 1200 + Math.floor(i / 21) * 10;
+      return [x, y, x, y];
+    });
+    const keys = affectedChunkKeys(rects, new Map([[4, 512]]), 96);
+    expect([...keys].sort()).toEqual(['4:2:2']);
+    expect(keys.has('4:8:8')).toBe(false);
   });
 });

@@ -1,3 +1,6 @@
+import { localGet, localSet } from './storage';
+import type { PerfSummary } from '../perfTelemetry';
+
 /**
  * Game uploads (infra/games): the hosted web build sends each game's record to a private Cloudflare R2 bucket,
  * after each of the first five turns, then every five turns, and when the game ends, so the AI can be measured and bugs found. Every seat goes under its
@@ -20,19 +23,25 @@ export const isHistoryCheckpoint = (turnsEnded: number): boolean => turnsEnded <
 
 /**
  * The record to keep and upload: names removed when uploads are on, the player's coach-question answers added as
- * `coach_answers`, and the times the player went back to an earlier turn as `rewinds` (store.ts Rewind: the tape
- * holds only the line kept, so analysis learns nothing from the turns discarded). Only this upload copy carries
- * them: the engine's `Recording` refuses unknown keys, so exports and anything fed back to the engine strip them
- * (archive.ts).
+ * `coach_answers`, the times the player went back to an earlier turn as `rewinds` (store.ts Rewind: the tape
+ * holds only the line kept, so analysis learns nothing from the turns discarded), and the compact zero-PII
+ * performance summary as `perf` (perfTelemetry.ts). Only this upload copy carries them: the engine's `Recording`
+ * refuses unknown keys, so exports and anything fed back to the engine strip them (archive.ts).
  */
-export function historyToRecord(client: { archive(): string; publicArchive?(): string }, answers: readonly unknown[] = [], rewinds: readonly unknown[] = []): string {
+export function historyToRecord(
+  client: { archive(): string; publicArchive?(): string },
+  answers: readonly unknown[] = [],
+  rewinds: readonly unknown[] = [],
+  perf?: PerfSummary | null,
+): string {
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
-  if (!answers.length && !rewinds.length) return json;
+  if (!answers.length && !rewinds.length && !perf) return json;
   return JSON.stringify({
     ...(JSON.parse(json) as object),
     ...(answers.length ? { coach_answers: answers } : {}),
     ...(rewinds.length ? { rewinds } : {}),
+    ...(perf ? { perf } : {}),
   });
 }
 
@@ -49,15 +58,11 @@ const MAX_KEYS = 200;
  */
 export function uploadKey(id: string): string | null {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEYS) ?? '[]') as [string, string][];
+    const kept = JSON.parse(localGet(KEYS) ?? '[]') as [string, string][];
     const found = kept.find(([game]) => game === id)?.[1];
     const key = found ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    try {
-      localStorage.setItem(KEYS, JSON.stringify([...kept.filter(([game]) => game !== id), [id, key]].slice(-MAX_KEYS)));
-    } catch {
-      // Storage full: a kept key still goes with the upload; a new one that cannot be kept is not sent.
-      if (!found) return null;
-    }
+    const written = localSet(KEYS, JSON.stringify([...kept.filter(([game]) => game !== id), [id, key]].slice(-MAX_KEYS)));
+    if (!written.ok && !found) return null;
     return key;
   } catch {
     return null;

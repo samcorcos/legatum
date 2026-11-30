@@ -103,11 +103,6 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
     : `${what}: ${holder} scores ${vp} VP while holding it. Take the city to take the points.`;
 }
 
-/** The banner's hover part, in the order the banner draws it: "Colonia Victrix of Rome · whoever holds it scores 2 VP". */
-export function goalCityBannerPart(view: Pick<PlayerView, 'players'>, g: GoalCity): string {
-  return `${GOAL_CITY_TITLE[g.kind]} of ${empireOfPlayer(view, g.of)} · whoever holds it scores ${goalVp(g.kind)} VP`;
-}
-
 /** The goal points a capture of `city` by `captor` would take: one entry per goal city there that a rival team holds now. */
 export function goalCityCaptures(view: Pick<PlayerView, 'players' | 'colonias' | 'royal_tombs'>, city: CityId, captor: PlayerId): { g: GoalCity; vp: number }[] {
   const captorTeam = view.players.find((p) => p.id === captor)?.team;
@@ -152,15 +147,6 @@ export function tombPublicLine(st: TombStatus): string {
     : `Royal Tomb paused at ${st.turns} of ${st.target} turns.`;
 }
 
-/** Egypt's own meter label, from the structured view (the core's label says the same in its own words). */
-export function ownTombLabel(view: PlayerView): string | null {
-  const t = view.actions?.tomb;
-  if (!t) return null;
-  const standing = goalCities(view).find((g) => g.kind === 'tomb' && g.of === view.me);
-  if (standing) return standing.holder === view.me ? `The Royal Tomb stands in ${standing.name}` : `A rival holds the Royal Tomb in ${standing.name}`;
-  return t.working ? `Building the Royal Tomb · ${t.turns} of ${t.target} turns` : `${t.turns} of ${t.target} turns of work on the Royal Tomb`;
-}
-
 /** The city the tomb would stand in now, named, for the confirm ("it will stand in Thebes"). */
 export function tombSiteName(view: PlayerView): string | null {
   const id = view.actions?.tomb?.site;
@@ -185,8 +171,6 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
 
 /** The city panel's and the overview's note on a stopped city. */
 export const TOMB_CITY_NOTE = 'Working on the Royal Tomb: this city does not build or grow.';
-/** The core's breakdown line for the stop (`economy.rs`): a yield row with this label is the tomb's. */
-export const TOMB_BREAKDOWN_LABEL = 'The Royal Tomb: this city works on it';
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {
@@ -200,11 +184,6 @@ export function tombBlockerPhrase(blocker: string): string {
 /** Whether this unit of yours founds the Colonia Victrix on a site that counts (a melee veteran at the level, while none stands). */
 export function isColoniaFounder(view: Pick<PlayerView, 'actions'>, unit: UnitId): boolean {
   return !!view.actions?.colonia?.founders.includes(unit);
-}
-
-/** Rome's goal is open: no Colonia of its own stands (core `goals::known_colonia_open`). */
-export function coloniaOpen(view: Pick<PlayerView, 'actions'>): boolean {
-  return !!view.actions?.colonia;
 }
 
 /** What a site that counts is, in one line (the settle legend's key and the no-site note). */

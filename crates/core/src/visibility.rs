@@ -13,15 +13,6 @@ use std::collections::BTreeMap;
 pub const THREAT_MEMORY_TURNS: u32 = 12;
 pub const MAX_THREAT_OBSERVATIONS: usize = 128;
 
-/// `team` sees what `other` sees: the same team, or an active Alliance (shared vision).
-pub fn shares_team_sight(state: &GameState, team: TeamId, other: TeamId) -> bool {
-    team == other
-        || state.diplomacy.as_ref().is_some_and(|d| {
-            d.relation(team, other)
-                .is_some_and(crate::diplomacy::shares_sight)
-        })
-}
-
 /// Whether an ordinary enemy unit is visible because it attacked this team last turn.
 pub fn attack_revealed_to(state: &GameState, team: TeamId, unit: &Unit) -> bool {
     unit.attack_revealed_turn == state.turn.checked_sub(1)
@@ -132,6 +123,7 @@ pub fn reveal_map(state: &mut GameState, owner: crate::PlayerId, at: Hex, radius
                 owner: None,
                 ruin: false,
                 improved: false,
+                pillaged: false,
                 city: None,
             });
             memory.ruin = state.map.tiles[i].ruin;
@@ -162,6 +154,7 @@ pub fn reveal_all_to_team(state: &mut GameState, owner: PlayerId) {
                 owner: tile.owner,
                 ruin: tile.ruin,
                 improved: tile.improved,
+                pillaged: tile.pillaged,
                 city: cities.get(&i).cloned(),
             });
         }
@@ -557,6 +550,7 @@ pub fn update_explored(state: &mut GameState) {
                     owner: tile.owner,
                     ruin: tile.ruin,
                     improved: tile.improved,
+                    pillaged: tile.pillaged,
                     city: cities[i].clone(),
                 });
             }
@@ -568,6 +562,7 @@ pub fn update_explored(state: &mut GameState) {
                     owner: None,
                     ruin: false,
                     improved: false,
+                    pillaged: false,
                     city: None,
                 });
                 memory.owner = tile.owner;
@@ -634,6 +629,7 @@ mod tests {
                 original_capital: true,
                 greece_captive_paid: Default::default(),
                 occupied_from: None,
+                walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
             },

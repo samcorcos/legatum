@@ -79,6 +79,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     return () => window.removeEventListener('keydown', close);
   }, [razeConfirm]);
   const [phoneChoice, setPhoneChoice] = useState('');
+  const [unavailableWondersCity, setUnavailableWondersCity] = useState<number | null>(null);
+  const unavailableWondersOpen = unavailableWondersCity === city.id;
   const wonderWhere = (tile: CityView['pos']) => { const n = distance(city.pos, tile); return `${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, tile)}`; };
   /** An improvement names its tile ("Mine — Iron, 2 tiles NE"); every other item keeps its own name. */
   const itemName = (item: ProductionItem, faction?: Faction): string => item.kind === 'Improvement'
@@ -212,7 +214,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     ? <Tip content={capitalLine(view, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
   // A replacement capital says what it is on hover: it is the current capital, but capturing it scores nothing.
   const replacedLine = replacementKickerLine(view, city);
-  const kickerLabel = city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
+  const observerActive = useGame((s) => s.observer.active);
+  const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
     : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of <PlayerBadge id={city.owner} /> {owner ? empireOfPlayer(view, owner.id) : 'the unknown'}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
@@ -302,7 +305,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             'City and owner are current; other details are out of sight.'
           )}
         </div>}
-        {!teammate && <ForeignCityActions city={city} view={view} />}
+        {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}
       </div>
     );
   }
@@ -536,7 +539,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
     s.jumpTo(city.pos);
   };
-  const buyTile = (slot: 'row' | 'inline' | 'territory') => city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
+  const buyTile = (slot: 'row' | 'inline' | 'territory') => !observerActive && city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
   // A lit tile clicked on the map becomes the order the placement was opened for (run by the effect above the early return).
   applyPlacePick.current = () => {
     if (!place?.pick || place.city !== city.id || !place.building) return;
@@ -633,9 +636,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const supplyGain = imp && preview && isStrategic(preview.resource) ? `+${supplyPerMine(view.players.find((p) => p.id === view.me)?.faction)} ${RESOURCE_INFO[preview.resource].name} supply` : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
-    // The card copy already leads `detail`, so a site's effect adds only what this tile gives up.
+    const repair = !!preview?.repair;
     const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(o.wonder.lost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
-      gains ? `${gains} when built` : null,
+      gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(techKnown || !YIELD_KEYS.some((k) => nileYields(owner?.faction, improvementUpgradeYields(preview.resource))[k]) ? [] : [`Later: ${info.upgradedName} with ${TECH_NAME[info.upgradeTech]}, ${yieldsText(nileYields(owner?.faction, improvementUpgradeYields(preview.resource)))}`]),
     ].filter(Boolean).join(' · ') : null;
     const against = owner ? pieceAgainst(owner.faction, o.item) : null;
@@ -652,13 +655,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')} · one in the world${rivalBuilders.length ? `, also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase;
     const card = <>
-        <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`Build ${name}`} aria-pressed={active}
+        <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${o.supply_need ? ` Open ${o.supply_need} supply.` : ''}` : undefined}
         title={imp || site ? detail : undefined}
         disabled={view.finished} onClick={(event) => { if (unplaced) { startPlace(site!.building, event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
-        <span className="prod-name">{imp ? <><span className="prod-what">{improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
+        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
         <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>
@@ -667,8 +670,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           : o.item.kind === 'Unit' && <span className={`prod-upkeep ${o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}><Amounts text={upkeepText(o.upkeep)} />{o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn`} /></span>}</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_remittance_gain && <span className="prod-upkeep gain" data-testid="office-remittance">Sends {city.revenue_office_remittance_gain} more Gold a turn to your treasury</span>}
-        {imp && <span className="prod-upkeep none">No upkeep</span>}
-        <span className="prod-go" title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : 'Build →'}</span>
+        {imp && <span className="prod-upkeep none">{repair ? 'Repair · half cost' : 'No upkeep'}</span>}
+        <span className="prod-go" title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : 'Build →'}</span>
       </button>
     </>;
     return <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}`} key={key} data-item={key} data-picked={picked || undefined}
@@ -817,17 +820,21 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     Automate <kbd className="kbd">I</kbd>
   </button>;
   const autoReason = buildFocus && !idleChoice ? <p className="cp-automation-reason">Your queue goes first. When it empties, the city chooses economic investments.</p> : null;
-  const automationRow = city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
+  const automationRow = !observerActive && city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
     {autoSelect}
     {autoReason}
   </section> : null;
 
+  const ownCompletedWonder = view.great_works?.find((w) => w.player === view.me && w.completed);
+  const otherWonderCity = view.cities.find((c) => c.owner === view.me && c.id !== city.id && c.detail && [c.detail.producing, ...(c.detail.production_queue ?? [])].some((item) => item?.kind === 'Wonder' && isGreatWork(item.building)));
+  const otherWonderItem = otherWonderCity?.detail
+    ? [otherWonderCity.detail.producing, ...(otherWonderCity.detail.production_queue ?? [])].find((item): item is Extract<ProductionItem, { kind: 'Wonder' }> => item?.kind === 'Wonder' && isGreatWork(item.building))
+    : undefined;
   const wonderBlocker = (building: BuildingKind): string => {
     const winner = view.great_works?.find((w) => w.completed === building);
     if (winner) return `${baseItemName({ kind: 'Building', building })} was completed by ${view.players.find((p) => p.id === winner.player)?.faction ?? 'another empire'}.`;
-    if (view.great_works?.some((w) => w.player === view.me && w.completed)) return 'Your empire has already completed its world wonder.';
-    const other = view.cities.find((c) => c.owner === view.me && c.id !== city.id && c.detail && [c.detail.producing, ...(c.detail.production_queue ?? [])].some((item) => item?.kind === 'Wonder'));
-    if (other) return `A world wonder is already being built or queued in ${other.name}.`;
+    if (ownCompletedWonder) return 'Your empire has already completed its world wonder.';
+    if (otherWonderCity) return `A world wonder is already being built or queued in ${otherWonderCity.name}.`;
     const tech = BUILDING_STATS[building].requires;
     if (tech && !view.research.known.includes(tech)) return `Needs ${TECH_NAME[tech]}.`;
     const required = greatWorkRequirement(building);
@@ -838,16 +845,27 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     }
     return 'No eligible owned land tile within 3 tiles of this city.';
   };
-  const wonderCards = GREAT_WORKS.map((building) => {
+  const availableWonderCards: ReactNode[] = [];
+  const unavailableWonderCards: ReactNode[] = [];
+  for (const building of GREAT_WORKS) {
     const option = listOptions.find((o) => o.item.kind === 'Wonder' && o.item.building === building);
-    if (option) return renderOption(siteCard(building));
+    if (option) {
+      availableWonderCards.push(renderOption(siteCard(building)));
+      continue;
+    }
     const name = baseItemName({ kind: 'Building', building }, faction);
-    return <div className="production-choice unavailable wonder-locked" key={building} data-unavailable="true" data-wonder={building}>
+    unavailableWonderCards.push(<div className="production-choice unavailable wonder-locked" key={building} data-unavailable="true" data-wonder={building}>
       <button className="prod" aria-label={`${name} unavailable`} disabled><ItemArt item={{ kind: 'Building', building }} faction={faction} size={20} /><span className="prod-name">{name}</span><span className="prod-cost">{costInFactionYield(faction ?? 'India', BUILDING_STATS[building].cost)} <YieldIcon k={costYield(faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></span><span className="prod-go">Not yet</span></button>
       {industryFood({ kind: 'Building', building }) && <div className="prod-effect"><Amounts text={`+${BUILDING_STATS[building].yields.production} Production · −1 Food`} /></div>}
       <div className="production-blocker prod-unavailable">{wonderBlocker(building)}</div>
-    </div>;
-  });
+    </div>);
+  }
+  const unavailableWondersReason = ownCompletedWonder
+    ? 'Wonder limit reached'
+    : otherWonderCity && otherWonderItem
+      ? `${otherWonderCity.name} ${otherWonderCity.detail?.producing && sameItem(otherWonderCity.detail.producing, otherWonderItem) ? 'is building' : 'queued'} ${baseItemName({ kind: 'Building', building: otherWonderItem.building }, faction)}`
+      : null;
+  const unavailableWondersLabel = `Unavailable wonder${unavailableWonderCards.length === 1 ? '' : 's'} (${unavailableWonderCards.length})${unavailableWondersReason ? ` · ${unavailableWondersReason}` : ''}`;
 
   if (!peek && place?.city === city.id) {
     if (place.intent === 'tile') return <section className="panel city-panel city-placement" aria-label="Choose a tile to buy" data-testid="city-placement">
@@ -946,7 +964,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           </> : waitingQueue ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className="cp-now-tag">{waitingTag(d) ?? 'waiting'}</span>
-          </> : null}{city.owner === view.me && queue.length > 0 && (producing || (waitingQueue && !raceLost)) && (() => {
+          </> : null}{!observerActive && city.owner === view.me && queue.length > 0 && (producing || (waitingQueue && !raceLost)) && (() => {
             // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
             const name = itemName(producing ?? queue[0], owner?.faction);
             const rest = queue.slice(1);
@@ -990,6 +1008,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </Tip>}
       </div>
 
+      {!observerActive && <>
       {/* The production queue: its own section under "Now producing", never hidden, with visible reorder and remove controls. */}
       {city.owner === view.me && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
         {/* The first item is the one in "Now producing" above, so it is not listed twice; the rows start at #2 and the up arrow on #2 swaps it in. */}
@@ -1075,11 +1094,19 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders · held for <Amount sign="+" n={2} unit="VP" /></h3>
         <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>
-        <div className="prod-list">{wonderCards}</div>
+        {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
+        {unavailableWonderCards.length > 0 && <>
+          <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}
+            onClick={() => setUnavailableWondersCity((open) => open === city.id ? null : city.id)}>
+            <span>{unavailableWondersLabel}</span>
+          </button>
+          {unavailableWondersOpen && <div className="prod-list prod-unavailable-list" id={`unavailable-wonders-${city.id}`}>{unavailableWonderCards}</div>}
+        </>}
       </section>
       {/* Projects come last, as in Civ 6: the fallback when nothing else is worth building (Sam, 2026-11-22). */}
       {d.options.some((o) => o.item.kind === 'Project' && !isGrow(o.item)) && <><div className="cp-sub">Projects</div><div className="prod-list">{d.options.filter((o) => o.item.kind === 'Project' && !isGrow(o.item)).map((o) => renderOption(o))}</div></>}
 
+      </>}
       </>}
 
       <div className="cp-foot">

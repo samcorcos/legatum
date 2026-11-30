@@ -213,6 +213,11 @@ pub struct Tile {
     /// Cleared whenever the tile changes hands. Omitted when false, so old hashes hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// The improvement on this tile has been pillaged (`Order::Pillage`). While pillaged, it
+    /// provides no resource yield bonus and no improved-deposit supply bonus until repaired.
+    /// Omitted when false, so unpillaged maps keep their hashes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pillaged: bool,
     /// A road here (`crate::roads`): bit d (0..6) links to the neighbour in direction d,
     /// `roads::NODE` marks the tile as road even with no link. 0 = no road. Roads never
     /// leave a tile, whoever owns it. Omitted at 0, so road-free maps keep their hashes.
@@ -231,6 +236,7 @@ impl Tile {
             city: None,
             resource: None,
             improved: false,
+            pillaged: false,
             road: 0,
         }
     }
@@ -314,11 +320,16 @@ impl Map {
     /// Movement cost for a land unit entering `h`, or `None` if impassable or off-map. A road
     /// tile costs 1 whatever its terrain (`crate::roads`).
     pub fn move_cost(&self, h: Hex) -> Option<i32> {
-        self.get(h).and_then(|t| {
-            t.terrain
-                .move_cost()
-                .map(|c| if t.is_road() { 1 } else { c })
-        })
+        self.index(h).and_then(|i| self.move_cost_at(i))
+    }
+
+    /// Movement cost for a land unit entering tile `index`, or `None` if impassable.
+    #[inline]
+    pub fn move_cost_at(&self, index: usize) -> Option<i32> {
+        let t = &self.tiles[index];
+        t.terrain
+            .move_cost()
+            .map(|c| if t.is_road() { 1 } else { c })
     }
 
     /// Whether any tile carries a road.
@@ -487,6 +498,10 @@ pub struct City {
     /// completed Walls build restores it, and a bar that reaches 0 destroys the Walls.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
+    /// Empire that breached this city's Walls during the current war (`Event::WallsBreached`).
+    /// Cleared on capture, on rebuilding Walls, or when peace is established with the breacher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub hp: i32,
     /// Tiles gained after founding and still held through population growth.
     pub tiles_claimed: i32,
@@ -670,6 +685,10 @@ pub struct CityMemory {
     /// shows it, as it shows Walls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_air_defence: bool,
+    /// Last observed wall breacher (`City::walls_breached_by`), projected per-team in `CityView`
+    /// so third-party breaches and unseen rebuilds in fog are never revealed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub is_capital: bool,
 }
 
@@ -700,6 +719,7 @@ impl From<&City> for CityMemory {
                 .iter()
                 .any(|building| crate::data::is_workshop_line_building(*building)),
             has_air_defence: crate::data::has_building(&city.buildings, BuildingKind::AirDefence),
+            walls_breached_by: city.walls_breached_by,
             is_capital: city.is_capital,
         }
     }
@@ -725,8 +745,12 @@ impl CityMemory {
                 star_fort: false,
                 has_workshop: false,
                 has_air_defence: false,
+                walls_breached_by: None,
                 is_capital: false,
             });
+        if memory.owner != current.owner {
+            memory.walls_breached_by = None;
+        }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);
         memory
@@ -741,6 +765,9 @@ pub struct TileMemory {
     /// The remembered tile's resource was improved (`Tile::improved`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// The remembered tile's improvement was pillaged (`Tile::pillaged`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pillaged: bool,
     pub city: Option<CityMemory>,
 }
 

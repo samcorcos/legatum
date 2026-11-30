@@ -19,12 +19,12 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
 4. For each game, in `reports/<game id>/`:
    - `facts.md`: standings, wars, expansion, losses, key events, the AI incident detector, any rewinds
      (the player went back to an earlier turn; the upload holds only the kept line) and the coach
-     questions with the player's answers. `coach_answers` and `rewinds` exist only in the upload copy and are
+     questions with the player's answers. `coach_answers`, `rewinds` and `perf` exist only in the upload copy and are
      stripped before the engine reads a record. The replay uses the engine the game was played on: `game_dump` and
      `legatum-analyze` are built at the game's `engine_commit` and cached in `engine/bin/<commit>`.
    - `review.md`: a short coach-style triage written by Haiku (Claude Code) from `review_prompt.md` with
      `facts.md` pasted in, headed as untrusted model output.
-   - `events.jsonl`, `coach-answers.json`, `record.json.gz` (the upload, for replays).
+   - `events.jsonl`, `coach-answers.json`, `perf.json` (when present), `record.json.gz` (the upload, for replays).
 5. Rewrites `reports/INDEX.md` (newest first) and shows a macOS notification.
 
 Engine builds are heavy, so analysis waits while the Mac is on battery (`--force` overrides).

@@ -233,3 +233,77 @@ it('remembers an actually sent team ping, not entering ping mode or receiving a 
   act(() => useGame.setState({ pings: [] }));
   expect(readAdvisorPreferences().seen).toContain('teamPing');
 });
+
+it('shows reachable What would it take? deals guidance when mounted with a quote-capable client and AI rival', () => {
+  const rival = view.players.find((p) => p.team !== view.team && p.alive && !p.is_human)!;
+  const dealView: PlayerView = {
+    ...view,
+    turn: 8,
+    units: view.units.filter((u) => u.owner !== view.me),
+    research: { ...view.research, current: view.research.available[0]?.tech ?? 'Mining' },
+    cities: view.cities.map((c) => (c.owner === view.me ? { ...c, producing: { kind: 'Unit', unit: 'Warrior' } } : c)),
+    diplomacy: {
+      ...view.diplomacy,
+      deals: true,
+      met: [view.team, rival.team],
+      actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null }],
+    },
+  };
+  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue'];
+  const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+    suggestDealGold: vi.fn(),
+  });
+  act(() => {
+    useGame.setState({ client: quoteClient, views: [dealView], selection: null, diplomacyOpen: false });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+  });
+  const mounted = render(<div className="game"><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('deals');
+  expect(card.textContent).toContain('What would it take?');
+  expect(card.textContent).not.toContain('Step 1 of 2');
+
+  // Without suggestDealGold on the client (e.g. remote multiplayer), the mounted card omits it.
+  const noQuoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+    suggestDealGold: undefined,
+  });
+  act(() => {
+    useGame.setState({ client: noQuoteClient });
+  });
+  const withoutCap = screen.getByTestId('advisor');
+  expect(withoutCap.dataset.advisorId).toBe('deals');
+  expect(withoutCap.textContent).not.toContain('What would it take?');
+  mounted.unmount();
+});
+
+it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival', () => {
+  const rival = view.players.find((p) => p.team !== view.team && p.alive && !p.is_human)!;
+  const peaceView: PlayerView = {
+    ...view,
+    turn: 8,
+    units: view.units.filter((u) => u.owner !== view.me),
+    research: { ...view.research, current: view.research.available[0]?.tech ?? 'Mining' },
+    cities: view.cities.map((c) => (c.owner === view.me ? { ...c, producing: { kind: 'Unit', unit: 'Warrior' } } : c)),
+    diplomacy: {
+      ...view.diplomacy,
+      deals: true,
+      met: [view.team, rival.team],
+      actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }, effective_turn: 9, cost: 0, blocked_reason: null }],
+    },
+  };
+  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue'];
+  const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+    suggestDealGold: vi.fn(),
+  });
+  act(() => {
+    useGame.setState({ client: quoteClient, views: [peaceView], selection: null, diplomacyOpen: false });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+  });
+  const mounted = render(<div className="game"><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('deals');
+  expect(card.textContent).toContain('Offer Peace');
+  expect(card.textContent).toContain('What would it take?');
+  expect(card.textContent).not.toContain('Step 1 of 2');
+  mounted.unmount();
+});
