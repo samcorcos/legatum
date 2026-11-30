@@ -1624,8 +1624,11 @@ impl Planner<'_> {
                     };
                     matches
                         && p.buy_block.is_none()
-                        && p.buy_cost
-                            .is_some_and(|cost| cost > 0 && cost <= self.gold_left)
+                        && p.buy_cost.is_some_and(|cost| {
+                            cost > 0
+                                && cost <= self.gold_left
+                                && self.affordable_beyond_runway(cost)
+                        })
                 })
             }) else {
                 continue;
