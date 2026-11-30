@@ -645,7 +645,7 @@ impl Planner<'_> {
                 continue;
             };
             deadlines.insert(city.id, fall);
-            let best = detail
+            let timely: Vec<_> = detail
                 .options
                 .iter()
                 .filter(|o| o.turns > 0 && o.turns < fall && o.resource_blocker.is_none())
@@ -655,6 +655,17 @@ impl Planner<'_> {
                         data::building_family(building) == BuildingKind::Walls
                     }
                     _ => false,
+                })
+                .collect();
+            let floor = self.modern_floor(timely.iter().filter_map(|o| match o.item {
+                ProductionItem::Unit { unit } => Some(unit),
+                _ => None,
+            }));
+            let best = timely
+                .into_iter()
+                .filter(|o| match o.item {
+                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    _ => true,
                 })
                 .max_by_key(|o| {
                     let power = match o.item {
@@ -1144,6 +1155,123 @@ impl Planner<'_> {
             }))
     }
 
+    /// True when a visible at-war enemy combat unit can strike `city` within 2 turns
+    /// (or the city is already threatened this turn). Uses only observed view data.
+    pub(crate) fn imminent_city_threat(&self, city: &CityView) -> bool {
+        if self.defense_risk(city, None).threatened {
+            return true;
+        }
+        let v = self.view();
+        self.ctx.enemy_units.iter().any(|e| {
+            e.military
+                && composition::is_combat(e.kind)
+                && !e.owner.is_barbarian()
+                && v.at_war(v.me, e.owner)
+                && self.ctx.reachable(e.pos, city.pos)
+                && crate::door::strike_turns(e, city.pos) <= 2
+        })
+    }
+
+    /// True when this is the empire's last surviving city with a reachable at-war enemy near
+    /// or recently seen near the gate, and our combat army is at most one unit.
+    pub(crate) fn last_city_at_war_underdefended(&self, city: &CityView) -> bool {
+        if self.ctx.own_cities.len() != 1 || city.detail.as_ref().is_none_or(|d| d.resistance > 0) {
+            return false;
+        }
+        let v = self.view();
+        let reachable_enemy = self.ctx.enemy_units.iter().any(|enemy| {
+            enemy.military
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        }) || self.ctx.remembered_threats.iter().any(|enemy| {
+            v.turn.saturating_sub(enemy.seen_turn) <= 5
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        });
+        if !reachable_enemy {
+            return false;
+        }
+        let combat_units = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && composition::is_combat(u.kind))
+            .count();
+        combat_units <= 1
+    }
+
+    /// Suppress optional economic `BuyItem` purchases (buildings, improvements, Settlers)
+    /// when at war with an imminently threatened city or last-city existential war that
+    /// has not yet bought a defender this turn and still has a buyable combat unit option.
+    pub(crate) fn suppress_economic_buy(&self) -> bool {
+        if self.decisions.imminent_city_defense == 0 {
+            return false;
+        }
+        let v = self.view();
+        if !v
+            .players
+            .iter()
+            .any(|p| p.alive && p.id != v.me && v.at_war(v.me, p.id))
+        {
+            return false;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let Some(d) = c.detail.as_ref() else {
+                return false;
+            };
+            if d.resistance > 0
+                || self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
+            {
+                return false;
+            }
+            let can_buy_defender = d.options.iter().any(|o| {
+                is_military_unit(o.item)
+                    && o.buy_cost.is_some_and(|cost| cost > 0)
+                    && o.buy_block
+                        .is_none_or(|b| matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold))
+            });
+            if !can_buy_defender {
+                return false;
+            }
+            if self.last_city_at_war_underdefended(c) {
+                return true;
+            }
+            if !self.imminent_city_threat(c) {
+                return false;
+            }
+            let held = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                })
+                .count();
+            let approaching_power: i32 = self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && composition::is_combat(e.kind)
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && self.ctx.reachable(e.pos, c.pos)
+                        && crate::door::strike_turns(e, c.pos) <= 2
+                })
+                .map(|e| crate::analysis::threat_power(v, e))
+                .sum();
+            held < 2 || approaching_power > self.local_defense(c)
+        })
+    }
+
     /// What losing this unit would cost us, in Production: its Production value scaled by
     /// health, plus the stake it holds. The only defender standing in a city at risk
     /// carries that city (a newly captured city in resistance, a damaged one, or one with
@@ -1268,52 +1396,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_income_delta(&self) -> i32 {
-        self.orders
-            .iter()
-            .filter_map(|order| {
-                let Order::SetProduction { city, item } = order else {
-                    return None;
-                };
-                let c = self.ctx.own_cities.iter().find(|c| c.id == *city)?;
-                let d = c.detail.as_ref()?;
-                let new_gold = d
-                    .options
-                    .iter()
-                    .find(|o| o.item == *item)?
-                    .yields
-                    .total
-                    .gold;
-                Some(
-                    self.remitted_city_gold(c, new_gold)
-                        - self.remitted_city_gold(c, d.yields.total.gold),
-                )
-            })
-            .sum()
+        crate::funding::production_income_delta(self.view(), self.faction, &self.orders)
     }
 
     /// The production option shows gross city Gold. India's provincial court sends none
     /// until its Revenue Office is complete, then all of it (or half with the Office rule off).
     pub(crate) fn remitted_city_gold(&self, city: &CityView, gross: i32) -> i32 {
-        if self.faction == Faction::India
-            && !city.is_capital
-            && self.rule_on(legatum_core::experiments::FactionRule::IndiaRemittance)
-        {
-            if city
-                .detail
-                .as_ref()
-                .is_some_and(|d| data::has_building(&d.buildings, BuildingKind::Market))
-            {
-                if self.rule_on(legatum_core::experiments::FactionRule::IndiaOfficeFull) {
-                    gross
-                } else {
-                    gross / 2
-                }
-            } else {
-                0
-            }
-        } else {
-            gross
-        }
+        crate::funding::remitted_city_gold_for(self.view(), self.faction, city, gross)
     }
 
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
@@ -1480,21 +1569,7 @@ impl Planner<'_> {
     /// The engine's upkeep for this many military units: the free allowance, the faction
     /// rate and Strategic Logistics (`economy::upkeep_breakdown`). What a disband saves.
     pub(crate) fn engine_military_upkeep(&self, units: i32) -> i32 {
-        let base = legatum_core::data::paid_military_upkeep_rules(
-            self.view().rule_experiments.faction_rules_off,
-            self.faction,
-            (units - legatum_core::data::FREE_MILITARY_UNITS).max(0),
-        );
-        if self
-            .view()
-            .research
-            .known
-            .contains(&legatum_core::TechId::MilitaryEngineering)
-        {
-            (3 * base + 3) / 4
-        } else {
-            base
-        }
+        crate::funding::engine_military_upkeep_for(self.view(), self.faction, units)
     }
 
     pub fn plan_cities(&mut self) {
@@ -1704,6 +1779,7 @@ impl Planner<'_> {
             // Gene `war_footing`: a long peacetime build is reconsidered with an enemy army near.
             let footing = self.decisions.war_footing > 0
                 && self.difficulty == AiDifficulty::Hard
+                && !self.keep_committed_settler(c)
                 && d.producing.is_some_and(|item| {
                     !is_military_unit(item)
                         && !matches!(item, ProductionItem::Building { building }
@@ -2386,7 +2462,11 @@ impl Planner<'_> {
                     == ProductionItem::Unit {
                         unit: UnitKind::Settler,
                     }
-                    && o.production_banked * 100 >= o.cost * self.decisions.keep_settler
+                    && d.production_stored
+                        .max(o.production_stored)
+                        .max(o.production_banked)
+                        * 100
+                        >= o.cost * self.decisions.keep_settler
             })
             && !self.defense_risk(c, None).falls
             && !self
@@ -3303,26 +3383,87 @@ impl Planner<'_> {
         }
     }
 
+    /// Lowest era a routine or relief combat unit build may come from in `c` when unblocked
+    /// higher-era combat units exist (`modern_army` gene).
+    pub(crate) fn city_combat_floor(&self, c: &CityView) -> u8 {
+        let Some(d) = c.detail.as_ref() else {
+            return 0;
+        };
+        self.modern_floor(
+            d.options
+                .iter()
+                .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
+                .filter_map(|o| match o.item {
+                    ProductionItem::Unit { unit } if composition::is_combat(unit) => Some(unit),
+                    _ => None,
+                }),
+        )
+    }
+
+    /// Whether `c` is already substantially into a combat unit that finishes before any
+    /// forecast siege deadline, so emergency/threat passes finish it rather than thrashing
+    /// across half-built banked units.
+    pub(crate) fn keeps_committed_unit(&self, c: &CityView, fall_turn: Option<i32>) -> bool {
+        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
+            return false;
+        }
+        let Some(d) = c.detail.as_ref() else {
+            return false;
+        };
+        let Some(item @ ProductionItem::Unit { unit: now }) = d.producing else {
+            return false;
+        };
+        if !composition::is_combat(now) {
+            return false;
+        }
+        if let Some(fall) = fall_turn
+            && !d
+                .turns_to_complete
+                .is_some_and(|turns| turns > 0 && turns < fall)
+        {
+            return false;
+        }
+        let nearly_done = d
+            .turns_to_complete
+            .is_some_and(|turns| turns > 0 && turns <= 2);
+        let half_built = !self.obsolete(now)
+            && d.options.iter().find(|o| o.item == item).is_some_and(|o| {
+                o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
+            });
+        nearly_done || half_built
+    }
+
     /// Gene `keep_unit_build`: a combat unit under way is not swapped for a non-combat item,
-    /// and once it holds Production only for a unit of a later era.
+    /// and once it holds Production only for a unit of a later era — and not at all if it is
+    /// nearly finished or half-built and still current.
     fn keeps_unit_build(&self, d: &legatum_core::view::CityDetail, item: ProductionItem) -> bool {
         if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
             return false;
         }
-        let Some(ProductionItem::Unit { unit: now }) = d.producing else {
+        let Some(now_item @ ProductionItem::Unit { unit: now }) = d.producing else {
             return false;
         };
         let tier = |u: UnitKind| data::unit_era_tier(u);
+        let nearly_done = d
+            .turns_to_complete
+            .is_some_and(|turns| turns > 0 && turns <= 2);
+        let half_built = !self.obsolete(now)
+            && d.options
+                .iter()
+                .find(|o| o.item == now_item)
+                .is_some_and(|o| {
+                    o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
+                });
         match item {
             ProductionItem::Unit { unit } if composition::is_combat(unit) => {
-                d.production_stored > 0 && tier(unit) <= tier(now)
+                (d.production_stored > 0 && tier(unit) <= tier(now)) || nearly_done || half_built
             }
-            // Level 2: Walls may still replace it.
+            // Level 2: Walls may still replace it unless it finishes next turn.
             ProductionItem::Building { building }
                 if self.decisions.keep_unit_build >= 2
                     && data::building_family(building) == BuildingKind::Walls =>
             {
-                false
+                d.turns_to_complete == Some(1)
             }
             _ => true,
         }
@@ -3568,9 +3709,10 @@ impl Planner<'_> {
                     .detail
                     .as_ref()
                     .and_then(|d| {
-                        d.options
+                        let candidates: Vec<_> = d
+                            .options
                             .iter()
-                            .filter(|o| o.turns > 0)
+                            .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
                             .filter_map(|o| match o.item {
                                 ProductionItem::Unit { unit }
                                     if composition::is_melee_line(unit)
@@ -3580,15 +3722,22 @@ impl Planner<'_> {
                                 }
                                 _ => None,
                             })
+                            .collect();
+                        let floor = self.modern_floor(candidates.iter().map(|(_, unit)| *unit));
+                        candidates
+                            .into_iter()
+                            .filter(|(_, unit)| data::unit_era_tier(*unit) >= floor)
                             .max_by_key(|(o, unit)| {
-                                let stats = self
-                                    .view()
-                                    .rule_experiments
-                                    .unit_stats_for(self.faction, *unit);
-                                (
-                                    stats.strength.max(stats.ranged) * 100 / o.turns.max(1),
-                                    std::cmp::Reverse(o.cost),
-                                )
+                                let strength = if self.decisions.modern_army > 0 {
+                                    self.modernization_power(*unit, 0, data::UNIT_HP, false, c.pos)
+                                } else {
+                                    let stats = self
+                                        .view()
+                                        .rule_experiments
+                                        .unit_stats_for(self.faction, *unit);
+                                    stats.strength.max(stats.ranged)
+                                };
+                                (strength * 100 / o.turns.max(1), std::cmp::Reverse(o.cost))
                             })
                     })
                     .map(|(o, _)| o.item)
@@ -3790,6 +3939,7 @@ impl Planner<'_> {
             return self.early_choice(item, "pre-Settler prerequisite");
         }
         let d = c.detail.as_ref()?;
+        let combat_floor = self.city_combat_floor(c);
         let mut best: Option<(i32, ProductionItem)> = None;
         for opt in &d.options {
             // Core normally removes faction locked items from this list. Keep the same
@@ -3809,6 +3959,13 @@ impl Planner<'_> {
             }
             if !self.opening_allows_optional_military(opt.item) {
                 self.record_option_gate(opt.item, "opening forbids optional military");
+                continue;
+            }
+            if let ProductionItem::Unit { unit } = opt.item
+                && composition::is_combat(unit)
+                && data::unit_era_tier(unit) < combat_floor
+            {
+                self.record_option_gate(opt.item, "obsolete unit generation");
                 continue;
             }
             if let ProductionItem::Unit { unit } = opt.item
@@ -4140,6 +4297,7 @@ impl Planner<'_> {
                 if self.difficulty == AiDifficulty::Hard
                     && self.decisions.production_threat_agreement > 0
                     && composition::is_ranged_line(unit)
+                    && data::unit_era_tier(unit) >= self.city_combat_floor(c)
                     && self.ranged_relief_needed(c).1 =>
             {
                 value.max(4200 + composition::quality(unit))
@@ -5582,7 +5740,15 @@ impl Planner<'_> {
         let added_upkeep = upkeep(military + purchased + 1) - upkeep(military);
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let d = c.detail.as_ref().expect("own city");
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent_undefended = imminent_defense
+                && self.imminent_city_threat(c)
+                && !self.ctx.own_units.iter().any(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                });
             let exposed_capture = self.last_city_front(c)
+                || (imminent_defense && self.last_city_at_war_underdefended(c))
+                || imminent_undefended
                 || self.ctx.own_cities.iter().any(|front| {
                     front.id != c.id
                         && front.hp * 2 <= front.max_hp
@@ -5710,7 +5876,8 @@ impl Planner<'_> {
                     if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
             }) && fall_turn
                 .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall))
-                || (!falls && d.turns_to_complete == Some(1))
+                || (!falls
+                    && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, fall_turn)))
             {
                 continue;
             }
@@ -6187,8 +6354,21 @@ impl Planner<'_> {
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
         for (threat, c) in cities {
-            if threat == 0
-                || self.local_defense(c) >= threat * 5 / 4
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
+            let held = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    u.military && composition::is_combat(u.kind) && u.pos.distance(c.pos) <= 2
+                })
+                .count();
+            let needs_defender = (threat > 0 && self.local_defense(c) < threat * 5 / 4)
+                || (imminent && held < 2)
+                || last_city;
+            if !needs_defender
                 || self
                     .orders
                     .iter()
@@ -6200,7 +6380,7 @@ impl Planner<'_> {
             if d.resistance > 0 {
                 continue;
             }
-            if self.military_upgrade_hold(c) {
+            if !imminent && !last_city && self.military_upgrade_hold(c) {
                 continue;
             }
             let units = self.upkeep_unit_count();
@@ -6212,8 +6392,15 @@ impl Planner<'_> {
                 .max(0)
                 * 10;
             let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now.
-            let keep = if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
+            // Gene `buy_hold` 2: readiness leaves the held Gold unless an attack can arrive now
+            // (or, with `imminent_city_defense` > 0, within 2 turns or at an empire's lone
+            // underdefended city at war).
+            let release_hold = if imminent_defense {
+                imminent || last_city
+            } else {
+                self.defense_risk(c, None).threatened
+            };
+            let keep = if self.decisions.buy_hold >= 2 && !release_hold {
                 keep.max(self.gold_reserve() + self.held_gold())
             } else {
                 keep
@@ -6448,6 +6635,9 @@ impl Planner<'_> {
                     return;
                 }
             }
+        }
+        if self.suppress_economic_buy() {
+            return;
         }
         // Gene `buy_hold`: routine purchases leave the Gold the spike and emergencies want.
         let held = self.held_gold();
@@ -6844,10 +7034,13 @@ impl Planner<'_> {
                     .sum();
                 enemy > self.local_defense(c)
             };
-            if !near_enemy || (held >= 2 && !outmatched) || d.resistance > 0 {
+            let imminent_defense = self.decisions.imminent_city_defense > 0;
+            let imminent = imminent_defense && self.imminent_city_threat(c);
+            let last_city = imminent_defense && self.last_city_at_war_underdefended(c);
+            if ((!near_enemy || (held >= 2 && !outmatched)) && !last_city) || d.resistance > 0 {
                 continue;
             }
-            if self.military_upgrade_hold(c) {
+            if !imminent && !last_city && self.military_upgrade_hold(c) {
                 continue;
             }
             // A city that already has this turn's purchase (door defense, a rescue) has its
@@ -6859,18 +7052,32 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Preemptive, not a rescue: the usual reserve (Switzerland' VP goal) stands.
-            let keep = ((self.marginal_military_upkeep()
-                - self.view().economy.gold_per_turn.total)
-                .max(0)
-                * 10)
-                .max(self.gold_reserve());
-            let keep = keep.max(self.live_goal_floor());
-            // Gene `buy_hold` 2: as readiness, unless an attack can arrive this turn.
-            let keep = if self.decisions.buy_hold >= 2 && !self.defense_risk(c, None).threatened {
-                keep.max(self.gold_reserve() + self.held_gold())
+            // With `imminent_city_defense` > 0, imminent 2-turn threats and last-city existential
+            // wars spend held Gold down to solvency and live goals (while still respecting a saved
+            // cash goal unless falling); preemptive buys keep the usual reserve and held Gold.
+            let keep = if (imminent || last_city)
+                && !(self.saving_for_goal() && !self.hoard_spent_at_war())
+            {
+                ((self.marginal_military_upkeep() - self.view().economy.gold_per_turn.total).max(0)
+                    * 10)
+                    .max(self.door_gold_floor())
             } else {
-                keep
+                let keep = ((self.marginal_military_upkeep()
+                    - self.view().economy.gold_per_turn.total)
+                    .max(0)
+                    * 10)
+                    .max(self.gold_reserve())
+                    .max(self.live_goal_floor());
+                let release_hold = if imminent_defense {
+                    imminent || last_city
+                } else {
+                    self.defense_risk(c, None).threatened
+                };
+                if self.decisions.buy_hold >= 2 && !release_hold {
+                    keep.max(self.gold_reserve() + self.held_gold())
+                } else {
+                    keep
+                }
             };
             // Military units this city could buy once the Gold is there: unblocked, or blocked
             // only by the treasury.
@@ -9630,6 +9837,277 @@ mod ai_caps_tests {
             ),
             0,
             "trailing science bonus for University must be 0 under immediate city-defense emergency"
+        );
+    }
+}
+
+#[cfg(test)]
+mod obsolete_and_thrashing_tests {
+    use super::*;
+    use crate::Knobs;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+    use legatum_core::{Order, TechId};
+
+    fn sparta_industrial_view(home: Hex, units_offered: &[(UnitKind, i32, i32)]) -> PlayerView {
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Sparta)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Feudalism,
+                TechId::Chivalry,
+                TechId::Gunpowder,
+                TechId::MilitaryScience,
+            ])
+            .city(1, ME, home, 6)
+            .walled(1)
+            .unit(1, ME, UnitKind::Musketman, home)
+            .unit(
+                50,
+                ENEMY,
+                UnitKind::Rifleman,
+                off(home.to_offset().0 + 3, home.to_offset().1),
+            )
+            .build();
+        v.turn = 140;
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        let template = detail.options[0].clone();
+        detail.options = units_offered
+            .iter()
+            .map(|&(unit, cost, turns)| {
+                let mut opt = template.clone();
+                opt.item = ProductionItem::Unit { unit };
+                opt.cost = cost;
+                opt.turns = turns;
+                opt.production_stored = 0;
+                opt.production_banked = 0;
+                opt.resource_blocker = None;
+                opt
+            })
+            .collect();
+        v
+    }
+
+    fn hard_planner(v: &PlayerView) -> Planner<'_> {
+        let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p
+    }
+
+    fn empty_tally() -> Tally {
+        Tally {
+            army: 1,
+            rangers: 0,
+            scouts: 0,
+            heir_pipeline: 0,
+            settler_pipeline: 0,
+            slow_settlers: 0,
+            relay_started: false,
+            sites: 0,
+        }
+    }
+
+    #[test]
+    fn ranged_relief_and_routine_scoring_never_queue_archer_or_spearman_when_modern_units_unlocked()
+    {
+        let home = off(8, 8);
+        let v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::CompositeArcher, 120, 4),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Arquebusier, 260, 9),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        let p = hard_planner(&v);
+        assert!(
+            p.ranged_relief_needed(&v.cities[0]).1,
+            "test setup must exercise ranged_relief_needed"
+        );
+        assert_eq!(p.city_combat_floor(&v.cities[0]), 3);
+        let tally = empty_tally();
+        let chosen = p.choose_item(0, &v.cities[0], &tally);
+        let Some(ProductionItem::Unit { unit }) = chosen else {
+            panic!("expected a combat unit choice, got {chosen:?}");
+        };
+        assert!(
+            data::unit_era_tier(unit) >= 3,
+            "must queue a Renaissance/Industrial unit instead of obsolete {unit:?}"
+        );
+    }
+
+    #[test]
+    fn resource_blocked_modern_units_still_allow_fallback_to_unblocked_early_units() {
+        let home = off(8, 8);
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        for opt in &mut v.cities[0].detail.as_mut().unwrap().options {
+            if matches!(
+                opt.item,
+                ProductionItem::Unit {
+                    unit: UnitKind::Musketman | UnitKind::Rifleman
+                }
+            ) {
+                opt.resource_blocker = Some("Needs strategic supply".into());
+            }
+        }
+        let p = hard_planner(&v);
+        assert_eq!(p.city_combat_floor(&v.cities[0]), 0);
+        let chosen = p.choose_item(0, &v.cities[0], &empty_tally());
+        assert!(
+            matches!(
+                chosen,
+                Some(ProductionItem::Unit {
+                    unit: UnitKind::Spearman | UnitKind::Archer
+                })
+            ),
+            "when higher-era units are resource-blocked, fallback must remain available: {chosen:?}"
+        );
+    }
+
+    #[test]
+    fn keep_committed_settler_reads_active_production_stored_when_bank_is_zero() {
+        let home = off(8, 8);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Sparta)
+            .city(1, ME, home, 4)
+            .unit(9, ENEMY, UnitKind::Rifleman, off(11, 8))
+            .producing(1, settler, 171)
+            .build();
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        detail.turns_to_complete = Some(3);
+        let opt = detail
+            .options
+            .iter_mut()
+            .find(|o| o.item == settler)
+            .expect("Settler option");
+        opt.cost = 240;
+        opt.production_stored = 171;
+        // Core view zeroes `production_banked` for the item currently under way.
+        opt.production_banked = 0;
+
+        let p = hard_planner(&v);
+        assert!(
+            p.keep_committed_settler(&v.cities[0]),
+            "171/240 stored Settler must be preserved even when production_banked is 0"
+        );
+    }
+
+    #[test]
+    fn walled_capital_finishes_half_built_knight_instead_of_thrashing_under_threat() {
+        let home = off(8, 8);
+        let knight = ProductionItem::Unit {
+            unit: UnitKind::Knight,
+        };
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::Pikeman, 180, 6),
+                (UnitKind::Knight, 220, 3),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Arquebusier, 260, 9),
+            ],
+        );
+        // Sparta is in Renaissance (Gunpowder, era 3), so Knight (era 2) is NOT obsolete (lag 1).
+        v.research.known.retain(|t| *t != TechId::MilitaryScience);
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        detail.producing = Some(knight);
+        detail.production_stored = 126;
+        detail.turns_to_complete = Some(3);
+        detail
+            .options
+            .iter_mut()
+            .find(|o| o.item == knight)
+            .unwrap()
+            .production_stored = 126;
+
+        let mut p = hard_planner(&v);
+        p.plan_cities();
+        let switched = p.orders.iter().find_map(|o| match o {
+            Order::SetProduction { city, item } if *city == CityId(1) && *item != knight => {
+                Some(*item)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            switched, None,
+            "half-built Knight (126/220) in walled capital should be finished, not swapped to {switched:?}"
+        );
+    }
+
+    #[test]
+    fn nearly_finished_unit_is_kept_while_slow_obsolete_unit_is_replaced() {
+        let home = off(8, 8);
+        let phalangite = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let pikeman = ProductionItem::Unit {
+            unit: UnitKind::Pikeman,
+        };
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let rifleman = ProductionItem::Unit {
+            unit: UnitKind::Rifleman,
+        };
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Archer, 80, 5),
+                (UnitKind::Phalangite, 120, 2),
+                (UnitKind::Pikeman, 180, 6),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(phalangite);
+            detail.production_stored = 84;
+            detail.turns_to_complete = Some(2);
+            detail
+                .options
+                .iter_mut()
+                .find(|o| o.item == phalangite)
+                .unwrap()
+                .production_stored = 84;
+        }
+        let p = hard_planner(&v);
+        assert!(
+            p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), pikeman),
+            "2-turns-left Phalangite (84/120) must be finished instead of banked for Pikeman"
+        );
+
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(archer);
+            detail.production_stored = 10;
+            detail.turns_to_complete = Some(5);
+            detail
+                .options
+                .iter_mut()
+                .find(|o| o.item == archer)
+                .unwrap()
+                .production_stored = 10;
+        }
+        let p = hard_planner(&v);
+        assert!(
+            !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
+            "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
         );
     }
 }

@@ -4274,6 +4274,12 @@ dialog.gameover::backdrop {
 .cp-great-works .wonder-locked { opacity: 0.68; }
 .cp-great-works .wonder-locked .prod { grid-column: 1 / -1; min-height: 42px; cursor: not-allowed; border-style: dashed; }
 .cp-great-works .wonder-locked .prod-go { color: var(--muted); }
+.cp-great-works .prod-unavailable-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--field); color: var(--ink-2); font: 600 12px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.cp-great-works .prod-unavailable-toggle::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
+.cp-great-works .prod-unavailable-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .cp-great-works .prod-unavailable-toggle:hover { color: var(--accent); border-color: var(--accent); } }
+.cp-great-works .prod-unavailable-list { padding-bottom: 8px; }
 .city-panel.city-placement { overflow: visible; padding: 14px 16px; max-height: none; background: var(--panel); border: 2px solid var(--gilt); box-shadow: 0 8px 32px rgba(24, 18, 8, 0.35); }
 .city-placement-kicker { margin: 0 0 7px; font: 700 11px/1.3 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); }
 .city-placement-instruction { margin: 0; font: 700 19px/1.25 var(--sans); color: var(--ink); text-wrap: pretty; }

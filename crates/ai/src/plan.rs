@@ -1106,6 +1106,7 @@ impl Planner<'_> {
         let v = self.view();
         if self.decisions.peace_redeclare == 0
             || !v.teams_at_war(v.team, team)
+            || self.overextended_multifront(team)
             || (if self.decisions.peace_pair_scope > 0 {
                 self.endangered_by(team)
             } else {
@@ -1927,7 +1928,10 @@ impl Planner<'_> {
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
             return None;
         }
-        if !v.at_war(v.me, city.owner) && !legal_declaration(v, v.team_of(city.owner)) {
+        if !v.at_war(v.me, city.owner)
+            && (!legal_declaration(v, v.team_of(city.owner))
+                || self.multifront_war_blocked(v.team_of(city.owner)))
+        {
             return None;
         }
         // No new campaign begins while the army holds a captured city (`reconcile_campaign`).
@@ -2114,7 +2118,9 @@ impl Planner<'_> {
                     return None;
                 }
                 let team = v.team_of(city.owner);
-                if !v.at_war(v.me, city.owner) && !legal_declaration(v, team) {
+                if !v.at_war(v.me, city.owner)
+                    && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+                {
                     return None;
                 }
                 // Gene `stale_intel`: no new war on a picture too old to trust; a war already
@@ -2395,7 +2401,9 @@ impl Planner<'_> {
                                     breach: true,
                                 }
                     });
-                if !at_war && !legal_declaration(v, t) && !breach {
+                if !at_war
+                    && ((!legal_declaration(v, t) && !breach) || self.multifront_war_blocked(t))
+                {
                     return None;
                 }
                 // A new containment declaration needs a funded route to a city that the
@@ -2403,7 +2411,9 @@ impl Planner<'_> {
                 // then find no field campaign (or abort it on arrival).
                 // Gene `leader_commit` asks the same of every faction (user, 2026-10-17: "the
                 // AIs should commit to war if they're going to declare it").
+                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war
+                    && !(holder && self.decisions.vp_hold_contain_coalition > 0)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -2417,7 +2427,6 @@ impl Planner<'_> {
                     return None;
                 }
                 // No new long war on a runway under the floor, unless the enemy wins otherwise.
-                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war && !holder && self.gold_runway().is_some_and(|r| r < self.runway_floor())
                 {
                     return None;
@@ -2950,6 +2959,7 @@ impl Planner<'_> {
         let v = self.view();
         self.snipe_targets()
             .into_iter()
+            .filter(|(_, s)| !self.multifront_war_blocked(v.team_of(s.owner)))
             .map(|(u, s)| {
                 let team = v.team_of(s.owner);
                 // Their Settler founds under every other plan; ours does under this one.
@@ -3017,7 +3027,9 @@ impl Planner<'_> {
                     .any(|c| c.pos.distance(u.pos) <= 3)
         }) {
             let team = v.team_of(target.owner);
-            if !v.teams_at_war(v.team, team) && !legal_declaration(v, team) {
+            if !v.teams_at_war(v.team, team)
+                && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+            {
                 continue;
             }
             let nearby: Vec<_> = v
@@ -3222,10 +3234,10 @@ impl Planner<'_> {
                         && !self.view().same_team(self.view().me, c.owner)
                         && !c.walls
                         && (self.view().at_war(self.view().me, c.owner)
-                            || crate::opportunity::legal_declaration(
+                            || (crate::opportunity::legal_declaration(
                                 self.view(),
                                 self.view().team_of(c.owner),
-                            ))
+                            ) && !self.multifront_war_blocked(self.view().team_of(c.owner))))
                 })
                 .filter_map(|c| {
                     let distance = self
@@ -3732,8 +3744,36 @@ impl Planner<'_> {
                             && standing.vp + 2 >= highest);
                     let turns = crate::hold::rival_hold_of(v, *against)
                         .map_or(self.plan_horizon(), |h| h.turns_left as i32);
-                    (race && c.value >= next + 100 && self.reachable_war_force_by(*against, turns))
+                    if self.decisions.vp_hold_contain_coalition > 0 {
+                        let hold_contender = standing.victory_hold.is_some()
+                            && v.cities
+                                .iter()
+                                .any(|city| v.team_of(city.owner) == *against)
+                            && self
+                                .ctx
+                                .own_units
+                                .iter()
+                                .filter(|u| u.military && u.kind != UnitKind::Scout)
+                                .count()
+                                >= 2;
+                        let urgent_gap = if standing.victory_hold.is_some() {
+                            c.value > next
+                        } else {
+                            c.value >= next + 100
+                        };
+                        (race
+                            && urgent_gap
+                            && (self.reachable_war_force_by(*against, turns)
+                                || hold_contender
+                                || (standing.victory_hold.is_some()
+                                    && self.busy_leader_front(*against))))
                         .then_some(*against)
+                    } else {
+                        (race
+                            && c.value >= next + 100
+                            && self.reachable_war_force_by(*against, turns))
+                        .then_some(*against)
+                    }
                 }
                 _ => None,
             })
@@ -3840,7 +3880,16 @@ impl Planner<'_> {
                         }
                         None => Decision::Switch(best, PlanReason::Infeasible),
                         Some(same) => {
-                            let margin = if v.turn < plan.review_turn {
+                            let breaks_passive_for_hold = self.decisions.vp_hold_contain_coalition
+                                > 0
+                                && matches!(plan.kind, PlanKind::Economy | PlanKind::Peace { .. })
+                                && best
+                                    .kind
+                                    .war_target()
+                                    .is_some_and(|t| crate::hold::rival_hold_of(v, t).is_some());
+                            let margin = if breaks_passive_for_hold {
+                                0
+                            } else if v.turn < plan.review_turn {
                                 2 * self.decisions.switch_margin
                             } else {
                                 self.decisions.switch_margin
@@ -4046,6 +4095,7 @@ impl Planner<'_> {
                 } else if !at_war && !legal_declaration(v, team) && !breach {
                     "containment declaration illegal"
                 } else if !at_war
+                    && !(holder && self.decisions.vp_hold_contain_coalition > 0)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)

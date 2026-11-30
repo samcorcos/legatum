@@ -33,6 +33,8 @@ export interface AdvisorContext {
   remote?: boolean;
   /** True only when the live transport and a human teammate support map pings. */
   canPing?: boolean;
+  /** True when the active client supports "What would it take?" AI deal Gold quotes. */
+  canSuggestDeal?: boolean;
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
