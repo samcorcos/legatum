@@ -408,7 +408,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
         (
             Faction::Mongols,
             data::KESHIG_KIND,
-            data::KESHIG_COST,
+            data::KESHIG_COST * economy::MONGOLS_HORSE_COST_PERCENT / 100,
             data::MOUNTED_MOVES + 1,
             data::unit_stats(data::KESHIG_KIND).strength,
             data::era_scaled(data::KESHIG_RANGED, 1),
@@ -506,11 +506,14 @@ fn building_prices_purchases_and_settler_sequence_apply_once() {
         }
     }
     let mut s = state(Faction::Germany);
+    city(&mut s, at(4, 4));
     for n in 0..3 {
-        s.player_mut(P).settlers_trained = n;
+        if n > 0 {
+            game::spawn_unit(&mut s, P, UnitKind::Settler, at(n, 1));
+        }
         assert_eq!(
             economy::production_cost(&s, P, unit(UnitKind::Settler)),
-            // The first Settler costs FIRST_SETTLER_PERCENT (65%).
+            // The first Settler costs FIRST_SETTLER_PERCENT (100%).
             if n == 0 {
                 70 * data::FIRST_SETTLER_PERCENT / 100
             } else {

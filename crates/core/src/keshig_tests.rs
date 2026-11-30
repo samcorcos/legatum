@@ -234,3 +234,117 @@ fn the_forecast_offers_both_attacks_with_their_own_class_lines() {
     );
     assert!(shot.expected_damage_to_defender > 0);
 }
+
+#[test]
+fn mongols_horse_discount_exact_integer_costs_and_early_tank_boundary() {
+    let mut s = game(&[0, 1]);
+    mongols(&mut s, 0);
+    s.player_mut(PlayerId(1)).faction = Faction::India;
+    let mongol_city = city(&mut s, 0, hex(3, 3), 2);
+    let india_city = city(&mut s, 1, hex(8, 3), 2);
+    // Unlock techs needed to produce/quote Horseman, Keshig, Knight, Cuirassier, Cavalry (note:
+    // MilitaryScience is tested separately below for modifier ordering; here we check Cavalry via
+    // economy::production_cost + buy_cost_for with MilitaryScience off vs on!).
+    for p in [PlayerId(0), PlayerId(1)] {
+        for tech in [
+            TechId::IronWorking,
+            TechId::Chivalry,
+            TechId::Metallurgy,
+            TechId::Combustion,
+        ] {
+            s.player_mut(p).techs.insert(tech);
+        }
+        s.player_mut(p).gold = 10_000;
+    }
+
+    // Exact 67% integer floor (cost * 67 / 100) for pre-Modern horse-mounted units before Military Science.
+    for (kind, expected_prod, expected_gold) in [
+        (UnitKind::Horseman, 73, 146),    // 110 * 67 / 100 = 73
+        (KESHIG_KIND, 109, 218),          // 164 * 67 / 100 = 109
+        (UnitKind::Knight, 136, 272),     // 204 * 67 / 100 = 136
+        (UnitKind::Cuirassier, 186, 372), // 278 * 67 / 100 = 186
+    ] {
+        let item = ProductionItem::Unit { unit: kind };
+        assert_eq!(
+            economy::production_cost(&s, PlayerId(0), item),
+            expected_prod,
+            "Mongol production cost for {kind:?}"
+        );
+        assert_eq!(
+            economy::buy_cost_for(&s, &s.cities[&mongol_city], item),
+            Some(expected_gold),
+            "Mongol Gold buy cost for {kind:?}"
+        );
+        let quote = economy::buy_quote(&s, &s.cities[&mongol_city], item).expect("buy quote");
+        assert_eq!(quote.production.total, expected_prod);
+        assert_eq!(
+            quote.production.total * quote.gold_percent / 100,
+            expected_gold
+        );
+        // Other factions pay full listed price.
+        let full = data::unit_stats_for(Faction::India, kind).cost;
+        assert_eq!(economy::production_cost(&s, PlayerId(1), item), full);
+        assert_eq!(
+            economy::buy_cost_for(&s, &s.cities[&india_city], item),
+            Some(full * 2)
+        );
+    }
+
+    // Cavalry before Military Science: 378 * 67 / 100 = 253.
+    let cavalry = ProductionItem::Unit {
+        unit: UnitKind::Cavalry,
+    };
+    assert_eq!(economy::production_cost(&s, PlayerId(0), cavalry), 253);
+
+    // Early Tank is not horse-mounted: discount naturally expires.
+    let early_tank = ProductionItem::Unit {
+        unit: UnitKind::EarlyTank,
+    };
+    let tank_base = data::unit_stats(UnitKind::EarlyTank).cost;
+    assert_eq!(
+        economy::production_cost(&s, PlayerId(0), early_tank),
+        tank_base
+    );
+    assert_eq!(
+        economy::buy_cost_for(&s, &s.cities[&mongol_city], early_tank),
+        Some(tank_base * 2)
+    );
+
+    // Non-horse units are unaffected.
+    for kind in [UnitKind::Spearman, UnitKind::Archer, UnitKind::Scout] {
+        let item = ProductionItem::Unit { unit: kind };
+        assert_eq!(
+            economy::production_cost(&s, PlayerId(0), item),
+            data::unit_stats(kind).cost
+        );
+    }
+
+    // Upgrade boundary: Cavalry -> Early Tank upgrade Gold is unchanged (training/buy discount only).
+    assert_eq!(
+        rules::units::upgrade_cost_for(Faction::Mongols, UnitKind::Cavalry),
+        rules::units::upgrade_cost_for(Faction::India, UnitKind::Cavalry),
+        "Cavalry -> Early Tank upgrade cost must not jump at the discount boundary"
+    );
+
+    // Modifier ordering: Mongols -33% applies BEFORE Military Science -10%.
+    // Horseman: 110 * 67 / 100 = 73, then 73 * 90 / 100 = 65 (not 110 * 90 / 100 * 67 / 100 = 66).
+    // Cavalry:  378 * 67 / 100 = 253, then 253 * 90 / 100 = 227.
+    s.player_mut(PlayerId(0))
+        .techs
+        .insert(TechId::MilitaryScience);
+    let horseman = ProductionItem::Unit {
+        unit: UnitKind::Horseman,
+    };
+    assert_eq!(economy::production_cost(&s, PlayerId(0), horseman), 65);
+    assert_eq!(
+        economy::buy_cost_for(&s, &s.cities[&mongol_city], horseman),
+        Some(130)
+    );
+    assert_eq!(economy::production_cost(&s, PlayerId(0), cavalry), 227);
+    assert_eq!(
+        economy::buy_cost_for(&s, &s.cities[&mongol_city], cavalry),
+        Some(454)
+    );
+    let quote = economy::buy_quote(&s, &s.cities[&mongol_city], cavalry).expect("quote");
+    assert_eq!(quote.production.total, 227);
+}

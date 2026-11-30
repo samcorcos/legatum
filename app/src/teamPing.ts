@@ -38,9 +38,3 @@ export function pingsFor(view: PlayerView | null | undefined, pings: readonly Te
 export function withPing(pings: readonly TeamPing[], ping: TeamPing): TeamPing[] {
   return [...pings.filter((p) => p.turn === ping.turn && p.from !== ping.from), ping];
 }
-
-/** The ring a ping draws: where, whose (their empire colour), and whether it is the viewer's own. */
-export function pingLabel(view: PlayerView, ping: TeamPing): string {
-  const who = ping.from === view.me ? 'You' : view.players.find((p) => p.id === ping.from)?.name ?? 'A teammate';
-  return `${who} pinged this tile`;
-}

@@ -842,7 +842,7 @@ fn purchased_settlers_escalate_sequentially_and_do_not_fund_production() {
     let mut s = two_players();
     let a = found(&mut s, P0, at(5, 5));
     let b = found(&mut s, P0, at(12, 12));
-    s.player_mut(P0).gold = 70 * 2 + 120 * 2; // the first Settler is full price
+    s.player_mut(P0).gold = 120 * 2 + 170 * 2; // 2 cities: first Settler is 120, second is 170
     for id in [a, b] {
         city_mut(&mut s, id).population = 2;
     }
@@ -858,7 +858,7 @@ fn purchased_settlers_escalate_sequentially_and_do_not_fund_production() {
     ];
     assert!(validate_city_orders(&s, P0, &orders).is_empty());
     apply_city_orders(&mut s, P0, &orders, &mut Vec::new());
-    assert_eq!(s.player(P0).gold, 0); // 70*2 + 120*2
+    assert_eq!(s.player(P0).gold, 0); // 120*2 + 170*2
     assert_eq!(s.player(P0).settlers_trained, 2);
     for id in [a, b] {
         assert_eq!(city(&s, id).population, 1);
@@ -2856,14 +2856,11 @@ fn engine_purchase_breakdown_quotes_pending_settlers_without_reverse_rounding() 
     s.player_mut(P0).gold = 10_000;
     let quote = economy::buy_quote(&s, city(&s, b), settler()).unwrap();
     assert_eq!(quote.gold_percent, 175);
-    // The first Settler costs FIRST_SETTLER_PERCENT; the next pays full price + 50.
-    assert_eq!(
-        quote.production.total,
-        70 * data::FIRST_SETTLER_PERCENT / 100
-    );
+    // Two owned cities -> scale 1 (120); the next Settler adds another 50 (170).
+    assert_eq!(quote.production.total, 70 + 50);
     assert_eq!(
         quote.additional_settler_production,
-        70 + 50 - quote.production.total
+        70 + 100 - quote.production.total
     );
     apply_city_orders(
         &mut s,
@@ -2892,6 +2889,8 @@ fn experimental_settler_escalation_prices_sequential_purchases() {
     city_mut(&mut s, a).population = 4;
     city_mut(&mut s, b).population = 4;
     s.player_mut(P0).gold = 10_000;
+    // 2 cities + 1 live Settler -> scale 2 (70 + 2 * 150 = 370).
+    crate::game::spawn_unit(&mut s, P0, UnitKind::Settler, at(1, 1));
     s.player_mut(P0).settlers_trained = 2;
     let quote = economy::buy_quote(&s, city(&s, a), settler()).unwrap();
     assert_eq!(quote.production.total, 370);
@@ -3011,6 +3010,55 @@ fn city_upkeep_is_paid_and_forecast_and_no_tech_discounts_it() {
     s.player_mut(P0).gold = 0;
     let v = crate::view::player_view(&s, P0);
     assert_eq!(v.economy.bankruptcy.clone().unwrap().gold.total, -8);
+}
+
+#[test]
+fn city_upkeep_rate_caps_at_four_gold_per_city() {
+    let rules = crate::experiments::RuleExperiments::default();
+    for cities in 1..=6 {
+        assert_eq!(rules.city_upkeep(cities), 0, "{cities} cities must be free");
+    }
+    for (cities, expected) in [
+        (7, 7),
+        (8, 16),
+        (9, 27),
+        (10, 40),
+        (11, 44),
+        (16, 64),
+        (18, 72),
+        (25, 100),
+    ] {
+        assert_eq!(
+            rules.city_upkeep(cities),
+            expected,
+            "{cities} cities must cost {expected} GPT"
+        );
+    }
+
+    // Verify in-game economy totals, added-city forecast, breakdown label, and India Revenue
+    // Office exemption at the 4 GPT/city cap.
+    let mut s = test_game(&[(Faction::India, 0)]);
+    let mut ids = Vec::new();
+    for i in 0..11 {
+        let pos = at(2 + (i % 6) * 3, 2 + (i / 6) * 5);
+        ids.push(found(&mut s, P0, pos));
+    }
+    assert_eq!(economy::city_upkeep(&s, P0), 44);
+    assert_eq!(economy::added_city_upkeep(&s, P0), 4);
+    assert_eq!(
+        economy::city_upkeep_label(&s),
+        "City upkeep (free up to 6 cities, max 4 Gold/city)"
+    );
+    assert_eq!(
+        economy::revenue_office_upkeep_savings(&s, city(&s, ids[0])),
+        4,
+        "India Revenue Office must save 4 GPT at the per-city rate cap"
+    );
+    city_mut(&mut s, ids[0])
+        .buildings
+        .insert(BuildingKind::Market);
+    assert_eq!(economy::city_upkeep(&s, P0), 40);
+    assert_eq!(economy::added_city_upkeep(&s, P0), 4);
 }
 
 #[test]
@@ -3186,7 +3234,7 @@ fn default_opening_pace_adds_capital_output_and_costs_stay_at_the_listed_price()
     );
     // The first Settler is discounted (FIRST_SETTLER_PERCENT); the next one is not.
     let first = economy::production_cost(&s, P0, settler());
-    s.player_mut(P0).settlers_trained = 1;
+    crate::game::spawn_unit(&mut s, P0, UnitKind::Settler, at(1, 1));
     assert_eq!(
         quote.additional_settler_production,
         economy::production_cost(&s, P0, settler()) - first

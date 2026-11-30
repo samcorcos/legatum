@@ -428,19 +428,66 @@ describe('feature discovery', () => {
     // Basic diplomacy fires first before deals.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('diplomacy');
 
-    // Once diplomacy is learned, deals fires with the exact rival row target.
+    // Once diplomacy is learned, deals fires a single reachable step mentioning What would it take?
+    // when the client supports quotes and the rival is AI.
     const afterDiplomacy = [...seen, 'diplomacy'];
-    const advice = discoverySuggestion(ctx, afterDiplomacy, [], {});
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(advice).toMatchObject({
       id: 'deals',
       current: 0,
       acknowledge: true,
-      steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
+      steps: [
+        { target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } },
+      ],
     });
     expect(advice!.why).toContain('Open Borders');
     expect(advice!.why).toContain('Gold');
+    expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
-    expect(discoverySuggestion({ ...ctx, touch: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
+    expect(advice!.steps[0].instruction).toContain('What would it take?');
+    expect(advice!.steps[0].instruction).not.toContain('Offer Peace');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
+
+    // For a wartime Peace-only rival, the guidance explicitly names Offer Peace before What would it take?.
+    const peaceOnlyView = {
+      ...view,
+      diplomacy: {
+        ...view.diplomacy,
+        actions: [{ order: { type: 'ProposeTreaty' as const, to: rival.team, kind: 'Peace' as const }, effective_turn: 9, cost: 0, blocked_reason: null }],
+      },
+    };
+    const peaceAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(peaceAdvice!.id).toBe('deals');
+    expect(peaceAdvice!.steps).toHaveLength(1);
+    expect(peaceAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceAdvice!.steps[0].instruction).toContain('What would it take?');
+    const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('What would it take?');
+    const peaceNoCapAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: false }, afterDiplomacy, [], {});
+    expect(peaceNoCapAdvice!.steps[0].instruction).toContain('Offer Peace');
+    expect(peaceNoCapAdvice!.steps[0].instruction).not.toContain('What would it take?');
+
+    // Without client quote capability (e.g. remote multiplayer), the deals lesson omits What would it take?.
+    const noCapAdvice = discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDiplomacy, [], {});
+    expect(noCapAdvice!.id).toBe('deals');
+    expect(noCapAdvice!.steps).toHaveLength(1);
+    expect(noCapAdvice!.why).not.toContain('What would it take?');
+    expect(noCapAdvice!.steps[0].instruction).not.toContain('What would it take?');
+
+    // For a human rival, the deals lesson omits the AI-only What would it take? guidance.
+    const humanRivalView = {
+      ...view,
+      players: view.players.map((p) => (p.team === rival.team ? { ...p, is_human: true } : p)),
+    };
+    const humanAdvice = discoverySuggestion({ ...ctx, view: humanRivalView, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(humanAdvice).toMatchObject({
+      id: 'deals',
+      steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
+    });
+    expect(humanAdvice!.why).not.toContain('What would it take?');
+    expect(humanAdvice!.steps[0].instruction).not.toContain('What would it take?');
 
     // Guard: does not fire when deals are disabled.
     view.diplomacy.deals = false;
@@ -471,6 +518,66 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold: 30 }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold: -20 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
+  });
+
+  it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
+    const { ctx, view } = await fixture();
+    view.turn = 10; view.research.era = 0;
+    const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
+    const [r1, r2] = rivals;
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [view.team, r1.team, r2.team];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+    const afterDeals = [...seen, 'diplomacy', 'deals'];
+
+    // Fires once diplomacy and deals are learned and quote support is available.
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
+    expect(advice).toMatchObject({
+      id: 'quickTrade',
+      title: 'Compare deals in Trade',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
+    });
+    expect(advice!.why).toContain('Trade tab');
+    expect(advice!.steps[0].instruction).toContain('Trade tab');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap the Trade tab');
+
+    // Guard: requires quote support and deals enabled.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = false;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = true;
+
+    // Guard: requires at least two met living AI rivals with unblocked treaty offers.
+    const oneHumanView = {
+      ...view,
+      players: view.players.map((p) => (p.team === r2.team ? { ...p, is_human: true } : p)),
+    };
+    expect(discoverySuggestion({ ...ctx, view: oneHumanView, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: 'Already open' },
+    ];
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+
+    // Priority: mandatory decisions still override quickTrade discovery.
+    const previousActions = view.actions;
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [])?.id).toBe('answer:freeTechs:');
+    view.actions = previousActions;
+
+    // Suppression: seen or skipped prevents re-firing.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, [...afterDeals, 'quickTrade'], [], {})?.id).not.toBe('quickTrade');
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, ['quickTrade'], {})?.id).not.toBe('quickTrade');
   });
 
   it('teaches Egypt Nile Grow for a peaceful building Pop 1-2 city, and guards faction, attack, tomb, and learned state', async () => {

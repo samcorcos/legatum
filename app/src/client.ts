@@ -5,12 +5,14 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  DealSuggestion,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
   PlayerView,
+  TreatyKind,
   TurnResult,
 } from './types';
 
@@ -67,6 +69,8 @@ export interface GameClient {
   forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  /** Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from`. */
+  suggestDealGold?(from: number, to: number, kind: TreatyKind): DealSuggestion;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /**

@@ -3582,28 +3582,32 @@ impl Planner<'_> {
         Some(self.queued_split_forecast(u, target, after))
     }
 
-    /// Orders already aimed at this defender share its one counterattack. Approximate a common
-    /// movement stage for tactical scoring; the resolver remains the authority on arrival rounds.
-    fn queued_split_forecast(
+    pub(crate) fn queued_melee_attackers(
         &self,
-        u: &UnitView,
         target: Hex,
-        mut f: legatum_core::BattleForecast,
-    ) -> legatum_core::BattleForecast {
-        let others = self
-            .orders
+        exclude: Option<legatum_core::UnitId>,
+    ) -> usize {
+        self.orders
             .iter()
             .filter(|order| match order {
                 Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                    *unit != u.id && *to == target
+                    exclude != Some(*unit) && *to == target
                 }
                 _ => false,
             })
-            .count();
-        if others == 0 {
+            .count()
+    }
+
+    /// Recompute `expected_damage_to_attacker` and `loss_chance` when `attackers` melee units
+    /// share the defender's single counterattack.
+    pub(crate) fn split_counterattack_forecast(
+        mut f: legatum_core::BattleForecast,
+        attackers: usize,
+    ) -> legatum_core::BattleForecast {
+        if attackers <= 1 {
             return f;
         }
-        let count = (others + 1) as i32;
+        let count = attackers as i32;
         f.expected_damage_to_attacker /= count;
         let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
             .filter(|&roll| {
@@ -3620,6 +3624,18 @@ impl Planner<'_> {
         f.loss_chance = losses * 100
             / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1) as u32;
         f
+    }
+
+    /// Orders already aimed at this defender share its one counterattack. Approximate a common
+    /// movement stage for tactical scoring; the resolver remains the authority on arrival rounds.
+    fn queued_split_forecast(
+        &self,
+        u: &UnitView,
+        target: Hex,
+        f: legatum_core::BattleForecast,
+    ) -> legatum_core::BattleForecast {
+        let others = self.queued_melee_attackers(target, Some(u.id));
+        Self::split_counterattack_forecast(f, others + 1)
     }
 
     /// Whether this unit attacking `target` alone would likely just die (exact forecast).
