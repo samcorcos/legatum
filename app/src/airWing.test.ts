@@ -229,7 +229,7 @@ describe('the map', () => {
     v.aircraft![0].kind = 'StealthBomber';
     v.aircraft![1].kind = 'StealthFighter';
     expect(airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!.rings.map((r) => [r.radius, r.label])).toEqual([
-      [10, 'Stealth Bomber strikes 10 tiles'],
+      [20, 'Stealth Bomber strikes 20 tiles'],
       [7, 'Stealth Fighter strikes 7 tiles'],
       [5, 'Stealth Fighter guards 5 tiles'],
     ]);
