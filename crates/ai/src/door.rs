@@ -74,7 +74,7 @@ impl DoorFront {
 }
 
 /// Turns `e` needs to strike `target` (a shooter from its range, a melee unit from beside it).
-fn strike_turns(e: &UnitView, target: Hex) -> i32 {
+pub(crate) fn strike_turns(e: &UnitView, target: Hex) -> i32 {
     let reach = if e.ranged > 0 && e.range > 0 {
         e.range
     } else {
@@ -240,7 +240,7 @@ impl Planner<'_> {
     }
 
     /// Gold the door may not spend: solvency, a held Swiss hoard and a live goal's floor.
-    fn door_gold_floor(&self) -> i32 {
+    pub(crate) fn door_gold_floor(&self) -> i32 {
         let deficit = (-self.view().economy.gold_per_turn.total).max(0);
         let solvency = self.decisions.reserve_deficit_turns * deficit;
         let hoard = if self.hoard_held() {
@@ -467,6 +467,36 @@ impl Planner<'_> {
                         std::cmp::Reverse(o.cost),
                         std::cmp::Reverse(o.item),
                     )
+                })
+                .or_else(|| {
+                    (self.decisions.imminent_city_defense > 0
+                        && f.arrival <= 2
+                        && fall_turn.is_none())
+                    .then(|| {
+                        d.options
+                            .iter()
+                            .filter(|o| {
+                                o.turns > 0
+                                    && o.resource_blocker.is_none()
+                                    && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
+                            })
+                            .min_by_key(|o| {
+                                let ProductionItem::Unit { unit } = o.item else {
+                                    unreachable!()
+                                };
+                                (
+                                    o.turns,
+                                    std::cmp::Reverse(self.door_power(
+                                        unit,
+                                        level,
+                                        data::UNIT_HP,
+                                        c.pos,
+                                    )),
+                                    o.cost,
+                                    o.item,
+                                )
+                            })
+                    })?
                 });
             if let Some(o) = best {
                 self.door_cities.push(c.id);

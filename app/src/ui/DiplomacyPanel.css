@@ -141,7 +141,8 @@ dialog.diplomacy-takeover::backdrop {
   flex-direction: column;
   gap: 14px;
 }
-.diplo-relations-wrap {
+.diplo-relations-wrap,
+.diplo-trade-wrap {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -553,6 +554,192 @@ dialog.diplomacy-takeover::backdrop {
   }
 }
 
+/* Quick Trade tab (QuickTradeView.tsx) */
+.quick-trade {
+  min-width: 0;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.trade-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule-2);
+}
+.trade-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.trade-side-toggle,
+.trade-kind-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.trade-kind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.trade-treasury {
+  font: 600 13px/1.2 var(--sans);
+  color: var(--ink-2);
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
+  white-space: nowrap;
+}
+.trade-summary {
+  margin: 0 !important;
+  font-size: 13px;
+}
+.trade-banner {
+  margin: 0 !important;
+  padding: 9px 12px;
+  border-left: 3px solid var(--rule-2);
+  background: color-mix(in srgb, var(--rule) 18%, transparent);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.trade-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trade-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 230px) auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 11px 14px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--empire, var(--rule-2));
+  border-radius: 3px;
+  background: var(--panel);
+}
+.trade-row.trade-status-willing {
+  border-color: color-mix(in srgb, var(--empire, var(--rule-2)) 35%, var(--rule-2));
+  border-left-color: var(--empire, var(--rule-2));
+  background: color-mix(in srgb, var(--empire, transparent) 5%, var(--panel));
+}
+.trade-row.trade-status-queued {
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  border-color: color-mix(in srgb, var(--good) 45%, var(--rule-2));
+  border-left-color: var(--good);
+  background: color-mix(in srgb, var(--good) 6%, var(--panel));
+}
+.trade-row.trade-status-unavailable,
+.trade-row.trade-status-refused,
+.trade-row.trade-status-no_answer,
+.trade-row.trade-status-wont_pay {
+  background: color-mix(in srgb, var(--panel-2) 38%, var(--panel));
+}
+.trade-empire {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.trade-empire-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.trade-empire-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.trade-empire-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.trade-empire-head .empire-relation.open-borders {
+  margin-top: 0;
+}
+.trade-note {
+  margin: 2px 0 0 !important;
+  font-size: 12px !important;
+}
+.trade-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 2px;
+}
+.trade-price-value {
+  font: 700 15px/1.2 var(--num-font);
+  color: var(--ink);
+}
+.trade-price.gain .trade-price-value {
+  color: var(--good);
+}
+.trade-price.cost .trade-price-value {
+  color: var(--ink);
+}
+.trade-price.free .trade-price-value {
+  color: var(--good);
+}
+.trade-price.muted .trade-price-value {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.trade-price-detail {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.trade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.trade-actions .btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+.trade-queued-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.trade-empty {
+  padding: 20px 4px;
+}
+.trade-unmet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px !important;
+  font-size: 13px;
+}
+.trade-unmet .relations-unknown {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
 /* Mobile / narrow viewports: stack cleanly */
 @media (max-width: 780px) {
   dialog.diplomacy-takeover {
@@ -566,6 +753,10 @@ dialog.diplomacy-takeover::backdrop {
   }
   .diplo-body {
     overflow-y: auto;
+  }
+  .diplo-trade-wrap,
+  .diplo-relations-wrap {
+    padding: 14px 14px 20px;
   }
   .diplo-grid {
     grid-template-columns: 1fr;
@@ -592,5 +783,18 @@ dialog.diplomacy-takeover::backdrop {
     align-items: center;
     width: 100%;
     justify-content: space-between;
+  }
+  .trade-row,
+  .trade-row.trade-status-queued {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .trade-price {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .trade-actions,
+  .trade-queued-wrap {
+    justify-content: flex-start;
   }
 }

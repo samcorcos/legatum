@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { buildQuickTradeRows } from './quickTrade';
+import type { Order, PlayerView, TreatyKind } from './types';
+
+function makeView(gold = 100): PlayerView {
+  return {
+    me: 0,
+    team: 0,
+    turn: 10,
+    finished: false,
+    economy: { gold },
+    players: [
+      { id: 0, team: 0, name: 'Ada', faction: 'India', alive: true, is_human: true },
+      { id: 1, team: 1, name: 'Bo', faction: 'Byzantium', alive: true, is_human: false },
+      { id: 2, team: 2, name: 'Cy', faction: 'Athens', alive: true, is_human: false },
+    ],
+    standings: [
+      { team: 0, vp: 0 },
+      { team: 1, vp: 0 },
+      { team: 2, vp: 0 },
+    ],
+    diplomacy: {
+      deals: true,
+      legacy: false,
+      met: [0, 1, 2],
+      open_borders: [],
+      proposals: [],
+      queued: [],
+      relations: [
+        { a: 0, b: 1, state: 'Peace' },
+        { a: 0, b: 2, state: 'Peace' },
+      ],
+      actions: [
+        { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+        { order: { type: 'ProposeTreaty', to: 1, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+        { order: { type: 'ProposeTreaty', to: 2, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+        { order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      ],
+    },
+  } as unknown as PlayerView;
+}
+
+describe('buildQuickTradeRows target-specific replacement budget', () => {
+  it('allows an affordable replacement offer to the same empire by excluding the replaced order commitment', () => {
+    const view = makeView(100);
+    const orders: Order[] = [
+      { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 },
+    ];
+    const client = {
+      suggestDealGold: (_from: number, to: number, kind: TreatyKind) => {
+        if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
+        return { acceptable: false, gold: 0, affordable: false };
+      },
+    };
+
+    const rows = buildQuickTradeRows(view, orders, client, 'buy', 'Alliance');
+    const row1 = rows.find((r) => r.team === 1)!;
+    expect(row1.status).toBe('willing');
+    expect(row1.gold).toBe(50);
+    expect(row1.canQuickOffer).toBe(true);
+    expect(row1.reason).toBeNull();
+    expect(row1.replaces).toContain('Open Borders');
+  });
+
+  it('still subtracts queued Gold commitments to other empires and non-replaced gifts', () => {
+    const view = makeView(100);
+    const orders: Order[] = [
+      { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 },
+      { type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: 60 },
+    ];
+    const client = {
+      suggestDealGold: (_from: number, to: number, kind: TreatyKind) => {
+        if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
+        return { acceptable: false, gold: 0, affordable: false };
+      },
+    };
+
+    // Replacing team 1's 80-Gold offer leaves 100 - 60 = 40 Gold (team 2's offer stays).
+    const rows = buildQuickTradeRows(view, orders, client, 'buy', 'Alliance');
+    const row1 = rows.find((r) => r.team === 1)!;
+    expect(row1.status).toBe('unaffordable');
+    expect(row1.canQuickOffer).toBe(false);
+    expect(row1.reason).toBe('Need 10 more Gold (you have 40).');
+
+    // A queued GiveGold is not replaced by queueDiplomacy, so it remains subtracted.
+    const withGift: Order[] = [
+      { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 },
+      { type: 'GiveGold', to: 1, amount: 70 },
+    ];
+    const giftRow = buildQuickTradeRows(view, withGift, client, 'buy', 'Alliance').find((r) => r.team === 1)!;
+    expect(giftRow.status).toBe('unaffordable');
+    expect(giftRow.reason).toBe('Need 20 more Gold (you have 30).');
+  });
+});
