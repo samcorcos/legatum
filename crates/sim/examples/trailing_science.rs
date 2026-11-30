@@ -3,7 +3,12 @@
 //!
 //! Usage:
 //!   trailing_science --arm LABEL[:gene=v,...] [--arm ...] [--games N] [--seed S]
-//!                    [--players 6] [--turns T] [--all-seats] [--diagnose]
+//!                    [--players 6] [--turns T] [--all-seats] [--diagnose] [--out FILE]
+//!
+//! The first `--arm` is the baseline every other seat plays. Without `--all-seats` only the
+//! measured seat (`seed mod players`) takes an arm's genes; with it every seat does.
+//! `--out` writes one JSON line per game with every seat's standing at each checkpoint and at
+//! the end; a game whose turn resolution panics gets `{"arm", "seed", "panicked": true}`.
 
 use legatum_ai::{AiParams, Brain, ScriptedBrain};
 use legatum_core::data::{self, has_building};
@@ -14,10 +19,12 @@ use legatum_core::{
     scoring,
 };
 use rayon::prelude::*;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::io::Write;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
-const CHECKPOINTS: [u32; 5] = [75, 100, 125, 150, 175];
+const CHECKPOINTS: [u32; 6] = [50, 75, 100, 125, 150, 175];
 
 struct Args {
     arms: Vec<(String, AiParams)>,
@@ -27,6 +34,7 @@ struct Args {
     turns: u32,
     all_seats: bool,
     diagnose: bool,
+    out: Option<String>,
 }
 
 fn arm(spec: &str) -> (String, AiParams) {
@@ -61,6 +69,7 @@ fn parse_args() -> Args {
         turns: 0,
         all_seats: false,
         diagnose: false,
+        out: None,
     };
     while let Some(flag) = it.next() {
         let mut v = || it.next().unwrap_or_else(|| panic!("{flag} needs a value"));
@@ -72,6 +81,7 @@ fn parse_args() -> Args {
             "--turns" => a.turns = v().parse().expect("--turns"),
             "--all-seats" => a.all_seats = true,
             "--diagnose" => a.diagnose = true,
+            "--out" => a.out = Some(v()),
             other => panic!("unknown argument {other}"),
         }
     }
@@ -131,6 +141,38 @@ struct GameResult {
     end_snap: Snapshot,
     lib_beaten_by: BTreeMap<String, u32>,
     uni_beaten_by: BTreeMap<String, u32>,
+    row: Value,
+}
+
+/// Every seat's standing in the true state, in seat order: the per-game record behind `--out`.
+/// An eliminated seat stays in the list with `alive: false` and its cities at 0.
+fn standings(state: &GameState) -> Value {
+    let seats: Vec<Value> = state
+        .players
+        .iter()
+        .filter(|p| !p.id.is_barbarian())
+        .map(|p| {
+            let has = |kind| {
+                state
+                    .cities
+                    .values()
+                    .filter(|c| c.owner == p.id && has_building(&c.buildings, kind))
+                    .count()
+            };
+            json!({
+                "alive": p.alive,
+                "vp": scoring::team_vp(state, p.team),
+                "era": legatum_core::eras::era_of(state, p.id),
+                "science": if p.alive { player_income(state, p.id).science.total } else { 0 },
+                "techs": p.techs.len(),
+                "cities": state.cities.values().filter(|c| c.owner == p.id).count(),
+                "libraries": has(BuildingKind::Library),
+                "universities": has(BuildingKind::University),
+                "labs": has(BuildingKind::ResearchLab),
+            })
+        })
+        .collect();
+    Value::Array(seats)
 }
 
 fn snapshot(state: &GameState, seat: PlayerId) -> Snapshot {
@@ -267,10 +309,13 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
     } else {
         data::DEFAULT_TURN_LIMIT
     };
+    let mut checkpoint_rows = serde_json::Map::new();
+    let mut eliminated_turn: Option<u32> = None;
 
     while state.winner.is_none() && state.turn < max_turns {
         if CHECKPOINTS.contains(&state.turn) {
             res.checkpoints.insert(state.turn, snapshot(&state, seat));
+            checkpoint_rows.insert(state.turn.to_string(), standings(&state));
         }
         let mut all_orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
         for (i, brain) in brains.iter_mut().enumerate() {
@@ -350,6 +395,9 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
             all_orders.insert(pid, orders);
         }
         let (next, _events) = legatum_core::resolve_turn(&state, &all_orders);
+        if eliminated_turn.is_none() && !next.player(seat).alive {
+            eliminated_turn = Some(next.turn);
+        }
         state = next;
     }
 
@@ -371,6 +419,25 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
     res.end_snap = snapshot(&state, seat);
     res.end_vp_spread = res.end_snap.vp_spread_mean;
     res.end_vp_gap_top2 = res.end_snap.vp_gap_top2;
+    res.row = json!({
+        "seed": game_seed,
+        "seat": seat.0,
+        "all_seats": args.all_seats,
+        "factions": setup.players.iter().map(|p| format!("{:?}", p.faction)).collect::<Vec<_>>(),
+        "end_turn": state.turn,
+        "finished": state.winner.is_some(),
+        "won": res.seat_won,
+        "winner_seats": state
+            .players
+            .iter()
+            .filter(|p| !p.id.is_barbarian() && state.winner == Some(p.team))
+            .map(|p| p.id.0)
+            .collect::<Vec<_>>(),
+        "eliminated_turn": eliminated_turn,
+        "checkpoints": checkpoint_rows,
+        "end": standings(&state),
+        "state_hash": format!("{:016x}", state.hash()),
+    });
     res
 }
 
@@ -499,12 +566,33 @@ fn summarize(label: &str, results: &[GameResult], diagnose: bool) {
 
 fn main() {
     let args = parse_args();
+    let mut out = args
+        .out
+        .as_ref()
+        .map(|path| std::fs::File::create(path).expect("--out"));
     let mut all_results: Vec<(String, Vec<GameResult>)> = Vec::new();
     for (label, params) in &args.arms {
-        let results: Vec<GameResult> = (0..args.games)
+        // A resolver panic is a finding, not a reason to lose the other games: the seed gets a
+        // marked row, and its game is left out of this arm's printed summary.
+        let played: Vec<Option<GameResult>> = (0..args.games)
             .into_par_iter()
-            .map(|i| play(&args, params, i))
+            .map(|i| catch_unwind(AssertUnwindSafe(|| play(&args, params, i))).ok())
             .collect();
+        if let Some(file) = out.as_mut() {
+            for (i, r) in played.iter().enumerate() {
+                let mut row = match r {
+                    Some(r) => r.row.clone(),
+                    None => json!({"seed": args.seed + i as u64, "panicked": true}),
+                };
+                row["arm"] = json!(label);
+                writeln!(file, "{row}").expect("write");
+            }
+        }
+        let panics = played.iter().filter(|r| r.is_none()).count();
+        if panics > 0 {
+            println!("=== ARM {label}: {panics} game(s) panicked and are not summarized ===");
+        }
+        let results: Vec<GameResult> = played.into_iter().flatten().collect();
         summarize(label, &results, args.diagnose);
         all_results.push((label.clone(), results));
     }
@@ -515,8 +603,12 @@ fn main() {
             let mut win_worse = 0u32;
             let mut share_diffs = Vec::new();
             let mut spread_diffs = Vec::new();
-            for (b, c) in base.iter().zip(cand.iter()) {
-                assert_eq!(b.seed, c.seed);
+            let cand_by_seed: BTreeMap<u64, &GameResult> =
+                cand.iter().map(|r| (r.seed, r)).collect();
+            for b in base {
+                let Some(c) = cand_by_seed.get(&b.seed) else {
+                    continue;
+                };
                 if c.seat_won && !b.seat_won {
                     win_better += 1;
                 } else if b.seat_won && !c.seat_won {
@@ -532,5 +624,63 @@ fn main() {
                 win_better as i32 - win_worse as i32
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(all_seats: bool) -> Args {
+        Args {
+            arms: vec![arm("off"), arm("on:trailing_science_focus=1")],
+            games: 1,
+            seed: 7401,
+            players: 4,
+            turns: 60,
+            all_seats,
+            diagnose: false,
+            out: None,
+        }
+    }
+
+    #[test]
+    fn the_same_arm_repeats_exactly_and_the_row_lists_every_seat() {
+        let a = args(false);
+        assert_eq!(a.arms[0].1.decisions.trailing_science_focus, 0);
+        assert_eq!(a.arms[1].1.decisions.trailing_science_focus, 1);
+        let x = play(&a, &a.arms[1].1, 0).row;
+        let y = play(&a, &a.arms[1].1, 0).row;
+        assert_eq!(x, y);
+        assert_eq!(x["end_turn"], 60);
+        assert_eq!(x["seat"], 7401 % 4);
+        assert_eq!(x["end"].as_array().unwrap().len(), 4);
+        let at_50 = x["checkpoints"]["50"].as_array().unwrap();
+        assert_eq!(at_50.len(), 4);
+        assert!(at_50.iter().all(|s| s["techs"].as_u64().unwrap() > 0));
+    }
+
+    #[test]
+    fn standings_keep_an_eliminated_seat_listed() {
+        let a = args(false);
+        let (setup, _) = setup(&a, 7401);
+        let mut state = legatum_core::new_game(&setup);
+        let victim = PlayerId(1);
+        let before = standings(&state);
+        assert_eq!(before[1]["alive"], true);
+        state.player_mut(victim).alive = false;
+        state.player_mut(PlayerId(0)).techs.clear();
+        let after = standings(&state);
+        assert_eq!(
+            after.as_array().unwrap().len(),
+            4,
+            "the dead seat stays listed"
+        );
+        assert_eq!(after[1]["alive"], false);
+        assert_eq!(after[1]["science"], 0);
+        assert_eq!(
+            after[0]["techs"], 0,
+            "standings read the state they are given"
+        );
     }
 }

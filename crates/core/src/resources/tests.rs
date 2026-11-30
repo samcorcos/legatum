@@ -1029,27 +1029,10 @@ fn military_engineering_halves_the_siege_price_and_later_units_pay_more() {
 }
 
 #[test]
-fn the_mongols_buy_siege_only_from_the_medieval_era() {
+fn the_mongols_buy_siege_as_soon_as_they_know_mathematics() {
     let (mut s, a, _) = siege_game();
     s.player_mut(P0).faction = Faction::Mongols;
-    let reason = validate_orders(&s, P0, &[siege(a)])
-        .first()
-        .map(|e| e.message.clone())
-        .unwrap();
-    assert!(reason.contains("Medieval era"), "{reason}");
-    for tech in [TechId::BronzeWorking, TechId::Mathematics] {
-        s.player_mut(P0).techs.insert(tech);
-    }
-    let workshop_city = s.cities_of(P0).next().map(|c| c.id).unwrap();
-    s.cities
-        .get_mut(&workshop_city)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Workshop);
-    assert!(!validate_orders(&s, P0, &[siege(a)]).is_empty());
-    s.player_mut(P0)
-        .techs
-        .extend((0..2).flat_map(crate::eras::era_techs));
+    assert!(s.era_of(P0) < 2);
     assert!(validate_orders(&s, P0, &[siege(a)]).is_empty());
 }
 

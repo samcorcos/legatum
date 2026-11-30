@@ -926,17 +926,27 @@ impl Planner<'_> {
                 struck.push(id);
                 if storm
                     && self.faction == Faction::Sparta
+                    && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
                     && garrison_before.is_some()
                     && garrison_at(&sim, city.pos) != garrison_before
                 {
                     let killers: Vec<UnitId> = struck
                         .iter()
                         .copied()
-                        .filter(|k| sim.units.iter().any(|u| u.id == *k && u.hp > 0))
+                        .filter(|k| {
+                            sim.units.iter().any(|u| {
+                                u.id == *k
+                                    && u.hp > 0
+                                    && data::unit_class(u.kind)
+                                        == Some(legatum_core::UnitClass::Melee)
+                            })
+                        })
                         .collect();
-                    let share = data::UNIT_HP / killers.len().max(1) as i32;
-                    for u in sim.units.iter_mut().filter(|u| killers.contains(&u.id)) {
-                        u.hp = (u.hp + share).min(data::UNIT_HP);
+                    if !killers.is_empty() {
+                        let share = data::UNIT_HP / killers.len() as i32;
+                        for u in sim.units.iter_mut().filter(|u| killers.contains(&u.id)) {
+                            u.hp = (u.hp + share).min(data::UNIT_HP);
+                        }
                     }
                 }
                 if garrison_at(&sim, city.pos).is_none()
@@ -973,14 +983,18 @@ impl Planner<'_> {
         planned_cost: i32,
         build_delay: i32,
     ) -> Siege {
+        let sparta_capture_heal = self.faction == Faction::Sparta
+            && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal);
         let losses: i32 = self
             .ctx
             .own_units
             .iter()
             .filter_map(|u| {
                 let before = *start.get(&u.id)?;
+                let eligible_capture_heal = sparta_capture_heal
+                    && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
                 let after = sim.units.iter().find(|s| s.id == u.id).map_or(0, |s| {
-                    if self.faction == Faction::Sparta
+                    if eligible_capture_heal
                         && self.decisions.sparta_capture_heal_forecast > 0
                         && s.pos.distance(captured_at) <= 2
                     {
@@ -997,7 +1011,7 @@ impl Planner<'_> {
                 );
                 Some(if after <= 0 {
                     cost
-                } else if self.faction == Faction::Sparta
+                } else if eligible_capture_heal
                     && self.decisions.sparta_capture_heal_forecast >= 2
                     && sim
                         .units
@@ -1111,6 +1125,125 @@ mod sparta_wound_tests {
             p.siege_result(&after, &already_wounded, off(9, 5), 2, 0, 0)
                 .losses
                 < 0
+        );
+    }
+
+    #[test]
+    fn sparta_capture_heal_skips_non_melee_and_respects_rule_ablation() {
+        let v = ViewBuilder::new(20, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(3, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(8, 5))
+            .unit(2, ME, UnitKind::Horseman, off(8, 6))
+            .unit(3, ME, UnitKind::Archer, off(7, 5))
+            .build();
+        let mut after = v.clone();
+        for u in &mut after.units {
+            u.hp = 60;
+        }
+        let start: BTreeMap<_, _> = after.units.iter().map(|u| (u.id, 100)).collect();
+        let already_wounded: BTreeMap<_, _> = after.units.iter().map(|u| (u.id, 60)).collect();
+
+        // Mixed army: only the Spearman (Melee) gets capture-heal (mode 1) and repaired-wounds credit (mode 2).
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+        p.decisions.sparta_capture_heal_forecast = 0;
+        let baseline = p.siege_result(&after, &start, off(9, 5), 2, 0, 0).losses;
+        let spear_cost = crate::tuned(
+            v.rule_experiments
+                .unit_stats_for(Faction::Sparta, UnitKind::Spearman)
+                .cost,
+        );
+        let spear_wound = spear_cost * 40 / data::UNIT_HP / 2;
+
+        p.decisions.sparta_capture_heal_forecast = 1;
+        let mode1 = p.siege_result(&after, &start, off(9, 5), 2, 0, 0).losses;
+        assert_eq!(
+            mode1,
+            baseline - spear_wound,
+            "mode 1 must heal only the Spearman, keeping Horseman and Archer wound losses"
+        );
+        assert!(mode1 > 0, "Horseman and Archer wounds must still be priced");
+
+        p.decisions.sparta_capture_heal_forecast = 2;
+        let mode2 = p
+            .siege_result(&after, &already_wounded, off(9, 5), 2, 0, 0)
+            .losses;
+        assert_eq!(
+            mode2, -spear_wound,
+            "mode 2 repaired-wounds credit must apply only to the Melee Spearman"
+        );
+
+        // Rule ablation: SpartaKillHeal off disables capture-heal and mode-2 credit for Melee too.
+        let mut ablated = v.clone();
+        ablated
+            .rule_experiments
+            .faction_rules_off
+            .insert(legatum_core::experiments::FactionRule::SpartaKillHeal);
+        let mut pa = Planner::new(
+            &ablated,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        pa.decisions.sparta_capture_heal_forecast = 1;
+        assert_eq!(
+            pa.siege_result(&after, &start, off(9, 5), 2, 0, 0).losses,
+            baseline
+        );
+        pa.decisions.sparta_capture_heal_forecast = 2;
+        assert_eq!(
+            pa.siege_result(&after, &already_wounded, off(9, 5), 2, 0, 0)
+                .losses,
+            0
+        );
+    }
+
+    #[test]
+    fn sparta_siege_garrison_kill_heal_only_heals_melee_and_respects_ablation() {
+        let mut base = ViewBuilder::new(20, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, crate::fixture::ENEMY, off(10, 5), 3)
+            .unit(1, ME, UnitKind::Horseman, off(9, 5))
+            .unit(2, ME, UnitKind::Horseman, off(10, 4))
+            .unit(10, crate::fixture::ENEMY, UnitKind::Spearman, off(10, 5))
+            .build();
+        base.cities.iter_mut().find(|c| c.id.0 == 2).unwrap().hp = 0;
+        base.units.iter_mut().find(|u| u.id.0 == 10).unwrap().hp = 10;
+
+        let mut ablated = base.clone();
+        ablated
+            .rule_experiments
+            .faction_rules_off
+            .insert(legatum_core::experiments::FactionRule::SpartaKillHeal);
+
+        let city = base.cities.iter().find(|c| c.owner != ME).unwrap();
+        let force: Vec<_> = base
+            .units
+            .iter()
+            .filter(|u| u.owner == ME)
+            .map(|u| (u, u.pos, 0))
+            .collect();
+        let mut p_on = Planner::new(
+            &base,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        p_on.decisions.sparta_capture_heal_forecast = 0;
+        let mut p_off = Planner::new(
+            &ablated,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        p_off.decisions.sparta_capture_heal_forecast = 0;
+
+        let on = p_on.forecast_siege(&base, city, &force).unwrap();
+        let off = p_off.forecast_siege(&ablated, city, &force).unwrap();
+        assert_eq!(
+            on.losses, off.losses,
+            "Horsemen killing a city garrison must not receive Sparta kill-heal"
         );
     }
 }
