@@ -414,7 +414,7 @@ function fillMountain(i: number, w: number, out: OrganicElem[]) {
   const y = centerY(i, w);
   const c = i % w, rr = (i - c) / w;
   out.push({ x, y, kind: 'Mountains', sprite: 10 + Math.floor(rnd(c, rr, 431) * 4),
-    scale: 1, tile: i, foothill: true, bed: true });
+    scale: 1.1, tile: i, foothill: true, bed: true });
 }
 
 /** Classic main cluster per hex (groves and small ranges), centred like the per-hex variants. */
