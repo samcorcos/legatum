@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { dismissInterstitials } from '../e2e/turnActions';
 
-const OVERLAY_SELECTOR = 'dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]';
+const OVERLAY_SELECTOR = '.et-cine, [data-testid="unit-intro"], dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]';
 const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover'] as const;
 
 type ModalFlag = (typeof MODAL_FLAGS)[number];
