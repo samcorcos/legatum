@@ -229,6 +229,8 @@ fn hold_or_upgrade(view: &PlayerView, plane: &legatum_core::view::AircraftView) 
                 .any(|s| s.resource == resource && s.spare > 0)
         });
     if view.economy.gold >= cost
+        && crate::funding::runway_of(view.economy.gold - cost, view.economy.gold_per_turn.total)
+            .is_none_or(|r| r >= 4)
         && supplied
         && (data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter

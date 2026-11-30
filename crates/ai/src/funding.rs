@@ -56,9 +56,37 @@ impl Planner<'_> {
             .count() as i32
     }
 
+    /// Extra Gold/turn upkeep from non-waived Alliances accepted this turn in `plan_diplomacy`.
+    fn planned_alliance_upkeep_delta(&self) -> i32 {
+        let v = self.view();
+        let cities = self.ctx.own_cities.len();
+        let mut upkeep = 0;
+        for order in &self.orders {
+            let Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } = order
+            else {
+                continue;
+            };
+            let Some(p) = v.diplomacy.proposals.iter().find(|p| p.id == *proposal) else {
+                continue;
+            };
+            if p.kind != legatum_core::diplomacy::TreatyKind::Alliance {
+                continue;
+            }
+            let partner = if p.from == v.team { p.to } else { p.from };
+            if v.alliance_upkeep_waived_by(v.team, partner).is_none() {
+                upkeep += p.kind.upkeep_for_cities(cities);
+            }
+        }
+        upkeep
+    }
+
     /// Net Gold per turn after this turn's orders so far: purchases' new upkeep, disbands,
-    /// troops still completing, production switches that change city Gold, and
-    /// `extra_units` more troops.
+    /// troops still completing, production switches that change city Gold, newly accepted
+    /// non-waived Alliances, and `extra_units` more troops.
     pub(crate) fn planned_net_gold(&self, extra_units: i32) -> i32 {
         let original = self
             .view()
@@ -72,6 +100,12 @@ impl Planner<'_> {
             + extra_units;
         self.view().economy.gold_per_turn.total + self.campaign_income_delta()
             - (self.engine_military_upkeep(current) - self.engine_military_upkeep(original))
+            - self.planned_alliance_upkeep_delta()
+    }
+
+    /// Gold kept to cover a projected per-turn deficit across `reserve_deficit_turns`.
+    pub(crate) fn deficit_reserve(&self) -> i32 {
+        self.decisions.reserve_deficit_turns * (-self.planned_net_gold(0)).max(0)
     }
 
     /// The runway after this turn's orders so far, from the Gold not yet spent.
@@ -79,10 +113,12 @@ impl Planner<'_> {
         runway_of(self.gold_left, self.planned_net_gold(extra_units))
     }
 
-    /// Whether spending `cost` more Gold this turn keeps the runway at the floor.
+    /// Whether spending `cost` more Gold this turn keeps the runway at the floor and
+    /// preserves the deficit reserve.
     pub(crate) fn affordable_beyond_runway(&self, cost: i32) -> bool {
-        runway_of(self.gold_left - cost, self.planned_net_gold(0))
-            .is_none_or(|r| r >= self.runway_floor())
+        let left = self.gold_left - cost;
+        left >= self.deficit_reserve()
+            && runway_of(left, self.planned_net_gold(0)).is_none_or(|r| r >= self.runway_floor())
     }
 
     /// A city that is defending itself keeps its own builds: threatened, in resistance, or
@@ -241,7 +277,9 @@ impl Planner<'_> {
     /// withdrawn, newest first, until the runway is restored.
     pub(crate) fn veto_unfunded_purchases(&mut self, protected: &[Order]) {
         let floor = self.runway_floor();
-        while self.planned_runway(0).is_some_and(|r| r < floor) {
+        while self.planned_runway(0).is_some_and(|r| r < floor)
+            || self.gold_left < self.deficit_reserve()
+        {
             let Some(i) = self
                 .orders
                 .iter()
@@ -386,5 +424,187 @@ mod tests {
                 .iter()
                 .any(|order| matches!(order, Order::DisbandUnit { .. }))
         );
+    }
+
+    #[test]
+    fn named_fund_upgrade_wave_respects_treasury_runway_under_deficit() {
+        let phalangite_tech = legatum_core::data::unit_stats(UnitKind::Phalangite)
+            .requires
+            .expect("Phalangite requires a tech");
+        let build_view = |gold: i32| {
+            let mut view = ViewBuilder::new(20, 16)
+                .faction(Faction::Athens)
+                .city_with_detail(1, ME, off(5, 5), 3)
+                .city(2, ENEMY, off(14, 5), 3)
+                .unit(1, ME, UnitKind::Spearman, off(5, 5))
+                .gold(gold)
+                .build();
+            view.economy.gold_per_turn.total = -5;
+            view.research.known.push(phalangite_tech);
+            view.units[0].upgrade_to = Some(UnitKind::Phalangite);
+            view.units[0].upgrade_cost = Some(100);
+            view.units[0].upgrade_breakdown = Some(legatum_core::Breakdown {
+                total: 100,
+                parts: Vec::new(),
+            });
+            view
+        };
+
+        // Thin treasury (119 Gold at -5 GPT): spending 100 leaves 19 Gold, breaching
+        // both the 4-turn runway floor (20) and Athens's 6-turn deficit reserve (30).
+        let thin = build_view(119);
+        let mut p = Planner::new(
+            &thin,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions = p.decisions.for_faction(Faction::Athens);
+        p.decisions.named_fund = 1;
+        let fund = p.named_fund().expect("known upgrade wave");
+        assert!(matches!(
+            fund.kind,
+            crate::gold_hold::FundKind::Upgrade(t) if t == phalangite_tech
+        ));
+        assert!(fund.ready);
+        p.plan_modernization();
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { .. })),
+            "upgrade wave must not drain a negative-GPT treasury to 19 Gold"
+        );
+        assert_eq!(p.gold_left, 119);
+
+        // Comfortable treasury (140 Gold at -5 GPT): spending 100 leaves 40 Gold (>= 30
+        // deficit reserve and 8-turn runway >= 4), so the upgrade proceeds.
+        let funded = build_view(140);
+        let mut p = Planner::new(
+            &funded,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions = p.decisions.for_faction(Faction::Athens);
+        p.decisions.named_fund = 1;
+        p.plan_modernization();
+        assert!(
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { .. })),
+            "upgrade wave should proceed when treasury stays above the deficit runway"
+        );
+    }
+
+    #[test]
+    fn accepted_alliance_upkeep_reduces_planned_net_gold_and_vetoes_non_emergency_buys() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
+        use legatum_core::{BuildingKind, CityId, TeamId};
+
+        let mut view = ViewBuilder::new(20, 16)
+            .faction(Faction::Athens)
+            .city_with_detail(1, ME, off(5, 5), 3)
+            .city_with_detail(2, ME, off(9, 5), 3)
+            .city(3, ENEMY, off(15, 5), 3)
+            .gold(100)
+            .build();
+        view.economy.gold_per_turn.total = 1;
+        let partner = TeamId(1);
+        let proposal_id = ProposalId(42);
+        view.diplomacy.proposals.push(PeaceProposal {
+            explanation: None,
+            id: proposal_id,
+            kind: TreatyKind::Alliance,
+            from: partner,
+            to: view.team,
+            proposer: ENEMY,
+            created_turn: 10,
+            respond_by: 12,
+            relation_version: 0,
+            gold: 0,
+            consents: Vec::new(),
+            needs: Vec::new(),
+            required_teams: Vec::new(),
+        });
+
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions = p.decisions.for_faction(Faction::Athens);
+        assert_eq!(p.planned_net_gold(0), 1);
+
+        // Accept the non-waived Alliance in diplomacy: upkeep for 2 cities turns net Gold negative.
+        p.orders.push(Order::RespondToProposal {
+            proposal: proposal_id,
+            accept: true,
+            explanation: None,
+        });
+        let alliance_upkeep = TreatyKind::Alliance.upkeep_for_cities(2);
+        assert!(alliance_upkeep > 1);
+        assert_eq!(p.planned_net_gold(0), 1 - alliance_upkeep);
+        let expected_reserve = p.decisions.reserve_deficit_turns * (alliance_upkeep - 1);
+        assert_eq!(p.deficit_reserve(), expected_reserve);
+        assert!(!p.affordable_beyond_runway(100 - (expected_reserve - 1)));
+
+        // An emergency (protected) buy stands, while a discretionary Granary buy that breaches
+        // the deficit reserve is withdrawn by `veto_unfunded_purchases`.
+        let emergency_buy = Order::BuyItem {
+            city: CityId(1),
+            item: ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        };
+        let optional_buy = Order::BuyItem {
+            city: CityId(2),
+            item: ProductionItem::Building {
+                building: BuildingKind::Granary,
+            },
+        };
+        let optional_cost = p.purchase_cost(
+            CityId(2),
+            ProductionItem::Building {
+                building: BuildingKind::Granary,
+            },
+        );
+        p.orders.push(emergency_buy.clone());
+        p.orders.push(optional_buy.clone());
+        p.gold_left = expected_reserve - 5;
+
+        p.veto_unfunded_purchases(std::slice::from_ref(&emergency_buy));
+        assert!(
+            p.orders.contains(&emergency_buy),
+            "protected emergency buy must remain"
+        );
+        assert!(
+            !p.orders.contains(&optional_buy),
+            "discretionary buy breaching deficit reserve must be vetoed"
+        );
+        assert_eq!(p.gold_left, expected_reserve - 5 + optional_cost);
+    }
+
+    #[test]
+    fn opening_reserve_still_protects_deficit_runway() {
+        let mut view = ViewBuilder::new(20, 16)
+            .faction(Faction::Athens)
+            .city_with_detail(1, ME, off(5, 5), 3)
+            .gold(100)
+            .build();
+        view.economy.gold_per_turn.total = -4;
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p.decisions = p.decisions.for_faction(Faction::Athens);
+        let expected = p.deficit_reserve();
+        assert!(expected > 0);
+        assert!(p.ordinary_gold_reserve() >= expected);
     }
 }
