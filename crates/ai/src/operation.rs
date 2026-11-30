@@ -611,6 +611,35 @@ impl Planner<'_> {
                 }
             }
         } else {
+            // An assembling army can occupy its defeated target without launching the assault.
+            if self.decisions.operation_assembly_capture != 0
+                && phase == Phase::Assemble
+                && at_war
+                && v.team_of(city.owner) == against
+                && city.visible
+                && city.hp == 0
+                && v.tile(pos).is_some_and(|t| t.visible)
+                && !v.units.iter().any(|e| e.pos == pos && e.military)
+                && let Some(u) = self.free(&active).into_iter().find(|u| {
+                    u.military
+                        && u.pos.distance(pos) == 1
+                        && data::attacks_in_melee(u.kind)
+                        && !data::is_aircraft(u.kind)
+                        // Rome capture guards can substitute a unit outside the active roster.
+                        && !(city.occupation_lock.is_some()
+                            && (self.rome_recruit_captures() || self.colonia_reserved(u)))
+                        && self.reaches_this_turn(u, pos)
+                        && !self.too_risky(u, pos)
+                })
+            {
+                self.unit_order(
+                    u.id,
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: pos,
+                    },
+                );
+            }
             for u in self.free(&active) {
                 if u.pos.distance(pos) <= ASSEMBLED {
                     self.hold_or_upgrade(u);
@@ -841,5 +870,232 @@ mod tests {
         let op = p.campaigns.operation.unwrap();
         assert_eq!(op.log.overrides, op.roster.len() as u32);
         assert_eq!(op.log.override_events, vec![(v.turn, CityId(1))]);
+    }
+    fn capture_view() -> PlayerView {
+        let mut v = sparta_view();
+        v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().pos = off(17, 5);
+        v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap().hp = 0;
+        for relation in &mut v.diplomacy.relations {
+            relation.state = RelationState::War;
+        }
+        v
+    }
+
+    fn capture_order(v: &PlayerView) -> bool {
+        capture_orders(v, 1).iter().any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(1) && *to == off(18, 5)))
+    }
+
+    fn capture_orders(v: &PlayerView, enabled: i32) -> Vec<Order> {
+        let mut p = planner(v, 1, strike(v));
+        p.decisions.operation_assembly_capture = enabled;
+        p.execute_operation();
+        assert_eq!(
+            p.campaigns.operation.as_ref().unwrap().phase,
+            Phase::Assemble
+        );
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { .. }))
+        );
+        p.orders
+    }
+
+    #[test]
+    fn assembly_capture_positive_and_negative_cases() {
+        let v = capture_view();
+        assert_eq!(
+            crate::DecisionParams::default().operation_assembly_capture,
+            0
+        );
+        let baseline = capture_orders(&v, 0);
+        assert!(!baseline.iter().any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(1) && *to == off(18, 5))), "disabled gene retains assembly");
+        let candidate = capture_orders(&v, 1);
+        assert!(capture_order(&v), "adjacent legal capture");
+        for id in [UnitId(2), UnitId(3)] {
+            let others = |orders: &[Order]| {
+                orders
+                    .iter()
+                    .filter(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == id))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(others(&baseline), others(&candidate));
+        }
+        let mut occupied = v.clone();
+        let defender = ViewBuilder::new(40, 20)
+            .unit(99, ENEMY, UnitKind::Spearman, off(18, 5))
+            .build()
+            .units
+            .remove(0);
+        occupied.units.push(defender);
+        assert!(!capture_order(&occupied), "defended target");
+        let mut friendly_occupied = occupied.clone();
+        friendly_occupied
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(99))
+            .unwrap()
+            .owner = ME;
+        assert!(
+            !capture_order(&friendly_occupied),
+            "friendly military occupant"
+        );
+        let mut healthy = v.clone();
+        healthy
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .hp = 1;
+        assert!(!capture_order(&healthy), "positive HP");
+        let mut unseen = v.clone();
+        unseen
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .visible = false;
+        assert!(!capture_order(&unseen), "remembered city");
+        let mut hidden_tile = v.clone();
+        let index = hidden_tile.index(off(18, 5)).unwrap();
+        hidden_tile.tiles[index].visible = false;
+        assert!(!capture_order(&hidden_tile), "unseen target tile");
+        let mut immobile = v.clone();
+        immobile
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap()
+            .max_moves = 0;
+        assert!(!capture_order(&immobile), "cannot reach target this turn");
+        let mut distant = v.clone();
+        distant
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap()
+            .pos = off(15, 5);
+        assert!(!capture_order(&distant), "not adjacent");
+        let mut peace = v.clone();
+        for r in &mut peace.diplomacy.relations {
+            r.state = RelationState::Peace;
+        }
+        assert!(!capture_order(&peace), "no surprise war");
+        let mut archer = v.clone();
+        archer
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap()
+            .kind = UnitKind::Archer;
+        assert!(!capture_order(&archer), "ranged-only unit");
+        let mut defense = v.clone();
+        defense
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(1))
+            .unwrap()
+            .pos = off(16, 5);
+        let raider = ViewBuilder::new(40, 20)
+            .unit(98, ENEMY, UnitKind::Spearman, off(16, 6))
+            .build()
+            .units
+            .remove(0);
+        defense.units.push(raider);
+        assert!(!capture_order(&defense), "home defense release");
+    }
+
+    #[test]
+    fn assembly_capture_does_not_enable_operations_but_honors_coalition_operations() {
+        let v = capture_view();
+        let mut p = planner(&v, 0, strike(&v));
+        p.decisions.short_objective = 0;
+        p.decisions.operation_assembly_capture = 1;
+        p.execute_operation();
+        assert!(p.orders.is_empty());
+        p.decisions.runaway_coalition = 2;
+        p.update_roster();
+        p.execute_operation();
+        assert!(p.orders.contains(&Order::MoveUnit {
+            unit: UnitId(1),
+            to: off(18, 5)
+        }));
+    }
+
+    #[test]
+    fn assembly_capture_cannot_substitute_a_released_roman_recruit() {
+        let mut v = capture_view();
+        v.players[ME.0 as usize].faction = Faction::Rome;
+        v.cities.iter_mut().find(|c| c.id == CityId(1)).unwrap().pos = off(23, 5);
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .occupation_lock = Some(ENEMY);
+        let veteran = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+        veteran.level = 1;
+        veteran.xp = Some(16);
+        let extra = ViewBuilder::new(40, 20)
+            .unit(4, ME, UnitKind::Spearman, off(19, 5))
+            .unit(99, ENEMY, UnitKind::Spearman, off(24, 5))
+            .build();
+        v.units.extend(extra.units);
+        let setup = || {
+            let mut p = planner(&v, 1, strike(&v));
+            p.faction = Faction::Rome;
+            p.decisions.operation_assembly_capture = 1;
+            p.decisions.roman_founders = 1;
+            p.decisions.rome_found_now = 1;
+            p.decisions.rome_recruit_captures = 1;
+            p.decisions.rome_colonia = 0;
+            p
+        };
+        // Prove the ordinary order helper can redirect this veteran to the home recruit.
+        let mut control = setup();
+        control.unit_order(
+            UnitId(1),
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: off(18, 5),
+            },
+        );
+        assert!(control.orders.contains(&Order::MoveUnit {
+            unit: UnitId(4),
+            to: off(18, 5)
+        }));
+        let mut p = setup();
+        p.execute_operation();
+        assert_eq!(
+            p.campaigns.operation.as_ref().unwrap().phase,
+            Phase::Assemble
+        );
+        assert_eq!(p.campaigns.operation.as_ref().unwrap().log.overrides, 1);
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if *to == off(18, 5)))
+        );
+        assert!(
+            !p.has_acted(UnitId(4)),
+            "home defender remains available to defense"
+        );
+    }
+
+    #[test]
+    fn assembly_capture_order_resolves_in_engine() {
+        let fixture = capture_view();
+        let prior = crate::search::prior_map(&fixture, 472);
+        let state = crate::search::determinize(&fixture, &prior, 472);
+        let view = legatum_core::player_view(&state, ME);
+        let orders = capture_orders(&view, 1);
+        assert!(orders.contains(&Order::MoveUnit {
+            unit: UnitId(1),
+            to: off(18, 5)
+        }));
+        assert!(legatum_core::rules::validate_orders(&state, ME, &orders).is_empty());
+        let (next, _) =
+            legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders)]));
+        assert_eq!(next.cities[&CityId(2)].owner, ME);
     }
 }

@@ -140,3 +140,28 @@ describe('the level a zoom gesture moves to once the held one no longer fits', (
     expect(fallbackLevels(1, [7], 0, 9)).toContain(7);
   });
 });
+
+
+describe('local terrain invalidation', () => {
+  it('matches rectangle intersection at every zoom, including negative and exact chunk edges', async () => {
+    const { affectedChunkKeys } = await import('./chunkCache');
+    const levels = new Map([[0, 512 / 0.3], [4, 512 / 1.2], [8, 512 / 4.8], [9, 512 / 0.3]]);
+    const rects: [number, number, number, number][] = [[0, 0, 0, 0], [512 / 1.2 + 96, 100, 800, 400], [-900, -500, -800, -300]];
+    const keys = affectedChunkKeys(rects, levels, 96);
+    for (const [level, width] of levels) for (let y = -20; y < 20; y++) for (let x = -20; x < 20; x++) {
+      const expected = rects.some(([x0, y0, x1, y1]) => x1 + 96 > x * width && x0 - 96 < (x + 1) * width && y1 + 96 > y * width && y0 - 96 < (y + 1) * width);
+      expect(keys.has(`${level}:${x}:${y}`)).toBe(expected);
+    }
+  });
+
+  it('keeps far chunks clean for over 400 clustered fog changes', async () => {
+    const { affectedChunkKeys } = await import('./chunkCache');
+    const rects: [number, number, number, number][] = Array.from({ length: 441 }, (_, i) => {
+      const x = 1200 + (i % 21) * 10, y = 1200 + Math.floor(i / 21) * 10;
+      return [x, y, x, y];
+    });
+    const keys = affectedChunkKeys(rects, new Map([[4, 512]]), 96);
+    expect([...keys].sort()).toEqual(['4:2:2']);
+    expect(keys.has('4:8:8')).toBe(false);
+  });
+});

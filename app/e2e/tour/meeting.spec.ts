@@ -132,7 +132,7 @@ for (const size of SIZES) test.describe(`first contact ${size.name}`, () => {
     const plate = await meet(page);
     await plate.getByRole('button', { name: 'Diplomacy' }).click();
     await expect(plate).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'Diplomacy' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Diplomacy' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyTeam)).toBe(1);
     await shot(page, size, '02-diplomacy-after-meeting');
   });

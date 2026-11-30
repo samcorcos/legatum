@@ -47,7 +47,7 @@ test('Diplomacy: an incoming Peace offer opens peace talks and resolves next tur
   await expect(talks.getByRole('button', { name: 'Refuse, fight on' })).not.toHaveClass(/primary/);
   await accept.click();
   // G17: answering the only offer closes the inbox and confirms it over the map.
-  await expect(page.getByRole('complementary', { name: 'Diplomacy', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
   await expect(page.locator('.decision-notice')).toContainText('Accepted Peace with Switzerland');
   await expect(page.getByRole('button', { name: /^Respond to offer/ })).toHaveCount(0);
   await expect(inbox).toHaveText('Diplomacy');
@@ -62,7 +62,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await loadSave(page, diplomacyCoreSave(1, { strangers: true }), 1);
     await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     // No row, name or offers for it: the panel gives away nobody you haven't met.
     await expect(panel.locator('.empire-pick')).toHaveCount(0);
     await expect(panel.getByRole('list', { name: 'Empires' })).not.toContainText('Switzerland');
@@ -87,7 +87,7 @@ test('Diplomacy: an outgoing offer never counts in the inbox badge', async ({ pa
   if (await closeReport.isVisible()) await closeReport.click();
   // Our Alliance offer is pending with the AI; nothing awaits our response.
   await inbox.click();
-  await expect(page.getByRole('complementary', { name: 'Diplomacy', exact: true })).toContainText('Alliance offered to');
+  await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toContainText('Alliance offered to');
   await page.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
   await expect(inbox).toHaveText('Diplomacy');
   await expect(page.getByRole('button', { name: /^Respond to offer/ })).toHaveCount(0);
@@ -103,7 +103,7 @@ test('Diplomacy: the inbox and the advisor share the story area, one at a time (
   const hint = page.getByTestId('advisor');
   await expect(hint).toBeVisible();
   await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-  const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(inbox).toBeVisible();
   await expect(hint).toHaveCount(0);
   await inbox.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
@@ -129,7 +129,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
     if (await close.isVisible()) await close.click();
   }
   await inbox.click();
-  const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(panel).toContainText(/(accepted|declined) Alliance/);
 });
 
@@ -140,7 +140,7 @@ test('Diplomacy: D declines the offer from the keyboard, and Z undoes it (G19)',
   await loadSave(page, allianceOfferSave(), 16);
   const respond = page.getByRole('button', { name: /^Respond to offer/ });
   await respond.click();
-  const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   const card = panel.locator('.offer-card');
   // The keys are on the buttons.
   await expect(card.getByRole('button', { name: 'Accept Alliance', exact: true }).locator('.kbd')).toHaveText('A');
@@ -176,7 +176,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
   test(`Diplomacy: an alliance offer is one decision card with the empire's identity and its Gold costs (${size.width}×${size.height})`, async ({ page }) => {
     await loadSave(page, allianceOfferSave(), 16);
     await page.getByRole('button', { name: /Respond to offer/ }).first().click();
-    const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     const card = panel.locator('.offer-card');
     await expect(card).toHaveCount(1);
     // Headline: swatch in the empire's map color (Switzerland = deep teal; colours follow the faction since 2026-11-11), faction and seat.
@@ -254,7 +254,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
   test(`Diplomacy: Decline closes the inbox with a notice, and its Undo restores the offer (${size.width}×${size.height})`, async ({ page }) => {
     await loadSave(page, allianceOfferSave(), 16);
     await page.getByRole('button', { name: /Respond to offer/ }).first().click();
-    const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await panel.locator('.offer-card').getByRole('button', { name: 'Decline', exact: true }).click();
     await expect(panel).toHaveCount(0);
     const notice = page.locator('.decision-notice');
@@ -290,7 +290,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(card).toContainText('Declining keeps your Alliance');
     await expect(card).toContainText('Declining costs nothing');
     await decline.click();
-    await expect(page.getByRole('complementary', { name: 'Diplomacy', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
     // The decision is settled: the turn can end without the call blocking it.
     await expect(page.getByRole('button', { name: /Answer call to arms/ })).toHaveCount(0);
   });

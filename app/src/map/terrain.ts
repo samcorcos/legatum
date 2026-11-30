@@ -12,7 +12,7 @@ import { CITY_CANVAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals,
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel } from './chunkCache';
+import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
@@ -379,10 +379,6 @@ export class TerrainCache {
     let dirty = false;
     // Whether the land itself changed (see landChanged): only then are the blurred land fields rebuilt.
     let land = false;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
     const rects: [number, number, number, number][] = [];
     for (let i = 0; i < n; i++) {
       const t = view.tiles[i];
@@ -407,10 +403,6 @@ export class TerrainCache {
       dirty = true;
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
       rects.push([x, y, x, y]);
     }
     this.tiles = view.tiles;
@@ -419,7 +411,7 @@ export class TerrainCache {
     this.ownerEra = ownerEra;
     if (!dirty) return;
     this.cancelJob();
-    if (regions) {
+    if (regions && land) {
       const isCity = (i: number) => cityAt.has(i);
       const tundraNear = (i: number) => [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && view.tiles[j].explored && view.tiles[j].terrain === 'Tundra'; });
       this.regions = regions;
@@ -460,21 +452,11 @@ export class TerrainCache {
   /** Mark chunks stale near changed tiles (blur, displacement and bands reach ~2 hexes; organic sprites a little more). */
   private staleNear(rects: [number, number, number, number][]) {
     const m = Math.max(HEX_SIZE * 2.2, this.organic ? ORGANIC_REACH + HEX_SIZE : 0);
-    if (rects.length > 400) {
-      for (const ch of this.chunks.values()) ch.stale = true;
-      return;
-    }
-    for (const ch of this.chunks.values()) {
-      if (ch.stale) continue;
-      const s = scaleOf(ch.level);
-      const cw = CHUNK / s;
-      const x0 = ch.cx * cw;
-      const y0 = ch.cy * cw;
-      for (const r of rects)
-        if (r[2] + m > x0 && r[0] - m < x0 + cw && r[3] + m > y0 && r[1] - m < y0 + cw) {
-          ch.stale = true;
-          break;
-        }
+    const levels = new Map<number, number>();
+    for (const ch of this.chunks.values()) levels.set(ch.level, CHUNK / scaleOf(ch.level));
+    for (const key of affectedChunkKeys(rects, levels, m)) {
+      const ch = this.chunks.get(key);
+      if (ch) ch.stale = true;
     }
   }
 
