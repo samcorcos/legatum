@@ -645,7 +645,7 @@ impl Planner<'_> {
                 continue;
             };
             deadlines.insert(city.id, fall);
-            let best = detail
+            let timely: Vec<_> = detail
                 .options
                 .iter()
                 .filter(|o| o.turns > 0 && o.turns < fall && o.resource_blocker.is_none())
@@ -655,6 +655,17 @@ impl Planner<'_> {
                         data::building_family(building) == BuildingKind::Walls
                     }
                     _ => false,
+                })
+                .collect();
+            let floor = self.modern_floor(timely.iter().filter_map(|o| match o.item {
+                ProductionItem::Unit { unit } => Some(unit),
+                _ => None,
+            }));
+            let best = timely
+                .into_iter()
+                .filter(|o| match o.item {
+                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    _ => true,
                 })
                 .max_by_key(|o| {
                     let power = match o.item {
@@ -1821,6 +1832,7 @@ impl Planner<'_> {
             // Gene `war_footing`: a long peacetime build is reconsidered with an enemy army near.
             let footing = self.decisions.war_footing > 0
                 && self.difficulty == AiDifficulty::Hard
+                && !self.keep_committed_settler(c)
                 && d.producing.is_some_and(|item| {
                     !is_military_unit(item)
                         && !matches!(item, ProductionItem::Building { building }
@@ -2503,7 +2515,11 @@ impl Planner<'_> {
                     == ProductionItem::Unit {
                         unit: UnitKind::Settler,
                     }
-                    && o.production_banked * 100 >= o.cost * self.decisions.keep_settler
+                    && d.production_stored
+                        .max(o.production_stored)
+                        .max(o.production_banked)
+                        * 100
+                        >= o.cost * self.decisions.keep_settler
             })
             && !self.defense_risk(c, None).falls
             && !self
@@ -3420,26 +3436,87 @@ impl Planner<'_> {
         }
     }
 
+    /// Lowest era a routine or relief combat unit build may come from in `c` when unblocked
+    /// higher-era combat units exist (`modern_army` gene).
+    pub(crate) fn city_combat_floor(&self, c: &CityView) -> u8 {
+        let Some(d) = c.detail.as_ref() else {
+            return 0;
+        };
+        self.modern_floor(
+            d.options
+                .iter()
+                .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
+                .filter_map(|o| match o.item {
+                    ProductionItem::Unit { unit } if composition::is_combat(unit) => Some(unit),
+                    _ => None,
+                }),
+        )
+    }
+
+    /// Whether `c` is already substantially into a combat unit that finishes before any
+    /// forecast siege deadline, so emergency/threat passes finish it rather than thrashing
+    /// across half-built banked units.
+    pub(crate) fn keeps_committed_unit(&self, c: &CityView, fall_turn: Option<i32>) -> bool {
+        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
+            return false;
+        }
+        let Some(d) = c.detail.as_ref() else {
+            return false;
+        };
+        let Some(item @ ProductionItem::Unit { unit: now }) = d.producing else {
+            return false;
+        };
+        if !composition::is_combat(now) {
+            return false;
+        }
+        if let Some(fall) = fall_turn
+            && !d
+                .turns_to_complete
+                .is_some_and(|turns| turns > 0 && turns < fall)
+        {
+            return false;
+        }
+        let nearly_done = d
+            .turns_to_complete
+            .is_some_and(|turns| turns > 0 && turns <= 2);
+        let half_built = !self.obsolete(now)
+            && d.options.iter().find(|o| o.item == item).is_some_and(|o| {
+                o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
+            });
+        nearly_done || half_built
+    }
+
     /// Gene `keep_unit_build`: a combat unit under way is not swapped for a non-combat item,
-    /// and once it holds Production only for a unit of a later era.
+    /// and once it holds Production only for a unit of a later era — and not at all if it is
+    /// nearly finished or half-built and still current.
     fn keeps_unit_build(&self, d: &legatum_core::view::CityDetail, item: ProductionItem) -> bool {
         if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
             return false;
         }
-        let Some(ProductionItem::Unit { unit: now }) = d.producing else {
+        let Some(now_item @ ProductionItem::Unit { unit: now }) = d.producing else {
             return false;
         };
         let tier = |u: UnitKind| data::unit_era_tier(u);
+        let nearly_done = d
+            .turns_to_complete
+            .is_some_and(|turns| turns > 0 && turns <= 2);
+        let half_built = !self.obsolete(now)
+            && d.options
+                .iter()
+                .find(|o| o.item == now_item)
+                .is_some_and(|o| {
+                    o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
+                });
         match item {
             ProductionItem::Unit { unit } if composition::is_combat(unit) => {
-                d.production_stored > 0 && tier(unit) <= tier(now)
+                (d.production_stored > 0 && tier(unit) <= tier(now)) || nearly_done || half_built
             }
-            // Level 2: Walls may still replace it.
+            // Level 2: Walls may still replace it unless it finishes next turn.
             ProductionItem::Building { building }
                 if self.decisions.keep_unit_build >= 2
                     && data::building_family(building) == BuildingKind::Walls =>
             {
-                false
+                d.turns_to_complete == Some(1)
             }
             _ => true,
         }
@@ -3685,9 +3762,10 @@ impl Planner<'_> {
                     .detail
                     .as_ref()
                     .and_then(|d| {
-                        d.options
+                        let candidates: Vec<_> = d
+                            .options
                             .iter()
-                            .filter(|o| o.turns > 0)
+                            .filter(|o| o.turns > 0 && o.resource_blocker.is_none())
                             .filter_map(|o| match o.item {
                                 ProductionItem::Unit { unit }
                                     if composition::is_melee_line(unit)
@@ -3697,15 +3775,22 @@ impl Planner<'_> {
                                 }
                                 _ => None,
                             })
+                            .collect();
+                        let floor = self.modern_floor(candidates.iter().map(|(_, unit)| *unit));
+                        candidates
+                            .into_iter()
+                            .filter(|(_, unit)| data::unit_era_tier(*unit) >= floor)
                             .max_by_key(|(o, unit)| {
-                                let stats = self
-                                    .view()
-                                    .rule_experiments
-                                    .unit_stats_for(self.faction, *unit);
-                                (
-                                    stats.strength.max(stats.ranged) * 100 / o.turns.max(1),
-                                    std::cmp::Reverse(o.cost),
-                                )
+                                let strength = if self.decisions.modern_army > 0 {
+                                    self.modernization_power(*unit, 0, data::UNIT_HP, false, c.pos)
+                                } else {
+                                    let stats = self
+                                        .view()
+                                        .rule_experiments
+                                        .unit_stats_for(self.faction, *unit);
+                                    stats.strength.max(stats.ranged)
+                                };
+                                (strength * 100 / o.turns.max(1), std::cmp::Reverse(o.cost))
                             })
                     })
                     .map(|(o, _)| o.item)
@@ -3907,6 +3992,7 @@ impl Planner<'_> {
             return self.early_choice(item, "pre-Settler prerequisite");
         }
         let d = c.detail.as_ref()?;
+        let combat_floor = self.city_combat_floor(c);
         let mut best: Option<(i32, ProductionItem)> = None;
         for opt in &d.options {
             // Core normally removes faction locked items from this list. Keep the same
@@ -3926,6 +4012,13 @@ impl Planner<'_> {
             }
             if !self.opening_allows_optional_military(opt.item) {
                 self.record_option_gate(opt.item, "opening forbids optional military");
+                continue;
+            }
+            if let ProductionItem::Unit { unit } = opt.item
+                && composition::is_combat(unit)
+                && data::unit_era_tier(unit) < combat_floor
+            {
+                self.record_option_gate(opt.item, "obsolete unit generation");
                 continue;
             }
             if let ProductionItem::Unit { unit } = opt.item
@@ -4257,6 +4350,7 @@ impl Planner<'_> {
                 if self.difficulty == AiDifficulty::Hard
                     && self.decisions.production_threat_agreement > 0
                     && composition::is_ranged_line(unit)
+                    && data::unit_era_tier(unit) >= self.city_combat_floor(c)
                     && self.ranged_relief_needed(c).1 =>
             {
                 value.max(4200 + composition::quality(unit))
@@ -5835,7 +5929,8 @@ impl Planner<'_> {
                     if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
             }) && fall_turn
                 .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall))
-                || (!falls && d.turns_to_complete == Some(1))
+                || (!falls
+                    && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, fall_turn)))
             {
                 continue;
             }
@@ -9795,6 +9890,277 @@ mod ai_caps_tests {
             ),
             0,
             "trailing science bonus for University must be 0 under immediate city-defense emergency"
+        );
+    }
+}
+
+#[cfg(test)]
+mod obsolete_and_thrashing_tests {
+    use super::*;
+    use crate::Knobs;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+    use legatum_core::{Order, TechId};
+
+    fn sparta_industrial_view(home: Hex, units_offered: &[(UnitKind, i32, i32)]) -> PlayerView {
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Sparta)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Feudalism,
+                TechId::Chivalry,
+                TechId::Gunpowder,
+                TechId::MilitaryScience,
+            ])
+            .city(1, ME, home, 6)
+            .walled(1)
+            .unit(1, ME, UnitKind::Musketman, home)
+            .unit(
+                50,
+                ENEMY,
+                UnitKind::Rifleman,
+                off(home.to_offset().0 + 3, home.to_offset().1),
+            )
+            .build();
+        v.turn = 140;
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        let template = detail.options[0].clone();
+        detail.options = units_offered
+            .iter()
+            .map(|&(unit, cost, turns)| {
+                let mut opt = template.clone();
+                opt.item = ProductionItem::Unit { unit };
+                opt.cost = cost;
+                opt.turns = turns;
+                opt.production_stored = 0;
+                opt.production_banked = 0;
+                opt.resource_blocker = None;
+                opt
+            })
+            .collect();
+        v
+    }
+
+    fn hard_planner(v: &PlayerView) -> Planner<'_> {
+        let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p
+    }
+
+    fn empty_tally() -> Tally {
+        Tally {
+            army: 1,
+            rangers: 0,
+            scouts: 0,
+            heir_pipeline: 0,
+            settler_pipeline: 0,
+            slow_settlers: 0,
+            relay_started: false,
+            sites: 0,
+        }
+    }
+
+    #[test]
+    fn ranged_relief_and_routine_scoring_never_queue_archer_or_spearman_when_modern_units_unlocked()
+    {
+        let home = off(8, 8);
+        let v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::CompositeArcher, 120, 4),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Arquebusier, 260, 9),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        let p = hard_planner(&v);
+        assert!(
+            p.ranged_relief_needed(&v.cities[0]).1,
+            "test setup must exercise ranged_relief_needed"
+        );
+        assert_eq!(p.city_combat_floor(&v.cities[0]), 3);
+        let tally = empty_tally();
+        let chosen = p.choose_item(0, &v.cities[0], &tally);
+        let Some(ProductionItem::Unit { unit }) = chosen else {
+            panic!("expected a combat unit choice, got {chosen:?}");
+        };
+        assert!(
+            data::unit_era_tier(unit) >= 3,
+            "must queue a Renaissance/Industrial unit instead of obsolete {unit:?}"
+        );
+    }
+
+    #[test]
+    fn resource_blocked_modern_units_still_allow_fallback_to_unblocked_early_units() {
+        let home = off(8, 8);
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        for opt in &mut v.cities[0].detail.as_mut().unwrap().options {
+            if matches!(
+                opt.item,
+                ProductionItem::Unit {
+                    unit: UnitKind::Musketman | UnitKind::Rifleman
+                }
+            ) {
+                opt.resource_blocker = Some("Needs strategic supply".into());
+            }
+        }
+        let p = hard_planner(&v);
+        assert_eq!(p.city_combat_floor(&v.cities[0]), 0);
+        let chosen = p.choose_item(0, &v.cities[0], &empty_tally());
+        assert!(
+            matches!(
+                chosen,
+                Some(ProductionItem::Unit {
+                    unit: UnitKind::Spearman | UnitKind::Archer
+                })
+            ),
+            "when higher-era units are resource-blocked, fallback must remain available: {chosen:?}"
+        );
+    }
+
+    #[test]
+    fn keep_committed_settler_reads_active_production_stored_when_bank_is_zero() {
+        let home = off(8, 8);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let mut v = ViewBuilder::new(28, 18)
+            .faction(Faction::Sparta)
+            .city(1, ME, home, 4)
+            .unit(9, ENEMY, UnitKind::Rifleman, off(11, 8))
+            .producing(1, settler, 171)
+            .build();
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        detail.turns_to_complete = Some(3);
+        let opt = detail
+            .options
+            .iter_mut()
+            .find(|o| o.item == settler)
+            .expect("Settler option");
+        opt.cost = 240;
+        opt.production_stored = 171;
+        // Core view zeroes `production_banked` for the item currently under way.
+        opt.production_banked = 0;
+
+        let p = hard_planner(&v);
+        assert!(
+            p.keep_committed_settler(&v.cities[0]),
+            "171/240 stored Settler must be preserved even when production_banked is 0"
+        );
+    }
+
+    #[test]
+    fn walled_capital_finishes_half_built_knight_instead_of_thrashing_under_threat() {
+        let home = off(8, 8);
+        let knight = ProductionItem::Unit {
+            unit: UnitKind::Knight,
+        };
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Spearman, 80, 2),
+                (UnitKind::Archer, 80, 2),
+                (UnitKind::Pikeman, 180, 6),
+                (UnitKind::Knight, 220, 3),
+                (UnitKind::Musketman, 240, 8),
+                (UnitKind::Arquebusier, 260, 9),
+            ],
+        );
+        // Sparta is in Renaissance (Gunpowder, era 3), so Knight (era 2) is NOT obsolete (lag 1).
+        v.research.known.retain(|t| *t != TechId::MilitaryScience);
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        detail.producing = Some(knight);
+        detail.production_stored = 126;
+        detail.turns_to_complete = Some(3);
+        detail
+            .options
+            .iter_mut()
+            .find(|o| o.item == knight)
+            .unwrap()
+            .production_stored = 126;
+
+        let mut p = hard_planner(&v);
+        p.plan_cities();
+        let switched = p.orders.iter().find_map(|o| match o {
+            Order::SetProduction { city, item } if *city == CityId(1) && *item != knight => {
+                Some(*item)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            switched, None,
+            "half-built Knight (126/220) in walled capital should be finished, not swapped to {switched:?}"
+        );
+    }
+
+    #[test]
+    fn nearly_finished_unit_is_kept_while_slow_obsolete_unit_is_replaced() {
+        let home = off(8, 8);
+        let phalangite = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let pikeman = ProductionItem::Unit {
+            unit: UnitKind::Pikeman,
+        };
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let rifleman = ProductionItem::Unit {
+            unit: UnitKind::Rifleman,
+        };
+        let mut v = sparta_industrial_view(
+            home,
+            &[
+                (UnitKind::Archer, 80, 5),
+                (UnitKind::Phalangite, 120, 2),
+                (UnitKind::Pikeman, 180, 6),
+                (UnitKind::Rifleman, 320, 11),
+            ],
+        );
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(phalangite);
+            detail.production_stored = 84;
+            detail.turns_to_complete = Some(2);
+            detail
+                .options
+                .iter_mut()
+                .find(|o| o.item == phalangite)
+                .unwrap()
+                .production_stored = 84;
+        }
+        let p = hard_planner(&v);
+        assert!(
+            p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), pikeman),
+            "2-turns-left Phalangite (84/120) must be finished instead of banked for Pikeman"
+        );
+
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(archer);
+            detail.production_stored = 10;
+            detail.turns_to_complete = Some(5);
+            detail
+                .options
+                .iter_mut()
+                .find(|o| o.item == archer)
+                .unwrap()
+                .production_stored = 10;
+        }
+        let p = hard_planner(&v);
+        assert!(
+            !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
+            "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
         );
     }
 }
