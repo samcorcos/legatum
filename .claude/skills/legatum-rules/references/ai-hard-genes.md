@@ -281,14 +281,26 @@ ordinary runs allocate no decision records.
   changes here. `crates/ai/src/modernization.rs`, `production.rs`, `military.rs`;
   evidence and gate decisions: `docs/sim-results/ai-quality/army-modernization-1026.md`.
 
-  `modern_army` (2026-11-27, levels 0–2) addresses the gap between research and the
+  `modern_army` (2026-11-27, levels 0–2; extended 2026-11-30, #609) addresses the gap between research and the
   army fielded. At level 1, a combat unit at least two eras behind can draw on Gold
   reserved for a faction goal to refit, while ordinary solvency and a live scored
-  hoard remain protected. Walled-city defense, emergency production, and quick
-  defender choices exclude units more than one era behind the newest eligible
-  unit, after their existing deadline and affordability filters. Walled-city
-  scoring uses combat value, including class matchups, when enabled. Level 2 also
-  retires one unrefittable unit at least three eras behind per turn on Hard when
+  hoard remain protected. Routine city production (`production.rs::choose_item`, `city_combat_floor`),
+  ranged-relief priority (`production.rs::item_value`), emergency production
+  (`production.rs::plan_emergency_production`), threat defense (`threat.rs::plan_threat_defense`),
+  siege-deadline defense (`production.rs::enforce_siege_deadlines`), door-defense production
+  (`door.rs::door_production`), and quick/war-footing defender choices
+  (`production.rs::quick_defender`) all apply `modern_floor`: they exclude combat units
+  more than one era behind the newest unblocked (`resource_blocker.is_none()`) eligible
+  unit in each pass's candidate pool. `enforce_siege_deadlines` and `door_production`
+  apply their deadline/door timing filters before computing `modern_floor`, and
+  `plan_emergency_production` applies its deadline and upkeep-affordability filters first;
+  by contrast, `plan_threat_defense` ranged threat selection computes `modern_floor` and
+  picks the best unblocked ranged unit first, then checks Gold affordability afterward
+  (buying if affordable at `exposure >= 2`, otherwise queuing production). Walled-city
+  defense (`choose_item`, `plan_threat_defense`) and conqueror-alarm defense
+  (`choose_item`) score candidates with `modernization_power` (including class matchups)
+  when `modern_army > 0`, whereas `quick_defender` still scores raw strength/cost.
+  Level 2 also retires one unrefittable unit at least three eras behind per turn on Hard when
   more than one such unit per city remains. Level 0 restores the prior decisions. This is
   an AI preference only; production, upgrade, and combat rules are unchanged.
   The default is level 2 after a 300-seed paired Hard duel: wins 9.0% at level 0,
@@ -296,6 +308,19 @@ ordinary runs allocate no decision records.
   percentage points [0.61, 8.06] for wins and +0.44 [−0.88, 1.76] for VP
   share. The all-seat census found 895 Ancient units at T200 with level 2,
   against 3,124 at level 0, among games still active at that checkpoint.
+
+  `keep_unit_build` (default 2, Hard; `production.rs::keeps_unit_build`, `keeps_committed_unit`;
+  extended 2026-11-30, #609) prevents production-queue thrashing across half-built units:
+  a combat unit under way is reconsidered only for another combat unit, once it holds
+  Production only for a newer-era combat unit, and not even for a newer-era combat unit
+  when it finishes within 2 turns (`turns_to_complete <= 2`) or is non-obsolete and at least
+  half built (`production_stored * 2 >= cost`). At level 2, Walls may still replace the combat
+  unit unless it finishes next turn (`turns_to_complete == Some(1)`). Threat and emergency
+  passes (`threat.rs`, `production.rs::plan_emergency_production`) share `keeps_committed_unit`
+  for any combat unit (including Mounted) that finishes before any forecast siege `fall_turn`
+  (and in `plan_emergency_production`, while the city is not forecast to fall). Separately,
+  `keep_committed_settler` checks active and banked progress (`production_stored.max(production_banked)`)
+  against `keep_settler`% of cost and also protects a committed Settler from `war_footing`.
 
 - **Athens war audit decision (2026-10-25; AI only, default 1 after the gate).**
   `capture_vp_accounting` 1 makes `hold.rs::science_loss_on_capture` leave the VP-v2 Most Advanced

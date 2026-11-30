@@ -12,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage', 'breachWalls'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -217,6 +217,27 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
         : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+    }
+  }
+  if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
+    const aiDealRivals = (v.diplomacy?.met ?? []).filter((team) => {
+      if (team === v.team) return false;
+      const members = v.players.filter((p) => p.team === team && p.alive);
+      if (members.length === 0 || !members.every((p) => !p.is_human)) return false;
+      return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
+        && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
+    });
+    if (aiDealRivals.length >= 2) {
+      const instruction = ctx.touch
+        ? 'Open Diplomacy from the menu, then tap the Trade tab.'
+        : 'Click Diplomacy in the right sidebar, then open the Trade tab.';
+      return lesson(
+        'quickTrade',
+        'Compare deals in Trade',
+        'The Trade tab ranks met empires by their lowest Buy price or highest Sell offer for Open Borders, Peace and Alliances.',
+        [{ instruction, target: control('diplomacy') }],
+        0,
+      );
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {

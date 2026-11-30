@@ -1509,23 +1509,28 @@ impl<'a> Planner<'a> {
                             _ => None,
                         })
                         .or(d.producing);
-                    let keep = matches!(already, Some(ProductionItem::Unit { unit: old })
-                    if (crate::composition::is_melee_line(old)
-                        || crate::composition::is_ranged_line(old))
-                        && ((data::unit_stats(old)
-                            .requires
-                            .map(legatum_core::eras::era_of_tech)
-                            >= data::unit_stats(unit)
+                    let fall_turn = (self.decisions.siege_survival_clock > 0
+                        && self.hard_defense())
+                    .then(|| self.defense_risk(c, None).production_deadline())
+                    .flatten();
+                    let keep = self.keeps_committed_unit(c, fall_turn)
+                        || matches!(already, Some(ProductionItem::Unit { unit: old })
+                        if crate::composition::is_combat(old)
+                            && ((data::unit_stats(old)
                                 .requires
                                 .map(legatum_core::eras::era_of_tech)
-                            && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos) * 4
-                                >= power * 3)
-                            || d.options.iter().any(|o| {
-                                o.item == ProductionItem::Unit { unit: old }
-                                    && o.turns > 0
-                                    && o.turns <= front.arrival + 2
-                                    && o.turns < option.turns
-                            })));
+                                >= data::unit_stats(unit)
+                                    .requires
+                                    .map(legatum_core::eras::era_of_tech)
+                                && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                                    * 4
+                                    >= power * 3)
+                                || d.options.iter().any(|o| {
+                                    o.item == ProductionItem::Unit { unit: old }
+                                        && o.turns > 0
+                                        && o.turns <= front.arrival + 2
+                                        && o.turns < option.turns
+                                })));
                     if !keep {
                         self.orders.retain(
                             |o| !matches!(o, Order::SetProduction { city, .. } if *city == c.id),
@@ -1615,10 +1620,26 @@ impl<'a> Planner<'a> {
                 .iter()
                 .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= reach);
             if !shooter_here && !c.walls && !self.walls_beat_arrival(c) {
-                let Some(option) = crate::composition::RANGED_LADDER
+                let ranged_candidates: Vec<_> = crate::composition::RANGED_LADDER
                     .into_iter()
                     .map(|unit| ProductionItem::Unit { unit })
-                    .filter_map(|item| d.options.iter().find(|o| o.item == item))
+                    .filter_map(|item| {
+                        d.options
+                            .iter()
+                            .find(|o| o.item == item && o.resource_blocker.is_none())
+                    })
+                    .collect();
+                let floor =
+                    self.modern_floor(ranged_candidates.iter().filter_map(|o| match o.item {
+                        ProductionItem::Unit { unit } => Some(unit),
+                        _ => None,
+                    }));
+                let Some(option) = ranged_candidates
+                    .into_iter()
+                    .filter(|o| match o.item {
+                        ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                        _ => true,
+                    })
                     .max_by_key(|o| {
                         if self.decisions.hard_purchase_scorer == 0
                             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -1651,6 +1672,12 @@ impl<'a> Planner<'a> {
                 continue;
             }
             if c.walls {
+                let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
+                    .then(|| self.defense_risk(c, None).production_deadline())
+                    .flatten();
+                if self.keeps_committed_unit(c, fall_turn) {
+                    continue;
+                }
                 let warning = self.conqueror_alarm(c);
                 if (self.decisions.walled_defense_percent > 0 && self.defense_risk(c, None).falls)
                     || warning > self.local_defense(c)
