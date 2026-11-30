@@ -1931,17 +1931,18 @@ mod tests {
         // Walls levels (rules 58) and Hard pricing rival Walls net of its Siege move the win to T170.
         // Breakable Walls (rules 62: a Walls bar in front of city health) leave the seat with no win on this tape.
         // Hard finishing a combat unit under way (keep_unit_build 2, 2026-11-26) leaves two cities at T30 and four at T62.
+        // Guarding treasury runway against bankruptcy mass-disbanding (#615) raises T100 VP to 1 and wins by elimination at T180 on rules 71.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 0,
+                "vp_t100": 1,
                 "vp_t60": 0,
-                "win": false,
-                "win_turn": null,
-                "win_type": null,
+                "win": true,
+                "win_turn": 180,
+                "win_type": "elimination",
             })
         );
     }
