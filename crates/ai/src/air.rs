@@ -117,8 +117,7 @@ pub(crate) fn air_orders_with_prizes(
         }
     }
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
-    let net_gold = view.economy.gold_per_turn.total
-        - crate::funding::alliance_upkeep_delta(view, ground_orders);
+    let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     for plane in view.aircraft.iter().filter(|a| a.owner == view.me) {
         if let Some((order, cost)) = hold_or_upgrade(view, plane, gold_left, net_gold) {
             gold_left -= cost;
@@ -303,7 +302,8 @@ fn hold_or_upgrade(
                 .any(|s| s.resource == resource && s.spare > 0)
         });
     if gold_left >= cost
-        && crate::funding::runway_of(gold_left - cost, net_gold).is_none_or(|r| r >= 4)
+        && crate::funding::runway_of(gold_left - cost, net_gold)
+            .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR)
         && supplied
         && (data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
@@ -825,6 +825,58 @@ mod tests {
                 to: None,
             }],
             "at 240 Gold, ground + air leaves 40 Gold (4 turns of runway)"
+        );
+    }
+
+    #[test]
+    fn aircraft_upgrade_respects_ground_purchase_crossing_into_deficit() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::Germany)
+            .city(1, ME, off(5, 8), 3)
+            .unit(1, ME, UnitKind::Spearman, off(5, 8))
+            .unit(2, ME, UnitKind::Spearman, off(6, 8))
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(200)
+            .build();
+        view.economy.gold_per_turn.total = 0;
+        view.aircraft[0].upgrade_cost = Some(100);
+        let spearman = legatum_core::ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let city = view.cities[0].detail.as_mut().unwrap();
+        let opt = city
+            .options
+            .iter_mut()
+            .find(|o| o.item == spearman)
+            .expect("city can buy Spearman");
+        opt.buy_cost = Some(100);
+
+        let ground_buy = [Order::BuyItem {
+            city: legatum_core::CityId(1),
+            item: spearman,
+        }];
+        assert_eq!(
+            crate::funding::projected_net_gold(&view, &ground_buy, 0),
+            -1,
+            "buying a third military unit crosses the 2-free-unit boundary into -1 Gold/turn"
+        );
+        let orders = air_orders_with_commitments(&view, true, true, &ground_buy);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "aircraft upgrade must see the projected -1/turn deficit and preserve runway instead of spending treasury to 0"
+        );
+
+        view.economy.gold = 204;
+        let orders = air_orders_with_commitments(&view, true, true, &ground_buy);
+        assert_eq!(
+            orders,
+            vec![Order::UpgradeAircraft {
+                plane: UnitId(30),
+                to: None,
+            }],
+            "at 204 Gold, ground + air leaves 4 Gold (4 turns of runway at -1/turn)"
         );
     }
 }

@@ -11,6 +11,9 @@ use crate::scripted::Planner;
 use legatum_core::view::CityView;
 use legatum_core::{Order, ProductionItem, UnitId};
 
+/// The shortest runway the AI plans to keep, in Standard turns.
+pub(crate) const RUNWAY_FLOOR: u32 = 4;
+
 /// Turns this treasury still pays at `net` Gold per turn: `None` while income covers upkeep,
 /// `Some(0)` when this turn already ends negative.
 pub(crate) fn runway_of(gold: i32, net: i32) -> Option<u32> {
@@ -18,6 +21,115 @@ pub(crate) fn runway_of(gold: i32, net: i32) -> Option<u32> {
         return Some(0);
     }
     (net < 0).then(|| (gold / -net) as u32)
+}
+
+/// The empire's faction from `view.players`, falling back to a neutral-rate faction in
+/// synthetic views that omit `players`.
+fn view_faction(view: &legatum_core::PlayerView) -> legatum_core::Faction {
+    view.players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map_or(legatum_core::Faction::Germany, |p| p.faction)
+}
+
+/// The production option shows gross city Gold. India's provincial court sends none
+/// until its Revenue Office is complete, then all of it (or half with the Office rule off).
+pub(crate) fn remitted_city_gold_for(
+    view: &legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+    city: &CityView,
+    gross: i32,
+) -> i32 {
+    if faction == legatum_core::Faction::India
+        && !city.is_capital
+        && !view
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::IndiaRemittance)
+    {
+        if city.detail.as_ref().is_some_and(|d| {
+            legatum_core::data::has_building(&d.buildings, legatum_core::BuildingKind::Market)
+        }) {
+            if !view
+                .rule_experiments
+                .rule_off(legatum_core::experiments::FactionRule::IndiaOfficeFull)
+            {
+                gross
+            } else {
+                gross / 2
+            }
+        } else {
+            0
+        }
+    } else {
+        gross
+    }
+}
+
+/// Net Gold/turn change from `SetProduction` orders in `orders`, using the last switch per city.
+pub(crate) fn production_income_delta(
+    view: &legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+    orders: &[Order],
+) -> i32 {
+    view.cities
+        .iter()
+        .filter(|c| c.owner == view.me)
+        .filter_map(|c| {
+            let item = orders.iter().rev().find_map(|order| match order {
+                Order::SetProduction { city, item } if *city == c.id => Some(*item),
+                _ => None,
+            })?;
+            let d = c.detail.as_ref()?;
+            let new_gold = d.options.iter().find(|o| o.item == item)?.yields.total.gold;
+            Some(
+                remitted_city_gold_for(view, faction, c, new_gold)
+                    - remitted_city_gold_for(view, faction, c, d.yields.total.gold),
+            )
+        })
+        .sum()
+}
+
+/// The engine's upkeep for this many military units: the free allowance, the faction
+/// rate and Strategic Logistics (`economy::upkeep_breakdown`). What a disband saves.
+pub(crate) fn engine_military_upkeep_for(
+    view: &legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+    units: i32,
+) -> i32 {
+    let base = legatum_core::data::paid_military_upkeep_rules(
+        view.rule_experiments.faction_rules_off,
+        faction,
+        (units - legatum_core::data::FREE_MILITARY_UNITS).max(0),
+    );
+    if view
+        .research
+        .known
+        .contains(&legatum_core::TechId::MilitaryEngineering)
+    {
+        (3 * base + 3) / 4
+    } else {
+        base
+    }
+}
+
+/// Troops completing this turn that `orders` leave in production.
+fn completing_troops_for(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
+    view.cities
+        .iter()
+        .filter(|c| c.owner == view.me)
+        .filter(|c| {
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { city, .. } if *city == c.id))
+        })
+        .filter_map(|c| c.detail.as_ref())
+        .filter(|d| {
+            d.resistance <= 0
+                && d.turns_to_complete == Some(1)
+                && matches!(d.producing, Some(ProductionItem::Unit { unit })
+                    if legatum_core::data::pays_upkeep(unit))
+        })
+        .count() as i32
 }
 
 /// Extra Gold/turn upkeep from non-waived Alliances accepted in `orders`.
@@ -47,10 +159,60 @@ pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[O
     upkeep
 }
 
+/// Net Gold per turn after `orders`: purchases' new upkeep, disbands, troops still completing,
+/// production switches that change city Gold, newly accepted non-waived Alliances, and
+/// `extra_units` more troops.
+pub(crate) fn projected_net_gold_for(
+    view: &legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+    orders: &[Order],
+    extra_units: i32,
+) -> i32 {
+    let original = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && legatum_core::data::pays_upkeep(u.kind))
+        .count() as i32;
+    let disbanded = view
+        .units
+        .iter()
+        .filter(|u| {
+            u.owner == view.me
+                && legatum_core::data::pays_upkeep(u.kind)
+                && orders
+                    .iter()
+                    .any(|o| matches!(o, Order::DisbandUnit { unit } if *unit == u.id))
+        })
+        .count() as i32;
+    let purchased = orders
+        .iter()
+        .filter(|order| {
+            matches!(order,
+                Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
+                if legatum_core::data::pays_upkeep(*unit))
+        })
+        .count() as i32;
+    let current =
+        (original - disbanded) + purchased + completing_troops_for(view, orders) + extra_units;
+    view.economy.gold_per_turn.total + production_income_delta(view, faction, orders)
+        - (engine_military_upkeep_for(view, faction, current)
+            - engine_military_upkeep_for(view, faction, original))
+        - alliance_upkeep_delta(view, orders)
+}
+
+/// Projected net Gold per turn after `orders`, deriving the empire's faction from `view`.
+pub(crate) fn projected_net_gold(
+    view: &legatum_core::PlayerView,
+    orders: &[Order],
+    extra_units: i32,
+) -> i32 {
+    projected_net_gold_for(view, view_faction(view), orders, extra_units)
+}
+
 impl Planner<'_> {
     /// The shortest runway the AI plans to keep, in Standard turns.
     pub(crate) fn runway_floor(&self) -> u32 {
-        4
+        RUNWAY_FLOOR
     }
 
     /// The runway at the start of the turn from the seat's own economy forecast (current
@@ -62,49 +224,11 @@ impl Planner<'_> {
         runway_of(e.gold, e.gold_per_turn.total)
     }
 
-    /// Troops completing this turn that this turn's orders leave in production.
-    fn completing_troops(&self) -> i32 {
-        self.ctx
-            .own_cities
-            .iter()
-            .filter(|c| {
-                !self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SetProduction { city, .. } if *city == c.id))
-            })
-            .filter_map(|c| c.detail.as_ref())
-            .filter(|d| {
-                d.resistance <= 0
-                    && d.turns_to_complete == Some(1)
-                    && matches!(d.producing, Some(ProductionItem::Unit { unit })
-                        if legatum_core::data::pays_upkeep(unit))
-            })
-            .count() as i32
-    }
-
-    /// Extra Gold/turn upkeep from non-waived Alliances accepted this turn in `plan_diplomacy`.
-    fn planned_alliance_upkeep_delta(&self) -> i32 {
-        alliance_upkeep_delta(self.view(), &self.orders)
-    }
-
     /// Net Gold per turn after this turn's orders so far: purchases' new upkeep, disbands,
     /// troops still completing, production switches that change city Gold, newly accepted
     /// non-waived Alliances, and `extra_units` more troops.
     pub(crate) fn planned_net_gold(&self, extra_units: i32) -> i32 {
-        let original = self
-            .view()
-            .units
-            .iter()
-            .filter(|u| u.owner == self.ctx.me && legatum_core::data::pays_upkeep(u.kind))
-            .count() as i32;
-        let current = self.upkeep_unit_count()
-            + self.planned_military_purchases()
-            + self.completing_troops()
-            + extra_units;
-        self.view().economy.gold_per_turn.total + self.campaign_income_delta()
-            - (self.engine_military_upkeep(current) - self.engine_military_upkeep(original))
-            - self.planned_alliance_upkeep_delta()
+        projected_net_gold_for(self.view(), self.faction, &self.orders, extra_units)
     }
 
     /// Gold kept to cover a projected per-turn deficit across `reserve_deficit_turns`.
