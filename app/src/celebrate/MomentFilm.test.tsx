@@ -68,3 +68,22 @@ it('first contact selects the actual faction film and error reveals the focused 
   expect(host.querySelector('[data-testid=meeting-greeting]')).not.toBeNull();
   expect(document.activeElement).toBe(host.querySelector('[data-primary-action]'));
 });
+
+it('keeps historical sources reachable by keyboard without dismissing the wonder', () => {
+  render();
+  const summary = host.querySelector<HTMLElement>('[data-wonder-history] summary')!;
+  expect(summary).not.toBeNull();
+  summary.focus();
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => summary.dispatchEvent(enter));
+  expect(enter.defaultPrevented).toBe(false);
+  expect(host.querySelector('h2')?.textContent).toBe('Pyramids');
+  act(() => summary.parentElement!.setAttribute('open', ''));
+  press('Tab');
+  const link = host.querySelector<HTMLAnchorElement>('[data-wonder-history] a')!;
+  expect(document.activeElement).toBe(link);
+  const openSource = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => link.dispatchEvent(openSource));
+  expect(openSource.defaultPrevented).toBe(false);
+  expect(host.querySelector('h2')?.textContent).toBe('Pyramids');
+});

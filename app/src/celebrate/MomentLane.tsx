@@ -1,3 +1,5 @@
+import { WonderHistory } from '../ui/WonderHistory';
+import { useGuide } from '../ui/guideState';
 import { MomentFilm } from './MomentFilm';
 import { UnitIntro } from './UnitIntro';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
@@ -53,6 +55,7 @@ export function momentPrimary(card: Moment): { label: string; act(): void } {
     const city = card.choose;
     return { label: 'Choose production', act: () => { s.set({ reportOpen: false }); s.select({ kind: 'city', id: city }, true); } };
   }
+  if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at); } };
   if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at) }; }
   return { label: 'Continue', act: () => {} };
 }
@@ -153,10 +156,15 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const eraUp = active.eraUp;
       const held = (e: KeyboardEvent) => {
         if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+        // Film and card guards can mount after this listener when the queue advances.
+        // Their ownership must not depend on capture-listener registration order.
+        if (document.querySelector('.moment-lane .et-cine')) return;
+        if (e.repeat && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if ((e.key === 'Enter' || e.key === 'Escape') && document.querySelector('.moment-lane [data-settling="true"]')) return;
         const target = e.target instanceof Element ? e.target : null;
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
-        if (active.unitIntro && e.key === 'Enter' && target?.closest('[data-unit-intro-guide]')) return;
+        if (e.key === 'Enter' && target?.closest('[data-unit-intro-guide], [data-wonder-history], a[href], summary')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
@@ -239,7 +247,7 @@ export function MomentLane() {
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
-      {card && (!heldMoment(card) || (card.wonder && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''}`} data-tier={card.tier} aria-label={card.title} onClick={(e) => { if (!(e.target as Element).closest('button')) dismiss(); }}>
+      {card && (!heldMoment(card) || (card.wonder && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder ? 'moment-world-wonder' : ''}`} role={card.wonder ? 'dialog' : undefined} aria-modal={card.wonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(card.kicker ?? (card.partner ? 'From your ally' : null)) && <div className="moment-kicker">{card.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -265,10 +273,12 @@ export function MomentLane() {
         </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
         {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
         {card.treaty?.upkeep ? <p className="moment-treaty-gold cost" data-testid="moment-treaty-upkeep"><b><Amounts text={`Upkeep −${card.treaty.upkeep} Gold a turn`} /></b></p> : null}
-        {card.lore && <p className="moment-lore">“{card.lore}”</p>}
+        {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}
+        {card.wonder && <WonderHistory kind={card.wonder} />}
         </div>
         <footer>
+          {card.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('victory')}>History in How to Play</button>}
           <button className="btn primary moment-primary" data-primary-action onClick={() => { feel.select(); momentPrimary(card).act(); dismiss(); }}>
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
@@ -280,5 +290,5 @@ export function MomentLane() {
 }
 
 function MomentCardFilm({ card, children }: { card: Moment; children: ReactNode }) {
-  return card.wonder ? <MomentFilm moment={card}>{children}</MomentFilm> : children;
+  return card.wonder ? <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder">{children}</div></MomentFilm> : children;
 }

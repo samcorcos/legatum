@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { useGuide } from '../ui/guideState';
+import { gameplayFocusAllowed, handleOverlayKey } from '../gameplayKeys';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -156,4 +157,62 @@ it('aircraft cards use hangar rules without a ground movement stat or preamble',
   expect(host.textContent).toContain('Strike range');
   expect(host.textContent).toContain('hangar');
   expect(host.textContent).not.toMatch(/moves|Movement/);
+});
+
+it('allows immediate pointer Continue and skips the second film without losing its card', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  render(); await act(async () => {});
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Continue')!.click());
+  expect(host.querySelector('video')).not.toBeNull();
+  press('Escape'); press('Escape');
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Musketman');
+  expect(document.activeElement?.textContent).toBe('Continue');
+});
+
+it('lets a film mounted after the queue listener own Escape and its settling card', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  // A deferred surface or later queue item can install film handlers after the provider's.
+  act(() => root.render(<CelebrationProvider>{null}</CelebrationProvider>));
+  render(); await act(async () => {});
+  press('Escape'); press('Escape');
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  expect(document.activeElement?.textContent).toBe('Continue');
+});
+
+
+it('a held Escape never advances through the introduction queue', () => {
+  render();
+  act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true, cancelable: true })));
+  expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+});
+
+
+it('a queued film and its modal card block earlier game capture handlers', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  useGame.setState({ reportOpen: true });
+  const reportSurface = document.body.appendChild(document.createElement('div'));
+  reportSurface.dataset.dismissible = 'report';
+  // GameScreen installs this before later films mount. It must not close the report beneath Skip.
+  window.addEventListener('keydown', handleOverlayKey, true);
+  try {
+    render(); await act(async () => {});
+    const skip = host.querySelector<HTMLButtonElement>('.et-skip')!;
+    expect(gameplayFocusAllowed(skip, 's')).toBe(false);
+    act(() => skip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+    expect(gameplayFocusAllowed(document.activeElement, 's')).toBe(false);
+    press('Escape');
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('h2')?.textContent).toBe('Keshig');
+  } finally {
+    window.removeEventListener('keydown', handleOverlayKey, true);
+    reportSurface.remove();
+  }
 });

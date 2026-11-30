@@ -529,7 +529,7 @@ describe('world wonder moments', () => {
     ], 0, view, view);
     expect(card).toMatchObject({ wonder: 'Pyramids', tier: 'legendary', title: 'Pyramids', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
     expect(card.effect).toBe(`+2 VP while you hold it · +1 Production in ${c.name} · only one in the world`);
-    expect(card.details).toEqual(['Only one in the world: no other empire can build it.']);
+    expect(card.details).toEqual([]);
   });
 
   it('capturing a wonder city is one card naming the wonder and the VP gained', () => {

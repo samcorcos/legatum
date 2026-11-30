@@ -36,6 +36,22 @@ async function skipToCard(page: Page) {
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
 }
+test('replacement-wonder media decode before their engine roster is integrated', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto('/');
+  // Delivery/codec verification only. These subjects are not substituted into legacy gameplay IDs.
+  for (const id of ['MaribDam', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18']) {
+    const url = manifest.films[`wonders/${id}` as keyof typeof manifest.films].url;
+    await page.evaluate(async src => {
+      const video = document.createElement('video');
+      video.muted = true; video.src = src;
+      document.body.appendChild(video);
+      await video.play();
+    }, url);
+    await playing(page, `wonders/${id}`);
+    await page.locator('video').evaluate((video: HTMLVideoElement) => { video.pause(); video.remove(); });
+  }
+});
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }, { width: 390, height: 844 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
@@ -122,7 +138,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0);
         if (id === 'opening') await expect(page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ })).toBeFocused();
         else await expect(page.locator('.gameover')).toHaveAttribute('data-stage', 'reveal');
-        await page.screenshot({ path: test.info().outputPath(`${id}-card.png`) });
+        await page.screenshot({ path: test.info().outputPath(`${id}-card.png`), animations: 'disabled' });
       }
     });
     test('all first-contact and current wonder event mappings decode their own films', async ({ page }) => {
@@ -137,7 +153,43 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       for (const wonder of ['Pyramids', 'GreatLibrary', 'HagiaSophia', 'GrandBazaar', 'RoyalArsenal', 'EiffelTower', 'IterFusionReactor']) {
         await inject(page, { wonder }); await playing(page, `wonders/${wonder}`);
         await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0);
+        await expect(page.locator('.moment-world-wonder .wonder-history')).toBeVisible();
+        await expect(page.locator('.moment-world-wonder [data-primary-action]')).toBeFocused();
+        await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
+        await page.screenshot({ path: test.info().outputPath(`${wonder}-card.png`), animations: 'disabled' });
       }
+    });
+    test('wonder ends naturally, history stays readable and can be reopened', async ({ page }) => {
+      test.setTimeout(60000);
+      await inject(page, { wonder: 'GreatLibrary' });
+      await playing(page, 'wonders/GreatLibrary');
+      await expect(page.locator('video')).toHaveCount(0, { timeout: 20000 });
+      const card = page.locator('.moment-world-wonder');
+      await expect(card.getByRole('heading', { name: 'Library of Alexandria', exact: true })).toBeVisible();
+      const primary = card.getByRole('button', { name: /^Continue/ });
+      await expect(primary).toBeFocused();
+      const box = await primary.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+      await card.locator('.wonder-history p').last().click();
+      await expect(card).toBeVisible(); // Reading is not dismissal.
+      await card.getByText('Historical sources', { exact: true }).click();
+      await expect(card.locator('.wonder-history a').first()).toBeVisible();
+      await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
+      await card.getByRole('button', { name: 'History in How to Play' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('button', { name: 'Close How to Play' })).toBeVisible();
+      await page.locator('.guide-page').focus();
+      await page.keyboard.press('Tab');
+      await expect(page.getByText('World wonders in history', { exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.guide-wonder-history').getByRole('heading', { name: 'Library of Alexandria', exact: true })).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath('wonder-guide.png'), animations: 'disabled' });
+      await page.getByRole('button', { name: 'Close How to Play' }).click();
+      await expect(primary).toBeFocused();
+      await expect(page.locator('video')).toHaveCount(0); // Closing the Guide must not replay the film.
+      await primary.click();
+      await expect(card).toHaveCount(0);
     });
     test('era transitions decode and reopen without replay', async ({ page }) => {
       test.setTimeout(90000);

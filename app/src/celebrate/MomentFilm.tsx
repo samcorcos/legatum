@@ -15,11 +15,17 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
   const url = !reduced && animations && id ? filmUrl(id) : null;
   const [done, setDone] = useState(() => played.has(moment));
   const ended = useRef(0);
+  const [settling, setSettling] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const playing = !!url && !done;
   useEffect(() => {
     if (!playing) panel.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true });
   }, [playing]);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = setTimeout(() => setSettling(false), FILM_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settling]);
   useEffect(() => {
     const guard = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return;
@@ -29,8 +35,9 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
       if (e.key === 'Tab' && !panel.current?.querySelector('video')) {
-        const buttons = [...(panel.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const buttons = [...(panel.current?.querySelectorAll<HTMLElement>('button, a[href], summary') ?? [])]
+          .filter(el => !el.closest('details:not([open])') || el.matches('summary'));
+        const index = buttons.indexOf(document.activeElement as HTMLElement);
         if (buttons.length) {
           e.preventDefault(); e.stopImmediatePropagation();
           buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
@@ -40,9 +47,9 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     window.addEventListener('keydown', guard, true);
     return () => window.removeEventListener('keydown', guard, true);
   }, []);
-  return <div ref={panel} style={{ display: 'contents' }}>
+  return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
     {playing ? <Cinematic src={url!} title={moment.title} testId="moment-film" started={() => played.add(moment)} done={() => {
-      played.add(moment); ended.current = performance.now(); setDone(true);
+      played.add(moment); ended.current = performance.now(); setDone(true); setSettling(true);
     }} /> : children}
   </div>;
 }

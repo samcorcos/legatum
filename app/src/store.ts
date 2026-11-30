@@ -769,6 +769,7 @@ export const useGame = create<State>((set, get) => {
       observer,
       views,
       unitIntros: baselineUnitIntros(views),
+      introSeats: [],
       goalDecisionSeen: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
       defeatDismissed: [],
@@ -1556,7 +1557,7 @@ export const useGame = create<State>((set, get) => {
         endHosting();
         endRelaySession();
       }
-      set({ screen });
+      set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
     },
     openSetup: (setupMode) => set({ screen: 'setup', setupMode, error: null }),
 
@@ -1747,7 +1748,7 @@ export const useGame = create<State>((set, get) => {
       endHosting();
       endRelaySession();
 
-      set({ client: null, views: null, screen: 'title', busy: null });
+      set({ client: null, views: null, screen: 'title', busy: null, introSeats: [] });
     },
 
     openGameReport: () => set({ outcomeDismissed: false, outcomeStage: 'report', reportOpen: false, techOpen: false, selection: null }),
