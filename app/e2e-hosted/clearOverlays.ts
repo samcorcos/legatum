@@ -5,6 +5,21 @@ const INTERSTITIAL_SELECTOR =
   '[data-testid="alarm-screen"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="meeting-takeover"]';
 const OVERLAY_SELECTOR =
   'dialog[open], .moment-card, .era-takeover, [data-celebrate-delta], [data-game-overlay]:not([data-dismissible]), [data-testid="alarm-screen"], [data-testid="meeting-takeover"], [data-testid="era-takeover"], [data-testid="score-check"], [data-testid="free-techs-prompt"]';
+const OVERLAY_DISMISS_SELECTORS = [
+  '.moment-card .moment-dismiss',
+  '.moment-card.unlock button.quiet:has-text("Later")',
+  '.moment-card.unlock[data-primary="continue"] [data-primary-action]',
+  '[data-testid="people-intro"] button.btn.primary',
+  'dialog[open] button[aria-label^="Close"]',
+  'dialog[open] button[aria-label="Keep planning"]',
+  'dialog[open] button:has-text("Later")',
+  'dialog[open] button:has-text("Decide later")',
+  'dialog[open] button:has-text("Cancel")',
+  'dialog[open] button:has-text("Keep the Peace")',
+  'dialog[open] button:has-text("Keep looking at the map")',
+  '.menu[data-game-overlay] > button[aria-label="Menu"]',
+  '.minimap-overview-scrim[data-game-overlay] .minimap-close',
+] as const;
 const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover', 'freeTechsOpen'] as const;
 
 type ModalFlag = (typeof MODAL_FLAGS)[number];
@@ -15,6 +30,50 @@ export interface ClearOverlaysOptions {
   timeoutMs?: number;
   intervalMs?: number;
   dismiss?: (page: Page) => Promise<void>;
+}
+
+async function tryClickOverlayDismiss(page: Page, remainingMs: number): Promise<boolean> {
+  const clickTimeout = Math.min(1_000, Math.max(100, remainingMs));
+  for (const selector of OVERLAY_DISMISS_SELECTORS) {
+    const locator = page.locator(selector);
+    if ((await locator.count()) === 0) continue;
+    const target = locator.first?.();
+    if (!target) continue;
+    try {
+      if (await target.isVisible()) {
+        await target.click({ timeout: clickTimeout });
+        return true;
+      }
+    } catch {
+      // The overlay may have animated away or been covered by a higher layer; try the next fallback.
+    }
+  }
+  return false;
+}
+
+async function describeOpenOverlays(page: Page): Promise<string[]> {
+  try {
+    const result = await page.evaluate((selector) => {
+      return [...document.querySelectorAll(selector)].map((el) => {
+        const tag = el.tagName.toLowerCase();
+        const id = el.id ? `#${el.id}` : '';
+        const cls = typeof el.className === 'string' && el.className.trim()
+          ? `.${el.className.trim().split(/\s+/).join('.')}`
+          : '';
+        const testId = el.getAttribute('data-testid');
+        const delta = el.getAttribute('data-celebrate-delta');
+        const attrs = [
+          testId ? `[data-testid="${testId}"]` : '',
+          delta ? `[data-celebrate-delta="${delta}"]` : '',
+          el.hasAttribute('open') ? '[open]' : '',
+        ].join('');
+        return `${tag}${id}${cls}${attrs}`;
+      });
+    }, OVERLAY_SELECTOR);
+    return Array.isArray(result) ? result.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -30,6 +89,7 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
   await dismiss(page);
   const deadline = Date.now() + timeoutMs;
   let lastClickError: string | null = null;
+  let escapedOpen = false;
 
   for (;;) {
     const open = await page.locator(OVERLAY_SELECTOR).count();
@@ -47,9 +107,11 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
 
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
+      const descriptors = open > 0 ? await describeOpenOverlays(page) : [];
+      const overlayDetail = descriptors.length > 0 ? ` [${descriptors.join(', ')}]` : '';
       const clickDetail = lastClickError ? `; last Close report click error: ${lastClickError}` : '';
       throw new Error(
-        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s), reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}]${clickDetail}`,
+        `clearOverlays timed out after ${timeoutMs}ms with ${open} open DOM overlay(s)${overlayDetail}, reportVisible=${reportVisible}, and pending modal flag(s): [${pending.join(', ')}]${clickDetail}`,
       );
     }
 
@@ -57,17 +119,30 @@ export async function clearOverlays(page: Page, opts: ClearOverlaysOptions = {})
     if (open > 0) {
       if ((await page.locator(INTERSTITIAL_SELECTOR).count()) > 0) {
         await dismiss(page);
+        escapedOpen = false;
       }
       if ((await page.locator(OVERLAY_SELECTOR).count()) > 0) {
-        await page.keyboard.press('Escape');
+        if (escapedOpen) {
+          const clicked = await tryClickOverlayDismiss(page, remaining);
+          if (!clicked) {
+            await page.keyboard.press('Escape');
+          }
+          escapedOpen = false;
+        } else {
+          await page.keyboard.press('Escape');
+          escapedOpen = true;
+        }
       }
-    } else if (reportVisible) {
-      try {
-        await report.click({ timeout: Math.min(2_000, Math.max(100, remaining)) });
-        lastClickError = null;
-      } catch (err) {
-        lastClickError = err instanceof Error ? err.message : String(err);
-        await page.keyboard.press('Escape');
+    } else {
+      escapedOpen = false;
+      if (reportVisible) {
+        try {
+          await report.click({ timeout: Math.min(2_000, Math.max(100, remaining)) });
+          lastClickError = null;
+        } catch (err) {
+          lastClickError = err instanceof Error ? err.message : String(err);
+          await page.keyboard.press('Escape');
+        }
       }
     }
 
