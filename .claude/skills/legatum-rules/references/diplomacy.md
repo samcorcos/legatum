@@ -128,12 +128,12 @@ held, accepted this turn or offered (`TREATY_HELD_PENALTY`, `TreatyBudget`) − 
 Offers to us are answered best first against the budget earlier acceptances leave. Refused when the partner is at
 ≥60% victory progress, has an active betrayal against us, or the treasury cannot cover
 20 turns of any deficit the upkeep leaves (`TreatyCost::affordable`). **Against a shared
-leader (Hard, gene `coalition_alliance`, 2026-10-07, playtest 8.4)**: when both teams are at war
+leader or active rival hold (Hard, gene `coalition_alliance`, 2026-10-07, playtest 8.4; extended for active holds 2026-11-30, #607)**: when both teams are at war
 with a team counting down, with our diplomatic target, or with the strict public VP leader at 50%
-or more (`diplomacy.rs::shared_leader_war`), the 20-turn treasury test is relaxed for a shared leader (a bankrupt treasury still refuses), the score gains
+or more (`diplomacy.rs::shared_leader_war`), the 20-turn treasury test is relaxed while we remain solvent (a bankrupt or negative treasury still refuses), the score gains
 `leader_war_value` ((leader progress − 40)/2, 0..30), and a partner past 60% is still accepted while
-the leader is 10 points further ahead and the partner under 70%. The AI leaves an Alliance
-only when leaving is free: partner ≥70% progress, a growing aggressor, a lapsed coalition reason,
+the leader is 10 points further ahead and the partner under 70%. When the partner is not itself holding victory and is already at war with another alive rival actively holding victory (`diplomacy.rs::partner_fights_rival_hold`, even before our own declaration), the same solvency-only treasury check applies, the ≥60% offer refusal and ≥70% free-exit trigger are waived so the coalition partner is accepted and retained, `alliance_opportunity` (foreclosed wars) is zeroed, and `leader_war_value(100)` (+30) is added if `shared_leader_war` is not already active. The AI leaves an Alliance
+only when leaving is free: partner ≥70% progress (unless `partner_fights_rival_hold`), a growing aggressor, a lapsed coalition reason,
 or a forecast bankruptcy. War on an ally is reserved for a coalition leader at ≥90%. An AI waits
 `ALLIANCE_ACQUAINTANCE_TURNS` (15) before offering; human recipients need no signing treasury (`crates/ai/src/diplomacy.rs::alliance_acquainted,treaty_cost`). **Calls to arms (2026-10-23):** an AI answers each call by
 `Planner::call_value` (§5, "Defenders join at once"): `join_war_value(target)` plus 10 per team of the target's side it already fights. `join_war_value` also charges the front the war
