@@ -1161,10 +1161,27 @@ impl Planner<'_> {
         })
     }
 
-    /// True when this is the empire's last surviving city with an at-war enemy near or
-    /// recently seen near the gate (`last_city_front`), and our combat army is at most one unit.
+    /// True when this is the empire's last surviving city with a reachable at-war enemy near
+    /// or recently seen near the gate, and our combat army is at most one unit.
     pub(crate) fn last_city_at_war_underdefended(&self, city: &CityView) -> bool {
-        if !self.last_city_front(city) || city.detail.as_ref().is_none_or(|d| d.resistance > 0) {
+        if self.ctx.own_cities.len() != 1 || city.detail.as_ref().is_none_or(|d| d.resistance > 0) {
+            return false;
+        }
+        let v = self.view();
+        let reachable_enemy = self.ctx.enemy_units.iter().any(|enemy| {
+            enemy.military
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        }) || self.ctx.remembered_threats.iter().any(|enemy| {
+            v.turn.saturating_sub(enemy.seen_turn) <= 5
+                && !enemy.owner.is_barbarian()
+                && v.at_war(v.me, enemy.owner)
+                && enemy.pos.distance(city.pos) <= self.decisions.lone_city_radius
+                && self.ctx.reachable(enemy.pos, city.pos)
+        });
+        if !reachable_enemy {
             return false;
         }
         let combat_units = self
