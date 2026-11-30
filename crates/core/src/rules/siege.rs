@@ -3,7 +3,7 @@
 //! one land military unit ignore enemy Walls when it attacks a city.
 //!
 //! - **Who.** Any land military unit except a Scout (`data::can_have_siege`), once its owner knows
-//!   Mathematics (`data::siege_tier` > 0). The Mongols only from the Medieval era.
+//!   Mathematics (`data::siege_tier` > 0).
 //! - **What.** `battle::siege_cover`: the unit's attacks on a city fight as if the city had no
 //!   Walls up to the tier of its owner's technology (Mathematics level I, Machinery II,
 //!   Metallurgy III). The tier follows the technology, so nothing is bought twice.
@@ -64,14 +64,6 @@ pub fn check(
             "Siege needs {}",
             data::tech_name(TechId::Mathematics)
         ));
-    }
-    let p = state.player(player);
-    if !data::siege_available_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        p.faction,
-        state.era_of(player),
-    ) {
-        return Err(data::MONGOL_SIEGE_REASON.into());
     }
     if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("Siege is bought only in your own territory".into());

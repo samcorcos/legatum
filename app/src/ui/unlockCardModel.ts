@@ -4,7 +4,7 @@
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
   BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingStatsFor,
-  familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
+  effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
 import type { BuildingKind, Faction, UnitClass, UnitKind } from '../types';
@@ -154,7 +154,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
     buyCost: u?.buy_cost ?? null,
-    cost: u?.cost ?? now.cost,
+    cost: u?.cost ?? effectiveUnitCost(faction, unit),
     locked: entry.locked,
     piece: pieceComparison(faction, { kind: 'Unit', unit }),
   };
