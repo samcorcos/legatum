@@ -34,6 +34,8 @@ pub struct ViewCache {
     /// Counts view builds: within one build the state is fixed, so an entry checked against
     /// it once (`CityCache::checked`) needs no second check.
     build: u64,
+    /// Map tiles holding a wonder for the current build, gathered once in `begin`.
+    wonders: Vec<(usize, Hex, Wonder)>,
 }
 
 /// Everything a city's yields read (see the module docs).
@@ -69,18 +71,15 @@ struct CityKey {
 /// it owns (`Tile::city`). The rest of the radius doesn't enter them (barbarian-held tiles are separate).
 type TileKey = Option<(Terrain, Option<Resource>, bool, bool)>;
 
-fn city_wonders(state: &GameState, city: &City) -> Vec<(Hex, Wonder)> {
-    state
-        .map
-        .tiles
+fn city_wonders_iter<'a>(
+    state: &'a GameState,
+    city: &'a City,
+    wonders: &'a [(usize, Hex, Wonder)],
+) -> impl Iterator<Item = (Hex, Wonder)> + 'a {
+    wonders
         .iter()
-        .enumerate()
-        .filter_map(|(i, tile)| {
-            (tile.city == Some(city.id))
-                .then_some((state.map.hex_at(i), tile.wonder))
-                .and_then(|(h, wonder)| wonder.map(|w| (h, w)))
-        })
-        .collect()
+        .filter(|&&(i, _, _)| state.map.tiles[i].city == Some(city.id))
+        .map(|&(_, h, w)| (h, w))
 }
 
 fn tile_key(state: &GameState, city: &City, h: Hex) -> TileKey {
@@ -93,7 +92,7 @@ fn tile_key(state: &GameState, city: &City, h: Hex) -> TileKey {
 
 impl CityKey {
     /// Whether this key still describes `city` in `state`, without building a new key.
-    fn matches(&self, state: &GameState, city: &City) -> bool {
+    fn matches(&self, state: &GameState, city: &City, wonders: &[(usize, Hex, Wonder)]) -> bool {
         let owner = state.player(city.owner);
         self.owner == city.owner
             && self.faction == owner.faction
@@ -110,7 +109,11 @@ impl CityKey {
                 .pos
                 .within_iter(CITY_WORK_RADIUS)
                 .map(|h| tile_key(state, city, h)))
-            && self.wonders == city_wonders(state, city)
+            && self
+                .wonders
+                .iter()
+                .copied()
+                .eq(city_wonders_iter(state, city, wonders))
             && self.empire.iter().copied().eq(state
                 .cities_of(city.owner)
                 .map(|c| (c.id, c.pos, c.is_capital)))
@@ -123,7 +126,7 @@ impl CityKey {
             }
     }
 
-    fn of(state: &GameState, city: &City) -> Self {
+    fn of(state: &GameState, city: &City, wonders: &[(usize, Hex, Wonder)]) -> Self {
         let owner = state.player(city.owner);
         let squatted = economy::denied_near(state, city);
         let squatted_barbarian = squatted
@@ -147,7 +150,7 @@ impl CityKey {
                 .within_iter(CITY_WORK_RADIUS)
                 .map(|h| tile_key(state, city, h))
                 .collect(),
-            wonders: city_wonders(state, city),
+            wonders: city_wonders_iter(state, city, wonders).collect(),
             squatted,
             squatted_barbarian,
             empire: state
@@ -187,28 +190,47 @@ impl ViewCache {
             self.cities.clear();
         }
         self.cities.retain(|id, _| state.cities.contains_key(id));
+        self.wonders.clear();
+        for (i, tile) in state.map.tiles.iter().enumerate() {
+            if let Some(wonder) = tile.wonder {
+                self.wonders.push((i, state.map.hex_at(i), wonder));
+            }
+        }
     }
 
     /// The entry for `city`, taken out of the cache (fresh if any input changed). Return it
     /// with `put` so later builds can reuse it.
     pub(crate) fn take(&mut self, state: &GameState, city: &City) -> CityCache {
         let build = self.build;
+        if build == 0 {
+            self.wonders.clear();
+            for (i, tile) in state.map.tiles.iter().enumerate() {
+                if let Some(wonder) = tile.wonder {
+                    self.wonders.push((i, state.map.hex_at(i), wonder));
+                }
+            }
+        }
+        let wonders = &self.wonders;
         match self.cities.remove(&city.id) {
             Some(entry) if entry.checked == build => {
                 debug_assert_eq!(
                     entry.key,
-                    CityKey::of(state, city),
+                    CityKey::of(state, city, wonders),
                     "state changed in a build"
                 );
                 entry
             }
-            Some(mut entry) if entry.key.matches(state, city) => {
-                debug_assert_eq!(entry.key, CityKey::of(state, city), "CityKey::matches");
+            Some(mut entry) if entry.key.matches(state, city, wonders) => {
+                debug_assert_eq!(
+                    entry.key,
+                    CityKey::of(state, city, wonders),
+                    "CityKey::matches"
+                );
                 entry.checked = build;
                 entry
             }
             _ => CityCache {
-                key: CityKey::of(state, city),
+                key: CityKey::of(state, city, wonders),
                 checked: build,
                 totals: Vec::new(),
                 yields: Vec::new(),

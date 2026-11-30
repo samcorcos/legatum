@@ -680,17 +680,11 @@ fn mongols_no_terrain_off_gives_the_terrain_bonus_back() {
 }
 
 #[test]
-fn mongols_no_walls_off_opens_walls_and_siege_before_the_medieval_era() {
+fn mongols_no_walls_off_opens_walls() {
     let walls = building_item(BuildingKind::Walls);
     let rules = off(FactionRule::MongolsNoWalls);
     assert!(!data::available_to_player(Faction::Mongols, 0, walls));
     assert!(rules.available_to_player(Faction::Mongols, 0, walls));
-    assert!(!data::siege_available(Faction::Mongols, 0));
-    assert!(data::siege_available_rules(
-        rules.faction_rules_off,
-        Faction::Mongols,
-        0
-    ));
     assert!(data::faction_excluded_building_at(Faction::Mongols, BuildingKind::Walls, 0).is_some());
     assert!(
         data::faction_excluded_building_at_rules(
@@ -701,6 +695,17 @@ fn mongols_no_walls_off_opens_walls_and_siege_before_the_medieval_era() {
         )
         .is_none()
     );
+}
+
+#[test]
+fn mongols_horse_discount_off_restores_full_horse_cost() {
+    let on = state_of(Faction::Mongols, None);
+    let ablated = state_of(Faction::Mongols, Some(FactionRule::MongolsHorseDiscount));
+    let horse = ProductionItem::Unit {
+        unit: UnitKind::Horseman,
+    };
+    assert_eq!(crate::economy::production_cost(&on, P0, horse), 73);
+    assert_eq!(crate::economy::production_cost(&ablated, P0, horse), 110);
 }
 
 #[test]

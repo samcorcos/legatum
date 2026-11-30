@@ -101,16 +101,6 @@ export function rememberDifficulty(lobby: Lobby): boolean {
   return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
 
-export const DIFFICULTY_LABEL: Record<AiLevel, string> = {
-  Easy: 'Easy',
-  Normal: 'Normal',
-  Hard: 'Hard',
-  Training: 'Training (slower turns)',
-};
-
-/** The closed select and the narrow all-AI control show the short name. */
-export const DIFFICULTY_SHORT: Record<AiLevel, string> = { ...DIFFICULTY_LABEL, Training: 'Training' };
-
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
   Normal: 'The standard AI.',

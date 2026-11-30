@@ -19,7 +19,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
 import { contextFromViews, formatEvent, victoryNearLine } from '../format';
 import { peaceScope } from '../peaceScope';
-import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, threatFrom, type Alarm } from './alarms';
+import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
 import { HoldDetail, NearDetail } from './HoldDetail';
 import { openDeclareWar } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
@@ -30,8 +30,9 @@ import './hold.css';
 const ALARM_ARM_MS = 600;
 
 const KICKER: Record<Exclude<Alarm['kind'], 'victoryHold' | 'victoryNear'>, string> = {
-  war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed', alliance: 'Alliance formed',
-  allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
+  war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed',
+  peaceDeclined: 'Peace offer declined', peaceExpired: 'Peace offer unanswered',
+  alliance: 'Alliance formed', allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
   callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'Your ally is attacked',
 };
 const NEAR_KICKER = { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' } as const;
@@ -249,6 +250,8 @@ function AlarmDetail({ alarm: a, view, named, onShow }: { alarm: Alarm; view: Pl
     facts.push({ tone: 'neutral', text: 'At War, both sides can attack and enter each other’s territory.' });
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
     if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
+  } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
+    facts.push(...peaceOfferFacts(view, a));
   } else {
     facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
     for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });

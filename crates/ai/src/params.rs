@@ -309,6 +309,7 @@ decision_params! {
     late_capture_value: 100, 0, 200, "Hard: value a capture that starts our VP hold or breaks a rival hold even if the win-chance softmax is saturated, and value a feasible city-by-city elimination path in a late duel; percent of the secondary race value (0: off)";
     sentry: 1, 0, 2, "Hard: a Scout stands sentry by the nearest city of each rush-capable or aggressive neighbour (2: of every bordering rival)";
     sentry_needs_sites: 1, 0, 1, "Hard: while an empire with fewer than four cities knows no good city site, its Scouts explore instead of standing sentry or watching approaches (0: off; Mongols 8.9.73.1 review: the Swiss sentry stood by his capital T7-T63 and the Swiss never settled)";
+    scout_recon_before_passive_sentry: 0, 0, 1, "Hard (opt-in candidate, default 0 awaiting paired full-game and held-out acceptance, #524): while an unexplored frontier remains and any living rival still has cities whose locations are unknown in our PlayerView, defer passive sentry duty until after exploration while keeping active war, border-massing, visible nearby military, and early (< 4 cities) stronger rush-capable neighbours on sentry first (0: off, preserves shipped sentry-first behavior)";
     army_growth_trigger: 150, 0, 400, "Hard: before turn 40, a rival within 12 hexes whose public army exceeds ours by this percent is a border threat (0: off)";
     rush_walls: 1, 0, 1, "Hard: a rush-capable rival within 12 hexes (or unplaced, in small lobbies) brings the Walls tech, a shooter and Walls first";
     veteran_drill: 3, 0, 6, "Hard Sparta: this many units nearest the retire level take favourable fights and hunt barbarians (0: off)";
@@ -592,7 +593,6 @@ decision_params! {
 /// and where a former hard-coded faction gate keeps its old value as a gene
 /// (`docs/sim-results/ai-quality/climb-program/README.md`). A parameter file still wins: its own
 /// `faction_overrides`, and any shared gene it sets away from the shared default.
-/// One entry per line in exactly this form; `tools/evolve/climb_program.py` reads them.
 pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Sparta, "conquest_min_cities", 0),
     (Faction::Mongols, "conquest_walled_forecast", 1),
@@ -1128,8 +1128,7 @@ mod tests {
     #[test]
     fn round_two_lists_germany_gates_and_dormant_commitments_without_changing_defaults() {
         let set: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tools/evolve/genesets/climb-r2.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("fixtures/climb-r2.json")).unwrap();
         let genes: Vec<&str> = set["genes"]
             .as_array()
             .unwrap()

@@ -9,8 +9,9 @@ import { hitsForTurn, type CityHit } from './siege';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
 import { create } from 'zustand';
-import type { GameClient, ClientKind } from './client';
+import type { EndTurnAsyncOptions, GameClient, ClientKind } from './client';
 import { createClient } from './client';
+import { isWorkerCancelledError } from './wasmWorkerBridge';
 import type {
   PlayerId,
   AirPick,
@@ -714,6 +715,8 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
+  let turnSeq = 0;
+  let observerStepping = false;
   let playbackTimer: ReturnType<typeof setTimeout> | null = null;
   const clearObserverTimer = () => {
     if (playbackTimer !== null) {
@@ -734,7 +737,7 @@ export const useGame = create<State>((set, get) => {
       const cur = get();
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
       cur.observerStepForward();
-      if (get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
+      if (!observerStepping && get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
     }, OBSERVER_INTERVAL_MS[observer.speed]);
   };
 
@@ -781,6 +784,8 @@ export const useGame = create<State>((set, get) => {
   };
 
   const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
+    turnSeq++;
+    observerStepping = false;
     const previous = get().client;
     let replacingSameGame = false;
     if (previous !== client && previous?.archive) {
@@ -791,6 +796,7 @@ export const useGame = create<State>((set, get) => {
       }
       catch (error) { set({ error: String(error) }); }
     }
+    if (previous && previous !== client) previous.dispose?.();
     if (!previous || (previous !== client && !replacingSameGame)) {
       cancelPendingEndTurnPerf();
       perfGameGeneration++;
@@ -860,6 +866,8 @@ export const useGame = create<State>((set, get) => {
     opts: { forkHistory?: boolean; resume?: string | null; rewind?: { from: number; prior: Rewind[] } | null; restoreOrders?: boolean } = {},
   ) => {
     const { forkHistory = false, resume = null, rewind = null, restoreOrders = false } = opts;
+    turnSeq++;
+    stopPlanningAhead();
     stopResolving();
     set({ busy: 'Loading…', error: null });
     try {
@@ -894,11 +902,13 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
-  // The AI empires decide while the player plans: one empire per idle moment (client.planAhead), so End Turn only has
-  // to resolve. Deciding them all inside End Turn was two thirds of its freeze late in a game.
+  // The AI empires decide while the player plans: one empire per step (off the main thread in the WASM Worker when
+  // available, or one per idle moment on the main thread otherwise), so End Turn only has to resolve.
   let planAheadTimer: ReturnType<typeof setTimeout> | null = null;
   let planAheadIdle: number | null = null;
+  let planAheadSeq = 0;
   const stopPlanningAhead = () => {
+    planAheadSeq++;
     if (planAheadTimer !== null) clearTimeout(planAheadTimer);
     if (planAheadIdle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(planAheadIdle);
     planAheadTimer = planAheadIdle = null;
@@ -907,29 +917,38 @@ export const useGame = create<State>((set, get) => {
     stopPlanningAhead();
     const client = get().client;
     if (!client || client.kind !== 'wasm' || typeof client.planAhead !== 'function') return;
+    const mySeq = planAheadSeq;
+    const useWorker = Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
     const next = (delay: number) => {
       planAheadTimer = setTimeout(() => {
         planAheadTimer = null;
-        if (typeof requestIdleCallback === 'function') planAheadIdle = requestIdleCallback(() => { planAheadIdle = null; one(); }, { timeout: PLAN_AHEAD_IDLE_TIMEOUT_MS });
-        else one();
+        if (mySeq !== planAheadSeq) return;
+        if (!useWorker && typeof requestIdleCallback === 'function') {
+          planAheadIdle = requestIdleCallback(() => { planAheadIdle = null; void one(); }, { timeout: PLAN_AHEAD_IDLE_TIMEOUT_MS });
+        } else {
+          void one();
+        }
       }, delay);
     };
-    const one = () => {
+    const one = async () => {
+      if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
       if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
       let left = 0;
       try {
-        left = client.planAhead!();
+        left = useWorker ? await client.planAheadAsync!() : client.planAhead!();
       } catch (e) {
+        if (isWorkerCancelledError(e) || mySeq !== planAheadSeq) return;
         // A failure here would have been End Turn's: restore the engine and let End Turn meet it, where the
         // player is told and offered a way on. Nothing more is decided ahead this turn.
         console.error('legatum: deciding an AI empire ahead of End Turn failed', e);
         if (lastGood) { try { client.load(lastGood); } catch { /* End Turn reports it */ } }
         return;
       }
-      if (left > 0) next(PLAN_AHEAD_GAP_MS);
+      if (mySeq !== planAheadSeq || get().client !== client) return;
+      if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
     };
     // After the turn's playback has had the frames to itself.
     next(PLAN_AHEAD_START_MS);
@@ -1375,12 +1394,13 @@ export const useGame = create<State>((set, get) => {
   };
 
   const resolveTurn = () => {
-    const { client, orders, views, humans } = get();
-    if (!client || !views) return;
+    const { client, orders, views, humans, busy } = get();
+    if (!client || !views || busy) return;
     const endedAt = new Date().toISOString();
     const activeSeconds = currentActivePlaySeconds();
     stopPlanningAhead();
     flushAutosave();
+    const seq = ++turnSeq;
     set({ busy: 'Resolving turn…' });
     // Training mode: the AI's searched orders must be in before the turn resolves. The search
     // has run while he planned; the progress card covers whatever is left (at most the cap).
@@ -1396,11 +1416,133 @@ export const useGame = create<State>((set, get) => {
       return;
     }
     trainedThisTurn = driver?.result?.progress ?? null;
+    if (!driver && client.usesWorker && typeof client.endTurnAsync === 'function') {
+      void resolveInWorker();
+      return;
+    }
     // Let the overlay paint before the (synchronous) resolution.
     setTimeout(resolveNow, 30);
 
+    function handleTurnFailure(e: unknown, withoutOrders: boolean) {
+      if (!client || !views) return;
+      stopResolving();
+      let recovered = false;
+      if (lastGood) {
+        try {
+          client.load(lastGood);
+          recovered = true;
+        } catch {
+          // fall through to the error below
+        }
+      }
+      console.error('legatum: end turn failed', e);
+      if (recovered) { startTraining(); startPlanningAhead(); }
+      // The engine is deterministic: the same orders from the same state fail the same way. The second
+      // failure on one turn offers a way out instead of the same message again.
+      const key = `${views[0].turn}:${lastGood ?? ''}`;
+      const count = failedTurn?.key === key ? failedTurn.count + 1 : 1;
+      failedTurn = { key, count };
+      if (count >= 2 && recovered) {
+        set({ busy: null, ready: humans.map(() => false), error: null, turnFailure: { cleared: withoutOrders } });
+        return;
+      }
+      set({
+        busy: null,
+        ready: humans.map(() => false),
+        error: `The turn could not be resolved (${String(e)}).${recovered ? ' The game was restored to the start of this turn; your orders are kept.' : ''}`,
+      });
+    }
+
+    function scheduleEndTurnPerf(resolvedTurn: number, wasmMs: number, ioMs: number, commitStart: number | null, syncCommitMs: number) {
+      finalizePendingEndTurnPerf(true);
+      const gen = perfGameGeneration;
+      pendingEndTurnPerf = {
+        generation: gen,
+        turn: resolvedTurn,
+        wasmMs,
+        ioMs,
+        commitStart,
+        syncCommitMs,
+        frameId: null,
+      };
+      if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
+        pendingEndTurnPerf.frameId = requestAnimationFrame(() => {
+          if (!pendingEndTurnPerf || pendingEndTurnPerf.generation !== gen) return;
+          pendingEndTurnPerf.frameId = null;
+          finalizePendingEndTurnPerf(false);
+        });
+      } else {
+        finalizePendingEndTurnPerf(true);
+      }
+    }
+
+    async function resolveInWorker() {
+      if (!client || !views || seq !== turnSeq || get().client !== client) return;
+      if (get().screen !== 'game') { set({ busy: null }); return; }
+      const withoutOrders = submitEmpty;
+      submitEmpty = false;
+      const submitted = humans.map((_, i) => isEliminated(views[i]) || withoutOrders ? [] : orders[i]);
+      const why = get().why;
+      const priorQuestion = get().whyQuestion;
+      const map = mapViewport();
+      const era = views[0].players.find((player) => player.id === views[0].me)?.era ?? 1;
+      const checkpoint = isHistoryCheckpoint(views[0].turn);
+      const opts: EndTurnAsyncOptions = {
+        viewsFor: humans,
+        why: why.enabled && !isEliminated(views[0]) ? {
+          player: humans[0],
+          orders: submitted[0],
+          asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
+        } : undefined,
+        turnTime: client.recordTurnTime ? { turn: views[0].turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
+        frameTime: client.recordFrameTime ? takeTurnFrameTime(views[0].turn, {
+          units: views[0].units.length,
+          cities: views[0].cities.length,
+          zoom: map?.zoom ?? 0,
+          canvasPixels: map ? map.w * map.h * (globalThis.devicePixelRatio || 1) ** 2 : 0,
+        }) : undefined,
+        includeArchive: checkpoint,
+        includePublicArchive: checkpoint,
+      };
+      const resolvedTurn = views[0].turn;
+      const tWasm0 = perfNow();
+      try {
+        const asyncRes = await client.endTurnAsync!(Object.fromEntries(humans.map((p, i) => [p, submitted[i]])), opts);
+        const tWasm1 = perfNow();
+        const wasmMs = tWasm0 !== null && tWasm1 !== null ? tWasm1 - tWasm0 : 0;
+        if (seq !== turnSeq || get().client !== client) return;
+        if (get().screen !== 'game') { set({ busy: null }); return; }
+        failedTurn = null;
+        if (get().turnFailure) set({ turnFailure: null });
+        if (asyncRes.whyError) {
+          console.warn('legatum: training question check failed; the turn goes ahead', asyncRes.whyError);
+        }
+        if (asyncRes.whyQuestion) {
+          if (priorQuestion) get().answerWhy(null);
+          set({ why: rememberWhy(get().why, asyncRes.whyQuestion), whyQuestion: asyncRes.whyQuestion, whyHidden: false });
+        }
+        if (asyncRes.result.training_lines?.length) {
+          writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), asyncRes.result.training_lines);
+        }
+        resetActivePlayTurn();
+        if (asyncRes.save !== null) remember(client, asyncRes.save);
+        else if (asyncRes.saveError) console.warn('legatum: turn save serialization failed; turn resolved without updated recovery snapshot', asyncRes.saveError);
+        const tCommit0 = perfNow();
+        measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result));
+        const tCommitSync = perfNow();
+        const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
+        scheduleEndTurnPerf(resolvedTurn, wasmMs, 0, tCommit0, syncCommitMs);
+        queueAutosave(client);
+        startTraining();
+        startPlanningAhead();
+      } catch (e) {
+        if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
+        handleTurnFailure(e, withoutOrders);
+      }
+    }
+
     function resolveNow() {
-      if (!client || !views || get().client !== client) return;
+      if (!client || !views || seq !== turnSeq || get().client !== client) return;
       if (get().screen !== 'game') { set({ busy: null }); return; }
       let result: TurnResult;
       const withoutOrders = submitEmpty;
@@ -1423,32 +1565,7 @@ export const useGame = create<State>((set, get) => {
       try {
         result = measureTurn('endTurn', () => client.endTurn(Object.fromEntries(humans.map((p, i) => [p, submitted[i]]))));
       } catch (e) {
-        stopResolving();
-        let recovered = false;
-        if (lastGood) {
-          try {
-            client.load(lastGood);
-            recovered = true;
-          } catch {
-            // fall through to the error below
-          }
-        }
-        console.error('legatum: end turn failed', e);
-        if (recovered) { startTraining(); startPlanningAhead(); }
-        // The engine is deterministic: the same orders from the same state fail the same way. The second
-        // failure on one turn offers a way out instead of the same message again.
-        const key = `${views[0].turn}:${lastGood ?? ''}`;
-        const count = failedTurn?.key === key ? failedTurn.count + 1 : 1;
-        failedTurn = { key, count };
-        if (count >= 2 && recovered) {
-          set({ busy: null, ready: humans.map(() => false), error: null, turnFailure: { cleared: withoutOrders } });
-          return;
-        }
-        set({
-          busy: null,
-          ready: humans.map(() => false),
-          error: `The turn could not be resolved (${String(e)}).${recovered ? ' The game was restored to the start of this turn; your orders are kept.' : ''}`,
-        });
+        handleTurnFailure(e, withoutOrders);
         return;
       }
       const tWasm1 = perfNow();
@@ -1489,26 +1606,7 @@ export const useGame = create<State>((set, get) => {
       measureTurn('applyTurn', () => applyTurn(views, nextViews, result));
       const tCommitSync = perfNow();
       const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
-      finalizePendingEndTurnPerf(true);
-      const gen = perfGameGeneration;
-      pendingEndTurnPerf = {
-        generation: gen,
-        turn: resolvedTurn,
-        wasmMs,
-        ioMs,
-        commitStart: tCommit0,
-        syncCommitMs,
-        frameId: null,
-      };
-      if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
-        pendingEndTurnPerf.frameId = requestAnimationFrame(() => {
-          if (!pendingEndTurnPerf || pendingEndTurnPerf.generation !== gen) return;
-          pendingEndTurnPerf.frameId = null;
-          finalizePendingEndTurnPerf(false);
-        });
-      } else {
-        finalizePendingEndTurnPerf(true);
-      }
+      scheduleEndTurnPerf(resolvedTurn, wasmMs, ioMs, tCommit0, syncCommitMs);
       queueAutosave(client);
       startTraining();
       startPlanningAhead();
@@ -1805,10 +1903,13 @@ export const useGame = create<State>((set, get) => {
     },
 
     leaveOnline: () => {
+      turnSeq++;
+      stopPlanningAhead();
       stopResolving();
       dropRemote();
       endHosting();
       endRelaySession();
+      get().client?.dispose?.();
 
       set({ client: null, views: null, screen: 'title', busy: null });
     },
@@ -1816,10 +1917,20 @@ export const useGame = create<State>((set, get) => {
     openGameReport: () => set({ outcomeDismissed: false, outcomeStage: 'report', reportOpen: false, techOpen: false, selection: null }),
 
     exitToTitle: () => {
+      turnSeq++;
+      stopPlanningAhead();
       stopResolving();
       // A join owns a socket before its first view installs the remote client.
       if (remote || get().client?.kind === 'remote') get().leaveOnline();
-      else get().goto('title');
+      else {
+        const s = get();
+        if (s.busy || observerStepping) {
+          s.client?.cancelPending?.('Exited to title');
+          observerStepping = false;
+          if (s.busy) set({ busy: null, ready: s.humans.map(() => false) });
+        }
+        get().goto('title');
+      }
     },
 
     enterStaging: (host = false) => {
@@ -1900,6 +2011,8 @@ export const useGame = create<State>((set, get) => {
     set: (p) => set(p),
 
     startGame: async (setup, options) => {
+      turnSeq++;
+      stopPlanningAhead();
       stopResolving();
       stopObserverPlayback();
       if (setup.players.filter((player) => player.is_human).length > 1) {
@@ -2187,7 +2300,7 @@ export const useGame = create<State>((set, get) => {
 
     observerStepForward: () => {
       const { client, observer, views } = get();
-      if (!client || !observer.active || !views) return;
+      if (!client || !observer.active || !views || observerStepping) return;
       const prevView = views[0];
       // If rewound, replay the cached deterministic snapshot instantly (with its cached turn events if present).
       if (observer.cursor < observer.history.length - 1) {
@@ -2226,6 +2339,44 @@ export const useGame = create<State>((set, get) => {
       }
       if (prevView.finished) {
         stopObserverPlayback();
+        return;
+      }
+      if (client.usesWorker && typeof client.endTurnAsync === 'function') {
+        observerStepping = true;
+        const seq = turnSeq;
+        const requestedPerspective = observer.perspective;
+        const opts: EndTurnAsyncOptions = requestedPerspective === 'god'
+          ? { observerView: true }
+          : { viewsFor: [requestedPerspective] };
+        void client.endTurnAsync({}, opts).then((asyncRes) => {
+          if (seq === turnSeq) observerStepping = false;
+          const cur = get();
+          if (seq !== turnSeq || cur.client !== client || !cur.observer.active) return;
+          const currentPerspective = cur.observer.perspective;
+          const nextView = currentPerspective === requestedPerspective
+            ? asyncRes.views[0]
+            : readObserverView(client, currentPerspective);
+          const prevForAnim = cur.views?.[0] ?? prevView;
+          const snap = { turn: nextView.turn, save: asyncRes.save ?? '', hash: asyncRes.result.hash, turnResult: asyncRes.result };
+          const history = [...cur.observer.history, snap];
+          applyTurn([prevForAnim], [nextView], asyncRes.result);
+          set({
+            observer: {
+              ...get().observer,
+              history,
+              cursor: history.length - 1,
+              playing: nextView.finished ? false : get().observer.playing,
+            },
+            ...(nextView.finished ? { outcomeDismissed: false, outcomeStage: 'reveal' as const } : {}),
+          });
+          if (nextView.finished) clearObserverTimer();
+          else if (get().observer.playing) scheduleObserverStep();
+        }, (e) => {
+          if (seq === turnSeq) observerStepping = false;
+          if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
+          stopObserverPlayback();
+          set({ error: `Could not resolve turn: ${String(e)}` });
+        });
         return;
       }
       let result: TurnResult;

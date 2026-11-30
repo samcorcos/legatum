@@ -212,13 +212,5 @@ export function pageLaunch(): Launch | null {
   if (launch === undefined) launch = readLaunch();
   return launch;
 }
-/** Tests reset it. */
-export function resetPageLaunch(next?: Launch | null) {
-  launch = next;
-}
-
-/** Leave this page for another address (tests replace it). */
-export let navigate = (url: string): void => { globalThis.location?.assign(url); };
-export function setNavigate(next?: (url: string) => void) {
-  navigate = next ?? ((url: string) => { globalThis.location?.assign(url); });
-}
+/** Leave this page for another address. */
+export const navigate = (url: string): void => { globalThis.location?.assign(url); };
