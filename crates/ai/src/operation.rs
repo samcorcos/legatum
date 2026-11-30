@@ -12,8 +12,9 @@
 //!   plus every unit produced or bought for it while it runs (a new unit in a city within the
 //!   radius);
 //! - **phases**: assemble at a staging ring 3 tiles from the target, strike when two thirds of
-//!   the roster is there (or the assembly turn passes; War is declared then), storm when the
-//!   city's HP is 0;
+//!   the roster is there, when at least four arrived units form a viable local assault force, or
+//!   when the assembly turn passes (capped at half the operation's turn budget, 3-10 turns; War
+//!   is declared then), storm when the city's HP is 0;
 //! - **abort conditions** and a **turn budget**.
 //!
 //! Rostered units are reserved: the operation pass orders them before every other military
@@ -798,9 +799,10 @@ impl Planner<'_> {
 
     /// Commit a group of two or more melee units that can all reach `pos` this turn when their
     /// shared counterattack passes the melee risk gate (where solo `strike` would otherwise
-    /// evaluate each unit alone and hold every one of them).
+    /// evaluate each unit alone and hold every one of them). Re-evaluates the surviving group
+    /// until stable so dropped candidates never inflate the counterattack-sharing count.
     fn operation_group_melee_strike(&mut self, active: &[&UnitView], pos: Hex) {
-        let candidates: Vec<&UnitView> = self
+        let mut group: Vec<(&UnitView, legatum_core::BattleForecast)> = self
             .free(active)
             .into_iter()
             .filter(|u| {
@@ -809,45 +811,34 @@ impl Planner<'_> {
                     && u.pos.distance(pos) <= 2
                     && self.reaches_this_turn(u, pos)
             })
+            .filter_map(|u| self.melee_forecast(u, pos).map(|f| (u, f)))
             .collect();
-        if candidates.len() < 2 {
+        if group.len() < 2 {
             return;
         }
         let max_loss = crate::search::Stance::max_loss(
             self.campaigns.plan.stance,
             40 + self.knobs.aggression / 3,
         );
-        let count = candidates.len() as i32;
-        let safe_group: Vec<&UnitView> = candidates
-            .into_iter()
-            .filter(|u| {
-                self.melee_forecast(u, pos).is_some_and(|f| {
-                    if f.win_chance >= 50 {
-                        return true;
-                    }
-                    let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
-                        .filter(|&roll| {
-                            (legatum_core::combat::damage(
-                                f.defender_strength.total,
-                                f.attacker_strength.total,
-                                roll,
-                            ) + count
-                                - 1)
-                                / count
-                                >= f.attacker_hp
-                        })
-                        .count() as u32;
-                    let loss_chance = losses * 100
-                        / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1)
-                            as u32;
-                    loss_chance as i32 <= max_loss
-                })
-            })
-            .collect();
-        if safe_group.len() < 2 {
-            return;
+        let already_queued = self.queued_melee_attackers(pos, None);
+        loop {
+            if group.len() < 2 {
+                return;
+            }
+            let total_attackers = already_queued + group.len();
+            let before = group.len();
+            group.retain(|(_, f)| {
+                if f.win_chance >= 50 {
+                    return true;
+                }
+                let split = Self::split_counterattack_forecast(f.clone(), total_attackers);
+                split.loss_chance as i32 <= max_loss
+            });
+            if group.len() == before {
+                break;
+            }
         }
-        for u in safe_group {
+        for (u, _) in group {
             self.unit_order(
                 u.id,
                 Order::MoveUnit {
@@ -1584,5 +1575,135 @@ mod tests {
         let mut p2 = planner(&v, 1, op2);
         p2.execute_operation();
         assert_eq!(p2.campaigns.operation.as_ref().unwrap().log.attacks, 0);
+    }
+
+    #[test]
+    fn mixed_group_melee_strike_recomputes_risk_for_actual_participants() {
+        let target = off(18, 5);
+        let make_view = |pair_hp: i32, weak_hp: i32| {
+            let mut v = ViewBuilder::new(40, 20)
+                .faction(Faction::Athens)
+                .city(1, ME, off(3, 5), 3)
+                .city(2, ENEMY, target, 5)
+                .unit(1, ME, UnitKind::Pikeman, off(17, 5))
+                .unit(2, ME, UnitKind::Pikeman, off(17, 6))
+                .unit(3, ME, UnitKind::Spearman, off(17, 4))
+                .unit(9, ENEMY, UnitKind::Knight, target)
+                .build();
+            v.diplomacy.legacy = false;
+            let against = v.team_of(ENEMY);
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: against,
+                state: RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: vec![],
+            });
+            v.cities
+                .iter_mut()
+                .find(|c| c.id == CityId(2))
+                .unwrap()
+                .walls = true;
+            for (id, hp) in [
+                (UnitId(1), pair_hp),
+                (UnitId(2), pair_hp),
+                (UnitId(3), weak_hp),
+            ] {
+                v.units.iter_mut().find(|u| u.id == id).unwrap().hp = hp;
+            }
+            v
+        };
+
+        // Pick HP values directly from exact forecasts so the test proves the boundary:
+        // U3 (weak Spearman) is unsafe even with 3 shares, while U1 & U2 (Pikemen) are safe
+        // with 3 shares but unsafe with 2 shares.
+        let probe_view = make_view(100, 100);
+        let mut probe_op = strike(&probe_view);
+        probe_op.phase = Phase::Strike;
+        let probe = planner(&probe_view, 1, probe_op);
+        let min_hp = probe.march_min_hp();
+        let max_loss = crate::search::Stance::max_loss(
+            probe.campaigns.plan.stance,
+            40 + probe.knobs.aggression / 3,
+        );
+
+        let unit_safe_at = |pair_hp: i32, weak_hp: i32, id: UnitId, count: usize| {
+            let v = make_view(pair_hp, weak_hp);
+            let mut op = strike(&v);
+            op.phase = Phase::Strike;
+            let p = planner(&v, 1, op);
+            let u = v.units.iter().find(|u| u.id == id).unwrap();
+            p.melee_forecast(u, target).is_some_and(|f| {
+                f.win_chance >= 50
+                    || Planner::split_counterattack_forecast(f, count).loss_chance as i32
+                        <= max_loss
+            })
+        };
+        let weak_hp = (min_hp..=100)
+            .find(|&hp| !unit_safe_at(100, hp, UnitId(3), 3))
+            .expect("weak Spearman HP unsafe even at 3 counterattack shares");
+        let borderline_pair_hp = (min_hp..=100)
+            .find(|&hp| {
+                unit_safe_at(hp, weak_hp, UnitId(1), 3)
+                    && !unit_safe_at(hp, weak_hp, UnitId(1), 2)
+                    && unit_safe_at(hp, weak_hp, UnitId(2), 3)
+                    && !unit_safe_at(hp, weak_hp, UnitId(2), 2)
+            })
+            .expect("Pikeman HP safe at 3 shares but unsafe at 2 shares");
+        let safe_pair_hp = (min_hp..=100)
+            .find(|&hp| {
+                unit_safe_at(hp, weak_hp, UnitId(1), 2) && unit_safe_at(hp, weak_hp, UnitId(2), 2)
+            })
+            .expect("Pikeman HP safe at 2 shares");
+
+        // Case 1: U3 drops out, leaving only U1 & U2. Re-evaluating at 2 shares must reject them
+        // instead of approving them using the stale 3-attacker share count.
+        let v_reject = make_view(borderline_pair_hp, weak_hp);
+        let mut op_reject = strike(&v_reject);
+        op_reject.phase = Phase::Strike;
+        let mut p_reject = planner(&v_reject, 1, op_reject);
+        let active_reject: Vec<&UnitView> =
+            v_reject.units.iter().filter(|u| u.owner == ME).collect();
+        p_reject.operation_group_melee_strike(&active_reject, target);
+        let attackers_reject: Vec<UnitId> = p_reject
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } if *to == target => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            attackers_reject.is_empty(),
+            "dropping unsafe U3 must re-evaluate U1 & U2 at 2 shares and reject the group, got {:?}",
+            attackers_reject
+        );
+
+        // Case 2: U1 & U2 remain safe at 2 shares after U3 is dropped, so ONLY U1 & U2 commit.
+        let v_commit = make_view(safe_pair_hp, weak_hp);
+        let mut op_commit = strike(&v_commit);
+        op_commit.phase = Phase::Strike;
+        let mut p_commit = planner(&v_commit, 1, op_commit);
+        let active_commit: Vec<&UnitView> =
+            v_commit.units.iter().filter(|u| u.owner == ME).collect();
+        p_commit.operation_group_melee_strike(&active_commit, target);
+        let mut attackers_commit: Vec<UnitId> = p_commit
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } if *to == target => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        attackers_commit.sort_by_key(|id| id.0);
+        assert_eq!(
+            attackers_commit,
+            vec![UnitId(1), UnitId(2)],
+            "only the surviving safe participants (U1, U2) should be ordered to attack, excluding U3"
+        );
     }
 }
