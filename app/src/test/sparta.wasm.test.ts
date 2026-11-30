@@ -73,26 +73,28 @@ describe.skipIf(!available)('Sparta WASM behavior', () => {
     for (const r of s.diplomacy!.relations) r.state = 'War';
     target.hp = 0; target.prod = 13;
     const attacker = spawnUnit(s, 0, 'Spearman', fromOffset(7, 4), false);
-    const near = spawnUnit(s, 0, 'Archer', fromOffset(6, 4), false); near.hp = 45;
-    const far = spawnUnit(s, 0, 'Archer', fromOffset(2, 2), false); far.hp = 55;
+    const near = spawnUnit(s, 0, 'Spearman', fromOffset(6, 4), false); near.hp = 45;
+    const nearRanged = spawnUnit(s, 0, 'Archer', fromOffset(6, 5), false); nearRanged.hp = 45;
+    const far = spawnUnit(s, 0, 'Spearman', fromOffset(2, 2), false); far.hp = 55;
     const { fixtureClient, core } = pair(s);
     const orders: Record<number, Order[]> = { 0: [{ type: 'MoveUnit', unit: attacker.id, to: target.pos }] };
     (expect(oathEvents(fixtureClient.endTurn(orders).events)).toMatchSnapshot(), void (oathEvents(core.endTurn(orders).events)));
     (expect(fixtureClient.view(0).economy.gold).toMatchSnapshot(), void (core.view(0).economy.gold));
     expect(fixtureClient.view(0).units.find((u) => u.id === near.id)?.hp).toBe(100);
+    expect(fixtureClient.view(0).units.find((u) => u.id === nearRanged.id)?.hp).toBe(45 + 10); // ranged regiments do not get Sparta's melee capture heal
     expect(fixtureClient.view(0).units.find((u) => u.id === far.id)?.hp).toBe(55 + 10); // a far regiment only rests: no capture heal
   });
 
   it('heals after a military kill', () => {
     const s = fixture(); city(s, 0, 3, 4); city(s, 1, 14, 4);
-    const archer = spawnUnit(s, 0, 'Archer', fromOffset(6, 4), false);
+    const spear = spawnUnit(s, 0, 'Spearman', fromOffset(7, 4), false);
     const enemy = spawnUnit(s, 1, 'Scout', fromOffset(8, 4), false); enemy.hp = 1;
-    archer.hp = 40;
+    spear.hp = 40;
     for (const r of s.diplomacy!.relations) r.state = 'War';
     const pair1 = pair(s);
-    const orders: Record<number, Order[]> = { 0: [{ type: 'RangedAttack', unit: archer.id, target: enemy.pos }] };
+    const orders: Record<number, Order[]> = { 0: [{ type: 'MoveUnit', unit: spear.id, to: enemy.pos }] };
     (expect(oathEvents(pair1.fixtureClient.endTurn(orders).events)).toMatchSnapshot(), void (oathEvents(pair1.core.endTurn(orders).events)));
-    expect(pair1.fixtureClient.view(0).units.find((u) => u.id === archer.id)?.hp).toBe(100);
-    (expect(pair1.fixtureClient.view(0).units.find((u) => u.id === archer.id)?.hp).toMatchSnapshot(), void (pair1.core.view(0).units.find((u) => u.id === archer.id)?.hp));
+    expect(pair1.fixtureClient.view(0).units.find((u) => u.id === spear.id)?.hp).toBe(100);
+    (expect(pair1.fixtureClient.view(0).units.find((u) => u.id === spear.id)?.hp).toMatchSnapshot(), void (pair1.core.view(0).units.find((u) => u.id === spear.id)?.hp));
   });
 });

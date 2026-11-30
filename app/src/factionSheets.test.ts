@@ -47,8 +47,9 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.India.pairs[0].priceDetail).toContain('Production never falls below 3');
     expect(FACTION_SHEETS.India.pairs[1].priceDetail).toContain('all the Gold they make');
     expect(FACTION_SHEETS.India.pairs[2].strength).toContain('Imperial Diwan');
-    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls and buy no Siege before the Medieval era.');
-    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('buy no Siege before the Medieval era');
+    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls.');
+    expect(FACTION_SHEETS.Mongols.pairs[0].price).not.toContain('buy no Siege');
+    expect(FACTION_SHEETS.Mongols.pairs[1].strength).toContain('Horse-mounted units cost 33% less Production and Gold.');
     expect(FACTION_SHEETS.Athens.lore).toBe('Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.');
     expect(FACTION_SHEETS.Athens.lore).not.toContain('excluded many residents');
     expect(FACTION_GOAL.Mongols.detail()).toContain('Yam Relay Station');

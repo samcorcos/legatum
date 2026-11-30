@@ -2,7 +2,7 @@
 //!
 //! rush_ladder --arm LABEL[:gene=v,gene=v...] [--arm ...] [--games N] [--seed S] [--mode duel|rush]
 //!             [--players 6] [--turns T] [--war-turn W] [--storm K] [--out FILE]
-//!             [--decision-trace DIR --trace-window START:END]
+//!             [--decision-trace DIR --trace-window START:END] [--assembly-trace 1]
 //!
 //! Every arm plays the same seeds. Game `i` uses seed `S + i`: factions are a seeded draw from every
 //! faction, the observed seat is `seed % players`, and only that seat plays the arm's genes (every
@@ -18,11 +18,14 @@
 //! Prints one JSON line per game and arm (to `--out` when given) and a summary per arm on stderr.
 //! `late_city_assaults` records planning-view warning and subsequent city losses; definitions
 //! and paired-analysis limits: docs/sim-results/ai-quality/visible-assaults/README.md.
+//! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
+//! operations got towards the safe target capture of gene `operation_assembly_capture`, and
+//! every empire's final cities, VP and survival (docs/sim-results/ai-quality/operation-assembly-capture/).
 //! Decision traces are optional separate JSONL files (inclusive window) with the measured
 //! planning view/orders and separately labeled omniscient post-hoc events. Use fresh output
 //! and trace paths: resumed result rows are skipped, not replayed to create missing traces.
 
-use legatum_ai::{AiParams, Brain, ScriptedBrain};
+use legatum_ai::{AiParams, Brain, ScriptedBrain, assembly_trace};
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::rules::is_military;
 use legatum_core::{AiDifficulty, Event, Faction, GameSetup, PlayerId, UnitKind, scoring};
@@ -53,6 +56,9 @@ struct Args {
     out: Option<String>,
     /// Every seat plays the arm's genes (for genes that change how neighbours react).
     all: bool,
+    /// Add `assembly_capture` to each row: every seat's waiting-operation funnel
+    /// (`legatum_ai::assembly_trace`) and the final cities and VP of every empire.
+    assembly_trace: bool,
     /// Play on a recorded game's map and lobby: the human seat becomes Hard and is observed;
     /// `--games` salts the AI brain seeds.
     tape: Option<legatum_core::GameSetup>,
@@ -131,6 +137,7 @@ fn parse_args() -> Args {
         storm: 3,
         out: None,
         all: false,
+        assembly_trace: false,
         tape: None,
         handover: 0,
         recorded: Vec::new(),
@@ -155,6 +162,7 @@ fn parse_args() -> Args {
             "--decision-trace" => trace_directory = Some(v()),
             "--trace-window" => trace_window = Some(v()),
             "--all" => a.all = v() == "1",
+            "--assembly-trace" => a.assembly_trace = v() == "1",
             "--handover" => a.handover = v().parse().expect("--handover"),
             "--tape" => {
                 let text = std::fs::read_to_string(v()).expect("read --tape");
@@ -241,6 +249,9 @@ fn play(
     arm_index: usize,
 ) -> Value {
     let game_seed = args.seed + index;
+    if args.assembly_trace {
+        assembly_trace::enable();
+    }
     let mut decision_log = args
         .decision_trace
         .as_ref()
@@ -543,7 +554,7 @@ fn play(
         .sum();
     let my_vp = scoring::vp_total(&state, seat) as i64;
     let won = state.finished && state.winner == Some(my_team);
-    json!({
+    let mut row = json!({
         "seed": game_seed,
         "seat": seat_index,
         "faction": format!("{:?}", setup.players[seat_index].faction),
@@ -572,7 +583,21 @@ fn play(
         "capital_takes": capital_takes,
         "late_city_assaults": visibility.report(state.turn),
         "winners": state.players.iter().filter(|p| state.finished && Some(p.team) == state.winner).map(|p| p.id.0).collect::<Vec<_>>(),
-    })
+    });
+    if args.assembly_trace {
+        let funnel = assembly_trace::take();
+        row["assembly_capture"] = json!({
+            "stages": funnel.stages,
+            "attacking": funnel.attacking,
+            "zero_hp": funnel.zero_hp.iter().map(|z| json!([z.turn, z.player.0, z.target.0, z.stage])).collect::<Vec<_>>(),
+            "standings": state.players.iter().filter(|p| !p.id.is_barbarian()).map(|p| json!([
+                state.cities_of(p.id).count(),
+                scoring::vp_total(&state, p.id),
+                p.alive,
+            ])).collect::<Vec<_>>(),
+        });
+    }
+    row
 }
 
 fn main() {
