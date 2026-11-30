@@ -1106,6 +1106,7 @@ impl Planner<'_> {
         let v = self.view();
         if self.decisions.peace_redeclare == 0
             || !v.teams_at_war(v.team, team)
+            || self.overextended_multifront(team)
             || (if self.decisions.peace_pair_scope > 0 {
                 self.endangered_by(team)
             } else {
@@ -1927,7 +1928,10 @@ impl Planner<'_> {
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
             return None;
         }
-        if !v.at_war(v.me, city.owner) && !legal_declaration(v, v.team_of(city.owner)) {
+        if !v.at_war(v.me, city.owner)
+            && (!legal_declaration(v, v.team_of(city.owner))
+                || self.multifront_war_blocked(v.team_of(city.owner)))
+        {
             return None;
         }
         // No new campaign begins while the army holds a captured city (`reconcile_campaign`).
@@ -2114,7 +2118,9 @@ impl Planner<'_> {
                     return None;
                 }
                 let team = v.team_of(city.owner);
-                if !v.at_war(v.me, city.owner) && !legal_declaration(v, team) {
+                if !v.at_war(v.me, city.owner)
+                    && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+                {
                     return None;
                 }
                 // Gene `stale_intel`: no new war on a picture too old to trust; a war already
@@ -2395,7 +2401,9 @@ impl Planner<'_> {
                                     breach: true,
                                 }
                     });
-                if !at_war && !legal_declaration(v, t) && !breach {
+                if !at_war
+                    && ((!legal_declaration(v, t) && !breach) || self.multifront_war_blocked(t))
+                {
                     return None;
                 }
                 // A new containment declaration needs a funded route to a city that the
@@ -2950,6 +2958,7 @@ impl Planner<'_> {
         let v = self.view();
         self.snipe_targets()
             .into_iter()
+            .filter(|(_, s)| !self.multifront_war_blocked(v.team_of(s.owner)))
             .map(|(u, s)| {
                 let team = v.team_of(s.owner);
                 // Their Settler founds under every other plan; ours does under this one.
@@ -3017,7 +3026,9 @@ impl Planner<'_> {
                     .any(|c| c.pos.distance(u.pos) <= 3)
         }) {
             let team = v.team_of(target.owner);
-            if !v.teams_at_war(v.team, team) && !legal_declaration(v, team) {
+            if !v.teams_at_war(v.team, team)
+                && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+            {
                 continue;
             }
             let nearby: Vec<_> = v
@@ -3222,10 +3233,10 @@ impl Planner<'_> {
                         && !self.view().same_team(self.view().me, c.owner)
                         && !c.walls
                         && (self.view().at_war(self.view().me, c.owner)
-                            || crate::opportunity::legal_declaration(
+                            || (crate::opportunity::legal_declaration(
                                 self.view(),
                                 self.view().team_of(c.owner),
-                            ))
+                            ) && !self.multifront_war_blocked(self.view().team_of(c.owner))))
                 })
                 .filter_map(|c| {
                     let distance = self
