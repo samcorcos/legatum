@@ -31,8 +31,8 @@ use crate::campaign::Campaign;
 use crate::opportunity::legal_declaration;
 use crate::plan::PlanKind;
 use crate::scripted::Planner;
-use legatum_core::view::UnitView;
-use legatum_core::{CityId, Hex, Order, ProductionItem, TeamId, UnitId, UnitKind, data};
+use legatum_core::view::{CityView, UnitView};
+use legatum_core::{CityId, Hex, Order, ProductionItem, TeamId, Terrain, UnitId, UnitKind, data};
 use serde::{Deserialize, Serialize};
 
 /// What the operation does.
@@ -399,11 +399,17 @@ impl Planner<'_> {
         if !op.started {
             op.started = true;
             op.log.roster_start = n;
-            // About two tiles a turn to the staging ring, at least 3 turns and at most 10.
+            // About two tiles a turn to the staging ring, at least 3 turns and at most half the
+            // operation's turn budget (capped at 10) so a short strike still has time to attack.
+            let max_assemble = op
+                .until
+                .saturating_sub(op.start_turn)
+                .saturating_div(2)
+                .clamp(3, 10);
             op.assemble_by = op.start_turn
                 + ((farthest - ASSEMBLED).max(0) as u32)
                     .div_ceil(2)
-                    .clamp(3, 10);
+                    .clamp(3, max_assemble);
         }
         op.log.roster_max = op.log.roster_max.max(n);
         op.roster = roster;
@@ -550,7 +556,9 @@ impl Planner<'_> {
             .count() as u32;
         let mut phase = op.phase;
         if phase == Phase::Assemble
-            && (v.turn >= op.assemble_by || assembled * 3 >= active.len().max(1) * 2)
+            && (v.turn >= op.assemble_by
+                || assembled * 3 >= active.len().max(1) * 2
+                || (assembled >= 4 && self.operation_local_force_viable(&active, city, ASSEMBLED)))
         {
             phase = Phase::Strike;
         }
@@ -601,11 +609,33 @@ impl Planner<'_> {
             self.campaign_withdraw.retain(|id| !op.roster.contains(id));
         }
         if phase != Phase::Assemble && declared {
+            let target_visible = v.tile(pos).is_some_and(|t| t.visible);
+            let local_viable = self.operation_local_force_viable(&active, city, ASSEMBLED);
+            // Staging on ring 3 leaves a target city outside UNIT_SIGHT (2). Once a viable
+            // force is assembled, buy one survivable sighting on ring 2 so the next turn has a
+            // real capture forecast instead of deadlocking in fog.
+            if !target_visible && local_viable {
+                self.operation_sight_target(&active, pos);
+            }
             // A coordinated assault first (it storms a city at 0 HP), then each unit strikes.
             self.operation_assault(&active, pos);
+            let commit_close = target_visible && local_viable;
+            if commit_close {
+                self.operation_group_melee_strike(&active, pos);
+            }
             for u in self.free(&active) {
                 if u.pos.distance(pos) <= ARRIVED {
-                    self.strike(u, pos, false);
+                    if commit_close
+                        && crate::composition::charges(u.kind)
+                        && !(u.pos.distance(pos) <= 2 && self.reaches_this_turn(u, pos))
+                    {
+                        match self.operation_close_spot(u, pos) {
+                            Some(to) => self.go_to(u, to),
+                            None => self.hold_or_upgrade(u),
+                        }
+                    } else {
+                        self.strike(u, pos, false);
+                    }
                 } else {
                     self.operation_approach(u, pos);
                 }
@@ -675,6 +705,149 @@ impl Planner<'_> {
         if phase == Phase::Storm && op.log.storm_turn.is_none() {
             op.log.storm_turn = Some(turn);
         }
+    }
+
+    /// Whether the active roster units already near `city` form a viable local assault force
+    /// (at least two healthy units including a melee unit, outweighing the city's local defence).
+    /// Prevents feeding a lone unit or outmatched force into a heavily garrisoned walled city.
+    fn operation_local_force_viable(
+        &self,
+        active: &[&UnitView],
+        city: &CityView,
+        radius: i32,
+    ) -> bool {
+        let near: Vec<&UnitView> = active
+            .iter()
+            .copied()
+            .filter(|u| u.pos.distance(city.pos) <= radius && u.hp >= self.march_min_hp())
+            .collect();
+        if near.len() < 2 || !near.iter().any(|u| crate::composition::charges(u.kind)) {
+            return false;
+        }
+        self.attack_force(&near) >= self.city_defence_weight(city)
+    }
+
+    /// Move one healthy unit onto ring `UNIT_SIGHT` (2) to reveal a fogged operation target.
+    fn operation_sight_target(&mut self, active: &[&UnitView], pos: Hex) {
+        let spot = self
+            .free(active)
+            .into_iter()
+            .filter(|u| crate::composition::charges(u.kind) && u.hp >= self.march_min_hp())
+            .find_map(|u| {
+                pos.ring(data::UNIT_SIGHT)
+                    .into_iter()
+                    .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
+                    .filter(|h| {
+                        u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
+                            >= self.march_min_hp()
+                    })
+                    .min_by_key(|h| {
+                        (
+                            self.enemy_exposure_key(*h),
+                            self.city_damage_at(u, *h),
+                            h.distance(u.pos),
+                            *h,
+                        )
+                    })
+                    .map(|to| (u, to))
+            });
+        if let Some((u, to)) = spot {
+            self.go_to(u, to);
+        }
+    }
+
+    /// Commit a group of two or more melee units that can all reach `pos` this turn when their
+    /// shared counterattack passes the melee risk gate (where solo `strike` would otherwise
+    /// evaluate each unit alone and hold every one of them).
+    fn operation_group_melee_strike(&mut self, active: &[&UnitView], pos: Hex) {
+        let candidates: Vec<&UnitView> = self
+            .free(active)
+            .into_iter()
+            .filter(|u| {
+                crate::composition::charges(u.kind)
+                    && u.hp >= self.march_min_hp()
+                    && u.pos.distance(pos) <= 2
+                    && self.reaches_this_turn(u, pos)
+            })
+            .collect();
+        if candidates.len() < 2 {
+            return;
+        }
+        let max_loss = crate::search::Stance::max_loss(
+            self.campaigns.plan.stance,
+            40 + self.knobs.aggression / 3,
+        );
+        let count = candidates.len() as i32;
+        let safe_group: Vec<&UnitView> = candidates
+            .into_iter()
+            .filter(|u| {
+                self.melee_forecast(u, pos).is_some_and(|f| {
+                    if f.win_chance >= 50 {
+                        return true;
+                    }
+                    let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
+                        .filter(|&roll| {
+                            (legatum_core::combat::damage(
+                                f.defender_strength.total,
+                                f.attacker_strength.total,
+                                roll,
+                            ) + count
+                                - 1)
+                                / count
+                                >= f.attacker_hp
+                        })
+                        .count() as u32;
+                    let loss_chance = losses * 100
+                        / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1)
+                            as u32;
+                    loss_chance as i32 <= max_loss
+                })
+            })
+            .collect();
+        if safe_group.len() < 2 {
+            return;
+        }
+        for u in safe_group {
+            self.unit_order(
+                u.id,
+                Order::MoveUnit {
+                    unit: u.id,
+                    to: pos,
+                },
+            );
+        }
+    }
+
+    /// A survivable assault-closing tile on ring 1 (else ring 2) for a melee unit in a viable
+    /// Strike operation. `campaign_staging_spot(u, pos, 1)` requires `exposure_at == 0`, which
+    /// is always false around a living city.
+    fn operation_close_spot(&self, u: &UnitView, pos: Hex) -> Option<Hex> {
+        if u.hp < self.march_min_hp() {
+            return None;
+        }
+        let best_on = |radius: i32| {
+            pos.ring(radius)
+                .into_iter()
+                .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
+                .filter(|h| {
+                    u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
+                        >= self.decisions.recover_hp
+                })
+                .min_by_key(|h| {
+                    let terrain = self.view().tile(*h).and_then(|t| t.terrain);
+                    (
+                        self.enemy_exposure_key(*h),
+                        self.city_damage_at(u, *h),
+                        std::cmp::Reverse(matches!(
+                            terrain,
+                            Some(Terrain::Hills | Terrain::Forest)
+                        )),
+                        h.distance(u.pos),
+                        *h,
+                    )
+                })
+        };
+        best_on(1).or_else(|| best_on(2))
     }
 
     /// Close on the target: a safe staging tile on the ring of 3, else the ring of 4, else
@@ -1097,5 +1270,218 @@ mod tests {
         let (next, _) =
             legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders)]));
         assert_eq!(next.cities[&CityId(2)].owner, ME);
+    }
+
+    #[test]
+    fn assembled_strike_closes_from_ring_three_and_commits_attacks() {
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Athens)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, off(18, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(15, 5))
+            .unit(2, ME, UnitKind::Spearman, off(15, 6))
+            .unit(3, ME, UnitKind::Spearman, off(15, 4))
+            .unit(4, ME, UnitKind::Spearman, off(16, 7))
+            // Distant roster units (Athens T112-127 pattern: 4 arrived, others far away).
+            .unit(5, ME, UnitKind::Spearman, off(4, 5))
+            .unit(6, ME, UnitKind::Spearman, off(4, 6))
+            .unit(7, ME, UnitKind::Spearman, off(4, 7))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .walls = true;
+
+        let target = off(18, 5);
+        let op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(2),
+                buy: false,
+            },
+            v.turn,
+            15,
+            20,
+        );
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        p.update_roster();
+        // 15-turn op caps assembly deadline to at most 7 turns.
+        assert!(p.campaigns.operation.as_ref().unwrap().assemble_by <= v.turn + 7);
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+
+        let op = p.campaigns.operation.as_ref().unwrap();
+        assert_eq!(
+            op.phase,
+            Phase::Strike,
+            "4 assembled viable units should launch Strike despite distant roster units"
+        );
+        let closed = [UnitId(1), UnitId(2), UnitId(3), UnitId(4)]
+            .into_iter()
+            .filter(|id| {
+                let from = v.units.iter().find(|u| u.id == *id).unwrap().pos;
+                p.orders.iter().any(|o| {
+                    matches!(o, Order::MoveUnit { unit, to } if *unit == *id && to.distance(target) < from.distance(target))
+                })
+            })
+            .count();
+        assert!(
+            closed >= 2,
+            "melee units staged on ring 3 must close toward the target instead of freezing, got {closed} closing orders: {:?}",
+            p.orders
+        );
+
+        // Next turn: once adjacent on ring 1, the assembled group commits attacks on the city.
+        let mut v2 = v.clone();
+        for (id, pos) in [
+            (UnitId(1), off(17, 5)),
+            (UnitId(2), off(17, 6)),
+            (UnitId(3), off(17, 4)),
+            (UnitId(4), off(18, 6)),
+        ] {
+            v2.units.iter_mut().find(|u| u.id == id).unwrap().pos = pos;
+        }
+        let mut op2 = p.campaigns.operation.clone().unwrap();
+        op2.phase = Phase::Strike;
+        let mut p2 = Planner::new(&v2, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
+        p2.difficulty = AiDifficulty::Hard;
+        p2.plan_routing = true;
+        p2.decisions.operations = 1;
+        p2.decisions.runaway_coalition = 0;
+        p2.campaigns.operation = Some(op2);
+        p2.review_operation();
+        p2.update_roster();
+        p2.execute_operation();
+
+        let op2 = p2.campaigns.operation.as_ref().unwrap();
+        assert!(
+            op2.log.attacks >= 2,
+            "assembled melee units adjacent to target should commit attacks, got {} (orders: {:?})",
+            op2.log.attacks,
+            p2.orders
+        );
+    }
+
+    #[test]
+    fn fogged_target_buys_sighting_from_ring_three() {
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Athens)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, off(18, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(15, 5))
+            .unit(2, ME, UnitKind::Spearman, off(15, 6))
+            .unit(3, ME, UnitKind::Spearman, off(15, 4))
+            .unit(4, ME, UnitKind::Spearman, off(16, 7))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        let target = off(18, 5);
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .visible = false;
+        let idx = v.index(target).unwrap();
+        v.tiles[idx].visible = false;
+
+        let mut op = strike(&v);
+        op.phase = Phase::Strike;
+        let mut p = planner(&v, 1, op);
+        p.execute_operation();
+
+        let stepped_into_sight = p.orders.iter().any(
+            |o| matches!(o, Order::MoveUnit { to, .. } if to.distance(target) == data::UNIT_SIGHT),
+        );
+        assert!(
+            stepped_into_sight,
+            "a viable Strike force on ring 3 must step one unit onto ring 2 to reveal a fogged target: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn outmatched_lone_unit_does_not_suicide_into_walled_garrison() {
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Athens)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, off(18, 5), 5)
+            .unit(1, ME, UnitKind::Spearman, off(15, 5))
+            .unit(9, ENEMY, UnitKind::Knight, off(18, 5))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .walls = true;
+
+        let target = off(18, 5);
+        let mut op = strike(&v);
+        op.phase = Phase::Strike;
+        let mut p = planner(&v, 1, op);
+        p.execute_operation();
+
+        assert_eq!(p.campaigns.operation.as_ref().unwrap().log.attacks, 0);
+        assert!(
+            !p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit { unit, to } if *unit == UnitId(1) && to.distance(target) < 3
+            )),
+            "a lone outmatched Spearman must not advance into city fire against a walled Knight garrison: {:?}",
+            p.orders
+        );
+
+        // Even if already adjacent, a lone Spearman must not suicide into a walled Knight garrison.
+        v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().pos = off(17, 5);
+        let mut op2 = strike(&v);
+        op2.phase = Phase::Strike;
+        let mut p2 = planner(&v, 1, op2);
+        p2.execute_operation();
+        assert_eq!(p2.campaigns.operation.as_ref().unwrap().log.attacks, 0);
     }
 }
