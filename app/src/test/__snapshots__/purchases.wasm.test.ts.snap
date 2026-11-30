@@ -14961,21 +14961,21 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     },
   },
   {
-    "cost": 99,
+    "cost": 65,
     "item": {
       "kind": "Unit",
       "unit": "Horseman",
     },
   },
   {
-    "cost": 183,
+    "cost": 122,
     "item": {
       "kind": "Unit",
       "unit": "Knight",
     },
   },
   {
-    "cost": 340,
+    "cost": 227,
     "item": {
       "kind": "Unit",
       "unit": "Cavalry",
@@ -15066,7 +15066,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     },
   },
   {
-    "cost": 147,
+    "cost": 98,
     "item": {
       "kind": "Unit",
       "unit": "Cataphract",
@@ -15080,7 +15080,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     },
   },
   {
-    "cost": 250,
+    "cost": 167,
     "item": {
       "kind": "Unit",
       "unit": "Cuirassier",

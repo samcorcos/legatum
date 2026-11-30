@@ -9,31 +9,27 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
     },
     "attacker": 1,
     "attacker_at": {
-      "q": 4,
+      "q": 5,
       "r": 4,
     },
-    "attacker_hp_after": 40,
+    "attacker_hp_after": 32,
     "attacker_owner": 0,
-    "attacker_roll": 86,
+    "attacker_roll": 113,
     "attacker_strength": {
       "parts": [
         [
-          "Archer (ranged)",
-          15,
+          "Spartan Hoplite",
+          20,
         ],
         [
           "Level 1: +10%",
-          1,
-        ],
-        [
-          "Wounded",
-          -6,
+          2,
         ],
       ],
-      "total": 10,
+      "total": 22,
     },
-    "damage_to_attacker": 0,
-    "damage_to_defender": 45,
+    "damage_to_attacker": 8,
+    "damage_to_defender": 96,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -41,7 +37,7 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
       "unit_kind": "Scout",
     },
     "defender_hp_after": 0,
-    "defender_roll": 0,
+    "defender_roll": 81,
     "defender_strength": {
       "parts": [
         [
@@ -56,7 +52,7 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
       "total": -4,
     },
     "meeting": false,
-    "ranged": true,
+    "ranged": false,
     "type": "Battle",
   },
   {
@@ -70,7 +66,7 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
     "unit_kind": "Scout",
   },
   {
-    "hp_healed": 60,
+    "hp_healed": 68,
     "player": 0,
     "type": "SpartaKillHeal",
     "unit": 2,
@@ -99,7 +95,7 @@ exports[`Sparta WASM behavior > heals nearby regiments on capture without a Gold
 ]
 `;
 
-exports[`Sparta WASM behavior > heals nearby regiments on capture without a Gold payout 2`] = `180`;
+exports[`Sparta WASM behavior > heals nearby regiments on capture without a Gold payout 2`] = `179`;
 
 exports[`Sparta WASM behavior > starts every military type at level one and quotes the 50% home cost 1`] = `
 [
