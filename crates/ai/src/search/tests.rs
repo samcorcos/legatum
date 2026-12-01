@@ -1109,7 +1109,10 @@ fn determinize_propagates_continued_after_victory_past_turn_limit() {
     let mut state = game_at(3_600_001, 5);
     let me = PlayerId(0);
     let my_team = state.player(me).team;
-    state.turn_limit = Some(5);
+    for p in &mut state.players {
+        p.is_human = p.id == me;
+    }
+    state.setup.turn_limit = Some(5);
     state.winner = Some(my_team);
     state.finished = true;
     state.continue_after_victory().expect("continue");
