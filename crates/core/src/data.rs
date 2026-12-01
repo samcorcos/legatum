@@ -858,7 +858,7 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         StarFort => (320, Yields::new(0, 0, 0, 0), 5, Some(TechId::Machinery)),
         // Adds +50 to the Walls bar (`combat::WALLS_HP_PER_LEVEL`), not strength.
         UpgradeWalls => (240, Yields::ZERO, 0, None),
-        // World wonders (the roster approved in #499, rules 80): one per era, each worth the same
+        // World wonders (the roster approved in #499, rules 81): one per era, each worth the same
         // 2 held VP, so prices follow one era curve (rules 50, about x1.13 an era; the slots kept
         // their prices, and the two new eras sit between the Machine Age's 720 and the Future's 900
         // so a later wonder is never cheaper). Each adds one yield that fits what it let its people

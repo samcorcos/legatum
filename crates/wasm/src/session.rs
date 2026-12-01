@@ -713,6 +713,9 @@ mod tests {
             p.difficulty = AiDifficulty::Hard;
         }
         setup.players[1].search = search;
+        // Without camps the two empires meet and fight by T171; with Modern-era raiders
+        // (rules 80) this seed's only war no longer happens within 400 turns.
+        setup.barbarians = false;
         setup
     }
 
