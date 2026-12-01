@@ -13,8 +13,8 @@ import { SIZES, aim, frameHall, loadFixture, openHall, selectThing, shot, stageH
 
 /**
  * The capture moments' map: the hall fixture with its third city (C, not the Station's city, whose capture the
- * Hall's own moment tells) already in the captor's hands and the Pyramids on a tile beside it, built by `builder`.
- * The card then names that city, and the Pyramids label on the map sits beside it.
+ * Hall's own moment tells) already in the captor's hands and the Marib Dam on a tile beside it, built by `builder`.
+ * The card then names that city, and the Marib Dam label on the map sits beside it.
  */
 function wonderCapture(mode: 'captured' | 'lost') {
   const f = hallFixture(mode);
@@ -22,12 +22,12 @@ function wonderCapture(mode: 'captured' | 'lost') {
   const builder = mode === 'captured' ? f.glassSeat : 0, captor = mode === 'captured' ? 0 : f.otherSeat;
   const c = s.cities.find((x) => x.id === f.c)!;
   c.owner = captor;
-  c.buildings = [...c.buildings, 'Pyramids'];
+  c.buildings = [...c.buildings, 'MaribDam'];
   for (let i = 0; i < s.owner.length; i++) if (s.tileCity[i] === f.c) s.owner[i] = captor;
   const site = ring(c.pos, 1).map((h) => tileIndex(h, s.width, s.height)).find((i) => i >= 0 && s.tileCity[i] === f.c && s.terrain[i] !== 'Ocean')!;
   s.terrain[site] = 'Plains';
   s.landmark = Array(s.terrain.length).fill(null);
-  s.landmark[site] = { building: 'Pyramids', city: f.c, of: builder };
+  s.landmark[site] = { building: 'MaribDam', city: f.c, of: builder };
   return { ...f, builder, captor, game: coreFixture(s), cityPos: c.pos, cityName: c.name };
 }
 
@@ -47,7 +47,7 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       const views = [...state.views!];
       const v = views[state.seat];
       const tiles = [...v.tiles];
-      for (const [i, building] of (['Pyramids', 'HagiaSophia', 'EiffelTower', 'IterFusionReactor', 'GreatLibrary'] as const).entries()) {
+      for (const [i, building] of (['MaribDam', 'GrandCanal', 'VenetianArsenal', 'BletchleyPark', 'GreatLibrary'] as const).entries()) {
         const n = indices[i];
         tiles[n] = { ...tiles[n], terrain: 'Plains', resource: null, landmark: { building, city: cityId, of: v.me } };
       }
@@ -60,22 +60,22 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
     await frameHall(page, city.pos, 0.4);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'w2-all-landmarks-far');
-    for (const [i, name] of ['pyramids', 'hagia-sophia', 'eiffel-tower', 'iter-reactor', 'great-library-painted'].entries()) {
+    for (const [i, name] of ['marib-dam', 'grand-canal', 'venetian-arsenal', 'bletchley-park', 'library-of-alexandria-painted'].entries()) {
       await frameHall(page, sites[i], 1.3);
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, `w3-close-${name}`);
     }
     await frameHall(page, sites[0], 1);
     await aim(page, sites[0], page.locator('.tilecard'));
-    await shot(page, size, 'w4-pyramids-tile-card');
+    await shot(page, size, 'w4-marib-dam-tile-card');
   });
 
   test('wonder moments: completed, captured by you, taken from you', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await openHall(page, 'buildable');
     await stageHallReport(page, [
-      { type: 'ProductionCompleted', city: f.b, owner: 0, item: { kind: 'Wonder', building: 'Pyramids', tile: { q: f.hallPos.q + 1, r: f.hallPos.r } } },
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'Pyramids', vp: 2, again: false },
+      { type: 'ProductionCompleted', city: f.b, owner: 0, item: { kind: 'Wonder', building: 'MaribDam', tile: { q: f.hallPos.q + 1, r: f.hallPos.r } } },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 2, again: false },
     ]);
     await page.waitForTimeout(600);
     await shot(page, size, 'm1-wonder-completed-moment');
@@ -88,8 +88,8 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
     await frameHall(page, f.cityPos, 1.25);
     await stageHallReport(page, [
       { type: 'CityCaptured', city: f.c, from: f.builder, to: f.captor },
-      { type: 'GreatWorkLost', player: f.builder, of: f.builder, building: 'Pyramids', vp: 2 },
-      { type: 'GreatWorkCompleted', player: f.captor, of: f.builder, building: 'Pyramids', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: f.builder, of: f.builder, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkCompleted', player: f.captor, of: f.builder, building: 'MaribDam', vp: 2, again: true },
     ]);
     await expect(page.locator('.moment-card')).toContainText('World wonder taken');
     await expect(page.locator('.moment-card')).toContainText(f.cityName);
@@ -103,8 +103,8 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       await frameHall(p, l.cityPos, 1.25);
       await stageHallReport(p, [
         { type: 'CityCaptured', city: l.c, from: l.builder, to: l.captor },
-        { type: 'GreatWorkLost', player: l.builder, of: l.builder, building: 'Pyramids', vp: 2 },
-        { type: 'GreatWorkCompleted', player: l.captor, of: l.builder, building: 'Pyramids', vp: 2, again: true },
+        { type: 'GreatWorkLost', player: l.builder, of: l.builder, building: 'MaribDam', vp: 2 },
+        { type: 'GreatWorkCompleted', player: l.captor, of: l.builder, building: 'MaribDam', vp: 2, again: true },
       ]);
       await expect(p.locator('.moment-card')).toContainText('World wonder lost');
       await expect(p.locator('.moment-card')).toContainText(l.cityName);
@@ -124,7 +124,7 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       const views = [...state.views!];
       const v = views[state.seat];
       const tiles = [...v.tiles];
-      tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'Pyramids', city: cityId, of: v.me } };
+      tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'MaribDam', city: cityId, of: v.me } };
       views[state.seat] = { ...v, tiles };
       game.setState({ views, techOpen: false });
     }, { index: tileIndex(ring(city.pos, 2)[1], s.width, s.height), cityId: city.id });

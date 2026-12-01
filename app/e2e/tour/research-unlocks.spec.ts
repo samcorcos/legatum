@@ -228,7 +228,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '80b-unlock-card-two-unlocks');
     // Education has the University, with no world wonder and no resource reveal (Niter moved to Gunpowder, 2026-11-07).
     await unlockReport(page, 'Education');
-    await expect(card).not.toContainText('Hagia Sophia');
+    await expect(card).not.toContainText('Grand Canal');
     await expect(card.locator('.unlock-tile.building').filter({ hasText: 'University' }).locator('.unlock-art')).toBeVisible();
     for (const row of await card.locator('.unlock-tile').all()) {
       const r = (await row.boundingBox())!;
@@ -248,10 +248,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectPrimaryInView(page);
     await shot(page, size, '80h2-unlock-card-gunpowder');
-    // Coal is revealed at Industrialization; the Royal Arsenal moved to Ballistics.
+    // Coal is revealed at Industrialization; the Highland Park Ford Plant is on Replaceable Parts.
     await unlockReport(page, 'Industrialization');
     await expect(card).toContainText('Reveals Coal');
-    await expect(card).not.toContainText('Royal Arsenal');
+    await expect(card).not.toContainText('Highland Park Ford Plant');
     await expectPrimaryInView(page);
     await shot(page, size, '80e-unlock-card-longest');
     await unlockReport(page, 'Combustion');
@@ -267,10 +267,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await unlockReport(page, 'AutonomousSystems');
     await expect(card).toContainText('Reveals Silicon');
     await shot(page, size, '80k2-unlock-card-autonomous-systems');
-    await unlockReport(page, 'Cannonry');
-    await expect(card).toContainText('Royal Arsenal');
+    await unlockReport(page, 'ReplaceableParts');
+    await expect(card).toContainText('Highland Park Ford Plant');
     await unlockReport(page, 'Machinery');
-    await expect(card).toContainText('Hagia Sophia');
+    await expect(card).toContainText('Grand Canal');
     await expect(card).toContainText('+1 Production for each Workshop, Forge and Factory');
     await unlockReport(page, 'PrintingPress');
     await expect(card).toContainText('+1 Science for each Library, University and Research Lab');
@@ -380,7 +380,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
     }
-    // Egypt's Machinery card: the Workshop/Forge/Factory Production line is gone, Hagia Sophia stays.
+    // Egypt's Machinery card: the Workshop/Forge/Factory Production line is gone, Grand Canal stays.
     {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
       try {

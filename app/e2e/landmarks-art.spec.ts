@@ -1,4 +1,4 @@
-// Review the three finished Great Works on real terrain, beside their cities, in Chromium.
+// Review three world wonders (the Library painted, the others' placeholder badges) on real terrain, beside their cities, in Chromium.
 // Run on the cloud box; LANDMARK_SHOTS names the directory returned with the screenshots.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
@@ -13,8 +13,8 @@ import type { BuildingKind, Hex } from '../src/types';
 const output = path.resolve(process.env.LANDMARK_SHOTS ?? '../docs/design/landmarks');
 const works: [BuildingKind, string][] = [
   ['GreatLibrary', 'great-library'],
-  ['GrandBazaar', 'grand-bazaar'],
-  ['RoyalArsenal', 'royal-arsenal'],
+  ['SuezCanal', 'suez-canal'],
+  ['HighlandParkFordPlant', 'highland-park'],
 ];
 const fixture = citiesFixture();
 fixture.turn = 12;

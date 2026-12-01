@@ -70,19 +70,21 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 | `building-market-india.svg` | India Revenue Office: Mughal court arch and account scroll, distinct from the market stall. |
 | `building-imperialdiwan.svg` | Imperial Diwan: the central court pavilion and treasury ledger. |
 | `building-bank.svg` | Market upgrade: balance scales. |
-| `building-grandbazaar.svg` | Grand Bazaar: a globe on a stand with a meridian ring. |
-| `building-pyramids.svg` | World wonder: two pyramid silhouettes on a shared ground line. |
-| `building-hagiasophia.svg` | World wonder: broad central dome, smaller supports and flanking minarets. |
-| `building-eiffeltower.svg` | World wonder: tapering tower on a broad base. |
-| `building-iterfusionreactor.svg` | World wonder: concentric tokamak vessel with a central plasma chamber. |
+| `building-maribdam.svg` | World wonder (Ancient), Marib Dam: a battered (sloped) dam wall with two sluice gates knocked out, water below. |
+| `building-grandcanal.svg` | World wonder (Medieval), Grand Canal: a canal junk with a tall battened sail on the water. |
+| `building-venetianarsenal.svg` | World wonder (Renaissance), Venetian Arsenal: a galley's ribs on the stocks under a gabled shipyard roof. |
+| `building-suezcanal.svg` | World wonder (Industrial), Suez Canal: a steamship with funnel and two masts on a straight channel (no sail, so never the junk). |
+| `building-highlandparkfordplant.svg` | World wonder (Machine Age), Highland Park Ford Plant: a generic 1910s open touring car (low open body, windscreen, folded top, high spoked wheels) on the assembly-line bar. |
+| `building-bletchleypark.svg` | World wonder (World War), Bletchley Park: a codebreaking machine's cabinet with two rows of rotor drums. |
+| `building-kennedyspacecenter.svg` | World wonder (Modern), Kennedy Space Center: a rocket beside its service tower on the launch pad. |
+| `building-fab18.svg` | World wonder (Future), Fab 18: a chip with pins on every side and its die knocked out. |
 | `building-library.svg` | Library: an unrolled scroll between its two rollers, lines of writing knocked out. |
 | `building-university.svg` | Library upgrade: a mortarboard with a tassel. |
 | `building-researchlab.svg` | Research Lab (University upgrade): a microscope. |
 | `building-walls.svg` | Crenellated wall with an arched gate. |
 | `building-wallsofconstantinople.svg` | Byzantium's Walls of Constantinople (also its faction-goal mark): a tall towered inner wall with arrow slits behind a lower crenellated outer wall with a gate, over a moat line. Two lines of wall, never the single wall of `building-walls`. |
 | `building-agoge.svg` | Sparta: a tapered standing stone with a sword cut into it, point down, guard swept toward the blade (no cross shape). |
-| `building-royalarsenal.svg` | Royal Arsenal: a cannon barrel over a pile of shot. |
-| `building-greatlibrary.svg` | Great Library: an open book under a pediment. |
+| `building-greatlibrary.svg` | World wonder (Classical), Library of Alexandria: an open book under a pediment. |
 | `building-alpineredoubt.svg` | Switzerland Walls: a sloped bastion with a keyhole portal. |
 | `building-ricestorehouse.svg` | Rice Storehouse (the retired Japan piece, still a building kind in the core): a plastered storehouse under a tiled roof. |
 | `building-foundry.svg` | Germany Ruhr Foundry (Forge): a furnace with a flame above its mouth. |
@@ -127,7 +129,7 @@ All milestones share a hexagon badge outline.
 | `vp.svg` | Laurel wreath around a star: victory points. |
 | `goal-new-fire.svg` | A torch with its flame: the Aztecs' New Fire. |
 | `goal-colonia.svg` | A laurel wreath, a solid band and five heavy leaves a side, around a wide crenellated gate with an arched door: Rome's Colonia Victrix. Drawn heavy so it reads at 14 to 16 px on the banner seal and the founder's badge; a gate, never vp's star. |
-| `goal-royal-tomb.svg` | A rock-cut doorway with a lintel in a broken cliff face: Egypt's Royal Tomb. A cliff, never a pyramid, so it reads apart from `building-pyramids`. |
+| `goal-royal-tomb.svg` | A rock-cut doorway with a lintel in a broken cliff face: Egypt's Royal Tomb. A cliff, never a pyramid. |
 
 ## Interface and map badges
 Replace text glyphs (they differ between macOS and Windows, and some render as colour emoji). Keep the element's `aria-label` or `label`.

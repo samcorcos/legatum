@@ -177,9 +177,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-81 saved state as a current (rules-82) one, for analysis that starts from
+/// Read a rules-49 to rules-82 saved state as a current (rules-83) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 81) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 82) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -191,7 +191,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
         | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
         | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80)
-        | Some(81) => upgrade_value_from_50(v),
+        | Some(81) | Some(82) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -415,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_82_saves_round_trip_and_a_version_81_save_is_refused() {
+    fn rules_83_saves_round_trip_and_a_version_82_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -463,7 +463,9 @@ mod tests {
         // `GoalRule::Heir` name parses as `Walls` and `Unit::heir_of` is no longer written.
         // Rules 82: Non-resource terrain improvements (#526): LumberMill and Aquaculture added to
         // `ImprovementKind`, plus optional `Tile::terrain_improvement` / `TileMemory::terrain_improvement`.
-        assert_eq!(legatum_core::RULES_VERSION, 82);
+        // Rules 83: the world wonder roster approved in #499; a retired wonder's name loads as its
+        // era's new wonder.
+        assert_eq!(legatum_core::RULES_VERSION, 83);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -486,7 +488,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":82"));
+        assert!(save.contains("\"save_version\":83"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -497,12 +499,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(81);
+        old["save_version"] = Value::from(82);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(81), current {}",
+                    "incompatible rules version: saved Some(82), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

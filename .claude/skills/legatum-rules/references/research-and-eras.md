@@ -21,47 +21,47 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 |---|---|---:|---|
 | Ancient | Irrigation | 24 | **+1 Food in every city** (the Granary needs no tech) |
 | Ancient | Bronze Working | 26 | Workshop |
-| Ancient | Masonry | 30 | Walls (Production only); Pyramids (world wonder); Quarries +1 Production (Deep Quarry) |
+| Ancient | Masonry | 30 | Walls (Production only); Marib Dam (world wonder); Quarries +1 Production (Deep Quarry) |
 | Ancient | Currency | 32 | Market |
 | Ancient | Writing | 38 | Library |
 | Classical | Mathematics | 48 | Phalangite (Spearmen upgrade to it); units can buy **Siege** (siege tier 1: covers Walls level I; Machinery covers II, Metallurgy III; Industrial and later units have it built in through their own era tier) |
 | Classical | Engineering | 48 | Roadworks (every faction); Composite Archer (Archers upgrade to it) |
 | Classical | Iron Working | 56 | Reveals Iron; Forge; Mine upgrade (Deep Mine); Cataphract (Horsemen upgrade to it) |
 | Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding** |
-| Classical | Philosophy | 68 | Great Library (world wonder); +1 Science in every city |
+| Classical | Philosophy | 68 | Library of Alexandria (`GreatLibrary`, world wonder); +1 Science in every city |
 | Medieval | Feudalism | 120 | Pikeman (`Pikeman`; Phalangites upgrade to it); Mill |
-| Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Hagia Sophia (world wonder); +1 Production per Workshop family |
+| Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Grand Canal (world wonder); +1 Production per Workshop family |
 | Medieval | Chivalry | 132 | Knight (Cataphracts upgrade to it); Agoge (Sparta) |
 | Medieval | Education | 136 | University |
 | Medieval | Crop Rotation | 140 | Farm/Pasture upgrade (Irrigated Farm, Ranch); +1 Food per Granary family |
 | Renaissance | Gunpowder | 216 | Musketman (`Musketman`; Pikemen upgrade to it); Arquebusier (Crossbowmen upgrade to it); Niter visible |
 | Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege covers Walls up to level III; Machinery covers level II |
-| Renaissance | Military Engineering | 230 | **unit upgrades cost half**  |
-| Renaissance | Banking | 238 | Bank; Grand Bazaar (world wonder) |
+| Renaissance | Military Engineering | 230 | **unit upgrades cost half** ; Venetian Arsenal (world wonder) |
+| Renaissance | Banking | 238 | Bank |
 | Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market** |
 | Industrial | Rifling | 344 | Rifleman (Musketmen upgrade to it). Every Industrial or later land unit has **Siege built in** (covers Walls through the unit’s era tier; `data::built_in_siege`) |
 | Industrial | Military Science | 352 | Cavalry (Cuirassiers upgrade to it; Siege built in); land units cost 10% less Production |
-| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); Royal Arsenal (world wonder) |
+| Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in) |
 | Industrial | Industrialization | 368 | Factory; Coal visible |
-| Industrial | Railways | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8); Mines +1 Production |
-| Machine Age | Replaceable Parts | 388 | Trench Infantry (Riflemen upgrade to it); Factories +2 Production |
+| Industrial | Railways | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8); Mines +1 Production; Suez Canal (world wonder) |
+| Machine Age | Replaceable Parts | 388 | Trench Infantry (Riflemen upgrade to it); Factories +2 Production; Highland Park Ford Plant (world wonder) |
 | Machine Age | Combustion | 394 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
-| Machine Age | Steel | 402 | Howitzer (Field Cannons upgrade to it); Eiffel Tower (world wonder); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
+| Machine Age | Steel | 402 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
 | Machine Age | Flight | 414 | Biplane (aircraft, based in cities) |
 | Machine Age | Electricity | 422 | Stock Exchange |
 | World War | Mass Mobilisation (`MassMobilisation`) | 504 | Infantry (Trench Infantry upgrades to it) |
 | World War | Rocketry | 514 | Artillery (Howitzers upgrade to it) |
 | World War | Armoured Warfare (`ArmouredWarfare`) | 525 | Tank (Early Tanks upgrade to it) |
 | World War | Air Power (`AirPower`) | 539 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |
-| World War | Electronics | 551 | Research Lab |
+| World War | Electronics | 551 | Research Lab; Bletchley Park (world wonder) |
 | Modern | Mechanised Warfare (`MechanisedWarfare`) | 654 | Mechanised Infantry (Infantry upgrades to it; 3 moves) |
 | Modern | Composite Armour (`CompositeArmour`) | 670 | Main Battle Tank (Tanks upgrade to it) |
-| Modern | Guided Missiles (`GuidedMissiles`) | 686 | Rocket Artillery (Artillery upgrades to it; range 3, indirect fire); Air Defence (city building) |
+| Modern | Guided Missiles (`GuidedMissiles`) | 686 | Rocket Artillery (Artillery upgrades to it; range 3, indirect fire); Air Defence (city building); Kennedy Space Center (world wonder) |
 | Modern | Jet Engines (`JetEngines`) | 702 | Jet Fighter and Jet Bomber (Fighter and Bomber upgrade to them) |
 | Modern | Green Revolution (`GreenRevolution`) | 720 | Supermarket (the Food line's third building) |
 | Future | Autonomous Systems | 840 | Combat Drone (Rocket Artillery upgrades to it); Autonomous Armour (Main Battle Tanks upgrade to it); Silicon visible |
-| Future | Robotics | 862 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it) |
-| Future | Fusion Power | 884 | +5 Production in every city; Factory and Research Lab no longer use Coal/Oil; ITER Fusion Reactor (world wonder) |
+| Future | Robotics | 862 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it); Fab 18 (world wonder) |
+| Future | Fusion Power | 884 | +5 Production in every city; Factory and Research Lab no longer use Coal/Oil |
 | Future | Stealth Technology | 906 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 5), Stealth Bomber (Jet Bomber upgrade, strike 20, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
 | Future | Recursive AI (`RecursiveAi`) | 930 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
 

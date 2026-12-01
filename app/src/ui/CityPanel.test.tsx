@@ -740,7 +740,7 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
   expect(toggle).not.toBeNull();
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe(`Unavailable wonders (${7 - buildableCount})`);
+  expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
   expect(section.textContent).toContain('Wonders are built with Production only');
@@ -749,8 +749,8 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
   act(() => toggle.click());
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7 - buildableCount);
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
 });
 
@@ -761,16 +761,16 @@ it('collapses unavailable wonders by default and reveals their blockers when exp
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe('Unavailable wonders (7)');
+  expect(toggle.textContent).toBe('Unavailable wonders (9)');
   // Actionable unit blocker (Settler needing 2 population) stays visible inline.
   const settler = container.querySelector('.production-choice[data-item="u:Settler"]')!;
   expect(settler.getAttribute('data-unavailable')).toBe('true');
   expect(settler.querySelector('.prod-unavailable')?.textContent).toMatch(/Needs 2 population/);
   act(() => toggle.click());
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7);
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9);
+  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
 });
 
 it('hides a wonder another empire completed, while keeping buildable wonders inline', async () => {
@@ -782,25 +782,25 @@ it('hides a wonder another empire completed, while keeping buildable wonders inl
     ...updatedCity,
     detail: {
       ...updatedCity.detail!,
-      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'Pyramids')),
+      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'MaribDam')),
     },
   };
   const view: PlayerView = {
     ...baseView,
     cities: baseView.cities.map((c) => (c.id === city.id ? cityAfterRival : c)),
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
   };
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<CityPanel city={cityAfterRival} view={view} />));
 
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice.wonder-site').length).toBeGreaterThan(0);
-  expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
+  expect(section.querySelector('[data-wonder="MaribDam"]')).toBeNull();
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle');
   if (toggle) act(() => toggle.click());
   // It can never be built, so it is not listed at all, not even behind the disclosure.
-  expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
-  expect(section.textContent).not.toContain('Pyramids');
+  expect(section.querySelector('[data-wonder="MaribDam"]')).toBeNull();
+  expect(section.textContent).not.toContain('Marib Dam');
 });
 
 it('summarizes when another city is building a wonder, and hides every wonder once the empire built its one', async () => {
@@ -831,15 +831,15 @@ it('summarizes when another city is building a wonder, and hides every wonder on
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle.textContent).toBe('Unavailable wonders (7) · Athens is building Great Library');
+  expect(toggle.textContent).toBe('Unavailable wonders (9) · Athens is building Library of Alexandria');
   act(() => toggle.click());
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Athens');
+  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Athens');
 
   // Once the empire completes its world wonder, no other wonder is listed: one line says why.
   const completedView: PlayerView = {
     ...baseView,
     cities: [cityWithoutWonders],
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
   };
   act(() => useGame.setState({ views: [completedView] }));
   act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
@@ -848,7 +848,7 @@ it('summarizes when another city is building a wonder, and hides every wonder on
   expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
   expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
   expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
-    .toBe("You built your world wonder: Pyramids. Capture a wonder's city to hold more.");
+    .toBe("You built your world wonder: Marib Dam. Capture a wonder's city to hold more.");
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {
@@ -876,13 +876,13 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   city.detail!.raze_blocker = undefined;
   city.detail!.buildings = ['Granary', 'Workshop'];
   const site = tileIndex(neighbors(city.pos)[1], view.width, view.height);
-  view.tiles[site] = { ...view.tiles[site], landmark: { building: 'Pyramids', city: city.id, of: 0 } };
+  view.tiles[site] = { ...view.tiles[site], landmark: { building: 'MaribDam', city: city.id, of: 0 } };
   act(() => root.render(<CityPanel city={city} view={view} />));
   const idle = container.querySelector('[data-testid="city-raze"]')!.textContent!;
-  expect(idle).toContain('destroys the Pyramids (−2 VP)');
+  expect(idle).toContain('destroys the Marib Dam (−2 VP)');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Pyramids (−2 VP)', '2 buildings: Granary, Workshop']);
+  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−2 VP)', '2 buildings: Granary, Workshop']);
   const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
   expect(confirmButton.className).toContain('danger');
   expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);

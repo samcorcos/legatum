@@ -5157,12 +5157,14 @@ impl Planner<'_> {
                             }
                         }
                         BuildingKind::GreatLibrary
-                        | BuildingKind::Pyramids
-                        | BuildingKind::HagiaSophia
-                        | BuildingKind::EiffelTower
-                        | BuildingKind::IterFusionReactor
-                        | BuildingKind::RoyalArsenal
-                        | BuildingKind::GrandBazaar => {
+                        | BuildingKind::MaribDam
+                        | BuildingKind::GrandCanal
+                        | BuildingKind::HighlandParkFordPlant
+                        | BuildingKind::Fab18
+                        | BuildingKind::SuezCanal
+                        | BuildingKind::VenetianArsenal
+                        | BuildingKind::BletchleyPark
+                        | BuildingKind::KennedySpaceCenter => {
                             if !t.relay_started
                                 && !threatened
                                 && self.missing_great_work() > 0

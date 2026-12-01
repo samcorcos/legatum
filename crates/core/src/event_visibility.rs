@@ -206,12 +206,14 @@ pub fn visible_events(
                         crate::ProductionItem::Building {
                             building:
                                 crate::BuildingKind::GreatLibrary
-                                | crate::BuildingKind::RoyalArsenal
-                                | crate::BuildingKind::GrandBazaar
-                                | crate::BuildingKind::Pyramids
-                                | crate::BuildingKind::HagiaSophia
-                                | crate::BuildingKind::EiffelTower
-                                | crate::BuildingKind::IterFusionReactor,
+                                | crate::BuildingKind::SuezCanal
+                                | crate::BuildingKind::VenetianArsenal
+                                | crate::BuildingKind::MaribDam
+                                | crate::BuildingKind::GrandCanal
+                                | crate::BuildingKind::HighlandParkFordPlant
+                                | crate::BuildingKind::BletchleyPark
+                                | crate::BuildingKind::KennedySpaceCenter
+                                | crate::BuildingKind::Fab18,
                         },
                     ..
                 }
@@ -803,7 +805,7 @@ mod tests {
             city: city.id,
             owner: PlayerId(2),
             winner: PlayerId(0),
-            building: BuildingKind::Pyramids,
+            building: BuildingKind::MaribDam,
             production: 140,
             gold: 70,
             active: true,

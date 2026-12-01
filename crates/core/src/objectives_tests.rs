@@ -342,7 +342,7 @@ fn humble_the_mighty_and_breach_skip_capitals_and_wonder_cities() {
         .get_mut(&wonder)
         .unwrap()
         .buildings
-        .insert(BuildingKind::Pyramids);
+        .insert(BuildingKind::MaribDam);
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
     let take = |s: &mut GameState, city: CityId| {
@@ -443,7 +443,7 @@ fn a_leader_humbles_the_top_rivals_plain_city_but_never_its_capital_or_wonder_ci
         .get_mut(&wonder)
         .unwrap()
         .buildings
-        .insert(BuildingKind::Pyramids);
+        .insert(BuildingKind::MaribDam);
     give_era_points(&mut s, P0, 4);
     give_era_points(&mut s, P1, 3);
     give_era_points(&mut s, P2, 1);
@@ -1329,7 +1329,7 @@ fn mongols_capturing_a_walled_city_scores_breach_despite_stripping_walls() {
         .get_mut(&wonder)
         .unwrap()
         .buildings
-        .insert(BuildingKind::Pyramids);
+        .insert(BuildingKind::MaribDam);
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
 

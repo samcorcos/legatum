@@ -769,15 +769,15 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         ("BroodHall", BuildingKind::RiceStorehouse),
         ("Laboratory", BuildingKind::Library),
         ("RelayUplink", BuildingKind::GreatLibrary),
-        ("IterReactor", BuildingKind::IterFusionReactor),
+        ("IterReactor", BuildingKind::Fab18),
         ("Hydroponics", BuildingKind::Mill),
         ("MachineShop", BuildingKind::Forge),
         ("WarShrine", BuildingKind::Agoge),
         ("College", BuildingKind::University),
         ("Clearinghouse", BuildingKind::Bank),
         ("Autoworks", BuildingKind::Factory),
-        ("PlanetaryFoundry", BuildingKind::RoyalArsenal),
-        ("WorldExchange", BuildingKind::GrandBazaar),
+        ("PlanetaryFoundry", BuildingKind::SuezCanal),
+        ("WorldExchange", BuildingKind::VenetianArsenal),
         ("InferenceCore", BuildingKind::ResearchLab),
         ("CourierHall", BuildingKind::YamRelayStation),
     ];
@@ -815,10 +815,14 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(set, BTreeSet::from([kind]));
         let written = serde_json::to_string(&kind).unwrap();
         assert_ne!(written, quoted);
-        assert_eq!(
-            written,
-            format!("\"{}\"", pascal(data::building_name(kind)))
-        );
+        // The Library of Alexandria keeps the identifier `GreatLibrary` (rules 83): its painting and
+        // film are keyed by it.
+        let expected = if kind == BuildingKind::GreatLibrary {
+            "GreatLibrary".to_string()
+        } else {
+            pascal(data::building_name(kind))
+        };
+        assert_eq!(written, format!("\"{expected}\""));
     }
     assert_eq!(
         serde_json::from_str::<ImprovementKind>("\"SaltpeterWorks\"").unwrap(),
@@ -834,6 +838,9 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(format!("{kind:?}"), pascal(data::unit_name(kind)));
     }
     for kind in BuildingKind::ALL {
+        if kind == BuildingKind::GreatLibrary {
+            continue; // the Library of Alexandria keeps `GreatLibrary` (see above)
+        }
         assert_eq!(format!("{kind:?}"), pascal(data::building_name(kind)));
     }
     // The order of the variants did not move: derived `Ord` and every `ALL` index follow it.
@@ -855,9 +862,18 @@ fn buildings_have_historical_display_names() {
         (BuildingKind::Forge, "Forge"),
         (BuildingKind::Factory, "Factory"),
         (BuildingKind::ResearchLab, "Research Lab"),
-        (BuildingKind::GreatLibrary, "Great Library"),
-        (BuildingKind::RoyalArsenal, "Royal Arsenal"),
-        (BuildingKind::GrandBazaar, "Grand Bazaar"),
+        (BuildingKind::MaribDam, "Marib Dam"),
+        (BuildingKind::GreatLibrary, "Library of Alexandria"),
+        (BuildingKind::GrandCanal, "Grand Canal"),
+        (BuildingKind::VenetianArsenal, "Venetian Arsenal"),
+        (BuildingKind::SuezCanal, "Suez Canal"),
+        (
+            BuildingKind::HighlandParkFordPlant,
+            "Highland Park Ford Plant",
+        ),
+        (BuildingKind::BletchleyPark, "Bletchley Park"),
+        (BuildingKind::KennedySpaceCenter, "Kennedy Space Center"),
+        (BuildingKind::Fab18, "Fab 18"),
         (BuildingKind::UpgradeWalls, "Upgrade Walls"),
     ] {
         assert_eq!(data::building_name(kind), name);
@@ -886,14 +902,19 @@ fn the_buildings_and_their_unlock_techs_follow_the_new_tree() {
         (B::Roadworks, TechId::Engineering),
         (B::Forge, TechId::IronWorking),
         (B::GreatLibrary, TechId::Philosophy),
-        (B::HagiaSophia, TechId::Machinery),
+        (B::MaribDam, TechId::Masonry),
+        (B::GrandCanal, TechId::Machinery),
+        (B::VenetianArsenal, TechId::MilitaryEngineering),
+        (B::SuezCanal, TechId::Railways),
+        (B::HighlandParkFordPlant, TechId::ReplaceableParts),
+        (B::BletchleyPark, TechId::Electronics),
+        (B::KennedySpaceCenter, TechId::GuidedMissiles),
+        (B::Fab18, TechId::Robotics),
         (B::Agoge, TechId::Chivalry),
         (B::University, TechId::Education),
         (B::Mill, TechId::Feudalism),
         (B::Bank, TechId::Banking),
-        (B::GrandBazaar, TechId::Banking),
         (B::Factory, TechId::Industrialization),
-        (B::RoyalArsenal, TechId::Cannonry),
         (B::StockExchange, TechId::Electricity),
         (B::ResearchLab, TechId::Electronics),
     ] {
@@ -1069,6 +1090,37 @@ fn improvement_steps_follow_their_techs() {
         knows(&[TechId::Combustion], Resource::Oil).gold,
         crate::resources::stats(Resource::Oil).bonus.gold + 1
     );
+}
+
+#[test]
+fn retired_wonders_load_as_their_eras_new_wonder() {
+    // Rules 83 (the roster approved in #499): archived states and tapes still decode.
+    for (old, kind) in [
+        ("Pyramids", BuildingKind::MaribDam),
+        ("HagiaSophia", BuildingKind::GrandCanal),
+        ("GrandBazaar", BuildingKind::VenetianArsenal),
+        ("RoyalArsenal", BuildingKind::SuezCanal),
+        ("EiffelTower", BuildingKind::HighlandParkFordPlant),
+        ("IterFusionReactor", BuildingKind::Fab18),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<BuildingKind>(&format!("\"{old}\"")).unwrap(),
+            kind
+        );
+    }
+}
+
+#[test]
+fn one_world_wonder_per_era_in_era_order() {
+    for (era, wonder) in data::GREAT_WORKS.into_iter().enumerate() {
+        let tech = data::building_stats(wonder).requires.unwrap();
+        assert_eq!(
+            usize::from(crate::eras::era_of_tech(tech)),
+            era,
+            "{wonder:?}"
+        );
+    }
+    assert_eq!(data::GREAT_WORKS.len(), crate::eras::ERA_COUNT);
 }
 
 #[test]

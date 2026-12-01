@@ -158,7 +158,7 @@ fn an_automation_pick_off_the_map_is_refused_and_the_state_stays_loadable() {
     let id = found(&mut state, P0, at(5, 5));
     for picked in [
         ProductionItem::Wonder {
-            building: BuildingKind::Pyramids,
+            building: BuildingKind::MaribDam,
             tile: at(-9, 0),
         },
         ProductionItem::Improvement {
@@ -2829,19 +2829,19 @@ fn great_work_reservation_names_city_and_distinguishes_queued_from_started() {
     let a = found(&mut s, P0, at(5, 5));
     let b = found(&mut s, P0, at(12, 12));
     let work = ProductionItem::Wonder {
-        building: BuildingKind::RoyalArsenal,
+        building: BuildingKind::SuezCanal,
         tile: at(6, 5),
     };
     city_mut(&mut s, a).name = "Northstar".into();
     city_mut(&mut s, a).production_queue = vec![work];
     assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::GrandBazaar, true).as_deref(),
+        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
         Some("World wonder queued in Northstar; only one per empire")
     );
     city_mut(&mut s, a).production_queue.clear();
     city_mut(&mut s, a).producing = Some(work);
     assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::GrandBazaar, true).as_deref(),
+        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
         Some("World wonder under construction in Northstar; only one per empire")
     );
 }
@@ -3725,7 +3725,7 @@ fn a_same_turn_world_wonder_race_goes_to_more_overflow_then_to_a_seeded_draw() {
     let a = found(&mut s, P0, at(5, 5));
     let b = found(&mut s, P1, at(14, 14));
     let pyramids = ProductionItem::Building {
-        building: BuildingKind::Pyramids,
+        building: BuildingKind::MaribDam,
     };
     let cost_a = economy::city_production_cost(&s, city(&s, a), pyramids);
     let cost_b = economy::city_production_cost(&s, city(&s, b), pyramids);
@@ -3830,7 +3830,7 @@ fn india_revenue_office_build_card_forecasts_the_gold_a_court_stops_keeping() {
     // court some Gold to keep.
     city_mut(&mut s, court)
         .buildings
-        .insert(BuildingKind::EiffelTower);
+        .insert(BuildingKind::GrandCanal);
 
     let kept = economy::city_totals(&s, city(&s, court)).gold;
     assert!(kept > 0);

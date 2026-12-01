@@ -284,14 +284,6 @@ pub fn is_repair_kind(state: &GameState, tile: Hex, kind: ImprovementKind) -> bo
         .is_some_and(|t| t.improved && t.pillaged && tile_kind(state, t) == Some(kind))
 }
 
-/// Whether building the tile's current improvement on `tile` is repairing a pillaged improvement.
-pub fn is_repair(state: &GameState, tile: Hex) -> bool {
-    state
-        .map
-        .get(tile)
-        .is_some_and(|t| t.improved && t.pillaged)
-}
-
 /// Extra yields from a tile's improvement (resource or non-resource terrain).
 /// A city centre counts as improving its own resource, but never counts as a terrain improvement.
 /// When a mismatched terrain improvement sits on a revealed resource (e.g. a Farm on Oil), the

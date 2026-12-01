@@ -2043,7 +2043,7 @@ mod tests {
         let g = Game::from_setup_json(&setup).unwrap();
         let view: Value = serde_json::from_str(&g.view_json(0).unwrap()).unwrap();
         assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 45);
-        assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 53);
+        assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 55);
         let unlocks = view["research"]["unlocks"].as_array().unwrap();
         let core = unlocks
             .iter()

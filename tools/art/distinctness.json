@@ -243,12 +243,6 @@
   },
   {
    "set": "unlock-art",
-   "a": "building-pyramids",
-   "b": "building-stockexchange",
-   "why": "Independent paintings: stepped pyramid masses and sandy complex versus a broad classical exchange facade with a curved glass trading-hall roof. Shared light stone and ground oval drive the 64 px colour metric; shape and subject remain different. No recolour. Accepted by the lead 2026-11-16 (two different paintings; a shared standing outline is not a copied figure)."
-  },
-  {
-   "set": "unlock-art",
    "a": "building-walls-rome",
    "b": "improvement-saltpetre-works",
    "why": "Independent subjects: low rectangular Roman palisade/tent grid versus a dark pitched nitrary shed with tubs and furnace. Shared earth oval is deliberate; no copied architecture. Accepted by the lead 2026-11-16 (two different paintings; a shared standing outline is not a copied figure)."
@@ -413,8 +407,7 @@
      "building-factory-germany",
      "building-forge",
      "building-engine",
-     "building-factory",
-     "building-royalarsenal"
+     "building-factory"
     ]
    },
    {

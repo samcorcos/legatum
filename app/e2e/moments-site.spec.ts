@@ -11,7 +11,7 @@ type MapWindow = GameWindow & { legatumMap: { camera: { x: number; y: number; zo
 for (const size of SIZES) test.describe(`construction site ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  test('Great Library stages stand on the chosen tile at near and far zoom', async ({ page }) => {
+  test('Library of Alexandria stages stand on the chosen tile at near and far zoom', async ({ page }) => {
     test.setTimeout(180_000);
     const chosen = fromOffset(4, 5);
     for (const stored of [0, 90, 270, 480, 596]) {

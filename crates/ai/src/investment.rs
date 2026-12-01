@@ -414,11 +414,11 @@ mod tests {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }
         v.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
-            building: BuildingKind::GrandBazaar,
+            building: BuildingKind::SuezCanal,
         });
         v.cities[1].detail.as_mut().unwrap().resistance = 3;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::GrandBazaar);
+        assert_eq!(plan.building, BuildingKind::SuezCanal);
         assert_eq!(plan.host, CityId(1));
         assert!(plan.steps.is_empty());
     }
@@ -430,7 +430,9 @@ mod tests {
             .known_techs(
                 &TechId::ALL
                     .into_iter()
-                    .filter(|t| legatum_core::eras::era_of_tech(*t) < 4)
+                    .filter(|t| {
+                        legatum_core::eras::era_of_tech(*t) < 5 && *t != TechId::Industrialization
+                    })
                     .collect::<Vec<_>>(),
             )
             .city(1, ME, Hex::from_offset(5, 5), 6)
@@ -441,19 +443,19 @@ mod tests {
             o.yields.total.production = 12;
         }
         d.yields.total.production = 12;
-        // With the Great Library's Philosophy already known (the strict gate makes it a
-        // prerequisite of the Industrial era), commit to the Royal Arsenal route: the Forge
-        // already built leaves the Factory, Industrialization and Ballistics (Cannonry).
+        // With every earlier technology known but Industrialization, commit to the Highland Park
+        // Ford Plant route: the Forge already built leaves the Factory, Industrialization and
+        // Replaceable Parts.
         d.producing = Some(ProductionItem::Building {
-            building: BuildingKind::RoyalArsenal,
+            building: BuildingKind::HighlandParkFordPlant,
         });
         v.economy.science_per_turn.total = 12;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::RoyalArsenal);
+        assert_eq!(plan.building, BuildingKind::HighlandParkFordPlant);
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,
-            BTreeSet::from([TechId::Cannonry, TechId::Industrialization])
+            BTreeSet::from([TechId::Industrialization, TechId::ReplaceableParts])
         );
     }
 }

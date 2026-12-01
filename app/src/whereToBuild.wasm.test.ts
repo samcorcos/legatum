@@ -21,7 +21,7 @@ beforeAll(async () => {
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const FACTORY: ProductionItem = { kind: 'Building', building: 'Factory' };
 
-describe.skipIf(!available)('the Great Library across five cities', () => {
+describe.skipIf(!available)('the Library of Alexandria across five cities', () => {
   it("uses each city's own turns from the core, counts banked progress, and names the fastest", () => {
     client.load(coreFixture(citiesFixture()));
     const view = client.view(0);

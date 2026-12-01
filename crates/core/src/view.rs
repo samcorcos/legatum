@@ -3601,14 +3601,14 @@ pub(crate) mod tests {
             .get_mut(&rival)
             .unwrap()
             .buildings
-            .insert(BuildingKind::GrandBazaar);
+            .insert(BuildingKind::VenetianArsenal);
         visibility::update_explored(&mut s);
         let v = player_view(&s, P0);
         let fogged = city(&v, rival).unwrap();
         assert!(!fogged.visible);
         assert_eq!(
             fogged.great_works,
-            vec![BuildingKind::GreatLibrary, BuildingKind::GrandBazaar]
+            vec![BuildingKind::GreatLibrary, BuildingKind::VenetianArsenal]
         );
         assert!(fogged.detail.is_none());
     }

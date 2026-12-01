@@ -1,11 +1,14 @@
 # Great Work construction stills
 
-The Great Library, Grand Bazaar and Royal Arsenal each have three approved,
+The Library of Alexandria (`building-greatlibrary`) has three approved,
 transparent construction stills: footings, lower courses, then a roofless
-shell. Their finished fourth frames live in
-`../../../../docs/design/unlock-art/masters/` as `building-greatlibrary.png`,
-`building-grandbazaar.png` and `building-royalarsenal.png`. The `-256`
-and `-128` files are Lanczos downscales of each 1254 px stage.
+shell. Its finished fourth frame lives in
+`../../../../docs/design/unlock-art/masters/` as `building-greatlibrary.png`.
+The `-256` and `-128` files are Lanczos downscales of each 1254 px stage. The
+other eight world wonders of the roster approved in #499 have no stages yet (tracked in #687); a
+wonder under construction without stages shows its icon. The stages of the
+retired Pyramids, Hagia Sophia, Grand Bazaar, Royal Arsenal, Eiffel Tower and
+ITER were removed with them (git history keeps them and their prompts).
 
 The stages were image edits of their finished masters, with their construction
 prompts saved beside each full-size image. The designer approved the Great
@@ -17,23 +20,6 @@ the approved source pixels from the recorded base commit, preserving their
 construction content and alignment. The derivatives were regenerated from the
 edited full-resolution files. They use the same CC BY 4.0 art license as the
 rest of the painted set.
-
-The Pyramids, Hagia Sophia, the Eiffel Tower and the ITER Fusion Reactor
-(`building-pyramids`, `-hagiasophia`, `-eiffeltower`, `-iterfusionreactor`) have the same
-three stages, made on 2026-11-01 with `tools/art/wonder-art.py`: each master was painted
-by image generation on a flat magenta field, then each stage was an image edit of that
-raw master (prompts beside the files). `wonder-art.py stage` keys the field to alpha and
-registers the stage to its master with the master's own fit and ground-fade geometry
-(`docs/design/unlock-art/masters/wonder-fit.json`), so the footprint and patch edge never
-jump between frames (the lower-half patch overlap is above 0.96 for every stage). Pyramids:
-levelled footings, rubble-and-mudbrick ramps up stepped cores, then a nearly full stepped
-core with the white casing laid from the bottom and no capstone. Hagia Sophia: footings
-with timber hoists, piers and walls at half height, then the great piers and arches done
-with the dome as an open timber centring. Eiffel Tower (all three stages repainted 2026-11-22 from the new master, stage 3 keyed with
-`wonder-art.py --lattice`): four masonry piers with iron stubs,
-four separate trestled legs not yet joined, then the legs joined by the first platform and
-the shaft rising to a short unfinished top. ITER: the excavated pit with the isolation pedestals, half-height tokamak walls
-with the bare steel assembly hall, then full-height concrete with the hall half clad.
 
 The Yam Relay Station (`building-yamrelaystation`) also occupies a chosen tile under
 the wonder-tile rule. Its three 1254 px edits show circular footings, exposed
