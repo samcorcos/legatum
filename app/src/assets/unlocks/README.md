@@ -8,7 +8,7 @@ Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transp
 
 | Slug | What |
 | --- | --- |
-| `building-<kind>` | A building by its core `BuildingKind`, lower case: `building-library` is the Library, `building-forge` the Forge, `building-greatlibrary` the Great Library. |
+| `building-<kind>` | A building by its core `BuildingKind`, lower case: `building-library` is the Library, `building-forge` the Forge, `building-greatlibrary` the Library of Alexandria. |
 | `building-<kind>-<faction>` | A faction's own building under its own name: `building-walls-switzerland` (Alpine Redoubt), `building-forge-germany` (Ruhr Foundry), `building-library-athens` (Lyceum). |
 | `improvement-<kind>` and `improvement-<upgrade>` | Farm, Pasture, Quarry, Mine, and Irrigated Farm, Ranch, Deep Quarry, Deep Mine. An upgrade is the same subject grown richer. |
 | `improvement-saltpetre-works`, `improvement-oil-well`, `improvement-quartz-mine` | Later-era resource works, downscaled from their painted map masters in `docs/design/improvements-painted/sources/`. |
@@ -21,7 +21,7 @@ Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transp
 
 Painted art needs about 24 px to read (legatum-ui); below that, surfaces keep the engraved icon.
 
-World wonders (the roster approved in #499, rules 82): only the Library of Alexandria (`building-greatlibrary`, the Hellenistic library painted for the old Great Library) is painted. The Pyramids, Hagia Sophia, Grand Bazaar, Royal Arsenal, Eiffel Tower and ITER paintings were retired with their wonders (git history keeps them). The eight new wonders (`building-maribdam`, `-grandcanal`, `-venetianarsenal`, `-suezcanal`, `-highlandparkfordplant`, `-bletchleypark`, `-kennedyspacecenter`, `-fab18`) are not painted yet: every card shows their engraved icon and the map their far-tier badge (`unlockArt.ts` `UNPAINTED_WONDERS`). Paint them through `tools/art/wonder-art.py` like the earlier wonders, then drop each from that list.
+World wonders (the roster approved in #499, rules 82; owed paintings tracked in #687): only the Library of Alexandria (`building-greatlibrary`, the Hellenistic library painted for the old Great Library) is painted. The Pyramids, Hagia Sophia, Grand Bazaar, Royal Arsenal, Eiffel Tower and ITER paintings were retired with their wonders (git history keeps them). The eight new wonders (`building-maribdam`, `-grandcanal`, `-venetianarsenal`, `-suezcanal`, `-highlandparkfordplant`, `-bletchleypark`, `-kennedyspacecenter`, `-fab18`) are not painted yet: every card shows their engraved icon and the map their far-tier badge (`unlockArt.ts` `UNPAINTED_WONDERS`). Paint them through `tools/art/wonder-art.py` like the earlier wonders, then drop each from that list.
 
 Three faction goals with no building of their own have a painted scene for their goal card (2026-11-22): `goal-reserve` (Switzerland's Reserve, an Alpine strongroom with its gold), `goal-warbands` (the Celts' warband muster camp, thatched roundhouses and a carnyx standard, distinct from the barbarian camp) and `goal-newfire` (the Aztec New Fire altar, shown when the rite completes). `celebrate/moments.ts` `GOAL_ART` maps them; prompts sit beside the files.
 

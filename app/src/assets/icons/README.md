@@ -70,11 +70,11 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 | `building-market-india.svg` | India Revenue Office: Mughal court arch and account scroll, distinct from the market stall. |
 | `building-imperialdiwan.svg` | Imperial Diwan: the central court pavilion and treasury ledger. |
 | `building-bank.svg` | Market upgrade: balance scales. |
-| `building-maribdam.svg` | World wonder (Ancient), Marib Dam: a battered dam wall under a parapet, two sluice gates knocked out, water below. |
+| `building-maribdam.svg` | World wonder (Ancient), Marib Dam: a battered (sloped) dam wall with two sluice gates knocked out, water below. |
 | `building-grandcanal.svg` | World wonder (Medieval), Grand Canal: a canal junk with a tall battened sail on the water. |
 | `building-venetianarsenal.svg` | World wonder (Renaissance), Venetian Arsenal: a galley's ribs on the stocks under a gabled shipyard roof. |
 | `building-suezcanal.svg` | World wonder (Industrial), Suez Canal: a steamship with funnel and two masts on a straight channel (no sail, so never the junk). |
-| `building-highlandparkfordplant.svg` | World wonder (Machine Age), Highland Park Ford Plant: an early touring car on the assembly line. |
+| `building-highlandparkfordplant.svg` | World wonder (Machine Age), Highland Park Ford Plant: a generic 1910s open touring car (low open body, windscreen, folded top, high spoked wheels) on the assembly-line bar. |
 | `building-bletchleypark.svg` | World wonder (World War), Bletchley Park: a codebreaking machine's cabinet with two rows of rotor drums. |
 | `building-kennedyspacecenter.svg` | World wonder (Modern), Kennedy Space Center: a rocket beside its service tower on the launch pad. |
 | `building-fab18.svg` | World wonder (Future), Fab 18: a chip with pins on every side and its die knocked out. |

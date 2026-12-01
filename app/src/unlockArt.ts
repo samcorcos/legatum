@@ -35,7 +35,7 @@ export function slugUrl(slug: string, size: UnlockArtSize): string | null {
   return null;
 }
 
-/** World wonders still waiting for their paintings (roster approved in #499): every surface shows the wonder's icon,
+/** World wonders still waiting for their paintings (roster approved in #499; tracked in #687): every surface shows the wonder's icon,
  * and the map its far-tier badge, until the painting lands. Remove a wonder from this list when it is painted. */
 export const UNPAINTED_WONDERS: readonly BuildingKind[] = ['MaribDam', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'];
 

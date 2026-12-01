@@ -5,7 +5,7 @@
     python3 tools/art/wonder-art.py stage RAW.png building-maribdam 2    # same for a construction stage, registered to the master (--lattice works here too)
     python3 tools/art/wonder-art.py sheet OUT.png stem...                # side-by-side check sheet beside the Great Library
 
-Every piece gets the same treatment the Great Library, Grand Bazaar and Royal Arsenal got:
+Every piece gets the same treatment the Library of Alexandria (`building-greatlibrary`) got:
 the generated magenta field is keyed to real alpha, the painting is fitted to the shared
 1254 px canvas and footprint (the Great Library's), and `landmark-atlas-edit.py`'s `atlas_edit`
 grades it to the map palette and washes the ground edge into the hex.  Construction stages

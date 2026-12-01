@@ -35,7 +35,7 @@ From `app/src/rules.generated.json` and core `research::tech_unlocks`.
 | Kind | Items | New paintings |
 | --- | --- | --- |
 | Buildings unlocked by a tech | Workshop, Walls, Market, Library, Roadworks, Forge, Agoge, University, Mill, Bank, Factory, Research Lab (upgrade tiers are their own buildings: Forge and Factory after Workshop, University and Research Lab after Library, Bank after Market, Mill after Granary) | 16 |
-| Wonders (Great Works) | Great Library, Grand Bazaar, Royal Arsenal. They have no art today beyond the shared `moment-greatwork` painting and engraved icons | 3 |
+| Wonders (Great Works) | One per era: Marib Dam, Library of Alexandria, Grand Canal, Venetian Arsenal, Suez Canal, Highland Park Ford Plant, Bletchley Park, Kennedy Space Center, Fab 18. Only the Library of Alexandria is painted; the other eight show engraved icons until their paintings land (#687) | 9 (3 when this inventory was taken) |
 | Buildings with no tech, shown in production and the city panel | Granary, Rice Storehouse (Japan), Yam Relay Station (Mongols' goal), Machine Works (Germany's goal) | 4 |
 | Faction replacements, own name | Alpine Redoubt (Swiss Walls), Ruhr Foundry (German Factory), Lyceum (Athens' Library), Imperial Scriptorium (Byzantine Library) | 4 |
 | Tile improvements | Farm, Pasture, Quarry, Mine, and their upgrades Irrigated Farm, Ranch, Deep Quarry, Deep Mine (Crop Rotation and Iron Working cards) | 8 |

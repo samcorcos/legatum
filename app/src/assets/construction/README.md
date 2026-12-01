@@ -5,7 +5,7 @@ transparent construction stills: footings, lower courses, then a roofless
 shell. Its finished fourth frame lives in
 `../../../../docs/design/unlock-art/masters/` as `building-greatlibrary.png`.
 The `-256` and `-128` files are Lanczos downscales of each 1254 px stage. The
-other eight world wonders of the roster approved in #499 have no stages yet; a
+other eight world wonders of the roster approved in #499 have no stages yet (tracked in #687); a
 wonder under construction without stages shows its icon. The stages of the
 retired Pyramids, Hagia Sophia, Grand Bazaar, Royal Arsenal, Eiffel Tower and
 ITER were removed with them (git history keeps them and their prompts).
