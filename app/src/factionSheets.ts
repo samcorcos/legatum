@@ -98,7 +98,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Egypt: {
     identity: 'The river builds everything',
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
-    ratings: { aggression: 2, economy: 5, complexity: 3 },
+    ratings: { aggression: 2, economy: 5, complexity: 5 },
     pairs: [
       { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it.", strengthIcon: 'yield-food', priceIcon: 'yield-production' },
       { strength: 'Royal Granary replaces the Granary and gives +3 Food total.', strengthIcon: 'building-royalgranary', onCard: true },
@@ -109,7 +109,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Rome: {
     identity: 'Veterans found cities',
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
-    ratings: { aggression: 4, economy: 2, complexity: 3 },
+    ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
       { strength: 'A melee veteran at full health can found a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
       specialRow('Rome', 'unit-legionary'),
@@ -128,7 +128,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Switzerland: {
     identity: 'Alpine stewards of coin',
     lore: 'Swiss communities guarded Alpine passes and later developed strong traditions of banking and public finance. In play, that wealth buys buildings and units cheaply but is exposed when a city falls.',
-    ratings: { aggression: 1, economy: 5, complexity: 3 },
+    ratings: { aggression: 1, economy: 5, complexity: 1 },
     pairs: [
       { strength: `${swissTollRule()} ${swissInterestRule()}`, price: 'Military unit upkeep is triple: 3 Gold a turn instead of 1.', strengthIcon: 'yield-gold', priceIcon: 'unit-spearman' },
       { strength: SWISS_CHEAP_BUYS, price: 'A rival that captures one of your cities takes part of your treasury.', priceDetail: SWISS_CAPTURE_RULE, strengthIcon: 'building-market', priceIcon: 'city' },
@@ -139,7 +139,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   India: {
     identity: 'The regional courts',
     lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces and local revenues resist the centre.',
-    ratings: { aggression: 2, economy: 4, complexity: 3 },
+    ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
       { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', price: 'Cities other than your capital send you no Gold until they build a Revenue Office.', priceDetail: 'Non-capital cities send no Gold to the treasury until they have a Revenue Office, then all the Gold they make.', strengthIcon: 'yield-food', priceIcon: 'yield-gold' },
@@ -151,7 +151,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Byzantium: {
     identity: 'Buys its empire',
     lore: 'The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles.',
-    ratings: { aggression: 2, economy: 3, complexity: 3 },
+    ratings: { aggression: 2, economy: 3, complexity: 4 },
     pairs: [
       { strength: BYZANTIUM_BUY_CITY, strengthDetail: byzantiumBuyCityDetail(), price: BYZANTIUM_COLLAPSE, priceDetail: BYZANTIUM_COLLAPSE_DETAIL, strengthIcon: 'yield-gold', priceIcon: 'capital' },
       specialRow('Byzantium', 'unit-tagmatic'),
@@ -161,7 +161,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Germany: {
     identity: 'Industry shapes the land',
     lore: 'Nineteenth-century German-speaking lands became centres of engineering, coal and steel. Their workshops and foundries draw workers from farms to drive industry.',
-    ratings: { aggression: 2, economy: 5, complexity: 3 },
+    ratings: { aggression: 2, economy: 5, complexity: 1 },
     piecePairs: true,
     pairs: [
       { strength: 'Ruhr Foundry: +6 Production (a Forge gives +3).', strengthIcon: 'building-foundry', onCard: true },
@@ -175,7 +175,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Celts: {
     identity: 'Communities of the land',
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
-    ratings: { aggression: 4, economy: 3, complexity: 4 },
+    ratings: { aggression: 4, economy: 3, complexity: 5 },
     pairs: [
       { strength: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: "Celts can't keep cities they capture: they sack and burn them.", priceDetail: "Celts can't keep cities they capture: they sack and burn them. A city you founded comes home intact when you retake it.", strengthIcon: 'yield-gold', priceIcon: 'city' },
       { strength: "Barbarians don't attack the Celts.", strengthIcon: 'ui-camp' },
@@ -186,7 +186,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Mongols: {
     identity: 'Riders of the steppe',
     lore: 'Mongol horse archers shot at full gallop; the yam relay network linked an empire.',
-    ratings: { aggression: 4, economy: 2, complexity: 2 },
+    ratings: { aggression: 4, economy: 2, complexity: 3 },
     pairs: [
       { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence. You never build or upgrade Walls.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
       { strength: 'Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
@@ -209,7 +209,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Athens: {
     identity: 'Learning in the agora',
     lore: 'Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.',
-    ratings: { aggression: 1, economy: 4, complexity: 2 },
+    ratings: { aggression: 1, economy: 4, complexity: 1 },
     pairs: [
       { strength: 'Every ruin also gives you 20 Science.', price: 'Your Markets give +1 Gold instead of +3.', priceDetail: `Your Markets give +1 Gold a turn instead of +3, at the normal ${BUILDING_STATS.Market.cost} Production.`, strengthIcon: 'ruin', priceIcon: 'building-market' },
       { strength: 'The Lyceum replaces the Library and gives +6 Science a turn.', strengthIcon: 'building-lyceum', onCard: true },
