@@ -33,11 +33,11 @@ VERDICT = re.compile(r"([a-z-]+): (PASS|FAIL)\Z")
 MERGE_GROUP_REF = re.compile(r"refs/heads/gh-readonly-queue/master/[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 MERGE_GROUP_PR = re.compile(r"/pr-([1-9][0-9]{0,9})(?:-|\Z)")
 # An outside pull request may be peer-merged by any agent family, except when it touches these paths:
-# CI and repository settings, gates, agent configuration, infrastructure, governance and security docs,
+# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs,
 # build scripts, dependencies and toolchains, hosted headers, and network or upload code.
 # Those always need explicit maintainer approval, however confident the review.
 OUTSIDE_FENCE = re.compile(
-    r"^(\.github/|\.claude/|\.cargo/|tools/gates/|tools/ci/|infra/|scripts/|docs/ops/|app/hosted/"
+    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|app/hosted/"
     r"|app/src/net/|app/src/platform/"
     r"|(SECURITY|CLAUDE|AGENTS|GEMINI)\.md$|\.git(attributes|modules|ignore)$|rust-toolchain(\.toml)?$)"
     r"|(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|\.npmrc|build\.rs|Makefile|[^/]*\.sh"

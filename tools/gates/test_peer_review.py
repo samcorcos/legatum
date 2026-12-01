@@ -286,7 +286,7 @@ class EvaluationTests(unittest.TestCase):
                      "app/src/relaySocket.ts", "app/src/frameTelemetry.ts", "SECURITY.md", "CLAUDE.md", "AGENTS.md",
                      "GEMINI.md", ".gitattributes", "rust-toolchain.toml", "Cargo.lock", "crates/ai/Cargo.toml",
                      "app/package.json", "app/package-lock.json", "crates/wasm/build.rs", "app/vite.config.ts",
-                     "tools/art/x.sh"]:
+                     "tools/art/x.sh", "tools/sim/run.py", "tools/games/analyse_games.py"]:
             with self.subTest(path=path):
                 self.assertTrue(gate.OUTSIDE_FENCE.search(path))
         for path in ["README.md", "crates/core/src/rules/combat.rs", "app/src/ui/Advisor.tsx", "docs/learnings.md",
