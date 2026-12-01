@@ -1,0 +1,1175 @@
+{
+  "measured_commit": "fbc333b1f5dc5af297597ad6507b9a044babdfdc",
+  "rules_version": 72,
+  "numpy_version": "2.2.6",
+  "bootstrap_resamples": 20000,
+  "bootstrap_seed": 366,
+  "turn_cap": 700,
+  "early_window_ends_before_turn": 120,
+  "inputs_sha256": {
+    "games-public.jsonl.gz": "6a40a6e7bab1e06da0733c456d46b74bfe235c4207479b85e0ba8e8fd6c197fa",
+    "games-heldout.jsonl.gz": "0e6c31a553d306611cced2fb1c0d382adc225ade079e3a73887a28715ee85d0e"
+  },
+  "sets": {
+    "public": {
+      "seeds": [
+        7101,
+        7400
+      ],
+      "pairs": 300,
+      "pairs_with_identical_rows": 54,
+      "win": {
+        "estimand": "seat win difference among pairs where both games finished",
+        "finished_pairs": 300,
+        "unfinished_pairs": 0,
+        "off_wins": 50,
+        "on_wins": 38,
+        "off_only_wins": 22,
+        "on_only_wins": 10,
+        "on_minus_off_pp": -4.0,
+        "paired_bootstrap_95_pp": [
+          -7.666666666666666,
+          -0.33333333333333337
+        ]
+      },
+      "arms": {
+        "off": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 231.22,
+          "cohort_outcomes": {
+            "visible_within_two": {
+              "lost_to_attacker": 177,
+              "other_ownership_end": 96,
+              "peace": 35,
+              "right_censored": 39
+            },
+            "visible_longer": {
+              "lost_to_attacker": 897,
+              "other_ownership_end": 316,
+              "peace": 134,
+              "right_censored": 119
+            },
+            "unseen_at_start": {
+              "lost_to_attacker": 19,
+              "other_ownership_end": 7,
+              "peace": 4,
+              "right_censored": 16
+            },
+            "left_censored": {
+              "lost_to_attacker": 0,
+              "other_ownership_end": 0,
+              "peace": 0,
+              "right_censored": 0
+            }
+          }
+        },
+        "on": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 235.52333333333334,
+          "cohort_outcomes": {
+            "visible_within_two": {
+              "lost_to_attacker": 204,
+              "other_ownership_end": 109,
+              "peace": 37,
+              "right_censored": 30
+            },
+            "visible_longer": {
+              "lost_to_attacker": 944,
+              "other_ownership_end": 372,
+              "peace": 119,
+              "right_censored": 106
+            },
+            "unseen_at_start": {
+              "lost_to_attacker": 10,
+              "other_ownership_end": 5,
+              "peace": 1,
+              "right_censored": 7
+            },
+            "left_censored": {
+              "lost_to_attacker": 0,
+              "other_ownership_end": 0,
+              "peace": 0,
+              "right_censored": 0
+            }
+          }
+        }
+      },
+      "metrics": {
+        "cities_lost": {
+          "off_total": 1121.0,
+          "on_total": 1189.0,
+          "off_mean": 3.736666666666667,
+          "on_mean": 3.9633333333333334,
+          "on_minus_off_mean": 0.22666666666666666,
+          "paired_bootstrap_95": [
+            -0.07333333333333333,
+            0.53
+          ],
+          "pairs_on_lower": 94,
+          "pairs_equal": 109,
+          "pairs_on_higher": 97
+        },
+        "cities_lost_before_120": {
+          "off_total": 292.0,
+          "on_total": 273.0,
+          "off_mean": 0.9733333333333334,
+          "on_mean": 0.91,
+          "on_minus_off_mean": -0.06333333333333334,
+          "paired_bootstrap_95": [
+            -0.13666666666666666,
+            0.01
+          ],
+          "pairs_on_lower": 39,
+          "pairs_equal": 235,
+          "pairs_on_higher": 26
+        },
+        "lost_a_city_before_120": {
+          "off_total": 183.0,
+          "on_total": 174.0,
+          "off_mean": 0.61,
+          "on_mean": 0.58,
+          "on_minus_off_mean": -0.03,
+          "paired_bootstrap_95": [
+            -0.07,
+            0.01
+          ],
+          "pairs_on_lower": 23,
+          "pairs_equal": 263,
+          "pairs_on_higher": 14
+        },
+        "capital_lost": {
+          "off_total": 177.0,
+          "on_total": 182.0,
+          "off_mean": 0.59,
+          "on_mean": 0.6066666666666667,
+          "on_minus_off_mean": 0.016666666666666666,
+          "paired_bootstrap_95": [
+            -0.03666666666666667,
+            0.07
+          ],
+          "pairs_on_lower": 30,
+          "pairs_equal": 235,
+          "pairs_on_higher": 35
+        },
+        "eliminated": {
+          "off_total": 112.0,
+          "on_total": 107.0,
+          "off_mean": 0.37333333333333335,
+          "on_mean": 0.3566666666666667,
+          "on_minus_off_mean": -0.016666666666666666,
+          "paired_bootstrap_95": [
+            -0.07333333333333333,
+            0.03666666666666667
+          ],
+          "pairs_on_lower": 38,
+          "pairs_equal": 229,
+          "pairs_on_higher": 33
+        },
+        "cities_at_end": {
+          "off_total": 1568.0,
+          "on_total": 1395.0,
+          "off_mean": 5.226666666666667,
+          "on_mean": 4.65,
+          "on_minus_off_mean": -0.5766666666666667,
+          "paired_bootstrap_95": [
+            -1.0366666666666666,
+            -0.11666666666666667
+          ],
+          "pairs_on_lower": 109,
+          "pairs_equal": 115,
+          "pairs_on_higher": 76
+        },
+        "vp_share": {
+          "off_total": 48.35732794665412,
+          "on_total": 44.3551513717442,
+          "off_mean": 0.16119109315551372,
+          "on_mean": 0.14785050457248067,
+          "on_minus_off_mean": -0.013340588583033063,
+          "paired_bootstrap_95": [
+            -0.02880068553932253,
+            0.0022211184684160093
+          ],
+          "pairs_on_lower": 113,
+          "pairs_equal": 89,
+          "pairs_on_higher": 98
+        },
+        "assaults": {
+          "off_total": 1859.0,
+          "on_total": 1944.0,
+          "off_mean": 6.196666666666666,
+          "on_mean": 6.48,
+          "on_minus_off_mean": 0.2833333333333333,
+          "paired_bootstrap_95": [
+            -0.15666666666666668,
+            0.73
+          ],
+          "pairs_on_lower": 112,
+          "pairs_equal": 83,
+          "pairs_on_higher": 105
+        },
+        "assaults_lost": {
+          "off_total": 1093.0,
+          "on_total": 1158.0,
+          "off_mean": 3.6433333333333335,
+          "on_mean": 3.86,
+          "on_minus_off_mean": 0.21666666666666667,
+          "paired_bootstrap_95": [
+            -0.08,
+            0.5100833333333261
+          ],
+          "pairs_on_lower": 93,
+          "pairs_equal": 110,
+          "pairs_on_higher": 97
+        },
+        "assaults_right_censored": {
+          "off_total": 174.0,
+          "on_total": 143.0,
+          "off_mean": 0.58,
+          "on_mean": 0.4766666666666667,
+          "on_minus_off_mean": -0.10333333333333333,
+          "paired_bootstrap_95": [
+            -0.24333333333333335,
+            0.03666666666666667
+          ],
+          "pairs_on_lower": 62,
+          "pairs_equal": 195,
+          "pairs_on_higher": 43
+        },
+        "losses_without_assault": {
+          "off_total": 28.0,
+          "on_total": 31.0,
+          "off_mean": 0.09333333333333334,
+          "on_mean": 0.10333333333333333,
+          "on_minus_off_mean": 0.01,
+          "paired_bootstrap_95": [
+            -0.043333333333333335,
+            0.06666666666666667
+          ],
+          "pairs_on_lower": 8,
+          "pairs_equal": 285,
+          "pairs_on_higher": 7
+        },
+        "visible_within_two_assaults": {
+          "off_total": 347.0,
+          "on_total": 380.0,
+          "off_mean": 1.1566666666666667,
+          "on_mean": 1.2666666666666666,
+          "on_minus_off_mean": 0.11,
+          "paired_bootstrap_95": [
+            -0.03,
+            0.25333333333333335
+          ],
+          "pairs_on_lower": 67,
+          "pairs_equal": 157,
+          "pairs_on_higher": 76
+        },
+        "visible_within_two_lost": {
+          "off_total": 177.0,
+          "on_total": 204.0,
+          "off_mean": 0.59,
+          "on_mean": 0.68,
+          "on_minus_off_mean": 0.09,
+          "paired_bootstrap_95": [
+            -0.013333333333333334,
+            0.19333333333333333
+          ],
+          "pairs_on_lower": 54,
+          "pairs_equal": 179,
+          "pairs_on_higher": 67
+        },
+        "visible_within_two_before_120_assaults": {
+          "off_total": 115.0,
+          "on_total": 116.0,
+          "off_mean": 0.38333333333333336,
+          "on_mean": 0.38666666666666666,
+          "on_minus_off_mean": 0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.043333333333333335,
+            0.05
+          ],
+          "pairs_on_lower": 23,
+          "pairs_equal": 256,
+          "pairs_on_higher": 21
+        },
+        "visible_within_two_before_120_lost": {
+          "off_total": 66.0,
+          "on_total": 66.0,
+          "off_mean": 0.22,
+          "on_mean": 0.22,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            -0.04,
+            0.04
+          ],
+          "pairs_on_lower": 14,
+          "pairs_equal": 273,
+          "pairs_on_higher": 13
+        },
+        "visible_within_two_from_120_assaults": {
+          "off_total": 232.0,
+          "on_total": 264.0,
+          "off_mean": 0.7733333333333333,
+          "on_mean": 0.88,
+          "on_minus_off_mean": 0.10666666666666667,
+          "paired_bootstrap_95": [
+            -0.02666666666666667,
+            0.24333333333333335
+          ],
+          "pairs_on_lower": 64,
+          "pairs_equal": 162,
+          "pairs_on_higher": 74
+        },
+        "visible_within_two_from_120_lost": {
+          "off_total": 111.0,
+          "on_total": 138.0,
+          "off_mean": 0.37,
+          "on_mean": 0.46,
+          "on_minus_off_mean": 0.09,
+          "paired_bootstrap_95": [
+            -0.006666666666666667,
+            0.18666666666666668
+          ],
+          "pairs_on_lower": 52,
+          "pairs_equal": 182,
+          "pairs_on_higher": 66
+        },
+        "visible_longer_assaults": {
+          "off_total": 1466.0,
+          "on_total": 1541.0,
+          "off_mean": 4.886666666666667,
+          "on_mean": 5.136666666666667,
+          "on_minus_off_mean": 0.25,
+          "paired_bootstrap_95": [
+            -0.11333333333333333,
+            0.6266666666666667
+          ],
+          "pairs_on_lower": 95,
+          "pairs_equal": 95,
+          "pairs_on_higher": 110
+        },
+        "visible_longer_lost": {
+          "off_total": 897.0,
+          "on_total": 944.0,
+          "off_mean": 2.99,
+          "on_mean": 3.1466666666666665,
+          "on_minus_off_mean": 0.15666666666666668,
+          "paired_bootstrap_95": [
+            -0.10333333333333333,
+            0.41
+          ],
+          "pairs_on_lower": 81,
+          "pairs_equal": 128,
+          "pairs_on_higher": 91
+        },
+        "visible_longer_before_120_assaults": {
+          "off_total": 392.0,
+          "on_total": 384.0,
+          "off_mean": 1.3066666666666666,
+          "on_mean": 1.28,
+          "on_minus_off_mean": -0.02666666666666667,
+          "paired_bootstrap_95": [
+            -0.12333333333333334,
+            0.07333333333333333
+          ],
+          "pairs_on_lower": 44,
+          "pairs_equal": 221,
+          "pairs_on_higher": 35
+        },
+        "visible_longer_before_120_lost": {
+          "off_total": 233.0,
+          "on_total": 226.0,
+          "off_mean": 0.7766666666666666,
+          "on_mean": 0.7533333333333333,
+          "on_minus_off_mean": -0.023333333333333334,
+          "paired_bootstrap_95": [
+            -0.09666666666666666,
+            0.05333333333333334
+          ],
+          "pairs_on_lower": 37,
+          "pairs_equal": 235,
+          "pairs_on_higher": 28
+        },
+        "visible_longer_from_120_assaults": {
+          "off_total": 1074.0,
+          "on_total": 1157.0,
+          "off_mean": 3.58,
+          "on_mean": 3.8566666666666665,
+          "on_minus_off_mean": 0.27666666666666667,
+          "paired_bootstrap_95": [
+            -0.07666666666666666,
+            0.6333333333333333
+          ],
+          "pairs_on_lower": 92,
+          "pairs_equal": 95,
+          "pairs_on_higher": 113
+        },
+        "visible_longer_from_120_lost": {
+          "off_total": 664.0,
+          "on_total": 718.0,
+          "off_mean": 2.2133333333333334,
+          "on_mean": 2.3933333333333335,
+          "on_minus_off_mean": 0.18,
+          "paired_bootstrap_95": [
+            -0.07333333333333333,
+            0.4266666666666667
+          ],
+          "pairs_on_lower": 82,
+          "pairs_equal": 124,
+          "pairs_on_higher": 94
+        },
+        "unseen_at_start_assaults": {
+          "off_total": 46.0,
+          "on_total": 23.0,
+          "off_mean": 0.15333333333333332,
+          "on_mean": 0.07666666666666666,
+          "on_minus_off_mean": -0.07666666666666666,
+          "paired_bootstrap_95": [
+            -0.16,
+            0.0
+          ],
+          "pairs_on_lower": 21,
+          "pairs_equal": 270,
+          "pairs_on_higher": 9
+        },
+        "unseen_at_start_lost": {
+          "off_total": 19.0,
+          "on_total": 10.0,
+          "off_mean": 0.06333333333333334,
+          "on_mean": 0.03333333333333333,
+          "on_minus_off_mean": -0.03,
+          "paired_bootstrap_95": [
+            -0.07333333333333333,
+            0.01
+          ],
+          "pairs_on_lower": 13,
+          "pairs_equal": 280,
+          "pairs_on_higher": 7
+        },
+        "unseen_at_start_before_120_assaults": {
+          "off_total": 6.0,
+          "on_total": 3.0,
+          "off_mean": 0.02,
+          "on_mean": 0.01,
+          "on_minus_off_mean": -0.01,
+          "paired_bootstrap_95": [
+            -0.023333333333333334,
+            0.0
+          ],
+          "pairs_on_lower": 3,
+          "pairs_equal": 297,
+          "pairs_on_higher": 0
+        },
+        "unseen_at_start_before_120_lost": {
+          "off_total": 4.0,
+          "on_total": 1.0,
+          "off_mean": 0.013333333333333334,
+          "on_mean": 0.0033333333333333335,
+          "on_minus_off_mean": -0.01,
+          "paired_bootstrap_95": [
+            -0.023333333333333334,
+            0.0
+          ],
+          "pairs_on_lower": 3,
+          "pairs_equal": 297,
+          "pairs_on_higher": 0
+        },
+        "unseen_at_start_from_120_assaults": {
+          "off_total": 40.0,
+          "on_total": 20.0,
+          "off_mean": 0.13333333333333333,
+          "on_mean": 0.06666666666666667,
+          "on_minus_off_mean": -0.06666666666666667,
+          "paired_bootstrap_95": [
+            -0.15,
+            0.01
+          ],
+          "pairs_on_lower": 19,
+          "pairs_equal": 272,
+          "pairs_on_higher": 9
+        },
+        "unseen_at_start_from_120_lost": {
+          "off_total": 15.0,
+          "on_total": 9.0,
+          "off_mean": 0.05,
+          "on_mean": 0.03,
+          "on_minus_off_mean": -0.02,
+          "paired_bootstrap_95": [
+            -0.06333333333333334,
+            0.016666666666666666
+          ],
+          "pairs_on_lower": 10,
+          "pairs_equal": 283,
+          "pairs_on_higher": 7
+        },
+        "left_censored_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_before_120_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_before_120_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_from_120_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_from_120_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        }
+      }
+    },
+    "heldout": {
+      "seeds": [
+        9101,
+        9400
+      ],
+      "pairs": 300,
+      "pairs_with_identical_rows": 58,
+      "win": {
+        "estimand": "seat win difference among pairs where both games finished",
+        "finished_pairs": 300,
+        "unfinished_pairs": 0,
+        "off_wins": 47,
+        "on_wins": 48,
+        "off_only_wins": 13,
+        "on_only_wins": 14,
+        "on_minus_off_pp": 0.33333333333333337,
+        "paired_bootstrap_95_pp": [
+          -3.0,
+          3.6666666666666665
+        ]
+      },
+      "arms": {
+        "off": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 235.06666666666666,
+          "cohort_outcomes": {
+            "visible_within_two": {
+              "lost_to_attacker": 185,
+              "other_ownership_end": 94,
+              "peace": 35,
+              "right_censored": 36
+            },
+            "visible_longer": {
+              "lost_to_attacker": 935,
+              "other_ownership_end": 344,
+              "peace": 117,
+              "right_censored": 97
+            },
+            "unseen_at_start": {
+              "lost_to_attacker": 12,
+              "other_ownership_end": 11,
+              "peace": 2,
+              "right_censored": 12
+            },
+            "left_censored": {
+              "lost_to_attacker": 0,
+              "other_ownership_end": 0,
+              "peace": 0,
+              "right_censored": 0
+            }
+          }
+        },
+        "on": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 232.79666666666665,
+          "cohort_outcomes": {
+            "visible_within_two": {
+              "lost_to_attacker": 184,
+              "other_ownership_end": 89,
+              "peace": 46,
+              "right_censored": 36
+            },
+            "visible_longer": {
+              "lost_to_attacker": 956,
+              "other_ownership_end": 347,
+              "peace": 113,
+              "right_censored": 118
+            },
+            "unseen_at_start": {
+              "lost_to_attacker": 14,
+              "other_ownership_end": 7,
+              "peace": 0,
+              "right_censored": 6
+            },
+            "left_censored": {
+              "lost_to_attacker": 0,
+              "other_ownership_end": 0,
+              "peace": 0,
+              "right_censored": 0
+            }
+          }
+        }
+      },
+      "metrics": {
+        "cities_lost": {
+          "off_total": 1159.0,
+          "on_total": 1180.0,
+          "off_mean": 3.8633333333333333,
+          "on_mean": 3.933333333333333,
+          "on_minus_off_mean": 0.07,
+          "paired_bootstrap_95": [
+            -0.22,
+            0.36333333333333334
+          ],
+          "pairs_on_lower": 92,
+          "pairs_equal": 108,
+          "pairs_on_higher": 100
+        },
+        "cities_lost_before_120": {
+          "off_total": 276.0,
+          "on_total": 277.0,
+          "off_mean": 0.92,
+          "on_mean": 0.9233333333333333,
+          "on_minus_off_mean": 0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.07,
+            0.07666666666666666
+          ],
+          "pairs_on_lower": 30,
+          "pairs_equal": 241,
+          "pairs_on_higher": 29
+        },
+        "lost_a_city_before_120": {
+          "off_total": 163.0,
+          "on_total": 162.0,
+          "off_mean": 0.5433333333333333,
+          "on_mean": 0.54,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.04,
+            0.03333333333333333
+          ],
+          "pairs_on_lower": 17,
+          "pairs_equal": 267,
+          "pairs_on_higher": 16
+        },
+        "capital_lost": {
+          "off_total": 186.0,
+          "on_total": 185.0,
+          "off_mean": 0.62,
+          "on_mean": 0.6166666666666667,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.056666666666666664,
+            0.04666666666666667
+          ],
+          "pairs_on_lower": 32,
+          "pairs_equal": 237,
+          "pairs_on_higher": 31
+        },
+        "eliminated": {
+          "off_total": 120.0,
+          "on_total": 122.0,
+          "off_mean": 0.4,
+          "on_mean": 0.4066666666666667,
+          "on_minus_off_mean": 0.006666666666666667,
+          "paired_bootstrap_95": [
+            -0.04,
+            0.05333333333333334
+          ],
+          "pairs_on_lower": 24,
+          "pairs_equal": 250,
+          "pairs_on_higher": 26
+        },
+        "cities_at_end": {
+          "off_total": 1426.0,
+          "on_total": 1469.0,
+          "off_mean": 4.753333333333333,
+          "on_mean": 4.8966666666666665,
+          "on_minus_off_mean": 0.14333333333333334,
+          "paired_bootstrap_95": [
+            -0.36333333333333334,
+            0.6566666666666666
+          ],
+          "pairs_on_lower": 81,
+          "pairs_equal": 128,
+          "pairs_on_higher": 91
+        },
+        "vp_share": {
+          "off_total": 44.766816057118625,
+          "on_total": 49.310563127606954,
+          "off_mean": 0.14922272019039542,
+          "on_mean": 0.16436854375868984,
+          "on_minus_off_mean": 0.01514582356829442,
+          "paired_bootstrap_95": [
+            0.001116555329227541,
+            0.029276387359194578
+          ],
+          "pairs_on_lower": 98,
+          "pairs_equal": 87,
+          "pairs_on_higher": 115
+        },
+        "assaults": {
+          "off_total": 1880.0,
+          "on_total": 1916.0,
+          "off_mean": 6.266666666666667,
+          "on_mean": 6.386666666666667,
+          "on_minus_off_mean": 0.12,
+          "paired_bootstrap_95": [
+            -0.30333333333333334,
+            0.54
+          ],
+          "pairs_on_lower": 90,
+          "pairs_equal": 100,
+          "pairs_on_higher": 110
+        },
+        "assaults_lost": {
+          "off_total": 1132.0,
+          "on_total": 1154.0,
+          "off_mean": 3.7733333333333334,
+          "on_mean": 3.8466666666666667,
+          "on_minus_off_mean": 0.07333333333333333,
+          "paired_bootstrap_95": [
+            -0.21333333333333335,
+            0.36333333333333334
+          ],
+          "pairs_on_lower": 93,
+          "pairs_equal": 108,
+          "pairs_on_higher": 99
+        },
+        "assaults_right_censored": {
+          "off_total": 145.0,
+          "on_total": 160.0,
+          "off_mean": 0.48333333333333334,
+          "on_mean": 0.5333333333333333,
+          "on_minus_off_mean": 0.05,
+          "paired_bootstrap_95": [
+            -0.09,
+            0.18666666666666668
+          ],
+          "pairs_on_lower": 45,
+          "pairs_equal": 197,
+          "pairs_on_higher": 58
+        },
+        "losses_without_assault": {
+          "off_total": 27.0,
+          "on_total": 26.0,
+          "off_mean": 0.09,
+          "on_mean": 0.08666666666666667,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.07333333333333333,
+            0.06
+          ],
+          "pairs_on_lower": 5,
+          "pairs_equal": 286,
+          "pairs_on_higher": 9
+        },
+        "visible_within_two_assaults": {
+          "off_total": 350.0,
+          "on_total": 355.0,
+          "off_mean": 1.1666666666666667,
+          "on_mean": 1.1833333333333333,
+          "on_minus_off_mean": 0.016666666666666666,
+          "paired_bootstrap_95": [
+            -0.13333333333333333,
+            0.16333333333333333
+          ],
+          "pairs_on_lower": 78,
+          "pairs_equal": 139,
+          "pairs_on_higher": 83
+        },
+        "visible_within_two_lost": {
+          "off_total": 185.0,
+          "on_total": 184.0,
+          "off_mean": 0.6166666666666667,
+          "on_mean": 0.6133333333333333,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.11,
+            0.10333333333333333
+          ],
+          "pairs_on_lower": 62,
+          "pairs_equal": 177,
+          "pairs_on_higher": 61
+        },
+        "visible_within_two_before_120_assaults": {
+          "off_total": 118.0,
+          "on_total": 116.0,
+          "off_mean": 0.3933333333333333,
+          "on_mean": 0.38666666666666666,
+          "on_minus_off_mean": -0.006666666666666667,
+          "paired_bootstrap_95": [
+            -0.06,
+            0.04666666666666667
+          ],
+          "pairs_on_lower": 18,
+          "pairs_equal": 265,
+          "pairs_on_higher": 17
+        },
+        "visible_within_two_before_120_lost": {
+          "off_total": 62.0,
+          "on_total": 62.0,
+          "off_mean": 0.20666666666666667,
+          "on_mean": 0.20666666666666667,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            -0.03666666666666667,
+            0.04
+          ],
+          "pairs_on_lower": 13,
+          "pairs_equal": 275,
+          "pairs_on_higher": 12
+        },
+        "visible_within_two_from_120_assaults": {
+          "off_total": 232.0,
+          "on_total": 239.0,
+          "off_mean": 0.7733333333333333,
+          "on_mean": 0.7966666666666666,
+          "on_minus_off_mean": 0.023333333333333334,
+          "paired_bootstrap_95": [
+            -0.12333333333333334,
+            0.16666666666666666
+          ],
+          "pairs_on_lower": 73,
+          "pairs_equal": 147,
+          "pairs_on_higher": 80
+        },
+        "visible_within_two_from_120_lost": {
+          "off_total": 123.0,
+          "on_total": 122.0,
+          "off_mean": 0.41,
+          "on_mean": 0.4066666666666667,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.10666666666666667,
+            0.09666666666666666
+          ],
+          "pairs_on_lower": 60,
+          "pairs_equal": 181,
+          "pairs_on_higher": 59
+        },
+        "visible_longer_assaults": {
+          "off_total": 1493.0,
+          "on_total": 1534.0,
+          "off_mean": 4.976666666666667,
+          "on_mean": 5.113333333333333,
+          "on_minus_off_mean": 0.13666666666666666,
+          "paired_bootstrap_95": [
+            -0.22666666666666666,
+            0.5
+          ],
+          "pairs_on_lower": 94,
+          "pairs_equal": 94,
+          "pairs_on_higher": 112
+        },
+        "visible_longer_lost": {
+          "off_total": 935.0,
+          "on_total": 956.0,
+          "off_mean": 3.1166666666666667,
+          "on_mean": 3.1866666666666665,
+          "on_minus_off_mean": 0.07,
+          "paired_bootstrap_95": [
+            -0.19333333333333333,
+            0.33666666666666667
+          ],
+          "pairs_on_lower": 93,
+          "pairs_equal": 105,
+          "pairs_on_higher": 102
+        },
+        "visible_longer_before_120_assaults": {
+          "off_total": 382.0,
+          "on_total": 379.0,
+          "off_mean": 1.2733333333333334,
+          "on_mean": 1.2633333333333334,
+          "on_minus_off_mean": -0.01,
+          "paired_bootstrap_95": [
+            -0.09666666666666666,
+            0.07666666666666666
+          ],
+          "pairs_on_lower": 36,
+          "pairs_equal": 232,
+          "pairs_on_higher": 32
+        },
+        "visible_longer_before_120_lost": {
+          "off_total": 225.0,
+          "on_total": 222.0,
+          "off_mean": 0.75,
+          "on_mean": 0.74,
+          "on_minus_off_mean": -0.01,
+          "paired_bootstrap_95": [
+            -0.08,
+            0.06
+          ],
+          "pairs_on_lower": 32,
+          "pairs_equal": 238,
+          "pairs_on_higher": 30
+        },
+        "visible_longer_from_120_assaults": {
+          "off_total": 1111.0,
+          "on_total": 1155.0,
+          "off_mean": 3.703333333333333,
+          "on_mean": 3.85,
+          "on_minus_off_mean": 0.14666666666666667,
+          "paired_bootstrap_95": [
+            -0.21333333333333335,
+            0.5066666666666667
+          ],
+          "pairs_on_lower": 90,
+          "pairs_equal": 96,
+          "pairs_on_higher": 114
+        },
+        "visible_longer_from_120_lost": {
+          "off_total": 710.0,
+          "on_total": 734.0,
+          "off_mean": 2.3666666666666667,
+          "on_mean": 2.4466666666666668,
+          "on_minus_off_mean": 0.08,
+          "paired_bootstrap_95": [
+            -0.17666666666666667,
+            0.34
+          ],
+          "pairs_on_lower": 87,
+          "pairs_equal": 113,
+          "pairs_on_higher": 100
+        },
+        "unseen_at_start_assaults": {
+          "off_total": 37.0,
+          "on_total": 27.0,
+          "off_mean": 0.12333333333333334,
+          "on_mean": 0.09,
+          "on_minus_off_mean": -0.03333333333333333,
+          "paired_bootstrap_95": [
+            -0.10333333333333333,
+            0.03333333333333333
+          ],
+          "pairs_on_lower": 18,
+          "pairs_equal": 270,
+          "pairs_on_higher": 12
+        },
+        "unseen_at_start_lost": {
+          "off_total": 12.0,
+          "on_total": 14.0,
+          "off_mean": 0.04,
+          "on_mean": 0.04666666666666667,
+          "on_minus_off_mean": 0.006666666666666667,
+          "paired_bootstrap_95": [
+            -0.03,
+            0.05
+          ],
+          "pairs_on_lower": 8,
+          "pairs_equal": 286,
+          "pairs_on_higher": 6
+        },
+        "unseen_at_start_before_120_assaults": {
+          "off_total": 8.0,
+          "on_total": 6.0,
+          "off_mean": 0.02666666666666667,
+          "on_mean": 0.02,
+          "on_minus_off_mean": -0.006666666666666667,
+          "paired_bootstrap_95": [
+            -0.016666666666666666,
+            0.0
+          ],
+          "pairs_on_lower": 2,
+          "pairs_equal": 298,
+          "pairs_on_higher": 0
+        },
+        "unseen_at_start_before_120_lost": {
+          "off_total": 3.0,
+          "on_total": 2.0,
+          "off_mean": 0.01,
+          "on_mean": 0.006666666666666667,
+          "on_minus_off_mean": -0.0033333333333333335,
+          "paired_bootstrap_95": [
+            -0.01,
+            0.0
+          ],
+          "pairs_on_lower": 1,
+          "pairs_equal": 299,
+          "pairs_on_higher": 0
+        },
+        "unseen_at_start_from_120_assaults": {
+          "off_total": 29.0,
+          "on_total": 21.0,
+          "off_mean": 0.09666666666666666,
+          "on_mean": 0.07,
+          "on_minus_off_mean": -0.02666666666666667,
+          "paired_bootstrap_95": [
+            -0.09666666666666666,
+            0.04
+          ],
+          "pairs_on_lower": 16,
+          "pairs_equal": 272,
+          "pairs_on_higher": 12
+        },
+        "unseen_at_start_from_120_lost": {
+          "off_total": 9.0,
+          "on_total": 12.0,
+          "off_mean": 0.03,
+          "on_mean": 0.04,
+          "on_minus_off_mean": 0.01,
+          "paired_bootstrap_95": [
+            -0.02666666666666667,
+            0.05333333333333334
+          ],
+          "pairs_on_lower": 7,
+          "pairs_equal": 287,
+          "pairs_on_higher": 6
+        },
+        "left_censored_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_before_120_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_before_120_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_from_120_assaults": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        },
+        "left_censored_from_120_lost": {
+          "off_total": 0.0,
+          "on_total": 0.0,
+          "off_mean": 0.0,
+          "on_mean": 0.0,
+          "on_minus_off_mean": 0.0,
+          "paired_bootstrap_95": [
+            0.0,
+            0.0
+          ],
+          "pairs_on_lower": 0,
+          "pairs_equal": 300,
+          "pairs_on_higher": 0
+        }
+      }
+    }
+  }
+}
