@@ -461,11 +461,12 @@ impl Session {
                     continue;
                 }
                 let u = &self.state.units[&id];
-                if !self
-                    .state
-                    .cities
-                    .values()
-                    .any(|c| c.owner == player.id && c.pos == u.pos)
+                if legatum_core::rules::occupation::lock(&self.state, u).is_some()
+                    || !self
+                        .state
+                        .cities
+                        .values()
+                        .any(|c| c.owner == player.id && c.pos == u.pos)
                 {
                     os.push(Order::SetAutoFire {
                         unit: id,

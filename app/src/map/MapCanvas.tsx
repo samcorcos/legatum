@@ -33,7 +33,7 @@ import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS,
 import { UNIT_ACTIONS, orderUnit } from '../orders';
 import { ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { DualForecastCard } from '../ui/DualForecastCard';
-import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
+import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
 import { empireTitle } from '../empires';
@@ -1110,22 +1110,32 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (pickerClick(h)) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const city = v.cities.find((c) => hexEq(c.pos, h));
-    // Cycle: own units on the tile, then the city (a foreign city's card before its garrison), then other units.
-    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own)
+    const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
+    // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
+    // Occupation-locked own units are never entered into unit-order selection.
+    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own && (!own || u.occupation_lock == null))
       .sort((a, b) => Number(b.military) - Number(a.military)).map((u) => ({ kind: 'unit' as const, id: u.id }));
+    const ownSelectable = unitCands(true);
     const cands: ({ kind: 'unit' | 'air' | 'city'; id: number })[] = [
-      ...unitCands(true),
+      ...ownSelectable,
       ...(city && city.owner === v.me ? (v.aircraft ?? []).filter((a) => a.city === city.id).map((a) => ({ kind: 'air' as const, id: a.id })) : []),
       ...(city ? [{ kind: 'city' as const, id: city.id }] : []),
       ...unitCands(false),
     ];
     if (!cands.length) {
+      if (lockedOwn) {
+        s.select({ kind: 'unit', id: lockedOwn.id });
+        return;
+      }
       s.select(null);
       return;
     }
     const cur = s.selection;
     const idx = cur ? cands.findIndex((c) => c.kind === cur.kind && c.id === cur.id) : -1;
     s.select(cands[(idx + 1) % cands.length]);
+    if (lockedOwn && ownSelectable.length === 0) {
+      s.set({ error: occupationSelectionNotice(v, lockedOwn) });
+    }
     feel.select();
   };
 
