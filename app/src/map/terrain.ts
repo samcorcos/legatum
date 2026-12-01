@@ -278,7 +278,7 @@ export class TerrainCache {
   private edgeSum: Int32Array;
   private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null } | null = null;
   // Scratch canvases reused by every chunk.
-  private scratch: { land: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
+  private scratch: { land: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; beach: AnyCanvas; band: AnyCanvas } | null = null;
   private patterns = new Map<string, CanvasPattern | null>();
   readonly bounds: { minX: number; minY: number; maxX: number; maxY: number };
   /** Milliseconds spent rendering chunks in the last frame (for the perf hook). */
@@ -501,7 +501,7 @@ export class TerrainCache {
     // A lone peak or small group stands on the land around it: its hex takes the commonest open
     // neighbour's ground colour, so no grey hex shows round the painted peak (a hex-shaped sticker).
     const ground = this.loneRock(i) ? this.footTerrain(i) : t;
-    return jitter(this.style.pal[ground], (rnd(i % this.w, Math.floor(i / this.w), 9) - 0.5) * 0.08);
+    return jitter(this.style.pal[ground], (rnd(i % this.w, Math.floor(i / this.w), 9) - 0.5) * 0.1);
   }
 
   /** A mountain tile of an organic range too small for the range wash (a lone peak or a group of up to SMALL_REGION). */
@@ -590,8 +590,8 @@ export class TerrainCache {
       for (const [col, idx] of buckets) {
         g.beginPath();
         for (const i of idx) {
-          if (this.organic) wobblyHex(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.3 * K);
-          else hexPath(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.6 * K);
+          if (this.organic) wobblyHex(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 1.1 * K);
+          else hexPath(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.9 * K);
         }
         g.fillStyle = col;
         g.fill();
@@ -602,7 +602,7 @@ export class TerrainCache {
     // Hillshade: pseudo-elevation from terrain, lit from the north-west.
     {
       const elev = new Float32Array(n);
-      const base: Partial<Record<Terrain, number>> = { Ocean: -0.5, Coast: -0.25, Hills: 0.55, Mountains: 1, Forest: 0.16 };
+      const base: Partial<Record<Terrain, number>> = { Ocean: -0.5, Coast: -0.25, Hills: 0.58, Mountains: 1.05, Forest: 0.2 };
       for (let i = 0; i < n; i++) {
         const t = tiles[i];
         const b = t.terrain ? base[t.terrain] ?? 0.08 : 0.1;
@@ -630,10 +630,10 @@ export class TerrainCache {
         const w = neighborIndex(i, 3, this.w, this.h);
         const e = neighborIndex(i, 0, this.w, this.h);
         const at = (j: number) => (j < 0 ? sm[i] : sm[j]);
-        let s = (at(nw) - at(se)) * 1.5 + (at(w) - at(e)) * 0.5;
-        s += t.terrain === 'Mountains' ? 0.25 : t.terrain === 'Hills' ? 0.12 : 0;
+        let s = (at(nw) - at(se)) * 1.85 + (at(w) - at(e)) * 0.65;
+        s += t.terrain === 'Mountains' ? 0.28 : t.terrain === 'Hills' ? 0.14 : 0;
         s = Math.max(-1, Math.min(1, s));
-        if (Math.abs(s) < 0.04) continue;
+        if (Math.abs(s) < 0.035) continue;
         g.globalAlpha = Math.min(1, Math.abs(s));
         g.fillStyle = s > 0 ? S.light : S.shadow;
         g.beginPath();
@@ -641,7 +641,7 @@ export class TerrainCache {
         g.fill();
       }
       g.globalAlpha = 1;
-      blurCanvas(relief.canvas, 9 * K * relief.scale);
+      blurCanvas(relief.canvas, 7.5 * K * relief.scale);
     }
 
     // Shallows: coast hexes, blurred into the deep.
@@ -959,6 +959,7 @@ export class TerrainCache {
         land: makeCanvas(CHUNK, CHUNK),
         mask: makeCanvas(CHUNK, CHUNK),
         lines: makeCanvas(CHUNK, CHUNK),
+        beach: makeCanvas(CHUNK, CHUNK),
         band: makeCanvas(CHUNK + 2 * PAD, CHUNK + 2 * PAD),
       };
     return this.scratch;
@@ -1156,15 +1157,15 @@ export class TerrainCache {
       this.drawSoft(g, this.soft!.shallow, x0, y0, cw);
       g.globalAlpha = 1;
 
-      // 3. Coastline mask, coast line and wave rings, per pixel from the field.
+      // 3. Coastline mask, turquoise shallows, shoreline foam, coast line, wave rings, and warm sand rim.
       const sc = this.scratchCanvases();
-      this.coastPixels(sc.mask, sc.lines, x0, y0, s);
+      this.coastPixels(sc.mask, sc.lines, sc.beach, x0, y0, s);
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.drawImage(sc.lines as CanvasImageSource, 0, 0);
       yield this.settle(canvas);
       this.chunkZoom = zoom;
 
-      // 4-6. Land: color field, relief, mottle, grain, clipped to the mask.
+      // 4-6. Land: color field, relief, mottle, grain, warm coastal shoal rim, clipped to the mask.
       const lg = ctx2d(sc.land);
       lg.setTransform(1, 0, 0, 1, 0, 0);
       lg.globalCompositeOperation = 'source-over';
@@ -1190,6 +1191,10 @@ export class TerrainCache {
         lg.fillStyle = grain;
         lg.fillRect(0, 0, CHUNK, CHUNK);
       }
+      // Warm sand/shoal rim right inside the organic shoreline.
+      lg.globalCompositeOperation = 'source-over';
+      lg.globalAlpha = 1;
+      lg.drawImage(sc.beach as CanvasImageSource, 0, 0);
       if (this.soft!.under) {
         lg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
         lg.globalCompositeOperation = 'multiply';
@@ -1362,13 +1367,16 @@ export class TerrainCache {
     }
   }
 
-  private coastPixels(maskC: AnyCanvas, linesC: AnyCanvas, x0: number, y0: number, s: number) {
+  private coastPixels(maskC: AnyCanvas, linesC: AnyCanvas, beachC: AnyCanvas, x0: number, y0: number, s: number) {
     const mg = ctx2d(maskC);
     const lgc = ctx2d(linesC);
+    const bgc = ctx2d(beachC);
     const mask = mg.createImageData(CHUNK, CHUNK);
     const lines = lgc.createImageData(CHUNK, CHUNK);
+    const beach = bgc.createImageData(CHUNK, CHUNK);
     const m32 = new Uint32Array(mask.data.buffer);
     const l8 = lines.data;
+    const b8 = beach.data;
     const S = this.style;
     const [dx, dy] = displacementTiles();
     const f = this.field;
@@ -1382,13 +1390,19 @@ export class TerrainCache {
     const SIG = 6.5 * K;
     const P0 = probit(0.506);
     const DSC = 11 * K;
-    const coastW = Math.max(S.coastWidth * K * s, 0.9);
-    const r1a = 5 * K * s;
-    const r1b = Math.max(5.8 * K * s, r1a + 0.6);
-    const r2a = 10 * K * s;
-    const r2b = Math.max(10.7 * K * s, r2a + 0.5);
+    const coastW = Math.max(S.coastWidth * K * s, 0.85);
+    const shelfW = 14.5 * K * s;
+    const foamW = 2.6 * K * s;
+    const beachW = 4.4 * K * s;
+    const r1a = 5.2 * K * s;
+    const r1b = Math.max(6.0 * K * s, r1a + 0.6);
+    const r2a = 10.2 * K * s;
+    const r2b = Math.max(10.9 * K * s, r2a + 0.5);
     const [cr, cg, cb] = parseHex(S.coast);
     const [wr, wg, wb] = parseHex(S.waveLine);
+    const [rr, rg, rb] = parseHex(S.reef);
+    const [fr, fg, fb] = parseHex(S.foam);
+    const [sr, sg, sb] = parseHex(S.shoal);
     const wA = S.waveAlpha;
     const WHITE = 0xffffffff;
     const fieldAt = (x: number, y: number) => {
@@ -1421,13 +1435,12 @@ export class TerrainCache {
     };
     const B = 16;
     const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-    // Most pixels near a coast are still plainly land or plainly sea: past `aHi` the mask is full and no line is
-    // drawn, under `aLo` nothing is drawn at all (the same result the full formula gives, without its noise and
-    // probit lookups). A block whose field cells all lie on one side is settled without visiting its pixels.
+    // Most pixels near a coast are still plainly land or plainly sea: past `aHi` the mask is full and no beach rim
+    // is drawn, under `aLo` nothing is drawn at all. A block whose field cells all lie on one side is settled fast.
     const dsOf = (a: number) => SIG * (probit(a) - P0) * s;
-    const reach = Math.max(coastW, r1b, r2b);
-    const aHi = coastBound(dsOf, 0.5 + 1e-3, true);
-    const aLo = coastBound(dsOf, -0.5 - reach - 1e-3, false);
+    const reachWater = Math.max(coastW, r1b, r2b, shelfW);
+    const aHi = coastBound(dsOf, Math.max(0.5, beachW) + 1e-3, true);
+    const aLo = coastBound(dsOf, -0.5 - reachWater - 1e-3, false);
     const half = DSC * displacementReach(dx, dy);
     const Q = 4;
     // Settles a square of pixels when every field value its pixels can read (its world box, widened by the
@@ -1476,8 +1489,10 @@ export class TerrainCache {
               const wy = y0 + (y + 0.5) * inv;
               for (let x = qx; x < qx + Q; x++) {
                 const wx = x0 + (x + 0.5) * inv;
-                const ox = (sampleTile(dx, wx / 2, wy / 2) - 0.5) * DSC;
-                const oy = (sampleTile(dy, wx / 2, wy / 2) - 0.5) * DSC;
+                const nx = sampleTile(dx, wx / 2, wy / 2);
+                const ny = sampleTile(dy, wx / 2, wy / 2);
+                const ox = (nx - 0.5) * DSC;
+                const oy = (ny - 0.5) * DSC;
                 const a = fieldAt(wx + ox, wy + oy);
                 if (a <= aLo) continue;
                 if (a >= aHi) {
@@ -1487,21 +1502,66 @@ export class TerrainCache {
                 const ds = SIG * (probit(a) - P0) * s; // device px, positive on land
                 const mA = clamp01(0.5 + ds);
                 const k = y * CHUNK + x;
+                const o = 4 * k;
                 if (mA > 0) {
                   const v = Math.round(mA * 255);
                   m32[k] = (v << 24) | 0x00ffffff;
+                  // Warm sunlit sand/shoal rim just inside the organic shoreline.
+                  if (ds > -0.25 && ds < beachW) {
+                    const bt = clamp01(1 - Math.max(0, ds) / beachW);
+                    const bMod = 0.65 + 0.7 * ny;
+                    const ba = bt * bt * 0.44 * bMod;
+                    if (ba > 0.008) {
+                      b8[o] = sr;
+                      b8[o + 1] = sg;
+                      b8[o + 2] = sb;
+                      b8[o + 3] = Math.min(255, Math.round(ba * 255));
+                    }
+                  }
                 }
                 if (ds > 1) continue;
+                // Water side: turquoise shallow shelf -> offshore wave ripples -> soft surf foam -> crisp shoreline ink.
+                const st = clamp01(1 + ds / shelfW);
+                const shelfA = st * st * 0.62 * (1 - mA);
+                const ft = clamp01(1 + ds / foamW);
+                const foamMod = 0.55 + 0.9 * nx;
+                const foamA = ft * ft * 0.52 * foamMod * (1 - mA);
                 const coast = clamp01(0.5 + ds + coastW) - mA;
-                const ring = (clamp01(0.5 + ds + r1b) - clamp01(0.5 + ds + r1a)) * wA + (clamp01(0.5 + ds + r2b) - clamp01(0.5 + ds + r2a)) * wA * 0.5;
-                const al = coast + (1 - coast) * ring;
-                if (al <= 0.004) continue;
-                const wc = ((1 - coast) * ring) / al;
-                const o = 4 * k;
-                l8[o] = cr + (wr - cr) * wc;
-                l8[o + 1] = cg + (wg - cg) * wc;
-                l8[o + 2] = cb + (wb - cb) * wc;
-                l8[o + 3] = al * 255;
+                const ring =
+                  (clamp01(0.5 + ds + r1b) - clamp01(0.5 + ds + r1a)) * wA +
+                  (clamp01(0.5 + ds + r2b) - clamp01(0.5 + ds + r2a)) * wA * 0.48;
+                // Porter-Duff source-over stack: shelf -> ring -> foam -> coast ink.
+                let rAcc = rr * shelfA;
+                let gAcc = rg * shelfA;
+                let bAcc = rb * shelfA;
+                let aAcc = shelfA;
+                if (ring > 0.002) {
+                  const invA = 1 - ring;
+                  rAcc = wr * ring + rAcc * invA;
+                  gAcc = wg * ring + gAcc * invA;
+                  bAcc = wb * ring + bAcc * invA;
+                  aAcc = ring + aAcc * invA;
+                }
+                if (foamA > 0.002) {
+                  const invA = 1 - foamA;
+                  rAcc = fr * foamA + rAcc * invA;
+                  gAcc = fg * foamA + gAcc * invA;
+                  bAcc = fb * foamA + bAcc * invA;
+                  aAcc = foamA + aAcc * invA;
+                }
+                if (coast > 0.002) {
+                  const invA = 1 - coast;
+                  rAcc = cr * coast + rAcc * invA;
+                  gAcc = cg * coast + gAcc * invA;
+                  bAcc = cb * coast + bAcc * invA;
+                  aAcc = coast + aAcc * invA;
+                }
+                if (aAcc <= 0.004) continue;
+                const invOut = 1 / aAcc;
+                l8[o] = Math.min(255, Math.round(rAcc * invOut));
+                l8[o + 1] = Math.min(255, Math.round(gAcc * invOut));
+                l8[o + 2] = Math.min(255, Math.round(bAcc * invOut));
+                l8[o + 3] = Math.min(255, Math.round(aAcc * 255));
               }
             }
           }
@@ -1510,6 +1570,7 @@ export class TerrainCache {
     }
     mg.putImageData(mask, 0, 0);
     lgc.putImageData(lines, 0, 0);
+    bgc.putImageData(beach, 0, 0);
   }
 
   private drawGrid(g: Ctx2D, tiles: number[], px: number) {
@@ -1712,64 +1773,112 @@ export class TerrainCache {
           break;
         }
         case 'Desert': {
-          g.globalAlpha = op * 0.9;
-          g.strokeStyle = S.dune;
-          g.lineWidth = 1;
-          g.beginPath();
+          // Sculpted wind-blown dunes: NW sunlit crest highlight paired with SE slip-face shadow.
           for (let k = 0; k < 3; k++) {
-            const ox = (rr(40 + k) - 0.5) * R;
-            const oy = (k - 1) * 9 + (rr(50 + k) - 0.5) * 4;
-            g.moveTo(ox - 8, oy);
-            g.quadraticCurveTo(ox - 4, oy - 4, ox, oy);
-            g.quadraticCurveTo(ox + 4, oy + 4, ox + 8, oy);
+            const ox = (rr(40 + k) - 0.5) * R * 1.05;
+            const oy = (k - 1) * 8.5 + (rr(50 + k) - 0.5) * 3.8;
+            const len = 7.5 + rr(55 + k) * 3.5;
+            g.globalAlpha = op * 0.48;
+            g.strokeStyle = S.light;
+            g.lineWidth = 1.4;
+            g.beginPath();
+            g.moveTo(ox - len, oy - 0.8);
+            g.quadraticCurveTo(ox - len * 0.45, oy - 4.4, ox, oy - 0.8);
+            g.quadraticCurveTo(ox + len * 0.45, oy + 2.8, ox + len, oy - 0.8);
+            g.stroke();
+            g.globalAlpha = op * 0.78;
+            g.strokeStyle = S.dune;
+            g.lineWidth = 1;
+            g.beginPath();
+            g.moveTo(ox - len, oy);
+            g.quadraticCurveTo(ox - len * 0.45, oy - 3.6, ox, oy);
+            g.quadraticCurveTo(ox + len * 0.45, oy + 3.6, ox + len, oy);
+            g.stroke();
           }
-          g.stroke();
           break;
         }
         case 'Tundra': {
-          g.fillStyle = S.snow;
-          g.beginPath();
+          // Snowdrifts with cool SE underside shadow and crisp sunlit NW top.
           for (let k = 0; k < 3; k++) {
             const ox = (rr(60 + k) - 0.5) * R * 1.1;
             const oy = (rr(70 + k) - 0.5) * R * 0.9;
-            const rx = 4 + rr(80 + k) * 4;
-            g.moveTo(ox + rx, oy);
-            g.ellipse(ox, oy, rx, 1.6, 0, 0, Math.PI * 2);
+            const rx = 4.2 + rr(80 + k) * 4.2;
+            const ry = 1.6 + rr(85 + k) * 0.6;
+            g.globalAlpha = op * 0.22;
+            g.fillStyle = S.shadow;
+            g.beginPath();
+            g.ellipse(ox + 1.1, oy + 1.2, rx * 0.95, ry, 0, 0, Math.PI * 2);
+            g.fill();
+            g.globalAlpha = op * 0.85;
+            g.fillStyle = S.snow;
+            g.beginPath();
+            g.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2);
+            g.fill();
           }
-          g.fill();
           break;
         }
         case 'Grassland':
         case 'Plains': {
           if (!detail) break;
-          const n = t.terrain === 'Grassland' ? 4 : 3;
-          g.globalAlpha = op * 0.8;
-          g.strokeStyle = t.terrain === 'Grassland' ? S.tuft.grass : S.tuft.plains;
-          g.lineWidth = 0.9;
-          g.beginPath();
-          for (let k = 0; k < n; k++) {
-            const tx = (rr(90 + k) - 0.5) * R * 1.1;
-            const ty = (rr(100 + k) - 0.5) * R;
-            g.moveTo(tx - 2, ty);
-            g.lineTo(tx - 3, ty - 3);
-            g.moveTo(tx, ty);
-            g.lineTo(tx, ty - 4);
-            g.moveTo(tx + 2, ty);
-            g.lineTo(tx + 3, ty - 3);
+          const isGrass = t.terrain === 'Grassland';
+          // Soft painterly tonal dabs (sunlit olive / shaded sage or warm ochre) baked into the ground.
+          for (let k = 0; k < 2; k++) {
+            const dx = (rr(110 + k) - 0.5) * R * 1.15;
+            const dy = (rr(120 + k) - 0.5) * R * 0.95;
+            const rx = 5 + rr(130 + k) * 5.5;
+            const ry = 2.6 + rr(140 + k) * 2.5;
+            const rot = (rr(150 + k) - 0.5) * 0.8;
+            g.globalAlpha = op * (k === 0 ? 0.14 : 0.11);
+            g.fillStyle = k === 0 ? S.light : (isGrass ? S.tuft.grass : S.tuft.plains);
+            g.beginPath();
+            g.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+            g.fill();
           }
-          g.stroke();
+          // Delicate organic curved meadow/savanna tufts with subtle grounded base.
+          const n = isGrass ? 4 : 3;
+          for (let k = 0; k < n; k++) {
+            const tx = (rr(90 + k) - 0.5) * R * 1.15;
+            const ty = (rr(100 + k) - 0.5) * R * 0.95;
+            const sc = 0.78 + rr(160 + k) * 0.42;
+            g.globalAlpha = op * 0.16;
+            g.fillStyle = S.shadow;
+            g.beginPath();
+            g.ellipse(tx + 0.8 * sc, ty + 0.6 * sc, 2.6 * sc, 0.9 * sc, 0, 0, Math.PI * 2);
+            g.fill();
+            g.globalAlpha = op * 0.68;
+            g.strokeStyle = isGrass ? S.tuft.grass : S.tuft.plains;
+            g.lineWidth = 0.85;
+            g.beginPath();
+            g.moveTo(tx - 1.6 * sc, ty);
+            g.quadraticCurveTo(tx - 2.6 * sc, ty - 1.8 * sc, tx - 3.1 * sc, ty - 2.9 * sc);
+            g.moveTo(tx, ty);
+            g.quadraticCurveTo(tx + 0.4 * sc, ty - 2.2 * sc, tx - 0.3 * sc, ty - 3.8 * sc);
+            g.moveTo(tx + 1.5 * sc, ty);
+            g.quadraticCurveTo(tx + 2.4 * sc, ty - 1.5 * sc, tx + 2.9 * sc, ty - 2.5 * sc);
+            g.stroke();
+          }
           break;
         }
         case 'Ocean': {
-          if (rr(5) >= 0.22) break;
+          if (rr(5) >= 0.24) break;
           const ox = (rr(6) - 0.5) * R * 0.8;
           const oy = (rr(7) - 0.5) * R * 0.6;
+          // Sunlit water shimmer above a gentle dark cartographic wave trough.
+          g.globalAlpha = op * 0.32;
+          g.strokeStyle = S.light;
+          g.lineWidth = 0.9;
+          g.beginPath();
+          g.moveTo(ox - 6.5, oy - 0.9);
+          g.quadraticCurveTo(ox - 3.2, oy - 3.6, ox, oy - 0.9);
+          g.quadraticCurveTo(ox + 3.2, oy + 1.8, ox + 6.5, oy - 0.9);
+          g.stroke();
+          g.globalAlpha = op;
           g.strokeStyle = S.wave;
-          g.lineWidth = 1;
+          g.lineWidth = 0.95;
           g.beginPath();
           g.moveTo(ox - 7, oy);
-          g.quadraticCurveTo(ox - 3.5, oy - 3, ox, oy);
-          g.quadraticCurveTo(ox + 3.5, oy + 3, ox + 7, oy);
+          g.quadraticCurveTo(ox - 3.5, oy - 2.8, ox, oy);
+          g.quadraticCurveTo(ox + 3.5, oy + 2.8, ox + 7, oy);
           g.stroke();
           break;
         }
@@ -1793,6 +1902,39 @@ export class TerrainCache {
     const side = organicSide(far);
     const S = this.style;
     g.save();
+    // Pass 1: Grounded SE directional cast shadows (consistent warm NW sun -> cool SE shadow) drawn
+    // underneath all canopies and peaks so shadows anchor features without darkening adjacent sunlit faces.
+    if (!far) {
+      for (const k of picked) {
+        const e = plan.elems[k];
+        const t = this.tiles[e.tile];
+        const a = (t.visible ? 1 : S.fog.glyph) * this.artFade;
+        const sz = side * e.scale;
+        const cfg =
+          e.kind === 'Mountains'
+            ? { dx: 0.13, dy: 0.15, rx: 0.39, ry: 0.22, col: '26,34,50', alpha: 0.34 }
+            : e.kind === 'Forest'
+              ? { dx: 0.085, dy: 0.105, rx: 0.35, ry: 0.23, col: '22,38,30', alpha: 0.27 }
+              : { dx: 0.075, dy: 0.095, rx: 0.37, ry: 0.2, col: '44,36,28', alpha: 0.19 };
+        const sx = e.x + sz * cfg.dx;
+        const sy = e.y + sz * cfg.dy;
+        const rx = sz * cfg.rx;
+        const ry = sz * cfg.ry;
+        g.save();
+        g.translate(sx, sy);
+        g.scale(1, ry / rx);
+        const grad = g.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+        grad.addColorStop(0, `rgba(${cfg.col},${(cfg.alpha * a).toFixed(3)})`);
+        grad.addColorStop(0.65, `rgba(${cfg.col},${(cfg.alpha * 0.45 * a).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${cfg.col},0)`);
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(0, 0, rx, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+    // Pass 2: Painter-ordered organic sprites.
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
@@ -1856,6 +1998,24 @@ export class TerrainCache {
     const img = stem ? cityImage(stem, size) : null;
     const rstem = this.ringStem(i);
     const ring = rstem ? cityImage(rstem, size) : null;
+    // Soft grounded SE contact shadow under detailed towns so cities sit naturally in the NW-lit landscape.
+    if (!far && (img || ring)) {
+      const sc = rstem ? ringScale : townScale;
+      const rx = CITY_WORLD * sc * 0.34;
+      const ry = rx * 0.64;
+      g.save();
+      g.translate(rx * 0.16, drop + ry * 0.22);
+      g.scale(1, ry / rx);
+      const grad = g.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+      grad.addColorStop(0, 'rgba(32,30,26,0.28)');
+      grad.addColorStop(0.7, 'rgba(32,30,26,0.12)');
+      grad.addColorStop(1, 'rgba(32,30,26,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, rx, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
     if (far || !rstem) {
       if (img) this.drawSprite(g, img, 'all', townScale, drop);
       if (ring) this.drawSprite(g, ring);
