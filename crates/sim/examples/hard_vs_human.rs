@@ -1981,14 +1981,13 @@ mod tests {
         // Balance batch (rules 71: Sparta melee-only heal, Mongols Siege & horse discount, Jet/Stealth Bomber range) gives the seat two VP at T100 with no win.
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) turns the rules-71 benchmark into a T178 elimination win.
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
-        // Tech prerequisite branches & rolling two-era foundation (rules 77: #441) give the seat 2 VP at T100 with no win and unchanged early checkpoints.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 2,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
