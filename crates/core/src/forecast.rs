@@ -314,7 +314,7 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
-        && att.pos.distance(target) <= att.range
+        && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
             view.research.known.contains(&TechId::Steel),
@@ -352,7 +352,11 @@ pub fn forecast_air_strike(
         .find(|c| c.id == a.city && c.owner == view.me)?;
     let faction = view.faction_of(view.me);
     let stats = crate::data::unit_stats_for(faction, a.kind);
-    if stats.ranged <= 0 || !(1..=stats.range).contains(&city.pos.distance(target)) {
+    let dist = city.pos.distance(target);
+    if stats.ranged <= 0
+        || dist < 1
+        || (!crate::data::has_unlimited_air_range(a.kind) && dist > stats.range)
+    {
         return None;
     }
     // The plane as a temporary unit standing in its city, as resolution does.
@@ -518,7 +522,8 @@ pub fn forecast_attack_mode(
     let ranged = mode == AttackMode::Ranged;
     if ranged
         && (att.ranged <= 0
-            || att.pos.distance(target) > att.range
+            || (!crate::data::has_unlimited_air_range(att.kind)
+                && att.pos.distance(target) > att.range)
             || !los::ranged_clear_with_tech(
                 att.kind,
                 view.research.known.contains(&TechId::Steel),

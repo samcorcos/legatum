@@ -192,7 +192,9 @@ it('targets desktop Diplomacy and leaves the phone lesson without a ring', () =>
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
   render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
-  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('garrisonLock');
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('garrisonLock');
+  expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBeNull();
   expect(screen.queryByTestId('advisor-ring')).toBeNull();
 });

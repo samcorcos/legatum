@@ -1602,6 +1602,7 @@ impl Planner<'_> {
                 break;
             }
             if target == unit(UnitKind::Settler) && !self.opening_admits_settler()
+                || !crate::production::is_military_unit(target) && self.suppress_economic_buy()
                 || !self.opening_allows_optional_military(target)
                 || self
                     .orders
@@ -1623,8 +1624,11 @@ impl Planner<'_> {
                     };
                     matches
                         && p.buy_block.is_none()
-                        && p.buy_cost
-                            .is_some_and(|cost| cost > 0 && cost <= self.gold_left)
+                        && p.buy_cost.is_some_and(|cost| {
+                            cost > 0
+                                && cost <= self.gold_left
+                                && self.affordable_beyond_runway(cost)
+                        })
                 })
             }) else {
                 continue;

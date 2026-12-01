@@ -177,9 +177,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-70 saved state as a current (rules-71) one, for analysis that starts from
+/// Read a rules-49 to rules-74 saved state as a current (rules-75) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 70) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 74) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -189,9 +189,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         None if carries_rules_49_fields(&v) => upgrade_value_from_49(v),
         None | Some(50) | Some(51) | Some(52) | Some(53) | Some(54) | Some(55) | Some(56)
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
-        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) => {
-            upgrade_value_from_50(v)
-        }
+        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
+        | Some(73) | Some(74) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -414,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_71_saves_round_trip_and_a_version_70_save_is_refused() {
+    fn rules_75_saves_round_trip_and_a_version_74_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -443,7 +442,13 @@ mod tests {
         // breaches via optional `City::walls_breached_by`.
         // Rules 71: Balance batch (Sparta melee-only heal, Mongols Siege access and 33% pre-Modern
         // horse discount, Jet/Stealth Bomber range 16/20); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 71);
+        // Rules 72: Core bug & balance batch (#519, #521, #570, #565, #586, #588, #591); save
+        // shape unchanged.
+        // Rules 73: Occupation lock (#593): forbid shooting/AutoFire by occupation-locked units;
+        // save shape unchanged.
+        // Rules 74: Egypt Growth queue advancement (#568); save shape unchanged.
+        // Rules 75: Siege upgrade costs 0 Gold (#639, Iron supply only); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 75);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -466,7 +471,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":71"));
+        assert!(save.contains("\"save_version\":75"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -477,12 +482,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(70);
+        old["save_version"] = Value::from(74);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(70), current {}",
+                    "incompatible rules version: saved Some(74), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

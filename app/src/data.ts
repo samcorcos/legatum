@@ -162,7 +162,7 @@ export const ARTILLERY_HEADLINE = 'Fires over terrain at targets your team can s
 export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in. It covers Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend.';
 /** Siege on a card or tip: the headline (the Guide prints SIEGE_RULE in full). */
 export const SIEGE_HEADLINE = 'Siege lets a unit ignore enemy Walls up to a set level when it attacks a city.';
-export const SIEGE_RULE = "A unit with Siege ignores enemy Walls up to a set level when it attacks a city. Mathematics covers level I, Machinery level II and Metallurgy level III. It is bought once with Gold, in your own territory, and the unit keeps it for good. Industrial and later units have it built in: their Siege covers Walls up to level IV in the Industrial era and one more level in each later era.";
+export const SIEGE_RULE = "A unit with Siege ignores enemy Walls up to a set level when it attacks a city. Mathematics covers level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in: their Siege covers Walls up to level IV in the Industrial era and one more level in each later era.";
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */
@@ -218,7 +218,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Strikes with no retaliation and +${siegeBonusOf('Bomber')} against city health. Lives in a city's hangar, never on the map.` },
   JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Strikes with no retaliation and +${siegeBonusOf('JetBomber')} against city health. Lives in a city's hangar, never on the map.` },
   StealthFighter: { summary: 'Strikes up to 7 tiles away; guards 5 tiles around its city', blurb: `The only aircraft that stops a Stealth Bomber. Lives in a city's hangar, never on the map.` },
-  StealthBomber: { summary: `Strikes up to ${RULES.stealthBomberRange} tiles away; only Stealth Fighters intercept`, blurb: `Strikes with no retaliation and +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
+  StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Strikes with no retaliation and +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
 };
 
 export const UNIT_STATS = Object.fromEntries(
@@ -285,7 +285,7 @@ const TECH_BLURB: Record<TechId, string> = {
   Masonry: "Unlocks Walls and the Pyramids; Quarries +1 Production",
   Currency: "Unlocks Market",
   Writing: "Unlocks Library",
-  Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can buy Siege, which covers Walls up to level I.`,
+  Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can equip Siege using 1 Iron, covering Walls up to level I.`,
   Engineering: "Unlocks Roadworks and Composite Archer; Archers can upgrade",
   IronWorking: "Unlocks Forge and Cataphract. Mines improve; Horsemen can upgrade",
   CodeOfLaws: "Each city claims its best tile 2 tiles out",
@@ -795,7 +795,7 @@ export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
 };
 /** A project's card text. Egypt's projects convert the build progress its surplus Food makes. */
 function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction): { summary: string; blurb: string } {
-  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: 'This city builds nothing, and its surplus Food grows it. It never finishes: pick something to build to stop it.' };
+  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: 'Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.' };
   const pct = projectPercent(faction, project);
   const from = faction === 'Egypt' ? 'the city’s Food-made build progress' : 'city Production';
   return {
@@ -1151,6 +1151,8 @@ export const SWISS_TOLL_POPULATION = RULES.swissTollPopulation;
 export const START_GOLD = RULES.startGold;
 /** City upkeep: an empire's first this many cities are free (core `data::CITY_UPKEEP_FREE`). */
 export const CITY_UPKEEP_FREE: number = RULES.cityUpkeepFree;
+/** City upkeep: maximum Gold per city (core `data::CITY_UPKEEP_RATE_CAP`). */
+export const CITY_UPKEEP_RATE_CAP: number = RULES.cityUpkeepRateCap;
 
 const WALL_LEVEL_NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 /** The visible Walls level, or 0 if the city has no Walls or is not in sight. */

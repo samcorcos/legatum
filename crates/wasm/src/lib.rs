@@ -13,8 +13,8 @@ pub mod session;
 pub mod tape;
 
 use legatum_core::{
-    AlongsideAttack, AttackMode, Faction, GameSetup, Hex, Order, PlayerId, PlayerView, UnitId,
-    forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
+    AlongsideAttack, AttackMode, CityId, Faction, GameSetup, Hex, Order, PlayerId, PlayerView,
+    UnitId, forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -592,6 +592,24 @@ impl Game {
         units_can_reach_for_view(&view, units_json, q, r)
     }
 
+    pub fn player_raze_lost_aircraft_json(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let orders: Vec<Order> =
+            serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            p,
+            CityId(city),
+            &orders,
+        );
+        to_json(&lost)
+    }
+
     /// Resolve the turn. `human_orders_json` maps human player ids to their orders; missing
     /// humans submit nothing. AI players' orders are computed here.
     pub fn end_turn_json(&mut self, human_orders_json: &str) -> Result<String, String> {
@@ -1138,6 +1156,38 @@ impl Game {
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.player_units_can_reach_json(player, units_json, q, r)
+        }))
+    }
+
+    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
+    pub fn raze_lost_aircraft(
+        view_json: &str,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            let view: legatum_core::PlayerView =
+                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let orders: Vec<Order> =
+                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                CityId(city),
+                &orders,
+            );
+            to_json(&lost)
+        }))
+    }
+
+    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    pub fn player_raze_lost_aircraft(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.player_raze_lost_aircraft_json(player, city, orders_json)
         }))
     }
 

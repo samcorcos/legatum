@@ -1045,7 +1045,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       }
       // Units of teams not at War stepped onto one tile: the stronger moved in, nobody fought.
       if (e.reason.startsWith(OUTMATCHED_PREFIX)) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${rename(e.reason.slice(OUTMATCHED_PREFIX.length))}`, {
+        const reason = rename(e.reason.slice(OUTMATCHED_PREFIX.length)).replace(/([ (])-(\d)/g, '$1−$2');
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${reason}`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
@@ -1589,7 +1590,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         });
     }
     case 'SiegeBought':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`, {
+      return line('economy', e.gold > 0
+        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`
+        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: its attacks on a city ignore enemy Walls`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

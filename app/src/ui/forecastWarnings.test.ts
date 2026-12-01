@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRefusal, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -459,11 +459,16 @@ describe('occupation lock experiment', () => {
     expect(occupationLockWarning(view, { ...away, military: false }, city)).toBeNull();
     expect(occupationLockWarning(view, { ...away, pos: city.pos }, city)).toBeNull();
     const held = { ...mover, pos: city.pos, occupation_lock: rival.id };
-    expect(occupationRefusal(view, held)).toBe(`${itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction)} is holding ${city.name} down and cannot leave until Peace with ${ownerName(view, rival.id)}`);
+    const heldName = itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction);
+    expect(occupationRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot leave until Peace with ${ownerName(view, rival.id)}`);
+    expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot shoot until Peace with ${ownerName(view, rival.id)} or their elimination`);
+    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is occupying ${city.name} while you are at War with ${ownerName(view, rival.id)} and cannot be given orders until Peace or their elimination.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
-    expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave or disband.`);
+    expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
     expect(occupationTileLine(view, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
     expect(occupationRefusal(view, { ...held, occupation_lock: null })).toBeNull();
+    expect(occupationRangedRefusal(view, { ...held, occupation_lock: null })).toBeNull();
+    expect(occupationSelectionNotice(view, { ...held, occupation_lock: null })).toBeNull();
   });
 
   it('a frozen city is never offered as a decision and says it is occupied', () => {

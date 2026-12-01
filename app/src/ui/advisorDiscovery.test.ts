@@ -146,9 +146,21 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).toBe('mapYields');
     ctx.selection = null; view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
-    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 80, parts: [['Siege', 80]] }, blocker: null };
-    view.economy.gold = 1000; view.supply = [{ resource: 'Iron', spare: 2 } as NonNullable<typeof view.supply>[number]];
-    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).toBe('siege');
+    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
+    expect(siegeTip?.id).toBe('siege');
+    expect(siegeTip?.why).toContain('1 Iron supply');
+    expect(siegeTip?.why).toContain('rests the unit this turn');
+    // Suppressed when no spare Iron remains.
+    view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Suppressed when the last spare Iron is already reserved by another queued Siege order.
+    view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    view.units.push({ ...scout, id: 999, kind: 'Spearman', siege_offer: { price: { total: 0, parts: [] }, blocker: null } });
+    ctx.orders = [{ type: 'UpgradeSiege', unit: 999 }];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    ctx.orders = [];
     scout.siege_offer.blocker = 'Unavailable';
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
   });
@@ -518,6 +530,66 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold: 30 }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold: -20 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
+  });
+
+  it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
+    const { ctx, view } = await fixture();
+    view.turn = 10; view.research.era = 0;
+    const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
+    const [r1, r2] = rivals;
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [view.team, r1.team, r2.team];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+    const afterDeals = [...seen, 'diplomacy', 'deals'];
+
+    // Fires once diplomacy and deals are learned and quote support is available.
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
+    expect(advice).toMatchObject({
+      id: 'quickTrade',
+      title: 'Compare deals in Trade',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
+    });
+    expect(advice!.why).toContain('Trade tab');
+    expect(advice!.steps[0].instruction).toContain('Trade tab');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap the Trade tab');
+
+    // Guard: requires quote support and deals enabled.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = false;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = true;
+
+    // Guard: requires at least two met living AI rivals with unblocked treaty offers.
+    const oneHumanView = {
+      ...view,
+      players: view.players.map((p) => (p.team === r2.team ? { ...p, is_human: true } : p)),
+    };
+    expect(discoverySuggestion({ ...ctx, view: oneHumanView, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: 'Already open' },
+    ];
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+
+    // Priority: mandatory decisions still override quickTrade discovery.
+    const previousActions = view.actions;
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [])?.id).toBe('answer:freeTechs:');
+    view.actions = previousActions;
+
+    // Suppression: seen or skipped prevents re-firing.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, [...afterDeals, 'quickTrade'], [], {})?.id).not.toBe('quickTrade');
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, ['quickTrade'], {})?.id).not.toBe('quickTrade');
   });
 
   it('teaches Egypt Nile Grow for a peaceful building Pop 1-2 city, and guards faction, attack, tomb, and learned state', async () => {

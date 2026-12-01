@@ -147,4 +147,254 @@ describe('3D rebuild maths', () => {
     expect(intactFarm.instanceColor!.getX(0)).toBeGreaterThan(0.9);
     expect(pillagedFarm.instanceColor!.getX(0)).toBeLessThan(0.5);
   });
+
+  it('produces identical geometry from split makeGrid/makeBorders and makeEdges', async () => {
+    const { makeBorders, makeEdges, makeGrid } = await import('./staticEdges');
+    const w = 10, h = 8;
+    const terrains = ['Grassland', 'Plains', 'Hills', 'Forest', 'Ocean'];
+    const tiles = Array.from({ length: w * h }, (_, i) => ({
+      explored: i % 5 !== 0,
+      visible: i % 3 === 0,
+      terrain: i % 5 !== 0 ? terrains[i % terrains.length] : null,
+      owner: i % 5 !== 0 && i >= 12 && i <= 45 ? (i % 2) : null,
+    }));
+    const wd = worldFrom({ width: w, height: h, tiles } as unknown as PlayerView);
+    const height = (x: number, z: number) => Math.sin(x) * 0.1 + Math.cos(z) * 0.1;
+    const combined = makeEdges(wd, height);
+    const gridOnly = makeGrid(wd, height);
+    const bordersOnly = makeBorders(wd, height);
+
+    expect(Array.from(gridOnly.geometry.getAttribute('position').array)).toEqual(
+      Array.from(combined.grid.geometry.getAttribute('position').array),
+    );
+    expect(Array.from(bordersOnly.geometry.getAttribute('position').array)).toEqual(
+      Array.from(combined.borders.geometry.getAttribute('position').array),
+    );
+    expect(Array.from(bordersOnly.geometry.getAttribute('color').array)).toEqual(
+      Array.from(combined.borders.geometry.getAttribute('color').array),
+    );
+  });
+
+  it('produces identical meshes from split buildSettlementKit/buildImprovementKit and buildCityKit', async () => {
+    const THREE = await import('three');
+    const { buildCityKit, buildImprovementKit, buildSettlementKit } = await import('./cityKit');
+    const { fromOffset } = await import('../hex');
+    const w = 10, h = 8;
+    const tiles = Array.from({ length: w * h }, (_, i) => ({
+      explored: true,
+      visible: i % 2 === 0,
+      terrain: 'Grassland',
+      owner: i >= 10 && i <= 50 ? 0 : null,
+      road: 0,
+      improvement: i === 15 ? { kind: 'Farm', pillaged: false }
+        : i === 25 ? { kind: 'Pasture', pillaged: true }
+        : i === 35 ? { kind: 'Mine', pillaged: false }
+        : null,
+    }));
+    const view = {
+      width: w,
+      height: h,
+      tiles,
+      players: [{ id: 0, faction: 'Rome' }],
+      cities: [{
+        id: 1,
+        pos: fromOffset(4, 3),
+        population: 6,
+        owner: 0,
+        walls: true,
+        is_capital: true,
+        detail: { territory: [fromOffset(4, 3), fromOffset(5, 3), fromOffset(3, 3)], yields: { worked: [fromOffset(5, 3)] } },
+      }],
+    } as unknown as PlayerView;
+    const wd = worldFrom(view);
+    const height = (x: number, z: number) => (x + z) * 0.02;
+    const combined = buildCityKit(view, wd, height);
+    const split = [...buildSettlementKit(view, wd, height), ...buildImprovementKit(view, wd, height)];
+
+    expect(split.length).toBe(combined.length);
+    for (let i = 0; i < combined.length; i++) {
+      const a = combined[i] as InstanceType<typeof THREE.InstancedMesh>;
+      const b = split[i] as InstanceType<typeof THREE.InstancedMesh>;
+      expect(b.count).toBe(a.count);
+      expect(b.name).toBe(a.name);
+      expect(Array.from(b.instanceMatrix.array)).toEqual(Array.from(a.instanceMatrix.array));
+      expect(Array.from(b.instanceColor!.array)).toEqual(Array.from(a.instanceColor!.array));
+      expect(Array.from(b.geometry.getAttribute('instanceMemory').array)).toEqual(
+        Array.from(a.geometry.getAttribute('instanceMemory').array),
+      );
+    }
+  });
+
+  it('isolates static 3D layer rebuilds for road, pillage, improvement, city, border, and fog deltas', async () => {
+    const { anyStaticRebuild, staticRebuildPlan, viewDelta } = await import('./rebuildDelta');
+    const { fromOffset } = await import('../hex');
+    const w = 12, h = 10;
+    const baseView = (): PlayerView => ({
+      width: w,
+      height: h,
+      players: [{ id: 0, faction: 'Rome' }],
+      units: [],
+      cities: [{
+        id: 1,
+        pos: fromOffset(3, 3),
+        population: 5,
+        owner: 0,
+        walls: false,
+        is_capital: true,
+        detail: { territory: [fromOffset(3, 3), fromOffset(4, 3)], yields: { worked: [fromOffset(4, 3)] } },
+      }],
+      tiles: Array.from({ length: w * h }, (_, i) => ({
+        explored: i !== 115,
+        visible: i !== 115 && i !== 114,
+        terrain: i === 115 ? null : 'Grassland',
+        owner: i === 3 * w + 3 || i === 3 * w + 4 ? 0 : null,
+        road: 0,
+        improvement: i === 8 * w + 8 ? { kind: 'Farm', pillaged: false } : null,
+      })),
+    }) as unknown as PlayerView;
+
+    const planFor = (mutate: (v: PlayerView) => void, changedTerrainCount = 0) => {
+      const before = baseView();
+      const after = baseView();
+      mutate(after);
+      const a = worldFrom(before), b = worldFrom(after);
+      const delta = viewDelta(before, after, a, b);
+      return staticRebuildPlan(after, a, b, delta, changedTerrainCount);
+    };
+
+    // 1. Single-tile road build -> roads only
+    expect(planFor((v) => { v.tiles[6 * w + 6].road = 1; })).toEqual({
+      grid: false, borders: false, flora: false, roads: true, cities: false, improvements: false,
+    });
+
+    // 2. Single-tile improvement pillage -> improvements only
+    expect(planFor((v) => { v.tiles[8 * w + 8].improvement = { kind: 'Farm', pillaged: true }; })).toEqual({
+      grid: false, borders: false, flora: false, roads: false, cities: false, improvements: true,
+    });
+
+    // 3. New improvement >2 hexes from any city -> improvements only
+    expect(planFor((v) => { v.tiles[8 * w + 9].improvement = { kind: 'Mine', pillaged: false }; })).toEqual({
+      grid: false, borders: false, flora: false, roads: false, cities: false, improvements: true,
+    });
+
+    // 4. New improvement within 2 hexes of city -> improvements + cities (outskirts/districts), not edges/roads/flora
+    expect(planFor((v) => { v.tiles[3 * w + 4].improvement = { kind: 'Farm', pillaged: false }; })).toEqual({
+      grid: false, borders: false, flora: false, roads: false, cities: true, improvements: true,
+    });
+
+    // 5. City walls / population growth -> cities only
+    expect(planFor((v) => { v.cities[0].walls = true; v.cities[0].population = 6; })).toEqual({
+      grid: false, borders: false, flora: false, roads: false, cities: true, improvements: false,
+    });
+
+    // 6. Owner change away from cities -> borders only
+    expect(planFor((v) => { v.tiles[8 * w + 8].owner = 0; })).toEqual({
+      grid: false, borders: true, flora: false, roads: false, cities: false, improvements: false,
+    });
+
+    // 7. Owner change within 2 hexes of city -> borders + cities only
+    expect(planFor((v) => { v.tiles[3 * w + 5].owner = 0; })).toEqual({
+      grid: false, borders: true, flora: false, roads: false, cities: true, improvements: false,
+    });
+
+    // 8. Newly revealed unowned tile away from cities/roads/improvements -> grid + flora only
+    expect(planFor((v) => {
+      v.tiles[115].explored = true;
+      v.tiles[115].visible = true;
+      v.tiles[115].terrain = 'Grassland';
+    })).toEqual({
+      grid: true, borders: false, flora: true, roads: false, cities: false, improvements: false,
+    });
+
+    // 9. Explored visibility toggle (remembered <-> visible) -> no static rebuild (refreshMemory handles it)
+    expect(anyStaticRebuild(planFor((v) => { v.tiles[114].visible = true; }))).toBe(false);
+
+    // 10. Terrain class change -> full static rebuild
+    expect(planFor(() => {}, 1)).toEqual({
+      grid: true, borders: true, flora: true, roads: true, cities: true, improvements: true,
+    });
+  });
+
+  it('refreshes retained flora unit clearings when a unit moves between Forest tiles alongside a road delta', async () => {
+    const THREE = await import('three');
+    const { MapScene } = await import('./scene');
+    const { FloraCache } = await import('./flora');
+    const { staticRebuildPlan, viewDelta } = await import('./rebuildDelta');
+    const { fromOffset } = await import('../hex');
+
+    const w = 8, h = 8;
+    const makeView = (unitCol: number, unitRow: number, roadTile: number | null): PlayerView => ({
+      width: w,
+      height: h,
+      players: [{ id: 0, faction: 'Rome' }],
+      cities: [],
+      units: [{ id: 1, owner: 0, kind: 'Spearman', pos: fromOffset(unitCol, unitRow), hp: 100 }],
+      tiles: Array.from({ length: w * h }, (_, i) => ({
+        explored: true,
+        visible: true,
+        terrain: 'Forest',
+        owner: null,
+        road: i === roadTile ? 1 : 0,
+        improvement: null,
+      })),
+    }) as unknown as PlayerView;
+
+    const makeHarness = (view: PlayerView) => {
+      const fake = Object.create(MapScene.prototype);
+      fake.world = worldFrom(view);
+      fake.view = view;
+      fake.static_ = new THREE.Group();
+      fake.gridMesh = null;
+      fake.borderMesh = null;
+      fake.roadMesh = null;
+      fake.cityMeshes = [];
+      fake.improvementMeshes = [];
+      fake.flora = null;
+      fake.floraKey = '';
+      fake.floraCache = new FloraCache();
+      fake.uniforms = { uTime: { value: 0 } };
+      fake.still = true;
+      fake.dist = 18;
+      fake.floraBuildMs = 0;
+      fake.staticBuildMs = 0;
+      fake.staticProfile = { totalMs: 0, edgesMs: 0, floraMs: 0, roadsMs: 0, citiesMs: 0, improvementsMs: 0, rebuilt: [] };
+      fake.heightAt = () => 0.2;
+      return fake;
+    };
+
+    const beforeView = makeView(3, 3, null);
+    const afterView = makeView(5, 5, 2 * w + 2);
+    const inc = makeHarness(beforeView);
+    inc.buildStatic(true);
+    const initialFlora = inc.flora;
+
+    const prevWd = inc.world;
+    const nextWd = worldFrom(afterView);
+    const delta = viewDelta(beforeView, afterView, prevWd, nextWd);
+    const plan = staticRebuildPlan(afterView, prevWd, nextWd, delta, 0);
+    expect(plan.flora).toBe(false);
+    expect(plan.roads).toBe(true);
+
+    inc.world = nextWd;
+    inc.view = afterView;
+    inc.buildStatic(false, plan);
+
+    // Flora geometry was retained (not rebuilt), yet its instance matrices match a cold rebuild exactly.
+    expect(inc.flora).toBe(initialFlora);
+    expect(inc.floraBuildMs).toBe(0);
+
+    const cold = makeHarness(afterView);
+    cold.buildStatic(true);
+
+    const collectMatrices = (group: InstanceType<typeof THREE.Group>) => {
+      const out: number[][] = [];
+      group.traverse((obj) => {
+        if ((obj as InstanceType<typeof THREE.InstancedMesh>).isInstancedMesh) {
+          out.push(Array.from((obj as InstanceType<typeof THREE.InstancedMesh>).instanceMatrix.array));
+        }
+      });
+      return out;
+    };
+    expect(collectMatrices(inc.flora.group)).toEqual(collectMatrices(cold.flora.group));
+  });
 });

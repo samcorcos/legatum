@@ -127,7 +127,7 @@ describe('a tech card states a unit once', () => {
     expect(card.map((u) => u.label)).toEqual(['Stealth Bomber', 'Stealth Fighter', 'Hangars hold 3 aircraft']);
     const row = (name: string) => card.find((u) => u.label === name)!;
     expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 5', 'uses Silicon']);
-    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes 20 tiles; only Stealth Fighters stop it', 'uses Silicon']);
+    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'uses Silicon']);
     expect([row('Stealth Fighter').upgradeFrom, row('Stealth Bomber').upgradeFrom]).toEqual(['Jet Fighter', 'Jet Bomber']);
     expect(card.some((u) => /can upgrade/.test(u.label))).toBe(false);
   });
@@ -136,7 +136,7 @@ describe('a tech card states a unit once', () => {
     expect(techCardUnlocks(research, 'StealthTechnology', 'India').map((u) => u.label)).toEqual([
       'Stealth aircraft use Silicon instead of Oil', 'Hangars hold 3 aircraft',
       'Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city',
-      'Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them',
+      'Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them',
     ]);
   });
 

@@ -224,15 +224,39 @@ describe('the Return queue', () => {
 });
 
 describe('the map', () => {
-  it('shows stealth strike and guard ranges on the same city overlay', () => {
+  it('omits the Stealth Bomber strike ring while showing Stealth Fighter strike and guard ranges', () => {
     const { v, city } = wing(2);
     v.aircraft![0].kind = 'StealthBomber';
     v.aircraft![1].kind = 'StealthFighter';
     expect(airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!.rings.map((r) => [r.radius, r.label])).toEqual([
-      [20, 'Stealth Bomber strikes 20 tiles'],
       [7, 'Stealth Fighter strikes 7 tiles'],
       [5, 'Stealth Fighter guards 5 tiles'],
     ]);
+  });
+
+  it('gives Stealth Bombers map-wide strike, recon, and threat reach', () => {
+    const { v, city } = wing(1, (view) => {
+      view.width = 40;
+      view.height = 16;
+      view.units = [];
+      addUnit(view, 2, 'Infantry', fromOffset(35, 8));
+    });
+    v.aircraft![0].kind = 'StealthBomber';
+    const plane = v.aircraft![0];
+    const state = airState(v, city, plane, [], undefined);
+    expect(state).toEqual({ kind: 'ready', targets: 1 });
+    expect(airHeadline(plane, city, state, v)).toBe('Ready: 1 target visible');
+    expect(pickerCandidates(v, city, plane, 'strike')).toEqual([{ at: fromOffset(35, 8) }]);
+    expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
+    expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
+    // Distant Future-era rival at war threatens our city regardless of distance.
+    v.cities.push({
+      id: 99, name: 'Farhold', owner: 2, pos: fromOffset(35, 8), population: 4, hp: 200, max_hp: 200,
+      walls: false, wall_hp: 0, wall_max_hp: 0, visible: true, is_capital: false, has_air_defence: false,
+    } as never);
+    const stealthEra = (v.research.catalog.find((t) => t.tech === 'StealthTechnology')?.era ?? 0) + 1;
+    v.players.find((p) => p.id === 2)!.era = stealthEra;
+    expect(guardNote(v, city)).toContain('Farhold');
   });
   it('rings what the city\'s aircraft cover: the Bomber 8, the Fighter\'s guard 4 and strike 5', () => {
     const { v, city } = wing(2);

@@ -210,9 +210,34 @@ impl Visibility {
     }
 }
 
+/// A capture sack burned the seat's own city. An ordered Raze is not a second loss: its `from`
+/// is the razer's last victim, whose loss the earlier `CityCaptured` already counted.
+pub fn sacked_from(event: &Event, seat: PlayerId) -> bool {
+    matches!(event, Event::CityRazed { from, ordered: false, .. } if *from == seat)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_raze_of_a_captured_city_is_not_a_second_loss() {
+        let raze = |ordered| Event::CityRazed {
+            city: CityId(1),
+            from: PlayerId(0),
+            by: PlayerId(2),
+            at: legatum_core::Hex { q: 0, r: 0 },
+            original_capital: false,
+            sack_gold: None,
+            camp: None,
+            ordered,
+            prize: false,
+            walled: false,
+        };
+        assert!(sacked_from(&raze(false), PlayerId(0)));
+        assert!(!sacked_from(&raze(true), PlayerId(0)));
+        assert!(!sacked_from(&raze(false), PlayerId(1)));
+    }
 
     fn tracker(seen: &[(u32, u32)]) -> Visibility {
         Visibility {
@@ -359,5 +384,22 @@ mod tests {
         let report = v.report(130);
         assert_eq!(report["episodes"][0]["cohort"], "left_censored");
         assert_eq!(report["episodes"][0]["outcome"], "right_censored");
+    }
+
+    #[test]
+    fn report_from_one_keeps_an_early_assault_that_the_default_window_drops() {
+        for (from, kept) in [(1, 1), (120, 0)] {
+            let mut v = tracker(&[(1, 24)]);
+            v.report_from = from;
+            v.attack(CityId(1), TeamId(1), UnitId(1), 25);
+            v.loss(CityId(1), Some(TeamId(1)), 26);
+            let report = v.report(130);
+            assert_eq!(report["from_turn"], from);
+            assert_eq!(report["episodes"].as_array().unwrap().len(), kept);
+            if kept == 1 {
+                assert_eq!(report["episodes"][0]["cohort"], "visible_within_two");
+                assert_eq!(report["episodes"][0]["outcome"], "lost_to_attacker");
+            }
+        }
     }
 }

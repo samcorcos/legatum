@@ -394,6 +394,152 @@ impl Planner<'_> {
             )
         }
     }
+
+    /// Living teams currently at War with our team.
+    pub(crate) fn active_war_teams(&self) -> Vec<TeamId> {
+        let v = self.view();
+        v.standings
+            .iter()
+            .filter(|s| {
+                s.team != v.team
+                    && v.teams_at_war(v.team, s.team)
+                    && v.players.iter().any(|p| p.team == s.team && p.alive)
+            })
+            .map(|s| s.team)
+            .collect()
+    }
+
+    /// Combined public army strength of all living teams currently at War with our team.
+    pub(crate) fn total_war_enemies_strength(&self) -> i32 {
+        let v = self.view();
+        self.active_war_teams()
+            .into_iter()
+            .map(|enemy| strength(v, enemy))
+            .sum()
+    }
+
+    /// Living enemy teams we would be at War with if we declared war on `against`:
+    /// existing active wars, `against` itself, and any automatic defender joins
+    /// reported by the engine in `DiplomaticAction::new_wars`, deduplicated.
+    pub(crate) fn prospective_war_teams(
+        &self,
+        against: TeamId,
+    ) -> std::collections::BTreeSet<TeamId> {
+        let v = self.view();
+        let living =
+            |team: TeamId| team != v.team && v.players.iter().any(|p| p.team == team && p.alive);
+        let mut enemies: std::collections::BTreeSet<TeamId> =
+            self.active_war_teams().into_iter().collect();
+        if living(against) {
+            enemies.insert(against);
+        }
+        for action in v.diplomacy.actions.iter().filter(|a| {
+            a.blocked_reason.is_none()
+                && matches!(a.order, Order::DeclareWar { against: team, .. } if team == against)
+        }) {
+            for war in &action.new_wars {
+                let enemy = if war.team == v.team {
+                    Some(war.enemy)
+                } else if war.enemy == v.team {
+                    Some(war.team)
+                } else {
+                    None
+                };
+                if let Some(enemy) = enemy.filter(|&t| living(t)) {
+                    enemies.insert(enemy);
+                }
+            }
+        }
+        enemies
+    }
+
+    /// Whether opening a new offensive war against `against` is blocked by multi-front
+    /// overextension:
+    /// - Would result in 3+ living fronts (already fighting 2+ enemies, or declaring on
+    ///   a target whose automatic defender joins in `DiplomaticAction::new_wars` bring
+    ///   the deduplicated enemy set to 3+): never open the war unless `against` is
+    ///   holding a victory countdown (`rival_hold_of`).
+    /// - Already fighting 1 living enemy while endangered, collapsing, or outnumbered by
+    ///   current enemies (`ours < 90%` of combined enemies): do not open a 2nd offensive
+    ///   front unless `against` holds a countdown or is the formal public coalition
+    ///   target (`coalition_target`).
+    pub(crate) fn multifront_war_blocked(&self, against: TeamId) -> bool {
+        if self.decisions.multifront_war_cap == 0 {
+            return false;
+        }
+        let v = self.view();
+        if v.teams_at_war(v.team, against) {
+            return false;
+        }
+        if crate::hold::rival_hold_of(v, against).is_some() {
+            return false;
+        }
+        let wars = self.active_war_teams();
+        let prospective = self.prospective_war_teams(against);
+        if wars.len() >= 2 || prospective.len() >= 3 {
+            return true;
+        }
+        if !wars.is_empty() && coalition_target(v) != Some(against) {
+            if self.endangered() || self.collapsing() {
+                return true;
+            }
+            let ours = strength(v, v.team);
+            let enemies = self.total_war_enemies_strength();
+            if ours * 100 < enemies * 90 {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Peace-score bonus for ending a secondary war while fighting multiple active fronts.
+    /// Zero when `multifront_war_cap == 0`, in a 1v1 war, against a VP-holding rival, or
+    /// against our primary diplomatic target when no stronger or VP-holding enemy is also
+    /// at war with us. Applies whenever a secondary front exists — even for a dominant army —
+    /// so the AI consolidates onto one primary front rather than splitting forces across two wars.
+    pub(crate) fn secondary_front_peace_bonus(&self, other: TeamId) -> i32 {
+        if self.decisions.multifront_war_cap == 0 {
+            return 0;
+        }
+        let v = self.view();
+        if !v.teams_at_war(v.team, other) || crate::hold::rival_hold_of(v, other).is_some() {
+            return 0;
+        }
+        let other_enemies: Vec<TeamId> = self
+            .active_war_teams()
+            .into_iter()
+            .filter(|&t| t != other)
+            .collect();
+        if other_enemies.is_empty() {
+            return 0;
+        }
+        let other_strength = strength(v, other);
+        let stronger_or_urgent_elsewhere = other_enemies.iter().any(|&enemy| {
+            crate::hold::rival_hold_of(v, enemy).is_some()
+                || self.diplomatic_target() == Some(enemy)
+                || strength(v, enemy) > other_strength
+        });
+        if self.diplomatic_target() == Some(other) && !stronger_or_urgent_elsewhere {
+            return 0;
+        }
+        let mut bonus = 20 * other_enemies.len() as i32;
+        if strength(v, v.team) < self.total_war_enemies_strength()
+            || self.endangered()
+            || self.collapsing()
+        {
+            bonus += 15;
+        }
+        if stronger_or_urgent_elsewhere {
+            bonus += 15;
+        }
+        bonus
+    }
+
+    /// True whenever `other` qualifies as a secondary front (`secondary_front_peace_bonus > 0`),
+    /// regardless of whether we are losing or dominant overall.
+    pub(crate) fn overextended_multifront(&self, other: TeamId) -> bool {
+        self.secondary_front_peace_bonus(other) > 0
+    }
     /// Public city counts plus a recent declared war identify a locally expanding
     /// aggressor before VP alone reaches the global coalition threshold. This is
     /// an inference of conquest risk, not knowledge of fogged captures or armies.
@@ -525,6 +671,29 @@ impl Planner<'_> {
                 (target == Some(s.team) || (leads && p >= 50)).then_some(p)
             })
             .max()
+    }
+
+    /// Hard (`coalition_alliance` + opt-in `vp_hold_contain_coalition`): `other` is already
+    /// fighting an alive rival that is actively holding victory, and `other` itself is not
+    /// holding victory. Used to keep defensive coalition alliances open during a rival's VP
+    /// countdown even before we have declared war.
+    pub(crate) fn partner_fights_rival_hold(&self, other: TeamId) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.decisions.coalition_alliance == 0
+            || self.decisions.vp_hold_contain_coalition == 0
+        {
+            return false;
+        }
+        let v = self.view();
+        if crate::hold::rival_hold_of(v, other).is_some() {
+            return false;
+        }
+        v.standings.iter().any(|s| {
+            s.team != v.team
+                && s.team != other
+                && crate::hold::rival_hold_of(v, s.team).is_some()
+                && v.teams_at_war(other, s.team)
+        })
     }
 
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
@@ -705,7 +874,8 @@ impl Planner<'_> {
                     agreement: legatum_core::diplomacy::Agreement::Security,
                 } if !handled.contains(&with)
                     && a.cost == 0
-                    && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
+                    && ((progress(v, with) >= (self.decisions.ally_progress_limit as u32)
+                        && !self.partner_fights_rival_hold(with))
                         || v.economy.bankruptcy.is_some()
                         || self.containment_target() == Some(with)
                         || oath_target == Some(with)
@@ -777,6 +947,9 @@ impl Planner<'_> {
                     }
                 }
                 Order::DeclareWar { against, breach } if !handled.contains(&against) => {
+                    if self.multifront_war_blocked(against) {
+                        continue;
+                    }
                     // An open city can wall itself before a five-regiment field army
                     // finishes assembling. After a first capture, start this local
                     // follow-up while the army is already on its border.
@@ -1049,6 +1222,7 @@ impl Planner<'_> {
             decisions.retain(|order| !matches!(order, Order::DeclareWar { .. }));
             if !city.walls
                 && !v.teams_at_war(v.team, against)
+                && !self.multifront_war_blocked(against)
                 && self.rome_opening_ready(city)
                 && let Some(order) = v.diplomacy.actions.iter().find(|action| {
                     action.blocked_reason.is_none()
@@ -1058,7 +1232,9 @@ impl Planner<'_> {
                 decisions.push(order.order.clone());
             }
         }
-        if let Some(order) = self.rome_second_declaration() {
+        if let Some(order) = self.rome_second_declaration()
+            && !matches!(order, Order::DeclareWar { against, .. } if self.multifront_war_blocked(against))
+        {
             decisions.retain(|existing| !matches!(existing, Order::DeclareWar { .. }));
             decisions.push(order);
         }
@@ -1066,6 +1242,7 @@ impl Planner<'_> {
             .iter()
             .any(|o| matches!(o, Order::DeclareWar { .. }))
             && let Some(order) = self.capital_coalition_declaration()
+            && !matches!(order, Order::DeclareWar { against, .. } if self.multifront_war_blocked(against))
         {
             decisions.push(order);
         }
@@ -1174,7 +1351,9 @@ impl Planner<'_> {
             reasons.push(reason);
         }
         if p.kind == TreatyKind::Alliance {
-            if progress(v, p.from) >= (self.decisions.ally_offer_progress as u32)
+            let hold_coalition = self.partner_fights_rival_hold(p.from);
+            if !hold_coalition
+                && progress(v, p.from) >= (self.decisions.ally_offer_progress as u32)
                 && self.shared_leader_war(p.from).is_none_or(|lead| {
                     lead < progress(v, p.from) + 10
                         || progress(v, p.from) >= (self.decisions.ally_progress_limit as u32)
@@ -1204,11 +1383,16 @@ impl Planner<'_> {
             }
             let distance = nearest_known(v, p.from);
             let (ours, theirs) = (strength(v, v.team), strength(v, p.from));
+            let opportunity = if hold_coalition {
+                0
+            } else {
+                alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+            };
             reasons.extend(self.alliance_war_value(order).1);
             reasons.push(format!(
                 "Their army it keeps off us: +{}; wars it forecloses: -{}",
                 alliance_security(ours, theirs, distance),
-                alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                opportunity
             ));
             let c = treaty_cost(v, p.kind, p.from);
             reasons.push(format!(
@@ -1221,6 +1405,12 @@ impl Planner<'_> {
                     "We both fight the leader ({lead}% of its target): its win costs more than \
                      the upkeep, +{}",
                     leader_war_value(lead)
+                ));
+            } else if hold_coalition {
+                reasons.push(format!(
+                    "They fight a rival holding victory: stopping the hold outweighs the upkeep, \
+                     +{}",
+                    leader_war_value(100)
                 ));
             } else if !c.affordable {
                 reasons.push("The upkeep would empty our treasury within 20 turns".into());
@@ -1510,6 +1700,7 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.diplomatic_target() == Some(other)
             && !self.endangered()
+            && !self.overextended_multifront(other)
         {
             return None;
         }
@@ -1573,15 +1764,20 @@ impl Planner<'_> {
                 // against the wars it forecloses. Price: upkeep and every
                 // Alliance we already carry. A betrayer is refused while its record lasts.
                 let cost = treaty_cost(v, kind, other);
-                // Against a shared leader, the leader's win can outweigh the upkeep deficit.
+                // Against a shared leader (or when the partner is already fighting an active
+                // rival VP hold), the leader's win can outweigh the upkeep deficit while we
+                // remain solvent.
                 let shared_leader = self.shared_leader_war(other);
+                let hold_coalition = self.partner_fights_rival_hold(other);
                 let affordable = cost.affordable
-                    || (shared_leader.is_some()
+                    || ((shared_leader.is_some() || hold_coalition)
                         && cost.treasury >= 0
                         && v.economy.bankruptcy.is_none());
                 // A partner past 60% is still a fair ally against a leader ten points further
-                // ahead, until the partner itself is near winning (the leave threshold).
-                let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
+                // ahead, until the partner itself is near winning (the leave threshold), or
+                // while it is actively fighting another rival's VP hold.
+                let near_winner = !hold_coalition
+                    && progress(v, other) >= (self.decisions.ally_offer_progress as u32)
                     && shared_leader.is_none_or(|lead| {
                         lead < progress(v, other) + 10
                             || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
@@ -1596,6 +1792,12 @@ impl Planner<'_> {
                 };
                 let distance = nearest_known(v, other);
                 let (ours, theirs) = (strength(v, v.team), strength(v, other));
+                let opportunity = if hold_coalition {
+                    0
+                } else {
+                    alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                };
+                let leader_war = shared_leader.or(hold_coalition.then_some(100));
                 let (war_value, _) = self.alliance_war_value(order);
                 // A pact made while a conqueror approaches can draft us into its
                 // next war. Price that commitment until every city has a defender
@@ -1616,14 +1818,14 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 -10 + 25 * i32::from(shared_enemy)
                     + war_value
-                    + shared_leader.map_or(0, leader_war_value)
+                    + leader_war.map_or(0, leader_war_value)
                     + 25 * i32::from(coalition)
                     + 20 * i32::from(shared_threat)
                     + 15 * i32::from(self.endangered())
                     + alliance_security(ours, theirs, distance)
                         * (100 - self.decisions.ally_exit_discount_percent)
                         / 100
-                    - alliance_opportunity(self.knobs.aggression, ours, theirs, distance)
+                    - opportunity
                     - self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2
                     - self.decisions.ally_passage_cost * treaty_reach(distance) / 100
                     - 80 * i32::from(leader == Some(other))
@@ -1822,6 +2024,7 @@ impl Planner<'_> {
         let horizon = self.plan_horizon();
         let truce = legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32;
         let dead = self.dead_war(other);
+        let multifront = self.secondary_front_peace_bonus(other);
         let danger_from_party = if self.decisions.peace_pair_scope > 0 {
             self.endangered_by(other)
         } else {
@@ -1860,7 +2063,11 @@ impl Planner<'_> {
                 "rival would redeclare",
                 -(self.rival_redeclare_permille(other) * (horizon - truce).max(0)
                     / horizon
-                    / if danger_from_party { 40 } else { 10 }),
+                    / if danger_from_party || multifront > 0 {
+                        40
+                    } else {
+                        10
+                    }),
             ),
             ("army advantage", -(advantage / 2)),
             // A stronger army loses its chance to press this war for the truce window,
@@ -1868,7 +2075,7 @@ impl Planner<'_> {
             // longer an offensive goal.
             (
                 "truce forgoes pressing",
-                -(if disengage_coalition || dead.is_some() {
+                -(if disengage_coalition || dead.is_some() || multifront > 0 {
                     0
                 } else {
                     advantage.max(0)
@@ -1893,6 +2100,9 @@ impl Planner<'_> {
                 },
             ),
         ];
+        if multifront > 0 {
+            terms.push(("multi-front overextension", multifront));
+        }
         // A separate Peace removes one army from a coalition without ending the remaining war.
         // Keep the value small: the surviving ally still threatens us.
         if self.decisions.peace_pair_scope > 0
@@ -2483,7 +2693,10 @@ impl Planner<'_> {
                 return (false, "leader campaign continues");
             }
         }
-        if self.decisions.rival_redeclare_percent > 0 && !danger_from_party {
+        if self.decisions.rival_redeclare_percent > 0
+            && !danger_from_party
+            && !self.overextended_multifront(against)
+        {
             let risk = self.rival_redeclare_permille(against)
                 * (self.plan_horizon() - legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32).max(0)
                 / self.plan_horizon()
@@ -2606,11 +2819,18 @@ impl Planner<'_> {
         {
             return (false, "persist conquest or strike");
         }
-        if self.hard_defense() && self.diplomatic_target() == Some(against) && !danger_from_party {
+        if self.hard_defense()
+            && self.diplomatic_target() == Some(against)
+            && !danger_from_party
+            && !self.overextended_multifront(against)
+        {
             return (false, "diplomatic target");
         }
         if self.primitive_persist_siege(against) {
             return (false, "persist siege");
+        }
+        if self.overextended_multifront(against) {
+            return (true, "multi-front overextension");
         }
         let v = self.view();
         let age = v
@@ -2636,11 +2856,42 @@ impl Planner<'_> {
     /// Public evidence that a signed Peace will be used as a short healing window.
     pub(crate) fn rival_redeclare_permille(&self, other: TeamId) -> i32 {
         let v = self.view();
-        let declared_us = v
+        // A war joined on a strictly later turn than an ally's same-war relation
+        // (`r.effective_turn < war.effective_turn`) is unambiguously an inherited
+        // alliance join (`alliance_effects`) rather than a direct declaration on us.
+        // On a same-turn declaration against an existing alliance, `crates/core`'s
+        // `start_war_effects` writes identical `war_id`, `declarers`, and
+        // `effective_turn` to both the direct target and its defending allies, and
+        // `PlayerView` exposes no separate direct-target field. Conservatively keep
+        // same-turn ties non-inherited so the direct victim never loses its +250
+        // redeclaration-risk evidence (pre-existing defending allies keep it too).
+        let inherited = v
             .diplomacy
             .relations
             .iter()
-            .any(|r| r.between(v.team, other) && r.declarers.contains(&other));
+            .find(|r| {
+                r.between(v.team, other) && r.state == RelationState::War && r.war_id.is_some()
+            })
+            .is_some_and(|war| {
+                !war.declarers.contains(&v.team)
+                    && legatum_core::diplomacy::side_of(&v.diplomacy.relations, v.team)
+                        .iter()
+                        .any(|x| {
+                            *x != v.team
+                                && v.diplomacy.relations.iter().any(|r| {
+                                    r.between(*x, other)
+                                        && r.state == RelationState::War
+                                        && r.war_id == war.war_id
+                                        && r.effective_turn < war.effective_turn
+                                })
+                        })
+            });
+        let declared_us = !inherited
+            && v.diplomacy.relations.iter().any(|r| {
+                r.between(v.team, other)
+                    && r.state == RelationState::War
+                    && r.declarers.contains(&other)
+            });
         let past: u32 = self.opponents.map_or(0, |model| {
             model
                 .rivals
@@ -3870,6 +4121,101 @@ mod tests {
             .into();
         assert_eq!(score(&close, 1), None);
     }
+
+    /// With `vp_hold_contain_coalition = 1`, during an active rival VP hold an aggressive Hard AI
+    /// (e.g. Celts) does not hard-veto or drown out a defensive coalition Alliance with a partner
+    /// already fighting the VP holder even before the AI itself has declared war on the holder,
+    /// while keeping normal peacetime restraint once no hold is active and still refusing
+    /// non-zero-upkeep alliances when insolvent. With the default (`vp_hold_contain_coalition = 0`),
+    /// shipped behavior is preserved.
+    #[test]
+    fn coalition_alliance_accepts_anti_holder_partner_during_rival_vp_hold() {
+        // Team 3 (Sparta) is already at war with Team 2 (Aztecs); Team 0 (Celts, us) is not yet.
+        let mut v = coalition_view(200, &[(2, 3)]);
+        v.standings = [
+            (0, 4, None),
+            (
+                2,
+                10,
+                Some(legatum_core::view::VictoryHold {
+                    turns_held: 4,
+                    turns_needed: 10,
+                }),
+            ),
+            (3, 7, None),
+        ]
+        .map(|(team, vp, victory_hold)| TeamStanding {
+            team: TeamId(team),
+            members: vec![PlayerId(team)],
+            vp,
+            target: 10,
+            victory_hold,
+        })
+        .to_vec()
+        .into();
+        let order = Order::ProposeTreaty {
+            to: TeamId(3),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+        };
+        let eval_with = |view: &PlayerView, gene: i32| {
+            let mut p = Planner::new(view, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions.vp_hold_contain_coalition = gene;
+            p.treaty_score(
+                TeamId(3),
+                TreatyKind::Alliance,
+                &order,
+                &TreatyBudget::of(view),
+            )
+        };
+        assert_eq!(
+            treaty_upkeep(&v, TreatyKind::Alliance, TeamId(3)),
+            0,
+            "upkeep is waived when partner fights a VP holder"
+        );
+        // Default (0) preserves shipped behavior: 70% partner is still refused before our own declaration.
+        assert_eq!(
+            eval_with(&v, 0),
+            None,
+            "default vp_hold_contain_coalition=0 preserves shipped refusal of 70% partner"
+        );
+        // Enabled (1): coalition alliance against VP holder is accepted and scored non-negatively.
+        let during_hold = eval_with(&v, 1);
+        assert!(
+            during_hold.is_some_and(|s| s >= 0),
+            "coalition alliance against VP holder must not be hard-vetoed or drowned out: {during_hold:?}"
+        );
+        // Zero-upkeep waived alliance remains affordable regardless of treasury (treaty_cost exception).
+        let mut negative_waived = v.clone();
+        negative_waived.economy.gold = -10;
+        negative_waived.economy.gold_per_turn.total = -5;
+        assert!(
+            eval_with(&negative_waived, 1).is_some_and(|s| s >= 0),
+            "zero-upkeep waived coalition alliance stays affordable even with negative treasury"
+        );
+        // Once the rival VP hold is gone, normal near-winner restraint returns.
+        let mut no_hold = v.clone();
+        no_hold.standings[1].victory_hold = None;
+        no_hold.standings[1].vp = 8;
+        assert_eq!(
+            eval_with(&no_hold, 1),
+            None,
+            "without an active VP hold, a 70% partner is still refused"
+        );
+        // Genuine insolvency protection still applies when upkeep is non-zero and treasury is negative.
+        let mut bankrupt = v.clone();
+        bankrupt.economy.gold = -10;
+        bankrupt.economy.gold_per_turn.total = -5;
+        bankrupt.standings[1].victory_hold = None;
+        bankrupt.standings[1].vp = 5;
+        bankrupt.standings[2].vp = 3;
+        assert_eq!(
+            eval_with(&bankrupt, 1),
+            None,
+            "insolvent treasury still refuses paid alliances"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -3910,5 +4256,906 @@ mod peace_strong_tests {
         assert!(endangered(0, 50), "gene off");
         assert!(!endangered(50, 50), "an army half again the proposer's");
         assert!(endangered(50, 20), "an army only a fifth ahead");
+    }
+
+    #[test]
+    fn alliance_war_joins_do_not_count_as_direct_declaration_in_redeclare_risk() {
+        use crate::opponents::OpponentAssessments;
+        use legatum_core::PlayerId;
+        use legatum_core::diplomacy::Relation;
+
+        const THIRD: PlayerId = PlayerId(3);
+        const FOURTH: PlayerId = PlayerId(4);
+        const FIFTH: PlayerId = PlayerId(5);
+
+        let rel =
+            |a: u8, b: u8, state: RelationState, turn: u32, war_id: Option<u32>, decl: &[u8]| {
+                Relation {
+                    a: TeamId(a),
+                    b: TeamId(b),
+                    state,
+                    effective_turn: turn,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id,
+                    declarers: decl.iter().map(|t| TeamId(*t)).collect(),
+                }
+            };
+
+        let eval = |relations: Vec<Relation>| -> (u32, i32) {
+            let mut b = ViewBuilder::new(30, 16);
+            let template = b.view.players[3].clone();
+            for id in [4u8, 5] {
+                let mut p = template.clone();
+                p.id = PlayerId(id);
+                p.team = TeamId(id);
+                p.name = format!("P{id}");
+                b.view.players.push(p);
+            }
+            let mut v = b
+                .city(1, ME, off(4, 8), 3)
+                .city(2, ENEMY, off(14, 8), 3)
+                .city(3, THIRD, off(20, 4), 2)
+                .city(4, FOURTH, off(20, 8), 2)
+                .city(5, FIFTH, off(24, 8), 2)
+                .build();
+            v.diplomacy.legacy = false;
+            v.diplomacy.relations = relations;
+            v.turn = 20;
+            let mut model = OpponentAssessments::default();
+            model.update(&v);
+            let declared = model.rivals[&ENEMY].declared_wars;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+            p.opponents = Some(&model);
+            p.decisions.rival_redeclare_percent = 100;
+            (declared, p.rival_redeclare_permille(TeamId(2)))
+        };
+
+        // Two initiated wars by ENEMY (war_id 1 on THIRD at T10, war_id 2 on FOURTH at T12)
+        // plus two alliance joins: ME joined war 1 via Alliance with THIRD at T15, and
+        // FIFTH joined war 2 via Alliance with FOURTH at T12.
+        let (declared, joined_later_risk) = eval(vec![
+            rel(2, 3, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 15, None, &[]),
+            rel(4, 5, RelationState::Alliance, 8, None, &[]),
+            rel(0, 2, RelationState::War, 15, Some(1), &[2]),
+            rel(2, 5, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2, "two initiated wars, not four");
+        assert_eq!(
+            joined_later_risk, 300,
+            "joining ally keeps genuine past-war distrust (150 * 2) without phantom +250 direct-declaration penalty"
+        );
+
+        // Pre-existing alliance: ME and THIRD share the same war_id, declarers, and
+        // effective_turn (T10). Because PlayerView cannot distinguish the direct victim
+        // from a pre-existing defending ally on the same turn, the conservative policy
+        // keeps +250 so the direct victim never loses justified redeclaration-risk evidence.
+        let (declared, joined_same_turn_risk) = eval(vec![
+            rel(2, 3, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 5, None, &[]),
+            rel(4, 5, RelationState::Alliance, 8, None, &[]),
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 5, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(
+            joined_same_turn_risk, 550,
+            "same-turn alliance tie conservatively retains +250 so direct victims never lose evidence"
+        );
+
+        // Original direct target: ENEMY declared on ME at T10, and ally THIRD joined later at T15.
+        let (declared, direct_with_later_ally_risk) = eval(vec![
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+            rel(0, 3, RelationState::Alliance, 15, None, &[]),
+            rel(2, 3, RelationState::War, 15, Some(1), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(
+            direct_with_later_ally_risk, 550,
+            "original direct target keeps +250 direct-declaration evidence (150 * 2 + 250)"
+        );
+
+        // Solo direct target with no ally in the war.
+        let (declared, solo_direct_risk) = eval(vec![
+            rel(0, 2, RelationState::War, 10, Some(1), &[2]),
+            rel(2, 4, RelationState::War, 12, Some(2), &[2]),
+        ]);
+        assert_eq!(declared, 2);
+        assert_eq!(solo_direct_risk, 550);
+    }
+
+    #[test]
+    fn engine_alliance_war_joins_redeclare_risk_both_perspectives() {
+        use crate::opponents::OpponentAssessments;
+        use legatum_core::diplomacy::TreatyKind;
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::Map;
+        use legatum_core::{
+            Event, Faction, GameSetup, GameState, Hex, Order, PlayerId, Terrain, UnitKind,
+            player_view, resolve_turn, rules, visibility,
+        };
+        use std::collections::BTreeMap;
+
+        const VICTIM_A: PlayerId = PlayerId(0);
+        const AGGRESSOR_B: PlayerId = PlayerId(1);
+        const ALLY_C: PlayerId = PlayerId(2);
+
+        let base_state = || -> GameState {
+            let mut setup = GameSetup::all_ai(77);
+            setup.width = 30;
+            setup.height = 22;
+            setup.players.truncate(3);
+            for p in &mut setup.players {
+                p.faction = Faction::India;
+            }
+            let mut s = blank_game(&setup, Map::new(30, 22, Terrain::Grassland));
+            for (p, pos) in [
+                (VICTIM_A, Hex::from_offset(4, 4)),
+                (AGGRESSOR_B, Hex::from_offset(18, 4)),
+                (ALLY_C, Hex::from_offset(4, 18)),
+            ] {
+                let settler = spawn_unit(&mut s, p, UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            spawn_unit(&mut s, VICTIM_A, UnitKind::Scout, Hex::from_offset(16, 4));
+            spawn_unit(&mut s, ALLY_C, UnitKind::Scout, Hex::from_offset(16, 6));
+            s.turn = 20;
+            for p in &mut s.players {
+                p.gold = 1000;
+            }
+            visibility::update_explored(&mut s);
+            let teams = s.teams();
+            s.diplomacy.as_mut().unwrap().meet_all(&teams);
+            s
+        };
+
+        let sign_alliance = |s: &GameState, from: PlayerId, to: PlayerId| -> GameState {
+            let (s, _) = resolve_turn(
+                s,
+                &BTreeMap::from([(
+                    from,
+                    vec![Order::ProposeTreaty {
+                        to: s.team_of(to),
+                        kind: TreatyKind::Alliance,
+                        gold: 0,
+                    }],
+                )]),
+            );
+            let proposal = s
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .proposals
+                .iter()
+                .find(|p| p.from == s.team_of(from) && p.to == s.team_of(to))
+                .expect("alliance proposal")
+                .id;
+            let (s, events) = resolve_turn(
+                &s,
+                &BTreeMap::from([(
+                    to,
+                    vec![Order::RespondToProposal {
+                        proposal,
+                        accept: true,
+                        explanation: None,
+                    }],
+                )]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::TreatyActivated { .. })),
+                "alliance must activate: {events:?}"
+            );
+            s
+        };
+
+        let declare_war = |s: &GameState, by: PlayerId, against: PlayerId| -> GameState {
+            let (s, events) = resolve_turn(
+                s,
+                &BTreeMap::from([(
+                    by,
+                    vec![Order::DeclareWar {
+                        against: s.team_of(against),
+                        breach: false,
+                    }],
+                )]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::WarDeclared { .. })),
+                "war must be declared: {events:?}"
+            );
+            s
+        };
+
+        let eval = |s: &GameState, viewer: PlayerId| -> (u32, i32) {
+            let v = player_view(s, viewer);
+            let mut model = OpponentAssessments::default();
+            model.update(&v);
+            let declared = model.rivals[&AGGRESSOR_B].declared_wars;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.opponents = Some(&model);
+            p.decisions.rival_redeclare_percent = 100;
+            (declared, p.rival_redeclare_permille(s.team_of(AGGRESSOR_B)))
+        };
+
+        // 1. Same-turn declaration against a pre-existing alliance: A and C are allied first,
+        //    then B directly declares war on A. Engine `start_war_effects` gives both (A, B)
+        //    and (C, B) identical war_id, declarers, and effective_turn.
+        let same_turn = sign_alliance(&base_state(), VICTIM_A, ALLY_C);
+        let same_turn = declare_war(&same_turn, AGGRESSOR_B, VICTIM_A);
+        let d = same_turn.diplomacy.as_ref().unwrap();
+        let rel_ab = d.relation(TeamId(0), TeamId(1)).unwrap();
+        let rel_cb = d.relation(TeamId(2), TeamId(1)).unwrap();
+        assert_eq!(rel_ab.state, RelationState::War);
+        assert_eq!(rel_cb.state, RelationState::War);
+        assert_eq!(rel_ab.war_id, rel_cb.war_id);
+        assert_eq!(rel_ab.declarers, rel_cb.declarers);
+        assert_eq!(rel_ab.effective_turn, rel_cb.effective_turn);
+
+        let (decl_a, risk_a) = eval(&same_turn, VICTIM_A);
+        let (decl_c, risk_c) = eval(&same_turn, ALLY_C);
+        assert_eq!(decl_a, 1, "A counts 1 distinct initiated war, not 2");
+        assert_eq!(decl_c, 1, "C counts 1 distinct initiated war, not 2");
+        assert_eq!(
+            risk_a, 400,
+            "direct victim A must retain +250 redeclaration-risk evidence (150 * 1 + 250)"
+        );
+        assert_eq!(
+            risk_c, 400,
+            "same-turn defending ally C conservatively retains +250 because PlayerView cannot distinguish A from C"
+        );
+
+        // 2. Later alliance join: B declares war on A first, then A and C sign an Alliance on
+        //    later turns so C joins via `alliance_effects` with a strictly later effective_turn.
+        let later_join = declare_war(&base_state(), AGGRESSOR_B, VICTIM_A);
+        let later_join = sign_alliance(&later_join, VICTIM_A, ALLY_C);
+        let d = later_join.diplomacy.as_ref().unwrap();
+        let rel_ab = d.relation(TeamId(0), TeamId(1)).unwrap();
+        let rel_cb = d.relation(TeamId(2), TeamId(1)).unwrap();
+        assert_eq!(rel_ab.state, RelationState::War);
+        assert_eq!(rel_cb.state, RelationState::War);
+        assert_eq!(rel_ab.war_id, rel_cb.war_id);
+        assert_eq!(rel_ab.declarers, rel_cb.declarers);
+        assert!(
+            rel_ab.effective_turn < rel_cb.effective_turn,
+            "later join must have strictly later effective_turn: {} vs {}",
+            rel_ab.effective_turn,
+            rel_cb.effective_turn
+        );
+
+        let (decl_a, risk_a) = eval(&later_join, VICTIM_A);
+        let (decl_c, risk_c) = eval(&later_join, ALLY_C);
+        assert_eq!(decl_a, 1, "A counts 1 distinct initiated war, not 2");
+        assert_eq!(decl_c, 1, "C counts 1 distinct initiated war, not 2");
+        assert_eq!(
+            risk_a, 400,
+            "original victim A keeps +250 direct-declaration evidence when ally C joins later"
+        );
+        assert_eq!(
+            risk_c, 150,
+            "later-joining ally C drops phantom +250 while keeping genuine past-war distrust (150 * 1)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod multifront_tests {
+    use super::*;
+    use crate::Knobs;
+    use crate::fixture::{ME, ViewBuilder, off};
+    use legatum_core::diplomacy::{DiplomaticAction, PeaceProposal, ProposalId, Relation};
+    use legatum_core::view::{TeamStanding, VictoryHold};
+    use legatum_core::{CityId, Faction, PlayerId};
+
+    fn multi_war_view(wars: &[u8], armies: &[(u8, i32)]) -> PlayerView {
+        let mut v = ViewBuilder::new(30, 20)
+            .city(1, ME, off(6, 10), 4)
+            .city(2, PlayerId(1), off(12, 10), 3)
+            .city(3, PlayerId(2), off(18, 10), 3)
+            .city(4, PlayerId(3), off(12, 4), 3)
+            .build();
+        v.turn = 110;
+        v.diplomacy.legacy = false;
+        v.diplomacy.deals = true;
+        v.diplomacy.relations.clear();
+        v.diplomacy.actions.clear();
+        for p in &mut v.players {
+            let id = p.id.0;
+            p.team = TeamId(id);
+            p.faction = if id == 0 {
+                Faction::Sparta
+            } else {
+                Faction::Egypt
+            };
+            p.alive = true;
+            p.cities = 3;
+            p.army = armies
+                .iter()
+                .find(|(pid, _)| *pid == id)
+                .map_or(100, |(_, a)| *a);
+            p.gold = 400;
+        }
+        v.standings = (0..4)
+            .map(|id| TeamStanding {
+                team: TeamId(id),
+                members: vec![PlayerId(id)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            })
+            .collect::<Vec<_>>()
+            .into();
+        for other in 1..4u8 {
+            let at_war = wars.contains(&other);
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: TeamId(other),
+                state: if at_war {
+                    RelationState::War
+                } else {
+                    RelationState::Peace
+                },
+                effective_turn: 30,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: at_war.then_some(other as u32),
+                declarers: if at_war { vec![v.team] } else { Vec::new() },
+            });
+            v.diplomacy.actions.push(DiplomaticAction {
+                order: if at_war {
+                    Order::ProposeTreaty {
+                        to: TeamId(other),
+                        kind: TreatyKind::Peace,
+                        gold: 0,
+                    }
+                } else {
+                    Order::DeclareWar {
+                        against: TeamId(other),
+                        breach: false,
+                    }
+                },
+                effective_turn: 60,
+                blocked_reason: None,
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+                cost: 0,
+                upkeep: 0,
+                betrayal: false,
+            });
+        }
+        v
+    }
+
+    fn multifront_planner(v: &PlayerView, faction: Faction) -> Planner<'_> {
+        let mut p = Planner::new(v, Knobs::for_faction(faction), faction, 1);
+        p.decisions.multifront_war_cap = 1;
+        p
+    }
+
+    #[test]
+    fn refuses_third_front_war_unless_vp_hold_emergency() {
+        let mut v = multi_war_view(&[1, 2], &[(0, 180), (1, 100), (2, 100), (3, 80)]);
+        let mut p = multifront_planner(&v, Faction::Sparta);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(3),
+                target: CityId(4),
+            },
+            start_turn: 60,
+            review_turn: 65,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(p.multifront_war_blocked(TeamId(3)));
+        p.plan_diplomacy();
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(3))),
+            "AI already in 2 active wars must not declare a 3rd offensive war"
+        );
+
+        // A VP-hold containment emergency on TeamId(3) overrides the multi-front cap.
+        let mut standings = v.standings.to_vec();
+        standings
+            .iter_mut()
+            .find(|s| s.team == TeamId(3))
+            .unwrap()
+            .victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        v.standings = standings.into();
+        let mut p_hold = multifront_planner(&v, Faction::Sparta);
+        p_hold.difficulty = legatum_core::AiDifficulty::Hard;
+        p_hold.plan_routing = true;
+        p_hold.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(3),
+                target: CityId(4),
+            },
+            start_turn: 60,
+            review_turn: 65,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(!p_hold.multifront_war_blocked(TeamId(3)));
+        p_hold.plan_diplomacy();
+        assert!(
+            p_hold
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(3))),
+            "VP-hold containment emergency must still be able to declare war"
+        );
+    }
+
+    #[test]
+    fn refuses_second_front_when_outnumbered_in_existing_war() {
+        let v_outnumbered = multi_war_view(&[1], &[(0, 80), (1, 150), (2, 80), (3, 80)]);
+        let p = multifront_planner(&v_outnumbered, Faction::Sparta);
+        assert!(p.multifront_war_blocked(TeamId(2)));
+
+        let v_strong = multi_war_view(&[1], &[(0, 200), (1, 100), (2, 80), (3, 80)]);
+        let p_strong = multifront_planner(&v_strong, Faction::Sparta);
+        assert!(!p_strong.multifront_war_blocked(TeamId(2)));
+    }
+
+    #[test]
+    fn multi_front_war_evaluates_secondary_peace_more_favorably_than_one_v_one() {
+        let order = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Peace,
+            gold: 0,
+        };
+        let offer = PeaceProposal {
+            id: ProposalId(11),
+            kind: TreatyKind::Peace,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 60,
+            respond_by: 61,
+            relation_version: 1,
+            gold: 0,
+            consents: vec![TeamId(1)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(0), TeamId(1)],
+            explanation: None,
+        };
+
+        // 1v1 war: Sparta (150) vs Team 1 (100). Sparta is winning and refuses free peace.
+        let v_1v1 = multi_war_view(&[1], &[(0, 150), (1, 100), (2, 140), (3, 120)]);
+        let p_1v1 = multifront_planner(&v_1v1, Faction::Sparta);
+        assert_eq!(p_1v1.secondary_front_peace_bonus(TeamId(1)), 0);
+        assert!(p_1v1.winning_war(TeamId(1)));
+        let one_v_one_terms: i32 = p_1v1
+            .peace_terms(TeamId(1), 20, 50, false)
+            .iter()
+            .map(|(_, x)| x)
+            .sum();
+
+        // 3-front war: Sparta (150) vs Team 1 (100), Team 2 (140), Team 3 (120) -> 360 total!
+        let v_multi = multi_war_view(&[1, 2, 3], &[(0, 150), (1, 100), (2, 140), (3, 120)]);
+        let p_multi = multifront_planner(&v_multi, Faction::Sparta);
+        assert!(p_multi.secondary_front_peace_bonus(TeamId(1)) > 0);
+        assert!(
+            !p_multi.winning_war(TeamId(1)),
+            "outnumbered across 3 fronts must not treat a single secondary front as winning"
+        );
+        let multi_terms: i32 = p_multi
+            .peace_terms(TeamId(1), 20, 50, false)
+            .iter()
+            .map(|(_, x)| x)
+            .sum();
+        assert!(
+            multi_terms > one_v_one_terms,
+            "multi-front peace terms ({multi_terms}) should exceed 1v1 ({one_v_one_terms})"
+        );
+        let base_score = p_multi.treaty_score(
+            TeamId(1),
+            TreatyKind::Peace,
+            &order,
+            &TreatyBudget::of(&v_multi),
+        );
+        let deal_score = p_multi.deal_response_score(&offer, TeamId(1), base_score);
+        assert!(
+            deal_score.is_some_and(|s| s >= 0),
+            "overextended 3-front AI should accept free Peace with secondary rival, got {deal_score:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_declaration_when_automatic_defender_joins_create_three_or_more_fronts() {
+        use legatum_core::diplomacy::NewWar;
+
+        // 1 existing war (Team 1) + declaring on Team 2 with 2 defending allies (Teams 3 and 4)
+        // would immediately create 4 fronts.
+        let mut v = ViewBuilder::new(30, 20)
+            .city(1, ME, off(6, 10), 4)
+            .city(2, PlayerId(1), off(12, 10), 3)
+            .city(3, PlayerId(2), off(18, 10), 3)
+            .city(4, PlayerId(3), off(12, 4), 3)
+            .city(5, PlayerId(4), off(18, 4), 3)
+            .build();
+        if !v.players.iter().any(|p| p.id == PlayerId(4)) {
+            let mut p4 = v.players[1].clone();
+            p4.id = PlayerId(4);
+            p4.team = TeamId(4);
+            v.players.push(p4);
+        }
+        v.turn = 110;
+        v.diplomacy.legacy = false;
+        v.diplomacy.deals = true;
+        v.diplomacy.relations.clear();
+        v.diplomacy.actions.clear();
+        for p in &mut v.players {
+            let id = p.id.0;
+            p.team = TeamId(id);
+            p.faction = if id == 0 {
+                Faction::Sparta
+            } else {
+                Faction::Egypt
+            };
+            p.alive = true;
+            p.cities = 3;
+            p.army = if id == 0 { 220 } else { 80 };
+            p.gold = 400;
+        }
+        v.standings = (0..5)
+            .map(|id| TeamStanding {
+                team: TeamId(id),
+                members: vec![PlayerId(id)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            })
+            .collect::<Vec<_>>()
+            .into();
+        for other in 1..5u8 {
+            let at_war = other == 1;
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: TeamId(other),
+                state: if at_war {
+                    RelationState::War
+                } else {
+                    RelationState::Peace
+                },
+                effective_turn: 30,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: at_war.then_some(1),
+                declarers: if at_war { vec![v.team] } else { Vec::new() },
+            });
+        }
+        // Declaring on Team 2 automatically pulls in defending allies Team 3 and Team 4.
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: Order::DeclareWar {
+                against: TeamId(2),
+                breach: false,
+            },
+            effective_turn: 110,
+            blocked_reason: None,
+            new_wars: vec![
+                NewWar {
+                    team: TeamId(3),
+                    enemy: v.team,
+                },
+                NewWar {
+                    team: TeamId(4),
+                    enemy: v.team,
+                },
+            ],
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+        });
+        let mut p = multifront_planner(&v, Faction::Sparta);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(2),
+                target: CityId(3),
+            },
+            start_turn: 105,
+            review_turn: 110,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert_eq!(p.prospective_war_teams(TeamId(2)).len(), 4);
+        assert!(
+            p.multifront_war_blocked(TeamId(2)),
+            "1 existing war + target + 2 defending allies = 4 fronts must be blocked"
+        );
+        p.plan_diplomacy();
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(2))),
+            "must not emit DeclareWar when automatic defender joins create 4 fronts"
+        );
+
+        // Deduplication: if the only defending ally in new_wars is Team 1 (already at war with us),
+        // declaring on Team 2 creates only 2 distinct fronts, so a strong army is not blocked.
+        v.diplomacy.actions[0].new_wars = vec![
+            NewWar {
+                team: TeamId(1),
+                enemy: v.team,
+            },
+            NewWar {
+                team: TeamId(1),
+                enemy: v.team,
+            },
+        ];
+        let p_dedup = multifront_planner(&v, Faction::Sparta);
+        assert_eq!(p_dedup.prospective_war_teams(TeamId(2)).len(), 2);
+        assert!(
+            !p_dedup.multifront_war_blocked(TeamId(2)),
+            "deduplicated existing enemy in new_wars must not count as a 3rd front"
+        );
+    }
+
+    #[test]
+    fn rome_opening_path_respects_multifront_war_cap() {
+        use legatum_core::UnitKind;
+
+        let build_opening = |wars: &[u8]| {
+            let mut v = ViewBuilder::new(28, 18)
+                .faction(Faction::Rome)
+                .city(1, ME, off(4, 8), 3)
+                .city(2, PlayerId(1), off(18, 14), 3)
+                .city(3, PlayerId(2), off(22, 14), 3)
+                .city(4, PlayerId(3), off(10, 8), 3)
+                .unit(1, ME, UnitKind::Spearman, off(9, 8))
+                .unit(2, ME, UnitKind::Spearman, off(9, 9))
+                .unit(3, ME, UnitKind::Spearman, off(8, 8))
+                .build();
+            v.turn = 19;
+            v.diplomacy.legacy = false;
+            v.diplomacy.deals = true;
+            v.diplomacy.relations.clear();
+            v.diplomacy.actions.clear();
+            for p in &mut v.players {
+                let id = p.id.0;
+                p.team = TeamId(id);
+                p.faction = if id == 0 {
+                    Faction::Rome
+                } else {
+                    Faction::Egypt
+                };
+                p.alive = true;
+                p.cities = 1;
+                p.army = if id == 0 { 160 } else { 80 };
+                p.gold = 200;
+            }
+            v.standings = (0..4)
+                .map(|id| TeamStanding {
+                    team: TeamId(id),
+                    members: vec![PlayerId(id)],
+                    vp: 1,
+                    target: 10,
+                    victory_hold: None,
+                })
+                .collect::<Vec<_>>()
+                .into();
+            for other in 1..4u8 {
+                let at_war = wars.contains(&other);
+                v.diplomacy.relations.push(Relation {
+                    a: v.team,
+                    b: TeamId(other),
+                    state: if at_war {
+                        RelationState::War
+                    } else {
+                        RelationState::Peace
+                    },
+                    effective_turn: 10,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: at_war.then_some(other as u32),
+                    declarers: if at_war { vec![v.team] } else { Vec::new() },
+                });
+                if !at_war {
+                    v.diplomacy.actions.push(DiplomaticAction {
+                        order: Order::DeclareWar {
+                            against: TeamId(other),
+                            breach: false,
+                        },
+                        effective_turn: 19,
+                        blocked_reason: None,
+                        new_wars: Vec::new(),
+                        calls: Vec::new(),
+                        also_agree: Vec::new(),
+                        cost: 0,
+                        upkeep: 0,
+                        betrayal: false,
+                    });
+                }
+            }
+            v
+        };
+
+        // Sanity check: with 0 existing wars, the Roman opening path declares on Team 3.
+        let v_clear = build_opening(&[]);
+        let mut p_clear = multifront_planner(&v_clear, Faction::Rome);
+        p_clear.difficulty = legatum_core::AiDifficulty::Hard;
+        p_clear.campaigns.rome_opening_target = Some(CityId(4));
+        let opening_city = p_clear.rome_opening_city().expect("active opening target");
+        assert!(p_clear.rome_opening_ready(opening_city));
+        p_clear.plan_diplomacy();
+        assert!(
+            p_clear.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar {
+                    against,
+                    breach: false
+                } if *against == TeamId(3)
+            )),
+            "Roman opening with 0 existing wars should declare on its ready target"
+        );
+
+        // With 2 existing wars (Teams 1 and 2), the same ready opening target must be capped.
+        let v_two_wars = build_opening(&[1, 2]);
+        let mut p_capped = multifront_planner(&v_two_wars, Faction::Rome);
+        p_capped.difficulty = legatum_core::AiDifficulty::Hard;
+        p_capped.campaigns.rome_opening_target = Some(CityId(4));
+        let opening_city = p_capped.rome_opening_city().expect("active opening target");
+        assert!(p_capped.rome_opening_ready(opening_city));
+        assert!(p_capped.multifront_war_blocked(TeamId(3)));
+        p_capped.plan_diplomacy();
+        assert!(
+            !p_capped
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(3))),
+            "Roman/Spartan opening path must not bypass the multi-front war cap"
+        );
+    }
+
+    #[test]
+    fn dominant_army_fighting_two_weak_opponents_treats_secondary_front_as_overextended() {
+        // Dominant army (400) fighting two weak opponents (Team 1 = 50, Team 2 = 60; total = 110).
+        // Neither endangered, collapsing, nor outnumbered (400 >= 150% of 110).
+        let v = multi_war_view(&[1, 2], &[(0, 400), (1, 50), (2, 60), (3, 50)]);
+        let mut p = multifront_planner(&v, Faction::Sparta);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.campaigns.held_capture = Some((CityId(1), Vec::new()));
+
+        assert!(!p.endangered());
+        assert!(!p.collapsing());
+        assert!(!p.losing_war(TeamId(1)));
+        assert!(
+            p.winning_war(TeamId(1)),
+            "400 vs combined 110 (>= 150%) is still winning"
+        );
+
+        // Secondary-front consolidation policy still activates for the weaker front (Team 1),
+        // bypassing redeclaration and no-plan 130%-strength refusals without danger or collapse.
+        assert!(p.secondary_front_peace_bonus(TeamId(1)) > 0);
+        assert!(p.overextended_multifront(TeamId(1)));
+        assert!(
+            !p.peace_would_be_broken(TeamId(1)),
+            "overextended_multifront bypasses peace_would_be_broken even when dominant"
+        );
+        let (pursue, reason) = p.wants_peace_why(TeamId(1));
+        assert!(
+            pursue && reason == "multi-front overextension",
+            "expected multi-front overextension peace pursuit without plan, got ({pursue}, {reason})"
+        );
+
+        // Because the dominant AI is still winning overall, deals still ask tribute and refuse
+        // an unpaid Peace offer when tribute > 0.
+        assert!(
+            p.offer_gold(TeamId(1), TreatyKind::Peace) < 0,
+            "dominant winning AI still asks tribute in its own Peace offer"
+        );
+        let free_offer = PeaceProposal {
+            id: ProposalId(12),
+            kind: TreatyKind::Peace,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 110,
+            respond_by: 111,
+            relation_version: 1,
+            gold: 0,
+            consents: vec![TeamId(1)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(0), TeamId(1)],
+            explanation: None,
+        };
+        let deal_score = p.deal_response_score(&free_offer, TeamId(1), Some(40));
+        assert!(
+            deal_score.is_none_or(|s| s < 0),
+            "dominant winning AI still refuses unpaid Peace below half its tribute ask, got {deal_score:?}"
+        );
+    }
+
+    #[test]
+    fn default_gene_zero_preserves_shipped_multifront_behavior() {
+        assert_eq!(
+            crate::DecisionParams::default().multifront_war_cap,
+            0,
+            "multifront_war_cap must default to 0 pending paired hill_suite acceptance"
+        );
+
+        // With default multifront_war_cap == 0, a 3rd front is not blocked by the cap.
+        let v_third = multi_war_view(&[1, 2], &[(0, 180), (1, 100), (2, 100), (3, 80)]);
+        let mut p_third = Planner::new(
+            &v_third,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        p_third.difficulty = legatum_core::AiDifficulty::Hard;
+        p_third.plan_routing = true;
+        p_third.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(3),
+                target: CityId(4),
+            },
+            start_turn: 60,
+            review_turn: 65,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(!p_third.multifront_war_blocked(TeamId(3)));
+        p_third.plan_diplomacy();
+        assert!(
+            p_third
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(3))),
+            "default multifront_war_cap == 0 must preserve shipped DeclareWar behavior"
+        );
+
+        // With default multifront_war_cap == 0, secondary-front peace bonus is 0 and
+        // deals winning_war / losing_war retain shipped pairwise strength comparisons.
+        let v_multi = multi_war_view(&[1, 2, 3], &[(0, 150), (1, 100), (2, 140), (3, 120)]);
+        let p_multi = Planner::new(
+            &v_multi,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        assert_eq!(p_multi.secondary_front_peace_bonus(TeamId(1)), 0);
+        assert!(!p_multi.overextended_multifront(TeamId(1)));
+        assert!(
+            p_multi.winning_war(TeamId(1)),
+            "default gene 0 preserves shipped pairwise winning_war (150 >= 150% of 100)"
+        );
+        assert!(
+            !p_multi.losing_war(TeamId(1)),
+            "default gene 0 preserves shipped pairwise losing_war (not combined-enemy)"
+        );
     }
 }

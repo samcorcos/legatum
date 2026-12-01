@@ -15,6 +15,7 @@ export interface LiveViewEngine {
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
+  player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
 }
 
 interface LiveViewBinding {
@@ -33,7 +34,7 @@ export function registerLiveView(view: PlayerView, player: number, engine: LiveV
   liveViews.set(view, { player, engine, isCurrent });
 }
 
-function liveEngineFor(view: PlayerView): { player: number; engine: LiveViewEngine } | null {
+export function liveEngineFor(view: PlayerView): { player: number; engine: LiveViewEngine } | null {
   const binding = liveViews.get(view);
   return binding && binding.isCurrent() ? { player: binding.player, engine: binding.engine } : null;
 }

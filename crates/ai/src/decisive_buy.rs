@@ -67,9 +67,7 @@ impl Planner<'_> {
     /// Gold a decisive purchase must leave: the deficit runway and the defense floor, never
     /// the goal savings. A held Swiss hoard scores a live VP, so it stays whole.
     fn decisive_floor(&self) -> i32 {
-        let deficit = self.decisions.reserve_deficit_turns
-            * (-self.view().economy.gold_per_turn.total).max(0);
-        let floor = 100.max(deficit);
+        let floor = 100.max(self.deficit_reserve());
         if self.hoard_held() {
             floor.max(self.ordinary_gold_reserve())
         } else {

@@ -1140,6 +1140,9 @@ pub fn ranged_target(
         .get(&unit)
         .filter(|u| u.owner == player)
         .ok_or_else(|| "That unit is not yours".to_string())?;
+    if let Some(reason) = super::occupation::ranged_refusal(state, u) {
+        return Err(reason);
+    }
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
@@ -1148,7 +1151,7 @@ pub fn ranged_target(
         return Err(format!("{} has no ranged attack", data::unit_name(u.kind)));
     }
     let dist = u.pos.distance(target);
-    if dist < 1 || dist > stats.range {
+    if dist < 1 || (!data::has_unlimited_air_range(u.kind) && dist > stats.range) {
         return Err(format!(
             "target is out of range: {dist} tiles away, range {}",
             stats.range
