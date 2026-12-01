@@ -692,7 +692,7 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
   expect(toggle).not.toBeNull();
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe(`Unavailable wonders (${7 - buildableCount})`);
+  expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
   expect(section.textContent).toContain('Wonders are built with Production only');
@@ -701,8 +701,8 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
   act(() => toggle.click());
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7 - buildableCount);
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
 });
 
@@ -713,15 +713,15 @@ it('collapses unavailable wonders by default and reveals their blockers when exp
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe('Unavailable wonders (7)');
+  expect(toggle.textContent).toBe('Unavailable wonders (9)');
   // Actionable unit blocker (Settler needing 2 population) stays visible inline.
   const settler = container.querySelector('.production-choice[data-item="u:Settler"]')!;
   expect(settler.getAttribute('data-unavailable')).toBe('true');
   expect(settler.querySelector('.prod-unavailable')?.textContent).toMatch(/Needs 2 population/);
   act(() => toggle.click());
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7);
+  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
+  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9);
   expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
 });
 
@@ -781,7 +781,7 @@ it('summarizes when another city is building a wonder or when the empire reached
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle.textContent).toBe('Unavailable wonders (7) · Athens is building Library of Alexandria');
+  expect(toggle.textContent).toBe('Unavailable wonders (9) · Athens is building Library of Alexandria');
   act(() => toggle.click());
   expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Athens');
 
@@ -795,9 +795,9 @@ it('summarizes when another city is building a wonder or when the empire reached
   act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
 
   const completedSection = container.querySelector('.cp-great-works')!;
-  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(7);
+  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(9);
   const completedToggle = completedSection.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(completedToggle.textContent).toBe('Unavailable wonders (7) · Wonder limit reached');
+  expect(completedToggle.textContent).toBe('Unavailable wonders (9) · Wonder limit reached');
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {

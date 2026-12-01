@@ -3,7 +3,7 @@ import { coreFixture } from './coreFixture';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement } from '../data';
 import { fromOffset, hexEq, neighbors, within } from '../hex';
 import type { BuildingKind, Event, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
@@ -60,7 +60,9 @@ function block(s: MState, c: MCity, owner: number, kind: UnitKind = 'Spearman') 
 
 function greatWorkFixture(building: BuildingKind) {
   const result = fixture();
-  if (building === 'Fab18') result.s.players[0].techs.push('FusionPower');
+  // The fixture knows the first 30 technologies; a later wonder also needs its own.
+  const tech = BUILDING_STATS[building].requires;
+  if (tech && !result.s.players[0].techs.includes(tech)) result.s.players[0].techs.push(tech);
   const { a, b } = result;
   const required = greatWorkRequirement(building)?.[0];
   for (const c of [a, b]) {

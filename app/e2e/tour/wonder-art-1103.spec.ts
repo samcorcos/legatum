@@ -13,8 +13,8 @@ import type { BuildingKind, TechId } from '../../src/types';
 import { SIZES, frameHall, loadFixture, shot, type GameWindow } from './helpers';
 
 const WORKS: [BuildingKind, string][] = [
-  ['MaribDam', 'pyramids'], ['GreatLibrary', 'great-library'], ['GrandCanal', 'hagia-sophia'], ['SuezCanal', 'grand-bazaar'],
-  ['HighlandParkFordPlant', 'royal-arsenal'], ['KennedySpaceCenter', 'eiffel-tower'], ['Fab18', 'iter-reactor'],
+  ['MaribDam', 'marib-dam'], ['GreatLibrary', 'great-library'], ['GrandCanal', 'grand-canal'], ['SuezCanal', 'suez-canal'],
+  ['HighlandParkFordPlant', 'highland-park'], ['KennedySpaceCenter', 'kennedy-space-center'], ['Fab18', 'fab-18'],
 ];
 
 for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
@@ -82,7 +82,7 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
     const city = s.cities[0];
     await loadFixture(page, coreFixture(s), 12);
     const site = ring(city.pos, 2)[4];
-    for (const [building, name] of [['MaribDam', 'pyramids'], ['GrandCanal', 'hagia-sophia'], ['KennedySpaceCenter', 'eiffel-tower'], ['Fab18', 'iter-reactor'], ['GreatLibrary', 'great-library']] as const) {
+    for (const [building, name] of [['MaribDam', 'marib-dam'], ['GrandCanal', 'grand-canal'], ['KennedySpaceCenter', 'kennedy-space-center'], ['Fab18', 'fab-18'], ['GreatLibrary', 'great-library']] as const) {
       for (const [stage, progress] of [[1, 200], [2, 550], [3, 850], [4, 1000]] as const) {
         await page.evaluate(({ cityId, building, tile, hex, progress, stage }) => {
           const game = (window as unknown as GameWindow).legatum;

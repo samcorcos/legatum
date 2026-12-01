@@ -527,8 +527,8 @@ describe('world wonder moments', () => {
       { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building: 'MaribDam', tile: { q: c.pos.q + 1, r: c.pos.r } } },
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 2, again: false },
     ], 0, view, view);
-    expect(card).toMatchObject({ tier: 'legendary', title: 'MaribDam', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
-    expect(card.effect).toBe(`+2 VP while you hold it · +1 Production in ${c.name} · only one in the world`);
+    expect(card).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(card.effect).toBe(`+2 VP while you hold it · +1 Food in ${c.name} · only one in the world`);
     expect(card.details).toEqual(['Only one in the world: no other empire can build it.']);
   });
 
@@ -540,7 +540,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, withWonder(c.id, r.id));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'MaribDam', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
     expect(moments[0].loss).toBeFalsy();
   });
 
@@ -550,7 +550,7 @@ describe('world wonder moments', () => {
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
       { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, view);
-    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'MaribDam', place: c.name });
+    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'Marib Dam', place: c.name });
   });
 
   it('losing a wonder city is one loss card with the signed VP', () => {
@@ -561,7 +561,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: r.id, of: 0, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'MaribDam', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
   });
 
   it('a wonder destroyed with a razed city is a loss card that says it cannot be built again', () => {
@@ -569,7 +569,7 @@ describe('world wonder moments', () => {
     const [loss] = momentsForTurn([
       { type: 'CityRazed', city: c.id, from: 0, by: rival().id, at: c.pos, ordered: true },
       { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
-    ], 0, view, view).filter((m) => m.title === 'MaribDam');
+    ], 0, view, view).filter((m) => m.title === 'Marib Dam');
     expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−2 VP · destroyed with its city' });
     expect(loss.details).toContain('It can never be built again.');
   });

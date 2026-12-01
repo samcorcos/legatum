@@ -164,7 +164,7 @@ export const GLOSSARY: { canonical: string; meaning: string; synonyms: RegExp[] 
   { canonical: 'era objectives', meaning: 'the three ways to score an era\'s 1 VP', synonyms: [/\bera (goals|targets|tasks)\b/i] },
   { canonical: 'decadence', meaning: 'the cut to a leader\'s yields', synonyms: [/\b(lead|leader) penalty\b/i, /\bcomplacency penalty\b/i] },
   { canonical: 'at Peace, at War, Alliance', meaning: 'treaty states, capitalised', synonyms: [/\bat peace\b/, /\bat war\b/] },
-  { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|centers?|armor|honor|color|favor)\b/i] },
+  { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|armor|honor|color|favor)\b/i, /(?<!Kennedy Space )\bcenters?\b/i] }, // a proper name keeps its own spelling
   { canonical: 'supply', meaning: 'the Iron, Coal or other strategic resource your deposits give; each building or unit that needs it uses 1 while it exists', synonyms: [/\bstockpil(e|es|ed|ing)\b/i, /\bstored (Iron|Niter|Coal|Oil|Silicon)\b/i, /\b(Iron|Niter|Coal|Oil|Silicon) (per|a|each) turn\b/i] },
   { canonical: 'interest', meaning: 'Switzerland\'s Gold from its treasury', synonyms: [/\btreasury (bonus|yield)\b/i] },
   { canonical: 'Share the Learning', meaning: 'Athens\' goal and its broadcast of free technologies; the code\'s old name for it was the Signal (8.9.14 UI review, 2026-10-28: "shared the Signal" survived the rename)', synonyms: [/\b(?:share|shares|shared|sharing) the Signal\b/i, /\bthe Signal is (?:not )?shared\b/i, /\bSignal broadcast\b/i] },

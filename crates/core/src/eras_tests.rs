@@ -838,6 +838,9 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(format!("{kind:?}"), pascal(data::unit_name(kind)));
     }
     for kind in BuildingKind::ALL {
+        if kind == BuildingKind::GreatLibrary {
+            continue; // the Library of Alexandria keeps `GreatLibrary` (see above)
+        }
         assert_eq!(format!("{kind:?}"), pascal(data::building_name(kind)));
     }
     // The order of the variants did not move: derived `Ord` and every `ALL` index follow it.

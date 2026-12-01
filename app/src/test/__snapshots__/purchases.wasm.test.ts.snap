@@ -2455,7 +2455,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 18,
-  "science": 30,
+  "science": 31,
 }
 `;
 
@@ -2964,7 +2964,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 27,
-  "science": 30,
+  "science": 31,
 }
 `;
 
@@ -3522,7 +3522,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -4031,7 +4031,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -4589,7 +4589,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -5098,7 +5098,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -5656,7 +5656,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -6165,7 +6165,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -6723,7 +6723,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 20,
   "gold": 9,
   "production": 21,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -7232,7 +7232,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 20,
   "gold": 9,
   "production": 31,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -7795,7 +7795,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 24,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -8309,7 +8309,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 24,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -8867,7 +8867,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -9376,7 +9376,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -9934,7 +9934,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -10443,7 +10443,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -11001,7 +11001,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -11510,7 +11510,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -12068,7 +12068,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 13,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -12577,7 +12577,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 13,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -13201,7 +13201,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;
@@ -13210,7 +13210,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;
@@ -13219,7 +13219,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;

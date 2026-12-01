@@ -146,7 +146,7 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
     expect(line.boxes.map((b) => b.state)).toEqual(['held', 'open']);
     expect(line.open).toBe(2);
     expect(line.how).toBe('Build the Library of Alexandria');
-    expect(line.detail).toContain('MaribDam');
+    expect(line.detail).toContain('Marib Dam');
     expect(line.detail).toContain('still build one world wonder');
   });
 });
