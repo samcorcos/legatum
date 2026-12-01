@@ -145,7 +145,8 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   a city centre on a resource counts as improved). Before that the tile is plain land, and its bonus
   is not in the city's "Resources" line. The city breakdown names each improved resource with its
   improvement ("Resources: Wheat (Farm), Iron (Mine)"). A terrain improvement standing on a deposit it
-  doesn't match (a Farm on newly revealed Oil) is listed under "Improvements" as itself, not as the resource.
+  doesn't match (a Farm on newly revealed Oil) is listed under "Improvements" as itself, not as the resource
+  (`economy.rs::yields_base`, `improvements::has_resource_improvement`).
 - **Nine improvement kinds cover resources and non-resource terrain** (`kind_for`, `terrain_kind`):
   - **Resource tiles:** Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron, Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). No extra unlock tech beyond knowing the resource.
   - **Non-resource terrain tiles** (#526; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`):
