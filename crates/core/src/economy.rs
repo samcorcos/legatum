@@ -653,7 +653,14 @@ fn yields_base<const FULL: bool>(
         let is_centre = *h == city.pos;
         let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
-            if let Some(resource) = tile.resource.filter(|r| crate::resources::known(*r, knows)) {
+            // A known resource counts as a resource only when its own works (or the city centre)
+            // yield it; a mismatched terrain improvement on the deposit (a Farm on Oil) is listed
+            // as that improvement.
+            if let Some(resource) = tile
+                .resource
+                .filter(|r| crate::resources::known(*r, knows))
+                .filter(|r| is_centre || crate::improvements::has_resource_improvement(tile, *r))
+            {
                 resources += bonus;
                 if FULL {
                     let kind = crate::improvements::kind_for(resource);
@@ -668,7 +675,10 @@ fn yields_base<const FULL: bool>(
                         )
                     });
                 }
-            } else if let Some(kind) = crate::improvements::terrain_kind(tile.terrain) {
+            } else if let Some(kind) = tile
+                .terrain_improvement
+                .or_else(|| crate::improvements::terrain_kind(tile.terrain))
+            {
                 improvements += bonus;
                 if FULL {
                     let upgraded = crate::improvements::upgraded(kind, knows);
