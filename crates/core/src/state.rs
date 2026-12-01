@@ -949,6 +949,11 @@ pub struct GameState {
     /// Set when the game ends; `finished` with no winner is a draw.
     pub winner: Option<TeamId>,
     pub finished: bool,
+    /// Set when a single-player game is resumed after victory ("One more turn", rules 75).
+    /// Preserves `winner`, clears `finished`, and suppresses further victory / turn-limit ends.
+    /// Omitted when false, so saves, tapes and state hashes for normal games are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued_after_victory: bool,
     /// Victory by VP is won by holding the target for `data::VP_HOLD_TURNS` turn ends: a team is listed
     /// here from the end of the turn it reaches its VP target (count 1), with the number of
     /// consecutive turn ends it has been at or above that target. It leaves the map the moment it drops below the target (or
@@ -980,6 +985,47 @@ impl GameState {
     /// Dice and stochastic turn resolution use this stream; map and objectives use setup.seed.
     pub fn dice_seed(&self) -> u64 {
         self.dice_seed.unwrap_or(self.setup.seed)
+    }
+
+    /// Whether this game can resume after victory ("One more turn"): a finished single-player
+    /// game won by its living human seat that has not already continued.
+    pub fn can_continue_after_victory(&self) -> bool {
+        if !self.finished || self.continued_after_victory {
+            return false;
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return false;
+        };
+        if humans.next().is_some() {
+            return false;
+        }
+        human.alive && self.winner == Some(human.team)
+    }
+
+    /// Resume a won single-player game after victory ("One more turn"). Preserves `winner`,
+    /// sets `continued_after_victory = true`, and clears `finished` so normal turns resume
+    /// without re-triggering victory or turn-limit termination.
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        if self.continued_after_victory {
+            return Err("the game is already continuing after victory".into());
+        }
+        if !self.finished {
+            return Err("the game is not finished".into());
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return Err("only single-player games can continue after victory".into());
+        };
+        if humans.next().is_some() {
+            return Err("only single-player games can continue after victory".into());
+        }
+        if !human.alive || self.winner != Some(human.team) {
+            return Err("only a living victor can continue after victory".into());
+        }
+        self.continued_after_victory = true;
+        self.finished = false;
+        Ok(())
     }
 }
 

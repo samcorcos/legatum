@@ -511,6 +511,15 @@ impl Session {
         &self.last_orders
     }
 
+    /// Resume a won single-player game after victory ("One more turn").
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        self.state.continue_after_victory()?;
+        self.invalidate_state_hash();
+        self.pending = None;
+        self.planned = None;
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         let mut value = crate::json::state_to_value(&self.state);
         if let Some(history) = &self.history {
@@ -571,7 +580,12 @@ impl Session {
                 .last()
                 .map(|t| t.hash.clone())
                 .unwrap_or_else(|| history.tape.initial_hash.to_string());
-            if hash != session.state.hash().to_string() || history.tape.setup != session.state.setup
+            // A post-victory continued game freezes its archive at the victory turn, so later
+            // continued turns advance the state hash past the finalized archive's last turn.
+            let frozen_at_victory =
+                session.state.continued_after_victory && history.metadata.finished_at.is_some();
+            if (!frozen_at_victory && hash != session.state.hash().to_string())
+                || history.tape.setup != session.state.setup
             {
                 return Err("saved archive does not match game state".into());
             }

@@ -278,6 +278,7 @@ impl ViewBuilder {
                 standings: Default::default(),
                 winner: None,
                 finished: false,
+                continued_after_victory: false,
                 history: None,
             },
         };

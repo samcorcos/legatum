@@ -70,7 +70,8 @@ pub mod rules;
 /// 72: Core bug & balance batch (#519, #521, #570, #565, #586, #588, #591): same-turn `Order::Rebase` evacuates aircraft before voluntary `Order::Raze`; diplomatic transitions (`make_peace`, war/alliance/open-borders) mark teams met; city upkeep capped at 4 Gold/city (`CITY_UPKEEP_PER_CITY_CAP`); declined/expired Peace offers incur a 10-turn cooldown (`PEACE_OFFER_COOLDOWN_TURNS`; Open Borders/Alliance stay 5); Stealth Bombers have unlimited strike and recon range (`has_unlimited_air_range`); `Order::RangedAttack` clears `unit.goto`; Settler cost scales from live cities + owned Settlers (including buying and production-start). Save shape is unchanged.
 /// 73: Occupation lock (#593): occupation-locked garrison units cannot shoot (`Order::RangedAttack`) or enable `Order::SetAutoFire`; `occupation::hold_locked_units` assigns `StandingOrder::Sleep` (never `AutoFire`) to all locked units and downgrades any existing `AutoFire` to `Sleep`. Save shape is unchanged.
 /// 74: Egypt Growth queue advancement (#568): when an Egyptian city running `IndustryProject::Grow` has at least one item queued behind it, the next natural food-driven +1 population gain completes `Grow` and advances to the next queued item (after `produce()`). `Grow` with an empty queue remains indefinite. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 74;
+/// 75: Single-player "One more turn" post-victory continuation (#649): `GameState::continued_after_victory` (omitted when false) and `GameState::continue_after_victory()` resume a won single-player game with `finished = false` while preserving `winner` and suppressing further victory or turn-limit termination.
+pub const RULES_VERSION: u32 = 75;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

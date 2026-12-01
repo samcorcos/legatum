@@ -1220,6 +1220,16 @@ dialog.settings-modal {
   color: var(--ink-2);
   white-space: nowrap;
 }
+.turn-continued {
+  font: 600 10px/1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
 .tb-nav {
   height: 100%;
   padding: 2px 20px 0;

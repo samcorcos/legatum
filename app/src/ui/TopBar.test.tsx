@@ -131,3 +131,14 @@ it('names opted-in decadence in the Gold summary', () => {
   expect(document.querySelector('[data-testid="overreach-note"]')).toBeNull();
   expect(document.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`are cut by ${decadencePercent(100, { decadenceSlope: 45 })}%`);
 });
+
+it('shows a Post-victory badge and hides the turn limit when continuing after victory', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.turn = 295;
+  view.turn_limit = 300;
+  view.continued_after_victory = true;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid="continued-badge"]')?.textContent).toBe('Post-victory');
+  expect(container.querySelector('[data-testid="turn-of"]')).toBeNull();
+});
