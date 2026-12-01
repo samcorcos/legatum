@@ -256,5 +256,5 @@ it('explains Breach continuing eligibility after breaking Walls, capital/wonder 
 
 it('says barbarian guns fire over terrain once camps know Steel', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
-  expect(turns).toContain('From Steel, their Howitzers and later guns fire over hills and forests at units they can see, like yours.');
+  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
 });
