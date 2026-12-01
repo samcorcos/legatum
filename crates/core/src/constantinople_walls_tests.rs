@@ -1,4 +1,4 @@
-//! The Walls of Constantinople (rules 79, #487): Byzantium's goal and its capital's great walls.
+//! The Walls of Constantinople (rules 80, #487): Byzantium's goal and its capital's great walls.
 //! They keep the city's Walls at Byzantium's era level with a bar of `CONSTANTINOPLE_WALLS_HP`
 //! (about three times ordinary Walls early, five times late), recover after two turns without a hit, survive a breach (the Walls fall and
 //! rise again) and are destroyed by a capture. The siege tables at the end measure how long a
@@ -300,7 +300,7 @@ fn mean_breach(defender_era: u8, attacker_era: u8, ranged: usize, melee: usize) 
     (total * 10 / 16, failed)
 }
 
-// Measured 2026-12-01 at rules 79 (mean turns to breach over 16 dice seeds; a siege that
+// Measured 2026-12-01 at rules 80 (mean turns to breach over 16 dice seeds; a siege that
 // breaks first or lasts 15 turns counts as 16):
 //
 // | Byzantium's era | strong (3+3) | weak (2+1) | an era behind | an era ahead | 6+6 |

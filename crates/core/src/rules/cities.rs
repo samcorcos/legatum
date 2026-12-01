@@ -1566,7 +1566,7 @@ pub fn constantinople_walls_quiet(state: &GameState, c: &City) -> bool {
         .is_none_or(|t| t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS <= state.turn)
 }
 
-/// The Walls of Constantinople at the end of each turn (rules 79, #487), after city healing:
+/// The Walls of Constantinople at the end of each turn (rules 80, #487), after city healing:
 /// - **Era:** standing Walls rise to the owner's era level (`constantinople_walls_level`). A full
 ///   bar stays full; a damaged one keeps its current strength (the new levels arrive as damage),
 ///   so an era change never repairs it.

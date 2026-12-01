@@ -203,9 +203,9 @@ pub enum UnitKind {
     Crossbowman,
     #[serde(alias = "AssaultTrooper")]
     Musketman,
-    /// Retired (rules 79, #487): Byzantium's former Heir. No empire can train it and no rule reads
+    /// Retired (rules 80, #487): Byzantium's former Heir. No empire can train it and no rule reads
     /// it; the variant (and its place in `ALL`, whose indices are pinned) stays only so records
-    /// written before rules 79 still load (an old Heir is an ordinary 2-move civilian). The
+    /// written before rules 80 still load (an old Heir is an ordinary 2-move civilian). The
     /// concept is archived in `docs/archive/byzantine-heir.md`.
     #[serde(alias = "Heir")]
     HeirToTheThrone,
@@ -388,7 +388,7 @@ pub enum BuildingKind {
     /// Air Defence (Guided Missiles, Modern): intercepts air strikes on its own city like a
     /// Fighter on guard there, without using a hangar slot.
     AirDefence,
-    /// Byzantium's Walls of Constantinople (rules 79, #487): buildable only in its original
+    /// Byzantium's Walls of Constantinople (rules 80, #487): buildable only in its original
     /// capital. They keep that city's Walls at Byzantium's era level with a much larger bar that
     /// recovers after two turns without attack; a breach knocks the Walls down but not these,
     /// and a capture destroys them. While they stand Byzantium holds its goal (`goals`).

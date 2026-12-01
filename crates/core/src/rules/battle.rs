@@ -1661,7 +1661,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     for (building, _) in &plundered {
         c.buildings.remove(building);
     }
-    // A capture destroys the Walls of Constantinople and the Walls they kept (rules 79, #487):
+    // A capture destroys the Walls of Constantinople and the Walls they kept (rules 80, #487):
     // no captor inherits them or their goal, and a retaken city must build them again.
     if slight_walls || c.buildings.remove(&BuildingKind::WallsOfConstantinople) {
         destroy_walls(c);
