@@ -1815,6 +1815,34 @@ pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
     state.player(owner).great_work_completed.is_some()
 }
 
+/// Why `owner` can never build this world wonder: another empire completed it, or `owner`
+/// already completed its one. `None` while it is still open to `owner` (it may be blocked for now).
+pub fn great_work_closed<R: Reason>(
+    state: &GameState,
+    owner: PlayerId,
+    building: BuildingKind,
+) -> Option<R> {
+    if let Some(winner) = state
+        .players
+        .iter()
+        .find(|p| p.great_work_completed == Some(building))
+    {
+        return Some(R::word(|| {
+            format!(
+                "{} was completed by {}; only one can stand in the world",
+                data::building_name(building),
+                data::faction_name(winner.faction)
+            )
+        }));
+    }
+    if great_work_done(state, owner) {
+        return Some(R::word(|| {
+            "This empire has already completed its world wonder".into()
+        }));
+    }
+    None
+}
+
 /// City requirements independent of research, also used by unlock forecasts.
 pub fn building_blocker(
     state: &GameState,
@@ -1851,23 +1879,8 @@ fn building_check_at_era<R: Reason>(
         return Some(R::word(|| reason.into()));
     }
     if data::is_great_work(building) {
-        if let Some(winner) = state
-            .players
-            .iter()
-            .find(|p| p.great_work_completed == Some(building))
-        {
-            return Some(R::word(|| {
-                format!(
-                    "{} was completed by {}; only one can stand in the world",
-                    data::building_name(building),
-                    data::faction_name(winner.faction)
-                )
-            }));
-        }
-        if great_work_done(state, city.owner) {
-            return Some(R::word(|| {
-                "This empire has already completed its world wonder".into()
-            }));
+        if let Some(closed) = great_work_closed::<R>(state, city.owner, building) {
+            return Some(closed);
         }
         if let Some(other) = building_limit_holder(state, city.owner, city.id, building) {
             let status = if other.producing.is_some_and(data::is_great_work_item) {

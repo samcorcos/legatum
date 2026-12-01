@@ -172,7 +172,7 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
-    : !inTerritory ? 'Move into your territory'
+    : !inTerritory ? 'Units upgrade only inside your borders'
     : cost !== null && !affordable ? `Needs ${cost} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker;
   return { to, cost, needs, blocker, need };
