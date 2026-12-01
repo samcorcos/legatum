@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, itemKey, itemName, SIEGE_USES_IRON } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle } from '../empires';
 import { tombWorking } from '../goalCities';
@@ -8,11 +8,12 @@ import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat } from '../diplomacy';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, tileIndex } from '../hex';
+import { reachTiles } from '../map/reach';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -272,6 +273,30 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         ? `Siege helps this unit attack city Walls. The equipment costs ${unit.siege_offer.price.total} Gold.`
         : 'Siege helps this unit attack city Walls. Equipping it uses 1 Iron supply and rests the unit this turn.',
       [{ instruction: `${click} Siege under Improve.`, target: control('siege') }], 0);
+  }
+  if (selected && available('harrying') && isHorseMounted(unit.kind) && unit.occupation_lock == null) {
+    const reach = reachTiles(v, unit);
+    const target = v.units.find((e) => {
+      if (e.hp <= 0 || !isThreat(v, e.owner)) return false;
+      const idx = tileIndex(e.pos, v.width, v.height);
+      if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
+      return !v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0);
+    });
+    if (target) {
+      const targetName = itemName({ kind: 'Unit', unit: target.kind }, v.players.find((p) => p.id === target.owner)?.faction);
+      return lesson(
+        'harrying',
+        'Harrying overtakes fleeing enemies',
+        'Mounted charges pursue a reachable enemy past normal moves if it retreats this turn.',
+        [{
+          instruction: ctx.touch
+            ? `Tap the ${targetName}, then tap it again to charge.`
+            : `Right-click the ${targetName} to charge.`,
+          target: { kind: 'tile', hex: target.pos },
+        }],
+        0,
+      );
+    }
   }
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);

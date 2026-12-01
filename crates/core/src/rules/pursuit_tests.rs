@@ -661,3 +661,236 @@ fn g18_a_target_out_of_reach_this_turn_is_approached_then_the_order_ends() {
     let (_, e2) = resolve_units(&s1, &no_orders());
     assert!(battles_on(&e2, guard).is_empty());
 }
+
+fn lay_road(s: &mut GameState, from: Hex, dir: usize, len: usize) -> Vec<Hex> {
+    let mut cur = from;
+    let mut out = vec![cur];
+    if let Some(t) = s.map.get_mut(cur) {
+        t.road = 1;
+    }
+    for _ in 0..len {
+        cur = cur.neighbor(dir);
+        if let Some(t) = s.map.get_mut(cur) {
+            t.road = 1;
+        }
+        out.push(cur);
+    }
+    out
+}
+
+#[test]
+fn harrying_mounted_charge_overtakes_enemy_fleeing_down_a_road() {
+    // Horseman (4 moves) charges a reachable Scout 2 tiles away; Scout flees 4 tiles down a road
+    // (6 tiles from Horseman's start, past its 4-move allowance). Harrying overtakes and strikes.
+    let mut s = game(&[0, 1]);
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 6);
+    let target_start = tiles[2];
+    let far = tiles[6];
+    let horse = unit(&mut s, 0, UnitKind::Horseman, start);
+    let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+    // Scout started on a road: 3 base moves + 1 road bonus = 4 moves.
+    s.units.get_mut(&scout).unwrap().moves_left = 4;
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, target_start)],
+            vec![move_to(scout, far)],
+        ),
+    );
+    assert_eq!(battles_on(&events, scout), vec![far], "{events:?}");
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::Attacked, Some(far)))
+    );
+    let u = &next.units[&horse];
+    assert_eq!(u.moves_left, 0);
+    assert_eq!((u.goto, u.attack_target), (None, None));
+}
+
+#[test]
+fn harrying_ordinary_move_never_grants_extra_moves() {
+    let mut s = game(&[0, 1]);
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 6);
+    // Start off-road so base moves (4) are tested directly.
+    s.map.get_mut(start).unwrap().road = 0;
+    let far = tiles[6];
+    let horse = unit(&mut s, 0, UnitKind::Horseman, start);
+    let (next, events) = resolve_units(&s, &orders(0, vec![move_to(horse, far)]));
+    assert_eq!(next.units[&horse].pos, tiles[4], "stops at 4 normal moves");
+    assert!(pursuit(&events, horse).is_none());
+}
+
+#[test]
+fn harrying_does_not_apply_to_foot_or_armour() {
+    for kind in [UnitKind::Spearman, UnitKind::Tank] {
+        let mut s = game(&[0, 1]);
+        let start = hex(1, 5);
+        let tiles = lay_road(&mut s, start, 0, 6);
+        s.map.get_mut(start).unwrap().road = 0;
+        let target_start = tiles[2];
+        let far = tiles[6];
+        let attacker = unit(&mut s, 0, kind, start);
+        let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+        unit(&mut s, 0, UnitKind::Scout, far.neighbor(2));
+        s.units.get_mut(&scout).unwrap().moves_left = 4;
+        let (next, events) = resolve_units(
+            &s,
+            &two(
+                vec![move_to(attacker, target_start)],
+                vec![move_to(scout, far)],
+            ),
+        );
+        assert!(
+            battles_on(&events, scout).is_empty(),
+            "{kind:?} must not get Harrying: {events:?}"
+        );
+        let expected_moves = next.unit_moves_of(&next.units[&attacker]) as usize;
+        assert_eq!(next.units[&attacker].pos, tiles[expected_moves]);
+        assert_eq!(
+            pursuit(&events, attacker),
+            Some((PursuitOutcome::Followed, Some(far)))
+        );
+    }
+}
+
+#[test]
+fn harrying_stops_beside_friendly_city_with_hp() {
+    let mut s = game(&[0, 1]);
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 5);
+    let target_start = tiles[2];
+    let refuge = tiles[5];
+    let c = city(&mut s, 1, refuge, 2);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, start);
+    let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+    s.units.get_mut(&scout).unwrap().moves_left = 3;
+    crate::visibility::update_explored(&mut s);
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, target_start)],
+            vec![move_to(scout, refuge)],
+        ),
+    );
+    assert!(battles_on(&events, scout).is_empty(), "{events:?}");
+    assert!(
+        !events.iter().any(|e| matches!(e, Event::Battle { .. })),
+        "must not attack the city shielding the retreating target: {events:?}"
+    );
+    assert_eq!(next.cities[&c].hp, crate::data::CITY_HP);
+    assert_eq!(next.units[&horse].pos, tiles[4], "stops beside the city");
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::Followed, Some(refuge)))
+    );
+}
+
+#[test]
+fn harrying_stops_naturally_when_path_is_blocked() {
+    let mut s = game(&[0, 1]);
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 5);
+    let target_start = tiles[2];
+    let far = tiles[5];
+    // Full vertical mountain range along tiles[3]'s column, with a single pass at tiles[3]
+    // that an enemy Spearman steps into.
+    let (pass_col, pass_row) = tiles[3].to_offset();
+    for row in 0..s.map.height {
+        if row != pass_row {
+            set_terrain(&mut s, hex(pass_col, row), crate::types::Terrain::Mountains);
+        }
+    }
+    let horse = unit(&mut s, 0, UnitKind::Horseman, start);
+    let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+    let blocker = unit(&mut s, 1, UnitKind::Spearman, tiles[4]);
+    // Spotter keeps the scout visible past the mountain pass.
+    unit(&mut s, 0, UnitKind::Scout, far.neighbor(2));
+    s.units.get_mut(&scout).unwrap().moves_left = 3;
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, target_start)],
+            vec![move_to(scout, far), move_to(blocker, tiles[3])],
+        ),
+    );
+    assert!(battles_on(&events, scout).is_empty(), "{events:?}");
+    assert!(battles_on(&events, blocker).is_empty(), "{events:?}");
+    assert_eq!(next.units[&horse].attack_target, None);
+    assert_eq!(next.units[&horse].goto, None);
+}
+
+#[test]
+fn harrying_requires_target_reachable_at_turn_start() {
+    // Target is visible (via spotter) 5 tiles away — out of Horseman's 4-move reach at turn start.
+    let mut s = game(&[0, 1]);
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 6);
+    s.map.get_mut(start).unwrap().road = 0;
+    let target_start = tiles[5];
+    let far = tiles[6];
+    let horse = unit(&mut s, 0, UnitKind::Horseman, start);
+    let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+    unit(&mut s, 0, UnitKind::Scout, target_start.neighbor(2));
+    crate::visibility::update_explored(&mut s);
+    let (next, events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(horse, target_start)],
+            vec![move_to(scout, far)],
+        ),
+    );
+    assert!(battles_on(&events, scout).is_empty(), "{events:?}");
+    assert_eq!(next.units[&horse].pos, tiles[4], "normal 4 moves only");
+    assert_eq!(
+        pursuit(&events, horse),
+        Some((PursuitOutcome::Followed, Some(far)))
+    );
+}
+
+#[test]
+fn harrying_keshig_charge_overtakes_but_ranged_shot_stays_put() {
+    let mut s = game(&[0, 1]);
+    s.players[0].faction = crate::types::Faction::Mongols;
+    let start = hex(1, 5);
+    let tiles = lay_road(&mut s, start, 0, 6);
+    let target_start = tiles[2];
+    let far = tiles[6];
+    let keshig = unit(&mut s, 0, UnitKind::Cataphract, start);
+    let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
+    s.units.get_mut(&scout).unwrap().moves_left = 4;
+
+    // Ranged shot resolves at turn-start tile and never moves/pursues.
+    let (shot_state, shot_events) = resolve_units(
+        &s,
+        &two(
+            vec![Order::RangedAttack {
+                unit: keshig,
+                target: target_start,
+            }],
+            vec![move_to(scout, far)],
+        ),
+    );
+    assert_eq!(shot_state.units[&keshig].pos, start);
+    assert_eq!(battles_on(&shot_events, scout), vec![target_start]);
+    assert!(pursuit(&shot_events, keshig).is_none());
+
+    // Melee charge triggers Harrying and overtakes the retreating Scout at `far`.
+    let (_, charge_events) = resolve_units(
+        &s,
+        &two(
+            vec![move_to(keshig, target_start)],
+            vec![move_to(scout, far)],
+        ),
+    );
+    assert_eq!(
+        battles_on(&charge_events, scout),
+        vec![far],
+        "{charge_events:?}"
+    );
+    assert_eq!(
+        pursuit(&charge_events, keshig),
+        Some((PursuitOutcome::Attacked, Some(far)))
+    );
+}
