@@ -45,12 +45,6 @@ def load(path):
     return json.loads(Path(path).read_text())
 
 
-def human_text(h):
-    if not h:
-        return "n/a"
-    return f"{'met' if h['met'] else 'not met'} in {h['turns']} turns, {h['units_lost']} units lost"
-
-
 def enemy_lost(s):
     """Mean combat units lost by the side at war with the seat, and the ratio to the seat's own losses."""
     if "enemy_units_lost_x100" not in s:
