@@ -13,6 +13,8 @@ import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
 import { empireTitle } from './empires';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
+import { upgradeCheck } from './ui/UnitImprovements';
+import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
 
@@ -266,8 +268,10 @@ export function toggleAutoFireSelected() {
 export function foundCitySelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  // The button shows why it is disabled; the B key and map menu follow the same rule.
-  if (u && v && !foundCityUnitBlocker(v, u)) {
+  // The button shows why it is disabled; the B key and map menu follow the same rule and say the same reason.
+  const blocked = u && v ? foundCityUnitBlocker(v, u) : null;
+  if (blocked) { refuse(blocked); return; }
+  if (u && v) {
     // A city is about to occupy this tile, so the advance skips whatever stands on it: selecting a
     // stacked escort would turn the next click on the new city into a move. Until then nothing is selected.
     const tile = u.pos, settler = u.id;
@@ -299,15 +303,35 @@ export function confirmDisbandHeir() {
   if (u) issue({ type: 'DisbandUnit', unit: u.id });
 }
 
+/** A key that would act on a greyed-out button says the button's reason instead of doing nothing. */
+function refuse(why: string): void {
+  st().set({ error: /[.!?]$/.test(why) ? why : `${why}.` });
+  feel.invalid();
+}
+
 export function upgradeSelected() {
   const u = selectedOwnUnit();
-  if (u && u.upgrade_cost !== null) issue({ type: 'UpgradeUnit', unit: u.id }, false);
+  const v = seatView();
+  if (!u || !v) return;
+  // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeUnit', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
+  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply);
+  if (!check) return;
+  if (check.blocker && at < 0) { refuse(check.blocker); return; }
+  if (u.upgrade_cost === null && at < 0) return;
+  issue(order, false);
 }
 
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (u && u.siege_offer && !u.siege_offer.blocker) issue({ type: 'UpgradeSiege', unit: u.id }, false);
+  if (!u?.siege_offer) return;
+  if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
+  issue({ type: 'UpgradeSiege', unit: u.id }, false);
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */

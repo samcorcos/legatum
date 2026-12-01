@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, targetElement } from './Advisor';
+import { Advisor, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -32,6 +32,36 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
+
+it('places a tile card beyond one hex radius on the side away from the tile', () => {
+  const lower = tileCardBlocker(500, 450, 40);
+  expect([lower.left, lower.top, lower.right, lower.bottom]).toEqual([420, 370, 580, 530]);
+  expect(tileCardTops(lower, 140, 600)).toEqual([218, 542]);
+  const upper = tileCardBlocker(500, 150, 40);
+  expect(tileCardTops(upper, 140, 600)).toEqual([242, -82]);
+});
+
+it('uses the clear edge when a tile left of centre leaves no vertical slot at 1000x600', () => {
+  const leftTile = tileCardBlocker(400, 300, 40);
+  const cardWidth = 480, cardHeight = 300, home = 76;
+  expect([home, ...tileCardTops(leftTile, cardHeight, 600)].filter((top) => top >= 64 && top <= 600 - cardHeight - 8)
+    .every((top) => top + cardHeight + 8 > leftTile.top && top < leftTile.bottom + 8)).toBe(true);
+  expect(cardEdgePosition([leftTile], cardWidth, cardHeight, 1000, home)).toBe(744);
+  const rightTile = tileCardBlocker(600, 300, 40);
+  expect(cardEdgePosition([rightTile], cardWidth, cardHeight, 1000, home)).toBe(256);
+});
+
+it('protects a held city while the garrison card points at Diplomacy', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  unit.pos = city.pos;
+  unit.occupation_lock = city.occupation_lock;
+  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
+  expect(garrisonCardCity('other', view)).toBeNull();
+  unit.occupation_lock = null;
+  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+});
 
 it('finds the queue strip and each current or future add-to-queue control', () => {
   const mounted = render(<dialog className="tech-modal" open>
@@ -76,6 +106,9 @@ it('finds real unit action buttons on mounted panels', () => {
   const mounted = render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
   expect(control('fortify')?.textContent).toContain('Fortify');
   expect(control('ranged')?.textContent).toContain('Ranged Attack');
+  mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, hp: 39, resting_heal: { total: 20, parts: [] } }} view={view} /></div>);
+  const heal = screen.getByRole('button', { name: /^Heal/i });
+  expect(targetElement({ kind: 'control', name: 'heal' })).toBe(heal);
   mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, kind: 'Settler', military: false, ranged: 0 }} view={view} /></div>);
   expect(control('found')?.textContent).toContain('Found City');
   expect(control('fortify')?.textContent).toContain('Wait');

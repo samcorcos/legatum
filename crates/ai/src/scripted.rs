@@ -1218,6 +1218,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) colonia_aside: Vec<Hex>,
     /// Gold not yet committed this turn.
     pub gold_left: i32,
+    /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
+    pub gpt_committed: i32,
     /// A funded objective may save toward its next purchase after emergency defense.
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -1412,6 +1414,7 @@ impl<'a> Planner<'a> {
             colonia_founder: None,
             colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
+            gpt_committed: 0,
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,

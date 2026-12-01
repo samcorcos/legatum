@@ -159,9 +159,38 @@ pub(crate) fn alliance_upkeep_delta(view: &legatum_core::PlayerView, orders: &[O
     upkeep
 }
 
+/// Outgoing Gold per turn committed by accepted incoming demands or outgoing proposals in `orders`.
+fn gpt_deal_outflow(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
+    let mut outflow = 0;
+    for order in orders {
+        match order {
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } => {
+                if let Some(p) = view.diplomacy.proposals.iter().find(|p| p.id == *proposal) {
+                    let other = view.diplomacy.counterparty(p, view.team);
+                    let gpt_pays_us = if p.from == other {
+                        p.gold_per_turn
+                    } else {
+                        -p.gold_per_turn
+                    };
+                    outflow += (-gpt_pays_us).max(0);
+                }
+            }
+            Order::ProposeTreaty { gold_per_turn, .. } if *gold_per_turn > 0 => {
+                outflow += *gold_per_turn;
+            }
+            _ => {}
+        }
+    }
+    outflow
+}
+
 /// Net Gold per turn after `orders`: purchases' new upkeep, disbands, troops still completing,
-/// production switches that change city Gold, newly accepted non-waived Alliances, and
-/// `extra_units` more troops.
+/// production switches that change city Gold, newly accepted non-waived Alliances, committed GPT
+/// deals, and `extra_units` more troops.
 pub(crate) fn projected_net_gold_for(
     view: &legatum_core::PlayerView,
     faction: legatum_core::Faction,
@@ -198,6 +227,7 @@ pub(crate) fn projected_net_gold_for(
         - (engine_military_upkeep_for(view, faction, current)
             - engine_military_upkeep_for(view, faction, original))
         - alliance_upkeep_delta(view, orders)
+        - gpt_deal_outflow(view, orders)
 }
 
 /// Projected net Gold per turn after `orders`, deriving the empire's faction from `view`.
@@ -226,7 +256,7 @@ impl Planner<'_> {
 
     /// Net Gold per turn after this turn's orders so far: purchases' new upkeep, disbands,
     /// troops still completing, production switches that change city Gold, newly accepted
-    /// non-waived Alliances, and `extra_units` more troops.
+    /// non-waived Alliances, committed GPT deals, and `extra_units` more troops.
     pub(crate) fn planned_net_gold(&self, extra_units: i32) -> i32 {
         projected_net_gold_for(self.view(), self.faction, &self.orders, extra_units)
     }
@@ -652,6 +682,7 @@ mod tests {
             respond_by: 12,
             relation_version: 0,
             gold: 0,
+            gold_per_turn: 0,
             consents: Vec::new(),
             needs: Vec::new(),
             required_teams: Vec::new(),

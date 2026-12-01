@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 
-Once World Age holding cards count totals held (rules 78), the Patrons cards
+Once World Age holding cards count totals held (rules 79), the Patrons cards
 that asked for Research Labs in Ages 8 and 9 were met by only 1–2% of Age
 entrants and scored by about 5% of empires that drew them, against 12–41% for
 the other cards of those Ages (512 eight-empire Hard games). A Lab needs

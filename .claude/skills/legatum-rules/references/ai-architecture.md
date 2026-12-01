@@ -126,7 +126,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   Turtle, and Economic. The scripted planner no longer reserves growth investments for a
   compact-city plan (`crates/ai/src/investment.rs`, `crates/ai/src/production.rs`,
   `crates/ai/src/research.rs`). Age holding cards read current totals and Fight cards count deeds since the reveal
-  (`crates/core/src/objectives.rs::update`, rules 78).
+  (`crates/core/src/objectives.rs::update`, rules 79).
   Observed strategy telemetry uses classifier version 2 with Rush, Wide, Science,
   Turtle, Economic, and Generalist labels (`crates/sim/src/diversity.rs:CLASSIFIER_VERSION,Archetype::ACTIVE,classify`).
 - **Value-based colonies** (`crates/ai/src/production.rs::choose_item`, `Tally`):

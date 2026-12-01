@@ -51,7 +51,7 @@ accounting and targets.
 ## Integrated branch check and the last two Patrons cards
 
 A second Codex run (512 games on rules 68) found the Age 9 two-Lab card scored by
-4% of empires that drew it. The branch was then moved onto rules 78 and measured
+4% of empires that drew it. The branch was then moved onto rules 79 and measured
 again in the cloud: 512 eight-empire Hard games, seeds 9,280,001–9,280,512, median
 game length 191 turns. "Met" counts every Age entrant whose holdings ever reached
 the card, drawn or not; "scored" counts entrants that scored the card when it was

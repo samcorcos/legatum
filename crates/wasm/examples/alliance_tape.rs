@@ -30,6 +30,7 @@ fn main() {
         to: TeamId(to),
         kind: TreatyKind::Alliance,
         gold: 0,
+        gold_per_turn: 0,
     };
     let accept = |id| Order::RespondToProposal {
         proposal: ProposalId(id),
