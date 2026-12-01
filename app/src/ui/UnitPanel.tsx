@@ -9,7 +9,7 @@ import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
 import { roadBonusText } from '../path';
 import { siegeCityBonus, siegeTier } from '../combat';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
 import { describeOrder, errorsWhere, orderUnit, pendingUnitOrder, sleepOrderText } from '../orders';
 import {
@@ -315,6 +315,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
         {unit.kind === 'HeirToTheThrone' && <HeirNote unit={unit} view={view} />}
+        {isHorseMounted(unit.kind as UnitKind) && <div className="hint" data-testid="harrying-note">{HARRYING_HEADLINE}</div>}
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
         {closed && <p className="hint warn">Closed foreign territory: no attacks, healing or fortification. Every move must bring this unit closer to an exit.</p>}
@@ -388,6 +389,7 @@ function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{CLASS_NAME[class_]}.</b> No class bonuses from the World War era: it differs by strength, cost and moves.</p>;
   return <>
     <p><b>{CLASS_NAME[class_]}.</b> {CLASS_NOTE[class_]}</p>
+    {isHorseMounted(kind) && <p><b>Harrying:</b> charges overtake fleeing enemies. <b>Outrider:</b> horses escape melee attackers that started farther away.</p>}
     {bow && <p>When it shoots it fights as a ranged unit: neither the melee line nor a mounted target gets a bonus against its arrows. When it charges it fights as mounted.</p>}
     <p>The triangle: the melee line beats mounted, ranged beats the melee line, mounted beats ranged in a charge. Siege supports.</p>
   </>;
