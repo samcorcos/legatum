@@ -41,6 +41,7 @@ fn offer(to: u8) -> Order {
         to: TeamId(to),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     }
 }
 fn response(id: u32, accept: bool) -> Order {
@@ -844,6 +845,7 @@ fn ally_offer(to: u8) -> Order {
         to: TeamId(to),
         kind: TreatyKind::Alliance,
         gold: 0,
+        gold_per_turn: 0,
     }
 }
 fn alliance(s: &GameState, from: u8, to: u8) -> GameState {
@@ -2071,6 +2073,7 @@ fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
             to: TeamId(1),
             kind,
             gold: 0,
+            gold_per_turn: 0,
         };
         let (s, _) = step(&base, &[(0, vec![order])]);
         let p = proposal_to(&s, 1);

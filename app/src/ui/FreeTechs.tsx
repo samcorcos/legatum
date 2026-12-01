@@ -182,6 +182,7 @@ export function FreeTechPicker() {
               <span className="ftp-name">{TECH_NAME[t]}</span>
               <span className="ftp-note">
                 {state === 'known' ? 'Known'
+                  : state === 'blocked' ? 'Learn its earlier technologies first'
                   : <>{price !== null && <s><Amount n={price} unit="Science" /></s>} free</>}
               </span>
             </button>;

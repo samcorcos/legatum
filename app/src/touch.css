@@ -203,3 +203,5 @@
   .game .left-dock { top: var(--story-top); }
   .game:has(.moment-card) .left-dock { top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px); }
 }
+/* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
+.map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }

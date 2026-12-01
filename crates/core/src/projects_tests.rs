@@ -588,3 +588,30 @@ fn switzerland_cannot_buy_a_great_work() {
     assert!(!cities::validate_city_orders(&state, P, &[Order::BuyItem { city, item }]).is_empty());
     assert_eq!(state.player(P).gold, 2_000);
 }
+
+#[test]
+fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
+    let (mut s, _, _) = setup(BuildingKind::Pyramids);
+    let note = |s: &GameState, building| {
+        research::tech_unlocks(s, P)
+            .into_iter()
+            .find(|u| u.item == item(building))
+            .unwrap()
+            .locked_note
+    };
+    assert_eq!(note(&s, BuildingKind::Pyramids), None, "still open");
+    // Another empire completes the Pyramids: nobody else can ever build them.
+    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::Pyramids);
+    let pyramids = note(&s, BuildingKind::Pyramids).unwrap();
+    assert!(
+        pyramids.starts_with("Pyramids was completed by "),
+        "{pyramids}"
+    );
+    assert_eq!(note(&s, BuildingKind::HagiaSophia), None);
+    // This empire completes its one wonder: every other wonder is closed to it.
+    s.player_mut(P).great_work_completed = Some(BuildingKind::GreatLibrary);
+    assert_eq!(
+        note(&s, BuildingKind::HagiaSophia).as_deref(),
+        Some("This empire has already completed its world wonder.")
+    );
+}
