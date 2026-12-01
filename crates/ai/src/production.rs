@@ -6044,7 +6044,7 @@ impl Planner<'_> {
                             .map(|offer| offer.price.total)
                     })
                     .sum::<i32>();
-                if !cancelled.is_empty() && self.gold_left + refund - fund.cost >= keep {
+                if refund > 0 && self.gold_left + refund - fund.cost >= keep {
                     self.gold_left += refund;
                     self.orders
                         .retain(|order| !matches!(order, Order::UpgradeSiege { .. }));

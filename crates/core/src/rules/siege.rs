@@ -1,42 +1,37 @@
-//! Siege (user decision 2026-10-22): a permanent upgrade, bought
-//! with Gold in the owner's own territory like a unit upgrade (`Order::UpgradeSiege`), that makes
+//! Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade,
+//! equipped in the owner's own territory like a unit upgrade (`Order::UpgradeSiege`), that makes
 //! one land military unit ignore enemy Walls when it attacks a city.
 //!
 //! - **Who.** Any land military unit except a Scout (`data::can_have_siege`), once its owner knows
 //!   Mathematics (`data::siege_tier` > 0).
 //! - **What.** `battle::siege_cover`: the unit's attacks on a city fight as if the city had no
 //!   Walls up to the tier of its owner's technology (Mathematics level I, Machinery II,
-//!   Metallurgy III). The tier follows the technology, so nothing is bought twice.
-//! - **Price.** `data::siege_gold`, 160 Gold for an Ancient unit and scaled by era after that,
-//!   halved by Military Engineering like the other upgrades.
+//!   Metallurgy III). The tier follows the technology, so nothing is equipped twice.
+//! - **Price.** 0 Gold (`data::SIEGE_BASE_GOLD = 0`); Iron supply is the sole resource limit.
 //! - **Iron.** Each Siege unit uses 1 Iron supply while it exists (`data::SIEGE_USES_IRON`): the
-//!   purchase needs 1 spare, and short of supply the newest users go idle and fight 25% weaker
+//!   upgrade needs 1 spare, and short of supply the newest users go idle and fight 25% weaker
 //!   (`resources::SupplyUser::Siege`).
-//! - **Kept** through unit upgrades; the unit cannot act on the turn it is bought.
+//! - **Kept** through unit upgrades; the unit cannot act on the turn it equips Siege.
 //! - **Built in from the Industrial era** (designer, 2026-10-28; `data::built_in_siege`): an
-//!   Industrial or later land unit ignores every Walls tier without buying anything, so it is not
+//!   Industrial or later land unit ignores every Walls tier without equipping anything, so it is not
 //!   offered Siege, and a Siege unit that upgrades into one drops the bought flag (and its Iron).
 
 use crate::data;
 use crate::state::GameState;
 use crate::types::*;
 
-/// The Gold price of Siege for a unit of `kind`, with its breakdown.
-pub fn price(state: &GameState, player: PlayerId, kind: UnitKind) -> Breakdown {
+/// The Gold price of Siege for a unit of `kind`, with its breakdown (0 Gold since rules 75 / #639).
+pub fn price(_state: &GameState, _player: PlayerId, kind: UnitKind) -> Breakdown {
     let mut b = Breakdown::default();
-    b.add("Siege, by the unit's era", data::siege_gold(kind));
-    if state
-        .player(player)
-        .techs
-        .contains(&TechId::MilitaryEngineering)
-    {
-        b.add("Military Engineering (50%)", b.total / 2 - b.total);
+    let base = data::siege_gold(kind);
+    if base > 0 {
+        b.add("Siege, by the unit's era", base);
     }
     b
 }
 
 /// Why `unit` cannot be given Siege now, or its price. `gold` is the treasury left;
-/// `earlier_iron` the Siege purchases and Iron-using upgrades ahead of this order in the same
+/// `earlier_iron` the Siege upgrades and Iron-using upgrades ahead of this order in the same
 /// list (`rules::validate_orders`).
 pub fn check(
     state: &GameState,
@@ -66,10 +61,10 @@ pub fn check(
         ));
     }
     if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
-        return Err("Siege is bought only in your own territory".into());
+        return Err("Siege is equipped only in your own territory".into());
     }
     let price = price(state, player, u.kind);
-    if gold < price.total {
+    if price.total > 0 && gold < price.total {
         return Err(format!("Siege costs {} Gold, you have {gold}", price.total));
     }
     if let Some(reason) = iron_blocker(state, player, earlier_iron) {

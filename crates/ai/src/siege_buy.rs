@@ -102,7 +102,7 @@ impl<'a> Planner<'a> {
                     .into_iter()
                     .filter(|u| {
                         let price = u.siege_offer.as_ref().map_or(i32::MAX, |o| o.price.total);
-                        if price > gold || iron < 1 {
+                        if (price > 0 && price > gold) || iron < 1 {
                             return false;
                         }
                         gold -= price;
@@ -182,7 +182,7 @@ impl<'a> Planner<'a> {
                 continue;
             };
             let price = offer.price.total;
-            if price > gold || iron < 1 {
+            if (price > 0 && price > gold) || iron < 1 {
                 continue;
             }
             gold -= price;
@@ -363,22 +363,22 @@ impl<'a> Planner<'a> {
             }
             let offer = u.siege_offer.as_ref().expect("offer");
             let cost = offer.price.total;
-            if offer.blocker.is_some() && !offer.waits_for_gold {
+            if offer.blocker.is_some() {
+                if offer.waits_for_gold && cost > 0 && refit_gold == 0 {
+                    saving += cost;
+                }
                 continue;
             }
             // Gene `refit_before_siege`: the refits' Gold stays in hand, and nothing is saved
             // for Siege while one waits (the savings would hold back the refit itself).
-            if refit_gold > 0
-                && (offer.blocker.is_some() || self.gold_left - cost < keep + refit_gold)
-            {
-                continue;
-            }
-            if offer.blocker.is_some()
-                || self.gold_left - cost < keep
-                || !self.affordable_beyond_runway(cost)
-            {
-                saving += cost;
-                continue;
+            if cost > 0 {
+                if refit_gold > 0 && self.gold_left - cost < keep + refit_gold {
+                    continue;
+                }
+                if self.gold_left - cost < keep || !self.affordable_beyond_runway(cost) {
+                    saving += cost;
+                    continue;
+                }
             }
             self.gold_left -= cost;
             iron -= 1;
@@ -652,5 +652,40 @@ mod tests {
         p.plan_siege_buys();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
         assert_eq!(p.siege_savings, 0, "nothing to save for");
+    }
+
+    #[test]
+    fn zero_gold_siege_ignores_gold_reserve_and_stops_at_iron_supply() {
+        let mut view = staged(0, 0);
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Iron,
+            revealed_by: Some(TechId::BronzeWorking),
+            revealed: true,
+            supplied: Breakdown::default(),
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 2,
+        });
+        let p = planner(&view);
+        assert!(
+            p.walls_are_a_price(),
+            "0-Gold Siege with 2 spare Iron works at 0 Gold"
+        );
+        let city = view.cities.iter().find(|c| c.id.0 == 9).unwrap().clone();
+        let mut sim = view.clone();
+        let used = p.add_siege_cover(&mut sim, &city, &[UnitId(1), UnitId(2)], true);
+        assert_eq!((used.real, used.planned, used.gold), (0, 2, 0));
+
+        let mut p = planner(&view);
+        marching(&mut p, 1);
+        p.plan_siege_buys();
+        assert_eq!(
+            siege_bought(&p).len(),
+            2,
+            "equips up to spare Iron even with 0 Gold"
+        );
+        assert_eq!(p.siege_savings, 0);
     }
 }
