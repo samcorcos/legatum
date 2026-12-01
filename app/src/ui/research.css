@@ -469,7 +469,8 @@
   .research-queue-pending { grid-column: 1; grid-row: 2; justify-self: end; align-self: start; margin-left: 0; }
   /* Queued, the numbered slots already say the order: the sentence steps aside for the finish turn. */
   .research-queue:not(.idle) .research-queue-hint { display: none; }
-  /* Slots keep a readable width and scroll inside the middle column as the queue fills. */
+  /* Slots keep a readable width and scroll inside the middle column as the queue fills; the idle band's
+     "Queue all 3" button wraps inside the right column rather than pushing slots off screen (1000x600). */
   .research-queue-slots { grid-column: 2; grid-row: 1 / -1; min-width: 0; width: 100%; grid-auto-columns: minmax(170px, 1fr); }
   .research-queue li { min-width: 0; }
   .rq-ghost { min-width: 0; }
