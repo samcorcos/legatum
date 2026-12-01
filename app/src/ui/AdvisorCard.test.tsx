@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -341,4 +341,22 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   expect(card.textContent).toContain('What would it take?');
   expect(card.textContent).not.toContain('Step 1 of 2');
   mounted.unmount();
+});
+
+it('drops the old ring when the next target is a tile it cannot find on screen', () => {
+  const mounted = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy' }} still /></div>);
+  const button = screen.getByText('Diplomacy');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 200, 50));
+  vi.stubGlobal('innerHeight', 600);
+  vi.stubGlobal('innerWidth', 1000);
+  document.elementFromPoint = () => button;
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy', value: 'again' }} still /></div>);
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+  // A camp under the sidebar: no map point for the tile, so no ring at all, not the Diplomacy one left behind.
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'tile', hex: { q: 34, r: 8 } }} still /></div>);
+  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
 });
