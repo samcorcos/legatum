@@ -1,10 +1,10 @@
 # Barbarian Modern era comparison
 
-## Rules 78 on master at rules 77 (2026-12-01)
+## Modern roster on master at rules 77 (2026-12-01; the branch measured as rules 78, landed as 79)
 
-Paired seeds 8700001–8701000, eight empires, Hard, Standard speed, barbarians on, 1,000 games per arm, `legatum-sim --games 1000 --seed 8700001 --difficulty hard --barbarians true`. Control is master at rules 77 (`9da88266`); the candidate is the rules-78 branch. Both arms finished with zero panics and no city lost to barbarians.
+Paired seeds 8700001–8701000, eight empires, Hard, Standard speed, barbarians on, 1,000 games per arm, `legatum-sim --games 1000 --seed 8700001 --difficulty hard --barbarians true`. Control is master at rules 77 (`9da88266`); the candidate is the Modern-roster branch. Both arms finished with zero panics and no city lost to barbarians.
 
-| Measure | Master (rules 77) | Modern roster (rules 78) |
+| Measure | Master (rules 77) | Modern roster |
 | --- | ---: | ---: |
 | Empire units killed by barbarians/game | 7.009 | 13.534 |
 | Settlers captured/game | 0.728 | 0.818 |
@@ -16,7 +16,7 @@ Paired seeds 8700001–8701000, eight empires, Hard, Standard speed, barbarians 
 | Comebacks (winner broke an earlier hold) | 152 | 123 |
 | Best / worst faction win share | Celts 15.5% / India 7.4% (2.09×) | Athens 16.7% / Sparta 7.2% (2.32×) |
 
-Rules-78 empire unit losses by world era (units and captured Settlers per game; master does not record eras): 0: 0.21, 1: 1.33, 2: 1.28, 3: 2.21, 4: 2.09, 5: 2.54, 6: 2.31, 7: 1.75, 8: 0.64.
+Modern-roster empire unit losses by world era (units and captured Settlers per game; master does not record eras): 0: 0.21, 1: 1.33, 2: 1.28, 3: 2.21, 4: 2.09, 5: 2.54, 6: 2.31, 7: 1.75, 8: 0.64.
 
 Across eight empires the extra losses are under one unit per empire per game, spread over the Renaissance to Modern eras, with no city losses and no change in game length. The faction ratio moved within sampling noise (each faction's share has a standard error near 1.1 points at this sample). The same seed produced the same winner in 565 of 1,000 pairs, the usual divergence of any rule change. The lasting signals are fewer cleared camps and fewer broken VP holds (28.8% to 22.1%), which points at armies spending more of the late game on camps. The design review weighs that against pillar 11.
 

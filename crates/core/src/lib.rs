@@ -73,8 +73,9 @@ pub mod rules;
 /// 75: Siege upgrade costs 0 Gold (#639): `SIEGE_BASE_GOLD = 0` and Military Engineering no longer applies a Siege Gold discount (still halves unit upgrades); 1 Iron supply, Mathematics, own territory, and the unit's turn remain the requirements. Save shape is unchanged.
 /// 76: Single-player "One more turn" post-victory continuation (#649): `GameState::continued_after_victory` (omitted when false) and `GameState::continue_after_victory()` resume a won single-player game with `finished = false` while preserving `winner` and suppressing further victory or turn-limit termination.
 /// 77: Harrying (#459): pre-Modern horse-mounted melee charges (`data::is_horse_mounted`) against a visible enemy unit reachable at turn start keep pursuing past normal moves if the target retreats, until overtaking and striking it or hitting a natural stop condition (friendly city with HP, blocked/impassable path, lost sight, target destroyed, or cycle guard). Ordinary travel, Keshig ranged shots, and armour from Early Tank on do not trigger Harrying. Save shape is unchanged.
-/// 78: Barbarian camps advance their melee and ranged units through the Modern era once half the living empires know each unit's technology (`rules::barbarians::unit_kinds`); barbarian Howitzers and later guns gain indirect fire at that same Steel threshold (`rules::barbarians::knows_tech`). Save shape unchanged.
-pub const RULES_VERSION: u32 = 78;
+/// 78: 10-turn Gold per Turn (GPT) in diplomatic deals (#561): `Order::ProposeTreaty` and `PeaceProposal` gain optional `gold_per_turn`, and `DiplomacyState` gains `gpt_deals: Vec<ActiveGptDeal>` (transferred each turn for `GPT_DEAL_TURNS = 10` turns via `economy::effective_gpt_transfers`, capped by available post-upkeep funds so payer and recipient always move the exact same amount, cancelled on War or elimination). New save fields default empty/0; version-77 saves are refused like any other.
+/// 79: Barbarian camps advance their melee and ranged units through the Modern era once half the living empires know each unit's technology (`rules::barbarians::unit_kinds`); barbarian Howitzers and later guns gain indirect fire at that same Steel threshold (`rules::barbarians::knows_tech`). Save shape unchanged.
+pub const RULES_VERSION: u32 = 79;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
