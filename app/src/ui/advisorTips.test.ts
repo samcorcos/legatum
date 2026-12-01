@@ -95,7 +95,7 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.steps[1]).toEqual({ instruction: `Right-click ${mine(v).name} to move there.`, target: { kind: 'tile', hex: mine(v).pos } });
     unit.resting_heal = null;
     expect(strategyTip(v, {})?.steps[1]).toEqual({ instruction: `Right-click ${mine(v).name} to move there.`, target: { kind: 'tile', hex: mine(v).pos } });
-    expect(strategyTip(v, {}, true)?.steps[1]).toEqual({ instruction: `Tap ${mine(v).name}, then tap it again.`, target: { kind: 'tile', hex: mine(v).pos } });
+    expect(strategyTip(v, {}, true)?.steps[1]).toEqual({ instruction: `Tap ${mine(v).name}, then tap it again to move there.`, target: { kind: 'tile', hex: mine(v).pos } });
     unit.hp = 40;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
     unit.hp = 39;

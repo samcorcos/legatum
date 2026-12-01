@@ -103,7 +103,7 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
       { instruction: canHealHere ? city ? `Use Heal, or move toward ${city.name}.` : 'Use Heal or move into your territory.'
-        : city ? touch ? `Tap ${city.name}, then tap it again.` : `Right-click ${city.name} to move there.` : 'Move into your territory to heal.',
+        : city ? touch ? `Tap ${city.name}, then tap it again to move there.` : `Right-click ${city.name} to move there.` : 'Move into your territory to heal.',
         target: canHealHere ? { kind: 'control', name: 'heal' } : city ? tile(city.pos) : null }] };
 }
 
