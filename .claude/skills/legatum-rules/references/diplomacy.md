@@ -160,6 +160,21 @@ says whether it is on.
   Otherwise the Gold moves and `Event::GoldGiven { from, to, amount }` follows `ProposalAccepted`. A Peace pays only when
   the Peace is made. `DiplomaticAction::cost` quotes the Gold the ordering empire would pay (an accept of an offer that
   asks for Gold). Deal Gold moves after income, so it is not part of this turn's Swiss interest.
+- **Gold per turn (GPT) in offers.** `Order::ProposeTreaty { to, kind, gold, gold_per_turn }` and
+  `PeaceProposal::gold_per_turn` (omitted when 0, at most `MAX_DEAL_GPT = 999` either way) commit a **10-turn**
+  per-turn transfer (`data::GPT_DEAL_TURNS = 10`, stored as `ActiveGptDeal` in `DiplomacyState::gpt_deals`, validated
+  in `validation.rs` for distinct known empires and positive bounded amount/duration, and exposed for the viewer's team
+  in `DiplomacyView::gpt_deals`). Solvency cap (`diplomacy::available_gpt`): outgoing GPT cannot exceed the payer's
+  positive net Gold per turn (checked at proposal, acceptance, cumulative same-turn orders, and boundary resolution).
+  Active GPT deals appear in `economy::player_income` via `economy::effective_gpt_transfers` and settle during
+  `cities::process_cities` into each empire's net Gold before `pay_gold` runs, capped by each payer's available funds
+  after upkeep in deal order (so payer and recipient always move the exact same amount, zero Gold is minted on
+  insolvency, and incoming GPT offsets recipient upkeep before bankruptcy is checked), then decrement `turns_left` and
+  expire at 0. Active GPT deals cancel immediately if **War** breaks out
+  between the two teams or either empire is **eliminated**. The AI (`crates/ai/src/deals.rs`) values 10-turn GPT at an
+  **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`: `1 GPT × 10 turns = 8 lump-sum Gold`), tracks cumulative same-turn
+  commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
+  visible `gpt_deals` during search determinization.
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them; never with a closed country
   (Sakoku, `closed_refusal`: "a closed country can't open its borders"; `vow_conflict` likewise). State:
@@ -178,18 +193,15 @@ says whether it is on.
 - The one-diplomatic-order-per-other-team-per-turn rule holds for all of it.
 - **View:** with deals on, `DiplomacyView::actions` adds, per other living team, `ProposeTreaty{kind: OpenBorders,
   gold: 0}` and `BreakTreaty{agreement: OpenBorders}` with their `blocked_reason`; Gold amounts are the client's to set.
-- **UI** (`app/src/ui/DiplomacyPanel.tsx`, `app/src/deals.ts`, shown only when `DiplomacyView.deals`): an empire's
-  Alliance and Open Borders offers share one "Gold with your offer" field; the Peace terms plate uses the same control (`DealGold`: No Gold, You pay, You ask, and the shared `GoldStepper` of
-  10 up to 999), with the forecast "You pay 40 Gold when they accept. You have 120 Gold." from the treasury less the Gold
-  queued orders already promise (`deals.ts::promisedGold`: gifts, offers we pay for, accepting an offer that asks us for
-  Gold); paying more than that disables the offers with "You have N Gold, so offer at most N." in place. "You pay" puts
-  a red cost chip on each offer, "You ask" a green "+N if accepted" chip. With deals on an empire's detail runs: the
+- **UI** (`app/src/ui/DiplomacyPanel.tsx`, `app/src/celebrate/PeaceTalks.tsx`, `app/src/deals.ts`, shown only when `DiplomacyView.deals`): an empire's
+  Alliance and Open Borders offers share one "Gold with your offer" field; the Peace terms plate uses the same control (`DealGold`: lump-sum Gold — No Gold, You pay, You ask, `GoldStepper` of
+  10 up to 999 — plus the companion **Gold/turn (10 turns)** control with No Gold/turn, You pay, You ask, and a stepper of 5 (`DEAL_GPT_STEP`) up to 999), with the lump-sum forecast ("You pay 40 Gold when they accept. You have 120 Gold.") from the treasury less `deals.ts::promisedGold` and the GPT forecast from positive net income less `deals.ts::promisedGpt` (`freeGpt`); paying more than available treasury or net Gold/turn disables the offers with an inline limit message. "You pay" puts
+  a red cost chip on each offer (showing lump Gold and/or `−N/turn (10t)`), "You ask" a green "+N if accepted" / `+N/turn (10t)` chip. With deals on an empire's detail runs: the
   Gold field, the offers, Give Gold (`RivalGift`, a met empire not at War, a gift to the team's first living member,
   same `GoldStepper`), Close borders or Leave the Alliance, then Declare War below a rule. Offer Open Borders shows at
   Peace while closed ("If they accept, it starts on turn N."), Close borders while open. A queued order (offer, gift, Accept or Decline of an incoming offer, answer to a call to arms) replaces its
   button with one ready line and a separate Cancel ("✓ Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel"; "Accept Peace: happens when you end the turn."), `ui/QueuedDiplomacyLine.tsx` used by `Action`, `OfferCard`, `CallCard` in `DiplomacyPanel.tsx` and `GiftControl` in `GiveGold.tsx` (2026-11-27), so a second click cannot silently take the order back; Cancel takes focus when the order was just queued. An incoming
-  offer's headline carries its Gold ("Switzerland asks 40 Gold for Peace", "… offers Peace and 40 Gold") and its
-  For-you terms say "You pay 40 Gold." or "You get 40 Gold."; the turn button and the advisor name it by kind
+  offer's headline and For-you terms carry both lump-sum Gold and 10-turn Gold/turn ("Switzerland asks 40 Gold for Peace", "… offers Peace and 5 Gold/turn (10 turns)"); the turn button and the advisor name it by kind
   (`turnFlow.ts::offerDecisionLabel`: "Open Borders with X: your units may enter each other’s land · asks 40 Gold ·
   respond by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.

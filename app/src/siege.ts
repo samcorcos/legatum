@@ -139,10 +139,11 @@ export interface CityAlarm {
 const teamIds = (view: PlayerView) => new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
 const factionOf = (view: PlayerView, owner: number): Faction | undefined => view.players.find((p) => p.id === owner)?.faction;
 
-/** Visible military units that threaten this team: at war with it, but never barbarians for the Celts (scouts are no army). */
+/** Visible military units that can strike this team's cities: at war with it (scouts are no army). Barbarians never strike a
+ * city (`rules::barbarians::raider_plan` skips city tiles), so they never raise a siege alarm. */
 function hostileUnits(view: PlayerView): UnitView[] {
   const ours = teamIds(view);
-  return view.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && !ours.has(u.owner) && isThreat(view, u.owner));
+  return view.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && !ours.has(u.owner) && !isBarbarian(u.owner) && isThreat(view, u.owner));
 }
 
 /** How a hostile unit can strike a city next turn: ranged from within its range, or melee beside it. */

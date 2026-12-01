@@ -17,7 +17,8 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const report = useGame((s) => s.report);
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
   const away = JSON.parse(awayKey) as AwayPlayer[];
-  const blocked = useGame((s) => !!s.busy || (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
+  const offline = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
+  const blocked = useGame((s) => !!s.busy) || offline;
   const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -50,6 +51,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{d.label}</li>)}</ul>}
+    {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();

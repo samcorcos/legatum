@@ -37,7 +37,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
     if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
-    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0))
+    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
   return [...used];
@@ -209,14 +209,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
                 : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
         : (peaceOnly
             ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold terms.`
-                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold terms.`)
+                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`
+                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`)
             : (ctx.touch
                 ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-                : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`));
+                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold a turn terms.`));
       const why = canQuote
-        ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
-        : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
+        ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
+        : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
