@@ -602,7 +602,7 @@ impl Plan<'_> {
                     }
                     StarFort | GreatLibrary | Pyramids | HagiaSophia | EiffelTower
                     | IterFusionReactor | RoyalArsenal | GrandBazaar | YamRelayStation
-                    | ImperialDiwan | Roadworks | AirDefence => -200,
+                    | ImperialDiwan | Roadworks | AirDefence | WallsOfConstantinople => -200,
                     ResearchLab => 520,
                     Factory => 440,
                     Agoge => 80,

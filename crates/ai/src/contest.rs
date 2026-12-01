@@ -20,8 +20,8 @@
 //!
 //! Sources inside cities (a Great Work, a goal building, a captured capital) are taken by
 //! capturing the city, which the campaign and capture valuations already price
-//! (`victory.rs::capture_goal_swing`, `hold.rs::hold_city_points`); a visible Heir is captured by
-//! the attack passes (`heir_capture_value`). Everything reads the seat's own `PlayerView`.
+//! (`victory.rs::capture_goal_swing`, `hold.rs::hold_city_points`), including the Walls of
+//! Constantinople a capture destroys. Everything reads the seat's own `PlayerView`.
 
 use crate::analysis::{defense_power, offense_power};
 use crate::purchase_defense::{city_attacks, city_risk_with};

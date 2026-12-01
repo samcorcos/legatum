@@ -928,7 +928,7 @@ fn mongols_military_moves_only_and_sparta_regiments_rest_heal_normally() {
         assert_eq!(
             u.moves_left,
             if u.kind == UnitKind::Settler || !data::unit_stats(u.kind).military {
-                // Settlers and the Heir are civilians: Mongols's +1 is for military only.
+                // Settlers are civilians: Mongols's +1 is for military only.
                 data::unit_stats(u.kind).moves
             } else {
                 data::unit_stats(u.kind).moves + 1
@@ -1225,10 +1225,14 @@ fn fulfill_goal(s: &mut GameState) {
             let goal = goals::SWISS_HOARD_GOLD;
             s.player_mut(P).gold = goal;
         }
+        // The Walls of Constantinople stand in Byzantium's first city, its original capital.
         Faction::Byzantium => {
-            let h = at(4, 4);
-            let u = game::spawn_unit(s, P, UnitKind::HeirToTheThrone, h);
-            s.units.get_mut(&u).unwrap().heir_of = Some(P);
+            let c = city(s, at(4, 4));
+            s.cities
+                .get_mut(&c)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::WallsOfConstantinople);
         }
         Faction::Mongols => {
             let c = city(s, at(4, 4));
@@ -1339,10 +1343,8 @@ fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
         s.player_mut(P).gold = 0;
         s.player_mut(P).techs.clear();
         s.cities.clear();
-        // The Heir's and the Station's VP are held, not kept: they follow the unit or the city.
-        if f != Faction::Byzantium {
-            s.units.clear();
-        }
+        // The Station's VP are held, not kept: they follow the city.
+        s.units.clear();
         if f == Faction::Mongols {
             let c = city(&mut s, at(4, 4));
             s.cities
@@ -1397,8 +1399,9 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
             Faction::Byzantium => {
-                // A rival holds the Heir: the Byzantium itself no longer scores.
-                s.units.values_mut().next().unwrap().owner = PlayerId(1);
+                // A rival holds the city: the Walls of Constantinople no longer count (a real
+                // capture also destroys them).
+                s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
             Faction::Germany => {
                 // Removing a Foundry city leaves Germany one short of five.
