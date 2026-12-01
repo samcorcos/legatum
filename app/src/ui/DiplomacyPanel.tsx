@@ -172,6 +172,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   const justQueued = useJustQueued(queued);
   const label = actionLabel(action, view);
   const chipId = useId();
+  const gptChipId = useId();
   const offer = action.order.type === 'ProposeTreaty';
   const offerKind = action.order.type === 'ProposeTreaty' ? action.order.kind : null;
   const deal = offer ? clampDealGold(gold) : 0;
@@ -186,11 +187,12 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   // "You ask": the Gold we would get shows as a green chip, as "You pay" shows its red one.
   const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
   const gptChip = !queued && !action.blocked_reason && !short ? dealGpt : 0;
+  const describedBy = [spends.length ? chipId : null, gptChip !== 0 ? gptChipId : null].filter(Boolean).join(' ') || undefined;
   const cancel = () => useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order)));
   // Offering Peace and declaring War open their full-screen plates (PeaceTalks.tsx), which show any refusal in place.
   const opensPlate = action.order.type === 'DeclareWar' || (action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace');
   const button = <button className={`btn${spends.length || asks || gptChip !== 0 ? ' spends' : ''}`}
-    aria-label={label} aria-describedby={spends.length ? chipId : undefined} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
+    aria-label={label} aria-describedby={describedBy} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
     onClick={() => action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace'
       ? useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: action.order.to } })
       : action.order.type === 'DeclareWar'
@@ -199,8 +201,8 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
     <span>{label}</span>
     {asks > 0 && <GainChip amount={asks} when="if accepted" />}
     <CostChip id={chipId} spends={spends} when={offer ? 'if accepted' : undefined} />
-    {gptChip > 0 && <span className="cost-lead-chip" data-gpt-cost-chip>−{gptChip} Gold a turn, {GPT_DEAL_TURNS} turns</span>}
-    {gptChip < 0 && <span className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns</span>}
+    {gptChip > 0 && <span id={gptChipId} className="cost-chip" data-gpt-cost-chip>−{gptChip} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
+    {gptChip < 0 && <span id={gptChipId} className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
   </button>;
   const queuedLine = queued && <QueuedDiplomacyLine name={offerKind ? `${treatyLabel(offerKind)} offer` : label} onCancel={cancel} testId="diplomacy-queued" focus={justQueued}>
     <Amounts text={`${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />

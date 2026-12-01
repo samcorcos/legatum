@@ -209,11 +209,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
                 : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
         : (peaceOnly
             ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold/turn terms.`
-                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold/turn terms.`)
+                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`
+                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`)
             : (ctx.touch
                 ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold/turn terms.`));
+                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold a turn terms.`));
       const why = canQuote
         ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
         : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';

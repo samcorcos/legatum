@@ -206,13 +206,13 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
           <div className="pt-deal-side">
             <h2>You give</h2>
             {gold > 0 && <p className="cost">{gold} Gold</p>}
-            {goldPerTurn > 0 && <p className="cost">{goldPerTurn} Gold/turn ({GPT_DEAL_TURNS} turns)</p>}
+            {goldPerTurn > 0 && <p className="cost">{goldPerTurn} Gold a turn for {GPT_DEAL_TURNS} turns</p>}
             {gold <= 0 && goldPerTurn <= 0 && <p className="pt-deal-none">No Gold</p>}
           </div>
           <div className="pt-deal-side">
             <h2>You demand</h2>
             {gold < 0 && <p className="gain">{-gold} Gold</p>}
-            {goldPerTurn < 0 && <p className="gain">{-goldPerTurn} Gold/turn ({GPT_DEAL_TURNS} turns)</p>}
+            {goldPerTurn < 0 && <p className="gain">{-goldPerTurn} Gold a turn for {GPT_DEAL_TURNS} turns</p>}
             {gold >= 0 && goldPerTurn >= 0 && <p className="pt-deal-none">No Gold</p>}
           </div>
         </div>
