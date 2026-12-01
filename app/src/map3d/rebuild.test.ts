@@ -314,4 +314,87 @@ describe('3D rebuild maths', () => {
       grid: true, borders: true, flora: true, roads: true, cities: true, improvements: true,
     });
   });
+
+  it('refreshes retained flora unit clearings when a unit moves between Forest tiles alongside a road delta', async () => {
+    const THREE = await import('three');
+    const { MapScene } = await import('./scene');
+    const { createFloraCache } = await import('./flora');
+    const { staticRebuildPlan, viewDelta } = await import('./rebuildDelta');
+    const { fromOffset } = await import('../hex');
+
+    const w = 8, h = 8;
+    const makeView = (unitCol: number, unitRow: number, roadTile: number | null): PlayerView => ({
+      width: w,
+      height: h,
+      players: [{ id: 0, faction: 'Rome' }],
+      cities: [],
+      units: [{ id: 1, owner: 0, kind: 'Spearman', pos: fromOffset(unitCol, unitRow), hp: 100 }],
+      tiles: Array.from({ length: w * h }, (_, i) => ({
+        explored: true,
+        visible: true,
+        terrain: 'Forest',
+        owner: null,
+        road: i === roadTile ? 1 : 0,
+        improvement: null,
+      })),
+    }) as unknown as PlayerView;
+
+    const makeHarness = (view: PlayerView) => {
+      const fake = Object.create(MapScene.prototype);
+      fake.world = worldFrom(view);
+      fake.view = view;
+      fake.static_ = new THREE.Group();
+      fake.gridMesh = null;
+      fake.borderMesh = null;
+      fake.roadMesh = null;
+      fake.cityMeshes = [];
+      fake.improvementMeshes = [];
+      fake.flora = null;
+      fake.floraKey = '';
+      fake.floraCache = createFloraCache();
+      fake.uniforms = { uTime: { value: 0 } };
+      fake.still = true;
+      fake.dist = 18;
+      fake.floraBuildMs = 0;
+      fake.staticBuildMs = 0;
+      fake.staticProfile = { totalMs: 0, edgesMs: 0, floraMs: 0, roadsMs: 0, citiesMs: 0, improvementsMs: 0, rebuilt: [] };
+      fake.heightAt = () => 0.2;
+      return fake;
+    };
+
+    const beforeView = makeView(3, 3, null);
+    const afterView = makeView(5, 5, 2 * w + 2);
+    const inc = makeHarness(beforeView);
+    inc.buildStatic(true);
+    const initialFlora = inc.flora;
+
+    const prevWd = inc.world;
+    const nextWd = worldFrom(afterView);
+    const delta = viewDelta(beforeView, afterView, prevWd, nextWd);
+    const plan = staticRebuildPlan(afterView, prevWd, nextWd, delta, 0);
+    expect(plan.flora).toBe(false);
+    expect(plan.roads).toBe(true);
+
+    inc.world = nextWd;
+    inc.view = afterView;
+    inc.buildStatic(false, plan);
+
+    // Flora geometry was retained (not rebuilt), yet its instance matrices match a cold rebuild exactly.
+    expect(inc.flora).toBe(initialFlora);
+    expect(inc.floraBuildMs).toBe(0);
+
+    const cold = makeHarness(afterView);
+    cold.buildStatic(true);
+
+    const collectMatrices = (group: InstanceType<typeof THREE.Group>) => {
+      const out: number[][] = [];
+      group.traverse((obj) => {
+        if ((obj as InstanceType<typeof THREE.InstancedMesh>).isInstancedMesh) {
+          out.push(Array.from((obj as InstanceType<typeof THREE.InstancedMesh>).instanceMatrix.array));
+        }
+      });
+      return out;
+    };
+    expect(collectMatrices(inc.flora.group)).toEqual(collectMatrices(cold.flora.group));
+  });
 });

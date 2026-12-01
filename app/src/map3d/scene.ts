@@ -384,11 +384,10 @@ export class MapScene {
       removeRockShards(this.flora.group);
       this.flora.update(this.uniforms.uTime.value, this.still, this.dist);
       this.floraBuildMs = performance.now() - floraStart;
-    } else if (clear) {
-      this.flora!.clearUnits(clear.units);
-      this.flora!.update(this.uniforms.uTime.value, this.still, this.dist);
-      this.floraBuildMs = 0;
     } else {
+      const unitClearings = clear ?? floraClearings(view);
+      this.flora!.clearUnits(unitClearings.units);
+      this.flora!.update(this.uniforms.uTime.value, this.still, this.dist);
       this.floraBuildMs = 0;
     }
     const floraMs = performance.now() - floraStart;
