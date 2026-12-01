@@ -18,7 +18,7 @@ import { UnlockDetail } from './TechDetail';
 import { EraObjectivesResearch } from './EraObjectives';
 import { TechTree } from './TechTree';
 import { techCardUnlocks } from './techCardUnlocks';
-import { appendToQueue, queueThrough, removeFromQueue, costParts, currentEraTechs, diffusionLine, eraFirst, eraRows, eraName, eraNumeral, queueSchedule, researchCatalog, researchFirst, type QueueSlot } from './eraResearch';
+import { appendToQueue, queueThrough, removeFromQueue, costParts, currentEraTechs, diffusionLine, eraFirst, eraRows, eraName, eraNumeral, legalQueue, queueSchedule, researchCatalog, researchFirst, techLockReason, type QueueSlot } from './eraResearch';
 import './research.css';
 import { pendingSpend } from './productionPurchases';
 
@@ -152,7 +152,7 @@ export function TechPanel() {
   const announce = (tech: TechId) => setPicked({ tech, n: ++pickCount.current });
   const researchNow = (tech: TechId) => {
     if (locked || queue[0] === tech) return;
-    editQueue(view, researchFirst(queue, tech));
+    editQueue(view, legalQueue(r, researchFirst(queue, tech)));
     announce(tech);
   };
   const addToQueue = (tech: TechId) => {
@@ -223,7 +223,7 @@ export function TechPanel() {
           </div>
         </section>}
         <section className="era-current" aria-label={`${eraName(r.era)} era technologies`}>
-          <h3 className="era-heading">{eraName(r.era)} era <span className="muted">· only these can be researched now{r.era < ERA_COUNT - 1 ? '; finish them all to enter the next era' : ''}</span></h3>
+          <h3 className="era-heading">{eraName(r.era)} era <span className="muted">{r.era < ERA_COUNT - 1 ? `· finish all ${cards.length} to advance to the ${eraName(r.era + 1)} era` : `· ${cards.length} technologies`}</span></h3>
           <div className="era-cards" data-count={cards.length}>
             {cards.map((option) => {
               const queueIndex = queue.indexOf(option.tech);
@@ -250,9 +250,10 @@ function TechDetails({ ref, view, tech, faction, slot, gold }: { ref?: Ref<HTMLE
   const effects = techCardUnlocks(r, tech, faction).filter((entry) => entry.kind === 'Effect').map((entry) => entry.label);
   const parts = costParts(option.cost);
   const turns = slot?.turns ?? option.turns;
+  const lockReason = !known && !option.researchable ? techLockReason(r, option) : null;
   return <section ref={ref} className="research-detail" aria-label={`${TECH_NAME[tech]} details`} data-tech={tech}>
     <div className="research-detail-head"><h3>{TECH_NAME[tech]}</h3>
-      <span className="muted">{known ? 'Researched' : option.researchable ? `Era ${eraNumeral(option.era)} · ${eraName(option.era)}` : `Locked until the ${eraName(option.era - 1)} era is finished`}</span></div>
+      <span className="muted">{known ? 'Researched' : option.researchable ? `Era ${eraNumeral(option.era)} · ${eraName(option.era)}` : lockReason ?? 'Locked'}</span></div>
     <div className="research-detail-columns">
       <div>
         {!known && <>

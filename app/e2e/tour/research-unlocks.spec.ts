@@ -426,7 +426,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Cities & research/ }).click();
-    const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras: research in order/ });
+    const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras and prerequisites/ });
     await h.scrollIntoViewIfNeeded();
     await h.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(5, size.height / 2);

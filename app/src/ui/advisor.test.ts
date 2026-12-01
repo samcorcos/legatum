@@ -288,7 +288,7 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue all in order.',
+      why: 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue all in order.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
         { instruction: `Click + Queue on ${nextName}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
@@ -308,6 +308,32 @@ describe('research queue advice', () => {
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], [])?.id).not.toBe('researchQueue');
     view.research.available = [];
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report'], [])?.id).not.toBe('researchQueue');
+  });
+
+  it('recommends a researchable later-era branch technology and skips prerequisite-locked ones', async () => {
+    const { view, ctx } = await opening();
+    const openClassical = {
+      ...view.research.catalog.find((o) => o.tech === 'Mathematics')!,
+      researchable: true,
+      prerequisites: ['Writing', 'Irrigation'] as TechId[],
+      missing_prerequisites: [] as TechId[],
+      foundation_era: null,
+      missing_foundations: [] as TechId[],
+    };
+    const lockedMedieval = {
+      ...view.research.catalog.find((o) => o.tech === 'Feudalism')!,
+      researchable: false,
+      prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      missing_prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      foundation_era: 0,
+      missing_foundations: ['Masonry'] as TechId[],
+    };
+    view.research.available = [openClassical];
+    view.research.catalog = view.research.catalog.map((o) => o.tech === 'Mathematics' ? openClassical : o.tech === 'Feudalism' ? lockedMedieval : o);
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs: ['Feudalism', 'Mathematics'] }];
+    const s = advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, ['welcome', 'researchQueue'], []);
+    expect(s).toMatchObject({ id: 'research', title: 'Research Mathematics', current: 1 });
+    expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {

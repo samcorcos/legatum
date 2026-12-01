@@ -265,7 +265,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? 'Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue all in order.' : 'Choose a technology to resume research.',
+      why: queue.length ? 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue all in order.' : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: ctx.touch ? `Tap + Queue on ${TECH_NAME[nextTech]}.`
           : `Click + Queue on ${TECH_NAME[nextTech]}, or Shift-click it in the tree.`, target: control('queueTech', nextTech) }] };

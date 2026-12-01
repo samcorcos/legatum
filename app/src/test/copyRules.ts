@@ -43,7 +43,6 @@ export const BANNED: CopyRule[] = [
   { pattern: /takes effect a turn later/i, reason: 'a surprise war at Peace starts before attacks in the same turn', instead: 'can declare War and attack in the same turn', source: true },
   { pattern: /doubles the experience/i, reason: 'a kill doubles only the enemy-strength term of fight XP', instead: 'a kill earns extra experience', source: true },
   { pattern: /becomes a Cataphract/i, reason: 'the Keshig already occupies the Cataphract slot', instead: 'upgrades to a Knight', source: true },
-  { pattern: /missing prerequisites first/i, reason: 'technologies have no prerequisites within an era', instead: 'choose any current-era technology', source: true },
   { pattern: /\bmake units desert\b|\bwithout battle\b|\brestless\b/i, reason: 'Sparta’s desertion rule was removed on 2026-11-07', instead: 'name the +50% non-military cost as Sparta’s only drawback', source: true },
   { pattern: /\bvalid JSON\b/i, reason: 'a parser detail in a load failure (UI review, 2026-11-10)', instead: 'This file is not a Legatum save. Nothing was changed; choose another file or start a new game.' },
   { pattern: /^Error: /, reason: 'a stringified exception shown as player text (UI review, 2026-11-10)', instead: 'run the failure through loadErrorMessage' },

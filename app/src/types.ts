@@ -623,8 +623,16 @@ export interface TechOption {
   turns: number | null;
   /** 0-based era the technology belongs to. */
   era: number;
-  /** Unknown and in the empire's current era: the strict gate. */
+  /** Unknown and all direct prerequisites and older-era foundations (`era - 2` and earlier) are met. */
   researchable: boolean;
+  /** Direct prerequisite technologies required before researching this technology. */
+  prerequisites?: TechId[];
+  /** Direct prerequisites not yet known by this empire. */
+  missing_prerequisites?: TechId[];
+  /** 0-based foundation era (`era - 2`) that must be complete (along with earlier eras), or null for Ancient/Classical. */
+  foundation_era?: number | null;
+  /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
+  missing_foundations?: TechId[];
   income_change?: YieldSource[];
   /** Other living empires that know it (its diffusion discount). */
   known_by: number;
@@ -663,7 +671,7 @@ export interface ScheduleSlot {
 }
 export interface ResearchView {
   science_conversion?: 'Gold' | 'Food' | 'Production';
-  /** The empire's current era, 0 (Ancient) to 6 (Future). Only this era's technologies can be researched. */
+  /** The empire's current era (first era with an unknown technology), 0 (Ancient) to 8 (Future). */
   era: number;
   era_name: string;
   era_total: number;
