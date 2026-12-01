@@ -136,7 +136,7 @@ describe('one decision at a time', () => {
     const next = { ...ctx([], null, [{ type: 'SetResearch', tech }]), eraUp: { era: 2, hash: 'research' } };
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
       id: `era:${view.me}:2:research`, title: "Classical era: what's new", why: `Research ${TECH_NAME[tech]} for Walls and Spearman.`,
-      steps: [{ instruction: 'Click Research to choose a technology.', target: { kind: 'control', name: 'research', value: undefined } }],
+      steps: [{ instruction: `Click Research, then choose ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research', value: undefined } }],
       current: 0, acknowledge: true,
     });
   });
@@ -165,7 +165,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
       id: `era:${view.me}:2:laws`, title: "Classical era: what's new",
       why: 'Research Code of Laws: Each city claims its best tile 2 tiles out.',
-      steps: [{ instruction: 'Click Research to choose a technology.', target: { kind: 'control', name: 'research', value: undefined } }],
+      steps: [{ instruction: 'Click Research, then choose Code of Laws.', target: { kind: 'control', name: 'research', value: undefined } }],
       current: 0, acknowledge: true,
     });
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin', `era:${view.me}:2:laws`], [])?.id).not.toMatch(/^era:/);

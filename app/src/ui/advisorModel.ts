@@ -296,7 +296,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
           : queuedTech ? `Your next technology is ${TECH_NAME[queuedTech]}.` : `Choose a ${v.research.era_name} era technology.`;
   return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
     steps: [city && buildName ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
-      : { instruction: queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${TECH_NAME[queuedTech]}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
+      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${TECH_NAME[tech]}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${TECH_NAME[queuedTech]}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
     current: 0, acknowledge: true };
 }
 

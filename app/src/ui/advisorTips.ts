@@ -126,7 +126,9 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
     return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`,
-      why: city.population > 1 ? `${city.name} loses Food each turn and may shrink.` : `${city.name} uses more Food than it makes.`,
+      why: city.population > 1
+        ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
+        : `${city.name} uses more Food than it makes.`,
       current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `${option.item.kind === 'Project' ? 'Choose' : 'Build'} ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }] };

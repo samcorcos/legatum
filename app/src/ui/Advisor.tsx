@@ -310,7 +310,8 @@ export function Advisor() {
         const floor = innerHeight - box.height - 8;
         // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
         const tileToClear = step?.target?.kind === 'tile' ? target : heldTile;
-        const tileTops = tileToClear ? tileCardTops(tileToClear, box.height, innerHeight) : [];
+        // Only a tile under the card's own column moves it out of the usual slot.
+        const tileTops = tileToClear && blockers.includes(tileToClear) ? tileCardTops(tileToClear, box.height, innerHeight) : [];
         const options = [...tileTops, home, ...blockers.map((r) => r.bottom + 12), ...blockers.map((r) => r.top - 12 - box.height)]
           .filter((top) => top >= 64 && top <= floor);
         const cities = blockers.filter((r) => r !== tools);
@@ -324,7 +325,9 @@ export function Advisor() {
         const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
-          nextLeft = cardEdgePosition(every, box.width, box.height, innerWidth, home);
+          // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
           if (nextLeft !== null) next = null;
         }
         if (next !== cardTop) setCardTop(next);

@@ -130,8 +130,9 @@ describe('situational tips', () => {
     const granary = detail.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Granary')!;
     detail.yields = { ...detail.yields, total: { ...detail.yields.total, food: 0 } };
     granary.yields = { ...granary.yields, total: { ...granary.yields.total, food: 2 } };
+    detail.turns_to_starve = 3;
     expect(strategyTip(v, {})).toEqual({ id: `tip:food:${city.id}`, title: `${city.name} is starving`,
-      why: `${city.name} loses Food each turn and may shrink.`,
+      why: `${city.name} loses 4 Food a turn and shrinks in 3 turns.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }],
       current: 0, acknowledge: true, tip: true });
@@ -163,7 +164,7 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.id).not.toBe(`tip:food:${city.id}`);
     const losing: Order[] = [{ type: 'SetProduction', city: city.id, item: other.item }];
     expect(strategyTip(v, {}, false, null, losing)).toMatchObject({ id: `tip:food:${city.id}`,
-      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and may shrink.`,
+      title: `${city.name} is starving`, why: `${city.name} loses 4 Food a turn.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
     detail.yields.total.food = 0;
@@ -184,7 +185,7 @@ describe('situational tips', () => {
     const clear: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [] }];
     expect(strategyTip(v, {})?.id).not.toBe(`tip:food:${city.id}`);
     expect(strategyTip(v, {}, false, null, clear)).toMatchObject({ id: `tip:food:${city.id}`,
-      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and may shrink.`,
+      title: `${city.name} is starving`, why: `${city.name} loses 4 Food a turn.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
     detail.yields.total.food = 0;
