@@ -528,6 +528,30 @@ pub fn validate_city_orders(
     validate_city_orders_projected(state, player, orders).0
 }
 
+/// Cities `player` has a valid `Order::Raze` for in `orders`, mapped to their names.
+/// Used so same-turn aircraft evacuation refuses destinations that are also being razed.
+fn valid_razes(state: &GameState, player: PlayerId, orders: &[Order]) -> BTreeMap<CityId, String> {
+    let mut razes = BTreeMap::new();
+    let mut touched = BTreeSet::new();
+    let empty = BTreeSet::new();
+    for order in orders {
+        if let Order::Raze { city } = *order {
+            if !touched.contains(&city)
+                && check_order(state, player, order, &empty).is_ok()
+                && let Some(c) = state.cities.get(&city)
+            {
+                razes.insert(city, c.name.clone());
+                touched.insert(city);
+            }
+        } else if let Some(city) = city_of_order(order)
+            && check_order(state, player, order, &empty).is_ok()
+        {
+            touched.insert(city);
+        }
+    }
+    razes
+}
+
 /// `validate_city_orders`, also returning the state after the valid city orders are applied: what
 /// the later phases of the same turn (aircraft upgrades) see of the treasury and supply.
 pub fn validate_city_orders_projected(
@@ -535,10 +559,21 @@ pub fn validate_city_orders_projected(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState) {
+    let (errors, sim, _) = validate_city_orders_with_evacuations(state, player, orders);
+    (errors, sim)
+}
+
+pub(crate) fn validate_city_orders_with_evacuations(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> (Vec<OrderError>, GameState, BTreeSet<UnitId>) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
+    let mut evacuated = BTreeSet::new();
     let mut errors = Vec::new();
+    let razing = valid_razes(state, player, orders);
     for (index, order) in orders.iter().enumerate() {
         let result = if matches!(order, Order::Raze { city } if touched.contains(city)) {
             Err("A city can receive only its Raze order this turn".into())
@@ -550,12 +585,426 @@ pub fn validate_city_orders_projected(
                 if let Some(city) = city_of_order(order) {
                     touched.insert(city);
                 }
+                if let Order::Raze { city } = *order {
+                    let evac_errors = super::air::evacuate_razed_city(
+                        &mut sim,
+                        player,
+                        city,
+                        orders,
+                        &razing,
+                        &mut evacuated,
+                        &mut Vec::new(),
+                    );
+                    errors.extend(evac_errors);
+                }
                 apply_order(&mut sim, player, order, &mut bought, &mut Vec::new());
             }
             Err(message) => errors.push(OrderError { index, message }),
         }
     }
-    (errors, sim)
+    (errors, sim, evacuated)
+}
+
+/// Build the order list that Confirm Raze submits for `city`: if `orders` already includes
+/// `Order::Raze { city }`, keep `orders` unchanged (preserving its order relative to other
+/// razes); otherwise strip any other city orders targeting `city` and append `Order::Raze { city }`.
+fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
+    if orders
+        .iter()
+        .any(|o| matches!(o, Order::Raze { city: c } if *c == city))
+    {
+        return orders.to_vec();
+    }
+    let mut prospective: Vec<Order> = orders
+        .iter()
+        .filter(|o| city_of_order(o) != Some(city))
+        .cloned()
+        .collect();
+    prospective.push(Order::Raze { city });
+    prospective
+}
+
+/// Aircraft based in `city` that would be destroyed if `player` razed `city` alongside `orders`
+/// (including the prospective `Order::Raze { city }` if not yet queued). Runs the exact same
+/// pre-city unit-phase projection, city-order validation, and same-turn aircraft evacuation as
+/// turn resolution.
+pub fn projected_raze_lost_aircraft(
+    state: &GameState,
+    player: PlayerId,
+    city: CityId,
+    orders: &[Order],
+) -> Vec<UnitId> {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
+        return Vec::new();
+    }
+    let prospective = orders_with_prospective_raze(city, orders);
+    let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
+    let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
+    let (_, sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
+    let mut lost: Vec<UnitId> = state
+        .aircraft
+        .iter()
+        .filter(|a| a.city == city && !sim.aircraft.iter().any(|s| s.id == a.id))
+        .map(|a| a.id)
+        .collect();
+    lost.sort();
+    lost
+}
+
+/// Mirror `rules::project_unit_orders_before_cities` on a `PlayerView`: apply valid unit-phase
+/// disbands, upgrades, and Siege purchases to `gold` and `spare_supply` before city orders run.
+fn apply_view_unit_orders_before_cities(
+    view: &crate::view::PlayerView,
+    orders: &[Order],
+    gold: &mut i32,
+    spare_supply: &mut BTreeMap<crate::resources::Resource, i32>,
+) {
+    let own_units: BTreeMap<UnitId, &crate::view::UnitView> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me)
+        .map(|u| (u.id, u))
+        .collect();
+    let mut acted: BTreeSet<UnitId> = BTreeSet::new();
+    let mut disbanded: Vec<UnitId> = Vec::new();
+    let mut candidate_upgrades: Vec<(UnitId, UnitKind, Option<crate::resources::Resource>)> =
+        Vec::new();
+    let mut candidate_siege: Vec<UnitId> = Vec::new();
+
+    for order in orders {
+        let Some(id) = super::units::order_unit(order) else {
+            continue;
+        };
+        let Some(&u) = own_units.get(&id) else {
+            continue;
+        };
+        if !acted.insert(id) {
+            continue;
+        }
+        let in_allied_city = view
+            .cities
+            .iter()
+            .any(|c| c.pos == u.pos && view.allied(c.owner, view.me));
+        if in_allied_city
+            && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
+        {
+            continue;
+        }
+        match order {
+            Order::DisbandUnit { .. } => {
+                if u.occupation_lock.is_none() {
+                    disbanded.push(id);
+                }
+            }
+            Order::UpgradeUnit { .. } => {
+                if let (Some(cost), Some(to)) = (u.upgrade_cost, u.upgrade_to)
+                    && *gold >= cost
+                {
+                    *gold -= cost;
+                    candidate_upgrades.push((id, to, u.upgrade_need));
+                }
+            }
+            Order::UpgradeSiege { .. } => {
+                if let Some(offer) = &u.siege_offer
+                    && offer.blocker.is_none()
+                    && *gold >= offer.price.total
+                {
+                    *gold -= offer.price.total;
+                    candidate_siege.push(id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let start_spare = spare_supply.clone();
+    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
+    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
+    for (id, to, need) in candidate_upgrades {
+        if let Some(res) = need {
+            let earlier = taken.entry(res).or_default();
+            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
+                continue;
+            }
+            *earlier += 1;
+        }
+        upgraded.push((id, to));
+    }
+    let mut sieged: Vec<UnitId> = Vec::new();
+    for id in candidate_siege {
+        if let Some(res) = crate::resources::siege_need() {
+            let earlier = taken.entry(res).or_default();
+            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
+                continue;
+            }
+            *earlier += 1;
+        }
+        sieged.push(id);
+    }
+
+    for (id, to) in upgraded {
+        let u = own_units[&id];
+        if let Some(old_res) = crate::resources::unit_need(u.kind) {
+            *spare_supply.entry(old_res).or_insert(0) += 1;
+        }
+        if let Some(new_res) = crate::resources::unit_need(to) {
+            *spare_supply.entry(new_res).or_insert(0) -= 1;
+        }
+        if u.siege
+            && data::built_in_siege(to)
+            && let Some(res) = crate::resources::siege_need()
+        {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+    }
+    for _ in sieged {
+        if let Some(res) = crate::resources::siege_need() {
+            *spare_supply.entry(res).or_insert(0) -= 1;
+        }
+    }
+    for id in disbanded {
+        let u = own_units[&id];
+        if let Some(res) = crate::resources::unit_need(u.kind) {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+        if u.siege
+            && let Some(res) = crate::resources::siege_need()
+        {
+            *spare_supply.entry(res).or_insert(0) += 1;
+        }
+    }
+}
+
+/// View-only counterpart to [`projected_raze_lost_aircraft`] for clients that hold a
+/// [`crate::view::PlayerView`] without the full [`GameState`] (such as online remote clients).
+/// Mirrors `project_unit_orders_before_cities` + `validate_city_orders_with_evacuations`: uses the
+/// same core hangar capacity (`data::air_base_cap`), shared `first_rebase_orders` aircraft-id
+/// evacuation order, simultaneous-raze refusal, pre-city unit disband/upgrade treasury and supply
+/// effects, and preceding city-order effects (including queued aircraft purchases that fill
+/// destination hangars, plus treasury, supply, and one-purchase-per-city limits).
+pub fn projected_raze_lost_aircraft_from_view(
+    view: &crate::view::PlayerView,
+    city: CityId,
+    orders: &[Order],
+) -> Vec<UnitId> {
+    let prospective = orders_with_prospective_raze(city, orders);
+    let view_cities: BTreeMap<CityId, &crate::view::CityView> = view
+        .cities
+        .iter()
+        .filter(|c| c.owner == view.me)
+        .map(|c| (c.id, c))
+        .collect();
+    let mut own_cities: BTreeSet<CityId> = view_cities.keys().copied().collect();
+    let razeable: BTreeSet<CityId> = view_cities
+        .iter()
+        .filter(|(_, c)| {
+            c.detail
+                .as_ref()
+                .is_some_and(|d| d.captured && d.raze_blocker.is_none())
+        })
+        .map(|(&id, _)| id)
+        .collect();
+
+    let mut razing: BTreeSet<CityId> = BTreeSet::new();
+    let mut touched: BTreeSet<CityId> = BTreeSet::new();
+    for order in &prospective {
+        if let Order::Raze { city: c } = *order {
+            if !touched.contains(&c) && razeable.contains(&c) {
+                razing.insert(c);
+                touched.insert(c);
+            }
+        } else if let Some(c) = city_of_order(order)
+            && own_cities.contains(&c)
+        {
+            touched.insert(c);
+        }
+    }
+
+    let mut plane_city: BTreeMap<UnitId, (CityId, UnitKind)> = view
+        .aircraft
+        .iter()
+        .filter(|a| own_cities.contains(&a.city))
+        .map(|a| (a.id, (a.city, a.kind)))
+        .collect();
+    let initial_at_city: Vec<UnitId> = plane_city
+        .iter()
+        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
+        .collect();
+    if initial_at_city.is_empty() {
+        return Vec::new();
+    }
+
+    let known_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let cap = data::air_base_cap(&known_techs);
+    let first_rebase = super::air::first_rebase_orders(&prospective);
+
+    let mut gold = view.economy.gold;
+    let mut spare_supply: BTreeMap<crate::resources::Resource, i32> = view
+        .supply
+        .iter()
+        .map(|s| (s.resource, s.supplied.total - s.used.total))
+        .collect();
+    apply_view_unit_orders_before_cities(view, &prospective, &mut gold, &mut spare_supply);
+    let mut bought: BTreeSet<CityId> = BTreeSet::new();
+    let mut settlers_bought: i32 = 0;
+    let mut purchased_hangar: BTreeMap<CityId, usize> = BTreeMap::new();
+    let mut applied_razes: BTreeSet<CityId> = BTreeSet::new();
+
+    for order in &prospective {
+        match *order {
+            Order::Raze { city: raze_city } => {
+                if !razing.contains(&raze_city) || !applied_razes.insert(raze_city) {
+                    continue;
+                }
+                let evac_candidates: Vec<(UnitId, CityId)> = first_rebase
+                    .iter()
+                    .filter_map(|(&plane, &(to, _))| {
+                        plane_city
+                            .get(&plane)
+                            .is_some_and(|&(c, _)| c == raze_city)
+                            .then_some((plane, to))
+                    })
+                    .collect();
+                for (plane, to) in evac_candidates {
+                    let used = plane_city.values().filter(|&&(c, _)| c == to).count()
+                        + purchased_hangar.get(&to).copied().unwrap_or(0);
+                    if own_cities.contains(&to)
+                        && to != raze_city
+                        && !razing.contains(&to)
+                        && used < cap
+                        && let Some((_, kind)) = plane_city.get(&plane).copied()
+                    {
+                        plane_city.insert(plane, (to, kind));
+                    }
+                }
+                for &(c, kind) in plane_city.values() {
+                    if c == raze_city
+                        && let Some(res) = crate::resources::unit_need(kind)
+                    {
+                        *spare_supply.entry(res).or_insert(0) += 1;
+                    }
+                }
+                plane_city.retain(|_, &mut (c, _)| c != raze_city);
+                purchased_hangar.remove(&raze_city);
+                own_cities.remove(&raze_city);
+                if let Some(cv) = view_cities.get(&raze_city) {
+                    gold = crate::validation::credit_gold(
+                        gold,
+                        cv.population.max(0).saturating_mul(10),
+                    );
+                }
+            }
+            Order::BuyItem {
+                city: buy_city,
+                item,
+            } => {
+                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
+                    continue;
+                }
+                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
+                else {
+                    continue;
+                };
+                let Some(opt) = detail.options.iter().find(|o| o.item == item) else {
+                    continue;
+                };
+                let Some(base_cost) = opt.buy_cost else {
+                    continue;
+                };
+                let statically_blocked = matches!(
+                    opt.buy_block,
+                    Some(
+                        economy::BuyBlock::AlreadyBought
+                            | economy::BuyBlock::Resistance
+                            | economy::BuyBlock::SettlerPopulation
+                            | economy::BuyBlock::NotBuyable
+                            | economy::BuyBlock::WallsNeedProduction
+                            | economy::BuyBlock::EgyptBuildingsNeedFood
+                            | economy::BuyBlock::NoSpawnTile
+                            | economy::BuyBlock::UnderThreat
+                    )
+                );
+                if statically_blocked {
+                    continue;
+                }
+                let cost = if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                    && settlers_bought > 0
+                    && let Some(q) = &opt.buy_quote
+                {
+                    let extra = q
+                        .additional_settler_production
+                        .saturating_mul(settlers_bought);
+                    (q.production.total + extra) * q.gold_percent / 100
+                } else {
+                    base_cost
+                };
+                if gold < cost {
+                    continue;
+                }
+                if let Some(res) = opt.supply_need
+                    && spare_supply.get(&res).copied().unwrap_or(0) <= 0
+                {
+                    continue;
+                }
+                let is_air =
+                    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit));
+                if is_air {
+                    let used = plane_city.values().filter(|&&(c, _)| c == buy_city).count()
+                        + purchased_hangar.get(&buy_city).copied().unwrap_or(0);
+                    if used >= cap {
+                        continue;
+                    }
+                }
+                gold -= cost;
+                bought.insert(buy_city);
+                if let Some(res) = opt.supply_need {
+                    *spare_supply.entry(res).or_insert(0) -= 1;
+                }
+                if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                {
+                    settlers_bought += 1;
+                }
+                if is_air {
+                    *purchased_hangar.entry(buy_city).or_insert(0) += 1;
+                }
+            }
+            Order::BuyTile {
+                city: buy_city,
+                tile,
+            } => {
+                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
+                    continue;
+                }
+                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
+                else {
+                    continue;
+                };
+                if detail.buy_tile_blocker.is_some() {
+                    continue;
+                }
+                let Some(bt) = detail.buyable_tiles.iter().find(|t| t.tile == tile) else {
+                    continue;
+                };
+                if gold < bt.price {
+                    continue;
+                }
+                gold -= bt.price;
+                bought.insert(buy_city);
+            }
+            _ => {}
+        }
+    }
+
+    initial_at_city
+        .into_iter()
+        .filter(|id| !plane_city.contains_key(id))
+        .collect()
 }
 
 /// Orders split by [`defer_contested_tile_buys`]: each empire's kept list, then the deferred
@@ -631,8 +1080,19 @@ pub fn apply_city_orders(
     orders: &[Order],
     events: &mut Vec<Event>,
 ) {
+    apply_city_orders_with_evacuations(state, player, orders, &mut BTreeSet::new(), events);
+}
+
+pub(crate) fn apply_city_orders_with_evacuations(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
+    evacuated: &mut BTreeSet<UnitId>,
+    events: &mut Vec<Event>,
+) {
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
+    let razing = valid_razes(state, player, orders);
     for order in orders {
         let result = if matches!(order, Order::Raze { city } if touched.contains(city)) {
             Err("A city can receive only its Raze order this turn".into())
@@ -643,6 +1103,11 @@ pub fn apply_city_orders(
             Ok(()) => {
                 if let Some(city) = city_of_order(order) {
                     touched.insert(city);
+                }
+                if let Order::Raze { city } = *order {
+                    super::air::evacuate_razed_city(
+                        state, player, city, orders, &razing, evacuated, events,
+                    );
                 }
                 apply_order(state, player, order, &mut bought, events);
             }

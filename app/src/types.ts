@@ -342,7 +342,7 @@ export interface UnitView {
   upgrade_held_back?: { to: UnitKind; need: Resource; reason: string } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
   siege?: boolean;
-  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, Mongol era, territory, Gold, Iron). */
+  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, territory, Gold, Iron). */
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
@@ -761,6 +761,16 @@ export interface Relation {
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+
+export interface DealSuggestion {
+  acceptable: boolean;
+  /** Signed Gold on the offer: positive = proposer pays AI, negative = AI pays proposer, 0 = no Gold. */
+  gold: number;
+  /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
+  affordable: boolean;
+  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  no_answer?: boolean;
+}
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
 /** The terms of an active Alliance. Leaving before `protected_until` costs Gold and is a betrayal. */
@@ -1526,6 +1536,7 @@ export interface GameSetup {
 
 /** The core rule switches the app reads. */
 export interface RuleSwitches {
+  faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
   walls_cost?: number;

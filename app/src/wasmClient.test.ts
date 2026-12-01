@@ -12,6 +12,7 @@ it.each(['Melee', 'Ranged'] as const)('passes explicit %s mode through the WASM 
     static settlement_sites() { return '[]'; }
     static settlement_site() { return 'null'; }
     static site_blocker() { return 'null'; }
+    static raze_lost_aircraft() { return '[]'; }
     static standard_setup() { return '{}'; }
     view() { return '{}'; }
     validate() { return '[]'; }
@@ -45,6 +46,7 @@ it('keeps the live game when replacement construction or loading fails', async (
     static settlement_sites() { return '[]'; }
     static settlement_site() { return 'null'; }
     static site_blocker() { return 'null'; }
+    static raze_lost_aircraft() { return '[]'; }
     view() { return '{}'; }
     validate() { return '[]'; }
     forecast() { return 'null'; }
@@ -89,6 +91,7 @@ it('routes live-view settlement and reach queries through WasmGame instance meth
     static settlement_sites = staticSites;
     static settlement_site = staticSite;
     static site_blocker = staticBlocker;
+    static raze_lost_aircraft() { return '[]'; }
     view() { return JSON.stringify({ me: 0, width: 2, height: 2, units: [], cities: [], players: [], tiles: [] }); }
     validate() { return '[]'; }
     forecast() { return 'null'; }
@@ -138,3 +141,67 @@ it('routes live-view settlement and reach queries through WasmGame instance meth
   client.settlementSites(v, 3, []);
   expect(staticSites).toHaveBeenCalledTimes(1);
 });
+
+it('routes worker-returned live views through player_raze_lost_aircraft via createLiveViewEngine', async () => {
+  const { projectedRazeLostAircraft } = await import('./razeLosses');
+  const playerRazeLostAircraft = vi.fn(() => '[42]');
+  const staticRazeLostAircraft = vi.fn(() => '[]');
+  const workerView = {
+    me: 0,
+    width: 2,
+    height: 2,
+    units: [],
+    cities: [],
+    players: [],
+    tiles: [],
+    aircraft: [{ id: 42, city: 7, kind: 'Bomber', hp: 100 }],
+  };
+
+  class WorkerFakeGame {
+    static load() { return new WorkerFakeGame(); }
+    static standard_setup() { return '{}'; }
+    static settlement_sites() { return '[]'; }
+    static settlement_site() { return 'null'; }
+    static site_blocker() { return 'null'; }
+    static raze_lost_aircraft = staticRazeLostAircraft;
+    view() { return JSON.stringify(workerView); }
+    validate() { return '[]'; }
+    forecast() { return 'null'; }
+    assault() { return 'null'; }
+    player_raze_lost_aircraft = playerRazeLostAircraft;
+    end_turn() { return '{}'; }
+    save() { return '{"turn":1}'; }
+    hash() { return '0'; }
+    turn() { return 1; }
+    archive() { return '{}'; }
+    fork_archive() {}
+    free() {}
+  }
+
+  const fakeWorker = {
+    available: true,
+    call: vi.fn(async (method: string) => {
+      if (method === 'load') return {};
+      if (method === 'endTurn') {
+        return {
+          resultJson: '{}',
+          viewsJson: [JSON.stringify(workerView)],
+          save: '{"turn":2}',
+        };
+      }
+      throw new Error(`unexpected worker method ${method}`);
+    }),
+    disable: vi.fn(),
+    invalidate: vi.fn(),
+  };
+
+  const client = new WasmClient(WorkerFakeGame, fakeWorker as never);
+  client.load('{"turn":1}');
+  const { views } = await client.endTurnAsync({}, { viewsFor: [0] });
+  const returnedView = views[0];
+
+  expect(projectedRazeLostAircraft(returnedView, 7, [])).toEqual([42]);
+  expect(playerRazeLostAircraft).toHaveBeenCalledExactlyOnceWith(0, 7, '[]');
+  expect(staticRazeLostAircraft).not.toHaveBeenCalled();
+});
+

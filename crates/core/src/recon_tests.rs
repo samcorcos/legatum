@@ -189,7 +189,39 @@ mod recon {
     #[test]
     fn every_aircraft_recons_within_its_own_range_and_is_refused_beyond_it() {
         for kind in UnitKind::ALL.into_iter().filter(|k| data::is_aircraft(*k)) {
-            let (s, _, plane) = arena(kind);
+            let players = [0u8, 1]
+                .iter()
+                .enumerate()
+                .map(|(i, t)| PlayerSetup {
+                    name: format!("P{i}"),
+                    faction: Faction::Switzerland,
+                    team: TeamId(*t),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                })
+                .collect();
+            let setup = GameSetup {
+                seed: 7,
+                width: 28,
+                height: 10,
+                players,
+                turn_limit: Some(150),
+                legacy_all_war: false,
+                ai_alliances: false,
+                barbarians: false,
+                rule_experiments: Default::default(),
+                deals: false,
+            };
+            let mut s =
+                crate::game::blank_game(&setup, crate::state::Map::new(28, 10, Terrain::Grassland));
+            for relation in &mut s.diplomacy.as_mut().unwrap().relations {
+                relation.state = crate::diplomacy::RelationState::War;
+            }
+            let a = city(&mut s, 0, hex(3, 4), 3);
+            city(&mut s, 1, hex(7, 4), 3);
+            air::base_new(&mut s, a, kind);
+            let plane = s.aircraft[0].id;
             let range = data::unit_stats(kind).range;
             let at = |d: i32| {
                 hex(3, 4)
@@ -204,8 +236,15 @@ mod recon {
             );
             let outside = at(range + 1).expect("a tile past range");
             let refused = errors(&s, vec![recon(plane, outside)]);
-            assert_eq!(refused.len(), 1, "{kind:?}");
-            assert!(refused[0].contains("out of range"), "{}", refused[0]);
+            if data::has_unlimited_air_range(kind) {
+                assert!(
+                    refused.is_empty(),
+                    "{kind:?} should recon anywhere: {refused:?}"
+                );
+            } else {
+                assert_eq!(refused.len(), 1, "{kind:?}");
+                assert!(refused[0].contains("out of range"), "{}", refused[0]);
+            }
         }
     }
 

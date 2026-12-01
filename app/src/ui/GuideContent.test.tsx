@@ -22,6 +22,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
+  expect(turns).toContain('Open Diplomacy → Trade to compare Buy and Sell quotes across every met empire at once.');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -135,12 +136,13 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   expect(cities).toContain('Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away');
 });
 
-it('explains that the Mongols never have Walls and buy Siege from the Medieval era', () => {
+it('explains that the Mongols never have Walls and get cheaper horse-mounted units', () => {
   const combat = renderToStaticMarkup(<GuideContent section="combat" />);
   expect(combat).not.toContain('unless they capture');
+  expect(combat).toContain('Mongol horse-mounted units cost 33% less Production and Gold.');
   expect(combat).toContain('The Mongols never build or upgrade Walls, in any era');
   expect(combat).toContain('a walled city they capture loses its Walls');
-  expect(combat).toContain('They buy no Siege before the Medieval era.');
+  expect(combat).not.toContain('buy no Siege before the Medieval era');
 });
 
 it('explains Germany’s Forge replacement and double supply', () => {

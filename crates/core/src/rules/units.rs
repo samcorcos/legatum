@@ -1027,7 +1027,15 @@ pub fn apply_unit_orders(
                         reason: "Disbanded by order".into(),
                     });
                 }
-                Order::RangedAttack { target, .. } => plan.ranged.push((player, id, *target)),
+                Order::RangedAttack { target, .. } => {
+                    let u = state.units.get_mut(&id).expect("unit");
+                    u.goto = None;
+                    u.path.clear();
+                    u.path_stop_on_block = false;
+                    u.blocked_turns = 0;
+                    u.needs_orders = false;
+                    plan.ranged.push((player, id, *target));
+                }
                 Order::UpgradeSiege { .. } => {
                     let gold = state.player(player).gold;
                     match super::siege::check(state, player, id, gold, 0) {
@@ -2841,6 +2849,45 @@ mod tests {
             ),
         );
         assert_eq!(s4.units[&u].fortify, 0);
+    }
+
+    #[test]
+    fn ranged_attack_clears_saved_goto_and_path() {
+        let mut s = game(&[0, 1]);
+        let enemy_city_pos = hex(4, 2);
+        city(&mut s, 1, enemy_city_pos, 1);
+        let archer_pos = hex(2, 2);
+        let archer = unit(&mut s, 0, UnitKind::Archer, archer_pos);
+        {
+            let u = s.units.get_mut(&archer).unwrap();
+            u.goto = Some(enemy_city_pos);
+            u.path = vec![hex(3, 2), enemy_city_pos];
+            u.path_stop_on_block = true;
+            u.blocked_turns = 2;
+        }
+        let (s1, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![Order::RangedAttack {
+                    unit: archer,
+                    target: enemy_city_pos,
+                }],
+            ),
+        );
+        assert!(
+            events.iter().any(|e| matches!(e, Event::Battle { .. })),
+            "archer should fire at the enemy city"
+        );
+        let u1 = &s1.units[&archer];
+        assert_eq!(u1.pos, archer_pos);
+        assert_eq!(u1.goto, None);
+        assert!(u1.path.is_empty());
+        assert!(!u1.path_stop_on_block);
+        assert_eq!(u1.blocked_turns, 0);
+        // Next turn with no orders: archer stays put instead of walking toward the city.
+        let (s2, _) = resolve_units(&s1, &no_orders());
+        assert_eq!(s2.units[&archer].pos, archer_pos);
     }
 }
 

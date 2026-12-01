@@ -275,7 +275,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'city', setup.own);
     const works = page.locator('.city-panel .cp-great-works');
     const card = works.locator('.production-choice[data-item^="w:"]').first();
-    await expect(works.locator('.production-choice')).toHaveCount(7);
+    await expect(works.locator('.production-choice.wonder-locked')).toHaveCount(0);
+    await expect(works.locator('.prod-unavailable-toggle')).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '86c0-great-works-list-open');

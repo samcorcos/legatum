@@ -13,8 +13,8 @@ pub mod session;
 pub mod tape;
 
 use legatum_core::{
-    AlongsideAttack, AttackMode, Faction, GameSetup, Hex, Order, PlayerId, PlayerView, UnitId,
-    forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
+    AlongsideAttack, AttackMode, CityId, Faction, GameSetup, Hex, Order, PlayerId, PlayerView,
+    UnitId, forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -592,6 +592,24 @@ impl Game {
         units_can_reach_for_view(&view, units_json, q, r)
     }
 
+    pub fn player_raze_lost_aircraft_json(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let orders: Vec<Order> =
+            serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            p,
+            CityId(city),
+            &orders,
+        );
+        to_json(&lost)
+    }
+
     /// Resolve the turn. `human_orders_json` maps human player ids to their orders; missing
     /// humans submit nothing. AI players' orders are computed here.
     pub fn end_turn_json(&mut self, human_orders_json: &str) -> Result<String, String> {
@@ -802,6 +820,85 @@ impl Game {
             .map(|(id, ms, searched)| (id.0, *ms, *searched))
             .collect();
         to_json(&rows).unwrap_or_default()
+    }
+
+    /// Read-only valuation query: ask an AI seat `to` what Gold term makes an incoming treaty
+    /// offer of `kind_str` from `from` acceptable. Reads only `to`'s fogged `PlayerView`.
+    pub fn suggest_deal_gold_json(
+        &self,
+        from: u8,
+        to: u8,
+        kind_str: &str,
+    ) -> Result<String, String> {
+        let from_id = self.check_player(from)?;
+        let to_id = self.check_player(to)?;
+        let kind = parse_treaty_kind(kind_str)?;
+        let Some(brain) = self.session.brain(to_id) else {
+            return to_json(&DealSuggestionJson {
+                acceptable: false,
+                gold: 0,
+                affordable: false,
+                no_answer: false,
+            });
+        };
+        let ai_view = player_view(&self.session.state, to_id);
+        let from_team = ai_view.team_of(from_id);
+        let max_payer_gold = ai_view
+            .players
+            .iter()
+            .find(|p| p.id == from_id)
+            .map_or(0, |p| p.gold)
+            .max(0);
+        let max_receiver_gold = ai_view.economy.gold.max(0);
+        let payload = match brain.suggest_deal_gold(
+            &ai_view,
+            from_team,
+            kind,
+            max_payer_gold,
+            max_receiver_gold,
+        ) {
+            legatum_ai::DealSuggestion::Accepted { gold, affordable } => DealSuggestionJson {
+                acceptable: true,
+                gold,
+                affordable,
+                no_answer: false,
+            },
+            legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
+                acceptable: false,
+                gold: 0,
+                affordable: false,
+                no_answer: false,
+            },
+            legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
+                acceptable: false,
+                gold: 0,
+                affordable: false,
+                no_answer: true,
+            },
+        };
+        to_json(&payload)
+    }
+}
+
+#[derive(Serialize)]
+struct DealSuggestionJson {
+    acceptable: bool,
+    gold: i32,
+    affordable: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    no_answer: bool,
+}
+
+fn parse_treaty_kind(s: &str) -> Result<legatum_core::diplomacy::TreatyKind, String> {
+    let trimmed = s.trim();
+    if let Ok(kind) = serde_json::from_str::<legatum_core::diplomacy::TreatyKind>(trimmed) {
+        return Ok(kind);
+    }
+    match trimmed {
+        "Peace" => Ok(legatum_core::diplomacy::TreatyKind::Peace),
+        "Alliance" => Ok(legatum_core::diplomacy::TreatyKind::Alliance),
+        "OpenBorders" => Ok(legatum_core::diplomacy::TreatyKind::OpenBorders),
+        _ => Err(format!("unknown treaty kind {s:?}")),
     }
 }
 
@@ -1062,6 +1159,38 @@ impl Game {
         }))
     }
 
+    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
+    pub fn raze_lost_aircraft(
+        view_json: &str,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            let view: legatum_core::PlayerView =
+                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let orders: Vec<Order> =
+                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                CityId(city),
+                &orders,
+            );
+            to_json(&lost)
+        }))
+    }
+
+    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    pub fn player_raze_lost_aircraft(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.player_raze_lost_aircraft_json(player, city, orders_json)
+        }))
+    }
+
     /// Production price from a real save, for fixtures that need to set up a nearly completed item.
     pub fn production_cost(save_json: &str, owner: u8, item_json: &str) -> Result<i32, JsError> {
         js(guard(|| {
@@ -1168,6 +1297,12 @@ impl Game {
         js(guard(|| {
             self.why_review_json(player, orders_json, asked_json)
         }))
+    }
+
+    /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
+    /// `from` acceptable (`{ acceptable, gold, affordable }`). Uses `to`'s fogged view only.
+    pub fn suggest_deal_gold(&self, from: u8, to: u8, kind: &str) -> Result<String, JsError> {
+        js(guard(|| self.suggest_deal_gold_json(from, to, kind)))
     }
 
     /// Per-seat planning time of the last End Turn (measurement builds, `seat-timing`).
@@ -1291,6 +1426,40 @@ mod tests {
             advisor_orders_json(&view).unwrap(),
             advisor_orders_json(&view).unwrap()
         );
+    }
+
+    #[test]
+    fn suggest_deal_gold_json_queries_ai_fogged_view_and_rejects_humans() {
+        let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        setup.deals = true;
+        let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let before_hash = game.session.state_hash();
+
+        // Target is human player 1 -> returns refused (not an AI).
+        let human: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 1, "OpenBorders").unwrap())
+                .unwrap();
+        assert_eq!(human["acceptable"], Value::Bool(false));
+        assert_eq!(human["gold"], Value::from(0));
+        assert_eq!(human["affordable"], Value::Bool(false));
+
+        // Target is AI player 2 -> returns valid deterministic JSON for both plain and quoted kind.
+        let ai_plain = game.suggest_deal_gold_json(0, 2, "OpenBorders").unwrap();
+        let ai_quoted = game
+            .suggest_deal_gold_json(0, 2, "\"OpenBorders\"")
+            .unwrap();
+        assert_eq!(ai_plain, ai_quoted);
+        let parsed: Value = serde_json::from_str(&ai_plain).unwrap();
+        assert!(parsed["acceptable"].is_boolean());
+        assert!(parsed["gold"].is_i64());
+        assert!(parsed["affordable"].is_boolean());
+
+        // Read-only: state hash is unchanged.
+        assert_eq!(game.session.state_hash(), before_hash);
+
+        // Invalid inputs return Err.
+        assert!(game.suggest_deal_gold_json(0, 2, "InvalidKind").is_err());
+        assert!(game.suggest_deal_gold_json(99, 2, "Peace").is_err());
     }
 
     #[test]
