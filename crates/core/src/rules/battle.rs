@@ -1160,7 +1160,11 @@ pub fn ranged_target(
     check_visible(state, player, target, vision)?;
     if !los::ranged_clear_with_tech(
         u.kind,
-        state.player(u.owner).techs.contains(&crate::TechId::Steel),
+        if u.owner.is_barbarian() {
+            super::barbarians::knows_tech(state, crate::TechId::Steel)
+        } else {
+            state.player(u.owner).techs.contains(&crate::TechId::Steel)
+        },
         state
             .cities
             .values()

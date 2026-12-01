@@ -1,5 +1,5 @@
 //! Tile improvements (playtest 8, user decision 2026-10-04; non-resource terrain improvements
-//! added in rules 80, #526): no Builder units. A city builds an improvement as a production item
+//! added in rules 81, #526): no Builder units. A city builds an improvement as a production item
 //! that names one tile it owns and works. A resource tile yields its bonus only once improved,
 //! eligible non-resource terrain can also be improved, and tile improvements upgrade by themselves
 //! with technology (no re-building).
@@ -8,7 +8,7 @@
 //! - Resource improvements: Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron,
 //!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). A hidden strategic
 //!   deposit cannot be targeted as a resource improvement until revealed.
-//! - Non-resource terrain improvements (rules 80): Farm on bare Grassland/Plains (Irrigation ->
+//! - Non-resource terrain improvements (rules 81): Farm on bare Grassland/Plains (Irrigation ->
 //!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working, plus +1 Production with
 //!   Railways; `Tile::terrain_improvement` records the built terrain kind so on hidden-resource
 //!   reveal or ownership transfer, a matching kind carries over — bare-Hill Mine -> Iron/Coal Mine

@@ -306,6 +306,18 @@ fn observe_events(
     early_war_captures: &mut u32,
     eliminations: &mut Vec<Elimination>,
 ) {
+    // World era is the highest era reached by at least half the living empires.
+    let mut living_eras: Vec<u8> = state
+        .players
+        .iter()
+        .filter(|p| p.alive)
+        .map(|p| state.era_of(p.id))
+        .collect();
+    living_eras.sort_unstable();
+    telemetry.barbarian_world_era = living_eras
+        .get(living_eras.len() / 2)
+        .copied()
+        .unwrap_or_default();
     for (index, event) in events.iter().enumerate() {
         telemetry.observe_event(turn, event);
         match event {
