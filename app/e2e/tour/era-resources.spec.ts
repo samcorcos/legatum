@@ -205,12 +205,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e06-pikeman-upgrade-needs-niter');
 
-    // The city's build list: the Musketman card blocked for want of Niter.
+    // The city's build list: short of Niter, the Musketman is one line under the unit the city can build ("Musketman needs Niter").
     await selectThing(page, 'city', city);
-    const musket = page.locator('.production-choice').filter({ hasText: 'Uses 1 Niter' }).first();
+    const musket = page.locator('.city-panel .unit-better').filter({ hasText: /needs Niter/ }).first();
     await musket.scrollIntoViewIfNeeded();
-    // The Build card is aria-disabled; clicking it opens the supply breakdown.
-    await musket.getByRole('button', { name: /^Build / }).click({ force: true });
+    await expect(musket.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
+    // Its "Niter" opens the supply breakdown.
+    await musket.getByRole('button', { name: 'Open Niter supply' }).click();
     await expect(page.locator('.supply-tip')).toContainText('Missing Niter');
     await page.keyboard.press('Escape');
     await page.mouse.move(5, size.height / 2);

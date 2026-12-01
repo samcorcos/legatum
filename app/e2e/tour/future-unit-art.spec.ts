@@ -61,13 +61,14 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     }, { id: 700 + KINDS.indexOf('HunterKiller'), hex: { q: at.q + 2, r: at.r } });
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'a3-hunter-killer-selected');
-    // The city's build list with the Hunter-Killer card.
+    // The city's build list with the Hunter-Killer: a card, or, short of Silicon, one line under the unit the city can build.
     await page.evaluate((id) => {
       const game = (window as unknown as GameWindow).legatum.getState();
       game.select({ kind: 'city', id }, true);
     }, city.id);
-    const card = page.locator('.city-panel').getByText('Hunter-Killer', { exact: true }).first();
-    await card.scrollIntoViewIfNeeded().catch(() => undefined);
+    const card = page.locator('.city-panel').locator('.production-choice[data-item="u:HunterKiller"], .unit-better[data-better="u:HunterKiller"]').first();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText('Hunter-Killer');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'a4-hunter-killer-build-card');
   });
