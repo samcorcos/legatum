@@ -215,7 +215,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
                 ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
                 : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold/turn terms.`));
       const why = canQuote
-        ? 'Offer Open Borders, add lump-sum Gold or 10-turn Gold per turn to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
+        ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
         : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }

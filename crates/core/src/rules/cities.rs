@@ -1502,36 +1502,41 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
             )
         })
         .collect();
+    // Compute pre-GPT net Gold per player (including newly produced units' upkeep), then resolve
+    // active GPT transfers from each payer's available funds before applying `pay_gold`. That way:
+    // - An insolvent payer transfers only what it can cover (zero Gold minted from nothing).
+    // - A recipient receives incoming GPT before bankruptcy/disbanding is checked, matching
+    //   `economy::player_income` and the bankruptcy forecast.
+    let pre_gpt_nets: BTreeMap<PlayerId, i64> = incomes
+        .iter()
+        .map(|(p, income)| {
+            let new_upkeep = i64::from(economy::upkeep(state, *p)) - i64::from(income.upkeep);
+            (*p, i64::from(income.gold.total) - new_upkeep)
+        })
+        .collect();
+    let transfers = economy::effective_gpt_transfers(state, |payer| {
+        i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
+    });
+    let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    if let Some(d) = state.diplomacy.as_mut() {
+        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
+            if paid > 0 {
+                *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
+                *gpt_net.entry(deal.to).or_default() += i64::from(paid);
+            }
+            deal.turns_left = deal.turns_left.saturating_sub(1);
+        }
+        d.gpt_deals.retain(|deal| deal.turns_left > 0);
+    }
     for (p, income) in incomes {
-        // City's remittance is fixed by its pre-growth yields. Newly completed troops still
-        // pay upkeep this turn, after production has added them to the army.
-        let new_upkeep = i64::from(economy::upkeep(state, p)) - i64::from(income.upkeep);
-        pay_gold(state, p, i64::from(income.gold.total) - new_upkeep, events);
+        let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
+        let deal_net = gpt_net.get(&p).copied().unwrap_or(0);
+        pay_gold(state, p, base_net + deal_net, events);
         let history_turns = crate::data::SCIENCE_HISTORY_TURNS;
         let history = &mut state.player_mut(p).science_history;
         history.push(income.science.total.clamp(0, crate::validation::MAX_STORED));
         let excess = history.len().saturating_sub(history_turns);
         history.drain(..excess);
-    }
-    // Settle active GPT deals directly between post-upkeep treasuries so payer and recipient
-    // always move the exact same amount (no Gold created when a payer is insolvent).
-    let transfers =
-        economy::effective_gpt_transfers(state, |payer| i64::from(state.player(payer).gold));
-    if let Some(mut d) = state.diplomacy.take() {
-        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
-            if paid > 0 {
-                state.player_mut(deal.from).gold -= paid;
-                let next = state
-                    .player(deal.to)
-                    .gold
-                    .saturating_add(paid)
-                    .min(crate::validation::MAX_GOLD);
-                state.player_mut(deal.to).gold = next;
-            }
-            deal.turns_left = deal.turns_left.saturating_sub(1);
-        }
-        d.gpt_deals.retain(|deal| deal.turns_left > 0);
-        state.diplomacy = Some(d);
     }
     let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
     // Power remains public for AI economic threat estimates and optional decadence.

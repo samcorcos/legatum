@@ -167,9 +167,10 @@ says whether it is on.
   in `DiplomacyView::gpt_deals`). Solvency cap (`diplomacy::available_gpt`): outgoing GPT cannot exceed the payer's
   positive net Gold per turn (checked at proposal, acceptance, cumulative same-turn orders, and boundary resolution).
   Active GPT deals appear in `economy::player_income` via `economy::effective_gpt_transfers` and settle during
-  `cities::process_cities` right after `pay_gold` directly between post-upkeep treasuries in deal order, capped by what
-  the payer has left (so payer and recipient always move the exact same amount and zero Gold is ever minted on
-  insolvency), then decrement `turns_left` and expire at 0. Active GPT deals cancel immediately if **War** breaks out
+  `cities::process_cities` into each empire's net Gold before `pay_gold` runs, capped by each payer's available funds
+  after upkeep in deal order (so payer and recipient always move the exact same amount, zero Gold is minted on
+  insolvency, and incoming GPT offsets recipient upkeep before bankruptcy is checked), then decrement `turns_left` and
+  expire at 0. Active GPT deals cancel immediately if **War** breaks out
   between the two teams or either empire is **eliminated**. The AI (`crates/ai/src/deals.rs`) values 10-turn GPT at an
   **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`: `1 GPT × 10 turns = 8 lump-sum Gold`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
@@ -194,7 +195,7 @@ says whether it is on.
   gold: 0}` and `BreakTreaty{agreement: OpenBorders}` with their `blocked_reason`; Gold amounts are the client's to set.
 - **UI** (`app/src/ui/DiplomacyPanel.tsx`, `app/src/celebrate/PeaceTalks.tsx`, `app/src/deals.ts`, shown only when `DiplomacyView.deals`): an empire's
   Alliance and Open Borders offers share one "Gold with your offer" field; the Peace terms plate uses the same control (`DealGold`: lump-sum Gold — No Gold, You pay, You ask, `GoldStepper` of
-  10 up to 999 — plus the companion **Gold/turn (10 turns)** control with No Gold/turn, You pay, You ask, and a stepper of 1 up to 999), with the lump-sum forecast ("You pay 40 Gold when they accept. You have 120 Gold.") from the treasury less `deals.ts::promisedGold` and the GPT forecast from positive net income less `deals.ts::promisedGpt` (`freeGpt`); paying more than available treasury or net Gold/turn disables the offers with an inline limit message. "You pay" puts
+  10 up to 999 — plus the companion **Gold/turn (10 turns)** control with No Gold/turn, You pay, You ask, and a stepper of 5 (`DEAL_GPT_STEP`) up to 999), with the lump-sum forecast ("You pay 40 Gold when they accept. You have 120 Gold.") from the treasury less `deals.ts::promisedGold` and the GPT forecast from positive net income less `deals.ts::promisedGpt` (`freeGpt`); paying more than available treasury or net Gold/turn disables the offers with an inline limit message. "You pay" puts
   a red cost chip on each offer (showing lump Gold and/or `−N/turn (10t)`), "You ask" a green "+N if accepted" / `+N/turn (10t)` chip. With deals on an empire's detail runs: the
   Gold field, the offers, Give Gold (`RivalGift`, a met empire not at War, a gift to the team's first living member,
   same `GoldStepper`), Close borders or Leave the Alliance, then Declare War below a rule. Offer Open Borders shows at

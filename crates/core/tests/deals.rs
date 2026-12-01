@@ -622,3 +622,49 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
     assert_eq!(r_delta, 2);
     assert_eq!(p_delta + r_delta, 0);
 }
+
+#[test]
+fn incoming_gpt_covers_recipient_upkeep_before_bankruptcy_check() {
+    let mut s = game(2, true);
+    // Solvent Swiss payer (3000 Gold -> +30 net GPT) offers 20 GPT to P1.
+    s.player_mut(PlayerId(0)).gold = 3000;
+    s.player_mut(PlayerId(1)).gold = 0;
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 20)])],
+    );
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+
+    // Give recipient P1 0 Gold and 4 Spearmen costing 6 upkeep (0 base income - 6 upkeep + 20 GPT = +14).
+    s.player_mut(PlayerId(1)).gold = 0;
+    for k in 0..4 {
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(4 + k, 4));
+    }
+    assert_eq!(economy::upkeep(&s, PlayerId(1)), 6);
+    legatum_core::validation::check_state(&s).expect("state with active GPT deal is valid");
+
+    let view = player_view(&s, PlayerId(1));
+    assert_eq!(view.economy.bankruptcy, None);
+    assert_eq!(view.economy.gold_per_turn.total, 14);
+    assert_eq!(economy::player_income(&s, PlayerId(1)).gold.total, 14);
+
+    let spearmen_before = s
+        .units_of(PlayerId(1))
+        .filter(|u| u.kind == UnitKind::Spearman)
+        .count();
+    let (after, events) = step(&s, &[]);
+    let spearmen_after = after
+        .units_of(PlayerId(1))
+        .filter(|u| u.kind == UnitKind::Spearman)
+        .count();
+
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::UnitDisbanded { owner, .. } if *owner == PlayerId(1))),
+        "incoming GPT must prevent recipient bankruptcy disband: {events:?}"
+    );
+    assert_eq!(spearmen_after, spearmen_before);
+    assert_eq!(after.player(PlayerId(1)).gold, 14);
+}
