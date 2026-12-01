@@ -118,6 +118,18 @@
  "accepted": [
   {
    "set": "units-miniature",
+   "a": "barbarian-trench-infantry",
+   "b": "war-elephant",
+   "why": "At 45 px a single crouching rifleman in a long brown coat and steel helmet faces a grey elephant carrying a howdah and two riders. The shared wide, low mass is the metric overlap; subject and outline differ."
+  },
+  {
+   "set": "units-miniature",
+   "a": "barbarian-arquebusier",
+   "b": "phalangite",
+   "why": "At 45 px the cloaked brigand carries a short horizontal matchlock at the waist; the bronze-armoured phalangite holds a long diagonal pike and a round shield. Palette, weapon angle and armour differ."
+  },
+  {
+   "set": "units-miniature",
    "a": "barbarian-crossbowman",
    "b": "barbarian-rifleman",
    "why": "At 45 px the hooded crossbow carrier stands still with the bow at the ground; the rifle carrier strides in a broad hat with a long gun and diagonal bandolier. Separate paintings and silhouettes."
