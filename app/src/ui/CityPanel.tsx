@@ -866,8 +866,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       : `${terrainRemainingCount} terrain tile${terrainRemainingCount === 1 ? '' : 's'} improvable`;
   const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
-      <p>Resources yield their bonus once improved. Strategic deposits supply their resource inside your borders; improving them adds yield and 1 more supply.</p>
-      <p>Pick a Farm, Mine, Lumber Mill or Aquaculture, then click a lit tile on the map.</p>
+      <p>Improve resources for their tile bonuses. Strategic deposits provide supply inside your borders and give {supplyPerMine(faction)} more supply when improved.</p>
+      {terrainPlaceCards.length > 0 && <p>Pick an available terrain improvement, then click a highlighted tile on the map.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>
       Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>

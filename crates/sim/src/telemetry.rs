@@ -570,6 +570,7 @@ impl Collector {
         self.holds.observe_resolved_turn(resolved_turn);
         self.goal_cities.observe_resolved_turn(resolved_turn, state);
         self.borders.observe_resolved_turn(resolved_turn, state);
+        self.barbarians.observe_state(resolved_turn, state);
         for (seat, item) in self.completed_items.drain(..) {
             self.empire_flow
                 .entry(seat)
