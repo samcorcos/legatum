@@ -6,9 +6,8 @@
 //! A goal is one of three kinds:
 //! - **Permanent**: earned once, kept for good.
 //! - **Live**: scores only while its condition stands; it is lost the turn it stops holding and
-//!   regained when it holds again (the Switzerland' hoard).
-//! - **Held**: a capturable item; whoever holds it scores (Byzantium's Heir; the
-//!   Yam Relay Station).
+//!   regained when it holds again (the Switzerland' hoard; Byzantium's Walls of Constantinople).
+//! - **Held**: a capturable item; whoever holds it scores (the Yam Relay Station).
 
 use crate::data;
 use crate::experiments::{FactionRule, RuleExperiments};
@@ -38,8 +37,10 @@ pub enum GoalRule {
     Sakoku,
     /// India: hold the Imperial Diwan's city (Held).
     Diwan,
-    /// Byzantium: hold the Heir (Held).
-    Heir,
+    /// Byzantium: keep the Walls of Constantinople standing in its original capital (Live; rules
+    /// 81 replaced the Heir, whose saved name still loads).
+    #[serde(alias = "Heir")]
+    Walls,
     /// Germany: own five Ruhr Foundries (Live).
     Factories,
     /// Celts: a wild camp in every city (Live).
@@ -99,7 +100,7 @@ pub fn default_rule(faction: Faction) -> GoalRule {
     match faction {
         Faction::Switzerland => GoalRule::Hoard,
         Faction::India => GoalRule::Diwan,
-        Faction::Byzantium => GoalRule::Heir,
+        Faction::Byzantium => GoalRule::Walls,
         Faction::Germany => GoalRule::Factories,
         Faction::Celts => GoalRule::Wild,
         Faction::Sparta => GoalRule::Retire,
@@ -132,7 +133,7 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::None => None,
         GoalRule::Hoard => Some(FactionRule::SwissGoal),
         GoalRule::Diwan => Some(FactionRule::IndiaGoal),
-        GoalRule::Heir => Some(FactionRule::ByzantiumGoal),
+        GoalRule::Walls => Some(FactionRule::ByzantiumGoal),
         GoalRule::Factories => Some(FactionRule::GermanyGoal),
         GoalRule::Wild => Some(FactionRule::CeltsGoal),
         GoalRule::Hall => Some(FactionRule::MongolsGoal),
@@ -191,8 +192,8 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         // Sakoku: live, held once the country stays closed for the required turns.
         GoalRule::Sakoku => goal(GoalKind::Live, SAKOKU_TURNS, "turns closed"),
         GoalRule::Diwan => goal(GoalKind::Held, 1, "Imperial Diwan held"),
-        // The Heir: held, not counted.
-        GoalRule::Heir => goal(GoalKind::Held, 1, "Heir to the Throne held"),
+        // The Walls of Constantinople: live, while they stand in the original capital.
+        GoalRule::Walls => goal(GoalKind::Live, 1, "Walls of Constantinople standing"),
         // Five owned cities with a Ruhr Foundry; other cities do not affect the goal.
         GoalRule::Factories => goal(GoalKind::Live, data::GERMANY_GOAL_CITIES, "Ruhr Foundries"),
         // Call the warbands: live, a wild camp in the territory of every city owned (no minimum).
@@ -243,7 +244,7 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
         GoalRule::Swarm | GoalRule::Broadcast | GoalRule::Retire => player.faction_goal_done,
         GoalRule::Sakoku => sakoku_holding(state, p),
         GoalRule::Diwan => diwan_holder(state, p) == Some(p),
-        GoalRule::Heir => heir_holder(state, p) == Some(p),
+        GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
         GoalRule::Factories => factory_cities(state, p) >= data::GERMANY_GOAL_CITIES,
         GoalRule::Wild => {
             let (with_camp, owned) = wild_camp_cities(state, p);
@@ -344,21 +345,13 @@ pub fn factory_cities(state: &GameState, p: PlayerId) -> i32 {
         .count() as i32
 }
 
-/// The Heir of Byzantium empire `of`, wherever he stands (at most one exists: he can be retrained
-/// only once none does). A captured Heir keeps `heir_of`.
-pub fn heir(state: &GameState, of: PlayerId) -> Option<&Unit> {
+/// Byzantium empire `p`'s original capital while it owns it with the Walls of Constantinople
+/// standing: the goal's condition. A capture destroys them (`rules::battle::capture_one`), so no
+/// other empire ever holds them.
+pub fn constantinople_walls_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
     state
-        .units
-        .values()
-        .find(|u| u.kind == UnitKind::HeirToTheThrone && u.heir_of == Some(of))
-}
-
-/// Who holds `of`'s Heir and so scores the Byzantium goal: his owner, unless barbarians took him
-/// (then nobody scores until a camp is cleared and he is freed).
-pub fn heir_holder(state: &GameState, of: PlayerId) -> Option<PlayerId> {
-    heir(state, of)
-        .map(|u| u.owner)
-        .filter(|o| !o.is_barbarian())
+        .cities_of(p)
+        .find(|c| c.has_constantinople_walls() && crate::economy::is_own_original_capital(c))
 }
 
 /// The city holding Mongols empire `of`'s Yam Relay Station: the city it was built in, if it still
@@ -642,7 +635,6 @@ pub fn held_by(state: &GameState, of: PlayerId) -> Option<PlayerId> {
         return None;
     }
     match rule(state, of) {
-        GoalRule::Heir => heir_holder(state, of),
         GoalRule::Hall => hall_holder(state, of),
         GoalRule::Diwan => diwan_holder(state, of),
         GoalRule::Colonia => colonia_holder(state, of),
@@ -705,7 +697,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
     let rule = rule(state, p);
     let kind = spec_for(rule).kind;
     let live = kind == GoalKind::Live;
-    // A held goal can be lost (the Heir captured), so its line stays like a live goal's.
+    // A held goal can be lost (its city captured), so its line stays like a live goal's.
     if player.faction_goal_done && !live && kind != GoalKind::Held {
         return None;
     }
@@ -727,16 +719,13 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 format!("{spare} of {AZTEC_NEW_FIRE_POPULATION} population to spare"),
             )
         }
-        GoalRule::Heir => {
-            // Held: whoever owns the Heir scores; the owner's own meter says only whether it does.
-            let holds = heir_holder(state, p) == Some(p);
-            let label = match heir(state, p).map(|u| u.owner) {
-                None => "The Heir to the Throne is not trained".to_string(),
-                Some(o) if o == p => "The Heir to the Throne is yours".to_string(),
-                Some(o) if o.is_barbarian() => "Barbarians hold the Heir".to_string(),
-                Some(_) => "A rival holds the Heir".to_string(),
+        GoalRule::Walls => {
+            let city = constantinople_walls_city(state, p);
+            let label = match city {
+                Some(c) => format!("The Walls of Constantinople stand in {}", c.name),
+                None => "The Walls of Constantinople are not built".to_string(),
             };
-            (i32::from(holds), 1, label)
+            (i32::from(city.is_some()), 1, label)
         }
         GoalRule::Factories => {
             let factories = factory_cities(state, p);

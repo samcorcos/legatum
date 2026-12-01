@@ -22,7 +22,7 @@ const roundels = bySlug(roundelSources);
 
 /** The art of each unit kind, by art slug (the file stem under `assets/units`). */
 const UNIT_ART: Record<UnitKind, string> = {
-  Scout: 'scout', Settler: 'settler', HeirToTheThrone: 'byzantine-heir',
+  Scout: 'scout', Settler: 'settler',
   Phalangite: 'phalangite', CompositeArcher: 'composite-archer', Cataphract: 'cataphract', Arquebusier: 'arquebusier', Cuirassier: 'cuirassier',
   Spearman: 'spearman', Pikeman: 'pikeman', Musketman: 'musketman', Rifleman: 'rifleman', Infantry: 'infantry', HunterKiller: 'hunter-killer',
   Archer: 'archer', Crossbowman: 'crossbowman', FieldCannon: 'field-cannon', Artillery: 'artillery', CombatDrone: 'drone-swarm',

@@ -67,7 +67,6 @@ export const BANNED: CopyRule[] = [
   { pattern: /Reconnect to the server/i, reason: 'players do not know there is a server (UI review, 2026-11-21)', instead: '"You can leave once you are connected again."', source: true },
   { pattern: /\bnone is legal\b/i, reason: 'mechanics-speak (UI review, 2026-11-03)', instead: 'say why no choice can be made', source: true },
   { pattern: /is no betrayal and has no/i, reason: 'wordy decline rule', instead: 'Declining costs nothing', source: true },
-  { pattern: /\bPurple-Born\b|\bPorphyrogennetos\b/i, reason: 'the Heir has one player-facing name', instead: 'Heir to the Throne or the Heir', source: true },
   { pattern: /\bSleep \(F\)|\bSleep\b.{0,60}\b(?:works for military and civilian|keeps? a unit|is the primary on a unit|takes? a unit out of the order cycle)\b/i, reason: 'units use Fortify (military) or Wait (civilians) for this order', instead: 'Fortify or Wait' },
   { pattern: /\b(Unlocks? (an? )?(Embassy|Academy)|Build an? (Embassy|Academy))\b/i, reason: 'removed buildings must not appear as live unlocks or build choices', instead: 'describe the remaining technology effect and Great Library route', source: true },
   { pattern: /\bgame menu\b/i, reason: 'the menu is called Menu (UI review, 2026-11-22)', instead: '"Menu → Save to file"', source: true },

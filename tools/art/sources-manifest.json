@@ -126,11 +126,7 @@
    "bytes": 932681,
    "sha256": "47106fc167e7e68ffc9115594314529107ff20fb57ccf54bf95c63153af220c5"
   },
-  {
-   "path": "app/src/assets/units/byzantine-heir-source.png",
-   "bytes": 1095122,
-   "sha256": "51c290aaed056a9f2e709b6a0dd18d1e9f74014ded26c20f9d13a3fb9d61d671"
-  },
+
   {
    "path": "app/src/assets/units/cataphract-source.png",
    "bytes": 991406,

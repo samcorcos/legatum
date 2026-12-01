@@ -131,9 +131,7 @@ pub fn visible_events(
             }
             let visible = match event {
                 Event::WarDeclared { .. }
-                | Event::HeirBorn { .. }
                 | Event::CapitalFell { .. }
-                | Event::HeirRefuge { .. }
                 | Event::WarJoined { .. }
                 | Event::PeaceEstablished { .. }
                 | Event::TreatyActivated { .. }

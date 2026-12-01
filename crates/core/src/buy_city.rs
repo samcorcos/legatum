@@ -60,10 +60,8 @@
 //!
 //! When a Byzantium's current capital (`City::is_capital`) is captured, every other city of that
 //! Byzantium is captured by the same captor in the same step, through the ordinary capture path,
-//! in city-id order ([`capital_fall`], called from `rules::battle::capture_city`). **Refuge:** if
-//! Byzantium's own Heir (owned by it) stands in another of its cities at that moment, nothing
-//! collapses and that city becomes the capital (the lowest city id if, impossibly, there were two).
-//! Units left with no city follow the ordinary elimination rule (`rules::units::check_elimination`).
+//! in city-id order ([`capital_fall`], called from `rules::battle::capture_city`). There is no
+//! refuge (the Heir's refuge was retired in rules 81, #487). Units left with no city follow the ordinary elimination rule (`rules::units::check_elimination`).
 //!
 //! # API for the AI and the UI
 //!
@@ -74,14 +72,14 @@
 //!   fields the AI reads, and for the buyer the bid choices with what stops each),
 //!   `city_offers` ([`CityOfferView`]: every running offer the viewer may know of, with the
 //!   armed units or Walls levels that would stop it) and
-//!   `byzantine_capitals` ([`CapitalFallView`]: each Byzantium's capital and Heir refuge).
-//! - Events: `CityOfferMade`, `CityOfferEnded` (outcome [`OfferOutcome`]), `CapitalFell`
-//!   (the collapse) and `HeirRefuge` (the Heir saved the empire).
+//!   `byzantine_capitals` ([`CapitalFallView`]: each Byzantium's capital).
+//! - Events: `CityOfferMade`, `CityOfferEnded` (outcome [`OfferOutcome`]) and `CapitalFell`
+//!   (the collapse).
 //! - Functions: [`blocker`], [`bid_blocker`], [`city_blocker`], [`price`], [`price_breakdown`],
 //!   [`defended_price`], [`guards_to_stop`], [`walls_to_stop`], [`max_bid`], [`bid_gold`],
 //!   [`bid_choices`],
 //!   [`base_breakdown`], [`offer_price`] (the number a running offer must stay under), [`offer_on`],
-//!   [`touches`], [`bordering`], [`holds_goal_vp`], [`guards`], [`refuge_city`], [`capital_fall`],
+//!   [`touches`], [`bordering`], [`holds_goal_vp`], [`guards`], [`capital_fall`],
 //!   [`is_buyer`], [`buying_on`], [`collapse_on`].
 use crate::data;
 use crate::events::Event;
@@ -218,15 +216,12 @@ pub struct CityOfferView {
     pub walls_to_stop: Option<i32>,
 }
 
-/// A Byzantium's capital and Heir refuge, public to every player (`PlayerView::byzantine_capitals`).
+/// A Byzantium's capital, public to every player (`PlayerView::byzantine_capitals`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapitalFallView {
     pub player: PlayerId,
-    /// The current capital: take it and you take every Byzantine city (unless `refuge`).
+    /// The current capital: take it and you take every Byzantine city.
     pub capital: Option<CityId>,
-    /// The other Byzantine city the Heir stands in now, which would become the capital.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refuge: Option<CityId>,
 }
 
 /// Whether Buy a city is in this game.
@@ -270,18 +265,12 @@ pub fn guards(state: &GameState, c: &City) -> i32 {
 }
 
 /// Whether the city holds a goal's held VP: a landmark (a Great Work or goal building) on its
-/// land, the city of a held goal (Imperial Diwan, Yam Relay Station, Colonia Victrix, royal
-/// tomb), or a Heir standing in it.
+/// land, or the city of a held goal (Imperial Diwan, Yam Relay Station, Colonia Victrix, royal
+/// tomb). The Walls of Constantinople stand in an original capital, which is never for sale.
 pub fn holds_goal_vp(state: &GameState, c: &City) -> bool {
     if state.map.tiles.iter().any(|t| {
         t.landmark.is_some_and(|l| l.city == c.id) || (t.city == Some(c.id) && t.landmark.is_some())
     }) {
-        return true;
-    }
-    if state
-        .units_at(c.pos)
-        .any(|u| u.kind == UnitKind::HeirToTheThrone)
-    {
         return true;
     }
     state.players.iter().any(|p| {
@@ -969,32 +958,13 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     }
 }
 
-/// The other city `byz`'s own Heir stands in now (lowest id), which would become its capital if
-/// `except` (its capital) fell.
-pub fn refuge_city(state: &GameState, byz: PlayerId, except: CityId) -> Option<CityId> {
-    let heir = crate::goals::heir(state, byz).filter(|u| u.owner == byz)?;
-    state
-        .cities
-        .values()
-        .find(|c| c.owner == byz && c.id != except && c.pos == heir.pos)
-        .map(|c| c.id)
-}
-
 /// What happens when `captor` takes `city`, decided before the capture.
+/// Every other city of `byz` falls to the captor, in id order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CapitalFall {
-    /// The Heir shelters in `refuge`, which becomes the capital.
-    Refuge {
-        byz: PlayerId,
-        capital: CityId,
-        refuge: CityId,
-    },
-    /// Every other city of `byz` falls to the captor, in id order.
-    Collapse {
-        byz: PlayerId,
-        capital: CityId,
-        cities: Vec<CityId>,
-    },
+pub struct CapitalFall {
+    pub byz: PlayerId,
+    pub capital: CityId,
+    pub cities: Vec<CityId>,
 }
 
 /// The fall of Constantinople: whether taking `city` takes the whole empire. None unless `city` is
@@ -1012,27 +982,20 @@ pub fn capital_fall(state: &GameState, city: CityId, captor: PlayerId) -> Option
     {
         return None;
     }
-    if let Some(refuge) = refuge_city(state, byz, city) {
-        return Some(CapitalFall::Refuge {
-            byz,
-            capital: city,
-            refuge,
-        });
-    }
     let cities: Vec<CityId> = state
         .cities
         .values()
         .filter(|o| o.owner == byz && o.id != city)
         .map(|o| o.id)
         .collect();
-    Some(CapitalFall::Collapse {
+    Some(CapitalFall {
         byz,
         capital: city,
         cities,
     })
 }
 
-/// The public capital and refuge of every living Byzantium, with the rule on.
+/// The public capital of every living Byzantium, with the rule on.
 pub fn capital_views(state: &GameState) -> Vec<CapitalFallView> {
     if !collapse_on(state) {
         return Vec::new();
@@ -1041,13 +1004,9 @@ pub fn capital_views(state: &GameState) -> Vec<CapitalFallView> {
         .players
         .iter()
         .filter(|p| p.alive && p.faction == Faction::Byzantium)
-        .map(|p| {
-            let capital = state.capital_of(p.id).map(|c| c.id);
-            CapitalFallView {
-                player: p.id,
-                capital,
-                refuge: capital.and_then(|cap| refuge_city(state, p.id, cap)),
-            }
+        .map(|p| CapitalFallView {
+            player: p.id,
+            capital: state.capital_of(p.id).map(|c| c.id),
         })
         .collect()
 }

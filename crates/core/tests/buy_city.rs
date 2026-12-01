@@ -282,8 +282,8 @@ fn the_price_adds_population_buildings_walls_guards_and_doubles_for_a_goal() {
     spawn_unit(&mut w.s, BYZ, UnitKind::Spearman, h(5, 4));
     spawn_unit(&mut w.s, SELLER, UnitKind::Settler, h(6, 4));
     assert_eq!(buy_city::price(&w.s, w.target), defended);
-    // A goal's held VP in it doubles the price: here the Heir standing in the city.
-    spawn_unit(&mut w.s, SELLER, UnitKind::HeirToTheThrone, h(6, 5));
+    // A goal's held VP in it doubles the price: here a Colonia Victrix.
+    hold_goal_city(&mut w.s, w.target);
     let doubled = buy_city::price(&w.s, w.target);
     assert_eq!(doubled, defended * 2);
     // The breakdown's lines sum to the price.
@@ -497,7 +497,12 @@ fn views_show_prices_to_byzantium_and_to_the_owner_of_a_touching_city() {
     let caps = &v.byzantine_capitals;
     assert_eq!(caps.len(), 1);
     assert_eq!(caps[0].capital, Some(w.byz_capital));
-    assert_eq!(caps[0].refuge, None);
+}
+
+/// `city` is a held goal's city (a Colonia Victrix): its VP are in it. No building is added, so
+/// the price's first step is unchanged.
+fn hold_goal_city(s: &mut GameState, city: CityId) {
+    s.player_mut(SELLER).colonia_city = Some(city);
 }
 
 #[test]
@@ -662,7 +667,7 @@ fn the_view_carries_machine_fields_and_the_bid_choices_with_what_stops_each() {
     let row = v.city_buys.iter().find(|b| b.city == w.target).unwrap();
     assert_eq!(row.short_of_gold, row.price - 100);
     // A goal in it.
-    spawn_unit(&mut s, SELLER, UnitKind::HeirToTheThrone, h(6, 5));
+    hold_goal_city(&mut s, w.target);
     let v = player_view(&s, BYZ);
     assert!(
         v.city_buys
@@ -715,33 +720,19 @@ fn taking_byzantiums_capital_takes_every_byzantine_city() {
 }
 
 #[test]
-fn the_heir_in_another_city_gives_refuge_and_that_city_becomes_the_capital() {
+fn no_refuge_saves_the_empire_since_the_heir_was_retired() {
+    // Rules 81 retired the Heir and his refuge: an old record's Heir standing in another
+    // Byzantine city no longer keeps it, and the whole empire falls with the capital.
     let (mut s, cities) = collapse_world(&[]);
-    let heir = spawn_unit(&mut s, BYZ, UnitKind::HeirToTheThrone, h(3, 1));
-    s.units.get_mut(&heir).unwrap().heir_of = Some(BYZ);
-    assert_eq!(
-        player_view(&s, SELLER).byzantine_capitals[0].refuge,
-        Some(cities[2])
-    );
+    spawn_unit(&mut s, BYZ, UnitKind::HeirToTheThrone, h(3, 1));
     let mut events = Vec::new();
     rules::battle::capture_city(&mut s, cities[0], SELLER, &mut events);
-    assert_eq!(s.cities[&cities[0]].owner, SELLER);
-    assert_eq!(s.cities[&cities[1]].owner, BYZ);
-    assert_eq!(s.cities[&cities[2]].owner, BYZ);
-    assert!(
-        s.cities[&cities[2]].is_capital,
-        "the refuge is the new capital"
-    );
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::HeirRefuge { player: BYZ, refuge, .. } if *refuge == cities[2]
-    )));
-    // An Heir in the field gives no refuge.
-    let (mut s, cities) = collapse_world(&[]);
-    let heir = spawn_unit(&mut s, BYZ, UnitKind::HeirToTheThrone, h(8, 11));
-    s.units.get_mut(&heir).unwrap().heir_of = Some(BYZ);
-    rules::battle::capture_city(&mut s, cities[0], SELLER, &mut Vec::new());
     assert!(cities.iter().all(|c| s.cities[c].owner == SELLER));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CapitalFell { player: BYZ, .. }))
+    );
 }
 
 #[test]

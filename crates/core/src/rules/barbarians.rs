@@ -200,26 +200,29 @@ pub(crate) fn knows_tech(state: &GameState, tech: TechId) -> bool {
             >= alive
 }
 
+/// The melee line barbarians advance through, newest first; Spearman before any of them.
+pub const MELEE_LINE: &[UnitKind] = &[
+    UnitKind::MechanisedInfantry,
+    UnitKind::Infantry,
+    UnitKind::TrenchInfantry,
+    UnitKind::Rifleman,
+    UnitKind::Musketman,
+    UnitKind::Pikeman,
+];
+/// The ranged line barbarians advance through, newest first; Archer before any of them.
+pub const RANGED_LINE: &[UnitKind] = &[
+    UnitKind::RocketArtillery,
+    UnitKind::Artillery,
+    UnitKind::Howitzer,
+    UnitKind::FieldCannon,
+    UnitKind::Arquebusier,
+    UnitKind::Crossbowman,
+];
+
 /// The melee and ranged unit types barbarians field now. Read each unlock from the same
 /// design stats as empire units, and stop before the Future era. Phalangites and Composite
 /// Archers remain skipped: they were never part of the existing barbarian progression.
 pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
-    const MELEE: &[UnitKind] = &[
-        UnitKind::MechanisedInfantry,
-        UnitKind::Infantry,
-        UnitKind::TrenchInfantry,
-        UnitKind::Rifleman,
-        UnitKind::Musketman,
-        UnitKind::Pikeman,
-    ];
-    const RANGED: &[UnitKind] = &[
-        UnitKind::RocketArtillery,
-        UnitKind::Artillery,
-        UnitKind::Howitzer,
-        UnitKind::FieldCannon,
-        UnitKind::Arquebusier,
-        UnitKind::Crossbowman,
-    ];
     let latest = |line: &[UnitKind], base| {
         line.iter()
             .copied()
@@ -230,8 +233,8 @@ pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
             })
             .unwrap_or(base)
     };
-    let melee = latest(MELEE, UnitKind::Spearman);
-    let ranged = latest(RANGED, UnitKind::Archer);
+    let melee = latest(MELEE_LINE, UnitKind::Spearman);
+    let ranged = latest(RANGED_LINE, UnitKind::Archer);
     (melee, ranged)
 }
 

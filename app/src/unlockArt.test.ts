@@ -9,6 +9,12 @@ const TECHS = RULES.techOrder as TechId[];
 
 /** Every painting the full set must have: each building, each faction replacement, each improvement
  * and its upgrade, and every effect line that is not a unit or improvement upgrade. */
+/**
+ * Pieces whose painting is owed: they show their engraved icon until it is painted. The Walls of Constantinople
+ * (rules 81, issue #487) shipped without a painting; remove the entry in the change that adds it.
+ */
+const OWED = new Set(['building-wallsofconstantinople']);
+
 function expectedSlugs() {
   const slugs = new Set<string>();
   for (const b of BUILDINGS) {
@@ -20,7 +26,7 @@ function expectedSlugs() {
     const art = effectArtSlugOrUnit(t, label);
     if (art && 'slug' in art) slugs.add(art.slug);
   }
-  return [...slugs].sort();
+  return [...slugs].filter((s) => !OWED.has(s)).sort();
 }
 
 describe('unlock art lookup', () => {
@@ -75,5 +81,9 @@ describe('unlock art lookup', () => {
       return url && url.includes(`${slug}-${size}`) ? [] : [`${slug}-${size}`];
     }));
     expect(missing).toEqual([]);
+  });
+
+  it('lists only pieces still unpainted as owed', () => {
+    for (const slug of OWED) expect(slugUrl(slug, 64), slug).toBeNull();
   });
 });

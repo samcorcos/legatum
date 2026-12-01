@@ -76,8 +76,9 @@ pub mod rules;
 /// 78: 10-turn Gold per Turn (GPT) in diplomatic deals (#561): `Order::ProposeTreaty` and `PeaceProposal` gain optional `gold_per_turn`, and `DiplomacyState` gains `gpt_deals: Vec<ActiveGptDeal>` (transferred each turn for `GPT_DEAL_TURNS = 10` turns via `economy::effective_gpt_transfers`, capped by available post-upkeep funds so payer and recipient always move the exact same amount, cancelled on War or elimination). New save fields default empty/0; version-77 saves are refused like any other.
 /// 79: World Age holding cards (Buildings, Population, Territory, Cities) count current totals held, and Fight cards count deeds since the Age reveal; scoring one Age no longer resets another Age's count. `EraRecord` loses its holdings snapshot (`levels`, `counting_since`).
 /// 80: Barbarian camps advance their melee and ranged units through the Modern era once half the living empires know each unit's technology (`rules::barbarians::unit_kinds`); barbarian Howitzers and later guns gain indirect fire at that same Steel threshold (`rules::barbarians::knows_tech`). Save shape unchanged.
-/// 81: Non-resource terrain improvements (#526): `ImprovementKind` gains `LumberMill` and `Aquaculture`, and `Tile` / `TileMemory` gain optional `terrain_improvement: Option<ImprovementKind>` (omitted when `None`). Cities can improve non-resource Grassland/Plains (Farm: Irrigation -> CropRotation, 30 Prod), bare Hills (Mine: BronzeWorking -> IronWorking + Railways +1 Prod, 40 Prod), Forest (LumberMill: Machinery -> Railways, 40 Prod), and Coast (Aquaculture: GreenRevolution, +2 Food, 40 Prod, un-pillageable). On hidden-resource reveal or ownership transfer, matching kinds carry over (bare-Hill Mine -> Iron/Coal Mine), while mismatched terrain improvements keep paying their terrain yield until replaced by building the resource works.
-pub const RULES_VERSION: u32 = 81;
+/// 81: Byzantium's Walls of Constantinople replace the Heir (#487): `BuildingKind::WallsOfConstantinople` (only in Byzantium's own original capital; Engineering, 600 Production, never bought) keeps the city's Walls at Byzantium's era level with a larger bar set by level (`combat::CONSTANTINOPLE_WALLS_HP`), recovers 10% a turn after two turns without a damaging hit (`City::last_attacked_turn`); an era change carries the damage over (`rules::cities::constantinople_walls_turn`), survives a breach (the Walls fall and rise again) and is destroyed on capture. Byzantium's goal (`GoalRule::Walls`, alias `Heir`) is 2 VP while they stand. The Heir can no longer be trained (`UnitKind::HeirToTheThrone` stays for old records), `Unit::heir_of`, `UnitView::heir_of`, `CapitalFallView::refuge`, `Event::HeirBorn` and `Event::HeirRefuge` are removed, and the fall of Constantinople has no refuge. Save shape gains `CityMemory::constantinople_walls` and `CityView::constantinople_walls`/`constantinople_walls_stage`.
+/// 82: Non-resource terrain improvements (#526): `ImprovementKind` gains `LumberMill` and `Aquaculture`, and `Tile` / `TileMemory` gain optional `terrain_improvement: Option<ImprovementKind>` (omitted when `None`). Cities can improve non-resource Grassland/Plains (Farm: Irrigation -> CropRotation, 30 Prod), bare Hills (Mine: BronzeWorking -> IronWorking + Railways +1 Prod, 40 Prod), Forest (LumberMill: Machinery -> Railways, 40 Prod), and Coast (Aquaculture: GreenRevolution, +2 Food, 40 Prod, un-pillageable). On hidden-resource reveal or ownership transfer, matching kinds carry over (bare-Hill Mine -> Iron/Coal Mine), while mismatched terrain improvements keep paying their terrain yield until replaced by building the resource works.
+pub const RULES_VERSION: u32 = 82;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -106,6 +107,8 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 mod bicycle_tests;
 #[cfg(test)]
 mod chariot_tests;
+#[cfg(test)]
+mod constantinople_walls_tests;
 #[cfg(test)]
 mod eras_tests;
 #[cfg(test)]

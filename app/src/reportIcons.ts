@@ -40,7 +40,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'GoldGiven': return 'yield-gold';
     case 'CapitalLost': return 'vp';
     case 'FactionGoalCompleted': return FACTION_GOAL[e.faction]?.icon ?? 'emblem-milestone';
-    case 'FactionGoalLost': return e.faction === 'Byzantium' ? 'unit-heirtothethrone' : e.faction === 'Mongols' ? 'building-yamrelaystation' : e.faction === 'Rome' ? 'goal-colonia' : e.faction === 'Egypt' ? 'goal-royal-tomb' : 'ui-trend-down';
+    case 'FactionGoalLost': return e.faction === 'Byzantium' ? 'building-wallsofconstantinople' : e.faction === 'Mongols' ? 'building-yamrelaystation' : e.faction === 'Rome' ? 'goal-colonia' : e.faction === 'Egypt' ? 'goal-royal-tomb' : 'ui-trend-down';
     case 'SwarmUnleashed': return SWARM_GOAL.icon;
     case 'SakokuClosed': case 'SakokuReopened': return 'ui-sakoku';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
@@ -53,11 +53,9 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
     case 'ResourcesRevealed': case 'SupplyShortage': return `resource-${e.resource.toLowerCase()}`;
-    case 'HeirBorn': return 'unit-heirtothethrone';
     case 'CityOfferMade': return 'yield-gold';
     case 'CityOfferEnded': return e.outcome === 'Sold' ? 'emblem-captured' : 'yield-gold';
     case 'CapitalFell': return 'emblem-captured';
-    case 'HeirRefuge': return 'unit-heirtothethrone';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';
     case 'PeaceEstablished': case 'TreatyActivated': return 'treaty-peace';
     case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': return 'ui-alert';

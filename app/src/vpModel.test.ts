@@ -166,12 +166,13 @@ describe('the victory race model', () => {
   it('uses the fixed goal threshold and keeps live-or-permanent in the data', async () => {
     const standard = buildVpModel(await eightEmpireView());
     const byzantium = (m: ReturnType<typeof buildVpModel>) => m.goals.find((g) => g.faction === 'Byzantium')!;
-    expect(byzantium(standard).rule).toContain('Heir');
+    expect(byzantium(standard).rule).toContain('Walls of Constantinople');
     expect(factionGoalRule('Switzerland')).toContain('5,000 Gold');
     expect(factionGoalRule('Switzerland')).not.toContain('500 Gold');
-    // Held, so it can be lost (outlined like a live source), and its terms say who scores it.
+    // Live, so it can be lost; nobody else can hold it.
     expect(byzantium(standard).live).toBe(true);
-    expect(byzantium(standard).terms).toContain('Held goal');
+    expect(byzantium(standard).held).toBeFalsy();
+    expect(byzantium(standard).terms).not.toContain('Held goal');
     FACTION_GOAL.India.live = true;
     const india = buildVpModel(await eightEmpireView()).goals.find((g) => g.faction === 'India')!;
     expect(india.live).toBe(true);
@@ -205,7 +206,7 @@ describe('the victory race model', () => {
       expect(info.goal.startsWith(`${g.name}: `)).toBe(true);
     }
     expect(FACTION_INFO.Switzerland.goal).toContain('Keep 5,000 Gold');
-    expect(FACTION_INFO.Byzantium.goal).toContain('The Heir to the Throne');
+    expect(FACTION_INFO.Byzantium.goal).toContain('The Walls of Constantinople');
   });
 
   it('suggests nothing: no routes, no fastest way, no next points anywhere in its words', async () => {
@@ -229,87 +230,39 @@ describe('the victory race model', () => {
     expect(buildVpModel(view).holds.map((r) => r.isMine)).toEqual([true]);
   });
 
-  describe('a held goal (Byzantium’s Heir to the Throne)', () => {
+  describe('a held goal (India’s Imperial Diwan)', () => {
     const setup = async () => {
       const view = await eightEmpireView();
-      const byzantium = view.players.find((p) => p.faction === 'Byzantium')!;
-      const rival = view.players.find((p) => p.team !== view.team && p.id !== byzantium.id)!;
-      const heirGoal = (m: ReturnType<typeof buildVpModel>) => m.goals.find((g) => g.only === byzantium.id)!;
-      return { view, byzantium, rival, heirGoal };
+      const india = view.players.find((p) => p.faction === 'India')!;
+      const rival = view.players.find((p) => p.team !== view.team && p.id !== india.id)!;
+      const diwanGoal = (m: ReturnType<typeof buildVpModel>) => m.goals.find((g) => g.only === india.id)!;
+      return { view, india, rival, diwanGoal };
     };
 
-    it('is held, not live-or-permanent: nobody holds it before he is trained', async () => {
-      const { view, heirGoal } = await setup();
-      const g = heirGoal(buildVpModel(view));
+    it('is held: nobody holds it before it is built', async () => {
+      const { view, diwanGoal } = await setup();
+      const g = diwanGoal(buildVpModel(view));
       expect(g.held).toBe(true);
-      expect(g.live).toBe(true);
       expect(g.owners).toEqual([]);
-      expect(g.own).toBe('open');
       expect(g.terms).toContain('Held goal');
-      expect(g.holdNote).toBe('Nobody holds the Heir now');
+      expect(g.holdNote).toBe('Nobody holds the Imperial Diwan yet');
     });
 
-    it('keeps its card in the holder\'s row when Byzantium has fallen, crest and all', async () => {
-      const { view, byzantium, rival, heirGoal } = await setup();
-      rival.vp_sources.push([{ kind: 'FactionGoal', of: byzantium.id }, 2]);
-      byzantium.alive = false;
+    it('is owned by the empire whose public VP sources name it, and follows the holder', async () => {
+      const { view, india, rival, diwanGoal } = await setup();
+      rival.vp_sources.push([{ kind: 'FactionGoal', of: india.id }, 2]);
       const m = buildVpModel(view);
-      const g = heirGoal(m);
-      expect(g.owners).toEqual([rival.id]);
-      const rivalRow = m.rows.find((r) => r.members.some((e) => e.id === rival.id))!;
-      const token = rivalRow.tokens.find((t) => t.source.id === g.id)!;
-      expect(token.of?.faction).toBe('Byzantium');
-    });
-
-    it('says where he is when he is in view, so the token can show him on the map', async () => {
-      const { view, byzantium, rival, heirGoal } = await setup();
-      rival.vp_sources.push([{ kind: 'FactionGoal', of: byzantium.id }, 2]);
-      expect(heirGoal(buildVpModel(view)).heldAt).toBeUndefined();
-      view.units.push({ ...view.units[0], id: 9999, owner: rival.id, kind: 'HeirToTheThrone', heir_of: byzantium.id, pos: { q: 4, r: 5 } });
-      expect(heirGoal(buildVpModel(view)).heldAt).toEqual({ q: 4, r: 5 });
-    });
-
-    it('is owned by the empire whose public VP sources name it, whoever that is', async () => {
-      const { view, byzantium, rival, heirGoal } = await setup();
-      rival.vp_sources.push([{ kind: 'FactionGoal', of: byzantium.id }, 2]);
-      const m = buildVpModel(view);
-      const g = heirGoal(m);
+      const g = diwanGoal(m);
       expect(g.owners).toEqual([rival.id]);
       expect(g.own).toBe('theirs');
-      expect(g.holdNote).toContain(rival.name.length ? 'holds the Heir' : '');
-      // The token sits in the holder's row with Byzantium's crest, not in Byzantium's row.
+      // The token sits in the holder's row with India's crest, not in India's row.
       const rivalRow = m.rows.find((r) => r.members.some((e) => e.id === rival.id))!;
       const token = rivalRow.tokens.find((t) => t.source.id === g.id)!;
       expect(token.owner.id).toBe(rival.id);
-      expect(token.of?.faction).toBe('Byzantium');
-      const mine = m.rows.find((r) => r.isMine)!;
-      expect(mine.tokens.some((t) => t.source.id === g.id)).toBe(false);
-      expect(mine.pendingGoals.some((t) => t.source.id === g.id)).toBe(false);
-    });
-
-    it('follows the holder from the viewer’s side, and goes back to open when he is lost', async () => {
-      const { view, byzantium, rival, heirGoal } = await setup();
-      // My own team holds him (my seat or the Byzantium seat on my team): mine.
-      const mineHolder = view.players.find((p) => p.id === view.me)!;
-      mineHolder.vp_sources.push([{ kind: 'FactionGoal', of: byzantium.id }, 2]);
-      expect(heirGoal(buildVpModel(view)).own).toBe('mine');
-      mineHolder.vp_sources = mineHolder.vp_sources.filter(([s]) => s.kind !== 'FactionGoal');
-      rival.vp_sources.push([{ kind: 'FactionGoal', of: byzantium.id }, 2]);
-      expect(heirGoal(buildVpModel(view)).own).toBe('theirs');
-      rival.vp_sources = rival.vp_sources.filter(([s]) => s.kind !== 'FactionGoal');
-      expect(heirGoal(buildVpModel(view)).own).toBe('open');
-    });
-
-    it('places him wherever he is (his position is public), says whether he is in sight, and who has him when barbarians do', async () => {
-      const { view, byzantium, heirGoal } = await setup();
-      view.units.push({ ...view.units[0], id: 9999, kind: 'HeirToTheThrone', owner: 255, heir_of: byzantium.id, pos: { q: 3, r: 4 }, military: false });
-      const tile = view.tiles[4 * view.width + 3];
-      tile.visible = true;
-      const g = heirGoal(buildVpModel(view));
-      expect(g.heldAt).toEqual({ q: 3, r: 4 });
-      expect(g.holdNote).toBe('Barbarians hold the Heir: nobody scores until the camp is cleared · in view');
-      tile.visible = false;
-      expect(heirGoal(buildVpModel(view)).holdNote).toBe('Barbarians hold the Heir: nobody scores until the camp is cleared · out of sight');
+      expect(token.of?.faction).toBe('India');
+      rival.vp_sources = rival.vp_sources.filter(([src]) => src.kind !== 'FactionGoal');
+      india.vp_sources.push([{ kind: 'FactionGoal', of: india.id }, 2]);
+      expect(diwanGoal(buildVpModel(view)).own).toBe('mine');
     });
   });
 });
