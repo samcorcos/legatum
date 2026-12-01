@@ -104,6 +104,8 @@ mod bicycle_tests;
 #[cfg(test)]
 mod chariot_tests;
 #[cfg(test)]
+mod constantinople_walls_tests;
+#[cfg(test)]
 mod eras_tests;
 #[cfg(test)]
 mod faction_rules_tests;
@@ -115,8 +117,6 @@ mod modern_era_tests;
 mod pricing_tests;
 #[cfg(test)]
 mod projects_tests;
-#[cfg(test)]
-mod constantinople_walls_tests;
 #[cfg(test)]
 mod recon_tests;
 #[cfg(test)]

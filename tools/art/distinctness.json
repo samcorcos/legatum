@@ -109,8 +109,7 @@
     "why": "Civilians",
     "members": [
      "scout",
-     "settler",
-     "byzantine-heir"
+     "settler"
     ]
    }
   ]
@@ -314,12 +313,7 @@
    "b": "settler",
    "why": "Red slashed doublet/morion and grounded firearm versus shawled traveller with staff/pack. Shared upright stance; different headgear, garment masses and held object. Accepted by the lead 2026-11-16 (two different paintings; a shared standing outline is not a copied figure)."
   },
-  {
-   "set": "units-miniature",
-   "a": "arquebusier",
-   "b": "byzantine-heir",
-   "why": "Short red slashed clothes and morion versus long purple mantle, circlet and banner staff. Gist alone overweights the upright shaft and standing body. Accepted by the lead 2026-11-16 (two different paintings; a shared standing outline is not a copied figure)."
-  },
+
   {
    "set": "units-miniature",
    "a": "autonomous-armour",

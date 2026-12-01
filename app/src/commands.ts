@@ -287,16 +287,7 @@ export function foundCitySelected() {
 export function disbandSelected() {
   const u = selectedOwnUnit();
   if (!u || lockedRefusal(u)) return;
-  // The Heir carries Byzantium's 2 VP: disbanding him forfeits it, so the panel asks first.
-  if (u.kind === 'HeirToTheThrone' && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'DisbandUnit') { st().set({ heirDisbandAsk: u.id }); return; }
   issue({ type: 'DisbandUnit', unit: u.id });
-}
-
-/** The Heir's Disband, once confirmed in the panel. */
-export function confirmDisbandHeir() {
-  const u = selectedOwnUnit();
-  st().set({ heirDisbandAsk: null });
-  if (u) issue({ type: 'DisbandUnit', unit: u.id });
 }
 
 export function upgradeSelected() {

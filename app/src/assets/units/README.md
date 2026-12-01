@@ -56,7 +56,6 @@ The `*-source.png` files are not in the repository. `tools/art/sources-manifest.
 | `scout` | Ancient explorer, one foot on a rock, shading his eyes, forked staff slanted out. |
 | `spartan-hoplite` | 5th-century BCE Spartan hoplite with bronze helmet, aspis shield and spear. |
 | `keshig` | The Mongol Keshig (the Mongols' Classical mounted unit, in the Cataphract's slot, a mounted unit that can also shoot): a galloping steppe pony, the rider turned back drawing a recurved bow (the Parthian shot). The Mongol Scout is the ordinary `scout`. |
-| `byzantine-heir` | Young adult 11th-century Byzantine imperial heir in court mantle and small diadem. |
 | `tagmatic-soldier` | Byzantine skoutatos (the Tagmatic Soldier, Byzantium's Pikeman) behind a tall red almond shield, spear raised overhand. |
 | `phalangite` | Classical Macedonian phalanx block of three: the front sarissa lowered, the rear two raised at 45 and 70 degrees (a tall fan of pikes). |
 | `composite-archer` | Classical Scythian archer kneeling, tall pointed hood, red coat, drawing a short recurved bow. |
@@ -72,7 +71,7 @@ The prompt files use this common direction: “Refined hand-painted miniature, p
 
 Roundels are class symbols (distinctness pass, 2026-10-11; `tools/art/distinctness.py` found the ranged and melee figures indistinguishable at 16 px, because every roundel shared one body): the melee line (Spearman through Humanoid Robot) is a round shield with a spear, the ranged class (Archer, Crossbowman, Composite Archer, Arquebusier) is a bow with a drawn arrow, the mounted class is a horse and rider, and civilians stay the unarmed figure. Units of one class share a roundel on purpose (owner colour says whose, the shape says which class); `tools/art/distinctness.json` lists those class groups, and any two roundels of different classes must stay distinct. Roundels keep class legibility in monochrome through their object silhouette: pikes and foot weapons, drawn bow/crossbow, horse and rider, tracked hull, siege frame or gun, fixed-wing aircraft, drone rotors, or an unarmed civilian figure. Owner identity is a second cue: a tinted disc and a stronger rim. A player colour-vision playtest is still appropriate before wiring the assets into live maps.
 
-Faction-specific pieces: the Spartan Hoplite (replaces the Spearman), the Mongol Keshig (`keshig`, replaces the Cataphract), the Tagmatic Soldier (`tagmatic-soldier`, Byzantium's Pikeman) and the Byzantine Heir. Unused drafts (a Prussian Legionary, a Celtic Cairn Singer, a spare reconnaissance drone) were removed on 2026-10-11; git history keeps them.
+Faction-specific pieces: the Spartan Hoplite (replaces the Spearman), the Mongol Keshig (`keshig`, replaces the Cataphract), the Tagmatic Soldier (`tagmatic-soldier`, Byzantium's Pikeman). Unused drafts (a Prussian Legionary, a Celtic Cairn Singer, a spare reconnaissance drone) were removed on 2026-10-11; git history keeps them.
 
 ## Classical and Renaissance unit lineage
 

@@ -1409,7 +1409,8 @@ pub fn faction_excluded_building(faction: Faction, building: BuildingKind) -> Op
 }
 
 /// The reason another people cannot build the Walls of Constantinople.
-pub const CONSTANTINOPLE_WALLS_REASON: &str = "Only Byzantium can build the Walls of Constantinople";
+pub const CONSTANTINOPLE_WALLS_REASON: &str =
+    "Only Byzantium can build the Walls of Constantinople";
 
 /// The reason the Mongols cannot raise the Walls line (rules 57: never).
 pub const MONGOL_WALLS_REASON: &str = "The Mongols never build Walls";

@@ -1953,9 +1953,7 @@ fn building_check_at_era<R: Reason>(
     {
         return Some(R::word(|| reason));
     }
-    if building == BuildingKind::WallsOfConstantinople
-        && !is_own_original_capital(city)
-    {
+    if building == BuildingKind::WallsOfConstantinople && !is_own_original_capital(city) {
         return Some(R::word(|| CONSTANTINOPLE_ONLY.into()));
     }
     None

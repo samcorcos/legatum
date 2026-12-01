@@ -30,7 +30,7 @@ describe('faction content and setup', () => {
       for (const field of ['name', 'motto', 'ability', 'goal', 'weakness'] as const) expect(info[field].length).toBeGreaterThan(0);
       expect(info.rule).toContain(info.unique);
       expect(info.rule).toContain(info.weakness);
-      expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `Whoever holds him scores ${factionGoalVp(f)} VP` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
+      expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `You hold ${factionGoalVp(f)} VP while they stand` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
       expect(factionDescription(f)).toContain(info.goal);
       const piece = FACTION_PIECES[f];
       if (piece) expect(itemName(piece.item, f)).toBe(piece.name);
@@ -76,7 +76,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Sparta.goal).toContain('Agoge');
     expect(FACTION_INFO.Celts.goal).toContain('the territory of each Celtic city');
     expect(FACTION_INFO.Sparta.weakness).toContain('50% more Production');
-    expect(FACTION_INFO.Byzantium.goal).toContain('Whoever holds him scores 2 VP');
+    expect(FACTION_INFO.Byzantium.goal).toContain('You hold 2 VP while they stand');
     expect(FACTION_INFO.Switzerland.ability).toContain('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(FACTION_INFO.Switzerland.rule).not.toMatch(/pair|max 5|up to \+5|per 100 Gold held/i);
     expect(FACTION_INFO.India.weakness).toContain('Non-capital cities send no Gold');

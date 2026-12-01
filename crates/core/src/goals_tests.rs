@@ -188,7 +188,11 @@ fn only_byzantium_builds_the_walls_only_in_its_first_capital_and_never_buys_them
     let heir = ProductionItem::Unit {
         unit: UnitKind::HeirToTheThrone,
     };
-    assert!(Faction::ALL.iter().all(|f| !data::available_to_faction(*f, heir)));
+    assert!(
+        Faction::ALL
+            .iter()
+            .all(|f| !data::available_to_faction(*f, heir))
+    );
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
     let capital = found(&mut s, P0, at(3, 3));
     let other = found(&mut s, P0, at(10, 10));
@@ -226,10 +230,7 @@ fn the_walls_score_while_they_stand_and_a_capture_destroys_them_for_good() {
     assert!(c.has_constantinople_walls());
     // They raise the city's Walls at once, at the era's level and full strength.
     assert_eq!(c.wall_tier(), 1);
-    assert_eq!(
-        c.walls_hp(),
-        crate::combat::CONSTANTINOPLE_WALLS_HP[0]
-    );
+    assert_eq!(c.walls_hp(), crate::combat::CONSTANTINOPLE_WALLS_HP[0]);
     let ev = run(&mut s);
     assert_eq!(goal_vp(&s, P0), vec![P0]);
     assert_eq!(pv(&s), (1, 1));

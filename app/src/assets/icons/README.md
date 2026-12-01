@@ -44,7 +44,6 @@ The set is **solid silhouettes with knocked-out detail** (the majority of the or
 | `unit-keshig.svg` | Mongol Keshig (the Mongols' Classical mounted unit, replacing the Cataphract; a mounted archer): a horse head in profile with a drawn recurved bow and an arrow flying back over it (the Parthian shot), so it never reads as `unit-horseman` (the head alone) or `unit-archer` (a bow alone). |
 | `unit-spartanhoplite.svg` | Sparta's Spearman (the Spartan Hoplite): a Corinthian helmet in profile with a tall horsehair crest on a stand, the eye opening and cheek-guard gap knocked out, matching the painted Spartan Hoplite (redrawn 2026-11-22; it used to be the old Oathbearer's medieval closed helm). |
 | `unit-legionary.svg` | Rome's Phalangite replacement, the Legionary: a tall curved scutum with its boss beside an upright pilum. |
-| `unit-heirtothethrone.svg` | The Byzantium's Heir: a crowned head over a cloak with the house star cut into it (civilian; never the Settler's dome). |
 
 ## Tile improvements
 Built by a city on a resource tile (`itemIcon` resolves `improvement-<kind>`); the picker rows use them (the map shows an improvement as land art, or as a ring badge when zoomed out).
@@ -80,6 +79,7 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 | `building-university.svg` | Library upgrade: a mortarboard with a tassel. |
 | `building-researchlab.svg` | Research Lab (University upgrade): a microscope. |
 | `building-walls.svg` | Crenellated wall with an arched gate. |
+| `building-wallsofconstantinople.svg` | Byzantium's Walls of Constantinople (also its faction-goal mark): a tall towered inner wall with arrow slits behind a lower crenellated outer wall with a gate, over a moat line. Two lines of wall, never the single wall of `building-walls`. |
 | `building-agoge.svg` | Sparta: a tapered standing stone with a sword cut into it, point down, guard swept toward the blade (no cross shape). |
 | `building-royalarsenal.svg` | Royal Arsenal: a cannon barrel over a pile of shot. |
 | `building-greatlibrary.svg` | Great Library: an open book under a pediment. |

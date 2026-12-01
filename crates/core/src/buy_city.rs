@@ -1004,11 +1004,9 @@ pub fn capital_views(state: &GameState) -> Vec<CapitalFallView> {
         .players
         .iter()
         .filter(|p| p.alive && p.faction == Faction::Byzantium)
-        .map(|p| {
-            CapitalFallView {
-                player: p.id,
-                capital: state.capital_of(p.id).map(|c| c.id),
-            }
+        .map(|p| CapitalFallView {
+            player: p.id,
+            capital: state.capital_of(p.id).map(|c| c.id),
         })
         .collect()
 }

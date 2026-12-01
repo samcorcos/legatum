@@ -349,9 +349,9 @@ pub fn factory_cities(state: &GameState, p: PlayerId) -> i32 {
 /// standing: the goal's condition. A capture destroys them (`rules::battle::capture_one`), so no
 /// other empire ever holds them.
 pub fn constantinople_walls_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
-    state.cities_of(p).find(|c| {
-        c.has_constantinople_walls() && crate::economy::is_own_original_capital(c)
-    })
+    state
+        .cities_of(p)
+        .find(|c| c.has_constantinople_walls() && crate::economy::is_own_original_capital(c))
 }
 
 /// The city holding Mongols empire `of`'s Yam Relay Station: the city it was built in, if it still

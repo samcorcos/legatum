@@ -3313,9 +3313,7 @@ impl Planner<'_> {
                 continue;
             }
             let mine: i32 = self.attack_force(&near) + self.committed_fire_support(army, t.pos);
-            if mine == 0
-                || mine * 100 / t.their.max(1) < threshold
-            {
+            if mine == 0 || mine * 100 / t.their.max(1) < threshold {
                 continue;
             }
             if t.civilian {

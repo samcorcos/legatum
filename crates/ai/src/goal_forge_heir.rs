@@ -4,9 +4,7 @@
 
 use crate::scripted::Planner;
 use legatum_core::view::CityView;
-use legatum_core::{
-    BuildingKind, Faction, Order, ProductionItem, VpSource, data, goals,
-};
+use legatum_core::{BuildingKind, Faction, Order, ProductionItem, VpSource, data, goals};
 
 const LAST_FACTORY_VALUE_PER_VP: i32 = 1500;
 /// Denial value of a VP Byzantium's goal would lose: a capture of Constantinople destroys the

@@ -101,7 +101,10 @@ fn the_bar_recovers_only_after_two_turns_without_a_hit() {
     let before = s.cities[&c].walls_damage;
     quiet_turn(&mut s);
     quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].walls_damage, before, "two turns from the new hit");
+    assert_eq!(
+        s.cities[&c].walls_damage, before,
+        "two turns from the new hit"
+    );
     quiet_turn(&mut s);
     assert_eq!(s.cities[&c].walls_damage, before - step);
     // It never overshoots: a full bar stays full.
@@ -157,13 +160,21 @@ fn a_breach_knocks_the_walls_down_but_they_rise_again_and_a_capture_ends_them() 
     let mut events = Vec::new();
     crate::rules::battle::apply_fights(&mut s, &[fight], &mut events);
     let city = &s.cities[&c];
-    assert!(events
-        .iter()
-        .any(|e| matches!(e, Event::WallsBreached { city, .. } if *city == c)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::WallsBreached { city, .. } if *city == c))
+    );
     assert_eq!(city.wall_tier(), 0, "the Walls are down");
-    assert!(city.has_constantinople_walls(), "the great walls still stand");
+    assert!(
+        city.has_constantinople_walls(),
+        "the great walls still stand"
+    );
     assert!(city.hp < data::CITY_HP, "the rest of the hit carried on");
-    assert!(crate::goals::reached(&s, P1), "the goal holds while they stand");
+    assert!(
+        crate::goals::reached(&s, P1),
+        "the goal holds while they stand"
+    );
     // Two quiet turns later they rise again at the era's level, holding a tenth of the bar.
     s.units.clear();
     quiet_turn(&mut s);
@@ -234,7 +245,12 @@ fn siege(
         .collect();
     let mut army = Vec::new();
     for h in ring2.iter().take(ranged) {
-        army.push(unit(&mut s, 0, kind_of(UnitClass::Ranged, attacker_era), *h));
+        army.push(unit(
+            &mut s,
+            0,
+            kind_of(UnitClass::Ranged, attacker_era),
+            *h,
+        ));
     }
     for h in ring1.iter().take(melee) {
         army.push(unit(&mut s, 0, kind_of(UnitClass::Melee, attacker_era), *h));
@@ -317,10 +333,16 @@ fn weaker_or_older_armies_take_longer_and_bigger_or_newer_ones_less() {
     for era in 1..=8 {
         let strong = mean_breach(era, era, 3, 3).0;
         assert!(mean_breach(era, era, 2, 1).0 > strong, "weaker, era {era}");
-        assert!(mean_breach(era, era - 1, 3, 3).0 > strong, "older, era {era}");
+        assert!(
+            mean_breach(era, era - 1, 3, 3).0 > strong,
+            "older, era {era}"
+        );
         assert!(mean_breach(era, era, 6, 6).0 < strong, "bigger, era {era}");
         if era < 8 {
-            assert!(mean_breach(era, era + 1, 3, 3).0 < strong, "newer, era {era}");
+            assert!(
+                mean_breach(era, era + 1, 3, 3).0 < strong,
+                "newer, era {era}"
+            );
         }
     }
 }
