@@ -326,7 +326,7 @@ export function Advisor() {
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
           // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const panels = [...document.querySelectorAll('.game .right-sidebar, .game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
           if (nextLeft !== null) next = null;
         }
