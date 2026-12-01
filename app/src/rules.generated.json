@@ -10027,7 +10027,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 73,
+  "saveVersion": 74,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 160,
@@ -19898,227 +19898,393 @@
     "AirPower": {
       "cost": 539,
       "era": 6,
-      "name": "Air Power"
+      "name": "Air Power",
+      "prerequisites": [
+        "Flight"
+      ]
     },
     "ArmouredWarfare": {
       "cost": 525,
       "era": 6,
-      "name": "Armoured Warfare"
+      "name": "Armoured Warfare",
+      "prerequisites": [
+        "Combustion",
+        "Steel"
+      ]
     },
     "AutonomousSystems": {
       "cost": 840,
       "era": 8,
-      "name": "Autonomous Systems"
+      "name": "Autonomous Systems",
+      "prerequisites": [
+        "MechanisedWarfare",
+        "Robotics"
+      ]
     },
     "Banking": {
       "cost": 238,
       "era": 3,
-      "name": "Banking"
+      "name": "Banking",
+      "prerequisites": [
+        "Currency",
+        "CodeOfLaws"
+      ]
     },
     "BronzeWorking": {
       "cost": 26,
       "era": 0,
-      "name": "Bronze Working"
+      "name": "Bronze Working",
+      "prerequisites": []
     },
     "Cannonry": {
       "cost": 356,
       "era": 4,
-      "name": "Ballistics"
+      "name": "Ballistics",
+      "prerequisites": [
+        "Gunpowder",
+        "Mathematics",
+        "MilitaryEngineering"
+      ]
     },
     "Chivalry": {
       "cost": 132,
       "era": 2,
-      "name": "Chivalry"
+      "name": "Chivalry",
+      "prerequisites": [
+        "IronWorking",
+        "Feudalism"
+      ]
     },
     "CodeOfLaws": {
       "cost": 62,
       "era": 1,
-      "name": "Code of Laws"
+      "name": "Code of Laws",
+      "prerequisites": [
+        "Writing",
+        "Currency"
+      ]
     },
     "Combustion": {
       "cost": 394,
       "era": 5,
-      "name": "Combustion"
+      "name": "Combustion",
+      "prerequisites": [
+        "Steel",
+        "Industrialization"
+      ]
     },
     "CompositeArmour": {
       "cost": 670,
       "era": 7,
-      "name": "Composite Armour"
+      "name": "Composite Armour",
+      "prerequisites": [
+        "Steel",
+        "ArmouredWarfare"
+      ]
     },
     "CropRotation": {
       "cost": 140,
       "era": 2,
-      "name": "Crop Rotation"
+      "name": "Crop Rotation",
+      "prerequisites": [
+        "Irrigation",
+        "Feudalism"
+      ]
     },
     "Currency": {
       "cost": 32,
       "era": 0,
-      "name": "Currency"
+      "name": "Currency",
+      "prerequisites": []
     },
     "Education": {
       "cost": 136,
       "era": 2,
-      "name": "Education"
+      "name": "Education",
+      "prerequisites": [
+        "Philosophy",
+        "Mathematics"
+      ]
     },
     "Electricity": {
       "cost": 422,
       "era": 5,
-      "name": "Electricity"
+      "name": "Electricity",
+      "prerequisites": [
+        "Industrialization",
+        "Education"
+      ]
     },
     "Electronics": {
       "cost": 551,
       "era": 6,
-      "name": "Electronics"
+      "name": "Electronics",
+      "prerequisites": [
+        "Electricity"
+      ]
     },
     "Engineering": {
       "cost": 48,
       "era": 1,
-      "name": "Engineering"
+      "name": "Engineering",
+      "prerequisites": [
+        "Masonry",
+        "Mathematics"
+      ]
     },
     "Feudalism": {
       "cost": 120,
       "era": 2,
-      "name": "Feudalism"
+      "name": "Feudalism",
+      "prerequisites": [
+        "CodeOfLaws",
+        "Mathematics"
+      ]
     },
     "Flight": {
       "cost": 414,
       "era": 5,
-      "name": "Flight"
+      "name": "Flight",
+      "prerequisites": [
+        "Combustion",
+        "Engineering"
+      ]
     },
     "FusionPower": {
       "cost": 884,
       "era": 8,
-      "name": "Fusion Power"
+      "name": "Fusion Power",
+      "prerequisites": [
+        "Electricity",
+        "Electronics"
+      ]
     },
     "GreenRevolution": {
       "cost": 720,
       "era": 7,
-      "name": "Green Revolution"
+      "name": "Green Revolution",
+      "prerequisites": [
+        "CropRotation",
+        "Combustion",
+        "Education"
+      ]
     },
     "GuidedMissiles": {
       "cost": 686,
       "era": 7,
-      "name": "Guided Missiles"
+      "name": "Guided Missiles",
+      "prerequisites": [
+        "Rocketry",
+        "Electronics"
+      ]
     },
     "Gunpowder": {
       "cost": 216,
       "era": 3,
-      "name": "Gunpowder"
+      "name": "Gunpowder",
+      "prerequisites": [
+        "Machinery",
+        "IronWorking"
+      ]
     },
     "Industrialization": {
       "cost": 368,
       "era": 4,
-      "name": "Industrialization"
+      "name": "Industrialization",
+      "prerequisites": [
+        "Machinery",
+        "Metallurgy",
+        "Banking"
+      ]
     },
     "IronWorking": {
       "cost": 56,
       "era": 1,
-      "name": "Iron Working"
+      "name": "Iron Working",
+      "prerequisites": [
+        "BronzeWorking"
+      ]
     },
     "Irrigation": {
       "cost": 24,
       "era": 0,
-      "name": "Irrigation"
+      "name": "Irrigation",
+      "prerequisites": []
     },
     "JetEngines": {
       "cost": 702,
       "era": 7,
-      "name": "Jet Engines"
+      "name": "Jet Engines",
+      "prerequisites": [
+        "Flight",
+        "Rocketry"
+      ]
     },
     "Machinery": {
       "cost": 126,
       "era": 2,
-      "name": "Machinery"
+      "name": "Machinery",
+      "prerequisites": [
+        "Engineering",
+        "IronWorking"
+      ]
     },
     "Masonry": {
       "cost": 30,
       "era": 0,
-      "name": "Masonry"
+      "name": "Masonry",
+      "prerequisites": []
     },
     "MassMobilisation": {
       "cost": 504,
       "era": 6,
-      "name": "Mass Mobilisation"
+      "name": "Mass Mobilisation",
+      "prerequisites": [
+        "ReplaceableParts",
+        "MilitaryScience"
+      ]
     },
     "Mathematics": {
       "cost": 48,
       "era": 1,
-      "name": "Mathematics"
+      "name": "Mathematics",
+      "prerequisites": [
+        "Writing",
+        "Irrigation"
+      ]
     },
     "MechanisedWarfare": {
       "cost": 654,
       "era": 7,
-      "name": "Mechanised Warfare"
+      "name": "Mechanised Warfare",
+      "prerequisites": [
+        "ArmouredWarfare",
+        "MassMobilisation"
+      ]
     },
     "Metallurgy": {
       "cost": 224,
       "era": 3,
-      "name": "Metallurgy"
+      "name": "Metallurgy",
+      "prerequisites": [
+        "IronWorking",
+        "Machinery"
+      ]
     },
     "MilitaryEngineering": {
       "cost": 230,
       "era": 3,
-      "name": "Military Engineering"
+      "name": "Military Engineering",
+      "prerequisites": [
+        "Engineering",
+        "Gunpowder"
+      ]
     },
     "MilitaryScience": {
       "cost": 352,
       "era": 4,
-      "name": "Military Science"
+      "name": "Military Science",
+      "prerequisites": [
+        "Gunpowder",
+        "Chivalry"
+      ]
     },
     "Philosophy": {
       "cost": 68,
       "era": 1,
-      "name": "Philosophy"
+      "name": "Philosophy",
+      "prerequisites": [
+        "Writing"
+      ]
     },
     "PrintingPress": {
       "cost": 248,
       "era": 3,
-      "name": "Printing Press"
+      "name": "Printing Press",
+      "prerequisites": [
+        "Writing",
+        "Machinery",
+        "Education"
+      ]
     },
     "Railways": {
       "cost": 376,
       "era": 4,
-      "name": "Railways"
+      "name": "Railways",
+      "prerequisites": [
+        "Industrialization",
+        "MilitaryEngineering"
+      ]
     },
     "RecursiveAi": {
       "cost": 930,
       "era": 8,
-      "name": "Recursive AI"
+      "name": "Recursive AI",
+      "prerequisites": [
+        "Robotics",
+        "Electronics"
+      ]
     },
     "ReplaceableParts": {
       "cost": 388,
       "era": 5,
-      "name": "Replaceable Parts"
+      "name": "Replaceable Parts",
+      "prerequisites": [
+        "Industrialization",
+        "Rifling"
+      ]
     },
     "Rifling": {
       "cost": 344,
       "era": 4,
-      "name": "Rifling"
+      "name": "Rifling",
+      "prerequisites": [
+        "Gunpowder",
+        "Metallurgy"
+      ]
     },
     "Robotics": {
       "cost": 862,
       "era": 8,
-      "name": "Robotics"
+      "name": "Robotics",
+      "prerequisites": [
+        "Electronics",
+        "GuidedMissiles"
+      ]
     },
     "Rocketry": {
       "cost": 514,
       "era": 6,
-      "name": "Rocketry"
+      "name": "Rocketry",
+      "prerequisites": [
+        "Combustion",
+        "Cannonry"
+      ]
     },
     "StealthTechnology": {
       "cost": 906,
       "era": 8,
-      "name": "Stealth Technology"
+      "name": "Stealth Technology",
+      "prerequisites": [
+        "JetEngines",
+        "CompositeArmour",
+        "Electronics"
+      ]
     },
     "Steel": {
       "cost": 402,
       "era": 5,
-      "name": "Steel"
+      "name": "Steel",
+      "prerequisites": [
+        "Metallurgy",
+        "Industrialization"
+      ]
     },
     "Writing": {
       "cost": 38,
       "era": 0,
-      "name": "Writing"
+      "name": "Writing",
+      "prerequisites": []
     }
   },
   "terrainYields": {

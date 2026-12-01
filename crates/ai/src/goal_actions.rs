@@ -330,20 +330,19 @@ pub(crate) fn pick_free_techs(
     pending: u8,
     value: impl Fn(TechId) -> i32,
 ) -> Vec<TechId> {
-    let mut known: Vec<TechId> = view.research.known.clone();
+    let initial_known: std::collections::BTreeSet<TechId> =
+        view.research.known.iter().copied().collect();
     let mut picks: Vec<TechId> = Vec::new();
-    // Free techs follow the gate as it stands when they arrive: only the receiver's current
-    // era, even when the picks finish it.
-    let era = legatum_core::eras::current_era(&known.iter().copied().collect());
+    // Free techs must each be immediately researchable against the empire's known set when
+    // validated (`actions::validate_action`).
     while picks.len() < usize::from(pending) {
         let best = TechId::ALL
             .iter()
             .copied()
-            .filter(|t| !known.contains(t))
-            .filter(|t| legatum_core::eras::era_of_tech(*t) == era)
+            .filter(|t| !picks.contains(t))
+            .filter(|t| legatum_core::eras::researchable_with(&initial_known, *t))
             .max_by_key(|t| (value(*t), data::tech_stats(*t).cost, std::cmp::Reverse(*t)));
         let Some(tech) = best else { break };
-        known.push(tech);
         picks.push(tech);
     }
     picks

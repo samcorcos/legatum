@@ -1019,13 +1019,39 @@ mod tests {
             let mut p = planner(&view);
             p.plan_research();
             let queue = queue_of(&p);
-            let mut expected: Vec<TechId> = eras::era_techs(era).collect();
+            let mut expected: Vec<TechId> =
+                view.research.available.iter().map(|o| o.tech).collect();
             let mut sorted = queue.clone();
             sorted.sort();
             expected.sort();
             assert_eq!(sorted, expected, "era {era}");
             assert_valid(&view, &p.orders);
         }
+    }
+
+    #[test]
+    fn ai_research_respects_prerequisites_and_rolling_two_era_foundation() {
+        // Writing + Irrigation + Philosophy + Mathematics known, Ancient incomplete:
+        // Education (Medieval) must NOT be queued because Ancient foundation is incomplete;
+        // BronzeWorking/Masonry/Currency (Ancient) are available, and Engineering is locked behind Masonry.
+        let view = ViewBuilder::new(24, 16)
+            .known_techs(&[
+                TechId::Writing,
+                TechId::Irrigation,
+                TechId::Philosophy,
+                TechId::Mathematics,
+            ])
+            .city(1, ME, off(5, 5), 3)
+            .build();
+        let mut p = planner(&view);
+        p.plan_research();
+        let queue = queue_of(&p);
+        assert!(!queue.contains(&TechId::Education));
+        assert!(!queue.contains(&TechId::Engineering));
+        assert!(queue.contains(&TechId::BronzeWorking));
+        assert!(queue.contains(&TechId::Masonry));
+        assert!(queue.contains(&TechId::Currency));
+        assert_valid(&view, &p.orders);
     }
 
     #[test]

@@ -165,7 +165,8 @@ mod tests {
             let Some(Order::SetResearchQueue { techs }) = planner.orders.first() else {
                 panic!("no queue: {:?}", planner.orders);
             };
-            assert_eq!(techs, &sequence[i..]);
+            let remaining = &sequence[i..];
+            assert_eq!(&techs[..remaining.len()], remaining);
             assert_valid(&view, &planner.orders);
         }
     }
