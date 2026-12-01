@@ -1042,13 +1042,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
                 const turns = queued?.turns;
                 const waitsFor = queued?.resource_blocker ? queued.supply_need : null;
                 const note = bankOf(item) > 0 ? `${bankOf(item)}/${costOf(item) ?? '?'} banked` : null;
-                const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once, then start the next item' : 'Keeps growing') : null;
+                const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 return <li key={`${i}-${itemKey(item)}`}>
                   <span className="queue-badge">{i + 1}</span>
                   <ItemArt item={item} faction={owner?.faction} size={18} />
                   <span className="queue-text">
                     <span className="queue-name">{name}</span>
-                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className="queue-turns" title={waitsFor ? queued!.resource_blocker! : undefined}>{waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
+                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail ? ' queue-turns-wrap' : ''}`} title={waitsFor ? queued!.resource_blocker! : growTail && i < queue.length - 1 ? 'Grow once, then start the next item' : undefined}>{waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
                   </span>
                   <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; changeQueue(next); }}><Icon name="ui-chevron-up" size={14} /></button>
                   <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; [next[i], next[i + 1]] = [next[i + 1], next[i]]; changeQueue(next); }}><Icon name="ui-chevron-down" size={14} /></button>
