@@ -267,8 +267,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
-    if (balance.gold >= unit.siege_offer.price.total && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip a unit to attack Walls',
-      `Siege helps this unit attack city Walls. The equipment costs ${unit.siege_offer.price.total} Gold.`,
+    if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip a unit to attack Walls',
+      unit.siege_offer.price.total > 0
+        ? `Siege helps this unit attack city Walls. The equipment costs ${unit.siege_offer.price.total} Gold.`
+        : 'Siege helps this unit attack city Walls. Equipping it uses 1 Iron supply and rests the unit this turn.',
       [{ instruction: `${click} Siege under Improve.`, target: control('siege') }], 0);
   }
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
