@@ -207,14 +207,16 @@ pub(crate) const SCIENCE_PRESSURE_SITE_FLOOR: i32 = 20;
 pub(crate) const SCIENCE_PRESSURE_CONTAIN_FLOOR: i32 = 30;
 
 /// Public research-growth pressure for a rival team (Pillar 6: public `PlayerView` data only).
-/// Keeps realized Science lead distinct from discounted future city-base capacity (Athens's
-/// Lyceum edge) so already-built Libraries are never double-counted and military danger stays
-/// separate from economic scaling.
+/// Separates realized Science lead from a discounted Athenian Lyceum city-base proxy so military
+/// danger stays separate from economic scaling. Because public Science totals cannot distinguish
+/// built from unbuilt Libraries/Lyceums, `capacity` is an uncertain proxy rather than an exact
+/// count of unbuilt Lyceums.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SciencePressure {
     /// Realized public Science / era lead over our team and peers (0..=70).
     pub realized: i32,
-    /// Discounted future Athenian Lyceum capacity not yet realized in current Science (0..=40).
+    /// Uncertain city-base proxy for Athenian Lyceum scaling potential (0..=40); discounted by
+    /// Science above baseline, not by observed built Lyceums.
     pub capacity: i32,
 }
 
@@ -224,7 +226,7 @@ impl SciencePressure {
     }
 }
 
-/// Assess a rival team's realized Science lead and discounted future city-base research capacity
+/// Assess a rival team's realized Science lead and an uncertain Athenian Lyceum city-base proxy
 /// from public `PlayerView` fields only. Decays automatically when cities or economy are lost or
 /// when `AthensLyceum` is ablated off.
 pub(crate) fn science_pressure(view: &PlayerView, team: TeamId) -> SciencePressure {
@@ -288,7 +290,9 @@ pub(crate) fn science_pressure(view: &PlayerView, team: TeamId) -> SciencePressu
             .filter(|p| p.faction == Faction::Athens && p.cities >= 3)
         {
             let nominal_edge = lyceum_edge * (p.cities as i32);
-            // Subtract science already above baseline so realized Lyceums are not double-counted.
+            // Heuristic discount using Science above our/peer baseline (public totals cannot
+            // distinguish built vs. unbuilt Lyceums, so peer-competitive cities can retain
+            // residual proxy capacity).
             let already_counted = (p.science - baseline).max(0);
             let incremental_edge = (nominal_edge - already_counted).max(0);
             let eff_scale = 100 - p.decadence_percent.clamp(0, 90);
