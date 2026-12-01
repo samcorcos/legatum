@@ -12,7 +12,7 @@ import { distance, hexEq } from '../hex';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'egyptGrow', 'pillage', 'breachWalls'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -186,19 +186,58 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
   if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
-    const dealActionFor = (team: number) => (v.diplomacy?.actions ?? []).some((a) =>
-      !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
-      && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
+    const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
+      .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
+        && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
+      .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
+      .filter((k): k is 'OpenBorders' | 'Peace' | 'Alliance' => k !== null);
     const dealRival = v.diplomacy?.met?.find((team) =>
-      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealActionFor(team));
+      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0);
     if (dealRival != null) {
       const rivalName = empireTitle(v, dealRival);
+      const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
+      const members = v.players.filter((p) => p.team === dealRival && p.alive);
+      const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
+      const instruction = canQuote
+        ? (peaceOnly
+            ? (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, open Offer Peace, then use What would it take? to check their price.`
+                : `Click ${rivalName} in the right sidebar, open Offer Peace, then use What would it take? to check their price.`)
+            : (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, then use What would it take? to check their price.`
+                : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
+        : (peaceOnly
+            ? (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold terms.`
+                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold terms.`)
+            : (ctx.touch
+                ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
+                : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`));
+      const why = canQuote
+        ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
+        : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
+      return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+    }
+  }
+  if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
+    const aiDealRivals = (v.diplomacy?.met ?? []).filter((team) => {
+      if (team === v.team) return false;
+      const members = v.players.filter((p) => p.team === team && p.alive);
+      if (members.length === 0 || !members.every((p) => !p.is_human)) return false;
+      return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
+        && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
+    });
+    if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
-        ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-        : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`;
-      return lesson('deals', `Negotiate deals with ${rivalName}`,
-        'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.',
-        [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+        ? 'Open Diplomacy from the menu, then tap the Trade tab.'
+        : 'Click Diplomacy in the right sidebar, then open the Trade tab.';
+      return lesson(
+        'quickTrade',
+        'Compare deals in Trade',
+        'The Trade tab ranks met empires by their lowest Buy price or highest Sell offer for Open Borders, Peace and Alliances.',
+        [{ instruction, target: control('diplomacy') }],
+        0,
+      );
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {
@@ -235,7 +274,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);
   }
-  if (selected && available('autoFire') && unit.ranged > 0 && unit.standing_order !== 'AutoFire'
+  if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
     'Auto-fire holds this city and shoots enemies in range each turn. It never moves or declares War.', unitSteps('Auto-fire from city', 'autoFire', 'V'), 1);
   if (available('autoExplore') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'

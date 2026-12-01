@@ -4,8 +4,9 @@ import { HEX_SIZE } from './grid';
 
 describe('air range label placement', () => {
   it('keeps five ring labels clear of banners, panels and one another at both review sizes', () => {
-    const rings = airRings(['Fighter', 'StealthFighter', 'StealthBomber']);
+    const rings = airRings(['Fighter', 'StealthFighter', 'JetBomber']);
     expect(rings).toHaveLength(5);
+    expect(airRings(['StealthBomber'])).toEqual([]);
     for (const [w, h] of [[1000, 600], [1440, 900]]) {
       const avoid = [
         { x: w / 2 - 105, y: h / 2 - 68, w: 210, h: 45 },

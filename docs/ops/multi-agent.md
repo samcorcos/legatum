@@ -83,7 +83,7 @@ When adopting this policy, update the prompt of each existing scheduled heartbea
 
 ```text
 Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
-1. Fetch origin and read current instructions on origin/master; preserve existing work and use isolated worktrees.
+1. Fetch origin (`git fetch origin --prune`), read current instructions on origin/master, and run the local environment hygiene check in Pre-flight step 3 (`df -h`; recheck ownership/state before removing only known disposable, repo/task-owned paths with non-forced Git removal, or stopping verified task-owned processes by recorded handle/PID; skip anything unclear); preserve active, paused-handoff, dirty, locked, or unmerged work and use isolated worktrees.
 2. Read docs/ops/multi-agent.md and follow the Autonomous heartbeat priority order (0 -> 7), including the Priority 1 stuck-PR sweep (merge eligible `ci-ok` + `peer-review` green peer PRs) and Priority 2 check for `author:<self>` PRs whose `peer-review` fails only on missing author-supplyable specialist verdicts.
 3. Maximize parallelization on independent, non-overlapping work in priority order, self-regulating concurrency by real execution resources (CPU/memory, compile/benchmark contention, context/token budget, and review/code quality) rather than a fixed task cap; there is no per-run/hour quota. Claim serially after refreshing GitHub state, recheck locks and conflicts, then delegate independent tasks using isolated worktrees and separate CARGO_TARGET_DIRs. Preserve lane:core serialization, file/fixture collision avoidance, and serialized merges.
 4. Follow all 5 peer-merge guardrails strictly (never merge your own PR, forks/outside PRs, or governance/security files).
@@ -93,7 +93,7 @@ Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
 
 ## Pre-flight check (mandatory before starting any task)
 
-1. Fetch the latest trunk: `git fetch origin`.
+1. Fetch the latest trunk and prune deleted remote refs: `git fetch origin --prune`.
 2. Inspect active work and `master` health (`CI` and `Deploy web`) so you do not duplicate or miss a broken deploy:
    ```sh
    gh run list --branch master --workflow ci.yml --limit 2
@@ -101,8 +101,13 @@ Run one autonomous heartbeat on samcorcos/legatum as <claude|chatgpt|gemini>:
    gh pr list --state open --limit 30
    gh issue list --state open --label agent:ready --limit 30
    ```
-3. Cut a fresh branch from `origin/master` named `<agent>/<slug>` (`claude/...`, `chatgpt/...`, `gemini/...`). For a parallel bake-off, use `<agent>/bakeoff-<issue>-<slug>`.
-4. Never push directly to `master`, never force-push or amend a branch another agent may have checked out, and never share a git worktree or `CARGO_TARGET_DIR` between concurrent runs.
+3. **Local environment & VM hygiene (every wake-up and after task completion):**
+   - **Ownership & preservation boundary:** absence of a running process is not sufficient proof that a worktree, artifact, or process is safe to remove (a paused handoff may still need its checkout or screenshots, and an idle browser may belong to another session). Limit cleanup strictly to known disposable, repo/task-owned paths whose ownership and completion or explicit release you have verified. Preserve dirty, locked, or unmerged worktrees, local-only commits, and retained review evidence. If ownership or work state is unclear, skip the item.
+   - **Disk & build-artifact sweep:** check `df -h` on each wake-up and before heavy Rust/WASM builds or browser tours. Recheck state immediately before cleanup, run `git worktree prune`, and remove only verified completed/released disposable worktrees (using non-forced `git worktree remove`), their dedicated `CARGO_TARGET_DIR`s, and temporary `/tmp` test, screenshot, WASM-artifact, or benchmark dirs. If free space is tight (`< 10 GB` free or `> 85%` used), reclaim verified disposable space before starting new builds rather than letting jobs fail with `ENOSPC`.
+   - **Process & port hygiene:** stop only verified processes owned by the completed task (preview servers, headless browsers, completed subagents/background jobs) using their recorded handles or PIDs once verification ends; never kill unverified or shared-session processes.
+   - **Git ref & branch hygiene:** use non-forced `git branch -d` to remove local task branches only after verifying they are fully merged and carry no later local commits (a merged GitHub PR alone does not prove a local branch has no newer work).
+4. Cut a fresh branch from `origin/master` named `<agent>/<slug>` (`claude/...`, `chatgpt/...`, `gemini/...`). For a parallel bake-off, use `<agent>/bakeoff-<issue>-<slug>`.
+5. Never push directly to `master`, never force-push or amend a branch another agent may have checked out, and never share a git worktree or `CARGO_TARGET_DIR` between concurrent runs.
 
 ## Lanes (avoiding Legatum's merge hotspots)
 

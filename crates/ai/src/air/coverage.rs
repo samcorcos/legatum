@@ -8,21 +8,24 @@ use legatum_core::{
 
 fn threatened(view: &PlayerView, target: Hex) -> bool {
     view.cities.iter().any(|base| {
+        let era = view.era_of(base.owner);
+        let unlimited = era >= legatum_core::eras::LAST_ERA
+            && data::has_unlimited_air_range(UnitKind::StealthBomber);
         !base.owner.is_barbarian()
             && !view.same_team(view.me, base.owner)
             && !view.allied(view.me, base.owner)
-            && view.era_of(base.owner)
-                >= legatum_core::eras::era_of_tech(legatum_core::TechId::Flight)
-            && base.pos.distance(target)
-                <= if view.era_of(base.owner) >= legatum_core::eras::LAST_ERA {
-                    data::unit_stats(UnitKind::StealthBomber).range
-                } else if view.era_of(base.owner)
-                    >= legatum_core::eras::era_of_tech(legatum_core::TechId::JetEngines)
-                {
-                    data::JET_BOMBER_RANGE
-                } else {
-                    data::BOMBER_RANGE
-                }
+            && era >= legatum_core::eras::era_of_tech(legatum_core::TechId::Flight)
+            && (unlimited
+                || base.pos.distance(target)
+                    <= if era >= legatum_core::eras::LAST_ERA {
+                        data::unit_stats(UnitKind::StealthBomber).range
+                    } else if era
+                        >= legatum_core::eras::era_of_tech(legatum_core::TechId::JetEngines)
+                    {
+                        data::JET_BOMBER_RANGE
+                    } else {
+                        data::BOMBER_RANGE
+                    })
     })
 }
 
@@ -51,24 +54,31 @@ pub(super) fn prize_guard_value(
         .filter(|c| base.pos.distance(c.pos) <= radius && !covered(view, c.pos, plane, orders))
         .filter(|c| {
             view.cities.iter().any(|enemy| {
+                let has_stealth_reach = (view.era_of(enemy.owner) >= legatum_core::eras::LAST_ERA
+                    && data::has_unlimited_air_range(UnitKind::StealthBomber))
+                    || view
+                        .air_sightings
+                        .iter()
+                        .any(|a| a.owner == enemy.owner && data::has_unlimited_air_range(a.kind));
                 enemy.owner != view.me
                     && !enemy.owner.is_barbarian()
                     && view.at_war(view.me, enemy.owner)
                     && flight_known(view, enemy.owner)
-                    && enemy.pos.distance(c.pos)
-                        <= if view.era_of(enemy.owner) >= legatum_core::eras::LAST_ERA
-                            || view.air_sightings.iter().any(|a| {
-                                a.owner == enemy.owner && a.kind == UnitKind::StealthBomber
+                    && (has_stealth_reach
+                        || enemy.pos.distance(c.pos)
+                            <= if view.era_of(enemy.owner) >= legatum_core::eras::LAST_ERA
+                                || view.air_sightings.iter().any(|a| {
+                                    a.owner == enemy.owner && a.kind == UnitKind::StealthBomber
+                                })
+                            {
+                                data::unit_stats(UnitKind::StealthBomber).range
+                            } else if view.era_of(enemy.owner)
+                                >= legatum_core::eras::era_of_tech(legatum_core::TechId::JetEngines)
+                            {
+                                data::JET_BOMBER_RANGE
+                            } else {
+                                data::BOMBER_RANGE
                             })
-                        {
-                            data::unit_stats(UnitKind::StealthBomber).range
-                        } else if view.era_of(enemy.owner)
-                            >= legatum_core::eras::era_of_tech(legatum_core::TechId::JetEngines)
-                        {
-                            data::JET_BOMBER_RANGE
-                        } else {
-                            data::BOMBER_RANGE
-                        }
             })
         })
         .map(|c| 300 * (i32::from(c.is_capital) + c.great_works.len() as i32))
@@ -227,9 +237,10 @@ pub(super) fn rebase(
         };
         let evacuate = endangered(view, current);
         if !evacuate
-            && orders
-                .iter()
-                .any(|o| matches!(o, Order::AirStrike { plane: id, .. } if *id == plane.id))
+            && (data::has_unlimited_air_range(plane.kind)
+                || orders
+                    .iter()
+                    .any(|o| matches!(o, Order::AirStrike { plane: id, .. } if *id == plane.id)))
         {
             continue;
         }

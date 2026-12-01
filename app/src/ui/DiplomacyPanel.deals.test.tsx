@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DealGold, DiplomacyPanel } from './DiplomacyPanel';
 import type { PeaceProposal, PlayerView } from '../types';
 
 let container: HTMLDivElement, root: Root, client: FixtureClient;
@@ -138,4 +138,84 @@ it('an incoming offer says its Gold in the headline and the For-you terms', asyn
   render();
   expect(card().querySelector('.offer-headline')!.textContent).toMatch(/offers Peace and 40 Gold$/);
   expect(card().textContent).toContain('You get 40 Gold');
+});
+
+it('What would it take? binds its quote to the chosen treaty so Alliance and Open Borders do not cross-apply', async () => {
+  const view = await start({ gold: 200 });
+  const aiPlayer = view.players.find((p) => p.team === 1)!;
+  const suggestDealGold = vi.fn();
+  const prevClient = useGame.getState().client!;
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(prevClient)), prevClient, { suggestDealGold });
+  useGame.setState({ client: stubClient });
+  render();
+
+  const quoteBtn = (kind: 'Alliance' | 'OpenBorders') =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="deal-suggest"][data-treaty-kind="${kind}"]`);
+  expect(quoteBtn('Alliance')).toBeTruthy();
+  expect(quoteBtn('OpenBorders')).toBeTruthy();
+
+  // Quote Alliance at 60 Gold: Alliance button gets the 60 Gold cost chip, Open Borders does not.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 60, affordable: true });
+  act(() => quoteBtn('Alliance')!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Alliance');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Alliance for 60 Gold now.');
+  expect(button('Offer Alliance')!.textContent).toContain('60');
+  expect(button('Offer Open Borders')!.querySelector('[data-cost-chip]')).toBeNull();
+
+  // Editing the quoted Gold via the stepper (+10 -> 70) keeps it bound to Alliance, not Open Borders.
+  act(() => (container.querySelector('[data-testid="deal-gold"] button[aria-label="10 Gold more"]') as HTMLButtonElement).click());
+  expect(container.querySelector<HTMLInputElement>('[data-testid="deal-gold"] input[aria-label="Gold you pay"]')?.value).toBe('70');
+  expect(button('Offer Alliance')!.textContent).toContain('70');
+  expect(button('Offer Open Borders')!.querySelector('[data-cost-chip]')).toBeNull();
+
+  // Clicking Offer Open Borders while the edited Alliance quote is active still sends Open Borders with no Gold.
+  act(() => button('Offer Open Borders')!.click());
+  expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]);
+
+  // Cancel Open Borders, then quote Open Borders refused -> clears the prior quote cleanly.
+  act(() => (container.querySelector('[data-testid=diplomacy-queued] button') as HTMLButtonElement).click());
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 60, affordable: true });
+  act(() => quoteBtn('Alliance')!.click());
+  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
+  act(() => quoteBtn('OpenBorders')!.click());
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not accept Open Borders right now.');
+  expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+
+  // Easy response lapse reports a distinct no-answer status without setting Gold.
+  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false, no_answer: true });
+  act(() => quoteBtn('Alliance')!.click());
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not answer Alliance right now.');
+  expect(container.querySelector('input[aria-label^="Gold you"]')).toBeNull();
+});
+
+it('What would it take? queries the living AI seat on a 2-AI team when the first seat is eliminated', async () => {
+  const baseView = await start({ gold: 200 });
+  const deadAi = { ...baseView.players.find((p) => p.team === 1)!, id: 1, alive: false, is_human: false };
+  const livingAi = { ...deadAi, id: 2, name: 'Cyrus', alive: true, is_human: false };
+  const teamView: PlayerView = {
+    ...baseView,
+    players: [...baseView.players.filter((p) => p.team !== 1), deadAi, livingAi],
+  };
+  const suggestDealGold = vi.fn().mockReturnValue({ acceptable: true, gold: 40, affordable: true });
+  const prevClient = useGame.getState().client!;
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(prevClient)), prevClient, { suggestDealGold });
+  useGame.setState({ client: stubClient, views: [teamView] });
+  render();
+
+  const openBordersBtn = container.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"][data-treaty-kind="OpenBorders"]');
+  expect(openBordersBtn).toBeTruthy();
+  act(() => openBordersBtn!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Open Borders for 40 Gold now.');
+
+  // Peace Talks uses DealGold with kinds=['Peace']; verify it also queries the living teammate.
+  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 80, affordable: true });
+  const onChange = vi.fn();
+  act(() => root.render(<DealGold view={teamView} orders={[]} gold={0} onChange={onChange} team={1} kinds={['Peace']} />));
+  const peaceBtn = container.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"][data-treaty-kind="Peace"]');
+  expect(peaceBtn).toBeTruthy();
+  act(() => peaceBtn!.click());
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, livingAi.id, 'Peace');
+  expect(onChange).toHaveBeenLastCalledWith(80, 'Peace');
+  expect(container.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 80 Gold now.');
 });

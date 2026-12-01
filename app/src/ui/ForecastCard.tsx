@@ -1,6 +1,6 @@
 import { ownerName as ownerNameOf } from '../barbarians';
 import type { BattleForecast, CityAssaultForecast, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
-import { attacksInMelee, itemName, RULES } from '../data';
+import { attacksInMelee, itemName, RULES, unitClass } from '../data';
 import { distance, hexEq } from '../hex';
 import { isCalmRouteNote } from '../path';
 import { BreakdownTable } from './bits';
@@ -250,9 +250,11 @@ export function FortifyLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
-/** Sparta heal only by kills: say so when this attack can destroy military (not a city with HP). */
-function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof forecastModel>): boolean {
+/** Spartan melee infantry heal on kills: say so when an eligible Melee unit can destroy military (not a city with HP). */
+export function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof forecastModel>): boolean {
   return view.players.find((p) => p.id === unit.owner)?.faction === 'Sparta'
+    && !view.rule_experiments?.faction_rules_off?.includes('sparta_kill_heal')
+    && unitClass(unit.kind) === 'Melee'
     && !!m.defUnit?.military && !(m.city && m.city.hp > 0);
 }
 
@@ -388,7 +390,7 @@ export function ForecastCard({
         {m.elsewhereText ?? strike.text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{strike.details}</span></details>
       </div>}
       {city && !strike && m.quiet && <div className="forecast-foot" data-testid="forecast-no-city-fire">{city.name} cannot fire back: it has no standing Walls.</div>}
-      {spartaKill && <div className="forecast-foot forecast-note">A kill heals your surviving attackers +100 health, shared with Spartan units that damaged this target this turn.</div>}
+      {spartaKill && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
       {!ranged && <div className="forecast-foot forecast-note">Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
       {city && !m.assault && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{cityEntryWarning(unit, ranged)}</div>}
@@ -433,7 +435,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.city && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
       {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, about −{m.fire.fire} health</div>}
-      {spartaKill && <div className="forecast-summary-line">A kill heals your surviving attackers +100 health, shared.</div>}
+      {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
     </div>
   );
 }

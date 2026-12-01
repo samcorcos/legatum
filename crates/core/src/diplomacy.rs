@@ -67,6 +67,11 @@ pub const PEACE_TRUCE_TURNS: u32 = 10;
 pub const ALLIANCE_PROTECTED_TURNS: u32 = 10;
 /// Turns a betrayed team refuses Alliance offers from its betrayer.
 pub const BETRAYAL_TURNS: u32 = 20;
+/// Turns a team must wait after a declined or expired Peace offer before sending another.
+pub const PEACE_OFFER_COOLDOWN_TURNS: u32 = 10;
+/// Turns a team must wait after a declined or expired non-Peace treaty offer (Open Borders or
+/// Alliance) before sending another.
+pub const DEAL_OFFER_COOLDOWN_TURNS: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Agreement {
@@ -1525,6 +1530,7 @@ pub fn declare_surprise_wars(
         declarers.sort();
         declarers.dedup();
         d.next_war_id += 1;
+        d.meet(a, b);
         let r = d
             .relations
             .iter_mut()
@@ -1570,6 +1576,7 @@ fn set_war(
     war_id: Option<u32>,
     declarers: Vec<TeamId>,
 ) -> Option<Relation> {
+    d.meet(x, y);
     let r = d.relations.iter_mut().find(|r| r.between(x, y))?;
     r.security = None;
     r.state = RelationState::War;
@@ -1734,6 +1741,9 @@ fn make_peace(d: &mut DiplomacyState, a: TeamId, b: TeamId, turn: u32) -> Vec<Re
         r.war_id = None;
         r.declarers.clear();
         changed.push(r.clone());
+    }
+    if !changed.is_empty() {
+        d.meet(a, b);
     }
     changed
 }
@@ -2033,6 +2043,7 @@ pub fn resolve_boundary(
                 }
                 declarers.sort();
                 d.next_war_id += 1;
+                d.meet(team, other);
                 let r = d
                     .relations
                     .iter_mut()
@@ -2218,6 +2229,7 @@ pub fn resolve_boundary(
                 d.proposals.remove(i);
                 if p.kind == TreatyKind::OpenBorders {
                     let (a, b) = pair(p.from, p.to);
+                    d.meet(a, b);
                     d.open_borders.insert((a, b));
                     events.push(Event::ProposalAccepted {
                         proposal: p,
@@ -2240,6 +2252,7 @@ pub fn resolve_boundary(
                     coalition_target: coalition::target_state(before)
                         .filter(|target| *target != p.from && *target != p.to),
                 };
+                d.meet(p.from, p.to);
                 let r = d
                     .relations
                     .iter_mut()
@@ -2486,12 +2499,16 @@ fn close_lapsed_borders(
 }
 
 fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
+    let wait = match p.kind {
+        TreatyKind::Peace => PEACE_OFFER_COOLDOWN_TURNS,
+        TreatyKind::OpenBorders | TreatyKind::Alliance => DEAL_OFFER_COOLDOWN_TURNS,
+    };
     d.peace_cooldowns
         .retain(|c| (c.from, c.to, c.kind) != (p.from, p.to, p.kind));
     d.peace_cooldowns.push(PeaceCooldown {
         from: p.from,
         to: p.to,
-        retry_turn: turn + 5,
+        retry_turn: turn + wait,
         kind: p.kind,
     });
     d.peace_cooldowns.sort_by_key(|c| (c.from, c.to, c.kind));

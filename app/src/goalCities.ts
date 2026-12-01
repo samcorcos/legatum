@@ -186,11 +186,6 @@ export function isColoniaFounder(view: Pick<PlayerView, 'actions'>, unit: UnitId
   return !!view.actions?.colonia?.founders.includes(unit);
 }
 
-/** Rome's goal is open: no Colonia of its own stands (core `goals::known_colonia_open`). */
-export function coloniaOpen(view: Pick<PlayerView, 'actions'>): boolean {
-  return !!view.actions?.colonia;
-}
-
 /** What a site that counts is, in one line (the settle legend's key and the no-site note). */
 export const COLONIA_SITE_RULE = `A site counts if it is within ${tiles(COLONIA_REACH)} of a rival's land.`;
 /** The legend line for the gilt ring. */

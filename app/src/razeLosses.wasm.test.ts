@@ -1,0 +1,68 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { projectedRazeLostAircraft, razeLosses } from './razeLosses';
+import type { Order, PlayerView } from './types';
+import { WasmClient } from './wasmClient';
+
+const available = existsSync(fileURLToPath(new NodeURL('./wasm-pkg/legatum.js', import.meta.url)));
+let makeClient: () => WasmClient;
+
+describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', () => {
+  beforeAll(async () => {
+    const path = './wasm-pkg/legatum.js';
+    const mod = await import(/* @vite-ignore */ path);
+    await mod.default({ module_or_path: readFileSync(fileURLToPath(new NodeURL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    makeClient = () => new WasmClient(mod.Game);
+  });
+
+  async function makeBaseView(): Promise<PlayerView> {
+    const client = makeClient();
+    const setup = await client.standardSetup('42', 'Germany', 'Rome', 'Ada', 'Bo');
+    setup.players = setup.players.slice(0, 2);
+    setup.players[1].team = 1;
+    await client.newGame(setup);
+    client.endTurn({});
+    const view = structuredClone(client.view(0));
+    const home = view.cities.find((c) => c.owner === 0)!;
+    const captured = structuredClone(home);
+    captured.id = home.id + 100;
+    captured.name = 'Captured';
+    captured.detail = { ...captured.detail!, captured: true, raze_blocker: undefined };
+    view.cities = [home, captured];
+    return view;
+  }
+
+  it('reports 0 lost for valid evacuation, 1 lost when destination hangar is full, and 1 lost on competing departures', async () => {
+    const view = await makeBaseView();
+    const [home, captured] = view.cities;
+
+    // (a) Successful evacuation to a destination with hangar room -> 0 aircraft lost.
+    view.aircraft = [{ id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 }];
+    const rebaseOne: Order[] = [{ type: 'Rebase', plane: 50, to: home.id }];
+    expect(projectedRazeLostAircraft(view, captured.id, rebaseOne)).toEqual([]);
+    expect(razeLosses(view, captured, rebaseOne).aircraft).toBe(0);
+
+    // (b) Failed evacuation to a full destination city (2 aircraft already in home) -> aircraft reported as lost!
+    view.aircraft = [
+      { id: 10, owner: 0, kind: 'Fighter', city: home.id, hp: 100 },
+      { id: 11, owner: 0, kind: 'Bomber', city: home.id, hp: 100 },
+      { id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 },
+    ];
+    expect(projectedRazeLostAircraft(view, captured.id, rebaseOne)).toEqual([50]);
+    expect(razeLosses(view, captured, rebaseOne).aircraft).toBe(1);
+
+    // (c) Competing departures to a destination with 1 slot left: lower ID evacuates, higher ID is lost.
+    view.aircraft = [
+      { id: 10, owner: 0, kind: 'Fighter', city: home.id, hp: 100 },
+      { id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 },
+      { id: 51, owner: 0, kind: 'JetFighter', city: captured.id, hp: 100 },
+    ];
+    const competing: Order[] = [
+      { type: 'Rebase', plane: 51, to: home.id },
+      { type: 'Rebase', plane: 50, to: home.id },
+    ];
+    expect(projectedRazeLostAircraft(view, captured.id, competing)).toEqual([51]);
+    expect(razeLosses(view, captured, competing).aircraft).toBe(1);
+  });
+});
