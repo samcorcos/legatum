@@ -16,13 +16,10 @@ import type { PlayerView } from '../types';
 import type { VpModel } from '../vpModel';
 import './eraObjectives.css';
 
-/** The one rule behind every count (R1), shown wherever progress is. */
-const COUNT_NOTE = 'Counts only what you do after this Age begins and after you last scored an Age';
-const COUNT_UNIT: Record<string, string> = {
-  Cities: 'cities', Population: 'population', Territory: 'tiles', Buildings: 'cities with this building',
-};
+/** Holding cards count current totals; Fight cards count deeds since the Age began. */
+const COUNT_NOTE = 'Holdings count what you have now. Fight cards count deeds since this Age began.';
 
-/** "2/6" with a bar. Every card counts only what you do after its Age begins and after your last Age score, so an Age not begun shows nothing yet. */
+/** "2/6" with a bar. An Age not begun shows nothing yet. */
 function Count({ l, preview }: { l: ObjectiveLine; preview: boolean }) {
   const note = COUNT_NOTE;
   if (l.scoredHere) return <span className="eo-num scored"><Icon name="ui-check" size={11} className="ui-mark" /> Scored</span>;
@@ -37,10 +34,9 @@ const FAMILY_ICON: Record<ObjectiveLine['family'], string> = { Build: 'building-
  * An Age's card (a list, so a test fixture can carry more than one). `preview` is an Age that has not begun: it counts nothing yet.
  * `compact` (the race panel) shows the family as an icon, and the progress as the fill behind the row; elsewhere the family is a word and the bar its own line.
  */
-export function ObjectiveRows({ lines, preview = false, big = false, inline = false, compact = false, accounting = false, view, era, flash = [] }: { lines: ObjectiveLine[]; preview?: boolean; big?: boolean; inline?: boolean; compact?: boolean; accounting?: boolean; view?: PlayerView; era?: number; flash?: number[] }) {
+export function ObjectiveRows({ lines, preview = false, big = false, inline = false, compact = false, view, era, flash = [] }: { lines: ObjectiveLine[]; preview?: boolean; big?: boolean; inline?: boolean; compact?: boolean; view?: PlayerView; era?: number; flash?: number[] }) {
   // The line a squeezed race panel keeps (data-level 3): the one nearest done, else the first.
   const nearest = lines.reduce((best, l) => (l.shown / Math.max(1, l.target) > best.shown / Math.max(1, best.target) ? l : best), lines[0]);
-  const restart = accounting && lines.find(l => !l.scoredHere && l.met && l.restartEras.length > 0);
   // An era scored with one card has nothing left to count on the others.
   const done = lines.some((l) => l.scoredHere);
   const turn = done && view && era ? scoredCard(view, era)?.turn : undefined;
@@ -57,8 +53,6 @@ export function ObjectiveRows({ lines, preview = false, big = false, inline = fa
           ? <span className="eo-text" title={l.text}>{cardName(l.text)} <span className="eo-ask">· {l.text.slice(l.text.indexOf(':') + 1).trim()}</span></span>
           : <span className="eo-text" title={cardName(l.text) !== l.text ? l.text : undefined}>{cardName(l.text)}</span>}
         {!idle && <Count l={l} preview={preview} />}
-        {accounting && !preview && !l.scoredHere && !idle && l.countBaseline != null && l.countTotal != null && l.countingSinceTurn != null && !l.objective?.kind.match(/^(Breach|HumbleTheMighty|Veterans)$/) &&
-          <span className="eo-account" data-testid="era-count-account">{l.countTotal} {COUNT_UNIT[l.kind] ?? 'total'} now · counting since turn {l.countingSinceTurn}, from {l.countBaseline}</span>}
         {!compact && !inline && !preview && !l.scoredHere && !idle && cardHint(l.kind) && <span className="eo-scored-by">{cardHint(l.kind)}</span>}
         {l.scoredHere && turn !== undefined && <span className="eo-scored-by">Scored on turn {turn} with {cardName(l.text)}</span>}
         {view && l.scoredBy.length > 0 && !(l.scoredHere && turn !== undefined) && <span className="eo-scored-by">Scored by {l.scoredBy.map(id => id === view.me ? 'you' : empireOfPlayer(view, id)).join(', ')}</span>}
@@ -67,7 +61,7 @@ export function ObjectiveRows({ lines, preview = false, big = false, inline = fa
         </span>
       </li>;
     })}
-  </ul>{restart && view && <p className="eo-restart" data-testid="era-count-restart">When this scores, your {restart.restartEras.map(e => view.eras.find(v => v.era === e)?.name ?? `era ${e}`).join(' and ')} progress goes back to zero.</p>}</>;
+  </ul></>;
 }
 
 /**
@@ -109,7 +103,7 @@ export function EraObjectivesResearch({ view }: { view: PlayerView }) {
             <h4>{focus.state === 'scored' ? <>{ageName(focus.name)}: 1 VP scored</> : <>{ageName(focus.name)}: score 1 VP</>}</h4>
             {focus.era < ERA_COUNT && <p className="eo-sub eor-next" data-testid="research-objectives-next">The next Age begins when any empire enters the {eraName(focus.era)} era.</p>}
           </header>
-          <ObjectiveRows lines={focus.lines} inline accounting view={view} era={focus.era} flash={flash} />
+          <ObjectiveRows lines={focus.lines} inline view={view} era={focus.era} flash={flash} />
         </div>
       </div>}
   </section>;

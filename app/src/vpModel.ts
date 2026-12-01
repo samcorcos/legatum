@@ -50,8 +50,7 @@ export interface EraObjective {
   /** Empires that scored the era with this objective (public). */
   scorers: PlayerId[];
   /** The viewer's own progress (only for eras entered, plus the next one). */
-  mine?: { current: number; target: number; ready?: boolean | null;
-    countBaseline?: number; countTotal?: number; countingSinceTurn?: number; restartEras?: number[] };
+  mine?: { current: number; target: number; ready?: boolean | null };
 }
 
 /** An era as a way to score: its World Age card, who has entered it, and the viewer's standing in it. */
@@ -272,9 +271,7 @@ export function buildVpModel(view: PlayerView): VpModel {
     const owners = [...new Set(scored.map((x) => x.player))];
     const objectives: EraObjective[] = ev.objectives.map((o) => {
       const pr = progress.find((x) => x.era === ev.era && x.slot === o.slot);
-      const accounting = view.objective_accounting?.find((x) => x.era === ev.era && x.slot === o.slot);
-      return { slot: o.slot, family: o.family, kind: o.objective.kind, text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready,
-        countBaseline: accounting?.baseline, countTotal: accounting?.total, countingSinceTurn: accounting?.counting_since_turn, restartEras: accounting?.restart_eras } : undefined };
+      return { slot: o.slot, family: o.family, kind: o.objective.kind, text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
     });
     const info: EraInfo = {
       era: ev.era, eraName: ev.name, entered: ev.entered_by.filter(isAlive), objectives,
