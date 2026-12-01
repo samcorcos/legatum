@@ -146,9 +146,21 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).toBe('mapYields');
     ctx.selection = null; view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
-    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 80, parts: [['Siege', 80]] }, blocker: null };
-    view.economy.gold = 1000; view.supply = [{ resource: 'Iron', spare: 2 } as NonNullable<typeof view.supply>[number]];
-    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).toBe('siege');
+    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
+    expect(siegeTip?.id).toBe('siege');
+    expect(siegeTip?.why).toContain('1 Iron supply');
+    expect(siegeTip?.why).toContain('rests the unit this turn');
+    // Suppressed when no spare Iron remains.
+    view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Suppressed when the last spare Iron is already reserved by another queued Siege order.
+    view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    view.units.push({ ...scout, id: 999, kind: 'Spearman', siege_offer: { price: { total: 0, parts: [] }, blocker: null } });
+    ctx.orders = [{ type: 'UpgradeSiege', unit: 999 }];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    ctx.orders = [];
     scout.siege_offer.blocker = 'Unavailable';
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
   });

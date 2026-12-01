@@ -28,7 +28,8 @@ export function VpTrack() {
   const panel = useRef<HTMLElement>(null);
   const model = useMemo(() => (view ? buildVpModel(view) : null), [view]);
   if (!view) return null;
-  const finished = view.finished || view.winner !== null;
+  const finished = view.finished;
+  const victoryClosed = view.finished || !!view.continued_after_victory;
   const tracks = buildTracks(view, { aliveOnly: true });
   // Incoming offers still awaiting a valid response: the same list as "Respond to offer".
   const incoming = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
@@ -70,10 +71,10 @@ export function VpTrack() {
         <h3>Victory race</h3>
         <button className="link" aria-haspopup="dialog" onClick={() => set({ vpExpanded: true })}>Score ledger</button>
       </header>
-      {!finished && model!.holds.length > 0 && <div className="race-headline">
+      {!victoryClosed && model!.holds.length > 0 && <div className="race-headline">
         <HoldStrips model={model!} named />
       </div>}
-      {!finished && !observer.active && nearRival && <details className="sidebar-alerts">
+      {!victoryClosed && !observer.active && nearRival && <details className="sidebar-alerts">
         <summary><Icon name="ui-alert" size={14} />{rivalLine(view, nearRival).replace(/\.$/, '')}</summary>
         <RivalWin view={view} rival={nearRival} showSummary={false} />
       </details>}

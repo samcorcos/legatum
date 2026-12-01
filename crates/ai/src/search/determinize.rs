@@ -144,6 +144,7 @@ pub(crate) fn determinize_with(
     }
     state.winner = view.winner;
     state.finished = view.finished;
+    state.continued_after_victory = view.continued_after_victory;
     for p in &view.players {
         let player = state.player_mut(p.id);
         player.alive = p.alive;

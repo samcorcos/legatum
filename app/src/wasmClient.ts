@@ -50,6 +50,7 @@ interface WasmGame {
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
   player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
   end_turn(humanOrdersJson: string): string;
+  continue_after_victory?(): void;
   plan_ahead?(): number;
   save(): string;
   hash(): string;
@@ -524,6 +525,16 @@ export class WasmClient implements GameClient, TrainingEngine {
   forkArchive(): void {
     this.g.fork_archive();
     this.worker?.invalidate('Archive forked');
+    this.invalidateCaches();
+  }
+
+  continueAfterVictory(): void {
+    if (typeof this.g.continue_after_victory !== 'function') {
+      throw new Error('This engine build does not support continuing after victory.');
+    }
+    this.g.continue_after_victory();
+    this.generation++;
+    this.worker?.invalidate('Continued after victory');
     this.invalidateCaches();
   }
 

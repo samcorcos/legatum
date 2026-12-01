@@ -706,6 +706,12 @@ impl Game {
         to_json(&result)
     }
 
+    pub fn continue_after_victory_inner(&mut self) -> Result<(), String> {
+        self.session.continue_after_victory()?;
+        self.invalidate_view();
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         self.session.save_json()
     }
@@ -1256,6 +1262,11 @@ impl Game {
     /// UI reports and animations must use `events_by_player`; `events` is the complete log.
     pub fn end_turn(&mut self, human_orders_json: &str) -> Result<String, JsError> {
         js(guard(|| self.end_turn_json(human_orders_json)))
+    }
+
+    /// Resume a won single-player game after victory ("One more turn").
+    pub fn continue_after_victory(&mut self) -> Result<(), JsError> {
+        js(guard(|| self.continue_after_victory_inner()))
     }
 
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many
