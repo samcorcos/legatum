@@ -9614,6 +9614,7 @@
     "forResource": {
       "Cattle": {
         "kind": "Pasture",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9623,6 +9624,7 @@
       },
       "Coal": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9632,6 +9634,7 @@
       },
       "Copper": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9641,6 +9644,7 @@
       },
       "Iron": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9650,6 +9654,7 @@
       },
       "Niter": {
         "kind": "SaltpetreWorks",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9659,6 +9664,7 @@
       },
       "Oil": {
         "kind": "OilWell",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9668,6 +9674,7 @@
       },
       "Silicon": {
         "kind": "QuartzMine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9677,6 +9684,7 @@
       },
       "Stone": {
         "kind": "Quarry",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9686,6 +9694,7 @@
       },
       "Wheat": {
         "kind": "Farm",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9695,45 +9704,165 @@
       }
     },
     "kinds": {
+      "Aquaculture": {
+        "cost": 40,
+        "name": "Aquaculture",
+        "terrainBaseYields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "upgradeTech": null,
+        "upgradedName": "Aquaculture"
+      },
       "Farm": {
         "cost": 30,
         "name": "Farm",
+        "terrainBaseYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Irrigated Farm"
+      },
+      "LumberMill": {
+        "cost": 40,
+        "name": "Lumber Mill",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "upgradeTech": "Railways",
+        "upgradedName": "Rail Lumber Mill"
       },
       "Mine": {
         "cost": 40,
         "name": "Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Deep Mine"
       },
       "OilWell": {
         "cost": 40,
         "name": "Oil Well",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Combustion",
         "upgradedName": "Oil Well"
       },
       "Pasture": {
         "cost": 30,
         "name": "Pasture",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Ranch"
       },
       "Quarry": {
         "cost": 30,
         "name": "Quarry",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Masonry",
         "upgradedName": "Deep Quarry"
       },
       "QuartzMine": {
         "cost": 40,
         "name": "Quartz Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Quartz Mine"
       },
       "SaltpetreWorks": {
         "cost": 40,
         "name": "Saltpetre Works",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Saltpetre Works"
       }
@@ -10354,7 +10483,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 82,
+  "saveVersion": 83,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -18975,7 +19104,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19011,7 +19142,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19025,7 +19158,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19034,7 +19168,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19070,7 +19205,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19112,7 +19248,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19145,7 +19283,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19158,7 +19298,8 @@
         "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19167,7 +19308,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19201,7 +19343,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19243,7 +19386,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19279,7 +19424,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19293,7 +19440,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19302,7 +19450,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19338,7 +19487,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19380,7 +19530,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19416,7 +19568,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19430,7 +19584,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19439,7 +19594,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19475,7 +19631,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19552,7 +19709,9 @@
       "FusionPower": [
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19566,7 +19725,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19647,7 +19807,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19683,7 +19845,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19697,7 +19861,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19706,7 +19871,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19742,7 +19908,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19784,7 +19951,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19820,7 +19989,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19834,7 +20005,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19843,7 +20015,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19879,7 +20052,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19921,7 +20095,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19957,7 +20133,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19971,7 +20149,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19980,7 +20159,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -20016,7 +20196,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -20058,7 +20239,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -20094,7 +20277,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -20108,7 +20293,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -20117,7 +20303,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -20153,7 +20340,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -20195,7 +20383,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -20231,7 +20421,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -20245,7 +20437,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -20254,7 +20447,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -20290,7 +20484,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -20332,7 +20527,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -20368,7 +20565,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -20382,7 +20581,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -20391,7 +20591,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -20427,7 +20628,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",

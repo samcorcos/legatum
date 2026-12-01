@@ -133,7 +133,7 @@ describe.skipIf(!available)('WASM improvement behavior', () => {
     const errors = fixtureClient.validate(0, orders);
     expect(errors.map((e) => e.index)).toEqual([0, 1, 2, 3]);
     expect(errors[0].message).toContain('needs a Farm, not a Mine');
-    expect(errors[2].message).toContain('no known resource');
+    expect(errors[2].message).toContain('Requires Irrigation to build Farm');
     (expect(core.validate(0, orders)).toMatchSnapshot(), void (errors));
     // Another empire's city can't improve A's tile.
     (expect(core.validate(2, [{ type: 'SetProduction', city: 3, item: farm(5, 4) }])).toMatchSnapshot(), void (fixtureClient.validate(2, [{ type: 'SetProduction', city: 3, item: farm(5, 4) }])));

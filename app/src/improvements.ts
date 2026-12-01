@@ -8,7 +8,7 @@ import { distance } from './hex';
 import { RESOURCE_INFO } from './resources';
 import type { Hex, ImprovementKind, ProductionItem, Resource, TechId, TileView, Yields } from './types';
 
-type ResourceImprovement = { kind: ImprovementKind; upgradeYields: Yields };
+type ResourceImprovement = { kind: ImprovementKind; upgradeYields: Yields; railwaysBonus: boolean };
 const FOR_RESOURCE = RULES.improvements.forResource as unknown as Record<Resource, ResourceImprovement>;
 
 /** The improvement a resource needs (core `improvements::kind_for`). */
@@ -17,8 +17,14 @@ export const improvementKindFor = (r: Resource): ImprovementKind => FOR_RESOURCE
 /** The upgrade's extra yield (core `improvements::upgrade_yields`). */
 export const improvementUpgradeYields = (r: Resource): Yields => ({ ...FOR_RESOURCE[r].upgradeYields });
 
+/** Whether Railways adds +1 Production to this resource's improvement (core `improvements::railways_boosts_resource`). */
+export const improvementRailwaysBonus = (r: Resource): boolean => !!FOR_RESOURCE[r].railwaysBonus;
+
 /** Whether an owner with this knowledge has the upgraded form (core `improvements::upgraded`). */
-export const improvementUpgraded = (kind: ImprovementKind, knows: (t: TechId) => boolean): boolean => knows(IMPROVEMENT_INFO[kind].upgradeTech);
+export const improvementUpgraded = (kind: ImprovementKind, knows: (t: TechId) => boolean): boolean => {
+  const tech = IMPROVEMENT_INFO[kind].upgradeTech;
+  return !!tech && knows(tech);
+};
 
 const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 
@@ -28,7 +34,7 @@ export function improvedResourceYields(r: Resource, knows: (t: TechId) => boolea
   if (tech && !knows(tech)) return { ...ZERO };
   const bonus = RESOURCE_INFO[r].bonus;
   const up = improvementUpgraded(improvementKindFor(r), knows) ? FOR_RESOURCE[r].upgradeYields : ZERO;
-  const rails = ['Copper', 'Iron', 'Coal', 'Silicon'].includes(r) && knows('Railways') ? 1 : 0;
+  const rails = improvementRailwaysBonus(r) && knows('Railways') ? 1 : 0;
   return { food: bonus.food + up.food, production: bonus.production + up.production + rails, gold: bonus.gold + up.gold, science: bonus.science + up.science };
 }
 
@@ -63,17 +69,22 @@ export function improvementShortTitle(item: Extract<ProductionItem, { kind: 'Imp
 }
 
 /**
- * Dormant: a resource you own that is known and not yet improved. The one check behind the picker's
+ * Dormant: a resource you own that is known and not yet improved with its resource works. The one check behind the picker's
  * count, the map's faded medallion and dashed ring, and the tile card (legatum-ui: a status word
  * comes from one shared check). Strategic deposits count too: their supply works as soon as they are inside the borders, but the
  * tile's own yield waits for the Mine.
  */
 export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improvement'>, me: number, faction?: string): boolean =>
-  !!tile.resource && tile.owner === me && !tile.improvement && offersImprovement(faction, improvementKindFor(tile.resource));
+  !!tile.resource
+  && tile.owner === me
+  && (!tile.improvement || tile.improvement.kind !== improvementKindFor(tile.resource))
+  && offersImprovement(faction, improvementKindFor(tile.resource));
 
 /** The Nile: Egypt has no Production, so it isn't offered the Quarry (core `view.rs::city_detail`). */
 export const offersImprovement = (faction: string | undefined, kind: ImprovementKind): boolean => !(faction === 'Egypt' && kind === 'Quarry');
 
-/** The technology note for an improvement: "Irrigated Farm with Intensive Cultivation". */
-export const improvementUpgradeNote = (kind: ImprovementKind): string =>
-  `${IMPROVEMENT_INFO[kind].upgradedName} with ${TECH_NAME[IMPROVEMENT_INFO[kind].upgradeTech]}`;
+/** The technology note for an improvement: "Irrigated Farm with Intensive Cultivation", or empty when none. */
+export const improvementUpgradeNote = (kind: ImprovementKind): string => {
+  const tech = IMPROVEMENT_INFO[kind].upgradeTech;
+  return tech ? `${IMPROVEMENT_INFO[kind].upgradedName} with ${TECH_NAME[tech]}` : '';
+};

@@ -81,6 +81,9 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
+    /// Railways +1 Production bonus on Mines / Quartz Mines: known only for the viewer's own tiles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pillaged: bool,
@@ -102,7 +105,9 @@ pub struct PillagePreview {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementPreview {
     pub tile: Hex,
-    pub resource: crate::resources::Resource,
+    /// Known resource on the tile, if any (`None` for non-resource terrain improvements).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<crate::resources::Resource>,
     /// What the tile gains when built (or repaired), at the owner's current technology.
     pub gain: Yields,
     /// True when this item repairs a pillaged improvement (half Production/Gold cost).
@@ -1635,39 +1640,61 @@ fn improvement_view(
     state: &GameState,
     me: PlayerId,
     t: &crate::state::Tile,
-    seen: Option<(bool, bool)>,
+    seen: Option<(bool, Option<ImprovementKind>, bool)>,
 ) -> Option<TileImprovement> {
-    let (improved, pillaged) = seen?;
+    let (improved, terrain_improvement, pillaged) = seen?;
     if !improved {
         return None;
     }
-    let kind = crate::improvements::kind_for(t.resource?);
+    let kind = crate::improvements::tile_kind_with(state, t, terrain_improvement)?;
     let upgraded = t.owner == Some(me)
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
+    let railways = t.owner == Some(me)
+        && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
+        && state.player(me).techs.contains(&TechId::Railways);
     Some(TileImprovement {
         kind,
         upgraded,
+        railways,
         pillaged,
     })
 }
 
 /// The preview shown with an Improvement production option.
 fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<ImprovementPreview> {
-    let resource = state.map.get(tile)?.resource?;
+    let t = state.map.get(tile)?;
     let techs = &state.player(c.owner).techs;
-    let knows = |t: TechId| techs.contains(&t);
-    let kind = crate::improvements::kind_for(resource);
-    let upgrade_tech = crate::improvements::upgrade_tech(kind);
+    let knows = |tech: TechId| techs.contains(&tech);
+    let known_resource = t.resource.filter(|r| crate::resources::known(*r, knows));
+    let kind = if let Some(resource) = known_resource {
+        crate::improvements::kind_for(resource)
+    } else {
+        crate::improvements::terrain_kind(t.terrain)?
+    };
+    let (gain, upgrade_gain) = if let Some(resource) = known_resource {
+        (
+            crate::improvements::resource_yields(resource, knows),
+            crate::improvements::upgrade_yields(resource),
+        )
+    } else {
+        (
+            crate::improvements::terrain_yields(kind, knows),
+            crate::improvements::terrain_upgrade_yields(kind),
+        )
+    };
+    let upgrade = crate::improvements::upgrade_tech(kind)
+        .filter(|tech| !knows(*tech) && upgrade_gain != Yields::ZERO)
+        .map(|tech| ImprovementUpgrade {
+            tech,
+            name: crate::improvements::name(kind, true).to_string(),
+            gain: upgrade_gain,
+        });
     Some(ImprovementPreview {
         tile,
-        resource,
-        gain: crate::improvements::resource_yields(resource, knows),
-        repair: crate::improvements::is_repair(state, tile),
-        upgrade: (!knows(upgrade_tech)).then(|| ImprovementUpgrade {
-            tech: upgrade_tech,
-            name: crate::improvements::name(kind, true).to_string(),
-            gain: crate::improvements::upgrade_yields(resource),
-        }),
+        resource: known_resource,
+        gain,
+        repair: crate::improvements::is_repair_kind(state, tile, kind),
+        upgrade,
     })
 }
 
@@ -2034,11 +2061,11 @@ pub fn player_view_cached(
                     me,
                     t,
                     if vis {
-                        Some((t.improved, t.pillaged))
+                        Some((t.improved, t.terrain_improvement, t.pillaged))
                     } else {
                         memory
                             .filter(|_| explored)
-                            .map(|m| (m.improved, m.pillaged))
+                            .map(|m| (m.improved, m.terrain_improvement, m.pillaged))
                     },
                 ),
                 road: if explored { t.road } else { 0 },
@@ -2460,7 +2487,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                     state,
                     t.owner.unwrap_or(PlayerId(0)),
                     t,
-                    Some((t.improved, t.pillaged)),
+                    Some((t.improved, t.terrain_improvement, t.pillaged)),
                 ),
                 road: t.road,
                 blocked: t.owner.is_some_and(|owner| {

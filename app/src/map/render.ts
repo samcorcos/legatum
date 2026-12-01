@@ -1086,7 +1086,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (cityTiles.has(k)) { if (far) { x += sealRadius(hexPx) * 0.8; y += sealRadius(hexPx) * 0.7; } else y += hexPx * CITY_UNIT_DROP; }
     if (!far) {
       const lift = liftOf(u, x, y);
-      if (lift > 0) { y -= lift; liftedHits.push({ hex: u.pos, rect: { x: x - tw, y: y - tw * 1.3, w: tw * 2, h: tw * 2.6 } }); }
+      if (lift > 0) {
+        y -= lift;
+        // The hit box covers what shows of the token above the banner: the figure, the owner roundel at its upper left
+        // (radius about 9 px, drawn by drawPlayerNumber) and the order badge at its upper right. Often the roundel is all that pokes out.
+        const left = Math.min(x - tw, x - tw * 0.9 - 10), top = Math.min(y - tw * 1.3, y - tw * 0.85 - 10), right = x + tw * 1.4;
+        liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
+      }
     }
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }

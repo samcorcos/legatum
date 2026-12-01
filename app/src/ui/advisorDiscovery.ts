@@ -104,7 +104,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : `restores up to ${p.heal} health`;
       const selectedPillager = ctx.selection?.kind === 'unit' && ctx.selection.id === pillager.id;
       return lesson('pillage', `Pillage the enemy ${imp}`,
-        `Pillaging an enemy ${imp} ${payout} and stops its resource bonus until repaired.`,
+        `Pillaging an enemy ${imp} ${payout} and stops its tile bonus until repaired.`,
         [
           { instruction: `${click} your ${itemName({ kind: 'Unit', unit: pillager.kind }, faction)}.`, target: { kind: 'tile', hex: pillager.pos } },
           { instruction: `${click} Pillage.`, key: ctx.touch ? undefined : 'Shift+P', target: control('pillage') },

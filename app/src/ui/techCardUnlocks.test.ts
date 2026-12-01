@@ -12,7 +12,7 @@ const icons = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction = '
 
 describe('tech card effect icons', () => {
   it('draw the building, unit or yield an effect names', () => {
-    expect(icons('Irrigation')).toEqual(['yield-food']);
+    expect(icons('Irrigation')).toEqual(['yield-food', 'yield-food']);
     expect(icons('CodeOfLaws')).toEqual(['effect-insight']);
     // The Phalangite is an item on the view's unlock list; the upgrade and Siege lines are effects.
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
@@ -58,8 +58,8 @@ describe('tech card effect icons', () => {
     // The Mongols buy Siege from the Medieval era, so their cards carry the Siege lines too.
     expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege covers Walls up to level III', 'Knights can upgrade to Cuirassiers']);
     expect(techCardUnlocks(research, 'Metallurgy', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level III', 'Knights can upgrade to Cuirassiers']);
-    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level II', '+1 Production for each Workshop, Forge and Factory', 'Composite Archers can upgrade to Crossbowmen']);
-    expect(icons('Machinery')).toEqual(['ui-siege', 'building-workshop', 'unit-compositearcher']);
+    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level II', '+1 Production for each Workshop, Forge and Factory', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
+    expect(icons('Machinery')).toEqual(['ui-siege', 'building-workshop', 'building-mill', 'unit-compositearcher']);
   });
 });
 

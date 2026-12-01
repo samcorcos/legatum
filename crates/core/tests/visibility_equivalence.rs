@@ -77,6 +77,7 @@ fn original_update_explored(state: &mut GameState) {
                         owner: tile.owner,
                         ruin: tile.ruin,
                         improved: tile.improved,
+                        terrain_improvement: tile.terrain_improvement,
                         pillaged: tile.pillaged,
                         city: cities[i].clone(),
                     });
@@ -85,6 +86,7 @@ fn original_update_explored(state: &mut GameState) {
                         owner: None,
                         ruin: false,
                         improved: false,
+                        terrain_improvement: None,
                         pillaged: false,
                         city: None,
                     });
@@ -372,6 +374,7 @@ fn empty_short_and_older_memory_gain_only_public_fog_facts() {
             owner: Some(PlayerId(2)),
             ruin: false,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             city: None
         })

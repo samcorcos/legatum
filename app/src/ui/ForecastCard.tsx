@@ -154,11 +154,16 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   const defAfter = assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - dealt);
+  // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
+  const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
+  const wallsLoss = city && !(defUnit && defUnit.military)
+    ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, f.walls?.expected_damage ?? 0)
+    : 0;
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
   const headline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
-    wallsLose: city && !(defUnit && defUnit.military) ? (f.walls?.expected_damage ?? (assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : 0)) : 0,
+    wallsLose: wallsLoss,
   });
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
@@ -179,7 +184,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: you take about −${sharedCounter} instead of −${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, headline,
+    defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning,
@@ -359,7 +364,7 @@ export function ForecastCard({
           max={m.defMax}
           after={m.defAfter}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
-            ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: Math.min(f.walls.hp ?? 0, f.walls.expected_damage ?? 0) } : undefined}
+            ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: m.wallsLoss } : undefined}
           right
         />
       </div>

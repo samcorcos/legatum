@@ -51,6 +51,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       test.setTimeout(120_000);
       const size = `${width}x${height}`;
       const setup = phalanxFixture();
+      // The browser game is single player: the Athenians are an AI empire, so the save continues.
+      setup.fixture.players[1].isHuman = false;
+      setup.fixture.setup.players[1].is_human = false;
       await open(page, coreFixture(setup.fixture), 40, ['Leonidas', 'Pericles']);
       await page.evaluate(({ at, id }) => {
         const w = window as unknown as MapWindow;

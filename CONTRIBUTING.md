@@ -113,6 +113,10 @@ documentation review and, for UI changes, an AI UI review and, for art changes, 
 branch. You do not need to run them or post their verdicts, and a pull request is not held up for
 lacking them. They may lead to follow-up commits or requests.
 
+A small, focused fix (a typo, a bug fix, a docs correction) that passes every check and review can be
+merged by an AI reviewer. A change to how the game plays (a new faction, unit or mechanic, a balance
+change) or to CI, build scripts, dependencies, network or security code always waits for the maintainer.
+
 - Keep a change focused, with tests that fail before and pass after.
 - Describe what changed for a player and what you ran. Include screenshots for UI changes (at 1000x600 and
   1440x900, the sizes the layout is tuned for).

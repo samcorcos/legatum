@@ -42,10 +42,24 @@ describe('evictionPlan', () => {
       entry('l4-a', 4, 40),
       entry('l5-a', 5, 50, true),
     ];
-    // 5 non-stand-in levels > MAX_CACHED_LEVELS (3): oldest 2 levels (1 and 2) drop, stand-in and pinned stay.
+    // 5 non-stand-in levels > MAX_CACHED_LEVELS (3): the 2 sparsest levels, oldest first among equals (2 and 3), drop;
+    // stand-in and pinned stay.
     expect(MAX_CACHED_LEVELS).toBe(3);
     const dropped = evictionPlan(entries, 110, 9);
-    expect(dropped.sort()).toEqual(['l1-a', 'l1-b', 'l2-a']);
+    expect(dropped.sort()).toEqual(['l2-a', 'l3-a']);
+  });
+
+  it('keeps the full levels a zoom started from over the chunk or two it painted passing through others', () => {
+    // Issue #685: a slow machine's zoom out from level 8 painted one chunk each of levels 7 and 6, the newest levels, and
+    // dropping by age alone threw out levels 4 and 5 (the view the zoom began on), so the rested view showed the soft layer.
+    const entries = [
+      ...Array.from({ length: 40 }, (_, i) => entry(`l4-${i}`, 4, 100)),
+      ...Array.from({ length: 60 }, (_, i) => entry(`l5-${i}`, 5, 120)),
+      ...Array.from({ length: 20 }, (_, i) => entry(`l8-${i}`, 8, 300, true)),
+      entry('l7', 7, 310),
+      entry('l6', 6, 320),
+    ];
+    expect(evictionPlan(entries, 200, 9).sort()).toEqual(['l6', 'l7']);
   });
 });
 

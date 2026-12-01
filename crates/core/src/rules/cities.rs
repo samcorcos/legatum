@@ -335,6 +335,7 @@ fn apply_order(
                     t.city = None;
                     t.owner = None;
                     t.improved = false;
+                    t.terrain_improvement = None;
                     t.pillaged = false;
                     t.landmark = None;
                 }
@@ -1340,8 +1341,11 @@ pub(crate) fn found_city_at(
             t.owner = Some(owner);
             t.city = Some(id);
             // A city on an improved tile replaces the improvement.
-            t.improved &= h != pos;
-            t.pillaged &= h != pos;
+            if h == pos {
+                t.improved = false;
+                t.terrain_improvement = None;
+                t.pillaged = false;
+            }
         }
     }
     events.push(Event::CityFounded {
@@ -1864,7 +1868,7 @@ fn complete_item(
             {
                 return false;
             }
-            crate::improvements::complete(state, tile);
+            crate::improvements::complete_kind(state, tile, improvement);
         }
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,

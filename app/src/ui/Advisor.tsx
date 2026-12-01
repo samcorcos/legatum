@@ -263,7 +263,15 @@ export function Advisor() {
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
-  useEffect(() => { setModal(techOpen ? document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]') : null); }, [techOpen]);
+  useEffect(() => {
+    const find = () => document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]');
+    setModal(techOpen ? find() : null);
+    if (!techOpen || find()) return;
+    // Research loads on its first open, so its dialog can open after techOpen flips: follow it into the dialog then.
+    const observer = new MutationObserver(() => { const d = find(); if (d) { observer.disconnect(); setModal(d); } });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [techOpen]);
   // The card's top edge in pixels when the usual slot would cover the step's target or the selected tile; null keeps the CSS slot.
   const [cardTop, setCardTop] = useState<number | null>(null);
   // When no height clears a city's banner, the card's centre moves to the left edge of the map instead (null: the CSS slot).

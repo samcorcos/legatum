@@ -55,6 +55,8 @@ struct CityKey {
     idle: Vec<(BuildingKind, Resource)>,
     techs: BTreeSet<TechId>,
     science_conversion: ScienceConversion,
+    /// Egypt's Royal Tomb takes the city's Production and surplus Food (`economy::yields_for_item`).
+    tomb_work: bool,
     /// Tiles within the work radius, in `Hex::within_iter` order: what yields read of the
     /// centre and of the city's own tiles (`tile_key`); None for every other tile.
     tiles: Vec<TileKey>,
@@ -69,7 +71,13 @@ struct CityKey {
 
 /// Terrain, resource and improvement of a tile a city's yields read: its centre and the tiles
 /// it owns (`Tile::city`). The rest of the radius doesn't enter them (barbarian-held tiles are separate).
-type TileKey = Option<(Terrain, Option<Resource>, bool, bool)>;
+type TileKey = Option<(
+    Terrain,
+    Option<Resource>,
+    bool,
+    Option<crate::types::ImprovementKind>,
+    bool,
+)>;
 
 fn city_wonders_iter<'a>(
     state: &'a GameState,
@@ -87,7 +95,15 @@ fn tile_key(state: &GameState, city: &City, h: Hex) -> TileKey {
         .map
         .get(h)
         .filter(|t| h == city.pos || t.city == Some(city.id))
-        .map(|t| (t.terrain, t.resource, t.improved, t.pillaged))
+        .map(|t| {
+            (
+                t.terrain,
+                t.resource,
+                t.improved,
+                t.terrain_improvement,
+                t.pillaged,
+            )
+        })
 }
 
 impl CityKey {
@@ -105,6 +121,7 @@ impl CityKey {
             && self.idle == crate::resources::idle_tiers(owner, city)
             && self.techs == owner.techs
             && self.science_conversion == owner.science_conversion
+            && self.tomb_work == owner.tomb_work
             && self.tiles.iter().copied().eq(city
                 .pos
                 .within_iter(CITY_WORK_RADIUS)
@@ -145,6 +162,7 @@ impl CityKey {
             idle: crate::resources::idle_tiers(owner, city),
             techs: owner.techs.clone(),
             science_conversion: owner.science_conversion,
+            tomb_work: owner.tomb_work,
             tiles: city
                 .pos
                 .within_iter(CITY_WORK_RADIUS)
@@ -331,5 +349,28 @@ impl CityCache {
         let yields = fresh();
         self.base.push((full, yields.clone()));
         yields
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::test_support::*;
+
+    #[test]
+    fn working_the_royal_tomb_invalidates_cached_city_yields() {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Egypt;
+        city(&mut s, 0, hex(5, 3), 3);
+        let mut cache = ViewCache::default();
+        cache.begin(&s);
+        crate::projects::development_forecast_cached(&s, PlayerId(0), &mut cache);
+        s.player_mut(PlayerId(0)).tomb_work = true;
+        cache.begin(&s);
+        let reused = crate::projects::development_forecast_cached(&s, PlayerId(0), &mut cache);
+        assert_eq!(
+            reused,
+            crate::projects::development_forecast(&s, PlayerId(0))
+        );
     }
 }

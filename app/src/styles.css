@@ -1883,7 +1883,6 @@ dialog.settings-modal {
 .cp-automation .kbd { margin-left: 4px; }
 .cp-automation-inline { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font: 600 12px/1.3 var(--sans); color: var(--ink); }
 .cp-automation-inline .kbd { margin-left: 2px; }
-.cp-auto-note.cp-block { padding: 4px 14px 0; }
 .cp-automation-reason { flex-basis: 100%; margin: 0; color: var(--ink-2); font-weight: 500; }
 .cp-now-name {
   font: var(--display-weight) 24px/1 var(--display);
@@ -3099,26 +3098,37 @@ dialog.settings-modal {
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }
   .forecast-strike-math { line-height: 1.2; }
-  /* A capture adds the VP line and the occupation warning to the whole fight: the warning is set smaller and the strength rows tighter. */
+  /* A capture adds the VP line and the occupation warning to the whole fight: the warning is set smaller and the strength rows tighter.
+     The whole fight at a walled city (its Walls bar adds two rows to the sides) is as tall, so it takes the same trims. */
   .forecast .forecast-risk[data-testid='forecast-occupation-lock'] { font-size: 12px; line-height: 1.2; padding: 2px 0; }
-  .forecast:has([data-testid='forecast-occupation-lock']):has(.forecast-assault) .forecast-bd .bd-row { min-height: 15px; line-height: 15px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-row { min-height: 15px; line-height: 15px; }
   /* The lock card also gives up the city-fire sentence's tail (the HP line under the bar already says the fire is included) and some padding. */
+  /* The walled whole fight keeps it: with its attack split hidden, it is the only line that says the city fire is part of the loss. */
   .forecast:has([data-testid='forecast-occupation-lock']) .forecast-included { display: none; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-risk { margin-bottom: 3px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-head { padding: 6px 16px 4px; gap: 2px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .fside-str { margin: 2px 0; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .fside-hp { margin-top: 2px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-assault { margin-bottom: 2px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-sides { padding: 6px 16px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-vp { padding: 2px 16px; }
-  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-counter { padding-top: 0; padding-bottom: 4px; }
-  .forecast:has([data-testid='forecast-occupation-lock']):has(.forecast-assault) .forecast-bd { padding: 6px 16px; }
-  .forecast:has([data-testid='forecast-occupation-lock']):has(.forecast-assault) .forecast-bd .bd-total { min-height: 18px; line-height: 18px; }
-  .forecast:has([data-testid='forecast-occupation-lock']):has(.forecast-assault) .forecast-odds { padding: 4px 16px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-risk { margin-bottom: 3px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-head { padding: 6px 16px 4px; gap: 2px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .fside-str { margin: 2px 0; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .fside-hp { margin-top: 2px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-assault { margin-bottom: 2px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-sides { padding: 6px 16px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-vp { padding: 2px 16px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-counter { padding-top: 0; padding-bottom: 4px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd { padding: 6px 16px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-total { min-height: 18px; line-height: 18px; }
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-odds { padding: 3px 16px; }
+  /* With a pooled counterattack line too it was still 1-2 px over at 1000x600, cutting off its last line: the feet give up 2 px each. */
+  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-foot { padding-bottom: 2px; }
+  /* A capture card at a city without Walls also drops the "cannot fire back" foot: no city-fire line shows, and the CI runner's
+     fonts set the card about 12 px taller than a desktop's, which cut its last line off at 1000x600. */
+  .forecast:has([data-testid='forecast-occupation-lock']) [data-testid='forecast-no-city-fire'] { display: none; }
+  /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
+     under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
+  .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
 }
 /* A capture card (the occupation warning shows) already states the capture and the lock, and is the tallest card: the standing notes, the
-   "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window. */
-.forecast:has([data-testid='forecast-occupation-lock']) :is(.forecast-note, details.forecast-strike, .forecast-walls:not(.good)) { display: none; }
+   "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window.
+   The whole fight at a walled city is as tall (a garrison and two queued attacks ran 46 px past a 1440x900 window), so it yields them too. */
+.forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) :is(.forecast-note, details.forecast-strike, .forecast-walls:not(.good)) { display: none; }
 .forecast {
   max-height: calc(100% - 72px);
   overflow: hidden;

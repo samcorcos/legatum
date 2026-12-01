@@ -44,10 +44,11 @@ it('toggles economic automation without replacing the current production order',
   expect(useGame.getState().orders[0].some((o) => o.type === 'SetProduction' || o.type === 'SetProductionQueue')).toBe(false);
   // An idle city has no queue: the heading names the focus, and no reason line repeats it.
   expect(host.textContent).not.toContain('Your queue goes first');
-  // An automated idle city is not asking for a choice: the heading says when it chooses, and the control stays beside the gold line, in view.
+  // An automated idle city is not asking for a choice: the heading names its next pick (the reason is its hover), no
+  // separate note line takes room from the choices, and the control stays beside the gold line, in view.
   const title = host.querySelector('.cp-choose-title')!;
-  expect(title.textContent).toBe('Chooses economic investments at Ready');
-  expect(host.querySelector('.cp-auto-note')?.textContent).toMatch(/earn Gold|grow sooner|invest in income/);
+  expect(title.textContent).toMatch(/^Automate: .+ next$|^Automate picks at Ready$/);
+  expect(host.querySelector('.cp-auto-note')).toBeNull();
   expect(host.querySelector('.cp-automation-inline button[aria-label^="Automate "]')).not.toBeNull();
 });
 

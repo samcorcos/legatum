@@ -337,9 +337,9 @@ pub enum BuildingKind {
     Walls,
     /// Repeatable production choice; completed levels live on the city, not in `buildings`.
     UpgradeWalls,
-    // World wonders (the roster approved in #499, rules 82). A replaced wonder's old name loads as
+    // World wonders (the roster approved in #499, rules 83). A replaced wonder's old name loads as
     // its era's new wonder (`Pyramids` as the Marib Dam, ...), so archived states and tapes from
-    // before rules 82 still decode for analysis tooling; the game itself refuses old saves.
+    // before rules 83 still decode for analysis tooling; the game itself refuses old saves.
     /// Library of Alexandria (Classical). Kept as `GreatLibrary`, the key its art and film use.
     #[serde(alias = "RelayUplink")]
     GreatLibrary,
@@ -663,8 +663,9 @@ pub enum ProductionItem {
     Project {
         project: IndustryProject,
     },
-    /// Improve one owned, worked tile that holds a matching resource (`crate::improvements`).
-    /// `improvement` is always the one `improvements::kind_for` names for that tile's resource.
+    /// Improve one owned, worked tile (`crate::improvements`).
+    /// `improvement` is the resource's improvement when a known resource sits on `tile`,
+    /// or the terrain's improvement (`Farm`, `Mine`, `LumberMill`, `Aquaculture`) otherwise.
     Improvement {
         improvement: ImprovementKind,
         tile: Hex,
@@ -678,6 +679,10 @@ pub enum ImprovementKind {
     Pasture,
     Quarry,
     Mine,
+    /// Forest improvement (Machinery -> Railways).
+    LumberMill,
+    /// Coast improvement (Green Revolution; no auto-upgrade).
+    Aquaculture,
     /// Oil's improvement (Modern era resource).
     OilWell,
     /// Niter's improvement (Renaissance era resource).
