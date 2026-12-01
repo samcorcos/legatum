@@ -118,6 +118,25 @@ def analyse(ps, label, s, w, rng):
             else:
                 never += 1
     eps = len(seen)
+    w("### Every capture order (gene on)\n")
+    w("Cities, VP and winner are the ordering seat's at game end; gene off → gene on.\n")
+    w("| Seed | Turn | Seat | Faction | Took the city that turn | Gene off: same seat took it | Held at end | Cities | VP | Won |")
+    w("| ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |")
+    for k in sorted(ps):
+        b, c = ps[k]["baseline"], ps[k]["candidate"]
+        for t, p, city, st in c["zero_hp"]:
+            if st != CAPTURE:
+                continue
+            took_now = any(ct == t and cc == city and to == p for ct, cc, _, to in c["captures"])
+            later = [bt for bt, cc, _, to in b["captures"] if cc == city and to == p and bt >= t]
+            off_owner = dict((x, o) for x, o in b["target_owner_end"]).get(city)
+            on_owner = dict((x, o) for x, o in c["target_owner_end"]).get(city)
+            yn = lambda x: "yes" if x else "no"
+            (bc, bv, _), (cc_, cv, _) = b["standings"][p], c["standings"][p]
+            w(f"| {k[1]} | {t} | {p} | {b['factions'][p]} | {yn(took_now)} | "
+              f"{f'{min(later) - t} turns later' if later else 'never'} | {yn(off_owner == p)} → {yn(on_owner == p)} | "
+              f"{bc} → {cc_} | {bv} → {cv} | {yn(p in b['winners'])} → {yn(p in c['winners'])} |")
+    w("")
     s["orders"] = orders
     s["orders_took_city_same_turn"] = took
     s["episodes"] = eps
