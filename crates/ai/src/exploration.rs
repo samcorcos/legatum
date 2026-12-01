@@ -1,14 +1,50 @@
 //! Client-side scout automation. Only PlayerView is accepted: no hidden state or RNG.
 use crate::analysis::{Ctx, UNREACHABLE};
 use legatum_core::view::UnitView;
-use legatum_core::{Automation, ExploreStopReason, Hex, Order, PlayerView, UnitId};
+use legatum_core::{Automation, ExploreStopReason, Hex, Order, PlayerView, UnitId, UnitKind};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 pub const EXPLORE_MIN_HP: i32 = 60;
-/// Auto-explore keeps at least this many tiles from a known barbarian camp: the guard and
-/// roamers wander up to `ROAM_RADIUS` from it and still have moves left to attack.
-pub const CAMP_SAFE_DISTANCE: i32 = legatum_core::rules::barbarians::ROAM_RADIUS + 2;
+/// Auto-explore keeps at least this many tiles from a known barbarian camp: its roamers wander
+/// up to `ROAM_RADIUS` from it, then move or shoot as far as the longest-reaching barbarian
+/// unit that may be out (the camp's Scout ranges wider but is not a roamer). Barbarians advance with the world's technology, which a player can't
+/// see, so the reach counts the units this empire has seen barbarians field and every unit of
+/// the barbarian lines that this empire's own technology unlocks (Spearman and Archer at
+/// least). Reach matches the live-army threat test below: `range.max(moves).max(1)`.
+pub fn camp_safe_distance(view: &PlayerView) -> i32 {
+    use legatum_core::rules::barbarians::{MELEE_LINE, RANGED_LINE, ROAM_RADIUS};
+    let known = |k: UnitKind| {
+        legatum_core::data::design_stats(k)
+            .requires
+            .is_some_and(|t| view.research.known.contains(&t))
+    };
+    let reach = MELEE_LINE
+        .iter()
+        .chain(RANGED_LINE)
+        .copied()
+        .filter(|k| known(*k))
+        .chain([UnitKind::Spearman, UnitKind::Archer])
+        .chain(
+            view.units
+                .iter()
+                .filter(|u| u.owner.is_barbarian() && u.military && u.kind != UnitKind::Scout)
+                .map(|u| u.kind),
+        )
+        .chain(
+            view.observed_threats
+                .iter()
+                .filter(|o| o.owner.is_barbarian() && o.kind != UnitKind::Scout)
+                .map(|o| o.kind),
+        )
+        .map(|k| {
+            let s = legatum_core::data::unit_stats(k);
+            s.range.max(s.moves).max(1)
+        })
+        .max()
+        .unwrap_or(1);
+    ROAM_RADIUS + reach + 1
+}
 
 /// Shared with the empire AI's civilian/scout planner. Lower is better.
 pub(crate) fn frontier_score(ctx: &Ctx<'_>, h: Hex, distance: i32, bonus: i32) -> i32 {
@@ -51,11 +87,12 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
     // Known barbarian camps and recent sightings of armies now out of sight: places a
     // scout keeps away from. Unlike a live army, being near one retreats without stopping.
     let spared = view.barbarians_spare_me();
+    let camp_safe = camp_safe_distance(view);
     let lurking_at = |h: Hex| {
         view.barbarian_camps
             .iter()
             .filter(|_| !spared)
-            .map(|c| (CAMP_SAFE_DISTANCE - h.distance(c.pos)).max(0))
+            .map(|c| (camp_safe - h.distance(c.pos)).max(0))
             .chain(ctx.remembered_threats.iter().map(|o| {
                 let s = legatum_core::data::unit_stats(o.kind);
                 (s.range.max(s.moves).max(1) + 1 - h.distance(o.pos)).max(0)
@@ -300,6 +337,38 @@ mod tests {
         }
     }
 
+    /// The camp buffer grows with the barbarian lines: early camps field Spearmen and Archers
+    /// (reach 2), and once this empire knows the techs behind Mechanised Infantry and Rocket
+    /// Artillery (reach 3) a roamer three tiles out can strike seven tiles from its camp.
+    /// Barbarian units seen in the field count too, even before this empire has their tech.
+    #[test]
+    fn camp_buffer_covers_the_reach_of_late_barbarian_roamers() {
+        use legatum_core::rules::barbarians::ROAM_RADIUS;
+        let mut v = ViewBuilder::new(12, 8)
+            .unit(1, ME, UnitKind::Scout, off(2, 2))
+            .build();
+        assert_eq!(camp_safe_distance(&v), ROAM_RADIUS + 2 + 1);
+
+        let mut late = v.clone();
+        for k in [UnitKind::MechanisedInfantry, UnitKind::RocketArtillery] {
+            let tech = legatum_core::data::design_stats(k)
+                .requires
+                .expect("a late unit");
+            late.research.known.push(tech);
+        }
+        assert_eq!(camp_safe_distance(&late), ROAM_RADIUS + 3 + 1);
+
+        v.observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: UnitId(9),
+                owner: legatum_core::PlayerId::BARBARIAN,
+                kind: UnitKind::MechanisedInfantry,
+                pos: off(9, 6),
+                seen_turn: 1,
+            });
+        assert_eq!(camp_safe_distance(&v), ROAM_RADIUS + 3 + 1);
+    }
+
     /// A known barbarian camp (even one now out of sight with no guard visible) and a recent
     /// sighting of an army are kept at a distance: the route and target stay clear, and a
     /// scout already too close walks away without switching auto-explore off.
@@ -308,7 +377,7 @@ mod tests {
         let camp = off(9, 5);
         let mut v = ViewBuilder::new(20, 12)
             .unexplored_from_col(13)
-            .unit(1, ME, UnitKind::Scout, off(5, 5))
+            .unit(1, ME, UnitKind::Scout, off(4, 5))
             .build();
         v.barbarian_camps
             .push(legatum_core::view::BarbarianCampView {
@@ -318,7 +387,10 @@ mod tests {
         let (path, stop) = plan(&v);
         assert!(stop.is_none());
         assert!(!path.is_empty());
-        assert!(path.iter().all(|h| h.distance(camp) >= CAMP_SAFE_DISTANCE));
+        assert!(
+            path.iter()
+                .all(|h| h.distance(camp) >= camp_safe_distance(&v))
+        );
 
         // Already beside the camp: retreat, still exploring.
         v.units[0].pos = off(8, 5);
