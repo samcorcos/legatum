@@ -140,12 +140,16 @@ function ageLine(view: PlayerView, era: number): SheetLine {
   }
   const fresh = open.find((a) => a.era === newest);
   const older = open.filter((a) => a.era !== newest);
-  const progress = (a: (typeof open)[number]) => a.current >= a.target ? ' · met, scores at turn end' : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
+  // One Age scores per turn, oldest first: only the oldest met card scores at this turn end.
+  const nextToScore = open.find((a) => a.current >= a.target);
+  const progress = (a: (typeof open)[number]) => a.current >= a.target
+    ? (a === nextToScore ? ' · met, scores at turn end' : ' · met, scores after an older Age')
+    : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
   const how = fresh ? `New card: ${fresh.card}${progress(fresh)}` : atOnce ? `New card: ${atOnce} · scored at once` : older[0] ? `${older[0].name} card: ${older[0].card}${progress(older[0])}` : 'Every Age so far is scored';
   const rest = fresh ? older : older.slice(1);
   const detail = rest.length
     ? `Also still open: ${and(rest.map((a) => `${a.name} (${a.card})`))}.`
-    : fresh ? 'Cards never expire: this one stays open until you score it.' : 'Cards never expire.';
+    : fresh && fresh.current < fresh.target ? 'Cards never expire: this one stays open until you score it.' : 'Cards never expire.';
   return { key: 'ages', name: 'Age cards', terms: '1 VP each', boxes, how, detail, open: open.length, fresh: !!fresh || !!atOnce };
 }
 
