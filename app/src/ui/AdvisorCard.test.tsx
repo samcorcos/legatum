@@ -436,11 +436,14 @@ it('stays visible during matching terrain-improvement placement and hides for un
     });
     useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
   });
-  render(<div className="game"><Advisor /></div>);
+  render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('tileImprovements');
+  expect(card.classList.contains('in-placement')).toBe(true);
   expect(card.textContent).toContain('Step 2 of 2');
   expect(card.textContent).toContain('Click the marked tile.');
+  expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
   // Unrelated placement hides the advisor cleanly.
   act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build', pick: null } }));
   expect(screen.queryByTestId('advisor')).toBeNull();

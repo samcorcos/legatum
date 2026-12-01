@@ -149,7 +149,7 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
   return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
 }
 
-export function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean }) {
+export function AdvisorRing({ target, still, placed }: { target: AdvisorTarget; still: boolean; placed?: boolean }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   useEffect(() => {
     if (!target) { setRect(null); return; }
@@ -175,9 +175,12 @@ export function AdvisorRing({ target, still }: { target: AdvisorTarget; still: b
     return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
-      {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none"><polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="none" stroke="currentColor" strokeWidth="5" /></svg>}
+      {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
+        {placed && <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="rgba(255, 250, 232, 0.24)" stroke="rgba(24, 18, 8, 0.85)" strokeWidth="11" />}
+        <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="none" stroke="currentColor" strokeWidth={placed ? 6 : 5} />
+      </svg>}
     </div>;
 }
 
@@ -300,7 +303,9 @@ export function Advisor() {
   // When no height clears a city's banner, the card's centre moves to the left edge of the map instead (null: the CSS slot).
   const [cardLeft, setCardLeft] = useState<number | null>(null);
   const [dialogRect, setDialogRect] = useState<DOMRect | null>(null);
-  useEffect(() => { setCardTop(null); setCardLeft(null); }, [suggestion?.id, suggestion?.current]);
+  const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const inPlacement = !!placingBuild && !modal;
+  useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
     let frame = 0, previous = '';
@@ -309,6 +314,18 @@ export function Advisor() {
       if (modal) {
         const r = modal.getBoundingClientRect(), key = `${r.x},${r.y},${r.width},${r.height}`;
         if (key !== previous) { previous = key; setDialogRect(r); }
+      } else if (inPlacement) {
+        const placePanel = document.querySelector<HTMLElement>('[data-testid="city-placement"]');
+        const r = placePanel?.getBoundingClientRect();
+        if (r && r.width > 0) {
+          const h = el?.getBoundingClientRect().height || 42;
+          const top = r.bottom + 8 + h <= innerHeight ? Math.round(r.bottom + 8) : Math.max(8, Math.round(r.top - h - 8));
+          const key = `${r.left},${top},${r.width}`;
+          if (key !== previous) { previous = key; setPlaceRect({ left: r.left, top, width: r.width }); }
+        } else if (previous !== 'none') {
+          previous = 'none';
+          setPlaceRect(null);
+        }
       } else if (el) {
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
@@ -369,7 +386,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [hidden, suggestion?.id, suggestion?.current, modal, selection, view, cardTop, cardLeft]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, selection, view, cardTop, cardLeft]);
   useLayoutEffect(() => {
     const el = card.current, game = document.querySelector<HTMLElement>('.game');
     if (!el || !game) return;
@@ -378,20 +395,27 @@ export function Advisor() {
     const resize = new ResizeObserver(measure);
     resize.observe(el);
     return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
-  }, [hidden, suggestion?.id, suggestion?.current, modal]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement]);
   if (hidden || !suggestion) return null;
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
   // The player's own seal names the speaker; no eyebrow word.
   const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
+  const cardStyle = modal && dialogRect
+    ? { left: dialogRect.left, bottom: innerHeight - dialogRect.bottom, width: dialogRect.width }
+    : inPlacement && placeRect
+      ? { left: placeRect.left, top: placeRect.top, bottom: 'auto', width: placeRect.width }
+      : cardTop !== null || cardLeft !== null
+        ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) }
+        : undefined;
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}`}
-      style={modal && dialogRect ? { left: dialogRect.left, bottom: innerHeight - dialogRect.bottom, width: dialogRect.width } : cardTop !== null || cardLeft !== null ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) } : undefined}
+    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} />
+    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
+      style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
-      {modal && seal}
+      {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
@@ -405,7 +429,7 @@ export function Advisor() {
               // A ring is the call to action; dismissing it stays a quiet link.
               ? <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
-            : lesson ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
+            : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
         <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>
       </div>

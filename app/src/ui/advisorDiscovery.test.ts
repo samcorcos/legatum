@@ -97,7 +97,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
       id: 'tileImprovements',
       title: 'Improve your tiles',
-      why: expect.stringContaining('Farms, Mines and Lumber Mills'),
+      why: 'Improving a tile raises its yields. Improvements upgrade with technology.',
       steps: [{ target: { name: 'build' } }],
     });
     // Terrain improvements teach both the Build click and the map-placement tile click.

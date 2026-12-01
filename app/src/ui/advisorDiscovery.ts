@@ -159,7 +159,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           ...(needsPlace ? [{ instruction: `${click} the marked tile.`, target: { kind: 'tile' as const, hex: improvement.item.tile } }] : []),
         ];
         return lesson('tileImprovements', 'Improve your tiles',
-          'Farms, Mines and Lumber Mills boost open land, and resource improvements unlock resource bonuses. Improvements upgrade with technology.',
+          'Improving a tile raises its yields. Improvements upgrade with technology.',
           steps, placingThis ? 1 : 0);
       }
     }
