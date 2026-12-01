@@ -383,12 +383,9 @@ export function districtTiles(view: PlayerView, wd: World, city: PlayerView['cit
   return candidates.slice(0, count);
 }
 
-/** Returns a globally instanced kit (no per-city draw calls). */
-export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
-  const houses: P[][][]=Array.from({length:5},()=>Array.from({length:7},()=>[])), landmarks: P[][]=Array.from({length:5},()=>[]);
-  const grounds:P[]=[], streets:P[]=[], plazas:P[]=[], courts:P[]=[], markets:P[]=[], walls:P[]=[], towers:P[]=[], gates:P[]=[];
-  const farms:P[]=[], pastures:P[]=[], pits:P[]=[], outskirts:P[]=[], pillagedMarks:P[]=[];
-  const owners=new Map(view.players.map(p=>[p.id,p.faction]));
+/** Returns globally instanced improvement meshes (farms, pastures, mines, pillage marks). */
+export function buildImprovementKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
+  const farms:P[]=[], pastures:P[]=[], pits:P[]=[], pillagedMarks:P[]=[];
   let memorySource = -1;
   const pos=(x:number,z:number,yaw=0,sx=1,sy=1,sz=1,fog=2,tint=1):P=>({x,y:Math.max(0,height(x,z))+0.003,z,yaw,sx,sy,sz,fog,tint,tile:memorySource});
   for (let i=0;i<wd.w*wd.h;i++) {
@@ -405,6 +402,24 @@ export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:nu
     else pits.push(p);
     if (imp.pillaged) pillagedMarks.push(pos(x,z,yaw,1,1,1,wd.fog[i],1));
   }
+  const out:THREE.Object3D[]=[];
+  if (farms.length) instance(kitGeometry('farm-v2', patchGeometry),farms,out,false);
+  if (pastures.length) instance(kitGeometry('pasture-v2', pastureGeometry),pastures,out);
+  if (pits.length) instance(kitGeometry('pit-v2', pitGeometry),pits,out);
+  if (pillagedMarks.length) {
+    instance(kitGeometry('pillaged-mark-v1', pillagedMarkGeometry),pillagedMarks,out,false);
+    out[out.length - 1].name = 'pillaged-mark';
+  }
+  return out;
+}
+
+/** Returns globally instanced settlement meshes (towns, walls, landmarks, districts, outskirts). */
+export function buildSettlementKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
+  const houses: P[][][]=Array.from({length:5},()=>Array.from({length:7},()=>[])), landmarks: P[][]=Array.from({length:5},()=>[]);
+  const grounds:P[]=[], streets:P[]=[], plazas:P[]=[], courts:P[]=[], markets:P[]=[], walls:P[]=[], towers:P[]=[], gates:P[]=[], outskirts:P[]=[];
+  const owners=new Map(view.players.map(p=>[p.id,p.faction]));
+  let memorySource = -1;
+  const pos=(x:number,z:number,yaw=0,sx=1,sy=1,sz=1,fog=2,tint=1):P=>({x,y:Math.max(0,height(x,z))+0.003,z,yaw,sx,sy,sz,fog,tint,tile:memorySource});
   for (const city of view.cities) {
     const [col,row]=toOffset(city.pos), i=row*wd.w+col;
     memorySource = i;
@@ -518,13 +533,11 @@ export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:nu
   if (walls.length) instance(kitGeometry('wall-v2', wallGeometry),walls,out);
   if (towers.length) instance(kitGeometry('tower-v2', towerGeometry),towers,out);
   if (gates.length) instance(kitGeometry('gate-v2', gateGeometry),gates,out);
-  if (farms.length) instance(kitGeometry('farm-v2', patchGeometry),farms,out,false);
   if (outskirts.length) instance(kitGeometry('outskirts', outskirtsGeometry),outskirts,out,false);
-  if (pastures.length) instance(kitGeometry('pasture-v2', pastureGeometry),pastures,out);
-  if (pits.length) instance(kitGeometry('pit-v2', pitGeometry),pits,out);
-  if (pillagedMarks.length) {
-    instance(kitGeometry('pillaged-mark-v1', pillagedMarkGeometry),pillagedMarks,out,false);
-    out[out.length - 1].name = 'pillaged-mark';
-  }
   return out;
+}
+
+/** Returns a globally instanced kit (no per-city draw calls). */
+export function buildCityKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
+  return [...buildSettlementKit(view, wd, height), ...buildImprovementKit(view, wd, height)];
 }

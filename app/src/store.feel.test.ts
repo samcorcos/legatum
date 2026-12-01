@@ -88,22 +88,29 @@ it('pairs invalid orders with the visible validation reason instead of commit fe
   expect(useGame.getState().error).toBe('That tile cannot be reached.');
 });
 
-it('refuses a locked unit\'s move or disband at the click, with the reason, and queues nothing', async () => {
+it('refuses selecting an occupation-locked unit with a toast notice, and refuses its move, shot, auto-fire, or disband', async () => {
   const client = await localGame();
   const view = structuredClone(client.view(0));
   const unit = view.units.find((u) => u.owner === 0 && u.military)!;
+  const city = view.cities.find((c) => c.owner === 0)!;
+  unit.pos = city.pos;
   unit.occupation_lock = 1;
-  useGame.setState({ views: [view] });
+  useGame.setState({ views: [view], selection: null });
   useGame.getState().select({ kind: 'unit', id: unit.id });
+  expect(useGame.getState().selection).toBeNull();
+  expect(feel.invalid).toHaveBeenCalledTimes(1);
+  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at War with .+ and cannot be given orders until Peace or their elimination\.$/);
+  // Even if state directly holds the unit, move/disband commands refuse and queue nothing.
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   moveSelected({ q: unit.pos.q + 1, r: unit.pos.r });
   expect(useGame.getState().orders[0] ?? []).toEqual([]);
-  expect(feel.invalid).toHaveBeenCalledTimes(1);
+  expect(feel.invalid).toHaveBeenCalledTimes(2);
   expect(useGame.getState().error).toMatch(/ is holding .+ down and cannot leave until Peace with .+\.$/);
   toggleMoveSelected();
   disbandSelected();
   expect(useGame.getState().orders[0] ?? []).toEqual([]);
   expect(useGame.getState().mode).toBe('normal');
-  expect(feel.invalid).toHaveBeenCalledTimes(3);
+  expect(feel.invalid).toHaveBeenCalledTimes(4);
 });
 
 it('uses purchase only after local Buy validation, and never when cancelling or rejecting a Buy', async () => {

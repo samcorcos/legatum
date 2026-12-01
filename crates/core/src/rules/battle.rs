@@ -1140,6 +1140,9 @@ pub fn ranged_target(
         .get(&unit)
         .filter(|u| u.owner == player)
         .ok_or_else(|| "That unit is not yours".to_string())?;
+    if let Some(reason) = super::occupation::ranged_refusal(state, u) {
+        return Err(reason);
+    }
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }

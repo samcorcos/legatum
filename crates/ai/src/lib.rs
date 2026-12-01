@@ -120,6 +120,7 @@ pub fn automatic_garrison_target(
         .iter()
         .find(|u| u.id == unit && u.owner == view.me)?;
     if u.ranged <= 0
+        || u.occupation_lock.is_some()
         || !view
             .cities
             .iter()
@@ -325,8 +326,8 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
     });
 }
 
-/// Occupation lock: a locked unit cannot leave its city, and validation refuses
-/// the order that would take it out (or disband it), so the AI never issues one.
+/// Occupation lock: a locked unit cannot leave its city, disband, or shoot out of it,
+/// and validation refuses those orders, so the AI never issues one.
 pub(crate) fn drop_leaving_orders_of_locked_units(view: &PlayerView, orders: &mut Vec<Order>) {
     let locked_at = |id: legatum_core::UnitId| {
         view.units
@@ -343,7 +344,13 @@ pub(crate) fn drop_leaving_orders_of_locked_units(view: &PlayerView, orders: &mu
             automation: Some(_),
             ..
         }
-        | Order::DisbandUnit { unit } => locked_at(*unit).is_none(),
+        | Order::DisbandUnit { unit }
+        | Order::RangedAttack { unit, .. }
+        | Order::SetAutoFire {
+            unit,
+            enabled: true,
+            ..
+        } => locked_at(*unit).is_none(),
         _ => true,
     });
 }

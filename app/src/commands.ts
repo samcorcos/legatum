@@ -12,7 +12,7 @@ import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
 import { empireTitle } from './empires';
-import { occupationRefusal } from './ui/forecastWarnings';
+import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 
 const st = () => useGame.getState();
 
@@ -133,6 +133,16 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+/** Occupation lock: a locked unit cannot shoot or auto-fire out of its city. */
+function lockedRangedRefusal(u: UnitView): boolean {
+  const view = seatView();
+  const why = view && occupationRangedRefusal(view, u);
+  if (!why) return false;
+  st().set({ error: `${why}.` });
+  feel.invalid();
+  return true;
+}
+
 export function moveSelected(to: Hex) {
   const u = selectedOwnUnit();
   if (!u) return;
@@ -163,6 +173,7 @@ export function moveSelected(to: Hex) {
 export function rangedSelected(target: Hex) {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0) return;
+  if (lockedRangedRefusal(u)) return;
   if (distance(u.pos, target) > u.range) {
     // A mounted archer (the Keshig) can ride at the target instead: say so, never leave the player at a dead end.
     st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? ' Right-click it to charge instead.' : ''}` });
@@ -247,6 +258,7 @@ export function toggleAutoFireSelected() {
   if (u && v && u.ranged > 0 && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, u.pos))) {
     const pending = st().orders[st().seat].find((o) => o.type === 'SetAutoFire' && o.unit === u.id);
     const enabled = pending?.type === 'SetAutoFire' ? !pending.enabled : u.standing_order !== 'AutoFire';
+    if (enabled && lockedRangedRefusal(u)) return;
     issue({ type: 'SetAutoFire', unit: u.id, enabled });
   }
 }
@@ -318,7 +330,7 @@ export function skipSelected() {
 
 export function toggleRangedMode() {
   const u = selectedOwnUnit();
-  if (!u || u.ranged <= 0) return;
+  if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
   st().setMode(st().mode === 'ranged' ? 'normal' : 'ranged');
 }
 
