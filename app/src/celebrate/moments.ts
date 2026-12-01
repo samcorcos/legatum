@@ -245,7 +245,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       deltas: owner === viewer ? value.deltas : [],
     });
   };
-  // A card every empire sees about another empire (a rival's Heir, Colonia or Royal Tomb): it wears that empire's crest.
+  // A card every empire sees about another empire (a rival's Colonia, Royal Tomb or Walls of Constantinople): it wears that empire's crest.
   const publicCard = (index: number, owner: PlayerId, value: Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'>) => {
     const player = after.players.find((p) => p.id === owner);
     if (player) out.push({ ...value, id: `${after.turn}:${index}:${owner}`, eventIndex: index, owner, faction: player.faction, partner: false, ...(unknown(owner) ? { unknown: true } : {}) });

@@ -1,5 +1,5 @@
 //! Faction-goal decisions for Germany's Ruhr Foundries and Byzantium's Walls of Constantinople
-//! (which replaced the Heir in rules 78; the module keeps its old name). Both are valued against
+//! (which replaced the Heir in rules 79; the module keeps its old name). Both are valued against
 //! their VP and opportunity cost; rivals price denial from public facts.
 
 use crate::scripted::Planner;

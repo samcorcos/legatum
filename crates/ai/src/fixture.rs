@@ -203,6 +203,7 @@ impl ViewBuilder {
                     actions: vec![],
                     deals: false,
                     open_borders: Default::default(),
+                    gpt_deals: Vec::new(),
                 }
                 .into(),
                 turn: 20,

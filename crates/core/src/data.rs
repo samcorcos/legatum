@@ -154,6 +154,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 
 /// Gold every empire starts with.
 pub const START_GOLD: i32 = 60;
+/// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
+pub const GPT_DEAL_TURNS: u32 = 10;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -178,10 +180,10 @@ pub const CITY_UPKEEP_FREE: i32 = 6;
 pub const CITY_UPKEEP_RATE_CAP: i32 = 4;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
-/// The retired Heir's old Production cost; it stays only so records from before rules 78 load
+/// The retired Heir's old Production cost; it stays only so records from before rules 79 load
 /// (`UnitKind::HeirToTheThrone`). No empire can train it.
 pub const HEIR_COST: i32 = 800;
-/// The Walls of Constantinople's Production cost (rules 78, #487; provisional, like the Yam Relay
+/// The Walls of Constantinople's Production cost (rules 79, #487; provisional, like the Yam Relay
 /// Station's): one per Byzantium, only in its original capital, never bought.
 pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 /// The Yam Relay Station's Production cost (provisional, to calibrate): pricey, one per Mongols
@@ -1461,7 +1463,7 @@ pub fn available_to_faction_rules(
         } => faction != Faction::Egypt || off.contains(FactionRule::EgyptNile),
         // Every empire can run a Gold or Science project (Sam, 2026-11-22); Germany's rate is better.
         ProductionItem::Project { .. } => true,
-        // Retired (rules 78): no empire trains the Heir.
+        // Retired (rules 79): no empire trains the Heir.
         ProductionItem::Unit {
             unit: UnitKind::HeirToTheThrone,
         } => false,

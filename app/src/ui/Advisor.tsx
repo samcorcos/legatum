@@ -4,6 +4,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useCombatFx } from '../feel';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
+import type { PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { FactionMark } from './bits';
 import { Kbd } from './index';
@@ -11,7 +12,7 @@ import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
 import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
-import { advisorSuggestion, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import './Advisor.css';
 
@@ -104,6 +105,33 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   return { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2, tile: false };
 }
 
+/** Leave one hex radius beyond the target tile when placing the card. */
+export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
+  return new DOMRect(x - 2 * radius, y - 2 * radius, 4 * radius, 4 * radius);
+}
+
+/** Try the side of a tile facing away from the middle of the window first. */
+export function tileCardTops(target: DOMRect, cardHeight: number, windowHeight: number): number[] {
+  const above = target.top - 12 - cardHeight;
+  const below = target.bottom + 12;
+  return target.top + target.height / 2 >= windowHeight / 2 ? [above, below] : [below, above];
+}
+
+/** Find an edge that leaves the target and other important map tiles visible at the usual height. */
+export function cardEdgePosition(rects: DOMRect[], cardWidth: number, cardHeight: number, windowWidth: number, top: number): number | null {
+  for (const left of [16, windowWidth - cardWidth - 16]) {
+    const free = rects.every((r) => left + cardWidth + 8 <= r.left || left >= r.right + 8 || top + cardHeight + 8 <= r.top || top >= r.bottom + 8);
+    if (free) return left + cardWidth / 2;
+  }
+  return null;
+}
+
+export function garrisonCardCity(suggestionId: string, view: PlayerView | undefined) {
+  if (suggestionId !== 'garrisonLock' || !view) return null;
+  const unit = view.units.find((u) => u.owner === view.me && u.occupation_lock != null);
+  return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
+}
+
 function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   useEffect(() => {
@@ -190,6 +218,7 @@ export function Advisor() {
   const mode = useGame((s) => s.mode);
   const techOpen = useGame((s) => s.techOpen);
   const report = useGame((s) => s.report);
+  const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
   const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] || (!!s.place && s.place.intent !== 'tile') ||
@@ -224,6 +253,8 @@ export function Advisor() {
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
     humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
+    events: report?.turn === view.turn - 1 ? report.events[seat] : [],
+    eraUp: eraEntryFromReport(report, view, seat, reportHistory),
     forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
   // While a tile is being placed, only the tip that asked for that tile keeps guiding (its last step rings the tile).
@@ -253,7 +284,7 @@ export function Advisor() {
         if (step?.target?.kind === 'control') target = targetElement(step.target)?.getBoundingClientRect() ?? null;
         else if (step?.target?.kind === 'tile') {
           const p = tileOnScreen(step.target.hex);
-          if (p) target = new DOMRect(p.x - p.radius, p.y - p.radius, 2 * p.radius, 2 * p.radius);
+          if (p) target = tileCardBlocker(p.x, p.y, p.radius);
         }
         let selectedTile: DOMRect | null = null;
         if (selection) {
@@ -261,35 +292,43 @@ export function Advisor() {
           const p = entity && tileOnScreen(entity.pos);
           if (p) selectedTile = new DOMRect(p.x - p.radius, p.y - p.radius, 2 * p.radius, 2 * p.radius);
         }
+        // The garrison lesson points at Diplomacy, but its held city must remain visible too.
+        const heldCity = garrisonCardCity(suggestion.id, view);
+        const heldAt = heldCity && tileOnScreen(heldCity.pos);
+        const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
         // A city under offer also wears its countdown coin on the banner, so it is kept clear too, whoever owns it.
         const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me || view?.city_offers?.some((o) => o.city === c.id)).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
-        const blockers = [target, selectedTile, selectedControl, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
+        const blockers = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // The step's target and the selection must stay visible; the rest is avoided when there is room.
-        const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl);
+        const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile);
         const home = 76;
         const floor = innerHeight - box.height - 8;
-        // Prefer the usual slot, then just below a blocker, then just above one.
-        const options = [home, ...blockers.map((r) => r.bottom + 12), ...blockers.map((r) => r.top - 12 - box.height)]
+        // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
+        const tileToClear = step?.target?.kind === 'tile' ? target : heldTile;
+        // Only a tile under the card's own column moves it out of the usual slot.
+        const tileTops = tileToClear && blockers.includes(tileToClear) ? tileCardTops(tileToClear, box.height, innerHeight) : [];
+        const options = [...tileTops, home, ...blockers.map((r) => r.bottom + 12), ...blockers.map((r) => r.top - 12 - box.height)]
           .filter((top) => top >= 64 && top <= floor);
         const cities = blockers.filter((r) => r !== tools);
         const best = options.find(clearOf(blockers)) ?? options.find(clearOf(cities)) ?? options.find(clearOf(must));
         let next = best === undefined || best === home ? null : Math.round(best);
-        // No height clears every banner: slide to the map's left edge at the usual height when that does.
+        // No height clears every banner: try either map edge at the usual height.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
-        const every = [target, selectedTile, selectedControl, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
+        const every = [target, selectedTile, selectedControl, heldTile, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0);
         const slot = innerWidth / 2 - box.width / 2;
         const atSlot = every.filter((r) => r.right > slot && r.left < slot + box.width);
         const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         if (atSlot.length && !slotOptions.find(clearOf(atSlot))) {
-          const left = 16;
-          const free = every.every((r) => left + box.width + 8 <= r.left || left >= r.right + 8 || home + box.height + 8 <= r.top || home >= r.bottom + 8);
-          if (free) { nextLeft = left + box.width / 2; next = null; }
+          // The edges belong to the free map: never slide over the Victory race sidebar or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .right-sidebar, .game .panel.vp, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          nextLeft = cardEdgePosition([...every, ...panels], box.width, box.height, innerWidth, home);
+          if (nextLeft !== null) next = null;
         }
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);

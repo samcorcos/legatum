@@ -1200,7 +1200,7 @@ pub struct ByzantiumTelemetry {
     /// Its capital was taken and every other city with it.
     pub collapses: u32,
     pub cities_lost_to_collapse: u32,
-    /// The resolved turn its Walls of Constantinople were first completed (rules 78).
+    /// The resolved turn its Walls of Constantinople were first completed (rules 79).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls_built_turn: Option<u32>,
 }

@@ -1,6 +1,6 @@
 # The Walls of Constantinople need a bar table per level, not a multiplier
 
-Rules 78 replaces Byzantium's Heir with the Walls of Constantinople ([#487](https://github.com/samcorcos/legatum/issues/487); the Heir is archived in `docs/archive/byzantine-heir.md`). The approved direction asks a strong contemporary army to breach them in about 3 to 5 turns in every era.
+Rules 79 replaces Byzantium's Heir with the Walls of Constantinople ([#487](https://github.com/samcorcos/legatum/issues/487); the Heir is archived in `docs/archive/byzantine-heir.md`). The approved direction asks a strong contemporary army to breach them in about 3 to 5 turns in every era.
 
 **A single multiplier on ordinary Walls misses the target at both ends.** The first draft scaled the ordinary bar (100 + 50 per level) by one percentage. At 300% to 400%, a Classical army needed about 9 turns and a Future army 2. The bar grows linearly with the level, but army damage grows faster with each era. The shipped bar is a table by level (`combat::CONSTANTINOPLE_WALLS_HP`: 300, 350, 450, 550, 900, 1250, 1750, 2300, 2800), set from measured damage per turn. A future change to unit strength by era needs this table checked again.
 
