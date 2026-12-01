@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
+import { distance, hexAt, neighbors, tileIndex } from '../hex';
 import type { Order } from '../types';
 
 async function fixture() {
@@ -146,9 +147,21 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).toBe('mapYields');
     ctx.selection = null; view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
-    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 80, parts: [['Siege', 80]] }, blocker: null };
-    view.economy.gold = 1000; view.supply = [{ resource: 'Iron', spare: 2 } as NonNullable<typeof view.supply>[number]];
-    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).toBe('siege');
+    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
+    expect(siegeTip?.id).toBe('siege');
+    expect(siegeTip?.why).toContain('1 Iron supply');
+    expect(siegeTip?.why).toContain('rests the unit this turn');
+    // Suppressed when no spare Iron remains.
+    view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Suppressed when the last spare Iron is already reserved by another queued Siege order.
+    view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    view.units.push({ ...scout, id: 999, kind: 'Spearman', siege_offer: { price: { total: 0, parts: [] }, blocker: null } });
+    ctx.orders = [{ type: 'UpgradeSiege', unit: 999 }];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    ctx.orders = [];
     scout.siege_offer.blocker = 'Unavailable';
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
   });
@@ -646,5 +659,77 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } }])).toContain('egyptGrow');
     expect(discoveriesUsed([{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Project', project: 'Grow' }] }])).toContain('egyptGrow');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } }] }, seen, [], {})).toBeNull();
+  });
+
+  it('teaches Harrying for a selected horse-mounted unit with a reachable hostile target, and excludes armour and unreachable foes', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 12; view.research.era = 1;
+    // Place our Horseman on a clear land tile with a visible, reachable hostile Archer adjacent to it.
+    const horse = scout;
+    horse.kind = 'Horseman'; horse.max_moves = 3; horse.moves_left = 3; horse.military = true;
+    const neighborPos = neighbors(horse.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    const neighborIdx = tileIndex(neighborPos, view.width, view.height);
+    view.tiles[neighborIdx] = { ...view.tiles[neighborIdx], explored: true, visible: true, terrain: 'Plains', owner: null };
+    view.cities = view.cities.filter((c) => !(c.pos.q === neighborPos.q && c.pos.r === neighborPos.r));
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const foe = { ...horse, id: 999, owner: rival.id, kind: 'Archer' as const, pos: neighborPos, hp: 100, max_moves: 2, moves_left: 2 };
+    view.units.push(foe);
+    const makeRelation = (state: 'War' | 'Peace') => ({
+      a: view.team,
+      b: rival.team,
+      state,
+      effective_turn: 10,
+      guarantee_until: 0,
+      version: 1,
+      war_id: state === 'War' ? 1 : null,
+      declarers: state === 'War' ? [view.team] : [],
+    });
+    view.diplomacy = {
+      ...(view.diplomacy ?? { met: [], relations: [], proposals: [], actions: [], deals: false }),
+      met: [rival.team],
+      relations: [makeRelation('War')],
+    };
+
+    ctx.selection = { kind: 'unit', id: horse.id };
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({
+      id: 'harrying',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'tile', hex: foe.pos } }],
+    });
+    expect(advice!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
+    expect(advice!.steps[0].instruction).toContain('Right-click the Archer to charge.');
+
+    // Mongol Keshig (Cataphract) also triggers Harrying.
+    horse.kind = 'Cataphract';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
+
+    // Early Tank, Tank, and foot infantry never trigger Harrying.
+    for (const kind of ['EarlyTank', 'Tank', 'Spearman'] as const) {
+      horse.kind = kind;
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    }
+    horse.kind = 'Horseman';
+
+    // Unreachable target (out of movement range) does not trigger Harrying.
+    const farIdx = view.tiles.findIndex((_, idx) => distance(horse.pos, hexAt(idx, view.width)) >= 8);
+    view.tiles[farIdx] = { ...view.tiles[farIdx], explored: true, visible: true, terrain: 'Plains', owner: null };
+    foe.pos = hexAt(farIdx, view.width);
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    foe.pos = neighborPos;
+
+    // Peaceful rival is not a hostile charge target.
+    view.diplomacy.relations = [makeRelation('Peace')];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    view.diplomacy.relations = [makeRelation('War')];
+
+    // Occupation-locked, already ordered, seen, or skipped suppresses Harrying.
+    horse.occupation_lock = rival.id;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    horse.occupation_lock = null;
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MoveUnit', unit: horse.id, to: foe.pos }] }, seen, [], {})).toBeNull();
+    expect(discoverySuggestion(ctx, [...seen, 'harrying'], [], {})?.id).not.toBe('harrying');
+    expect(discoverySuggestion(ctx, seen, ['harrying'], {})?.id).not.toBe('harrying');
   });
 });

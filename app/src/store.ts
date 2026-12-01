@@ -380,6 +380,8 @@ export interface State {
   exitToTitle(): void;
   /** Reopen a finished game's report after it was closed to look at the map. */
   openGameReport(): void;
+  /** Resume a won single-player game after victory ("One more turn"). */
+  continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
   exitStaging(): void;
@@ -474,7 +476,7 @@ export function observerController(net: NetState): SeatStatus | undefined {
 
 /** Observers may advance the AI game only after every human empire has fallen. */
 export function canResolveToEnd(view: PlayerView, net: NetState | null = null): boolean {
-  if (view.finished || !isEliminated(view) || view.players.some((p) => p.is_human && p.alive)) return false;
+  if (view.finished || view.continued_after_victory || !isEliminated(view) || view.players.some((p) => p.is_human && p.alive)) return false;
   const controller = net && observerController(net);
   return !controller || controller.seat === net?.mySeat;
 }
@@ -603,7 +605,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
   } catch {
     failed();
   }
-  if (client.archive && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
+  if (client.archive && !views[0].continued_after_victory && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
     try {
       const { why, rewinds } = useGame.getState();
       void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary())).catch((error) => useGame.getState().set({ error: String(error) }));
@@ -793,7 +795,7 @@ export const useGame = create<State>((set, get) => {
       try {
         const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary());
         replacingSameGame = Boolean(client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id);
-        if (!replacingSameGame) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
+        if (!replacingSameGame && !get().views?.[0]?.continued_after_victory) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
       }
       catch (error) { set({ error: String(error) }); }
     }
@@ -1487,7 +1489,8 @@ export const useGame = create<State>((set, get) => {
       const priorQuestion = get().whyQuestion;
       const map = mapViewport();
       const era = views[0].players.find((player) => player.id === views[0].me)?.era ?? 1;
-      const checkpoint = isHistoryCheckpoint(views[0].turn);
+      const continued = !!views[0].continued_after_victory;
+      const checkpoint = !continued && isHistoryCheckpoint(views[0].turn);
       const opts: EndTurnAsyncOptions = {
         viewsFor: humans,
         why: why.enabled && !isEliminated(views[0]) ? {
@@ -1495,8 +1498,8 @@ export const useGame = create<State>((set, get) => {
           orders: submitted[0],
           asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
         } : undefined,
-        turnTime: client.recordTurnTime ? { turn: views[0].turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
-        frameTime: client.recordFrameTime ? takeTurnFrameTime(views[0].turn, {
+        turnTime: !continued && client.recordTurnTime ? { turn: views[0].turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
+        frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(views[0].turn, {
           units: views[0].units.length,
           cities: views[0].cities.length,
           zoom: map?.zoom ?? 0,
@@ -1581,7 +1584,7 @@ export const useGame = create<State>((set, get) => {
       if (result.training_lines?.length) {
         writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), result.training_lines);
       }
-      if (client.recordTurnTime) {
+      if (!views[0].continued_after_victory && client.recordTurnTime) {
         try {
           const era = views[0].players.find((player) => player.id === views[0].me)?.era ?? 1;
           client.recordTurnTime(views[0].turn, endedAt, activeSeconds, era, currentPlaySessionId());
@@ -1589,7 +1592,7 @@ export const useGame = create<State>((set, get) => {
           console.error('legatum: turn play time was not recorded', e);
         }
       }
-      if (client.recordFrameTime) {
+      if (!views[0].continued_after_victory && client.recordFrameTime) {
         try {
           const map = mapViewport();
           client.recordFrameTime(takeTurnFrameTime(views[0].turn, { units: views[0].units.length, cities: views[0].cities.length,
@@ -1916,6 +1919,27 @@ export const useGame = create<State>((set, get) => {
     },
 
     openGameReport: () => set({ outcomeDismissed: false, outcomeStage: 'report', reportOpen: false, techOpen: false, selection: null }),
+
+    continueAfterVictory: () => {
+      const { client, views, humans, observer } = get();
+      if (!client || !views || observer.active || client.kind !== 'wasm' || humans.length !== 1) return;
+      if (typeof client.continueAfterVictory !== 'function') return;
+      try {
+        client.continueAfterVictory();
+        const nextViews = readViews(client, humans);
+        set({
+          views: nextViews,
+          outcomeDismissed: true,
+          lastHash: client.hash?.() ?? null,
+          error: null,
+        });
+        try { remember(client, client.save()); } catch { /* non-fatal */ }
+        queueAutosave(client);
+        startPlanningAhead();
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    },
 
     exitToTitle: () => {
       turnSeq++;

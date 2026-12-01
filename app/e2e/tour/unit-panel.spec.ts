@@ -124,7 +124,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     if (scenario === 'upgrade-available' || scenario === 'siege-available') {
       const row = panel.locator('.improve-row').filter({ has: page.locator('button.primary') });
       await row.getByRole('button', { name: 'Show explanation' }).click();
-      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : 'Siege cost');
+      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : 'Uses 1 Iron supply');
       await page.keyboard.press('Escape');
       if (scenario === 'upgrade-available') {
         await page.locator('[data-game-map]').focus();

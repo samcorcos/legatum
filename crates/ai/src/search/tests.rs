@@ -1103,3 +1103,32 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
         "Peace must clear walls_breached even on fogged cities"
     );
 }
+
+#[test]
+fn determinize_propagates_continued_after_victory_past_turn_limit() {
+    let mut state = game_at(3_600_001, 5);
+    let me = PlayerId(0);
+    let my_team = state.player(me).team;
+    for p in &mut state.players {
+        p.is_human = p.id == me;
+    }
+    state.setup.turn_limit = Some(5);
+    state.winner = Some(my_team);
+    state.finished = true;
+    state.continue_after_victory().expect("continue");
+    assert!(state.continued_after_victory && !state.finished);
+
+    let view = player_view(&state, me);
+    assert!(view.continued_after_victory && !view.finished);
+    let prior = prior_map(&view, 9);
+    let det = determinize(&view, &prior, 17);
+    assert!(det.continued_after_victory && !det.finished);
+    assert_eq!(det.winner, Some(my_team));
+
+    let (next, _) = resolve_turn(&det, &BTreeMap::new());
+    assert!(
+        !next.finished && next.continued_after_victory,
+        "reconstructed continued view at/past turn_limit must not finish again"
+    );
+    assert_eq!(next.winner, Some(my_team));
+}

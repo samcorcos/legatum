@@ -10027,10 +10027,10 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 74,
+  "saveVersion": 77,
   "settlerCostStep": 50,
   "siege": {
-    "baseGold": 160,
+    "baseGold": 0,
     "builtInEra": 4,
     "builtInNote": "covers Walls through level IV in the Industrial era, one more level in each later era",
     "usesIron": true
@@ -18431,7 +18431,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18564,7 +18564,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18699,7 +18699,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18836,7 +18836,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18969,7 +18969,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19103,7 +19103,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19240,7 +19240,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19377,7 +19377,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19514,7 +19514,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19651,7 +19651,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19788,7 +19788,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
