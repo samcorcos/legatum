@@ -53,7 +53,7 @@ async function spearman({ tech, owned, gold, spare = 3 }: { tech: boolean; owned
 
 it.each([
   [{ tech: false, owned: true, gold: 500 }, 'Needs Mathematics', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
-  [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only inside your borders', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
+  [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only in your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
   // The playtest bug: owned territory, the tech, 59 Gold used to say "Only inside your territory".
   [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', 'Iron supply: needs 1 spare, you have 3 ✓']],
   [{ tech: true, owned: true, gold: 60 }, null, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
@@ -124,10 +124,10 @@ it('says why outside the borders, under the button and when U is pressed, and qu
   const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(upgradeReason(container).textContent).toBe('Units upgrade only inside your borders');
+  expect(upgradeReason(container).textContent).toBe('Units upgrade only in your territory');
   upgradeSelected();
   expect(useGame.getState().orders[0]).toEqual([]);
-  expect(useGame.getState().error).toBe('Units upgrade only inside your borders.');
+  expect(useGame.getState().error).toBe('Units upgrade only in your territory.');
 });
 
 it('queues the upgrade from the U key when every requirement is met', async () => {
@@ -188,7 +188,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
 
 it('does not compact unrelated engine refusals or call reserved/idle supply in use', async () => {
   const { view } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
-  expect(improvementReason('Units upgrade only inside your borders', 'Iron', view)).toBe('Units upgrade only inside your borders');
+  expect(improvementReason('Units upgrade only in your territory', 'Iron', view)).toBe('Units upgrade only in your territory');
   view.supply![0].held = ['Forge in Kyoto'];
   expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
   view.supply![0].idle = ['Pikeman'];

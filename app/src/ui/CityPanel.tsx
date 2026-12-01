@@ -800,7 +800,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
           <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({locked.cost} <YieldIcon k="production" size={11} />)</span></span>
         </Tip>
-        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? 'Production queue is full' : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : `+ Queue after ${parentName}`}</button>
+        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : `+ Queue after ${parentName}`}</button>
         {!view.finished && missing.length > 0 && queue.length + missing.length > 50 && <span className="act-reason compact upgrade-why">{QUEUE_FULL}</span>}
       </div>
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}

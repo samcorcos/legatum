@@ -70,7 +70,7 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${TECH_NAME[tech]} unlocks ${military.label}.`;
   const resource = revealedByTech(tech)[0];
   if (resource) return `${TECH_NAME[tech]} shows ${resource} on the map.`;
-  const unlock = unlocks.find((u) => u.kind !== 'Effect');
+  const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');
   return `${TECH_NAME[tech]} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;

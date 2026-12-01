@@ -51,7 +51,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{d.label}</li>)}</ul>}
-    {offline && <p className="act-reason" role="status">Reconnecting to the host: you can end the turn once it is back.</p>}
+    {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();
