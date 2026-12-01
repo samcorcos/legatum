@@ -1667,7 +1667,10 @@ impl Planner<'_> {
         if captive_tech > 0 && in_time {
             terms.push(("Athenian technology".into(), p * captive_tech / 100));
         }
-        if self.difficulty == AiDifficulty::Hard && in_time {
+        if self.difficulty == AiDifficulty::Hard
+            && self.decisions.science_containment > 0
+            && in_time
+        {
             let science_pressure = crate::threat::science_pressure(v, owner).total();
             if science_pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR {
                 terms.push((
@@ -2585,7 +2588,11 @@ impl Planner<'_> {
                     ("war footing".into(), c_footing - c0),
                     ("attrition".into(), worn.chance() - deny.chance()),
                 ];
-                if self.difficulty == AiDifficulty::Hard && ratio > 0 && reach > 0 {
+                if self.difficulty == AiDifficulty::Hard
+                    && self.decisions.science_containment > 0
+                    && ratio > 0
+                    && reach > 0
+                {
                     let science_pressure = crate::threat::science_pressure(v, t).total();
                     if science_pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR {
                         terms.push((
@@ -2705,9 +2712,9 @@ impl Planner<'_> {
 
     /// A rival team with enough public science-growth pressure (realized Science lead and/or
     /// discounted Athenian city-base capacity) to consider proportionate early containment
-    /// before VP gates open (Hard only).
+    /// before VP gates open (Hard only, gated behind `science_containment`).
     pub(crate) fn science_containment_target(&self) -> Option<TeamId> {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Hard || self.decisions.science_containment == 0 {
             return None;
         }
         let v = self.view();

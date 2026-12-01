@@ -2231,7 +2231,11 @@ impl Planner<'_> {
     /// site-quality, travel, and Settler-safety checks intact and caps the bonus at 35% of
     /// `value` so detours never displace a clearly stronger core city.
     pub(crate) fn science_land_contest_value(&self, site: Hex, value: i32) -> i32 {
-        if !self.hard_defense() || value <= 0 || self.ctx.own_cities.is_empty() {
+        if self.decisions.science_containment == 0
+            || !self.hard_defense()
+            || value <= 0
+            || self.ctx.own_cities.is_empty()
+        {
             return 0;
         }
         let v = self.view();

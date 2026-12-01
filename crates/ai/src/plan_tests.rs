@@ -1193,6 +1193,11 @@ fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
     hard.difficulty = AiDifficulty::Hard;
     hard.decisions.land_contest = 0;
 
+    // Default (science_containment == 0) preserves shipped behavior.
+    assert_eq!(hard.decisions.science_containment, 0);
+    assert_eq!(hard.science_land_contest_value(off(13, 6), 200), 0);
+
+    hard.decisions.science_containment = 1;
     let near = hard.science_land_contest_value(off(13, 6), 200);
     let mid = hard.science_land_contest_value(off(10, 6), 200);
     let far = hard.science_land_contest_value(off(6, 6), 200);
@@ -1206,7 +1211,7 @@ fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
     );
     assert_eq!(far, 0, "out of Athens's Settler reach");
 
-    // Normal difficulty stays untouched.
+    // Normal difficulty stays untouched even with the gene enabled.
     let mut normal = crate::scripted::Planner::new(
         &view,
         Knobs::for_faction(Faction::Germany),
@@ -1214,6 +1219,7 @@ fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
         3,
     );
     normal.difficulty = AiDifficulty::Normal;
+    normal.decisions.science_containment = 1;
     assert_eq!(normal.science_land_contest_value(off(13, 6), 200), 0);
 
     // Weak/contained Athens triggers zero false-positive site denial.
@@ -1228,6 +1234,7 @@ fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
         3,
     );
     weak_hard.difficulty = AiDifficulty::Hard;
+    weak_hard.decisions.science_containment = 1;
     assert_eq!(weak_hard.science_land_contest_value(off(13, 6), 200), 0);
 }
 
@@ -1336,6 +1343,20 @@ fn early_science_containment_is_proportionate_and_never_suicidal() {
     );
     p.difficulty = AiDifficulty::Hard;
     assert_eq!(p.contain_leader(), None, "0 VP is below VP-only gate");
+    assert_eq!(p.decisions.science_containment, 0);
+    assert_eq!(
+        p.science_containment_target(),
+        None,
+        "default science_containment=0 must preserve shipped behavior"
+    );
+    assert!(
+        !p.plan_candidates().iter().any(
+            |c| matches!(c.kind, PlanKind::Contain { against } if against == scaling.team_of(ENEMY))
+        ),
+        "default science_containment=0 must not generate early science Contain candidate"
+    );
+
+    p.decisions.science_containment = 1;
     assert_eq!(
         p.science_containment_target(),
         Some(scaling.team_of(ENEMY)),
@@ -1372,6 +1393,7 @@ fn early_science_containment_is_proportionate_and_never_suicidal() {
         7,
     );
     p_weak.difficulty = AiDifficulty::Hard;
+    p_weak.decisions.science_containment = 1;
     assert_eq!(p_weak.science_containment_target(), None);
     assert!(
         !p_weak.plan_candidates().iter().any(
@@ -1389,6 +1411,7 @@ fn early_science_containment_is_proportionate_and_never_suicidal() {
         7,
     );
     p_out.difficulty = AiDifficulty::Hard;
+    p_out.decisions.science_containment = 1;
     assert!(
         !p_out
             .plan_candidates()
@@ -1406,6 +1429,7 @@ fn early_science_containment_is_proportionate_and_never_suicidal() {
         7,
     );
     p_end.difficulty = AiDifficulty::Hard;
+    p_end.decisions.science_containment = 1;
     assert!(
         !p_end
             .plan_candidates()
