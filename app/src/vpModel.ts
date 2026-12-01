@@ -5,13 +5,12 @@
 //
 // No suggestions: this model has no routes, no "fastest", no ranked next points. It says what is
 // held, by whom, and what each empire's public number is.
-import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView, UnitView } from './types';
+import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
 import {
   BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
 } from './data';
 import { roman } from './brand/roman';
-import { isBarbarian } from './barbarians';
 import { cappedGoalLabel } from './ui/goalText';
 import { empireOfPlayer, livingPlayers, unmetTeam } from './empires';
 
@@ -92,7 +91,7 @@ export interface Source {
   privacy?: string;
   /** Your own progress where only you can see it. */
   progress?: Progress;
-  /** A held goal (Byzantium's Heir, Mongols's Yam Relay Station): whoever holds the item scores it, so `owners` are the holders, not the faction. */
+  /** A held goal (Mongols's Yam Relay Station, India's Imperial Diwan): whoever holds the item scores it, so `owners` are the holders, not the faction. */
   held?: boolean;
   /** Held goals: who holds the item now, and where it stands when the viewer can place it (public facts only). */
   holdNote?: string;
@@ -373,18 +372,8 @@ function ownGoalProgress(view: PlayerView): Progress | undefined {
   return g ? { value: g.value, target: g.target, label: cappedGoalLabel(g.label) } : undefined;
 }
 
-/** The Byzantium `of`'s Heir: his position is public, so he is in every view, in fog too. */
-function visibleHeir(view: PlayerView, of: PlayerId): UnitView | undefined {
-  return view.units.find((u) => u.kind === 'HeirToTheThrone' && u.heir_of === of);
-}
-
-/** Where a held goal's item stands, when the viewer can place it: the Heir's tile (public every turn; `seen` says whether it is in sight now); the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
-function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string; barbarian?: boolean } | undefined {
-  if (faction === 'Byzantium') {
-    const heir = visibleHeir(view, of);
-    const t = heir && view.tiles[heir.pos.r * view.width + heir.pos.q];
-    return heir ? { pos: heir.pos, seen: t?.visible ?? true, barbarian: isBarbarian(heir.owner) } : undefined;
-  }
+/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
+function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string } | undefined {
   if (faction === 'Mongols') {
     const hall = view.courier_halls?.find((h) => h.of === of);
     const city = hall && view.cities.find((c) => c.id === hall.city);
@@ -423,17 +412,5 @@ function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], a
     if (!holders.length) return `No ${title} stands.`;
     return `${names} ${verb} the ${title}${at?.city ? ` in ${at.city}` : ''}.`;
   }
-  const who = holders.length ? `${names} ${verb} the Heir` : at?.barbarian ? 'Barbarians hold the Heir: nobody scores until the camp is cleared' : 'Nobody holds the Heir now';
-  return `${who}${at ? (at.seen ? ' · in view' : ' · out of sight') : ''}`;
-}
-
-/** Your own Heir goal in one line (the Byzantium has no count to show): who holds him now, or that nobody does. Null for any other faction. */
-export function ownHeirLine(view: PlayerView): string | null {
-  const me = view.players.find((p) => p.id === view.me);
-  if (!me || me.faction !== 'Byzantium') return null;
-  const holders = view.players.filter((p) => p.alive && p.vp_sources.some(([src]) => src.kind === 'FactionGoal' && src.of === me.id)).map((p) => p.id);
-  const heir = visibleHeir(view, me.id);
-  if (holders.length) return `The Heir: alive, held by ${holders.map((h) => (h === me.id ? 'you' : empireOfPlayer(view, h))).join(' and ')}`;
-  if (heir && isBarbarian(heir.owner)) return 'The Heir: alive, held by barbarians (nobody scores)';
-  return 'The Heir: nobody holds him (not trained, or lost)';
+  return holders.length ? `${names} ${verb} it` : 'Nobody holds it now';
 }

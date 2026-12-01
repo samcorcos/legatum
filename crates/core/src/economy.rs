@@ -1533,11 +1533,16 @@ pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     }
 }
 
-/// Items that can never be bought, only produced: the Heir, initial Walls and world wonders.
+/// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
+/// world wonders (and the retired Heir).
 pub fn is_unbuyable(item: ProductionItem) -> bool {
     item == (ProductionItem::Unit {
         unit: UnitKind::HeirToTheThrone,
-    }) || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
+    }) || item
+        == (ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        })
+        || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
         || data::is_great_work_item(item)
 }
 
@@ -2041,7 +2046,21 @@ fn building_check_at_era<R: Reason>(
     {
         return Some(R::word(|| reason));
     }
+    if building == BuildingKind::WallsOfConstantinople && !is_own_original_capital(city) {
+        return Some(R::word(|| CONSTANTINOPLE_ONLY.into()));
+    }
     None
+}
+
+/// Refusal for the Walls of Constantinople outside Byzantium's own original capital.
+pub const CONSTANTINOPLE_ONLY: &str = "Only in Byzantium's first capital";
+/// Refusal for Walls work where the Walls of Constantinople stand: they keep these Walls.
+pub const CONSTANTINOPLE_KEEPS_WALLS: &str = "The Walls of Constantinople keep these Walls";
+
+/// Whether `city` is its owner's own original capital: founded by that empire as its first
+/// capital (a captured or moved capital is not). The Walls of Constantinople stand only here.
+pub fn is_own_original_capital(city: &City) -> bool {
+    city.original_capital && city.founder == city.owner
 }
 
 fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
@@ -2212,6 +2231,12 @@ pub(crate) fn production_check_at_era<R: Reason>(
     {
         return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
     }
+    if city.has_constantinople_walls()
+        && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))
+    {
+        // They raise, repair and rebuild the Walls themselves (`rules::cities::constantinople_walls_turn`).
+        return Some(R::word(|| CONSTANTINOPLE_KEEPS_WALLS.into()));
+    }
     match item {
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
@@ -2261,9 +2286,6 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 city.population
             )
         })),
-        ProductionItem::Unit {
-            unit: UnitKind::HeirToTheThrone,
-        } => heir_check(state, city),
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -2277,34 +2299,6 @@ pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
         .units_of(owner)
         .filter(|u| data::pays_upkeep(u.kind))
         .count()
-}
-
-/// The Heir: one at a time. He is retrained only once no Heir of this Byzantium exists anywhere,
-/// held by anyone, and no other city of the empire is already building one.
-fn heir_check<R: Reason>(state: &GameState, city: &City) -> Option<R> {
-    if let Some(heir) = crate::goals::heir(state, city.owner) {
-        let own = heir.owner == city.owner;
-        return Some(R::word(|| {
-            if own {
-                "The Heir to the Throne still lives; disband him to train another".to_string()
-            } else {
-                "The Heir to the Throne lives, held by another; retake him instead".to_string()
-            }
-        }));
-    }
-    let heir = ProductionItem::Unit {
-        unit: UnitKind::HeirToTheThrone,
-    };
-    let elsewhere = state.cities_of(city.owner).find(|other| {
-        other.id != city.id
-            && (other.producing == Some(heir) || other.production_queue.contains(&heir))
-    })?;
-    Some(R::word(|| {
-        format!(
-            "A Heir to the Throne is already being trained in {}",
-            elsewhere.name
-        )
-    }))
 }
 
 /// Temporary completion gates. Queues retain these items and try later choices.

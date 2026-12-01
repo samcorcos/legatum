@@ -1669,29 +1669,6 @@ dialog.settings-modal {
 .up-hints [tabindex] {
   pointer-events: auto;
 }
-/* The Byzantium's Heir: whose he is, who holds him, what capturing or disbanding him does. */
-.up-heir, .up-heir-confirm {
-  align-self: center;
-  margin-top: 6px;
-  max-width: 100%;
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 6px 12px;
-  background: var(--panel);
-  border: 1px solid var(--frame);
-  border-left: 3px solid var(--gilt, #b88a1c);
-  box-shadow: 0 2px 8px rgba(40, 30, 10, 0.25);
-  pointer-events: auto;
-}
-.up-heir-mark { flex: none; margin-top: 1px; color: var(--ink); }
-.up-heir-line { margin: 0; font: 600 13px/1.35 var(--sans); color: var(--ink); }
-.up-heir-line + .up-heir-line { margin-top: 2px; font-weight: 500; }
-.up-heir-line.good { color: var(--good); }
-.up-heir-line.bad { color: var(--bad); }
-.up-heir-confirm { flex-direction: column; border-left-color: var(--bad); grid-column: 1 / -1; box-shadow: none; }
-.up-heir-confirm p { margin: 0; font: 500 13px/1.35 var(--sans); color: var(--ink); }
-.up-heir-confirm-row { display: flex; gap: 8px; }
 .unit-panel .order-error {
   grid-column: 1 / -1;
 }

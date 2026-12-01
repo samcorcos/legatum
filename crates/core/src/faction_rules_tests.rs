@@ -860,7 +860,7 @@ fn every_goal_switch_zeroes_its_vp_and_blocks_its_action() {
         (
             Faction::Byzantium,
             FactionRule::ByzantiumGoal,
-            GoalRule::Heir,
+            GoalRule::Walls,
         ),
         (
             Faction::Germany,
@@ -948,16 +948,19 @@ fn the_swiss_hoard_scores_only_while_its_goal_is_on() {
 }
 
 #[test]
-fn the_heir_scores_only_while_its_goal_is_on() {
-    let held = |rule: Option<FactionRule>| {
+fn the_walls_of_constantinople_score_only_while_their_goal_is_on() {
+    let reached = |rule: Option<FactionRule>| {
         let mut s = state_of(Faction::Byzantium, rule);
-        found(&mut s, P0, at(5, 5));
-        let heir = crate::game::spawn_unit(&mut s, P0, UnitKind::HeirToTheThrone, hex(5, 6));
-        s.units.get_mut(&heir).unwrap().heir_of = Some(P0);
-        crate::goals::held_by(&s, P0)
+        let c = found(&mut s, P0, at(5, 5));
+        s.cities
+            .get_mut(&c)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::WallsOfConstantinople);
+        crate::goals::reached(&s, P0)
     };
-    assert_eq!(held(None), Some(P0));
-    assert_eq!(held(Some(FactionRule::ByzantiumGoal)), None);
+    assert!(reached(None));
+    assert!(!reached(Some(FactionRule::ByzantiumGoal)));
 }
 
 #[test]

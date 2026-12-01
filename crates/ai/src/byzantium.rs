@@ -22,10 +22,11 @@
 //! held for it (`city_buy_savings`, part of `gold_reserve`). No offer while an enemy at War
 //! stands near our cities.
 //!
-//! **Capital** (gene `byz_capital_guard`). While its capture would take every other city (no
-//! Heir refuge), the capital's wanted garrison and its garrison and Walls value grow with the
-//! cities that ride on it (`byz_capital_garrison_value`, `byz_capital_walls_value`), and a
-//! threatened capital sends the Heir to shelter in another city (`goal_forge_heir.rs`).
+//! **Capital** (gene `byz_capital_guard`). Its capture takes every other city, so the capital's
+//! wanted garrison and its garrison and Walls value grow with the cities that ride on it
+//! (`byz_capital_garrison_value`, `byz_capital_walls_value`). In the original capital the Walls
+//! of Constantinople (`goal_forge_heir.rs::constantinople_walls_value`) are the goal and the
+//! capital's Walls at once; they buy time, and the garrison still has to answer the siege.
 //!
 //! **Sellers** (gene `offer_defence`, `defend_city_offers`). When a Byzantium is buying one of our
 //! cities, the cheapest way to lift the price above the escrow (the bid) before the sale, counted
@@ -36,7 +37,7 @@
 //! buyer's public army); otherwise the Gold is taken. In peace a city whose land touches a
 //! Byzantium's wants a defender (gene `byz_border_guard`).
 //!
-//! **Rivals' targets** (gene `byz_capital_target`). A Byzantine capital with no refuge is worth
+//! **Rivals' targets** (gene `byz_capital_target`). A Byzantine capital is worth
 //! every other known Byzantine city as a conquest, campaign or strike target
 //! (`byz_collapse_value`, `byz_collapse_cities`).
 use crate::scripted::Planner;
@@ -318,8 +319,8 @@ impl Planner<'_> {
 
     // ---------- The capital (the fall of Constantinople) ----------
 
-    /// Cities that would fall with `city`, ours: our current capital while the collapse is on,
-    /// the gene is on and no Heir shelters in another of our cities. 0 otherwise.
+    /// Cities that would fall with `city`, ours: our current capital while the collapse is on and
+    /// the gene is on. 0 otherwise.
     pub(crate) fn byz_capital_riders(&self, city: &CityView) -> i32 {
         let v = self.view();
         if self.faction != Faction::Byzantium
@@ -327,9 +328,6 @@ impl Planner<'_> {
             || !self.rule_on(FactionRule::ByzantiumCollapse)
             || city.owner != v.me
             || !city.is_capital
-            || v.byzantine_capitals
-                .iter()
-                .any(|b| b.player == v.me && b.refuge.is_some())
         {
             return 0;
         }
@@ -746,20 +744,6 @@ impl Planner<'_> {
         (1200 + 400 * riders * self.decisions.byz_capital_guard / 100).min(8000)
     }
 
-    /// Our capital carries other cities and an enemy is near: the Heir shelters elsewhere.
-    pub(crate) fn byz_capital_threatened(&self) -> Option<legatum_core::CityId> {
-        let capital = self.ctx.own_cities.iter().find(|c| c.is_capital)?;
-        let riders = if self.faction == Faction::Byzantium
-            && self.decisions.byz_capital_guard > 0
-            && self.rule_on(FactionRule::ByzantiumCollapse)
-        {
-            self.ctx.own_cities.len() as i32 - 1
-        } else {
-            0
-        };
-        (riders > 0 && self.rival_unit_in_reach(capital.pos)).then_some(capital.id)
-    }
-
     // ---------- Sellers ----------
 
     /// Raise the price of every city of ours under offer above its escrow, or answer with War
@@ -974,8 +958,8 @@ impl Planner<'_> {
 
     // ---------- Rivals' targets ----------
 
-    /// The other Byzantine cities that fall with `city`: it is a Byzantium's current capital
-    /// with no Heir refuge, the collapse rule is on and the gene is on. Known cities count as
+    /// The other Byzantine cities that fall with `city`: it is a Byzantium's current capital,
+    /// the collapse rule is on and the gene is on. Known cities count as
     /// themselves; the owner's public city count fills in the rest.
     pub(crate) fn byz_collapse_cities(&self, city: &CityView) -> Vec<Option<&CityView>> {
         let v = self.view();
@@ -986,7 +970,7 @@ impl Planner<'_> {
             || !v
                 .byzantine_capitals
                 .iter()
-                .any(|b| b.player == city.owner && b.capital == Some(city.id) && b.refuge.is_none())
+                .any(|b| b.player == city.owner && b.capital == Some(city.id))
         {
             return Vec::new();
         }

@@ -83,6 +83,45 @@ fn barbarian_archer_skips_a_visible_target_behind_a_mountain() {
     );
 }
 
+#[test]
+fn barbarian_howitzer_uses_indirect_fire_after_the_shared_steel_threshold() {
+    let mut s = peaceful();
+    let ranger = spawn(&mut s, UnitKind::Howitzer, hex(4, 4));
+    unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+    let mut sight = BitSet::new(s.map.tiles.len());
+    sight.set(s.map.index(hex(6, 4)).unwrap());
+    s.map.get_mut(hex(5, 4)).unwrap().terrain = Terrain::Mountains;
+    assert_eq!(
+        raider_plan(&s, &sight, ranger, None, None, &mut BTreeSet::new()).1,
+        None
+    );
+    assert!(
+        super::super::battle::ranged_target(
+            &s,
+            PlayerId::BARBARIAN,
+            ranger,
+            hex(6, 4),
+            &mut Some(sight.clone()),
+        )
+        .is_err()
+    );
+    s.players[0].techs.insert(TechId::Steel);
+    assert_eq!(
+        raider_plan(&s, &sight, ranger, None, None, &mut BTreeSet::new()).1,
+        Some(hex(6, 4))
+    );
+    assert!(
+        super::super::battle::ranged_target(
+            &s,
+            PlayerId::BARBARIAN,
+            ranger,
+            hex(6, 4),
+            &mut Some(sight),
+        )
+        .is_ok()
+    );
+}
+
 fn run(s: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> (GameState, Vec<Event>) {
     resolve_turn(s, orders)
 }
@@ -623,6 +662,108 @@ fn units_by_era_follow_half_the_living_empires() {
     s.players[1].alive = false;
     s.players[0].techs.insert(TechId::Machinery);
     assert_eq!(unit_kinds(&s), (UnitKind::Pikeman, UnitKind::Crossbowman));
+
+    let melee = [
+        UnitKind::Pikeman,
+        UnitKind::Musketman,
+        UnitKind::Rifleman,
+        UnitKind::TrenchInfantry,
+        UnitKind::Infantry,
+        UnitKind::MechanisedInfantry,
+    ];
+    let ranged = [
+        UnitKind::Crossbowman,
+        UnitKind::Arquebusier,
+        UnitKind::FieldCannon,
+        UnitKind::Howitzer,
+        UnitKind::Artillery,
+        UnitKind::RocketArtillery,
+    ];
+    for (line, base) in [
+        (&melee[..], UnitKind::Spearman),
+        (&ranged[..], UnitKind::Archer),
+    ] {
+        for kind in line {
+            let tech = data::design_stats(*kind).requires.expect("unit unlock");
+            let mut s = peaceful();
+            assert_eq!(
+                if base == UnitKind::Spearman {
+                    unit_kinds(&s).0
+                } else {
+                    unit_kinds(&s).1
+                },
+                base
+            );
+            s.players[0].techs.insert(tech);
+            let selected = if base == UnitKind::Spearman {
+                unit_kinds(&s).0
+            } else {
+                unit_kinds(&s).1
+            };
+            assert_eq!(selected, *kind, "one of two living empires knows {tech:?}");
+            s.players[0].techs.clear();
+            s.players[1].techs.insert(tech);
+            let selected = if base == UnitKind::Spearman {
+                unit_kinds(&s).0
+            } else {
+                unit_kinds(&s).1
+            };
+            assert_eq!(selected, *kind, "the other living empire knows {tech:?}");
+        }
+    }
+
+    let mut s = peaceful();
+    for kind in [
+        UnitKind::Phalangite,
+        UnitKind::CompositeArcher,
+        UnitKind::HunterKiller,
+        UnitKind::CombatDrone,
+    ] {
+        s.players[0]
+            .techs
+            .insert(data::design_stats(kind).requires.expect("unit unlock"));
+    }
+    assert_eq!(unit_kinds(&s), (UnitKind::Spearman, UnitKind::Archer));
+    for kind in [UnitKind::MechanisedInfantry, UnitKind::RocketArtillery] {
+        s.players[0]
+            .techs
+            .insert(data::design_stats(kind).requires.expect("unit unlock"));
+    }
+    assert_eq!(
+        unit_kinds(&s),
+        (UnitKind::MechanisedInfantry, UnitKind::RocketArtillery)
+    );
+}
+
+#[test]
+fn modern_camps_and_raids_spawn_the_selected_kinds() {
+    let mut s = peaceful();
+    for kind in [UnitKind::MechanisedInfantry, UnitKind::RocketArtillery] {
+        s.players[0]
+            .techs
+            .insert(data::design_stats(kind).requires.expect("unit unlock"));
+    }
+    let city = s.cities.values().next().unwrap().id;
+    raise_rite_camp(&mut s, PlayerId(0), hex(4, 4), &mut Vec::new());
+    let mut barb = s.barbarians.take().unwrap();
+    let guard = barb.camps[0].guard.unwrap();
+    assert_eq!(s.units[&guard].kind, UnitKind::MechanisedInfantry);
+    assert_eq!(data::unit_stats(s.units[&guard].kind).moves, 3);
+    assert!(data::built_in_siege(s.units[&guard].kind));
+    assert!(data::built_in_siege(UnitKind::RocketArtillery));
+    barb.camps[0].raid = Some(Raid {
+        city,
+        to_spawn: 2,
+        next_spawn_turn: s.turn,
+        until_turn: s.turn + RAID_TURNS,
+    });
+    muster(&mut s, &mut barb);
+    let ranged = barb.camps[0].raiders[0];
+    assert_eq!(s.units[&ranged].kind, UnitKind::RocketArtillery);
+    s.turn += RAID_SPAWN_INTERVAL;
+    muster(&mut s, &mut barb);
+    let melee = barb.camps[0].raiders[1];
+    assert_eq!(s.units[&melee].kind, UnitKind::MechanisedInfantry);
 }
 
 #[test]

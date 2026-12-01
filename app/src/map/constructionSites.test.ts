@@ -32,4 +32,11 @@ describe('construction sites', () => {
     const site = sitesOf(view(.45, true))[0];
     expect(site).toMatchObject({ owner: 1, hex: tile, stage: 2, k: .45 });
   });
+
+  it('shows a rival’s Walls of Constantinople rising on its city from their public stage', () => {
+    const v = view(0, true);
+    v.cities[0].construction = null;
+    v.cities[0].constantinople_walls_stage = 2;
+    expect(sitesOf(v)[0]).toMatchObject({ owner: 1, hex: city, building: 'Walls', walls: true, stage: 2, k: 0.5 });
+  });
 });

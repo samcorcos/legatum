@@ -26,7 +26,7 @@ import { POSTGAME_ARMY_TEXT } from '../ui/PostGameReport';
 import { TILE_RELEASE_RULE } from '../ui/cityTerritoryText';
 import { tileFocusNoteText } from '../ui/bits';
 import { distance, hexAt } from '../hex';
-import type { Event, Faction, PlayerView, ProductionItem } from '../types';
+import type { Event, Faction, ProductionItem } from '../types';
 
 export interface TextGroup { label: string; blocks: string[] }
 
@@ -131,21 +131,19 @@ export function victoryText(): TextGroup[] {
   ];
 }
 
-/** Byzantium's Heir: the report lines for his birth, for his owner and for a rival. */
-export async function heirText(): Promise<TextGroup[]> {
+/** Byzantium's Walls of Constantinople: the report lines for building, rebuilding and losing them. */
+export async function wallsText(): Promise<TextGroup[]> {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('908102', 'Byzantium', 'Sparta', 'AI 1', 'AI 2'));
   client.endTurn({});
-  const base = client.view(0);
-  const unit = base.units.find((u) => u.owner === 0)!;
-  const view: PlayerView = { ...base, cities: base.cities.map((c, i) => (i === 0 ? { ...c, name: 'Constantinople' } : c)) };
-  const city = view.cities[0];
+  const view = client.view(0);
   const events: Event[] = [
-    { type: 'HeirBorn', city: city.id, owner: 0, city_name: 'Constantinople', at: unit.pos },
-    { type: 'HeirBorn', city: city.id, owner: 2, city_name: 'Pella', at: unit.pos },
+    { type: 'FactionGoalCompleted', player: 0, faction: 'Byzantium', vp: 2 },
+    { type: 'FactionGoalCompleted', player: 0, faction: 'Byzantium', vp: 2, again: true },
+    { type: 'FactionGoalLost', player: 0, faction: 'Byzantium', vp: 2 },
   ];
-  const lines = formatEvents(events, contextFromViews(base, view)).flatMap((l) => [l.text, ...(l.details ?? [])]);
-  return [{ label: 'Byzantium Heir', blocks: lines }];
+  const lines = events.flatMap((e) => formatEvents([e], contextFromViews(view, view)).flatMap((l) => [l.text, ...(l.details ?? [])]));
+  return [{ label: 'Byzantium Walls of Constantinople', blocks: lines }];
 }
 
 /** Diplomacy and treaty text. */

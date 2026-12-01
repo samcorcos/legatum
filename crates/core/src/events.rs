@@ -533,22 +533,6 @@ pub enum Event {
         capital: CityId,
         cities: Vec<CityId>,
     },
-    /// Public: `captor` took Byzantium `player`'s capital, but its Heir stood in `refuge`, which
-    /// became the capital; no other city fell.
-    HeirRefuge {
-        player: PlayerId,
-        captor: PlayerId,
-        capital: CityId,
-        refuge: CityId,
-    },
-    /// Byzantium's Heir was born in `city` (public: every empire is told, and his position is
-    /// public from then on; whoever captures him scores his goal).
-    HeirBorn {
-        city: CityId,
-        owner: PlayerId,
-        city_name: String,
-        at: Hex,
-    },
     ProductionCompleted {
         city: CityId,
         owner: PlayerId,

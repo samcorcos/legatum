@@ -172,7 +172,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('option', { name: /^Byzantium / }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Buy a rival’s city with Gold.');
-    await expect(sheet).toContainText('unless your Heir is in another of your cities');
+    await expect(sheet).toContainText('Lose your capital and you lose every city.');
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.mouse.move(5, size.height - 5);
     await shot(page, size, '10-faction-sheet');

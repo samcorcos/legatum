@@ -1,17 +1,18 @@
-//! Faction-goal decisions for Germany's Ruhr Foundries and Byzantium's Heir.
-//! Both are valued against their VP and opportunity cost; rivals price denial from public facts.
+//! Faction-goal decisions for Germany's Ruhr Foundries and Byzantium's Walls of Constantinople
+//! (which replaced the Heir in rules 81; the module keeps its old name). Both are valued against
+//! their VP and opportunity cost; rivals price denial from public facts.
 
 use crate::scripted::Planner;
-use legatum_core::view::{CityView, UnitView};
-use legatum_core::{
-    BuildingKind, Faction, Hex, Order, ProductionItem, UnitKind, VpSource, data, goals,
-};
+use legatum_core::view::CityView;
+use legatum_core::{BuildingKind, Faction, Order, ProductionItem, VpSource, data, goals};
 
 const LAST_FACTORY_VALUE_PER_VP: i32 = 1500;
-const HEIR_SWING_VALUE_PER_VP: i32 = 100;
-/// The fall of Constantinople: what a threatened capital counts against our own Heir sheltering
-/// there (in the units of `heir_refuge`: a city threat or an exposed road).
-const HEIR_CAPITAL_PENALTY: i32 = 300;
+/// Denial value of a VP Byzantium's goal would lose: a capture of Constantinople destroys the
+/// Walls and their 2 VP (the captor gains none of them).
+const WALLS_DENIAL_VALUE_PER_VP: i32 = 100;
+/// What the Walls of Constantinople are worth to build, per VP of the goal: the Heir's old
+/// training value, since both are Byzantium's whole goal.
+const WALLS_BUILD_VALUE_PER_VP: i32 = 1500;
 
 impl Planner<'_> {
     fn city_has_factory(&self, c: &CityView) -> bool {
@@ -210,180 +211,34 @@ impl Planner<'_> {
             / cities.max(target).pow(2)
     }
 
-    // ---------- Byzantium: the Heir ----------
+    // ---------- Byzantium: the Walls of Constantinople ----------
 
-    /// Every Heir we hold: ours, or a rival's we captured.
-    pub(crate) fn own_heirs(&self) -> impl Iterator<Item = &UnitView> {
-        self.ctx
-            .own_units
-            .iter()
-            .copied()
-            .filter(|u| u.kind == UnitKind::HeirToTheThrone)
-    }
-
-    /// The Heir is worth training here: the Byzantium has the cities and the time, and the city
-    /// is not under threat. His price is steep, so he waits for an economy that can carry it.
-    pub(crate) fn heir_value(
-        &self,
-        c: &CityView,
-        turns: i32,
-        threatened: bool,
-        undefended: bool,
-    ) -> i32 {
+    /// The Walls of Constantinople are worth building in `c` (core already refuses them outside
+    /// our own original capital): the goal's 2 VP for as long as the city holds, and a bar that
+    /// buys the capital time while the fall of Constantinople hangs on it. Not when they would
+    /// finish too late to score.
+    pub(crate) fn constantinople_walls_value(&self, c: &CityView, turns: i32) -> i32 {
         if self.faction != Faction::Byzantium
-            || threatened
-            || undefended
-            || self.ctx.own_cities.len() < 3
+            || c.constantinople_walls
             || turns < 0
-            || turns + 20 > self.turns_remaining()
+            || turns + 10 > self.turns_remaining()
         {
             return 0;
         }
-        // Not while a garrison is missing in his future home, nor with a better Heir around.
-        let garrisoned = self
-            .ctx
-            .own_units
-            .iter()
-            .any(|u| u.military && u.kind != UnitKind::Scout && u.pos.distance(c.pos) <= 1);
-        if !garrisoned {
+        goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP
+    }
+
+    /// What taking `city` denies through the Walls of Constantinople: their goal VP, which the
+    /// capture destroys. Public (`CityView::constantinople_walls`); 0 for our own team's city.
+    pub(crate) fn constantinople_walls_denial(&self, city: &CityView) -> i32 {
+        if !city.constantinople_walls || self.view().team_of(city.owner) == self.view().team {
             return 0;
         }
-        goals::spec(Faction::Byzantium).vp as i32 * 1500
+        goals::spec(Faction::Byzantium).vp as i32 * WALLS_DENIAL_VALUE_PER_VP
     }
 
-    /// An own Heir in `c` with no garrison beside him.
-    pub(crate) fn heir_unguarded(&self, c: &CityView) -> bool {
-        self.own_heirs().any(|h| h.pos == c.pos)
-            && !self
-                .ctx
-                .own_units
-                .iter()
-                .any(|u| u.military && u.kind != UnitKind::Scout && u.pos == c.pos)
-    }
-
-    /// Where the Heir shelters: the safest own city in reach, preferring walls and a garrison.
-    /// The fall of Constantinople (gene `byz_capital_guard`): while our capital carries other
-    /// cities and a rival can reach it, the capital counts `HEIR_CAPITAL_PENALTY` against our
-    /// own Heir's shelter there, so he moves to another city (his refuge keeps the empire if the
-    /// capital falls) unless the road there is more exposed than that.
-    fn heir_refuge(&self, heir: &UnitView) -> Option<(Hex, bool)> {
-        let avoid = self
-            .byz_capital_threatened()
-            .filter(|_| heir.heir_of.is_none_or(|of| of == self.ctx.me));
-        self.ctx
-            .own_cities
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| {
-                c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
-                    && c.pos.distance(heir.pos) <= 8
-                    && self.ctx.reachable(heir.pos, c.pos)
-            })
-            .max_by_key(|(i, c)| {
-                let garrison = self
-                    .ctx
-                    .own_units
-                    .iter()
-                    .filter(|u| {
-                        u.military && u.kind != UnitKind::Scout && u.pos.distance(c.pos) <= 1
-                    })
-                    .count() as i32;
-                (
-                    -(self.ctx.threat[*i]).min(1000)
-                        - self.heir_journey_risk(heir, c.pos)
-                        - if avoid == Some(c.id) {
-                            HEIR_CAPITAL_PENALTY
-                        } else {
-                            0
-                        },
-                    i32::from(c.walls),
-                    garrison.min(3),
-                    i32::from(c.pos == heir.pos),
-                    -c.pos.distance(heir.pos),
-                    c.id,
-                )
-            })
-            .map(|(_, c)| (c.pos, c.pos == heir.pos))
-    }
-
-    fn heir_journey_risk(&self, heir: &UnitView, to: Hex) -> i32 {
-        if to == heir.pos || self.decisions.heir_route_risk_weight == 0 {
-            return 0;
-        }
-        let Some(path) = self
-            .view()
-            .movement_path(heir.owner, heir.kind, heir.pos, to)
-        else {
-            return 1000;
-        };
-        let mut exposed = 0;
-        for h in path.into_iter().filter(|h| *h != heir.pos && *h != to) {
-            let danger = self
-                .view()
-                .units
-                .iter()
-                .filter(|u| u.military && !self.view().same_team(u.owner, heir.owner))
-                .filter(|u| {
-                    u.pos.distance(h) <= u.max_moves.max(1)
-                        || (u.ranged > 0 && u.pos.distance(h) <= u.range)
-                })
-                .map(|u| {
-                    if self.view().at_war(heir.owner, u.owner) {
-                        200
-                    } else {
-                        100
-                    }
-                })
-                .max()
-                .unwrap_or(0);
-            exposed += danger;
-        }
-        exposed.min(1000) * self.decisions.heir_route_risk_weight / 100
-    }
-
-    /// Keep every Heir we hold (ours, or a rival's we captured) inside the safest city: he never
-    /// wanders, and moves only to shelter.
-    pub(crate) fn protect_heirs(&mut self) {
-        let heirs: Vec<UnitView> = self.own_heirs().cloned().collect();
-        for heir in heirs {
-            let Some((to, here)) = self.heir_refuge(&heir) else {
-                continue;
-            };
-            if here || self.has_acted(heir.id) {
-                continue;
-            }
-            self.unit_order(heir.id, Order::MoveUnit { unit: heir.id, to });
-        }
-    }
-
-    /// VP-swing value of capturing an Heir: the captor gains the goal's VP and its holder loses
-    /// them. Zero for an Heir we already hold.
-    pub(crate) fn heir_capture_value(&self, heir: &UnitView) -> i32 {
-        if heir.kind != UnitKind::HeirToTheThrone
-            || self.view().team_of(heir.owner) == self.view().team
-        {
-            return 0;
-        }
-        // Barbarian-held: nobody scores, but a cleared camp frees him to us, and he is ours to
-        // protect then. Capturing him at once is worth the VP he will give.
-        goals::spec(Faction::Byzantium).vp as i32 * HEIR_SWING_VALUE_PER_VP
-    }
-
-    /// Value of the Heir a city shelters: taking the city takes him, and his points.
-    pub(crate) fn heir_in_city_value(&self, city: &CityView) -> i32 {
-        self.view()
-            .units
-            .iter()
-            .filter(|u| {
-                u.kind == UnitKind::HeirToTheThrone && u.pos == city.pos && u.owner == city.owner
-            })
-            .map(|u| self.heir_capture_value(u))
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// Denial value of making war on `team`: it scores a held faction goal (the Heir or the
-    /// Yam Relay Station) that capture would take. Public: `vp_sources` carries `FactionGoal { of }`
+    /// Denial value of making war on `team`: it scores a faction goal a capture would end or take
+    /// (the Walls of Constantinople, the Yam Relay Station, a goal city). Public: `vp_sources` carries `FactionGoal { of }`
     /// for the holder.
     pub(crate) fn held_goal_denial(&self, against: legatum_core::TeamId) -> i32 {
         let v = self.view();
@@ -397,7 +252,7 @@ impl Planner<'_> {
                         .iter()
                         .any(|q| q.id == *of && q.faction == Faction::Byzantium) =>
                 {
-                    goals::spec(Faction::Byzantium).vp as i32 * HEIR_SWING_VALUE_PER_VP
+                    goals::spec(Faction::Byzantium).vp as i32 * WALLS_DENIAL_VALUE_PER_VP
                 }
                 VpSource::FactionGoal { of } => {
                     self.hall_goal_denial(*of) + self.goal_city_goal_denial(*of)
