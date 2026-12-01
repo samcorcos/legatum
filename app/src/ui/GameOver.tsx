@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canResolveToEnd, isEliminated, useGame } from '../store';
 import { canStepBack } from '../observer';
 import { buildTracks, type TeamTrack } from '../vp';
@@ -10,6 +10,11 @@ import { postGame } from '../postgame';
 import { GameReveal, type RevealTone } from './GameReveal';
 import { PostGameReport } from './PostGameReport';
 import './gameOver.css';
+import { Cinematic } from '../celebrate/Cinematic';
+import { momentFilm, finishMomentFilm, type MomentFilm } from '../celebrate/momentFilms';
+import { FILM_SETTLE_MS } from '../celebrate/EraUpTakeover';
+import { useReducedMotion } from './useReducedMotion';
+import { useCombatFx } from '../feel';
 
 /** How the game was won: the last team standing, the last original capital, holding the VP target, or the most VP at the turn limit. */
 export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false): string {
@@ -68,6 +73,17 @@ export function GameOver() {
   // The reveal settles (every animation finished) on a click, a key or its own timer; the report is always settled.
   const [settled, setSettled] = useState(false);
   const [revealKey, setRevealKey] = useState(0);
+  const motionOff = useReducedMotion();
+  const animationsOn = useCombatFx((s) => s.enabled);
+  const [filmDone, setFilmDone] = useState(false);
+  const filmEnded = useRef(0);
+  const filmKind: MomentFilm | null = observerActive ? null : defeated ? 'defeat' : view?.finished && view.winner !== null
+    ? (view.winner === view.team ? 'victory' : 'defeat') : null;
+  const film = visible && !reporting && !motionOff && animationsOn && !filmDone && filmKind ? momentFilm(filmKind) : null;
+  const endFilm = useCallback(() => {
+    if (filmKind) finishMomentFilm(filmKind);
+    filmEnded.current = performance.now(); setFilmDone(true);
+  }, [filmKind]);
   const dismiss = () => {
     if (defeated && view) set({ defeatDismissed: [...defeatDismissed, view.me], reportOpen: false, techOpen: false });
     else set({ outcomeDismissed: true });
@@ -91,10 +107,10 @@ export function GameOver() {
   useLayoutEffect(() => {
     if (!visible) return;
     const el = dialog.current;
-    const target = el?.querySelector<HTMLElement>(reporting ? '[role="tab"][aria-selected="true"]' : '[data-go-primary]');
+    const target = el?.querySelector<HTMLElement>(film ? '.et-skip' : reporting ? '[role="tab"][aria-selected="true"]' : '[data-go-primary]');
     target?.focus({ preventScroll: true });
-  }, [visible, reporting, revealKey, !!pg]);
-  useEffect(() => { if (!visible) setSettled(false); }, [visible]);
+  }, [visible, reporting, revealKey, !!pg, film]);
+  useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view);
   const winner = tracks.find((t) => t.team === view.winner);
@@ -135,13 +151,17 @@ export function GameOver() {
   const rewindFromEnd = () => { dismiss(); observerStepBack(); };
   const newSetup = () => { dismiss(); goto('setup'); };
   return (
-    <dialog ref={dialog} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won || (observerActive && !draw) ? 'won' : draw ? 'draw' : 'lost'}`}
-      aria-labelledby={titleId}
-      data-stage={reporting ? 'report' : 'reveal'}
-      onCancel={(e) => { e.preventDefault(); dismiss(); }}
+    <dialog ref={dialog} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won || (observerActive && !draw) ? 'won' : draw ? 'draw' : 'lost'} ${film ? 'go-filming' : ''}`}
+      aria-labelledby={film ? undefined : titleId} aria-label={film ? title : undefined}
+      data-stage={film ? 'film' : reporting ? 'report' : 'reveal'}
+      onCancel={(e) => { e.preventDefault(); if (film) endFilm(); else if (!filmEnded.current || performance.now() - filmEnded.current >= FILM_SETTLE_MS) dismiss(); }}
       onClose={(e) => { if (!closing.current && !e.currentTarget.open) dismiss(); }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (film) return;
+        if (filmEnded.current && performance.now() - filmEnded.current < FILM_SETTLE_MS && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault(); return;
+        }
         // While the reveal plays, Return and Space only finish it (a second press acts); Esc always closes.
         if (!reporting && !settled && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
@@ -155,7 +175,7 @@ export function GameOver() {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-      {reporting && pg ? (
+      {film ? <Cinematic src={film} title={title} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (

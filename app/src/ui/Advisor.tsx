@@ -132,11 +132,12 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
   return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
 }
 
-function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean }) {
+export function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   useEffect(() => {
     if (!target) { setRect(null); return; }
-    let frame = 0, last = '';
+    // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
+    let frame = 0, last: string | null = null;
     const measure = () => {
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';

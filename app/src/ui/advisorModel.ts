@@ -5,7 +5,7 @@ import { advisorOrders } from '../automation';
 import { buildingStatsFor, effectiveTurnLimit, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { WALLS_HP_PER_LEVEL } from '../combat';
 import { isThreat } from '../diplomacy';
-import { ownerName } from '../barbarians';
+import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq } from '../hex';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
@@ -370,6 +370,15 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} holds ${city}`,
       why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
+      current: 0, acknowledge: true };
+  }
+  // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,
+  // the first time a unit of yours stands within their reach, rather than let the first lost unit teach it.
+  const guns = !seen.includes('barbarianGuns') && !ctx.techOpen && !ctx.selection ? campGunsInReach(v) : null;
+  if (guns) {
+    return { id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
+      why: 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
+      steps: [{ instruction: `Keep your ${unitName(v, guns.unit)} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: guns.at } }],
       current: 0, acknowledge: true };
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.

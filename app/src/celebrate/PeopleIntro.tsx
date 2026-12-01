@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
@@ -11,6 +11,9 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
 import './eraTakeover.css';
 import './peopleIntro.css';
+import { Cinematic } from './Cinematic';
+import { momentFilm, finishMomentFilm } from './momentFilms';
+import { FILM_SETTLE_MS } from './EraUpTakeover';
 
 /**
  * The opening of a new game (user, 2026-11-25): before the first turn, a full-screen plate introduces the people
@@ -32,17 +35,24 @@ export function PeopleIntro() {
   const up = intro && !!view && view.turn === 1;
   const begin = () => { feel.select(); useGame.setState((s) => ({ introSeats: s.introSeats.filter((x) => x !== seat) })); };
 
+  const [filmDone, setFilmDone] = useState(false);
+  const filmEnded = useRef(0);
+  const film = up && !motionOff && animationsOn && !filmDone ? momentFilm('opening') : null;
+  const endFilm = useCallback(() => {
+    finishMomentFilm('opening'); filmEnded.current = performance.now(); setFilmDone(true);
+  }, []);
+
   // Begin holds focus when the plate opens, and again when How to Play closes over it: its Return chip stays true.
   const guideOpen = useGuide((s) => s.open);
   useEffect(() => {
-    if (!up || guideOpen) return;
+    if (!up || guideOpen || film) return;
     primary.current?.focus({ preventScroll: true });
     // A closing dialog hands focus back to the control that opened it (the rules link) a moment later; take it again.
     const id = setTimeout(() => primary.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(id);
-  }, [up, guideOpen]);
-  // Leaving the game (exit to title, a loaded save) ends the introduction with it.
-  useEffect(() => () => useGame.setState({ introSeats: [] }), []);
+  }, [up, guideOpen, film]);
+  // The store clears introductions on load/exit. Effect cleanup also runs during
+  // StrictMode's mount replay, so unmount must not erase a new game's introduction.
   useEffect(() => {
     if (!up) return;
     // Capture phase, ahead of the game's own keys: nothing under this plate may act on them.
@@ -50,6 +60,10 @@ export function PeopleIntro() {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       // How to Play (or any dialog) opened over the plate owns its own keys: Esc closes it, not the introduction.
       if (document.querySelector('dialog[open]')) return;
+      if (film) return;
+      if (filmEnded.current && performance.now() - filmEnded.current < FILM_SETTLE_MS) {
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
       // Return on the plate's own link follows the link; it does not begin the game.
       if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.closest('.pi-rules')) return;
       e.preventDefault();
@@ -64,6 +78,9 @@ export function PeopleIntro() {
   if (!up || !view) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction) return null;
+  if (film) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
+    <Cinematic src={film} title="A new beginning" done={endFilm} testId="opening-cinematic" />
+  </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
   const rows = sheet.pairs.filter((p) => !p.onCard);

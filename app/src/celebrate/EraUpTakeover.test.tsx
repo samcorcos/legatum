@@ -118,3 +118,12 @@ describe('the era-up takeover', () => {
     } finally { act(() => useCombatFx.setState({ enabled: true })); }
   });
 });
+
+it('bypasses era films under reduced motion', () => {
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  try {
+    render(enter());
+    expect(host.querySelector('video')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('[data-primary-action]'));
+  } finally { vi.restoreAllMocks(); }
+});

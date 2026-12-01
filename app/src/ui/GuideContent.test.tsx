@@ -253,3 +253,8 @@ it('explains Breach continuing eligibility after breaking Walls, capital/wonder 
   expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
   expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
 });
+
+it('says barbarian guns fire over terrain once camps know Steel', () => {
+  const turns = renderToStaticMarkup(<GuideContent section="turns" />);
+  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
+});
