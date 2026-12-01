@@ -47,7 +47,7 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       const views = [...state.views!];
       const v = views[state.seat];
       const tiles = [...v.tiles];
-      for (const [i, building] of (['MaribDam', 'GrandCanal', 'KennedySpaceCenter', 'Fab18', 'GreatLibrary'] as const).entries()) {
+      for (const [i, building] of (['MaribDam', 'GrandCanal', 'VenetianArsenal', 'BletchleyPark', 'GreatLibrary'] as const).entries()) {
         const n = indices[i];
         tiles[n] = { ...tiles[n], terrain: 'Plains', resource: null, landmark: { building, city: cityId, of: v.me } };
       }
@@ -60,14 +60,14 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
     await frameHall(page, city.pos, 0.4);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'w2-all-landmarks-far');
-    for (const [i, name] of ['pyramids', 'hagia-sophia', 'eiffel-tower', 'iter-reactor', 'great-library-painted'].entries()) {
+    for (const [i, name] of ['marib-dam', 'grand-canal', 'venetian-arsenal', 'bletchley-park', 'library-of-alexandria-painted'].entries()) {
       await frameHall(page, sites[i], 1.3);
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, `w3-close-${name}`);
     }
     await frameHall(page, sites[0], 1);
     await aim(page, sites[0], page.locator('.tilecard'));
-    await shot(page, size, 'w4-pyramids-tile-card');
+    await shot(page, size, 'w4-marib-dam-tile-card');
   });
 
   test('wonder moments: completed, captured by you, taken from you', async ({ page }) => {

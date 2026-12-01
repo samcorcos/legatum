@@ -70,7 +70,7 @@ describe('constructed wonder landmarks', () => {
 
   it('shortens a long wonder label so it stays on its tile', () => {
     expect(shortLabel('Yam Relay Station')).toBe('Yam Station');
-    expect(shortLabel('Library of Alexandria')).toBe('Alexandria');
+    expect(shortLabel('Library of Alexandria')).toBe('Alexandria Library');
     expect(shortLabel('Kennedy Space Center')).toBe('Space Center');
     expect(shortLabel('Highland Park Ford Plant')).toBe('Highland Park');
     expect(shortLabel('Grand Canal')).toBe('Grand Canal');

@@ -248,7 +248,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectPrimaryInView(page);
     await shot(page, size, '80h2-unlock-card-gunpowder');
-    // Coal is revealed at Industrialization; the Highland Park Ford Plant moved to Ballistics.
+    // Coal is revealed at Industrialization; the Highland Park Ford Plant is on Replaceable Parts.
     await unlockReport(page, 'Industrialization');
     await expect(card).toContainText('Reveals Coal');
     await expect(card).not.toContainText('Highland Park Ford Plant');
@@ -267,7 +267,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await unlockReport(page, 'AutonomousSystems');
     await expect(card).toContainText('Reveals Silicon');
     await shot(page, size, '80k2-unlock-card-autonomous-systems');
-    await unlockReport(page, 'Cannonry');
+    await unlockReport(page, 'ReplaceableParts');
     await expect(card).toContainText('Highland Park Ford Plant');
     await unlockReport(page, 'Machinery');
     await expect(card).toContainText('Grand Canal');

@@ -57,7 +57,7 @@ export function landmarkImage(building: BuildingKind, faction: Faction | undefin
 
 /** Map labels for long names whose first and last word would mislead ("Kennedy Center" is another place). */
 const SHORT_LABEL: Record<string, string> = {
-  'Library of Alexandria': 'Alexandria',
+  'Library of Alexandria': 'Alexandria Library',
   'Highland Park Ford Plant': 'Highland Park',
   'Kennedy Space Center': 'Space Center',
 };
@@ -170,22 +170,34 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
       const unpainted = !landmarkArtUrl(l.building, faction);
       if (!img && !unpainted) continue;
+      // An unpainted work: a small ink-and-gilt mark in the top of its own hex, its label in the bottom, so the
+      // unit counter at the centre and the neighbouring hexes stay clear.
+      const mark = unpainted && !img ? { x: c.x, y: c.y - hexPx * .42, r: Math.max(7, hexPx * .36) } : null;
       if (labels !== true) {
         if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
-        else drawBadge(ctx, l, b.x + b.s / 2, b.y + b.s * 0.5, b.s * 0.7, dpr);
+        else if (mark) drawMark(ctx, l, mark.x, mark.y, mark.r, dpr);
       }
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
-      const size = Math.max(9, Math.min(13, hexPx * .24));
+      const size = mark ? Math.max(8, Math.min(11, hexPx * .2)) : Math.max(9, Math.min(13, hexPx * .24));
       ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      const x = b.x + b.s / 2, y = b.y + b.s * .98;
-      const half = Math.min(b.s * .4, ctx.measureText(label).width * .55);
+      const x = mark ? c.x : b.x + b.s / 2, y = mark ? c.y + hexPx * .78 : b.y + b.s * .98;
+      const half = Math.min(mark ? hexPx * .8 : b.s * .4, ctx.measureText(label).width * .55);
       ctx.strokeStyle = ATLAS.tone.gold; ctx.lineWidth = .8;
       ctx.beginPath(); ctx.moveTo(x - half, y - size * 1.3); ctx.lineTo(x + half, y - size * 1.3); ctx.stroke();
       ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, x, y);
     }
   }
   ctx.restore();
+}
+
+/** A built work still owed its painting: its icon in ink inside a solid gilt ring, with no fill (the vellum map shows through). */
+function drawMark(ctx: CanvasRenderingContext2D, l: Landmark, x: number, y: number, r: number, dpr: number) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(1.4, r * 0.14); ctx.strokeStyle = ATLAS.tone.gold; ctx.stroke();
+  const g = r * 1.35;
+  const icon = tintedIcon(buildingIconName(l.building), ATLAS.tone.ink, Math.ceil(g * dpr));
+  if (icon) ctx.drawImage(icon, x - g / 2, y - g / 2, g, g);
 }
 
 /** Far tier: a parchment disc with a gilt ring and the work's own icon, bolder than the detailed art it replaces. */

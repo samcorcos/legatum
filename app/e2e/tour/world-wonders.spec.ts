@@ -27,13 +27,13 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     });
     const rival = view.players.find((p) => p.id !== view.me && view.diplomacy.met?.includes(p.team))!;
     await selectThing(page, 'city', city.id);
-    const card = page.locator('.cp-great-works .wonder-site', { hasText: 'MaribDam' }).first();
+    const card = page.locator('.cp-great-works .wonder-site', { hasText: 'Marib Dam' }).first();
     // The rival's public pace: (240 − 140) / 20 = 5 turns.
     await expect(card).toContainText(`also building: ${empireOfPlayer(view, rival.id)} (about 5 turns)`);
     await expect(card).toContainText('one in the world');
     await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'pyramids-race-card');
+    await shot(page, size, 'marib-dam-race-card');
 
     const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival.id, building: 'MaribDam', production: 140, gold: 70, active: true };
     const report = { turn: view.turn, hash: '', events: [[event]], moments: [[]], alarms: [[]], lines: [formatEvents([event], contextFromViews(view, view))] };
@@ -42,7 +42,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(opened).toContainText(`${empireOfPlayer(view, rival.id)} completed the Marib Dam first: ${city.name} stopped building it.`);
     await expect(opened).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
-    await shot(page, size, 'pyramids-race-report');
+    await shot(page, size, 'marib-dam-race-report');
     // The same event as a held moment card (the lost-race card with the next-step line).
     await page.evaluate(({ events }) => {
       const st = (window as unknown as GameWindow).legatum.getState();
@@ -116,6 +116,6 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} is also building the Marib Dam and should finish in about 2 turns`);
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'pyramids-race-warning');
+    await shot(page, size, 'marib-dam-race-warning');
   });
 });
