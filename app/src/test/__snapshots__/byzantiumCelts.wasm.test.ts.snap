@@ -806,8 +806,8 @@ exports[`Byzantium and Celts core behavior > researches normally and keeps the c
 exports[`Byzantium and Celts core behavior > researches normally and keeps the core economy in sync 9`] = `
 {
   "done": false,
-  "label": "The Heir to the Throne is not trained",
-  "live": false,
+  "label": "The Walls of Constantinople are not built",
+  "live": true,
   "target": 1,
   "value": 0,
 }

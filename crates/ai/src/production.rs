@@ -580,8 +580,6 @@ struct Tally {
     army: i32,
     rangers: i32,
     scouts: i32,
-    /// Heirs already held, building, or selected earlier in this planning pass.
-    heir_pipeline: i32,
     /// Settlers alive plus settlers being produced.
     settler_pipeline: i32,
     /// Of those in production, the ones still `settler_slow_turns` or more from finishing.
@@ -600,9 +598,6 @@ impl Tally {
             ProductionItem::Unit {
                 unit: UnitKind::Scout,
             } => self.scouts += 1,
-            ProductionItem::Unit {
-                unit: UnitKind::HeirToTheThrone,
-            } => self.heir_pipeline += 1,
             ProductionItem::Unit { unit } if composition::is_ranged_line(unit) => {
                 self.army += 1;
                 self.rangers += 1;
@@ -1653,7 +1648,6 @@ impl Planner<'_> {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -2815,7 +2809,6 @@ impl Planner<'_> {
             return Some(grow);
         }
         if matches!(chosen, Some(ProductionItem::Unit { unit }) if unit == UnitKind::Settler
-            || unit == UnitKind::HeirToTheThrone
             || composition::is_combat(unit))
         {
             return chosen;
@@ -4156,7 +4149,6 @@ impl Planner<'_> {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -4654,10 +4646,6 @@ impl Planner<'_> {
                         0
                     }
                 }
-                UnitKind::HeirToTheThrone if t.heir_pipeline == 0 => {
-                    self.heir_value(c, opt.turns, threatened, undefended)
-                }
-                UnitKind::HeirToTheThrone => 0,
                 unit if data::is_aircraft(unit)
                     && self.difficulty != legatum_core::AiDifficulty::Easy =>
                 {
@@ -4844,7 +4832,6 @@ impl Planner<'_> {
                     };
                     if k.military > 0
                         && (t.army < minimum
-                            || self.heir_unguarded(c)
                             || self.hall_unguarded(c)
                             || self.goal_city_unguarded(c)
                             || ((self.wonder_guard_city(c) || self.own_original_capital(c))
@@ -5125,6 +5112,9 @@ impl Planner<'_> {
                             }
                         }
                         BuildingKind::Roadworks => self.roadworks_value(c),
+                        BuildingKind::WallsOfConstantinople => {
+                            self.constantinople_walls_value(c, opt.turns) + k.military * 2
+                        }
                         BuildingKind::Walls if self.capital_pressed(c) => {
                             CAPITAL_PRESSED_VALUE + k.military * 2
                         }
@@ -5143,15 +5133,14 @@ impl Planner<'_> {
                         BuildingKind::Walls => {
                             let border =
                                 ctx.enemy_cities.iter().any(|e| e.pos.distance(c.pos) <= 8);
-                            if self.own_heirs().any(|h| h.pos == c.pos)
-                                || self.hall_guard_city(c)
+                            if self.hall_guard_city(c)
                                 || self.diwan_guard_city(c)
                                 || self.goal_city_guard(c)
                                 || self.wonder_guard_city(c)
                                 || self.own_original_capital(c)
                             {
-                                // The Heir shelters behind walls: his holder scores the goal.
-                                // So does the Station's city, whose land every empire may cross.
+                                // A goal's city keeps its points behind walls, and so does the
+                                // Station's city, whose land every empire may cross.
                                 900 + k.military * 2
                             } else if threatened
                                 || self.assessed_border_threat(c.pos)
@@ -5364,10 +5353,13 @@ impl Planner<'_> {
         let points =
             |y: legatum_core::Yields| 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science;
         // A Mine on Iron or Coal adds supply: the Forge or Factory it would put to work.
-        let supply = if legatum_core::resources::is_strategic(preview.resource) {
+        let strategic = preview
+            .resource
+            .filter(|r| legatum_core::resources::is_strategic(*r));
+        let supply = if let Some(resource) = strategic {
             3 * crate::supply_value::own_gain(
                 self.view(),
-                preview.resource,
+                resource,
                 legatum_core::resources::mine_supply_gain(
                     self.faction,
                     self.view().rule_experiments.faction_rules_off,
@@ -5377,7 +5369,9 @@ impl Planner<'_> {
         } else {
             0
         };
-        let goal_supply = self.factory_goal_supply_value(preview.resource);
+        let goal_supply = preview
+            .resource
+            .map_or(0, |r| self.factory_goal_supply_value(r));
         let gain = points(preview.gain)
             + preview.upgrade.as_ref().map_or(0, |u| points(u.gain) / 2)
             + supply;
@@ -5390,11 +5384,11 @@ impl Planner<'_> {
         }
         // The Forge or Factory its supply lets us build is worth its priority (the Mine is
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
-        let unlock = if legatum_core::resources::is_strategic(preview.resource) {
+        let unlock = if let Some(resource) = strategic {
             self.decisions.industry_priority
                 * crate::supply_value::own_gain(
                     self.view(),
-                    preview.resource,
+                    resource,
                     legatum_core::resources::mine_supply_gain(
                         self.faction,
                         self.view().rule_experiments.faction_rules_off,
@@ -7184,7 +7178,6 @@ mod automation_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7358,7 +7351,6 @@ mod bombardment_purchase_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7607,7 +7599,6 @@ mod bombardment_purchase_tests {
             army: 3,
             rangers: 2,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7692,7 +7683,6 @@ mod bombardment_purchase_tests {
             army: 3,
             rangers: 1,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7730,7 +7720,6 @@ mod bombardment_purchase_tests {
             army: 1,
             rangers: 0,
             scouts: 1,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7921,7 +7910,6 @@ mod rush_tests {
             army: 2,
             rangers: 0,
             scouts: 1,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -7972,7 +7960,6 @@ mod rush_tests {
             army: 1,
             rangers: 0,
             scouts: 1,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8033,7 +8020,6 @@ mod rush_tests {
             army: 3,
             rangers: 0,
             scouts: 1,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8144,7 +8130,6 @@ mod india_office_tests {
             army: 1,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8174,7 +8159,6 @@ mod india_office_tests {
             army: 3,
             rangers: 1,
             scouts: 1,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8496,7 +8480,6 @@ mod purchase_savings_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8599,7 +8582,6 @@ mod buy_hold_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -8968,7 +8950,6 @@ mod modernization_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -9253,7 +9234,6 @@ mod swiss_playbook_tests {
             army: 2,
             rangers: 1,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -9409,7 +9389,6 @@ mod ai_caps_tests {
             army: 0,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,
@@ -9899,7 +9878,6 @@ mod obsolete_and_thrashing_tests {
             army: 1,
             rangers: 0,
             scouts: 0,
-            heir_pipeline: 0,
             settler_pipeline: 0,
             slow_settlers: 0,
             relay_started: false,

@@ -80,7 +80,8 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     notes: [],
     upgrades: [],
     locked: unlock.locked_note ?? null,
-    wonder: unlock.item.kind === 'Building' && isGreatWork(unlock.item.building),
+    // A wonder this empire can never build (core `locked_note`) does not lead the card.
+    wonder: unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && !unlock.locked_note,
     tech,
   }));
   const effect = (label: string, extra: Partial<TechCardUnlock> = {}): TechCardUnlock =>

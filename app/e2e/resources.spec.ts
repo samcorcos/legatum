@@ -1,5 +1,5 @@
 // From the Classical era, strategic supply has an era resource: the era's supply chip with its breakdown, and the
-// Classical and Medieval units that use 1 Iron (blocked, with the core's reason, when no Iron is supplied), in the real WASM engine.
+// Classical and Medieval units that use 1 Iron (one line under the unit the city can build, with the core's reason, when no Iron is supplied), in the real WASM engine.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -155,7 +155,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     expect(errors).toEqual([]);
   });
 
-  test('with no Iron supplied the Iron unit cards are greyed out with the reason where their price is', async ({ page }) => {
+  test('with no Iron supplied each Iron unit sits one line under the unit the city can build, saying it needs Iron', async ({ page }) => {
     test.setTimeout(90_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -172,19 +172,26 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       await expect(select).toBeVisible();
       await expect(select.locator('option', { hasText: reason }).first()).toBeDisabled();
     } else {
-      const blocked = page.locator('.production-choice').filter({ hasText: reason });
-      expect(await blocked.count()).toBeGreaterThan(0);
-      for (const card of await blocked.all()) {
-        await expect(card).toHaveClass(/supply-blocked/);
-        await expect(card.getByRole('button', { name: /^Build / })).toHaveAttribute('aria-description', /Needs 1 Iron.*Open Iron supply/);
-        await expect(card.locator('.prod-go')).toHaveText('Blocked');
-        await expect(card.locator('.prod-supply-need')).toContainText('Uses 1 Iron');
-        await expect(card.locator('.production-blocker')).toHaveText(reason);
-        await expect(card.locator('.prod-effect')).not.toHaveText(reason);
+      // A unit line leads with the newest unit the city can start; the newer one short of Iron is one quiet line beneath it
+      // ("Pikeman needs Iron"), never a full card of its own, and the city never shows it as buildable.
+      const better = page.locator('.city-panel .unit-better').filter({ hasText: /needs Iron/ });
+      expect(await better.count()).toBeGreaterThan(0);
+      for (const line of await better.all()) {
+        const item = (await line.getAttribute('data-better'))!;
+        await expect(page.locator(`.city-panel .production-choice[data-item="${item}"]`)).toHaveCount(0);
+        await expect(line.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
+        await expect(line.locator('xpath=preceding-sibling::*[1]')).not.toHaveClass(/supply-blocked/);
+        // Nothing is queued in this city, so there is nothing for it to wait behind: Queue is off.
+        await expect(line.getByRole('button', { name: /^Queue / })).toBeDisabled();
       }
-      await blocked.first().scrollIntoViewIfNeeded();
-      // The card deliberately exposes aria-disabled while still opening its supply reason on click.
-      await blocked.first().getByRole('button', { name: /^Build / }).click({ force: true });
+      const first = better.first();
+      await first.scrollIntoViewIfNeeded();
+      // The core's reason is one hover away.
+      await first.locator('.upgrade-detail').hover();
+      await expect(page.locator('.tip-bubble:visible').first()).toContainText(reason);
+      await page.mouse.move(2, 2);
+      // "Iron" opens the Iron supply, which says why there is none.
+      await first.getByRole('button', { name: 'Open Iron supply' }).click();
       await expect(page.locator('.supply-tip')).toBeVisible();
       await expect(page.locator('.supply-tip')).toContainText('No Iron deposit inside your borders yet');
       await page.keyboard.press('Escape');

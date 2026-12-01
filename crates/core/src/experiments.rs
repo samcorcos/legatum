@@ -130,7 +130,7 @@ faction_rules! {
     // turns' public warning (`buy_city`).
     ByzantiumBuyCity => ("byzantium_buy_city", Byzantium, Strength),
     // The fall of Constantinople (rules 66): taking Byzantium's capital takes every Byzantine city
-    // unless its Heir shelters in another (`buy_city::capital_fall`).
+    // (`buy_city::capital_fall`; the Heir's refuge was retired in rules 81).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
     // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).

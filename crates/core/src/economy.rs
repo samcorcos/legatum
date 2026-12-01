@@ -640,7 +640,9 @@ fn yields_base<const FULL: bool>(
 
     let mut tiles = Yields::ZERO;
     let mut resources = Yields::ZERO;
+    let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
+    let mut imp_names = Vec::new();
     for h in std::iter::once(&city.pos).chain(&y.y.worked) {
         let Some(tile) = state.map.get(*h) else {
             continue;
@@ -648,25 +650,31 @@ fn yields_base<const FULL: bool>(
         if tile.landmark.is_some() {
             continue;
         }
-        let bonus = crate::improvements::tile_resource_yields(tile, *h == city.pos, knows);
+        let is_centre = *h == city.pos;
+        let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
-            resources += bonus;
-            if !FULL {
-                // Names only label the line.
-                continue;
+            if let Some(resource) = tile.resource.filter(|r| crate::resources::known(*r, knows)) {
+                resources += bonus;
+                if FULL {
+                    let kind = crate::improvements::kind_for(resource);
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    names.push(if is_centre {
+                        crate::resources::name(resource).to_string()
+                    } else {
+                        format!(
+                            "{} ({})",
+                            crate::resources::name(resource),
+                            crate::improvements::name(kind, upgraded)
+                        )
+                    });
+                }
+            } else if let Some(kind) = crate::improvements::terrain_kind(tile.terrain) {
+                improvements += bonus;
+                if FULL {
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    imp_names.push(crate::improvements::name(kind, upgraded).to_string());
+                }
             }
-            let resource = tile.resource.expect("bonus");
-            let upgraded =
-                crate::improvements::upgraded(crate::improvements::kind_for(resource), knows);
-            names.push(if *h == city.pos {
-                crate::resources::name(resource).to_string()
-            } else {
-                format!(
-                    "{} ({})",
-                    crate::resources::name(resource),
-                    crate::improvements::name(crate::improvements::kind_for(resource), upgraded)
-                )
-            });
         }
     }
     for h in &y.y.worked {
@@ -679,6 +687,10 @@ fn yields_base<const FULL: bool>(
     }
     y.add("Worked tiles", tiles);
     y.add(|| format!("Resources: {}", names.join(", ")), resources);
+    y.add(
+        || format!("Improvements: {}", imp_names.join(", ")),
+        improvements,
+    );
 
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
@@ -1147,7 +1159,7 @@ pub fn swiss_capture_bounty(state: &GameState, city: &City) -> i32 {
     .min(i64::from(state.player(city.owner).gold.max(0))) as i32
 }
 
-pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
     let mut cities = Yields::ZERO;
     let mut gold = Breakdown::default();
     let mut science = Breakdown::default();
@@ -1226,6 +1238,86 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
         gold,
         science,
     }
+}
+
+/// Actual Gold transferred this turn for each active GPT deal in `state.diplomacy.gpt_deals`.
+/// Each payer's outgoing payments are capped by `available(payer).max(0)` in deal order, so no
+/// Gold is ever created from nothing when a payer is insolvent.
+pub(crate) fn effective_gpt_transfers(
+    state: &GameState,
+    available: impl Fn(crate::types::PlayerId) -> i64,
+) -> Vec<i32> {
+    let Some(d) = state.diplomacy.as_ref() else {
+        return Vec::new();
+    };
+    let mut remaining: std::collections::BTreeMap<crate::types::PlayerId, i64> =
+        std::collections::BTreeMap::new();
+    let mut out = Vec::with_capacity(d.gpt_deals.len());
+    for deal in &d.gpt_deals {
+        if deal.turns_left == 0
+            || deal.gold_per_turn <= 0
+            || !state.player(deal.from).alive
+            || !state.player(deal.to).alive
+        {
+            out.push(0);
+            continue;
+        }
+        let avail = remaining
+            .entry(deal.from)
+            .or_insert_with(|| available(deal.from).max(0));
+        let paid = i64::from(deal.gold_per_turn).min(*avail).max(0) as i32;
+        *avail -= i64::from(paid);
+        out.push(paid);
+    }
+    out
+}
+
+pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+    let mut income = base_player_income(state, p);
+    if let Some(d) = state.diplomacy.as_ref()
+        && d.gpt_deals.iter().any(|deal| {
+            deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
+        })
+    {
+        let transfers = effective_gpt_transfers(state, |payer| {
+            let base = if payer == p {
+                income.gold.total
+            } else {
+                base_player_income(state, payer).gold.total
+            };
+            i64::from(state.player(payer).gold) + i64::from(base)
+        });
+        for (deal, paid) in d.gpt_deals.iter().zip(transfers) {
+            if paid <= 0 {
+                continue;
+            }
+            let turns = if deal.turns_left == 1 {
+                "turn"
+            } else {
+                "turns"
+            };
+            if deal.from == p {
+                income.gold.add(
+                    format!(
+                        "Deal to {} ({} {turns} left)",
+                        data::faction_name(state.player(deal.to).faction),
+                        deal.turns_left
+                    ),
+                    -paid,
+                );
+            } else if deal.to == p {
+                income.gold.add(
+                    format!(
+                        "Deal from {} ({} {turns} left)",
+                        data::faction_name(state.player(deal.from).faction),
+                        deal.turns_left
+                    ),
+                    paid,
+                );
+            }
+        }
+    }
+    income
 }
 
 /// Other living empires that know a tech (what drives its diffusion discount).
@@ -1363,7 +1455,7 @@ fn undiscounted_production_cost(
     } else {
         faction_cost
     };
-    let full = if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    let full = if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         full / 2
     } else {
@@ -1453,11 +1545,16 @@ pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     }
 }
 
-/// Items that can never be bought, only produced: the Heir, initial Walls and world wonders.
+/// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
+/// world wonders (and the retired Heir).
 pub fn is_unbuyable(item: ProductionItem) -> bool {
     item == (ProductionItem::Unit {
         unit: UnitKind::HeirToTheThrone,
-    }) || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
+    }) || item
+        == (ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        })
+        || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
         || data::is_great_work_item(item)
 }
 
@@ -1589,7 +1686,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
-    if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         production.add("Repair (50%)", production.total / 2 - production.total);
     }
@@ -1815,6 +1912,34 @@ pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
     state.player(owner).great_work_completed.is_some()
 }
 
+/// Why `owner` can never build this world wonder: another empire completed it, or `owner`
+/// already completed its one. `None` while it is still open to `owner` (it may be blocked for now).
+pub fn great_work_closed<R: Reason>(
+    state: &GameState,
+    owner: PlayerId,
+    building: BuildingKind,
+) -> Option<R> {
+    if let Some(winner) = state
+        .players
+        .iter()
+        .find(|p| p.great_work_completed == Some(building))
+    {
+        return Some(R::word(|| {
+            format!(
+                "{} was completed by {}; only one can stand in the world",
+                data::building_name(building),
+                data::faction_name(winner.faction)
+            )
+        }));
+    }
+    if great_work_done(state, owner) {
+        return Some(R::word(|| {
+            "This empire has already completed its world wonder".into()
+        }));
+    }
+    None
+}
+
 /// City requirements independent of research, also used by unlock forecasts.
 pub fn building_blocker(
     state: &GameState,
@@ -1851,23 +1976,8 @@ fn building_check_at_era<R: Reason>(
         return Some(R::word(|| reason.into()));
     }
     if data::is_great_work(building) {
-        if let Some(winner) = state
-            .players
-            .iter()
-            .find(|p| p.great_work_completed == Some(building))
-        {
-            return Some(R::word(|| {
-                format!(
-                    "{} was completed by {}; only one can stand in the world",
-                    data::building_name(building),
-                    data::faction_name(winner.faction)
-                )
-            }));
-        }
-        if great_work_done(state, city.owner) {
-            return Some(R::word(|| {
-                "This empire has already completed its world wonder".into()
-            }));
+        if let Some(closed) = great_work_closed::<R>(state, city.owner, building) {
+            return Some(closed);
         }
         if let Some(other) = building_limit_holder(state, city.owner, city.id, building) {
             let status = if other.producing.is_some_and(data::is_great_work_item) {
@@ -1948,7 +2058,21 @@ fn building_check_at_era<R: Reason>(
     {
         return Some(R::word(|| reason));
     }
+    if building == BuildingKind::WallsOfConstantinople && !is_own_original_capital(city) {
+        return Some(R::word(|| CONSTANTINOPLE_ONLY.into()));
+    }
     None
+}
+
+/// Refusal for the Walls of Constantinople outside Byzantium's own original capital.
+pub const CONSTANTINOPLE_ONLY: &str = "Only in Byzantium's first capital";
+/// Refusal for Walls work where the Walls of Constantinople stand: they keep these Walls.
+pub const CONSTANTINOPLE_KEEPS_WALLS: &str = "The Walls of Constantinople keep these Walls";
+
+/// Whether `city` is its owner's own original capital: founded by that empire as its first
+/// capital (a captured or moved capital is not). The Walls of Constantinople stand only here.
+pub fn is_own_original_capital(city: &City) -> bool {
+    city.original_capital && city.founder == city.owner
 }
 
 fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
@@ -2119,6 +2243,12 @@ pub(crate) fn production_check_at_era<R: Reason>(
     {
         return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
     }
+    if city.has_constantinople_walls()
+        && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))
+    {
+        // They raise, repair and rebuild the Walls themselves (`rules::cities::constantinople_walls_turn`).
+        return Some(R::word(|| CONSTANTINOPLE_KEEPS_WALLS.into()));
+    }
     match item {
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
@@ -2168,9 +2298,6 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 city.population
             )
         })),
-        ProductionItem::Unit {
-            unit: UnitKind::HeirToTheThrone,
-        } => heir_check(state, city),
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -2184,34 +2311,6 @@ pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
         .units_of(owner)
         .filter(|u| data::pays_upkeep(u.kind))
         .count()
-}
-
-/// The Heir: one at a time. He is retrained only once no Heir of this Byzantium exists anywhere,
-/// held by anyone, and no other city of the empire is already building one.
-fn heir_check<R: Reason>(state: &GameState, city: &City) -> Option<R> {
-    if let Some(heir) = crate::goals::heir(state, city.owner) {
-        let own = heir.owner == city.owner;
-        return Some(R::word(|| {
-            if own {
-                "The Heir to the Throne still lives; disband him to train another".to_string()
-            } else {
-                "The Heir to the Throne lives, held by another; retake him instead".to_string()
-            }
-        }));
-    }
-    let heir = ProductionItem::Unit {
-        unit: UnitKind::HeirToTheThrone,
-    };
-    let elsewhere = state.cities_of(city.owner).find(|other| {
-        other.id != city.id
-            && (other.producing == Some(heir) || other.production_queue.contains(&heir))
-    })?;
-    Some(R::word(|| {
-        format!(
-            "A Heir to the Throne is already being trained in {}",
-            elsewhere.name
-        )
-    }))
 }
 
 /// Temporary completion gates. Queues retain these items and try later choices.

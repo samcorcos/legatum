@@ -40,7 +40,6 @@ export const UNIT_LORE: Record<UnitKind, string> = {
   AutonomousArmour: 'Armour that fights with no crew inside: the tank without the tanker.',
   CombatDrone: 'Swarms of cheap, armed machines that fly, spot and strike without a pilot.',
   HunterKiller: 'Four legs carry an autonomous weapon across the broken ground.',
-  HeirToTheThrone: 'Born in the purple chamber of the palace, the heir carries the legitimacy of the old empire.',
 };
 
 /** Faction pieces by display name (they replace an ordinary unit or building and read differently). */
@@ -88,6 +87,7 @@ export const BUILDING_LORE: Record<BuildingKind, string> = {
   ResearchLab: 'Research laboratories made invention a routine: Edison\'s Menlo Park in 1876 was the first.',
   YamRelayStation: 'Mongol yam stations stood every 25 to 40 km, so a rider with the khan\'s tablet could cover 300 km in a day.',
   ImperialDiwan: 'The Mughal diwan supervised the imperial revenue: records from regional courts met at the centre.',
+  WallsOfConstantinople: 'Theodosius II’s land walls, a moat and two lines of towered walls, turned back land assaults for a thousand years, until the cannon of 1453.',
   Roadworks: 'Rome laid some 80,000 km of paved road: the legions marched on them, and so did trade.',
 };
 
@@ -119,5 +119,6 @@ export const BUILDING_WHY: Record<BuildingKind, string> = {
   ResearchLab: 'The best Science building in the game: it speeds every later technology.',
   YamRelayStation: 'Roads link every city to it, and while it stands you score VP and every empire may cross your land at Peace.',
   ImperialDiwan: 'Whoever holds its city scores 2 VP; every owned city needs a Revenue Office before you can build it.',
+  WallsOfConstantinople: 'Byzantium’s first capital only: Walls that grow each era and mend themselves; 2 VP while they stand.',
   Roadworks: 'Roads to every city within 8 tiles: your armies move faster, but rivals use them too.',
 };

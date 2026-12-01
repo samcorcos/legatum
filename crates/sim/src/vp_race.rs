@@ -87,6 +87,12 @@ pub struct VpRaceTelemetry {
     /// from when the era was entered (Fight measures) or at any sampled time (the rest).
     #[serde(default)]
     pub peaks: BTreeMap<u8, BTreeMap<u8, BTreeMap<String, u32>>>,
+    /// Holding measures when an Age opens and 25 turns later, by seat and Age. An empire
+    /// eliminated before the later sample has no 25-turn row.
+    #[serde(default)]
+    pub holdings_at_entry: BTreeMap<u8, BTreeMap<u8, BTreeMap<String, u32>>>,
+    #[serde(default)]
+    pub holdings_after_25: BTreeMap<u8, BTreeMap<u8, BTreeMap<String, u32>>>,
     /// Decadence at the early turns (`EARLY_TURNS`), summed over empires.
     #[serde(default)]
     pub early: BTreeMap<u32, EarlyBite>,
@@ -249,6 +255,32 @@ impl Observer {
             for era in 2..=legatum_core::objectives::era_of(state, p.id)
                 .max(legatum_core::objectives::revealed_era(state))
             {
+                if let Some(record) = state.player(p.id).eras.get(&era) {
+                    let sample = if resolved_turn == record.entered {
+                        Some(&mut d.holdings_at_entry)
+                    } else if resolved_turn == record.entered + 25 {
+                        Some(&mut d.holdings_after_25)
+                    } else {
+                        None
+                    };
+                    if let Some(samples) = sample {
+                        let row = samples.entry(p.id.0).or_default().entry(era).or_default();
+                        for (name, probe) in probes() {
+                            if matches!(
+                                name.as_str(),
+                                "cities"
+                                    | "population"
+                                    | "territory"
+                                    | "Library"
+                                    | "University"
+                                    | "Bank"
+                                    | "ResearchLab"
+                            ) {
+                                row.insert(name, probe.progress(state, p.id, era));
+                            }
+                        }
+                    }
+                }
                 if state
                     .player(p.id)
                     .eras

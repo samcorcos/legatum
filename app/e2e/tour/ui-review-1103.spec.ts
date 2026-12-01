@@ -91,7 +91,8 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
       { type: 'GreatWorkLost', player: f.builder, of: f.builder, building: 'Pyramids', vp: 2 },
       { type: 'GreatWorkCompleted', player: f.captor, of: f.builder, building: 'Pyramids', vp: 2, again: true },
     ]);
-    await expect(page.locator('.moment-card')).toContainText(`Taken with ${f.cityName}`);
+    await expect(page.locator('.moment-card')).toContainText('World wonder taken');
+    await expect(page.locator('.moment-card')).toContainText(f.cityName);
     await page.waitForTimeout(600);
     await shot(page, size, 'm2-wonder-city-captured-by-you');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
@@ -105,7 +106,8 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
         { type: 'GreatWorkLost', player: l.builder, of: l.builder, building: 'Pyramids', vp: 2 },
         { type: 'GreatWorkCompleted', player: l.captor, of: l.builder, building: 'Pyramids', vp: 2, again: true },
       ]);
-      await expect(p.locator('.moment-card')).toContainText(`Lost with ${l.cityName}`);
+      await expect(p.locator('.moment-card')).toContainText('World wonder lost');
+      await expect(p.locator('.moment-card')).toContainText(l.cityName);
       await p.waitForTimeout(600);
       await shot(p, size, 'm3-wonder-city-taken-from-you');
     } finally { await context.close(); }

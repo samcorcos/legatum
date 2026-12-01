@@ -1,6 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, itemKey, itemName, SIEGE_USES_IRON } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle } from '../empires';
 import { tombWorking } from '../goalCities';
@@ -8,11 +8,12 @@ import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat } from '../diplomacy';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, tileIndex } from '../hex';
+import { reachTiles } from '../map/reach';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -36,7 +37,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
     if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
-    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0))
+    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
   return [...used];
@@ -103,7 +104,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : `restores up to ${p.heal} health`;
       const selectedPillager = ctx.selection?.kind === 'unit' && ctx.selection.id === pillager.id;
       return lesson('pillage', `Pillage the enemy ${imp}`,
-        `Pillaging an enemy ${imp} ${payout} and stops its resource bonus until repaired.`,
+        `Pillaging an enemy ${imp} ${payout} and stops its tile bonus until repaired.`,
         [
           { instruction: `${click} your ${itemName({ kind: 'Unit', unit: pillager.kind }, faction)}.`, target: { kind: 'tile', hex: pillager.pos } },
           { instruction: `${click} Pillage.`, key: ctx.touch ? undefined : 'Shift+P', target: control('pillage') },
@@ -208,14 +209,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
                 : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
         : (peaceOnly
             ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold terms.`
-                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold terms.`)
+                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`
+                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`)
             : (ctx.touch
                 ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-                : `Click ${rivalName} in the right sidebar to offer Open Borders or Gold terms.`));
+                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold a turn terms.`));
       const why = canQuote
-        ? 'Offer Open Borders, add Gold to treaties, or use What would it take? to check what Gold an AI rival would accept now.'
-        : 'Offer Open Borders to cross each other\'s land, or add Gold to Peace and Alliance offers.';
+        ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
+        : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
@@ -272,6 +273,30 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         ? `Siege helps this unit attack city Walls. The equipment costs ${unit.siege_offer.price.total} Gold.`
         : 'Siege helps this unit attack city Walls. Equipping it uses 1 Iron supply and rests the unit this turn.',
       [{ instruction: `${click} Siege under Improve.`, target: control('siege') }], 0);
+  }
+  if (selected && available('harrying') && isHorseMounted(unit.kind) && unit.occupation_lock == null) {
+    const reach = reachTiles(v, unit);
+    const target = v.units.find((e) => {
+      if (e.hp <= 0 || !isThreat(v, e.owner)) return false;
+      const idx = tileIndex(e.pos, v.width, v.height);
+      if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
+      return !v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0);
+    });
+    if (target) {
+      const targetName = itemName({ kind: 'Unit', unit: target.kind }, v.players.find((p) => p.id === target.owner)?.faction);
+      return lesson(
+        'harrying',
+        'Harrying overtakes fleeing enemies',
+        'Mounted charges pursue a reachable enemy past normal moves if it retreats this turn.',
+        [{
+          instruction: ctx.touch
+            ? `Tap the ${targetName}, then tap it again to charge.`
+            : `Right-click the ${targetName} to charge.`,
+          target: { kind: 'tile', hex: target.pos },
+        }],
+        0,
+      );
+    }
   }
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);

@@ -197,6 +197,7 @@ describe('errors, pruning, descriptions', () => {
   it('describes orders in plain words', () => {
     const v = view([unit(1)], [{ id: 5, owner: 0, name: 'Tithe' }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');
+    expect(describeOrder({ type: 'Raze', city: 5 }, v)).toBe('Raze Tithe');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'GreatLibrary' } }, v)).toBe(
       'Tithe: build Great Library',
     );

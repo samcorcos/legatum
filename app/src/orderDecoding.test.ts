@@ -17,3 +17,7 @@ it('keeps a city automation setting from a saved pending turn', () => {
 it('keeps a Gold gift, so an online gift reaches the host', () => {
   expect(decodeOrders([{ type: 'GiveGold', to: 1, amount: 120 }])).toEqual([{ type: 'GiveGold', to: 1, amount: 120 }]);
 });
+
+it('keeps a Raze order, so a guest who reconnects still sees the city it ordered razed', () => {
+  expect(decodeOrders([{ type: 'Raze', city: 7 }])).toEqual([{ type: 'Raze', city: 7 }]);
+});

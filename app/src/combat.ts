@@ -32,6 +32,11 @@ export const CITY_HP = RULES.cityHp;
 /** The Walls bar: level I and each level above it (core `combat::walls_max_hp`). */
 export const WALLS_BASE_HP = RULES.wallsBaseHp;
 export const WALLS_HP_PER_LEVEL = RULES.wallsHpPerLevel;
+/** Core `combat::CONSTANTINOPLE_WALLS_HP`: the Walls of Constantinople's bar at each Walls level (I to IX). */
+export const CONSTANTINOPLE_WALLS_HP: number[] = RULES.constantinopleWallsHp;
+/** Core `combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` and `CONSTANTINOPLE_WALLS_QUIET_TURNS`: they mend this share of the bar each turn once this many turns pass with no hit. */
+export const CONSTANTINOPLE_WALLS_RECOVERY_PERCENT: number = RULES.constantinopleWallsRecoveryPercent;
+export const CONSTANTINOPLE_WALLS_QUIET_TURNS: number = RULES.constantinopleWallsQuietTurns;
 /** HP a city regains at the end of a turn unless it took damage that turn or an at-war military unit is adjacent (core `data::CITY_HEAL`). */
 export const CITY_HEAL = RULES.cityHeal;
 

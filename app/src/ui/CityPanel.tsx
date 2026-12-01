@@ -13,7 +13,7 @@ import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE,
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
-import { improvementGain, improvementName, improvementShortTitle, improvementTitle, improvementUpgradeYields, improvementWhere, isDormant } from '../improvements';
+import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
 import { playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
@@ -35,7 +35,7 @@ import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking
 import { isPermanentlyUnavailable, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
-import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText, withArticle } from '../resources';
+import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -55,6 +55,8 @@ const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
 const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift-click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
+/** Why a + Queue button is greyed out once the queue holds its 50 items. */
+const QUEUE_FULL = 'The queue is full (50 items)';
 const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift-click adds to the queue. Greyed-out items show why they cannot start yet.';
 
 /**
@@ -264,8 +266,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>
       </div>)}
       {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{TOMB_CITY_NOTE}</span></div>}
-      {/* The fall of Constantinople: a Byzantine capital (or the Heir's refuge) says what taking it does, to everyone. */}
-      {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="unit-heirtothethrone" size={16} /><span>{fallLine}</span></div>}
+      {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
+      {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
       {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">
@@ -523,12 +525,21 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const sitePlace = (tile: CityView['pos']) => { const t = view.tiles[tileIndex(tile, view.width, view.height)]; return [t?.terrain ? TERRAIN_NAME[t.terrain] : null, t?.resource ? RESOURCE_INFO[t.resource].name : null, wonderWhere(tile)].filter(Boolean).join(', '); };
   const yamCard = listOptions.some((o) => o.item.kind === 'Wonder' && o.item.building === 'YamRelayStation') ? siteCard('YamRelayStation') : undefined;
   const placing = (building: BuildingKind) => place?.city === city.id && place.building === building;
+  const placingImprovement = (improvement: ImprovementKind) => place?.city === city.id && place.improvement === improvement;
   const startPlace = (building: BuildingKind, intent: 'build' | 'queue' | 'buy') => {
     setImproveHover(null);
     const s = useGame.getState();
     const cancel = placing(building) && place!.intent === intent;
     if (!cancel) placementReturnScroll.current = panel.current?.scrollTop ?? 0;
-    s.set({ place: cancel ? null : { city: city.id, building, intent, pick: null } });
+    s.set({ place: cancel ? null : { city: city.id, building, improvement: null, intent, pick: null } });
+    if (!cancel) s.jumpTo(city.pos);
+  };
+  const startPlaceImprovement = (improvement: ImprovementKind, intent: 'build' | 'queue' | 'buy') => {
+    setImproveHover(null);
+    const s = useGame.getState();
+    const cancel = placingImprovement(improvement) && place!.intent === intent;
+    if (!cancel) placementReturnScroll.current = panel.current?.scrollTop ?? 0;
+    s.set({ place: cancel ? null : { city: city.id, building: null, improvement, intent, pick: null } });
     if (!cancel) s.jumpTo(city.pos);
   };
   /** "Buy a tile" opens the same placement mode: the map prices every buyable tile and a click on one queues the purchase. */
@@ -536,19 +547,23 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     setImproveHover(null);
     const s = useGame.getState();
     placementReturnScroll.current = panel.current?.scrollTop ?? 0;
-    s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
+    s.set({ place: { city: city.id, building: null, improvement: null, intent: 'tile', pick: null } });
     s.jumpTo(city.pos);
   };
   const buyTile = (slot: 'row' | 'inline' | 'territory') => !observerActive && city.owner === view.me ? <CityBorders city={city} view={view} onChoose={startBuyTile} slot={slot} /> : null;
   // A lit tile clicked on the map becomes the order the placement was opened for (run by the effect above the early return).
   applyPlacePick.current = () => {
-    if (!place?.pick || place.city !== city.id || !place.building) return;
-    const o = siteOptions(place.building).find((x) => x.item.kind === 'Wonder' && hexEq(x.item.tile, place.pick!));
+    if (!place?.pick || place.city !== city.id) return;
+    const o = place.improvement
+      ? d.options.find((x) => x.item.kind === 'Improvement' && x.item.improvement === place.improvement && hexEq(x.item.tile, place.pick!))
+      : place.building
+        ? siteOptions(place.building).find((x) => x.item.kind === 'Wonder' && hexEq(x.item.tile, place.pick!))
+        : undefined;
     useGame.getState().set({ place: null });
     if (!o) return;
     if (place.intent === 'queue') append(o.item);
     else if (place.intent === 'buy') buy(o.item, null);
-    else buildNow(o.item);
+    else if (!buildNow(o.item)) advanceAfterBuild();
   };
   // Short of a strategic resource, the newest buildings that need it yield nothing: say so beside the building list.
   const idleBuildings = d.idle_buildings ?? [];
@@ -599,21 +614,26 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </Tip>
         {grow && <div className="production-secondary">
           <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title="Add Grow to the queue; with an item after it, it grows once and starts the next item." disabled={view.finished || queue.length >= 50} onClick={(event) => append(o.item, event.currentTarget)}>
-            {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}
+            {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : queue.length >= 50 ? 'Queue full' : '+ Queue'}
           </button>
         </div>}
         <EffectMore effect={summaryOf(o.item, owner?.faction)}><Amounts text={moreText(descriptionOf(o.item, owner?.faction), summaryOf(o.item, owner?.faction))} /></EffectMore>
         {grow && flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{`${name}: ${flash.label} in the queue`}</span>}
       </div>;
     }
-    const positions = queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []);
+    const imp = o.item.kind === 'Improvement' ? o.item : null;
+    const site = o.item.kind === 'Wonder' ? o.item : null;
+    const terrainUnplaced = !!imp && !o.improvement?.resource && !o.improvement?.repair;
+    const positions = terrainUnplaced
+      ? queue.flatMap((item, i) => item.kind === 'Improvement' && item.improvement === imp!.improvement && !view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource ? [i + 1] : [])
+      : queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []);
     const active = !!producing && positions.includes(1);
     const chosen = pendingQueue && positions.length > 0;
     const unlock = view.research.unlocks.find((u) => sameItem(u.item, o.item));
     const after = unlock?.cities?.find((c) => c.city === city.id);
     const purchase = purchases.options.get(itemKey(o.item))!;
     const { cost: price, reason, selected: selectedBuy } = purchase;
-    const duplicate = (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length > 0;
+    const duplicate = !terrainUnplaced && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length > 0;
     // G11: an item short of its strategic resource can't start now, but can wait behind other work.
     const resourceBlocked = !!o.resource_blocker && !active;
     const headOnly = queue.length === 0;
@@ -627,30 +647,30 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
     // 1000x600).
     const upkeepLine = o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
-    const imp = o.item.kind === 'Improvement' ? o.item : null;
-    const site = o.item.kind === 'Wonder' ? o.item : null;
     // Met rivals on the same wonder, with their public pace, fastest first (before the choice, not after the loss).
     const rivalBuilders = site && isGreatWork(site.building) ? rivalsOnWonder(view, site.building).map(rivalBuilderText) : [];
     // A tile-chosen build's card stands for every eligible tile until one is in the queue: its buttons open the placement.
-    const unplaced = !!site && !siteChosen(o);
-    const placingHere = !!site && placing(site.building);
-    const tile = imp?.tile ?? (unplaced ? undefined : site?.tile);
+    const unplaced = (!!site && !siteChosen(o)) || terrainUnplaced;
+    const placingHere = (!!site && placing(site.building)) || (terrainUnplaced && placingImprovement(imp!.improvement));
+    const openPlace = (intent: 'build' | 'queue' | 'buy') =>
+      terrainUnplaced ? startPlaceImprovement(imp!.improvement, intent) : startPlace(site!.building, intent);
+    const tile = terrainUnplaced ? undefined : (imp?.tile ?? (unplaced ? undefined : site?.tile));
     const picked = !!tile && !!improve.pick && hexEq(improve.pick, tile);
-    // Map-first: a row lights its tile on the map while hovered or focused.
+    // Map-first: a direct-row improvement lights its tile on the map while hovered or focused.
     const mapHover = tile ? { onPointerEnter: () => setImproveHover(tile), onPointerMove: () => setImproveHover(tile), onPointerLeave: () => setImproveHover(null), onFocus: () => setImproveHover(tile), onBlur: () => setImproveHover(null) } : {};
     const preview = o.improvement;
     const info = imp ? IMPROVEMENT_INFO[imp.improvement] : null;
-    const techKnown = !!info && view.research.known.includes(info.upgradeTech);
     // "+2 Production when built" (the number already includes a known upgrade), "+2 Production and +1 Iron supply when built" on the improvement of a strategic deposit,
     // or "+1 Food when built · Later: Irrigated Farm with Crop Rotation, +1 Food".
-    const impGain = imp && preview ? nileYields(owner?.faction, improvementGain(preview.resource, view.research.known)) : null;
-    const supplyGain = imp && preview && isStrategic(preview.resource) ? `+${supplyPerMine(view.players.find((p) => p.id === view.me)?.faction)} ${RESOURCE_INFO[preview.resource].name} supply` : '';
+    const impGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
+    const supplyGain = imp && preview?.resource && isStrategic(preview.resource) ? `+${supplyPerMine(view.players.find((p) => p.id === view.me)?.faction)} ${RESOURCE_INFO[preview.resource].name} supply` : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
+    const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
     const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(o.wonder.lost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
       gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
-      ...(techKnown || !YIELD_KEYS.some((k) => nileYields(owner?.faction, improvementUpgradeYields(preview.resource))[k]) ? [] : [`Later: ${info.upgradedName} with ${TECH_NAME[info.upgradeTech]}, ${yieldsText(nileYields(owner?.faction, improvementUpgradeYields(preview.resource)))}`]),
+      ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
     const against = owner ? pieceAgainst(owner.faction, o.item) : null;
     // A piece that renames its standard item (the Alpine Redoubt) has one quote, so only a distinct item gives a second price.
@@ -670,9 +690,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${o.supply_need ? ` Open ${o.supply_need} supply.` : ''}` : undefined}
         title={imp || site ? detail : undefined}
-        disabled={view.finished} onClick={(event) => { if (unplaced) { startPlace(site!.building, event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
-        <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
-        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
+        disabled={view.finished} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
+        <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
+        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span>{terrainUnplaced ? <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span> : <span className="prod-where">{improvementWhere(imp, city.pos)}</span>}</> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
         <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>
@@ -682,22 +702,23 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_remittance_gain && <span className="prod-upkeep gain" data-testid="office-remittance">Sends {city.revenue_office_remittance_gain} more Gold a turn to your treasury</span>}
         {imp && <span className="prod-upkeep none">{repair ? 'Repair · half cost' : 'No upkeep'}</span>}
-        <span className="prod-go" title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : 'Build →'}</span>
+        <span className="prod-go" title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainUnplaced ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : 'Build →'}</span>
       </button>
     </>;
-    return <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}`} key={key} data-item={key} data-picked={picked || undefined}
+    return <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}`} key={terrainUnplaced ? `terrain-place:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainUnplaced ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
       <div className="production-secondary">
-        <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? startPlace(site!.building, 'queue') : append(o.item, event.currentTarget)}>
-          {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}
+        <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
+          {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
+          {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : duplicate ? 'In the queue' : queue.length >= 50 ? 'Queue full' : '+ Queue'}
         </button>
         {!site || !isGreatWork(site.building) ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${price} of your ${purchase.gold} Gold, leaving ${purchase.gold - price}. ` : ''}${purchase.breakdown}`}>
           <button className={`btn-buy ${selectedBuy ? 'active' : ''}`} aria-pressed={selectedBuy}
             aria-label={`Buy ${name}${price === null ? '' : ` for ${price} Gold`}`}
             aria-describedby={`purchase-status-${city.id}`}
-            disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? startPlace(site!.building, 'buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
+            disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
             {selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}
           </button>
@@ -728,7 +749,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
         title={headOnly ? 'Nothing to queue behind yet. Start another build first.' : `Add to the end of the queue. It starts when you have spare ${o.supply_need ?? 'supply'}.`}
-        onClick={(event) => append(o.item, event.currentTarget)}>{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}</button>
+        onClick={(event) => append(o.item, event.currentTarget)}>{/* A greyed-out + Queue names its state on the button, like the build cards. */}{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : headOnly ? 'Queue after a build' : queue.length >= 50 ? 'Queue full' : '+ Queue'}</button>
     </div>;
   };
   /** A researched item this city can't choose yet: greyed out in its section, with the reason. */
@@ -794,7 +815,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
           <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({locked.cost} <YieldIcon k="production" size={11} />)</span></span>
         </Tip>
-        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? 'Production queue is full' : undefined} onClick={() => queueUpgrade(node, ancestors)}>+ Queue after {parentName}</button>
+        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : queue.length + missing.length > 50 ? 'Queue full' : `+ Queue after ${parentName}`}</button>
       </div>
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}
     </div>;
@@ -812,19 +833,61 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const renderBuildingPicker = (options: ProductionOption[], locked: UnavailableOption[]) =>
     nestBuildingUpgrades(withUnavailable(options, (o) => o.item, locked.filter((u) => !isPermanentlyUnavailable(u, faction)))).map((node) => renderBuildingNode(node));
 
-  /** Improvements: every worked, known resource tile this city can still improve, with what it adds. Resources lie dormant until then. */
+  /** Improvements: resources and pillaged repairs per tile, plus one map-placed card per non-resource terrain improvement. */
   const improvementOptions = listOptions.filter((o) => o.item.kind === 'Improvement');
+  const directImprovementOptions = improvementOptions.filter((o) => !!o.improvement?.resource || !!o.improvement?.repair);
+  const terrainImprovementOptions = improvementOptions.filter((o) => o.improvement && !o.improvement.resource && !o.improvement.repair);
+  const claimedImprovementTiles = new Set<string>();
+  for (const item of queue) {
+    if (item.kind === 'Improvement') claimedImprovementTiles.add(`${item.tile.q},${item.tile.r}`);
+  }
+  for (const ord of orders) {
+    if (ord.type === 'BuyItem' && ord.city === city.id && ord.item.kind === 'Improvement') {
+      claimedImprovementTiles.add(`${ord.item.tile.q},${ord.item.tile.r}`);
+    }
+  }
+  const terrainOrder: ImprovementKind[] = ['Farm', 'Mine', 'LumberMill', 'Aquaculture'];
+  const terrainPlaceCards = terrainOrder.flatMap((kind) => {
+    const remaining = terrainImprovementOptions.filter((o) => {
+      if (o.item.kind !== 'Improvement' || o.item.improvement !== kind) return false;
+      return !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`);
+    });
+    return remaining.length > 0 ? [remaining[0]] : [];
+  });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
   const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction); }).length;
-  const improvements = (city.owner === view.me && improvementOptions.length > 0) ? <section aria-label="Improvements" data-testid="improvements-group">
-    <Tip as="div" className="cp-sub" content={`A resource yields its bonus only once its tile is improved. A strategic deposit supplies its resource as soon as it is inside your borders. Its improvement (${['Mine', 'SaltpetreWorks', 'OilWell', 'QuartzMine'].map((k) => withArticle(IMPROVEMENT_INFO[k as ImprovementKind].name)).join(', ')}) adds its tile's yield and 1 more supply. Pick a tile here or click it on the map. Improvements upgrade by themselves with technology; a released tile keeps its improvement, and a captured city's land keeps it.`}>
-      Improvements <span className="cp-sub-note">· {dormant} resource tile{dormant === 1 ? '' : 's'} unimproved</span>
+  const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
+    o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
+  ).length;
+  const improvementsSubNote = dormant > 0 && terrainRemainingCount > 0
+    ? `${dormant} resource, ${terrainRemainingCount} terrain`
+    : dormant > 0
+      ? `${dormant} resource tile${dormant === 1 ? '' : 's'} unimproved`
+      : `${terrainRemainingCount} terrain tile${terrainRemainingCount === 1 ? '' : 's'} improvable`;
+  const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
+    <Tip as="div" className="cp-sub" content={<>
+      <p>Resources yield their bonus once improved. Strategic deposits supply their resource inside your borders; improving them adds yield and 1 more supply.</p>
+      <p>Pick a Farm, Mine, Lumber Mill or Aquaculture, then click a lit tile on the map.</p>
+      <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
+    </>}>
+      Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>
     </Tip>
-    <div className={`prod-list ${producing ? '' : 'choosing'}`}>{improvementOptions.map((o) => renderOption(o))}</div>
+    <div className={`prod-list ${producing ? '' : 'choosing'}`}>
+      {directImprovementOptions.map((o) => renderOption(o))}
+      {terrainPlaceCards.map((o) => renderOption(o))}
+    </div>
   </section> : null;
 
   /** Idle with nothing queued: the control sits on the "Choose what ... builds" line, so it never scrolls out of view above the cards and costs no extra row. */
   const idleChoice = city.owner === view.me && !producing && queue.length === 0;
+  // An automated idle city is not asking for a choice: the heading names its next pick, and the reason is one hover away,
+  // so the production choices keep their room at 1000x600.
+  const automating = !!buildFocus && idleChoice && productionWarning !== AUTOMATION_NO_CHOICE;
+  const autoHeading = !automating ? null : autoPick ? `Automate: ${itemName(autoPick, owner?.faction)} next` : 'Automate picks at Ready';
+  const autoPickReason = !automating || !autoPick ? null : autoPick.kind === 'Project' && autoPick.project === 'Gold'
+    ? 'Earns Gold while further investment would not pay back soon enough. Automate picks again at Ready.'
+    : autoPick.kind === 'Project' ? 'Grows sooner to work another tile. Automate picks again at Ready.'
+      : 'Invests in income and useful growth. Automate picks again at Ready.';
   const autoSelect = <button type="button" className="btn" id={`city-automation-${city.id}`} data-advisor="automate"
     aria-label={`Automate ${city.name}`} aria-pressed={!!buildFocus} title="Chooses economic buildings and tile improvements. Your queue goes first."
     disabled={view.finished} onClick={() => editOrders((list) => setCityAutomation(list, city.id, buildFocus ? null : 'Economy'))}>
@@ -841,10 +904,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const otherWonderItem = otherWonderCity?.detail
     ? [otherWonderCity.detail.producing, ...(otherWonderCity.detail.production_queue ?? [])].find((item): item is Extract<ProductionItem, { kind: 'Wonder' }> => item?.kind === 'Wonder' && isGreatWork(item.building))
     : undefined;
+  // A wonder this empire can never build (its one is used, or another empire completed that wonder) is hidden, not greyed out.
+  const closedWonder = (building: BuildingKind) => !!ownCompletedWonder || !!view.great_works?.some((w) => w.completed === building);
   const wonderBlocker = (building: BuildingKind): string => {
-    const winner = view.great_works?.find((w) => w.completed === building);
-    if (winner) return `${baseItemName({ kind: 'Building', building })} was completed by ${view.players.find((p) => p.id === winner.player)?.faction ?? 'another empire'}.`;
-    if (ownCompletedWonder) return 'Your empire has already completed its world wonder.';
     if (otherWonderCity) return `A world wonder is already being built or queued in ${otherWonderCity.name}.`;
     const tech = BUILDING_STATS[building].requires;
     if (tech && !view.research.known.includes(tech)) return `Needs ${TECH_NAME[tech]}.`;
@@ -859,6 +921,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const availableWonderCards: ReactNode[] = [];
   const unavailableWonderCards: ReactNode[] = [];
   for (const building of GREAT_WORKS) {
+    if (closedWonder(building)) continue;
     const option = listOptions.find((o) => o.item.kind === 'Wonder' && o.item.building === building);
     if (option) {
       availableWonderCards.push(renderOption(siteCard(building)));
@@ -871,9 +934,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <div className="production-blocker prod-unavailable">{wonderBlocker(building)}</div>
     </div>);
   }
-  const unavailableWondersReason = ownCompletedWonder
-    ? 'Wonder limit reached'
-    : otherWonderCity && otherWonderItem
+  const unavailableWondersReason = otherWonderCity && otherWonderItem
       ? `${otherWonderCity.name} ${otherWonderCity.detail?.producing && sameItem(otherWonderCity.detail.producing, otherWonderItem) ? 'is building' : 'queued'} ${baseItemName({ kind: 'Building', building: otherWonderItem.building }, faction)}`
       : null;
   const unavailableWondersLabel = `Unavailable wonder${unavailableWonderCards.length === 1 ? '' : 's'} (${unavailableWonderCards.length})${unavailableWondersReason ? ` · ${unavailableWondersReason}` : ''}`;
@@ -885,11 +946,13 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <p className="city-placement-note"><Amounts text={`You have ${tilePurchasePreview(city, view, orders, errors).funds} Gold. A greyed price costs more than that.`} /></p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
-    const name = baseItemName({ kind: 'Building', building: place.building! }, faction);
+    const name = place.improvement
+      ? IMPROVEMENT_INFO[place.improvement].name
+      : baseItemName({ kind: 'Building', building: place.building! }, faction);
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {name}</p>
       <p className="city-placement-instruction">Choose a tile for {name}: click a highlighted tile near {city.name}</p>
-      <p className="city-placement-note">Hover a highlighted tile to see what it gives up.</p>
+      <p className="city-placement-note">{place.improvement ? 'Hover a highlighted tile to see its yield bonus.' : 'Hover a highlighted tile to see what it gives up.'}</p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
   }
@@ -1063,7 +1126,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
-        <Tip as="div" className="cp-choose-title" content={owner?.faction === 'Egypt' ? EGYPT_BUILD_RULE : BUILD_RULE}>{buildFocus && idleChoice && productionWarning !== AUTOMATION_NO_CHOICE ? 'Chooses economic investments at Ready' : tombStopped ? 'Queue for after the tomb' : `Choose what ${city.name} builds`}</Tip>
+        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? (owner?.faction === 'Egypt' ? EGYPT_BUILD_RULE : BUILD_RULE)}>{autoHeading ?? (tombStopped ? 'Queue for after the tomb' : `Choose what ${city.name} builds`)}</Tip>
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
       <div className="cp-buyline">
@@ -1075,14 +1138,6 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </div>}
       </div>
       {idleChoice && buyTile('row')}
-      {idleChoice && autoPick && <div className="cp-block cp-auto-note">
-        {itemName(autoPick, owner?.faction)}: {autoPick.kind === 'Project' && autoPick.project === 'Gold'
-          ? 'earn Gold while further investment would not pay back soon enough.'
-          : autoPick.kind === 'Project' ? 'grow sooner to work another tile.'
-            : 'invest in income and useful growth, allowing for build time.'}
-      </div>}
-
-
       {growOption && <><div className="cp-sub">Growth</div><div className="prod-list">{renderOption(growOption)}</div></>}
       <div className="cp-sub"><span>Units</span>{idleChoice && buyTile('inline')}</div>
       <div className={`prod-list ${producing ? '' : 'choosing'}`}>
@@ -1106,7 +1161,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       })()}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders · held for <Amount sign="+" n={2} unit="VP" /></h3>
-        <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>
+        {ownCompletedWonder?.completed
+          ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
+          : availableWonderCards.length + unavailableWonderCards.length === 0
+            ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

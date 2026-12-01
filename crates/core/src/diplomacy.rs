@@ -85,6 +85,9 @@ pub enum Agreement {
 pub const DEALS_OFF: &str = "Deals are off in this game";
 /// The most Gold one offer may carry either way.
 pub const MAX_DEAL_GOLD: i32 = 999;
+/// The most Gold per turn one offer may carry either way.
+pub const MAX_DEAL_GPT: i32 = 999;
+pub use crate::data::GPT_DEAL_TURNS;
 
 /// The terms of an active Alliance.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +237,10 @@ pub struct PeaceProposal {
     /// empire pays its absolute value to the proposer. Omitted when 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gold: i32,
+    /// Deals: Gold per turn paid for `GPT_DEAL_TURNS` turns once the treaty takes effect.
+    /// Same sign convention as `gold`. Omitted when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gold_per_turn: i32,
     /// Peace only: the teams that have agreed so far, the proposer first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consents: Vec<TeamId>,
@@ -244,6 +251,17 @@ pub struct PeaceProposal {
     /// Filled in views and Peace events only: the two teams bound by this Peace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_teams: Vec<TeamId>,
+}
+
+/// An active Gold-per-turn transfer from a signed diplomatic deal (`GPT_DEAL_TURNS` turns).
+/// Paid during each economy phase while both empires are alive and not at War; cancelled
+/// immediately if War breaks out between their teams or either empire is eliminated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveGptDeal {
+    pub from: PlayerId,
+    pub to: PlayerId,
+    pub gold_per_turn: i32,
+    pub turns_left: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,6 +335,9 @@ pub struct DiplomacyState {
     /// other's land at Peace (`GameState::passage_allowed`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
+    /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gpt_deals: Vec<ActiveGptDeal>,
 }
 
 /// Why a pending offer ended: one of the two teams declared War on the other.
@@ -357,6 +378,7 @@ impl DiplomacyState {
             contacts: Some(BTreeSet::new()),
             calls: Vec::new(),
             open_borders: BTreeSet::new(),
+            gpt_deals: Vec::new(),
         }
     }
 
@@ -911,16 +933,31 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 "Breaking the Alliance",
             )?;
         }
-        Order::ProposeTreaty { kind, gold, .. } => {
-            if (*gold != 0 || *kind == TreatyKind::OpenBorders) && !state.setup.deals {
+        Order::ProposeTreaty {
+            kind,
+            gold,
+            gold_per_turn,
+            ..
+        } => {
+            if (*gold != 0 || *gold_per_turn != 0 || *kind == TreatyKind::OpenBorders)
+                && !state.setup.deals
+            {
                 return Err(DEALS_OFF.into());
             }
             if gold.abs() > MAX_DEAL_GOLD {
                 return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
             }
+            if gold_per_turn.abs() > MAX_DEAL_GPT {
+                return Err(format!(
+                    "An offer can carry at most {MAX_DEAL_GPT} Gold/turn"
+                ));
+            }
             check_kind_in(d, r, *kind)?;
             if *gold > 0 {
                 afford(state, player, *gold, "This offer")?;
+            }
+            if *gold_per_turn > 0 {
+                afford_gpt(state, player, *gold_per_turn, "This offer")?;
             }
             if *kind == TreatyKind::OpenBorders && !d.met(team, other) {
                 return Err(NOT_MET.into());
@@ -979,6 +1016,9 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             }
             if accept && p.gold < 0 {
                 afford(state, player, -p.gold, "Accepting this offer")?;
+            }
+            if accept && p.gold_per_turn < 0 {
+                afford_gpt(state, player, -p.gold_per_turn, "Accepting this offer")?;
             }
         }
         _ => return Err("Not a diplomatic order".into()),
@@ -1097,6 +1137,8 @@ fn check_alliance(
 
 pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
     let mut seen = BTreeSet::new();
+    let mut gpt_committed = 0_i32;
+    let gpt_cap = available_gpt(state, player);
     orders
         .iter()
         .enumerate()
@@ -1104,11 +1146,31 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         .filter_map(|(index, o)| {
             let result = check_order(state, player, o).and_then(|()| {
                 let other = other_team(state, state.team_of(player), o)?;
-                if seen.insert(other) {
-                    Ok(())
-                } else {
-                    Err("One diplomatic order per other team per turn".into())
+                if !seen.insert(other) {
+                    return Err("One diplomatic order per other team per turn".into());
                 }
+                let out_gpt = match o {
+                    Order::ProposeTreaty { gold_per_turn, .. } => (*gold_per_turn).max(0),
+                    Order::RespondToProposal {
+                        proposal,
+                        accept: true,
+                        ..
+                    } => state
+                        .diplomacy
+                        .as_ref()
+                        .and_then(|d| d.proposals.iter().find(|p| p.id == *proposal))
+                        .map_or(0, |p| (-p.gold_per_turn).max(0)),
+                    _ => 0,
+                };
+                if out_gpt > 0 {
+                    gpt_committed = gpt_committed.saturating_add(out_gpt);
+                    if gpt_committed > gpt_cap {
+                        return Err(format!(
+                            "Total Gold/turn offers ({gpt_committed} Gold/turn) exceed your net income ({gpt_cap} Gold/turn)"
+                        ));
+                    }
+                }
+                Ok(())
             });
             result.err().map(|message| OrderError { index, message })
         })
@@ -1203,6 +1265,9 @@ pub struct DiplomacyView {
     /// Public: every team pair (lower id first) with Open Borders (deals, rules 61).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_borders: Vec<(TeamId, TeamId)>,
+    /// Active Gold-per-turn obligations involving this team.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gpt_deals: Vec<ActiveGptDeal>,
     /// Deals are on in this game (`GameSetup::deals`): Gold in offers, gifts to met empires not
     /// at War, and Open Borders.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1240,6 +1305,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             peace_cooldowns: Vec::new(),
             met: Vec::new(),
             open_borders: Vec::new(),
+            gpt_deals: Vec::new(),
             deals: false,
             actions: Vec::new(),
         };
@@ -1281,6 +1347,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
                 to: other,
                 kind,
                 gold: 0,
+                gold_per_turn: 0,
             });
         }
         // Deals: listed only in games with them, so other games' views are unchanged.
@@ -1289,6 +1356,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
                 to: other,
                 kind: TreatyKind::OpenBorders,
                 gold: 0,
+                gold_per_turn: 0,
             });
             orders.push(Order::BreakTreaty {
                 with: other,
@@ -1399,6 +1467,12 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .filter(|t| *t != team && d.met(team, *t))
             .collect(),
         open_borders: d.open_borders.iter().copied().collect(),
+        gpt_deals: d
+            .gpt_deals
+            .iter()
+            .filter(|g| state.team_of(g.from) == team || state.team_of(g.to) == team)
+            .cloned()
+            .collect(),
         deals: state.setup.deals,
         actions,
     }
@@ -2145,10 +2219,21 @@ pub fn resolve_boundary(
                 // Deals: the payer must still have the Gold after this turn's purchases. A Peace
                 // pays only when it is made, below.
                 let deal = deal_payment(&p, player);
+                let gpt_deal = deal_gpt_payment(&p, player);
                 let reason = reason.or_else(|| {
-                    (p.kind != TreatyKind::Peace)
-                        .then(|| deal_short(after, deal))
-                        .flatten()
+                    if p.kind == TreatyKind::Peace {
+                        return None;
+                    }
+                    deal_short(after, deal).or_else(|| {
+                        gpt_deal?;
+                        after.diplomacy = Some(std::mem::replace(
+                            &mut d,
+                            DiplomacyState::new(std::iter::empty()),
+                        ));
+                        let err = deal_gpt_short(after, gpt_deal);
+                        d = after.diplomacy.take().expect("diplomacy");
+                        err
+                    })
                 });
                 if let Some(reason) = reason {
                     d.proposals.remove(i);
@@ -2170,7 +2255,17 @@ pub fn resolve_boundary(
                     }
                     d.proposals.remove(i);
                     p = proposal_for_event(&d, p);
-                    if let Some(reason) = deal_short(after, deal) {
+                    let short = deal_short(after, deal).or_else(|| {
+                        gpt_deal?;
+                        after.diplomacy = Some(std::mem::replace(
+                            &mut d,
+                            DiplomacyState::new(std::iter::empty()),
+                        ));
+                        let err = deal_gpt_short(after, gpt_deal);
+                        d = after.diplomacy.take().expect("diplomacy");
+                        err
+                    });
+                    if let Some(reason) = short {
                         events.push(Event::ProposalInvalidated {
                             proposal: p,
                             effective_turn,
@@ -2184,6 +2279,7 @@ pub fn resolve_boundary(
                         effective_turn,
                     });
                     move_deal_gold(after, deal, events);
+                    add_deal_gpt(&mut d, gpt_deal);
                     for relation in ended {
                         let (ta, tb) = (relation.a, relation.b);
                         let teams: Vec<(PlayerId, TeamId)> =
@@ -2236,6 +2332,7 @@ pub fn resolve_boundary(
                         effective_turn,
                     });
                     move_deal_gold(after, deal, events);
+                    add_deal_gpt(&mut d, gpt_deal);
                     events.push(Event::BordersOpened {
                         a,
                         b,
@@ -2271,10 +2368,16 @@ pub fn resolve_boundary(
                     effective_turn,
                 });
                 move_deal_gold(after, deal, events);
+                add_deal_gpt(&mut d, gpt_deal);
                 events.push(Event::TreatyActivated { relation });
                 signed.push((p_from, p_to));
             }
-            Order::ProposeTreaty { kind, gold, .. } => {
+            Order::ProposeTreaty {
+                kind,
+                gold,
+                gold_per_turn,
+                ..
+            } => {
                 if d.proposals
                     .iter()
                     .any(|p| pair(p.from, p.to) == pair(team, other))
@@ -2307,6 +2410,7 @@ pub fn resolve_boundary(
                     respond_by: before.turn + 3,
                     relation_version: version,
                     gold,
+                    gold_per_turn,
                     consents: if kind == TreatyKind::Peace {
                         vec![team]
                     } else {
@@ -2342,6 +2446,7 @@ pub fn resolve_boundary(
     }
     end_warring_alliances(&mut d, after, effective_turn, events);
     close_lapsed_borders(&mut d, after, effective_turn, events);
+    cancel_lapsed_gpt_deals_in(&mut d, after);
     // Every offer between two teams whose relation changed this turn is withdrawn: a war
     // declaration (surprise or at the boundary), an Alliance left or bought peace ends them all,
     // so an answered or overtaken offer never waits in the inbox (playtest 8.9.2 alliance loop).
@@ -2437,6 +2542,37 @@ fn deal_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, Play
     }
 }
 
+/// Deals: who pays whom how much Gold per turn for `GPT_DEAL_TURNS` turns when `p` takes effect,
+/// accepted by `accepter` (payer, receiver, gold_per_turn), or `None` when 0.
+fn deal_gpt_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, PlayerId, i32)> {
+    match p.gold_per_turn {
+        0 => None,
+        g if g > 0 => Some((p.proposer, accepter, g)),
+        g => Some((accepter, p.proposer, -g)),
+    }
+}
+
+/// Available positive net Gold per turn an empire can commit to new GPT diplomatic deals.
+pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
+    crate::economy::player_income(state, player)
+        .gold
+        .total
+        .max(0)
+}
+
+/// Refuse a diplomatic GPT commitment exceeding the empire's positive net Gold per turn.
+fn afford_gpt(state: &GameState, player: PlayerId, gpt: i32, what: &str) -> Result<(), String> {
+    let available = available_gpt(state, player);
+    if available < gpt {
+        return Err(if available == 0 {
+            format!("{what} commits {gpt} Gold a turn; you have no spare Gold income to promise.")
+        } else {
+            format!("{what} commits {gpt} Gold a turn; you have {available} Gold a turn to spare.")
+        });
+    }
+    Ok(())
+}
+
 /// Why a deal's Gold can't be paid now: "<Empire> could not pay N Gold".
 fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
@@ -2444,6 +2580,18 @@ fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Opt
     (!p.alive || p.gold < n).then(|| {
         format!(
             "{} could not pay {n} Gold",
+            crate::data::faction_name(p.faction)
+        )
+    })
+}
+
+/// Why a deal's GPT commitment can't be honoured now: "<Empire> could not commit N Gold/turn".
+fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
+    let (payer, _, n) = deal?;
+    let p = state.player(payer);
+    (!p.alive || available_gpt(state, payer) < n).then(|| {
+        format!(
+            "{} could not commit {n} Gold/turn",
             crate::data::faction_name(p.faction)
         )
     })
@@ -2461,6 +2609,40 @@ fn move_deal_gold(
     state.player_mut(from).gold -= amount;
     state.player_mut(to).gold += amount;
     events.push(Event::GoldGiven { from, to, amount });
+}
+
+/// Record a new active 10-turn GPT deal obligation upon treaty acceptance.
+fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>) {
+    let Some((from, to, gold_per_turn)) = deal else {
+        return;
+    };
+    d.gpt_deals.push(ActiveGptDeal {
+        from,
+        to,
+        gold_per_turn,
+        turns_left: GPT_DEAL_TURNS,
+    });
+}
+
+/// Cancel active GPT deals when either empire is eliminated or their teams are at War.
+pub(crate) fn cancel_lapsed_gpt_deals_in(d: &mut DiplomacyState, state: &GameState) {
+    let mut deals = std::mem::take(&mut d.gpt_deals);
+    deals.retain(|deal| {
+        deal.turns_left > 0
+            && state.player(deal.from).alive
+            && state.player(deal.to).alive
+            && !d.at_war(state.team_of(deal.from), state.team_of(deal.to))
+    });
+    d.gpt_deals = deals;
+}
+
+/// Cancel active GPT deals on `state` (called before economy resolution).
+pub(crate) fn cancel_lapsed_gpt_deals(state: &mut GameState) {
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    cancel_lapsed_gpt_deals_in(&mut d, state);
+    state.diplomacy = Some(d);
 }
 
 /// Open Borders end when the pair goes to War, signs an Alliance (which includes passage), or a

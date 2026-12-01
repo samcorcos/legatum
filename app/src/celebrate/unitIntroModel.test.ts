@@ -64,13 +64,12 @@ it('keeps both introductions in a crowded queue and derives every stat from fact
   expect(unitIntroCopy(first.unitIntro!).description).toMatch(/shoot|shot/i);
 });
 
-it('covers every base and faction identity except the deferred Heir, including films not yet delivered', () => {
+it('covers every current base and faction identity, including films not yet delivered', () => {
   const identities = new Set<string>();
   for (const faction of FACTIONS) for (const kind of UNIT_KINDS) {
     const { after, event } = acquired(kind);
     after.players.find(p => p.id === base.me)!.faction = faction;
     const cards = unitIntroMoments([event], base, after, []);
-    if (kind === 'HeirToTheThrone') { expect(cards).toEqual([]); continue; }
     expect(cards).toHaveLength(1);
     const card = cards[0].unitIntro!;
     identities.add(card.id);

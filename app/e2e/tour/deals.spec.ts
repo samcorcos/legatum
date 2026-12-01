@@ -42,7 +42,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const field = panel.getByTestId('deal-gold');
     await expect(field).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true })).toBeVisible();
-    await field.getByRole('button', { name: 'You pay' }).click();
+    await field.getByRole('button', { name: 'You pay', exact: true }).click();
     await field.getByRole('button', { name: '10 Gold less' }).click();
     await expect(field.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept. You have 120 Gold.');
     await field.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -59,7 +59,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await shot(page, size, 'd1c-offer-cant-pay');
     await field.getByRole('spinbutton').fill('40');
 
-    await field.getByRole('button', { name: 'You ask' }).click();
+    await field.getByRole('button', { name: 'You ask', exact: true }).click();
     await expect(field.getByTestId('deal-forecast')).toHaveText('They pay you 40 Gold when they accept.');
     await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).locator('[data-gain-chip]')).toContainText('+40');
     await field.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -67,7 +67,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await shot(page, size, 'd1d-you-ask');
     await panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true })).toHaveCount(0);
-    await expect(panel.getByTestId('diplomacy-queued')).toHaveText('Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel');
+    await expect(panel.getByTestId('diplomacy-queued')).toHaveText('Open Borders offer: sent when you end the turn. You ask them for 40 Gold. Cancel');
     const errors = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat], errors: s.errors[s.seat] }; });
     expect(errors.orders).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: -40 }]);
     expect.soft(errors.errors, 'the offer validates').toEqual([]);

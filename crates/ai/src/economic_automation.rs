@@ -128,12 +128,12 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                     };
                     // A strategic improvement can also bring an existing idle industry back online.
                     // Use its real incremental yields rather than a military supply score.
-                    if view.supply.iter().any(|s| {
-                        s.resource == preview.resource && s.idle.len() == 1 && s.spare == -1
-                    }) && let Some(idle) = d
-                        .idle_buildings
-                        .iter()
-                        .find(|b| b.resource == preview.resource)
+                    if let Some(resource) = preview.resource
+                        && view
+                            .supply
+                            .iter()
+                            .any(|s| s.resource == resource && s.idle.len() == 1 && s.spare == -1)
+                        && let Some(idle) = d.idle_buildings.iter().find(|b| b.resource == resource)
                     {
                         gain += raw_gain(
                             view.rule_experiments
@@ -316,7 +316,7 @@ mod tests {
         };
         improvement.improvement = Some(ImprovementPreview {
             tile: off(9, 8),
-            resource: Resource::Copper,
+            resource: Some(Resource::Copper),
             gain: Yields::new(0, 2, 0, 0),
             repair: false,
             upgrade: None,
@@ -456,7 +456,7 @@ mod tests {
         repair.turns = 3;
         repair.improvement = Some(ImprovementPreview {
             tile: tile_hex,
-            resource: Resource::Iron,
+            resource: Some(Resource::Iron),
             gain: Yields::new(0, 2, 0, 0),
             upgrade: None,
             repair: true,
@@ -476,5 +476,31 @@ mod tests {
         // Once the enemy is cleared, automated economy chooses the repair.
         v.tiles[idx].blocked = false;
         assert_eq!(choose(&v, CityId(1)), Some(repair_item));
+    }
+
+    #[test]
+    fn picks_non_resource_terrain_improvement() {
+        let mut v = view();
+        only(&mut v, &[BuildingKind::Market]);
+        v.cities[0].detail.as_mut().unwrap().options[0].turns = 20;
+        let mut lumber = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+        let tile = off(9, 8);
+        lumber.item = ProductionItem::Improvement {
+            improvement: ImprovementKind::LumberMill,
+            tile,
+        };
+        lumber.cost = 40;
+        lumber.turns = 1;
+        lumber.improvement = Some(ImprovementPreview {
+            tile,
+            resource: None,
+            gain: Yields::new(0, 1, 0, 0),
+            repair: false,
+            upgrade: None,
+        });
+        let expected = lumber.item;
+        v.cities[0].detail.as_mut().unwrap().yields.total.production = 4;
+        v.cities[0].detail.as_mut().unwrap().options.push(lumber);
+        assert_eq!(choose(&v, CityId(1)), Some(expected));
     }
 }

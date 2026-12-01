@@ -20,7 +20,9 @@ export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
  * until its art pass) is dark like the World War era's olive (VII) beside it, told apart by hue; the Modern era's teal (VIII,
  * a placeholder too) is dark as well. */
 export const ERA_METAL = ['#a8692a', '#5c5853', '#aeb9c4', '#2f2c2a', '#c9a23a', '#3e4c57', '#6b7044', '#2f6f6a', '#e6f0f2'];
-const DARK_METAL = new Set([0, 1, 3, 5, 6, 7]);
+export const DARK_METAL = new Set([0, 1, 3, 5, 6, 7]);
+/** An era index clamped to the plaque's numerals (I to IX). */
+export const plaqueEra = (era: number) => Math.max(0, Math.min(ROMAN.length - 1, era));
 
 export const unitEra = (kind: UnitKind): number => unitEraTier(kind);
 
@@ -118,7 +120,7 @@ export const plaqueHeight = (w: number) => Math.max(11, Math.min(15, w * 0.78));
  * on the dark metals, ink on the light ones), so it never reads as the route preview's red-ringed turn numerals.
  */
 export function drawEraPlaque(ctx: CanvasRenderingContext2D, era: number, x: number, y: number, w: number, font: string) {
-  const e = Math.max(0, Math.min(6, era));
+  const e = plaqueEra(era);
   const h = plaqueHeight(w);
   const text = ROMAN[e];
   ctx.save();

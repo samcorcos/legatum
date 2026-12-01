@@ -1,12 +1,53 @@
 //! Read-only barbarian observations per game, from the event log only.
 
 use legatum_core::events::Defender;
-use legatum_core::{Event, PlayerId};
+use legatum_core::{Event, GameState, Hex, PlayerId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// "Early" losses: before this resolved turn.
 pub const EARLY_TURN: u32 = 50;
+/// "Late" camp-persistence measures (issue #675): from this resolved turn on.
+pub const LATE_TURN: u32 = 200;
+/// An empire military unit this close to a camp counts as near it: the camp's roam radius
+/// (3) plus two, the reach of a roamer's move or shot.
+pub const NEAR_CAMP: i32 = 5;
+/// The scripted AI considers a known camp for clearing when its nearest own city is this
+/// close (`crates/ai/src/barbarians.rs::CAMP_RANGE`; up to 4 more with good land behind it).
+pub const AI_CAMP_RANGE: i32 = 8;
+
+/// One barbarian camp's life, observed read-only from events and the state after each turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CampLife {
+    pub id: u32,
+    pub spawned: u32,
+    /// Resolved turn it was cleared or dispersed; `None`: still standing at game end.
+    pub ended: Option<u32>,
+    /// Cleared by a unit (true) or dispersed by borders (false); meaningful only if `ended`.
+    pub cleared: bool,
+    /// Raised by the Celtic rite rather than spawned naturally.
+    pub rite: bool,
+    /// Turn ends at which some team knew the camp.
+    pub known_turns: u32,
+    /// Closest any empire city stood to the camp at a turn end.
+    pub min_city_distance: Option<i32>,
+    /// Turn ends with an empire city within `AI_CAMP_RANGE`.
+    pub city_range_turns: u32,
+    /// Sum over turn ends of the tiles inside an empire city's land and work radius that this
+    /// camp denies (the camp tile itself or its guard, scout or raiders standing there).
+    pub blocked_tile_turns: u32,
+    /// Turn ends with at least one such tile, and the most in one turn.
+    pub blocked_turns: u32,
+    pub max_blocked: u32,
+    /// Sum over turn ends of empire military field units (not in a city) within `NEAR_CAMP`,
+    /// and the most at once.
+    pub near_unit_turns: u32,
+    pub max_near_units: u32,
+    /// The same three sums from `LATE_TURN` on.
+    pub late_turns_alive: u32,
+    pub late_blocked_tile_turns: u32,
+    pub late_near_unit_turns: u32,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BarbarianTelemetry {
@@ -21,6 +62,12 @@ pub struct BarbarianTelemetry {
     pub barbarian_units_killed: u32,
     /// Empire units killed in any fight with barbarians (attacking or defending).
     pub empire_units_killed: u32,
+    /// Empire units killed or settlers captured, by the era reached by half the living empires.
+    #[serde(default)]
+    pub empire_units_lost_by_era: BTreeMap<u8, u32>,
+    /// Cities captured or razed by barbarians, by that same world era.
+    #[serde(default)]
+    pub cities_lost_by_era: BTreeMap<u8, u32>,
     /// Of those, units that died attacking barbarians (the rest died defending).
     #[serde(default)]
     pub empire_units_killed_attacking: u32,
@@ -37,10 +84,19 @@ pub struct BarbarianTelemetry {
     pub early_losses: BTreeMap<u8, u32>,
     /// Per empire: Settlers lost to barbarians before `EARLY_TURN`.
     pub early_settler_losses: BTreeMap<u8, u32>,
+    /// One record per camp, in spawn order (diagnostic only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub camp_lives: Vec<CampLife>,
+    /// Empire military field-unit (not in a city) turn-ends from `LATE_TURN` on, and those
+    /// within `NEAR_CAMP` of any standing camp.
+    #[serde(default)]
+    pub late_military_unit_turns: u64,
+    #[serde(default)]
+    pub late_military_near_camp_turns: u64,
 }
 
 impl BarbarianTelemetry {
-    pub fn observe(&mut self, turn: u32, event: &Event) {
+    pub fn observe(&mut self, turn: u32, world_era: u8, event: &Event) {
         let early = turn < EARLY_TURN;
         let lost = |t: &mut Self, owner: PlayerId, settler: bool| {
             if early && !owner.is_barbarian() {
@@ -51,11 +107,22 @@ impl BarbarianTelemetry {
             }
         };
         match event {
-            Event::BarbarianCampSpawned { .. } => {
+            Event::BarbarianCampSpawned { camp, .. } => {
                 self.camps_spawned += 1;
                 self.first_camp_turn.get_or_insert(turn);
+                self.camp_lives.push(CampLife {
+                    id: *camp,
+                    spawned: turn,
+                    ..CampLife::default()
+                });
             }
-            Event::BarbarianCampCleared { unit, gold, .. } => {
+            Event::BarbarianCampCleared {
+                camp, unit, gold, ..
+            } => {
+                if let Some(life) = self.camp_lives.iter_mut().rev().find(|l| l.id == *camp) {
+                    life.ended = Some(turn);
+                    life.cleared = unit.is_some();
+                }
                 if unit.is_some() {
                     self.camps_cleared += 1;
                 } else {
@@ -67,7 +134,14 @@ impl BarbarianTelemetry {
             Event::BarbarianRaidLaunched { .. } => self.raids_launched += 1,
             Event::SettlerCaptured { from, to, .. } if to.is_barbarian() => {
                 self.settlers_captured += 1;
+                *self.empire_units_lost_by_era.entry(world_era).or_default() += 1;
                 lost(self, *from, true);
+            }
+            Event::CityCaptured { to, .. } if to.is_barbarian() => {
+                *self.cities_lost_by_era.entry(world_era).or_default() += 1;
+            }
+            Event::CityRazed { by, .. } if by.is_barbarian() => {
+                *self.cities_lost_by_era.entry(world_era).or_default() += 1;
             }
             Event::SettlerCaptured { from, .. } if from.is_barbarian() => {
                 self.settlers_rescued += 1;
@@ -123,6 +197,7 @@ impl BarbarianTelemetry {
                         self.barbarian_units_killed += 1;
                     } else {
                         self.empire_units_killed += 1;
+                        *self.empire_units_lost_by_era.entry(world_era).or_default() += 1;
                         self.empire_units_killed_attacking += u32::from(attacking);
                         *self.empire_losses_by_kind.entry(kind).or_default() += 1;
                         lost(self, owner, false);
@@ -130,6 +205,97 @@ impl BarbarianTelemetry {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Call once per resolved turn with the state after it (read-only).
+    pub fn observe_state(&mut self, turn: u32, state: &GameState) {
+        let Some(barbarians) = &state.barbarians else {
+            return;
+        };
+        let late = turn >= LATE_TURN;
+        // Field units: empire military not standing in a city (garrisons are not tied down).
+        let city_tiles: std::collections::BTreeSet<Hex> =
+            state.cities.values().map(|c| c.pos).collect();
+        let military: Vec<Hex> = state
+            .units
+            .values()
+            .filter(|u| {
+                !u.owner.is_barbarian()
+                    && legatum_core::rules::is_military(u.kind)
+                    && !city_tiles.contains(&u.pos)
+            })
+            .map(|u| u.pos)
+            .collect();
+        if late {
+            self.late_military_unit_turns += military.len() as u64;
+            self.late_military_near_camp_turns += military
+                .iter()
+                .filter(|p| {
+                    barbarians
+                        .camps
+                        .iter()
+                        .any(|c| c.pos.distance(**p) <= NEAR_CAMP)
+                })
+                .count() as u64;
+        }
+        let cities: Vec<_> = state
+            .cities
+            .values()
+            .filter(|c| !c.owner.is_barbarian())
+            .collect();
+        for camp in &barbarians.camps {
+            let Some(life) = self.camp_lives.iter_mut().rev().find(|l| l.id == camp.id) else {
+                continue;
+            };
+            life.rite = camp.rite.is_some();
+            if barbarians.known.values().any(|k| k.contains(&camp.pos)) {
+                life.known_turns += 1;
+            }
+            let nearest = cities.iter().map(|c| c.pos.distance(camp.pos)).min();
+            if let Some(d) = nearest {
+                life.min_city_distance = Some(life.min_city_distance.map_or(d, |m| m.min(d)));
+                if d <= AI_CAMP_RANGE {
+                    life.city_range_turns += 1;
+                }
+            }
+            let mut held: Vec<Hex> = vec![camp.pos];
+            held.extend(
+                camp.guard
+                    .iter()
+                    .chain(camp.scout.iter())
+                    .chain(camp.raiders.iter())
+                    .filter_map(|id| state.units.get(id))
+                    .map(|u| u.pos),
+            );
+            held.sort();
+            held.dedup();
+            let blocked = held
+                .iter()
+                .filter(|h| {
+                    state.map.get(**h).and_then(|t| t.city).is_some_and(|id| {
+                        cities.iter().any(|c| {
+                            c.id == id
+                                && c.pos != **h
+                                && c.pos.distance(**h) <= legatum_core::data::CITY_WORK_RADIUS
+                        })
+                    })
+                })
+                .count() as u32;
+            let near = military
+                .iter()
+                .filter(|p| p.distance(camp.pos) <= NEAR_CAMP)
+                .count() as u32;
+            life.blocked_tile_turns += blocked;
+            life.blocked_turns += u32::from(blocked > 0);
+            life.max_blocked = life.max_blocked.max(blocked);
+            life.near_unit_turns += near;
+            life.max_near_units = life.max_near_units.max(near);
+            if late {
+                life.late_turns_alive += 1;
+                life.late_blocked_tile_turns += blocked;
+                life.late_near_unit_turns += near;
+            }
         }
     }
 }

@@ -1,10 +1,10 @@
 # First-unit introductions (#500 / Draft #501)
 
-Approved scope: every current player-acquirable unit identity, including faction replacements; Heir remains deferred. This implementation is stacked on Draft #477 for the shared cinematic lifecycle and immutable R2 manifest loader. No game rules or unit balance change.
+Approved scope: every current player-acquirable unit identity, including faction replacements; Heir was retired from the unit roster. This implementation extends the shared cinematic lifecycle and immutable R2 manifest loader landed in #477. No game rules or unit balance change.
 
 ## Delivery contract
 
-The registry covers all 47 eligible identities; Heir remains excluded. Missing manifest entries reveal the data-derived card immediately, without placeholder URLs or substituted faction films. [Cinematic delivery](../../app/src/assets/cinematics/R2.md) records the manifest, dated verification evidence, commands and release boundaries. Adjacent prompt records retain rejected sources, selected cuts and historical deviations.
+The registry covers all 47 eligible identities; Heir is no longer in the unit roster. Missing manifest entries reveal the data-derived card immediately, without placeholder URLs or substituted faction films. [Cinematic delivery](../../app/src/assets/cinematics/R2.md) records the manifest, dated verification evidence, commands and release boundaries. Adjacent prompt records retain rejected sources, selected cuts and historical deviations.
 
 ## Behavior
 

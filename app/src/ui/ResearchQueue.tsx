@@ -4,6 +4,7 @@ import { firstScienceForecast } from '../research';
 import { useGame } from '../store';
 import type { Order, PlayerView, TechId } from '../types';
 import { Icon } from './bits';
+import { Tip } from './Tip';
 import { arrivalText, cheapestFirst, legalQueue, moveInQueue, queueRemovalHint, queueSchedule, removeFromQueue } from './eraResearch';
 
 /** Replace the research queue with `techs` (the one place the panel edits it). */
@@ -60,8 +61,13 @@ export function ResearchQueue({ view, orders, slotCount, landed }: { view: Playe
       <button className="icon-btn rq-remove" title={queueRemovalHint(r, queue, slot.tech)} disabled={disabled} aria-label={`Remove ${TECH_NAME[slot.tech]} from the queue`} onClick={() => editQueue(view, removeFromQueue(r, queue, slot.tech))}><Icon name="ui-cross" size={12} className="ui-mark" /></button>
       <small className="rq-arrival" data-testid="queue-arrival">{arrivalText(slot, noScience)}</small>
       <span className="research-queue-controls">
-        <button className="icon-btn" title="Research earlier" disabled={disabled || i === 0 || !movable(i, -1)} aria-label={`Move ${TECH_NAME[slot.tech]} earlier`} onClick={() => editQueue(view, moveInQueue(queue, i, -1))}><span aria-hidden="true">◀</span></button>
-        <button className="icon-btn" title="Research later" disabled={disabled || i === queue.length - 1 || !movable(i, 1)} aria-label={`Move ${TECH_NAME[slot.tech]} later`} onClick={() => editQueue(view, moveInQueue(queue, i, 1))}><span aria-hidden="true">▶</span></button>
+        {/* An arrow greyed out by the tree says which technology has to come first (hover or tap). */}
+        <Tip content={i > 0 && !movable(i, -1) ? `${TECH_NAME[slot.tech]} needs ${TECH_NAME[queue[i - 1]]} first.` : null}>
+          <button className="icon-btn" title={i > 0 && !movable(i, -1) ? undefined : 'Research earlier'} disabled={disabled || i === 0 || !movable(i, -1)} aria-label={`Move ${TECH_NAME[slot.tech]} earlier`} onClick={() => editQueue(view, moveInQueue(queue, i, -1))}><span aria-hidden="true">◀</span></button>
+        </Tip>
+        <Tip content={i < queue.length - 1 && !movable(i, 1) ? `${TECH_NAME[queue[i + 1]]} needs ${TECH_NAME[slot.tech]} first.` : null}>
+          <button className="icon-btn" title={i < queue.length - 1 && !movable(i, 1) ? undefined : 'Research later'} disabled={disabled || i === queue.length - 1 || !movable(i, 1)} aria-label={`Move ${TECH_NAME[slot.tech]} later`} onClick={() => editQueue(view, moveInQueue(queue, i, 1))}><span aria-hidden="true">▶</span></button>
+        </Tip>
       </span>
     </li>)}</ol>
     {/* Every card has its own Research now and + Queue buttons, so an empty slot only says so. */}

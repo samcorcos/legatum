@@ -70,6 +70,7 @@ fn offer(s: &GameState, from: u8, to: u8, kind: TreatyKind) -> GameState {
                 to: TeamId(to),
                 kind,
                 gold: 0,
+                gold_per_turn: 0,
             }],
         )]),
     )

@@ -35,6 +35,9 @@ export function improvementReason(reason: string | null, resource: Resource | nu
   return `${subject} needs 1 ${resource}. ${state}: ${fix}.`;
 }
 
+/** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
+export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
   const next = unitStatsFor(faction, to), level = unit.level ?? 0;
   const total = (n: number) => n + strengthBonus(n, level);
@@ -64,6 +67,8 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   if (upgradeWhy?.startsWith('Upgrade needs ') && siegeWhy?.startsWith('Siege needs ') && upgradeWhy.slice('Upgrade'.length) === siegeWhy.slice('Siege'.length)) {
     upgradeWhy = siegeWhy = `Upgrade and Siege need ${upgradeWhy.slice('Upgrade needs '.length)}`;
   }
+  // The same territory rule blocks both: one line for both.
+  if (upgradeWhy === UPGRADE_TERRITORY && siegeWhy === 'Siege is equipped only in your own territory') upgradeWhy = siegeWhy = 'Upgrade and Siege: only in your territory';
   const upgradeChecklist = !!check && check.needs.filter((n) => !n.met).length > 1;
   const reasons = [...new Set([upgradeChecklist ? null : upgradeWhy, siegeWhy].filter((r): r is string => !!r))];
   const upgradeReasonId = upgradeChecklist ? `${id}-upgrade-needs` : upgradeWhy ? `${id}-${reasons.indexOf(upgradeWhy)}` : undefined;
@@ -172,7 +177,7 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
-    : !inTerritory ? 'Move into your territory'
+    : !inTerritory ? UPGRADE_TERRITORY
     : cost !== null && !affordable ? `Needs ${cost} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker;
   return { to, cost, needs, blocker, need };

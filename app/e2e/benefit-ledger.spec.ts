@@ -87,11 +87,14 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
       // A rule that only describes a unit this card unlocks lives on that unit's row, so Stealth Technology is two units (with their upgrade paths) and one rule.
       const stealth = dialog.locator('.era-card[data-tech="StealthTechnology"] .era-unlock');
       await expect(stealth).toHaveCount(3);
-      await expect(stealth.nth(0)).toContainText('Stealth Bomber');
-      await expect(stealth.nth(0)).toContainText('strikes 10 tiles; only Stealth Fighters stop it · uses Silicon');
-      await expect(stealth.nth(1)).toContainText('Stealth Fighter');
-      await expect(stealth.nth(1)).toContainText('strikes 7 tiles, guards 5 · uses Silicon');
-      await expect(stealth.nth(1)).toContainText('From Jet Fighter');
+      const bomber = stealth.filter({ hasText: 'Stealth Bomber' });
+      const fighter = stealth.filter({ hasText: 'Stealth Fighter' }).filter({ hasNotText: 'Stealth Bomber' });
+      await expect(bomber).toHaveCount(1);
+      await expect(bomber).toContainText('strikes and scouts anywhere on the map; only Stealth Fighters stop it · uses Silicon');
+      await expect(bomber).toContainText('From Jet Bomber');
+      await expect(fighter).toHaveCount(1);
+      await expect(fighter).toContainText('strikes 7 tiles, guards 5 · uses Silicon');
+      await expect(fighter).toContainText('From Jet Fighter');
       await expect(stealth.nth(2)).toContainText('Hangars hold 3 aircraft');
       await expect(dialog.locator('.era-card[data-tech="StealthTechnology"]')).not.toContainText('can upgrade');
     }

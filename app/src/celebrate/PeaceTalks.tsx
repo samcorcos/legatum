@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { clampDealGold, dealsOn, offerGoldForecast, withDealGold } from '../deals';
+import { clampDealGold, clampDealGpt, dealsOn, GPT_DEAL_TURNS, offerGoldForecast, offerGptForecast, withDealTerms } from '../deals';
 import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { useGame } from '../store';
@@ -139,7 +139,9 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   const accept = actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept);
   const decline = actions.find((a) => a.order.type === 'RespondToProposal' && !a.order.accept);
   const forecast = offerForecast(proposal, view, accept);
-  const gold = goldTerm(proposal, view)[0];
+  const goldTerms = goldTerm(proposal, view);
+  const gains = goldTerms.filter((t) => t.tone === 'gain');
+  const costs = goldTerms.filter((t) => t.tone === 'cost');
   const lead = empireMembers(view, team)[0];
   const respond = (action: DiplomaticAction | undefined) => {
     if (!action || action.blocked_reason) return;
@@ -154,8 +156,8 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
         <h1>{offerHeadline(proposal, view)}</h1>
         {lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
         <div className="pt-ledger">
-          <section><h2>{empireTitle(view, team)} gives</h2><p>Peace, guaranteed 10 turns</p>{gold?.tone === 'gain' && <p className="gain">{gold.text}</p>}</section>
-          <section><h2>You give</h2><p>Peace, guaranteed 10 turns</p>{gold?.tone === 'cost' && <p className="cost">{gold.text}</p>}</section>
+          <section><h2>{empireTitle(view, team)} gives</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
+          <section><h2>You give</h2><p>Peace, guaranteed 10 turns</p>{costs.map((c) => <p key={c.text} className="cost">{c.text}</p>)}</section>
         </div>
         {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}
         <div className="pt-actions">
@@ -175,18 +177,20 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
   const cancelButton = useRef<HTMLButtonElement>(null);
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const [gold, setGold] = useState(() => clampDealGold(initialGold));
+  const [goldPerTurn, setGoldPerTurn] = useState(0);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === team);
   const peaceAvailable = !!action && !action.blocked_reason;
   const forecast = offerGoldForecast(view, gold, orders);
+  const gptForecast = offerGptForecast(view, goldPerTurn, orders);
   const engineBlocked = action?.blocked_reason ?? (!action ? 'Peace is unavailable now.' : null);
-  const blocked = engineBlocked ?? forecast?.error ?? null;
+  const blocked = engineBlocked ?? forecast?.error ?? gptForecast?.error ?? null;
   const armies = armyLine(view, team);
   useEffect(() => {
     (blocked ? cancelButton.current : sendButton.current)?.focus({ preventScroll: true });
   }, [team]);
   const send = () => {
     if (!action || blocked) return;
-    useGame.getState().editOrders((current) => queueDiplomacy(current, withDealGold(action.order, clampDealGold(gold)), view));
+    useGame.getState().editOrders((current) => queueDiplomacy(current, withDealTerms(action.order, clampDealGold(gold), clampDealGpt(goldPerTurn)), view));
     close();
   };
   return <Plate view={view} team={team} mode="terms" onClose={close}>
@@ -201,15 +205,19 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
         <div className="pt-deal-summary" aria-label="Deal summary">
           <div className="pt-deal-side">
             <h2>You give</h2>
-            {gold > 0 ? <p className="cost">{gold} Gold</p> : <p className="pt-deal-none">No Gold</p>}
+            {gold > 0 && <p className="cost">{gold} Gold</p>}
+            {goldPerTurn > 0 && <p className="cost">{goldPerTurn} Gold a turn for {GPT_DEAL_TURNS} turns</p>}
+            {gold <= 0 && goldPerTurn <= 0 && <p className="pt-deal-none">No Gold</p>}
           </div>
           <div className="pt-deal-side">
             <h2>You demand</h2>
-            {gold < 0 ? <p className="gain">{-gold} Gold</p> : <p className="pt-deal-none">No Gold</p>}
+            {gold < 0 && <p className="gain">{-gold} Gold</p>}
+            {goldPerTurn < 0 && <p className="gain">{-goldPerTurn} Gold a turn for {GPT_DEAL_TURNS} turns</p>}
+            {gold >= 0 && goldPerTurn >= 0 && <p className="pt-deal-none">No Gold</p>}
           </div>
         </div>
         <div className="pt-add">
-          {dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} team={team} kinds={peaceAvailable ? ['Peace'] : []} /> : <p className="pt-deal-none">Peace has no Gold term in this game.</p>}
+          {dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} goldPerTurn={goldPerTurn} onGptChange={setGoldPerTurn} team={team} kinds={peaceAvailable ? ['Peace'] : []} /> : <p className="pt-deal-none">Peace has no Gold term in this game.</p>}
         </div>
         <footer className="pt-deal-foot">
           {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}

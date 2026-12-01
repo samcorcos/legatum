@@ -62,8 +62,11 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
       expect.stringMatching(/^Build an Imperial Diwan/),
     ]);
-    // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city.
-    expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual(['+1 Food in every city']);
+    // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
+    expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
+      '+1 Food in every city',
+      'Can build Farms on Grassland and Plains (+1 Food)',
+    ]);
     expect(sentence('India', 'CodeOfLaws')).toEqual([]);
     expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production', 'Train a Cataphract in any city: 33 strength, 4 moves']);
     expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 32 strength, 2 moves/);

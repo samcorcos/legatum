@@ -81,6 +81,9 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
+    /// Railways +1 Production bonus on Mines / Quartz Mines: known only for the viewer's own tiles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pillaged: bool,
@@ -102,7 +105,9 @@ pub struct PillagePreview {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementPreview {
     pub tile: Hex,
-    pub resource: crate::resources::Resource,
+    /// Known resource on the tile, if any (`None` for non-resource terrain improvements).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<crate::resources::Resource>,
     /// What the tile gains when built (or repaired), at the owner's current technology.
     pub gain: Yields,
     /// True when this item repairs a pillaged improvement (half Production/Gold cost).
@@ -394,9 +399,6 @@ pub struct UnitView {
     pub siege_offer: Option<SiegeOffer>,
     pub sight: Option<i32>,
     pub resting_heal: Option<Breakdown>,
-    /// An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heir_of: Option<PlayerId>,
     /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pillage: Option<PillagePreview>,
@@ -815,6 +817,14 @@ pub struct CityView {
     /// The city is building Walls. Public at the city, including through fog, like a wonder site.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_building: bool,
+    /// The Walls of Constantinople stand here (public, like Great Works): the Walls bar is
+    /// `combat::CONSTANTINOPLE_WALLS_HP` at its level and recovers on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub constantinople_walls: bool,
+    /// The Walls of Constantinople under construction here (public through fog, like a wonder
+    /// site): 1 footings, 2 half built, 3 nearly done; 0 when they are not being built.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub constantinople_walls_stage: u8,
     /// Currently in sight (otherwise only identity and ownership are current).
     pub visible: bool,
     pub detail: Option<Shared<CityDetail>>,
@@ -867,8 +877,12 @@ impl CityView {
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
-            walls_hp: combat::walls_hp(city.walls_level, city.walls_damage),
-            walls_max_hp: combat::walls_max_hp(city.walls_level),
+            walls_hp: combat::walls_hp_with(
+                city.walls_level,
+                city.walls_damage,
+                city.constantinople_walls,
+            ),
+            walls_max_hp: combat::walls_max_hp_with(city.walls_level, city.constantinople_walls),
             citadel: city.citadel,
             star_fort: city.star_fort,
             has_workshop: city.has_workshop,
@@ -877,9 +891,29 @@ impl CityView {
             great_works: Vec::new(),
             construction: None,
             walls_building: false,
+            constantinople_walls: city.constantinople_walls,
+            constantinople_walls_stage: 0,
             visible,
             detail: detail.map(Shared::from),
         }
+    }
+}
+
+/// The Walls of Constantinople's public construction stage in `c` (`CityView`): 0 when they are
+/// not being built, else 1 footings, 2 half built (40% of the cost), 3 nearly done (75%).
+fn constantinople_walls_stage(state: &GameState, c: &crate::state::City) -> u8 {
+    let item = ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    };
+    if c.producing != Some(item) {
+        return 0;
+    }
+    let cost = economy::city_production_cost(state, c, item).max(1);
+    let progress = c.production_stored.max(0) as i64 * 1000 / cost as i64;
+    match progress {
+        p if p >= 750 => 3,
+        p if p >= 400 => 2,
+        _ => 1,
     }
 }
 
@@ -1030,17 +1064,12 @@ pub struct ObjectiveProgress {
     pub ready: Option<bool>,
 }
 
-/// The viewer's own accounting for a gain-count objective. Kept separate from the progress
-/// contract used by AI planning and its fixture builders.
+/// The viewer's own holding total, kept separate from the progress contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObjectiveAccounting {
     pub era: u8,
     pub slot: u8,
-    pub baseline: u32,
     pub total: u32,
-    pub counting_since_turn: u32,
-    /// Other entered, unscored eras whose objectives restart if this era scores.
-    pub restart_eras: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1235,7 +1264,7 @@ pub struct PlayerView {
     /// next one.
     #[serde(default)]
     pub objective_progress: Vec<ObjectiveProgress>,
-    /// Own gain-count baselines and prospective effects on other open eras.
+    /// Own holding totals for World Age cards.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub objective_accounting: Vec<ObjectiveAccounting>,
     #[serde(default)]
@@ -1611,39 +1640,61 @@ fn improvement_view(
     state: &GameState,
     me: PlayerId,
     t: &crate::state::Tile,
-    seen: Option<(bool, bool)>,
+    seen: Option<(bool, Option<ImprovementKind>, bool)>,
 ) -> Option<TileImprovement> {
-    let (improved, pillaged) = seen?;
+    let (improved, terrain_improvement, pillaged) = seen?;
     if !improved {
         return None;
     }
-    let kind = crate::improvements::kind_for(t.resource?);
+    let kind = crate::improvements::tile_kind_with(state, t, terrain_improvement)?;
     let upgraded = t.owner == Some(me)
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
+    let railways = t.owner == Some(me)
+        && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
+        && state.player(me).techs.contains(&TechId::Railways);
     Some(TileImprovement {
         kind,
         upgraded,
+        railways,
         pillaged,
     })
 }
 
 /// The preview shown with an Improvement production option.
 fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<ImprovementPreview> {
-    let resource = state.map.get(tile)?.resource?;
+    let t = state.map.get(tile)?;
     let techs = &state.player(c.owner).techs;
-    let knows = |t: TechId| techs.contains(&t);
-    let kind = crate::improvements::kind_for(resource);
-    let upgrade_tech = crate::improvements::upgrade_tech(kind);
+    let knows = |tech: TechId| techs.contains(&tech);
+    let known_resource = t.resource.filter(|r| crate::resources::known(*r, knows));
+    let kind = if let Some(resource) = known_resource {
+        crate::improvements::kind_for(resource)
+    } else {
+        crate::improvements::terrain_kind(t.terrain)?
+    };
+    let (gain, upgrade_gain) = if let Some(resource) = known_resource {
+        (
+            crate::improvements::resource_yields(resource, knows),
+            crate::improvements::upgrade_yields(resource),
+        )
+    } else {
+        (
+            crate::improvements::terrain_yields(kind, knows),
+            crate::improvements::terrain_upgrade_yields(kind),
+        )
+    };
+    let upgrade = crate::improvements::upgrade_tech(kind)
+        .filter(|tech| !knows(*tech) && upgrade_gain != Yields::ZERO)
+        .map(|tech| ImprovementUpgrade {
+            tech,
+            name: crate::improvements::name(kind, true).to_string(),
+            gain: upgrade_gain,
+        });
     Some(ImprovementPreview {
         tile,
-        resource,
-        gain: crate::improvements::resource_yields(resource, knows),
-        repair: crate::improvements::is_repair(state, tile),
-        upgrade: (!knows(upgrade_tech)).then(|| ImprovementUpgrade {
-            tech: upgrade_tech,
-            name: crate::improvements::name(kind, true).to_string(),
-            gain: crate::improvements::upgrade_yields(resource),
-        }),
+        resource: known_resource,
+        gain,
+        repair: crate::improvements::is_repair_kind(state, tile, kind),
+        upgrade,
     })
 }
 
@@ -1815,30 +1866,15 @@ fn objective_accounting(state: &GameState, me: PlayerId) -> Vec<ObjectiveAccount
     let player = state.player(me);
     (2..=objectives::era_of(state, me).max(objectives::revealed_era(state)))
         .flat_map(|era| {
-            let Some(record) = player.eras.get(&era) else {
+            if !player.eras.contains_key(&era) {
                 return Vec::new();
-            };
-            let restart_eras: Vec<u8> = if record.scored.is_none() {
-                player
-                    .eras
-                    .iter()
-                    .filter_map(|(&other, r)| (other != era && r.scored.is_none()).then_some(other))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            }
             objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .filter_map(|o| {
-                    let (baseline, total) = o.count_accounting(state, me, era)?;
-                    Some(ObjectiveAccounting {
-                        era,
-                        slot: objectives::slot_in(&state.setup, era, o),
-                        baseline,
-                        total,
-                        counting_since_turn: record.counting_since,
-                        restart_eras: restart_eras.clone(),
-                    })
+                .map(|o| ObjectiveAccounting {
+                    era,
+                    slot: objectives::slot_in(&state.setup, era, o),
+                    total: o.progress(state, me, era),
                 })
                 .collect::<Vec<_>>()
         })
@@ -2025,11 +2061,11 @@ pub fn player_view_cached(
                     me,
                     t,
                     if vis {
-                        Some((t.improved, t.pillaged))
+                        Some((t.improved, t.terrain_improvement, t.pillaged))
                     } else {
                         memory
                             .filter(|_| explored)
-                            .map(|m| (m.improved, m.pillaged))
+                            .map(|m| (m.improved, m.terrain_improvement, m.pillaged))
                     },
                 ),
                 road: if explored { t.road } else { 0 },
@@ -2065,8 +2101,6 @@ pub fn player_view_cached(
             state.team_of(u.owner) == team
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
-                // The Heir's position is public to every empire, in fog too (user, 2026-10-22).
-                || u.kind == UnitKind::HeirToTheThrone
         })
         .map(|u| unit_view(state, me, u, supply.as_ref()))
         .collect();
@@ -2159,6 +2193,8 @@ pub fn player_view_cached(
                     building: BuildingKind::Walls | BuildingKind::UpgradeWalls
                 })
             );
+            observed.constantinople_walls = c.has_constantinople_walls();
+            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
             if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
                 let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
                 let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
@@ -2451,7 +2487,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                     state,
                     t.owner.unwrap_or(PlayerId(0)),
                     t,
-                    Some((t.improved, t.pillaged)),
+                    Some((t.improved, t.terrain_improvement, t.pillaged)),
                 ),
                 road: t.road,
                 blocked: t.owner.is_some_and(|owner| {
@@ -2539,6 +2575,8 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                     building: BuildingKind::Walls | BuildingKind::UpgradeWalls
                 })
             );
+            observed.constantinople_walls = c.has_constantinople_walls();
+            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
             if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
                 let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
                 let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
@@ -2662,7 +2700,6 @@ fn unit_view(
                 )
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
-        heir_of: u.heir_of,
         pillage: own
             .then(|| crate::rules::units::pillage_preview(state, me, u))
             .flatten(),
@@ -4114,14 +4151,7 @@ pub(crate) mod tests {
     fn standings_sum_teams() {
         let mut s = test_state(24, 16);
         s.players[1].faction_goal_done = true;
-        // The Remnant's goal is held by whoever holds its Heir: here the Remnant itself.
-        let heir = crate::game::spawn_unit(
-            &mut s,
-            P1,
-            UnitKind::HeirToTheThrone,
-            Hex::from_offset(3, 3),
-        );
-        s.units.get_mut(&heir).unwrap().heir_of = Some(P1);
+        // The Remnant's goal (a live goal) scores while its flag stands.
         s.turn = 42;
         let v = player_view(&s, P0);
         assert_eq!(v.standings.len(), 7);

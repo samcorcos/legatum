@@ -131,9 +131,7 @@ pub fn visible_events(
             }
             let visible = match event {
                 Event::WarDeclared { .. }
-                | Event::HeirBorn { .. }
                 | Event::CapitalFell { .. }
-                | Event::HeirRefuge { .. }
                 | Event::WarJoined { .. }
                 | Event::PeaceEstablished { .. }
                 | Event::TreatyActivated { .. }
@@ -749,6 +747,7 @@ mod tests {
             owner: tile_owner,
             ruin: false,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             city: Some(crate::state::CityMemory::from(&city)),
         });

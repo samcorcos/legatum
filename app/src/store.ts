@@ -21,6 +21,7 @@ import type {
   Faction,
   GameSetup,
   Hex,
+  ImprovementKind,
   Order,
   OrderError,
   PlayerView,
@@ -277,7 +278,7 @@ export interface State {
    * sets `pick`, which the panel turns into that order. Escape or a click elsewhere cancels. Buying a tile uses the same
    * mode (`intent: 'tile'`, no building): the map prices every tile the city can buy and a click on an affordable one queues it.
    */
-  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null } | null;
+  place: { city: number; building: BuildingKind | null; improvement?: ImprovementKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null } | null;
   /**
    * The city panel's Air wing on the map: which aircraft has its strike or rebase picker open (its
    * candidates are ringed and a click on one picks it) and the candidate a row or the pointer is on.
@@ -302,8 +303,6 @@ export interface State {
   eliminationTurns: Record<number, number>;
   resolvingToEnd: boolean;
   vpExpanded: boolean;
-  /** The Heir whose Disband is waiting for confirmation (it forfeits Byzantium's 2 VP). */
-  heirDisbandAsk: number | null;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
   goalDialog: 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
@@ -1678,7 +1677,6 @@ export const useGame = create<State>((set, get) => {
     eliminationTurns: {},
     resolvingToEnd: false,
     vpExpanded: false,
-    heirDisbandAsk: null,
     goalDialog: null,
     goalDialogUnit: null,
     goalDecisionSeen: {},

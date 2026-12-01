@@ -36,7 +36,8 @@ function line(entry: TechCardUnlock): string {
     .replace(/^Factories and Research Labs need no Coal or Oil$/, 'Factories and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
-    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%');
+    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
+    .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {

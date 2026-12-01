@@ -8,7 +8,7 @@ export type UnitIntroId = string;
 export interface UnitIntroCard { id: UnitIntroId; kind: UnitKind; faction: Faction }
 /** Reuse the existing art identity, including faction replacements; films may arrive later. */
 export const unitIntroId = (kind: UnitKind, faction: Faction): UnitIntroId | null =>
-  kind === 'HeirToTheThrone' ? null : unitArtSlug(kind, faction);
+  unitArtSlug(kind, faction);
 const eligibleIds = new Set(FACTIONS.flatMap(faction => UNIT_KINDS.map(kind => unitIntroId(kind, faction)).filter(id => id !== null)));
 const validHistory = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
