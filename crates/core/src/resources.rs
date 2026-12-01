@@ -54,12 +54,6 @@ impl Resource {
         Resource::Oil,
         Resource::Silicon,
     ];
-    pub const BONUS: [Resource; 4] = [
-        Resource::Wheat,
-        Resource::Cattle,
-        Resource::Stone,
-        Resource::Copper,
-    ];
     /// In era order (`ERA_RESOURCES`).
     pub const STRATEGIC: [Resource; 5] = [
         Resource::Iron,
@@ -611,16 +605,63 @@ impl ViewSupply {
         let mut supplied_counts = [0; Resource::ALL.len()];
         let mut used_counts = [0; Resource::ALL.len()];
         let mut reserved_counts = [0; Resource::ALL.len()];
-        for resource in Resource::ALL {
-            supplied_counts[resource as usize] = supplied(state, player, resource);
-            used_counts[resource as usize] = in_use(state, player, resource);
+        let p = state.player(player);
+        let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
+        let mut known_strategic = [false; Resource::ALL.len()];
+        for r in Resource::ALL {
+            known_strategic[r as usize] = is_strategic(r) && known_to(r, &p.techs);
         }
+        // Single pass over tiles for all strategic resources.
+        for (i, t) in state.map.tiles.iter().enumerate() {
+            let Some(resource) = t.resource else {
+                continue;
+            };
+            if t.owner != Some(player) || !known_strategic[resource as usize] {
+                continue;
+            }
+            let at = state.map.hex_at(i);
+            let centre = t
+                .city
+                .and_then(|c| state.cities.get(&c))
+                .is_some_and(|c| c.pos == at);
+            if !centre && tile_occupied_by_enemy(state, player, at) {
+                continue;
+            }
+            supplied_counts[resource as usize] += deposit_supply(
+                p.faction,
+                faction_rules_off,
+                (t.improved && !t.pillaged) || centre,
+            );
+        }
+        // Single pass over cities for building in_use and producing reservations.
         for city in state.cities_of(player) {
-            if let Some(resource) = city
-                .producing
-                .and_then(|item| item_need_for(state.player(player), item))
-            {
+            for tier in SUPPLY_TIERS {
+                if data::has_building(&city.buildings, tier)
+                    && let Some(r) = building_need_for(p, tier)
+                {
+                    used_counts[r as usize] += 1;
+                }
+            }
+            if let Some(resource) = city.producing.and_then(|item| item_need_for(p, item)) {
                 reserved_counts[resource as usize] += 1;
+            }
+        }
+        // Single pass over units and aircraft for in_use.
+        for u in state.units_of(player) {
+            if let Some(r) = unit_need(u.kind) {
+                used_counts[r as usize] += 1;
+            }
+            if u.siege
+                && let Some(r) = siege_need()
+            {
+                used_counts[r as usize] += 1;
+            }
+        }
+        for a in &state.aircraft {
+            if state.cities.get(&a.city).is_some_and(|c| c.owner == player)
+                && let Some(r) = unit_need(a.kind)
+            {
+                used_counts[r as usize] += 1;
             }
         }
         Self {
@@ -884,8 +925,41 @@ pub fn upgrade_blocker(
     to: UnitKind,
     earlier: i32,
 ) -> Option<String> {
+    upgrade_blocker_with_supply(state, p, unit, to, earlier, None)
+}
+
+pub(crate) fn upgrade_blocker_with_supply(
+    state: &GameState,
+    p: PlayerId,
+    unit: &Unit,
+    to: UnitKind,
+    earlier: i32,
+    supply: Option<&ViewSupply>,
+) -> Option<String> {
     let need = unit_upgrade_need_to(unit, to)?;
-    shortage_after(state, p, need, None, earlier)
+    shortage_after_with_supply(state, p, need, None, earlier, supply)
+}
+
+/// Whether `unit` upgrading to `to` has enough supply, without formatting a reason string.
+pub(crate) fn upgrade_has_supply(
+    state: &GameState,
+    p: PlayerId,
+    unit: &Unit,
+    to: UnitKind,
+    earlier: i32,
+    supply: Option<&ViewSupply>,
+) -> bool {
+    let Some(need) = unit_upgrade_need_to(unit, to) else {
+        return true;
+    };
+    if !known_to(need, &state.player(p).techs) {
+        return false;
+    }
+    let avail = supply.map_or_else(
+        || spare(state, p, need, None),
+        |s| s.spare(state, p, need, None),
+    );
+    avail - earlier >= 1
 }
 
 /// `shortage` for an order list: `earlier` supply users ahead of this one in the same list are
@@ -897,11 +971,6 @@ pub fn shortage_after_orders(
     earlier: i32,
 ) -> Option<String> {
     shortage_after(state, p, resource, None, earlier)
-}
-
-/// The supply upgrading this unit adds.
-pub fn unit_upgrade_need(unit: &Unit) -> Option<Resource> {
-    unit_upgrade_need_to(unit, data::unit_stats(unit.kind).upgrades_to?)
 }
 
 /// Additional supply for the final form of a multi-step upgrade.

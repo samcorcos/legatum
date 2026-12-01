@@ -13,15 +13,6 @@ use std::collections::BTreeMap;
 pub const THREAT_MEMORY_TURNS: u32 = 12;
 pub const MAX_THREAT_OBSERVATIONS: usize = 128;
 
-/// `team` sees what `other` sees: the same team, or an active Alliance (shared vision).
-pub fn shares_team_sight(state: &GameState, team: TeamId, other: TeamId) -> bool {
-    team == other
-        || state.diplomacy.as_ref().is_some_and(|d| {
-            d.relation(team, other)
-                .is_some_and(crate::diplomacy::shares_sight)
-        })
-}
-
 /// Whether an ordinary enemy unit is visible because it attacked this team last turn.
 pub fn attack_revealed_to(state: &GameState, team: TeamId, unit: &Unit) -> bool {
     unit.attack_revealed_turn == state.turn.checked_sub(1)
@@ -638,6 +629,7 @@ mod tests {
                 original_capital: true,
                 greece_captive_paid: Default::default(),
                 occupied_from: None,
+                walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
             },

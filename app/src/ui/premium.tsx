@@ -3,7 +3,7 @@
 // with a rising or falling arrow, the unique-piece card, the star divider and the parchment grain
 // (class `paper-grain`). New screens compose these instead of inventing their own treatments.
 import type { CSSProperties, ReactNode } from 'react';
-import { buildingStatsFor, costInFactionYield, costYield, itemIcon, unitStatsFor } from '../data';
+import { buildingStatsFor, costInFactionYield, costYield, effectiveUnitCost, itemIcon, unitStatsFor } from '../data';
 import { diffText, diffWas, pieceComparison, sameText, addsText, type DiffId, type PieceComparison, type Tone } from '../pieceCompare';
 import { itemArtUrl } from '../unlockArt';
 import { Crest, FactionSeal, Star, leaderPortraitUrl } from '../brand/ornaments';
@@ -162,7 +162,7 @@ function pieceStats(item: ProductionItem, faction: Faction): PieceStat[] {
   if (item.kind === 'Unit') {
     const u = unitStatsFor(faction, item.unit);
     const stats: PieceStat[] = [
-      { id: 'cost', ...costStat(faction, u.cost) },
+      { id: 'cost', ...costStat(faction, effectiveUnitCost(faction, item.unit)) },
       { id: 'moves', icon: 'mark-move', value: String(u.moves), label: u.moves === 1 ? 'move' : 'moves' },
       { id: 'strength', icon: 'unit-spearman', value: String(u.strength), label: 'strength' },
     ];

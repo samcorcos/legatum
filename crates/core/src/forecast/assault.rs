@@ -569,7 +569,9 @@ pub fn forecast_city_assault_supported(
                     continue;
                 }
                 if damage > 0 && !h.ranged {
-                    let mut u = view.units.iter().find(|u| u.id == h.unit).unwrap().clone();
+                    let Some(mut u) = view.units.iter().find(|u| u.id == h.unit).cloned() else {
+                        continue;
+                    };
                     u.hp -= damage;
                     hits.push(hit_for(view, city, &u, false, &backers));
                 } else {

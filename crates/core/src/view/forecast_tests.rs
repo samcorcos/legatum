@@ -34,7 +34,7 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
         c.producing = Some(ProductionItem::Unit {
             unit: UnitKind::Settler,
         });
-        c.production_stored = 97;
+        c.production_stored = 117;
         assert_eq!(
             detail(&s, id).yields.total.production,
             if id == first { 5 } else { 3 }
@@ -45,11 +45,11 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
     let first_forecast = detail(&s, first);
     let second_forecast = detail(&s, second);
     assert_eq!(s.hash(), hash, "forecasting must not mutate the game");
-    // The first Settler costs FIRST_SETTLER_PERCENT (100%) of 70.
-    assert_eq!(first_forecast.production_cost, Some(70));
+    // Two owned cities -> scale 1 (120) for the first Settler, scale 2 (170) for the second.
+    assert_eq!(first_forecast.production_cost, Some(120));
     assert_eq!(first_forecast.turns_to_complete, Some(1));
-    assert_eq!(second_forecast.production_cost, Some(120));
-    assert_eq!(second_forecast.turns_to_complete, Some(8));
+    assert_eq!(second_forecast.production_cost, Some(170));
+    assert_eq!(second_forecast.turns_to_complete, Some(18));
     let second_completion_turn = second_forecast.turns_to_complete.unwrap();
 
     let (next, events) = crate::rules::resolve_turn(&s, &BTreeMap::new());
@@ -63,7 +63,7 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
         assert_eq!(next.cities[&id].producing.is_none(), completed);
         assert_eq!(
             next.cities[&id].production_stored,
-            97 + forecast.yields.total.production
+            117 + forecast.yields.total.production
                 - if completed {
                     forecast.production_cost.unwrap()
                 } else {
@@ -71,7 +71,7 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
                 }
         );
     }
-    assert_eq!(detail(&next, second).production_cost, Some(120));
+    assert_eq!(detail(&next, second).production_cost, Some(170));
     let mut next = next;
     for turn in 2..=second_completion_turn {
         let (resolved, events) = crate::rules::resolve_turn(&next, &BTreeMap::new());

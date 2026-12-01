@@ -18,11 +18,6 @@ export const GIVE_GOLD_RULE = `Give Gold to a teammate. ${GIFT_ARRIVES}`;
 /** Deals: the same rule for another empire, in the Guide's words. */
 export const GIFT_RIVAL_RULE = GIFT_ARRIVES;
 
-/** Gold already queued as gifts this turn, to anyone. */
-export function queuedGifts(orders: Order[]): number {
-  return orders.reduce((n, o) => n + (o.type === 'GiveGold' ? o.amount : 0), 0);
-}
-
 /**
  * The forecast for a gift: what you keep and what the teammate has next turn (before either side's
  * income). Gold already promised in queued orders (gifts, offers you pay for) is not yours to keep.

@@ -317,7 +317,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'UpgradeUnit':
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
-      return `${unit(o.unit)}: buy Siege`;
+      return `${unit(o.unit)}: equip Siege`;
     case 'Pillage': {
       const subject = view.units.find((u) => u.id === o.unit);
       const p = subject?.pillage;

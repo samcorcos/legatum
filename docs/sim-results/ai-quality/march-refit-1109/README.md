@@ -1,6 +1,6 @@
 # Modernise before marching: gene `march_refit`, 2026-11-09
 
-**The gene code is not on master:** `march_refit` (`crates/ai/src/purchase_refit.rs` and its hooks) lives only on branch `claude/modernize-before-march`, left there because the measurement showed no gain. What was kept on master from this work: this directory, the Lab card `scenarios/lab/celts-parked-at-st-gallen.json` and the example `crates/sim/examples/parked_army_census.rs`. The rules-reference section the branch added (§10 "Modernise before marching") is also not on master.
+**The gene code is not on master:** `march_refit` (`crates/ai/src/purchase_refit.rs` and its hooks) lives only on branch `claude/modernize-before-march`, left there because the measurement showed no gain. What was kept on master from this work: this directory and the Lab card `scenarios/lab/celts-parked-at-st-gallen.json` (the example `crates/sim/examples/parked_army_census.rs` was later retired after `d85c40ab`; check out `d85c40ab` to reproduce the census). The rules-reference section the branch added (§10 "Modernise before marching") is also not on master.
 
 **Status:** gene `march_refit`, **default 0 (off)**, measured and left off. Branch `claude/modernize-before-march` from master `916e35431`. Code: `crates/ai/src/purchase_refit.rs` (new), hooks in `production.rs::plan_cities` (the pass, before `plan_modernization`), the routine purchase reserve and `item_value`; `scripted.rs` (`refit_reserve`); `war_diagnosis.rs` (the parked read in `war_trace`). Rules reference: `game-rules.md` §10 "Modernise before marching". Source: Fable review 2026-11-09, `docs/status/fable-review-2026-11-09/3-human-gap.md`, reason 6 and change 2.
 
@@ -34,7 +34,7 @@ Why nothing helps here (`war_trace` with `WAR_TRACE_DIAG=3`): the refit option n
 
 ## 200 Hard games per arm
 
-`legatum-sim --games 200 --seed 92000 --difficulty hard` (8 players, medium map), tapes replayed by `crates/sim/examples/parked_army_census.rs`. Per game, summed over the 8 seats. *Idle-army turns*: seat-turns with 3+ combat units within 3 tiles of a city of an empire at War with the seat and no attack by the seat's units that turn. Paired by seed, 95% intervals (`paired.py`, files `census-bit*.json`).
+`legatum-sim --games 200 --seed 92000 --difficulty hard` (8 players, medium map), tapes replayed by `crates/sim/examples/parked_army_census.rs` (retired after `d85c40ab`). Per game, summed over the 8 seats. *Idle-army turns*: seat-turns with 3+ combat units within 3 tiles of a city of an empire at War with the seat and no attack by the seat's units that turn. Paired by seed, 95% intervals (`paired.py`, files `census-bit*.json`).
 
 | Arm | Idle-army turns | Upgrades | Upgrade Gold | Captures | City attacks |
 |---|---|---|---|---|---|

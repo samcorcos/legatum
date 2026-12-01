@@ -43,7 +43,6 @@
   .topbar .stat, .topbar .research-chip { padding-inline: 10px; }
   .topbar .research-chip { flex: 1; }
   .research-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .research-prog { display: none; }
   .left-dock { width: min(320px, calc(100vw - 32px)); }
   .left-dock .unit-panel { position: static; width: 100%; display: block; max-height: 100%; overflow: auto; padding-top: 12px; }
   .left-dock .unit-panel .up-stats { display: flex; height: auto; margin-top: 12px; border: 0; }
@@ -80,7 +79,7 @@
   .topbar { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .topbar .brand { padding-inline: 12px; }
   .topbar .research-chip { flex: 1; gap: 8px; }
-  .topbar .research-prog, .research-chip .muted { display: none; }
+  .research-chip .muted { display: none; }
   .research-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .research-chip { flex-wrap: wrap; align-content: center; }
   .left-dock { width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: stretch; }
@@ -137,7 +136,6 @@
    Reserve a real row for each touch control: generic Tip flex styling must not
    replace the race grid, or its controls paint outside the short desktop rows. */
 @media (pointer: coarse) and (min-width: 961px) and (max-width: 1280px) {
-  :root .game .vp .vp-row { min-height: 44px; padding: 4px 8px; }
   .game .vp .vp-foot { flex-wrap: wrap; gap: 8px; }
 }
 
@@ -192,7 +190,6 @@
   .game .vp:not(.open) { height: 100px; max-height: 100px; border-width: 2px; }
   .game .vp:not(.open) > .ph, .game .vp:not(.open) > .hint { display: none; }
   .game .vp:not(.open) .vp-rows { display: grid; grid-template-columns: repeat(var(--vp-teams), minmax(0, 1fr)); padding: 0; flex: none; overflow: visible; }
-  .game .vp:not(.open) .vp-row { display: grid; justify-items: center; min-width: 0; min-height: 48px; padding: 3px 2px; grid-template-columns: 1fr; grid-template-rows: 22px 17px; row-gap: 2px; border: 0; }
   .game .vp:not(.open) .vp-label, .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-nobody, .game .vp:not(.open) .vhc-head { display: none; }
   .game .vp:not(.open) .vhc-who { grid-area: 1 / 1; justify-content: center; }
   .game .vp:not(.open) .vp-num { grid-area: 2 / 1; text-align: center; font-size: 10px; white-space: nowrap; }

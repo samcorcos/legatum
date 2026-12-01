@@ -81,12 +81,6 @@ export function priceLines(b: Breakdown): [string, number][] {
   return b.parts.filter(([, v], i) => i === 0 || v !== 0).map(([label, v]) => [label.replace(/ x (\d)/, ' × $1').replace(/: x(\d)/, ': ×$1'), v]);
 }
 
-/** One line for a hover: "275 Gold (Starting price 75, Population 4 × 25 +100, …)". */
-export function priceText(b: Breakdown): string {
-  const parts = priceLines(b).map(([l, v], i) => (i === 0 ? `${l} ${v}` : `${l} +${v}`));
-  return `${b.total} Gold${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`;
-}
-
 /** The public chip on a city's banner while an offer runs: "Being bought: 2 turns". */
 export function offerChip(view: Partial<Pick<PlayerView, 'city_offers'>>, city: number): string | null {
   const o = offerOn(view, city);

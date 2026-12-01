@@ -5,19 +5,19 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildCityKit, districtTiles } from './cityKit';
+import { buildImprovementKit, buildSettlementKit } from './cityKit';
 import { removeRockShards } from './removeRockShards';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { fromOffset, toOffset } from '../hex';
 import { neighborIndex } from '../map/grid';
 import { ColdField } from './coldField';
 import { RebuildTimer } from './rebuildPerf';
-import { viewDelta } from './rebuildDelta';
+import { anyStaticRebuild, staticRebuildPlan, viewDelta, type StaticRebuildPlan } from './rebuildDelta';
 import { refreshFogTiles } from './incrementalFog';
 import { refreshTerrainTiles } from './incrementalTerrain';
 import { refreshReliefTiles } from './incrementalRelief';
 import { terrainNormals, refreshTerrainNormals } from './terrainNormals';
-import { makeEdges, makeBorders } from './staticEdges';
+import { makeBorders, makeEdges, makeGrid } from './staticEdges';
 import { refreshMemory } from './refreshMemory';
 import { mapPlayerColor } from '../map/style';
 import { mapUnitArtSlug, mapUnitMiniatureUrl } from '../unitArt';
@@ -92,8 +92,10 @@ export class MapScene {
   private baseField: Field | null = null;
   private terrain: THREE.Mesh | null = null;
   private static_ = new THREE.Group();
+  private gridMesh: THREE.LineSegments | null = null;
   private roadMesh: THREE.Object3D | null = null;
   private cityMeshes: THREE.Object3D[] = [];
+  private improvementMeshes: THREE.Object3D[] = [];
   private dynamic = new THREE.Group();
   private flora: FloraRender | null = null;
   private floraCache = new FloraCache();
@@ -242,7 +244,6 @@ export class MapScene {
     const timer = new RebuildTimer();
     const next = worldFrom(view);
     const previous = this.world;
-    const priorView = this.view;
     timer.mark('worldMs');
     const sameDimensions = this.world?.w === next.w && this.world?.h === next.h;
     const changedTerrain: number[] = [];
@@ -280,20 +281,8 @@ export class MapScene {
     timer.mark('fieldMs');
     this.staticProfile = {};
     this.floraBuildMs = 0;
-    if (changedTerrain.length || delta!.staticChanged || delta!.fogTiles.some((i) => !previous!.fog[i] !== !next.fog[i])) {
-      const revealed = delta!.fogTiles.filter((i) => !previous!.fog[i] !== !next.fog[i]);
-      const roadNear = revealed.some((i) => (view.tiles[i]?.road ?? 0) > 0 || view.cities.some((c) => tileIndexOf(c.pos, next.w, next.h) === i));
-      const cityNear = view.cities.some((c, index) => {
-        const j = tileIndexOf(c.pos, next.w, next.h);
-        return revealed.includes(j) || (priorView && priorView.cities[index]
-          && districtTiles(priorView, previous!, priorView.cities[index]).join(',') !== districtTiles(view, next, c).join(','));
-      });
-      this.buildStatic(false, !delta!.staticChanged && !roadNear, !delta!.staticChanged && !cityNear);
-    }
-    else if (delta!.ownersChanged) {
-      this.rebuildBorders();
-      if (view.cities.some((c) => c.population >= 4 && this.cityOwnerChangedNear(c, previous!, next))) this.rebuildCities();
-    }
+    const plan = staticRebuildPlan(view, previous!, next, delta!, changedTerrain.length);
+    if (anyStaticRebuild(plan)) this.buildStatic(false, plan);
     timer.mark('staticMs');
     this.lastBuildProfile = { ...timer.spans, ...this.staticProfile };
     this.lastBuildProfile.floraMs = this.floraBuildMs;
@@ -333,76 +322,103 @@ export class MapScene {
     this.water.rebuild(f);
   }
 
-  private cityOwnerChangedNear(city: PlayerView['cities'][number], before: World, after: World): boolean {
-    const i = tileIndexOf(city.pos, after.w, after.h);
-    if (i < 0) return false;
-    return Array.from({ length: 6 }, (_, e) => neighborIndex(i, e, after.w, after.h))
-      .some((j) => j >= 0 && before.owner[j] !== after.owner[j]);
-  }
-
-  private rebuildCities() {
-    for (const mesh of this.cityMeshes) { this.static_.remove(mesh); disposeTree(mesh); }
-    this.cityMeshes = buildCityKit(this.view!, this.world!, (x, z) => this.heightAt(x, z));
-    this.static_.add(...this.cityMeshes);
-  }
-
   heightAt(x: number, z: number) { return this.field ? heightAt(this.field, x, z) : 0; }
 
   /** Grid, borders, forests, roads, fields and towns: everything that changes only when a turn resolves. */
-  private buildStatic(rebuild: boolean, keepRoad = false, keepCities = false) {
+  private buildStatic(rebuild: boolean, plan?: StaticRebuildPlan) {
     const started = performance.now();
     const wd = this.world!, view = this.view!;
-    const clear = floraClearings(view);
-    // The forest depends on known tiles and city clearings. Unit clearings update its
-    // matrices in place, so an ordinary view refresh does not rebuild the instances.
-    const floraKey = `${Array.from(wd.fog, (f) => Number(f > 0)).join('')}/${wd.cls.join(',')}/${[...clear.cityTiles].sort((a, b) => a - b).join(',')}`;
-    const reuseFlora = !rebuild && this.flora !== null && this.floraKey === floraKey;
-    const reuseRoad = !rebuild && keepRoad && this.roadMesh !== null;
-    const reuseCities = !rebuild && keepCities && this.cityMeshes.length > 0;
+    const p: StaticRebuildPlan = rebuild || !plan
+      ? { grid: true, borders: true, flora: true, roads: true, cities: true, improvements: true }
+      : plan;
+    const reuseGrid = !rebuild && !p.grid && this.gridMesh !== null;
+    const reuseBorders = !rebuild && !p.borders && this.borderMesh !== null;
+    const reuseRoad = !rebuild && !p.roads && this.roadMesh !== null;
+    const reuseCities = !rebuild && !p.cities;
+    const reuseImprovements = !rebuild && !p.improvements;
+
+    let clear: ReturnType<typeof floraClearings> | null = null;
+    let floraKey = this.floraKey;
+    let reuseFlora = !rebuild && !p.flora && this.flora !== null;
+    if (!reuseFlora) {
+      clear = floraClearings(view);
+      // The forest depends on known tiles and city clearings. Unit clearings update its
+      // matrices in place, so an ordinary view refresh does not rebuild the instances.
+      floraKey = `${Array.from(wd.fog, (f) => Number(f > 0)).join('')}/${wd.cls.join(',')}/${[...clear.cityTiles].sort((a, b) => a - b).join(',')}`;
+      reuseFlora = !rebuild && this.flora !== null && this.floraKey === floraKey;
+    }
+
     const retained = new Set<THREE.Object3D>([
+      ...(reuseGrid ? [this.gridMesh!] : []),
+      ...(reuseBorders ? [this.borderMesh!] : []),
       ...(reuseFlora ? [this.flora!.group] : []),
       ...(reuseRoad ? [this.roadMesh!] : []),
       ...(reuseCities ? this.cityMeshes : []),
+      ...(reuseImprovements ? this.improvementMeshes : []),
     ]);
     for (const o of [...this.static_.children]) {
       this.static_.remove(o);
       if (!retained.has(o)) disposeTree(o);
     }
+
+    const height = (x: number, z: number) => this.heightAt(x, z);
     const H = (x: number, z: number) => Math.max(0, this.heightAt(x, z));
-    const { grid, borders } = makeEdges(wd, (x, z) => this.heightAt(x, z));
-    this.borderMesh = borders;
-    this.static_.add(grid, borders);
-    const edgesMs = performance.now() - started;
+
+    const edgesStart = performance.now();
+    if (!reuseGrid && !reuseBorders) {
+      const { grid, borders } = makeEdges(wd, height);
+      this.gridMesh = grid;
+      this.borderMesh = borders;
+    } else if (!reuseGrid) {
+      this.gridMesh = makeGrid(wd, height);
+    } else if (!reuseBorders) {
+      this.borderMesh = makeBorders(wd, height);
+    }
+    this.static_.add(this.gridMesh!, this.borderMesh!);
+    const edgesMs = performance.now() - edgesStart;
+
+    const floraStart = performance.now();
     if (!reuseFlora) {
-      const floraStart = performance.now();
-      this.flora = createFlora(wd, H, clear, this.floraCache);
+      this.flora = createFlora(wd, H, clear!, this.floraCache);
       this.floraKey = floraKey;
+      removeRockShards(this.flora.group);
+      this.flora.update(this.uniforms.uTime.value, this.still, this.dist);
       this.floraBuildMs = performance.now() - floraStart;
     } else {
-      this.flora!.clearUnits(clear.units);
+      const unitClearings = clear ?? floraClearings(view);
+      this.flora!.clearUnits(unitClearings.units);
+      this.flora!.update(this.uniforms.uTime.value, this.still, this.dist);
       this.floraBuildMs = 0;
     }
-    removeRockShards(this.flora!.group);
-    this.flora!.update(this.uniforms.uTime.value, this.still, this.dist);
-    const floraMs = performance.now() - started - edgesMs;
-    this.roadMesh = reuseRoad ? this.roadMesh! : this.roads();
-    const roadsMs = performance.now() - started - edgesMs - floraMs;
-    this.cityMeshes = reuseCities ? this.cityMeshes : buildCityKit(view, wd, (x, z) => this.heightAt(x, z));
-    this.static_.add(this.flora!.group, this.roadMesh, ...this.cityMeshes);
-    this.staticProfile = { edgesMs, floraMs, roadsMs, citiesMs: performance.now() - started - edgesMs - floraMs - roadsMs,
+    const floraMs = performance.now() - floraStart;
+
+    const roadsStart = performance.now();
+    if (!reuseRoad) this.roadMesh = this.roads();
+    const roadsMs = performance.now() - roadsStart;
+
+    const citiesStart = performance.now();
+    if (!reuseCities) this.cityMeshes = buildSettlementKit(view, wd, height);
+    const citiesMs = performance.now() - citiesStart;
+
+    const improvementsStart = performance.now();
+    if (!reuseImprovements) this.improvementMeshes = buildImprovementKit(view, wd, height);
+    const improvementsMs = performance.now() - improvementsStart;
+
+    this.static_.add(this.flora!.group, this.roadMesh!, ...this.cityMeshes, ...this.improvementMeshes);
+    this.staticProfile = {
+      edgesMs,
+      floraMs,
+      roadsMs,
+      citiesMs,
+      improvementsMs,
+      totalStaticMs: performance.now() - started,
       ...(!reuseFlora ? {
         floraPlacementsMs: this.flora!.profile.placementsMs,
         floraInstancesMs: this.flora!.profile.instancesMs,
         floraFloorMs: this.flora!.profile.floorMs,
         floraRocksMs: this.flora!.profile.rocksMs,
-      } : {}) };
-
-  }
-
-  private rebuildBorders() {
-    if (this.borderMesh) { this.static_.remove(this.borderMesh); disposeTree(this.borderMesh); }
-    this.borderMesh = makeBorders(this.world!, (x, z) => this.heightAt(x, z));
-    this.static_.add(this.borderMesh);
+      } : {}),
+    };
   }
 
   private roads(): THREE.Object3D {

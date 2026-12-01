@@ -2,8 +2,8 @@
 // 2026-10-17, Fighter at T204: "it's not clear to me that anything happened after that"). One place
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
 import { RULES, UNIT_NAME } from './data';
-import { guardRange, isFighter, readyNotice, strikeRange } from './airText';
-import { distance, tileIndex, within } from './hex';
+import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
+import { distance, hexAt, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { isBarbarian, ownerName } from './barbarians';
 import { empireOfPlayer } from './empires';
@@ -11,7 +11,10 @@ import { pendingAirOrder } from './orders';
 import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, TechId, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
-export { isFighter, strikeRange, guardRange, readyNotice };
+export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
+
+/** Effective strike reach for target filtering (`Infinity` for unlimited-range aircraft). */
+const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean }
@@ -47,9 +50,10 @@ function airThreat(view: PlayerView, city: CityView): { empire: string; city: st
     const owner = view.players.find((p) => p.id === c.owner);
     const tiles = distance(c.pos, city.pos);
     const era = owner?.era ?? 0;
+    const unlimited = era >= stealth && hasUnlimitedAirRange('StealthBomber');
     const reach = (era >= stealth ? strikeRange('StealthBomber') : era >= jets ? strikeRange('JetBomber') : era >= airPower ? strikeRange('Bomber') : strikeRange('Biplane'))
       + (view.research.known.includes('StealthTechnology') ? guardRange('StealthFighter') : guardRange('Fighter'));
-    if (!owner || owner.era < flight || tiles > reach) continue;
+    if (!owner || owner.era < flight || (!unlimited && tiles > reach)) continue;
     if (!best || tiles < best.tiles) best = { empire: empireOfPlayer(view, c.owner), city: c.name, tiles };
   }
   return best;
@@ -76,7 +80,7 @@ export type AirState =
 export function airState(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[], held: Hold | undefined): AirState {
   const order = pendingAirOrder(orders, plane.id);
   if (order) return { kind: 'ordered', order };
-  const { hostile: struck, peaceful } = spotsIn(view, city, strikeRange(plane.kind), orders);
+  const { hostile: struck, peaceful } = spotsIn(view, city, effectiveRange(plane.kind), orders);
   // Barbarians never attack the Celts, so they neither wake a sleeping plane nor ask for an answer: the Strike picker
   // still lists them (`spotsIn`), but the card does not demand a decision over them.
   const spared = barbariansSpareMe(view);
@@ -95,18 +99,19 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** The one line of what the aircraft is doing now, with its job in plain words. */
 export function airHeadline(plane: AircraftView, city: CityView, state: AirState, view?: PlayerView): string {
   const name = city.name;
+  const unlimited = hasUnlimitedAirRange(plane.kind);
   if (isFighter(plane.kind)) {
     if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
     if (state.kind === 'ready') return `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
     return state.kind === 'guard' && state.asleep ? `Waiting on guard: covers ${guardRange(plane.kind)} tiles around ${name}` : `On guard: covers ${guardRange(plane.kind)} tiles around ${name}`;
   }
   if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn' : state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
-  if (state.kind === 'ready') return `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
-  if (state.kind === 'idle' && state.asleep) return 'Waiting: wakes when an enemy is within reach';
+  if (state.kind === 'ready') return unlimited ? `Ready: ${plural(state.targets, 'target')} visible` : `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
+  if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
   if (state.kind === 'idle' && state.held) return 'Holding this turn';
   // The target list below the headline must never contradict it: at Peace the empire is in range, it just is not a target yet.
   if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} in range, but you are at Peace`;
-  return `No targets within ${strikeRange(plane.kind)} tiles`;
+  return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
 /** "Byzantium is" / "Byzantium and Sparta are": who is in range but not at War with you. */
@@ -117,15 +122,22 @@ function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
 
 /** Why a Bomber (or a Fighter) has nothing to strike, when it is not just that nobody is there. */
 export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind, orders: Order[] = []): string {
+  const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
-  const { hostile, peaceful } = spotsIn(view, city, range, orders);
+  const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   if (peaceful.length) {
     const names = [...new Set(peaceful.map((s) => ownerName(view, s.owner)))];
     return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} in range but not at War with you: declare War to strike. The strike can go in the same turn.`;
   }
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
-  if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) return `Only barbarians are within ${range} tiles of ${city.name}, and they don't attack you. You can still strike them.`;
-  return `No enemy unit or city is visible within ${range} tiles of ${city.name}.`;
+  if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
+    return unlimited
+      ? 'Only barbarians are visible on the map, and they don\'t attack you. You can still strike them.'
+      : `Only barbarians are within ${range} tiles of ${city.name}, and they don't attack you. You can still strike them.`;
+  }
+  return unlimited
+    ? 'No enemy unit or city is visible on the map.'
+    : `No enemy unit or city is visible within ${range} tiles of ${city.name}.`;
 }
 
 /** The Fighter's guard line: whether enemy air power could reach this city (if known). */
@@ -163,15 +175,23 @@ export function fightersOnGuard(view: PlayerView, orders: Order[], held: Hold | 
 /** The hexes an open picker offers: targets within the aircraft's strike range (`peaceTeam`: needs a War declaration first), or own cities it can rebase to. */
 export function pickerCandidates(view: PlayerView, city: CityView, plane: AircraftView, what: AirPick, orders: Order[] = [], errors: { index: number }[] = []): { at: Hex; city?: CityView; peaceTeam?: number }[] {
   if (what === 'strike') {
-    const { hostile, peaceful } = spotsIn(view, city, strikeRange(plane.kind), orders);
+    const { hostile, peaceful } = spotsIn(view, city, effectiveRange(plane.kind), orders);
     return [...hostile.map((s) => ({ at: s.at })), ...peaceful.map((s) => ({ at: s.at, peaceTeam: s.team }))];
   }
   if (what === 'recon') return reconTargets(view, city, plane.kind).map((at) => ({ at }));
   return rebaseOptions(view, city, orders, errors).filter((option) => option.available).map(({ city: c }) => ({ at: c.pos, city: c }));
 }
 
-/** Every tile on the map an aircraft can scout: 1 to its strike range from its city, seen or not (core `validate_recon`). */
+/** Every tile on the map an aircraft can scout: 1 to its strike range from its city, or any other tile on the map for unlimited-range aircraft (core `validate_recon`). */
 export function reconTargets(view: PlayerView, city: CityView, kind: UnitKind): Hex[] {
+  if (hasUnlimitedAirRange(kind)) {
+    const out: Hex[] = [];
+    for (let i = 0; i < view.width * view.height; i++) {
+      const at = hexAt(i, view.width);
+      if (distance(at, city.pos) >= 1) out.push(at);
+    }
+    return out;
+  }
   return within(city.pos, strikeRange(kind)).filter((at) => distance(at, city.pos) >= 1 && tileIndex(at, view.width, view.height) >= 0);
 }
 
@@ -179,7 +199,10 @@ export function reconTargets(view: PlayerView, city: CityView, kind: UnitKind): 
 export function reconBlocker(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[] = []): string | null {
   if (view.finished) return 'Recon unavailable: the game is over.';
   if (pendingAirOrder(orders, plane.id)) return 'Recon unavailable: this aircraft already has an order this turn (one per aircraft).';
-  return reconTargets(view, city, plane.kind).length ? null : `Recon unavailable: no tile within ${strikeRange(plane.kind)} tiles of ${city.name} is on the map.`;
+  if (reconTargets(view, city, plane.kind).length) return null;
+  return hasUnlimitedAirRange(plane.kind)
+    ? 'Recon unavailable: no other tile is on the map.'
+    : `Recon unavailable: no tile within ${strikeRange(plane.kind)} tiles of ${city.name} is on the map.`;
 }
 
 /** Every own city in rebase range, including unavailable hangars and the reason they are full. */

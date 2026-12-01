@@ -22,6 +22,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
+  expect(turns).toContain('Open Diplomacy → Trade to compare Buy and Sell quotes across every met empire at once.');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -135,12 +136,13 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   expect(cities).toContain('Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away');
 });
 
-it('explains that the Mongols never have Walls and buy Siege from the Medieval era', () => {
+it('explains that the Mongols never have Walls and get cheaper horse-mounted units', () => {
   const combat = renderToStaticMarkup(<GuideContent section="combat" />);
   expect(combat).not.toContain('unless they capture');
+  expect(combat).toContain('Mongol horse-mounted units cost 33% less Production and Gold.');
   expect(combat).toContain('The Mongols never build or upgrade Walls, in any era');
   expect(combat).toContain('a walled city they capture loses its Walls');
-  expect(combat).toContain('They buy no Siege before the Medieval era.');
+  expect(combat).not.toContain('buy no Siege before the Medieval era');
 });
 
 it('explains Germany’s Forge replacement and double supply', () => {
@@ -212,7 +214,7 @@ it('always shows the occupation lock, and the World Ages entry only when that op
   const on = render();
   expect(on).toContain('Occupation lock.');
   expect(on).toContain('holding it down');
-  expect(on).toContain('it cannot move or disband');
+  expect(on).toContain('it cannot move, shoot, or disband');
   expect(on).toContain('it builds nothing and buys nothing');
   expect(on).toContain('as soon as you make Peace with the empire you took the city from');
   expect(on).not.toMatch(/at the defence ratio|scaled by the ratio|added up/);
@@ -235,4 +237,13 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
   expect(guide).toContain('A city gains 7% Food and Production for every other Indian city within 5 tiles.');
   expect(plainGuide).toContain('Corruption cuts all four yields by 10% per tile beyond 4 from the capital.');
   expect(cityGuide).toContain('New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart.');
+});
+
+it('explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
+  const victory = renderToStaticMarkup(<GuideContent section="victory" />);
+  expect(victory).toContain('Breach (take a city with Walls, or one whose Walls your team broke during this war)');
+  expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
+  expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
+  expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
+  expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
 });

@@ -1397,6 +1397,7 @@
   "cityHeal": 20,
   "cityHp": 200,
   "cityUpkeepFree": 6,
+  "cityUpkeepRateCap": 4,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 3,
@@ -5366,7 +5367,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -5496,7 +5497,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -5738,7 +5739,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -5868,7 +5869,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -6110,7 +6111,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -6240,7 +6241,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -6482,7 +6483,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -6612,7 +6613,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -6854,7 +6855,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -6984,7 +6985,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -7226,7 +7227,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -7356,7 +7357,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -7598,7 +7599,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -7728,7 +7729,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -7970,7 +7971,7 @@
         "cost": 540,
         "military": true,
         "moves": 2,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -8100,7 +8101,7 @@
         "cost": 636,
         "military": true,
         "moves": 2,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -8342,7 +8343,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -8472,7 +8473,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -8714,7 +8715,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -8844,7 +8845,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -9086,7 +9087,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -9216,7 +9217,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -9410,7 +9411,7 @@
     "Howitzer",
     "RocketArtillery"
   ],
-  "jetBomberRange": 9,
+  "jetBomberRange": 16,
   "jetFighterStrikeRange": 6,
   "keshig": {
     "cost": 164,
@@ -9421,9 +9422,8 @@
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
-  "mongolSiegeEra": 2,
-  "mongolSiegeReason": "No Siege before the Medieval era.",
   "mongolWallsReason": "The Mongols never build Walls",
+  "mongolsHorseCostPercent": 67,
   "mountedCityLabel": "Mounted against a city (-33%)",
   "mountedCityPenaltyPercent": 33,
   "mountedMoves": 4,
@@ -10027,10 +10027,10 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 69,
+  "saveVersion": 76,
   "settlerCostStep": 50,
   "siege": {
-    "baseGold": 160,
+    "baseGold": 0,
     "builtInEra": 4,
     "builtInNote": "covers Walls through level IV in the Industrial era, one more level in each later era",
     "usesIron": true
@@ -13872,7 +13872,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -14002,7 +14002,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -14244,7 +14244,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -14374,7 +14374,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -14616,7 +14616,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -14746,7 +14746,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -14988,7 +14988,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -15118,7 +15118,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -15360,7 +15360,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -15490,7 +15490,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -15732,7 +15732,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -15862,7 +15862,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -16104,7 +16104,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -16234,7 +16234,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -16476,7 +16476,7 @@
         "cost": 540,
         "military": true,
         "moves": 2,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -16606,7 +16606,7 @@
         "cost": 636,
         "military": true,
         "moves": 2,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -16848,7 +16848,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -16978,7 +16978,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -17220,7 +17220,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -17350,7 +17350,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -17592,7 +17592,7 @@
         "cost": 540,
         "military": true,
         "moves": 1,
-        "range": 9,
+        "range": 16,
         "ranged": 137,
         "requires": "JetEngines",
         "strength": 77,
@@ -17722,7 +17722,7 @@
         "cost": 636,
         "military": true,
         "moves": 1,
-        "range": 10,
+        "range": 20,
         "ranged": 184,
         "requires": "StealthTechnology",
         "strength": 104,
@@ -17761,6 +17761,7 @@
     }
   },
   "startGold": 60,
+  "stealthBomberRange": 20,
   "supply": {
     "buildingNeeds": {
       "Bank": "Niter",
@@ -18430,7 +18431,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18477,7 +18478,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18563,7 +18564,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18608,7 +18609,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18698,7 +18699,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18745,7 +18746,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18835,7 +18836,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18882,7 +18883,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18968,7 +18969,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19012,7 +19013,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19102,7 +19103,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19149,7 +19150,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19239,7 +19240,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19286,7 +19287,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19376,7 +19377,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19423,7 +19424,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19513,7 +19514,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19560,7 +19561,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19650,7 +19651,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19697,7 +19698,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19787,7 +19788,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19834,7 +19835,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 10 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -20584,7 +20585,7 @@
       "eraTier": 7,
       "military": true,
       "moves": 1,
-      "range": 9,
+      "range": 16,
       "ranged": 137,
       "requires": "JetEngines",
       "siegeBonus": 43,
@@ -20779,7 +20780,7 @@
       "eraTier": 8,
       "military": true,
       "moves": 1,
-      "range": 10,
+      "range": 20,
       "ranged": 184,
       "requires": "StealthTechnology",
       "siegeBonus": 58,
@@ -20832,6 +20833,9 @@
       "upgradesTo": "Infantry"
     }
   },
+  "unlimitedAirRange": [
+    "StealthBomber"
+  ],
   "wallTiers": [
     [
       0,

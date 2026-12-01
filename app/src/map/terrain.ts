@@ -103,7 +103,7 @@ const PAD = 72;
 export const CITY_WORLD = 92;
 export const CITY_DROP = 18;
 /** A town's footprint about its hex centre (world units): the land art and ruins beside a town keep clear of it. */
-export const TOWN_OVAL = townOval(CITY_WORLD, CITY_DROP);
+export const TOWN_OVAL = townOval(CITY_WORLD, cityDrawDrop());
 
 const TERRAIN_IDX: Record<Terrain, number> = {
   Ocean: 1,
@@ -1851,7 +1851,7 @@ export class TerrainCache {
     const stem = far ? markStem(tier) : cityStem(era, tier);
     const townScale = far ? 1 : cityDrawScale(stem);
     const ringScale = wallDrawScale(townScale);
-    const drop = far ? CITY_DROP : cityDrawDrop(townScale);
+    const drop = far ? CITY_DROP : cityDrawDrop();
     const size = spriteSize(CITY_WORLD * s * (far ? 1 : Math.max(townScale, ringScale)));
     const img = stem ? cityImage(stem, size) : null;
     const rstem = this.ringStem(i);

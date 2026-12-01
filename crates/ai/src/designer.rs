@@ -1,6 +1,6 @@
 //! The designer imitation seat: an opponent that plays the designer's recurring plays, for
-//! measurement only (the scenario gate's opponent column, `crates/sim/examples/scenario_gate.rs`,
-//! and `designer_predict`). No app game, difficulty or default uses it.
+//! measurement only (the scenario gate's opponent column, `crates/sim/examples/scenario_gate.rs`).
+//! No app game, difficulty or default uses it.
 //!
 //! It is Hard with a fixed gene set (`designer.json`) taken from his recorded games, as written up
 //! in `docs/playtests/human-reasoning.md` and the coach playbook (an early strike on an open

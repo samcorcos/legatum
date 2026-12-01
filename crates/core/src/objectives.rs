@@ -252,7 +252,9 @@ impl Objective {
             Objective::HumbleTheMighty => {
                 "Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP".into()
             }
-            Objective::Breach => "Breach: capture a walled city".into(),
+            Objective::Breach => {
+                "Breach: capture a city with Walls, or one whose Walls your team broke during this war".into()
+            }
             Objective::Cities { .. } => format!("Dominion: gain {n} {cities}"),
             Objective::Population { .. } => format!("Prosperity: grow your population by {n}"),
             Objective::Territory { .. } => format!("Frontier: gain {n} tiles of territory"),
@@ -493,9 +495,16 @@ pub fn prize_city(city: &crate::state::City) -> bool {
 
 /// Whether a city has Walls of any tier.
 pub fn walled_city(city: &crate::state::City) -> bool {
-    city.buildings
-        .iter()
-        .any(|b| data::building_family(*b) == BuildingKind::Walls)
+    city.wall_tier() > 0
+}
+
+/// Whether a city counts as walled when `captor` takes it: it currently has Walls, or `captor`'s
+/// team breached its Walls during the ongoing war.
+pub fn walled_for_capture(state: &GameState, city: &crate::state::City, captor: PlayerId) -> bool {
+    walled_city(city)
+        || city
+            .walls_breached_by
+            .is_some_and(|by| state.team_of(by) == state.team_of(captor))
 }
 
 /// The highest era any empire has reached: the newest World Age. Era 1 until one begins. Only
@@ -523,13 +532,19 @@ fn record_fights(state: &mut GameState, events: &[Event], vp: &CaptureVpSnapshot
     let mut taken: Vec<Taken> = Vec::new();
     for e in events {
         match e {
-            Event::CityCaptured { from, to, city, .. } => {
+            Event::CityCaptured {
+                from,
+                to,
+                city,
+                walled,
+                ..
+            } => {
                 let c = state.cities.get(city);
                 taken.push(Taken {
                     taker: *to,
                     victim: *from,
                     prize: c.is_some_and(prize_city),
-                    walled: c.is_some_and(walled_city),
+                    walled: *walled,
                 });
             }
             Event::CityRazed {

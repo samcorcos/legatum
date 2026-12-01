@@ -592,6 +592,7 @@ pub fn destroy_walls(city: &mut crate::state::City) {
     city.buildings.retain(|b| !data::is_walls_line(*b));
     city.walls_level = 0;
     city.walls_damage = 0;
+    city.walls_breached_by = None;
 }
 
 /// A unit's force against a city (user, 2026-11-11, Lucerne): the damage its attack would deal
@@ -849,11 +850,13 @@ fn apply_stage(
             .iter()
             .find(|f| f.target == Target::City(id))
             .map(|f| state.units[&f.attacker].owner);
-        destroy_walls(state.cities.get_mut(&id).expect("city exists"));
-        let c = &state.cities[&id];
+        let c = state.cities.get_mut(&id).expect("city exists");
+        destroy_walls(c);
+        c.walls_breached_by = by;
+        let owner = c.owner;
         events.push(Event::WallsBreached {
             city: id,
-            owner: c.owner,
+            owner,
             by,
         });
     }
@@ -1046,6 +1049,7 @@ fn heal_sparta_killers(
             state.units.get(id).is_some_and(|u| {
                 u.hp > 0
                     && u.owner != victim_owner
+                    && data::unit_class(u.kind) == Some(UnitClass::Melee)
                     && state.player(u.owner).faction == Faction::Sparta
                     && !state
                         .setup
@@ -1136,6 +1140,9 @@ pub fn ranged_target(
         .get(&unit)
         .filter(|u| u.owner == player)
         .ok_or_else(|| "That unit is not yours".to_string())?;
+    if let Some(reason) = super::occupation::ranged_refusal(state, u) {
+        return Err(reason);
+    }
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
@@ -1144,7 +1151,7 @@ pub fn ranged_target(
         return Err(format!("{} has no ranged attack", data::unit_name(u.kind)));
     }
     let dist = u.pos.distance(target);
-    if dist < 1 || dist > stats.range {
+    if dist < 1 || (!data::has_unlimited_air_range(u.kind) && dist > stats.range) {
         return Err(format!(
             "target is out of range: {dist} tiles away, range {}",
             stats.range
@@ -1558,7 +1565,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         .then(|| victim.name.clone());
         let (prize, walled) = (
             crate::objectives::prize_city(victim),
-            crate::objectives::walled_city(victim),
+            crate::objectives::walled_for_capture(state, victim, captor),
         );
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
@@ -1632,6 +1639,11 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.setup.rule_experiments.faction_rules_off,
         state.player(captor).faction,
     );
+    // Record walled status before Mongols strip Walls and before clearing siege breach state.
+    let walled = state
+        .cities
+        .get(&city)
+        .is_some_and(|c| crate::objectives::walled_for_capture(state, c, captor));
     // The captor takes the city, not its aircraft: they are lost with it.
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
@@ -1668,6 +1680,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     if slight_walls {
         destroy_walls(c);
     }
+    c.walls_breached_by = None;
     c.occupied_from = occupied_from;
     c.owner = captor;
     c.build_automation = None;
@@ -1711,7 +1724,10 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     if sparta {
         let mut healed = 0;
         for unit in state.units.values_mut() {
-            if unit.owner == captor && is_military(unit.kind) && unit.pos.distance(pos) <= 2 {
+            if unit.owner == captor
+                && data::unit_class(unit.kind) == Some(UnitClass::Melee)
+                && unit.pos.distance(pos) <= 2
+            {
                 if unit.hp < data::UNIT_HP {
                     healed += 1;
                 }
@@ -1726,6 +1742,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         from,
         to: captor,
         bounty: (bounty > 0).then_some(bounty),
+        walled,
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {
@@ -2177,33 +2194,6 @@ mod tests {
         assert_eq!(s.cities[&city_id].walls_level, 1);
     }
 
-    #[test]
-    fn mongols_cannot_buy_siege_before_medieval_even_after_a_workshop_capture() {
-        let mut s = game(&[0, 1]);
-        s.player_mut(PlayerId(0)).faction = Faction::Mongols;
-        let city_id = city(&mut s, 1, hex(5, 3), 2);
-        s.cities
-            .get_mut(&city_id)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Workshop);
-        assert!(!data::siege_available(Faction::Mongols, 0));
-
-        let mut events = Vec::new();
-        capture_city(&mut s, city_id, PlayerId(0), &mut events);
-
-        assert!(!data::siege_available(Faction::Mongols, 0));
-        assert!(data::siege_available(
-            Faction::Mongols,
-            data::MONGOL_SIEGE_ERA
-        ));
-        assert!(
-            events
-                .iter()
-                .any(|event| matches!(event, Event::CityCaptured { city, .. } if *city == city_id))
-        );
-    }
-
     fn forced_hit(
         state: &GameState,
         attacker: UnitId,
@@ -2301,7 +2291,7 @@ mod tests {
     }
 
     #[test]
-    fn sparta_ranged_hit_in_an_earlier_stage_shares_a_later_melee_kill() {
+    fn sparta_ranged_hit_does_not_share_kill_heal_with_melee_finisher() {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Sparta;
         let shooter = unit(&mut s, 0, UnitKind::Archer, hex(2, 3));
@@ -2323,7 +2313,76 @@ mod tests {
         let blow = forced_hit(&s, spearman, victim, 10, 0);
         apply_fights(&mut s, &[blow], &mut events);
         assert!(!s.units.contains_key(&victim));
-        assert_eq!((s.units[&shooter].hp, s.units[&spearman].hp), (90, 90));
+        assert_eq!(
+            (s.units[&shooter].hp, s.units[&spearman].hp),
+            (40, 100),
+            "only the melee infantry unit heals; ranged archers do not"
+        );
+    }
+
+    #[test]
+    fn sparta_kill_heal_is_strictly_melee_class() {
+        for (kind, should_heal) in [
+            (UnitKind::Spearman, true),
+            (UnitKind::Phalangite, true),
+            (UnitKind::Horseman, false),
+            (UnitKind::Tank, false),
+            (UnitKind::Archer, false),
+            (UnitKind::Artillery, false),
+            (UnitKind::Scout, false),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.player_mut(PlayerId(0)).faction = Faction::Sparta;
+            let attacker = unit(&mut s, 0, kind, hex(3, 3));
+            let victim = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
+            s.units.get_mut(&attacker).unwrap().hp = 40;
+            s.units.get_mut(&victim).unwrap().hp = 10;
+            let fight = forced_hit(&s, attacker, victim, 10, 0);
+            let mut events = Vec::new();
+            apply_fights(&mut s, &[fight], &mut events);
+            assert!(!s.units.contains_key(&victim));
+            let expected_hp = if should_heal { 100 } else { 40 };
+            assert_eq!(
+                s.units[&attacker].hp, expected_hp,
+                "Sparta kill heal for {kind:?}"
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::SpartaKillHeal { .. })),
+                should_heal,
+                "SpartaKillHeal event for {kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sparta_capture_heal_is_strictly_melee_class() {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Sparta;
+        s.player_mut(PlayerId(1)).faction = Faction::India;
+        let city_id = city(&mut s, 1, hex(5, 5), 3);
+        city(&mut s, 1, hex(9, 5), 3);
+        let melee = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
+        let mounted = unit(&mut s, 0, UnitKind::Horseman, hex(5, 4));
+        let ranged = unit(&mut s, 0, UnitKind::Archer, hex(6, 5));
+        let scout = unit(&mut s, 0, UnitKind::Scout, hex(5, 6));
+        for id in [melee, mounted, ranged, scout] {
+            s.units.get_mut(&id).unwrap().hp = 30;
+        }
+        let mut events = Vec::new();
+        capture_city(&mut s, city_id, PlayerId(0), &mut events);
+        assert_eq!(s.units[&melee].hp, 100, "nearby melee infantry heals");
+        assert_eq!(s.units[&mounted].hp, 30, "mounted does not heal");
+        assert_eq!(s.units[&ranged].hp, 30, "ranged does not heal");
+        assert_eq!(s.units[&scout].hp, 30, "scout does not heal");
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::SpartaConquest {
+                units_healed: 1,
+                ..
+            }
+        )));
     }
 
     #[test]
