@@ -72,6 +72,8 @@
   .sc-body { gap: 9px; }
   .sc-pieces { min-height: 34px; }
   .sc-row { padding-block: 5px; }
+  /* The advisor's note makes the foot taller: tighter gaps keep the sheet whole at 1000x600. */
+  .sc-body:has(.sc-coach) { gap: 6px; }
 }
 
 /* The primary's focus ring is gilt on a takeover, never the default red that reads as a warning. */
