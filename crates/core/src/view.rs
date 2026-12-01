@@ -1291,6 +1291,9 @@ pub struct PlayerView {
     pub standings: Shared<Vec<TeamStanding>>,
     pub winner: Option<TeamId>,
     pub finished: bool,
+    /// True once a single-player game has been resumed after victory ("One more turn").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued_after_victory: bool,
     /// The game's per-turn record for the post-game report. Rivals' numbers stay hidden during
     /// play, so it is set only once the game is finished (and only in the `Full` view).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2228,6 +2231,7 @@ pub fn player_view_cached(
             standings: Default::default(),
             winner: state.winner,
             finished: state.finished,
+            continued_after_victory: state.continued_after_victory,
             history: None,
         };
     };
@@ -2417,6 +2421,7 @@ pub fn player_view_cached(
         standings,
         winner: state.winner,
         finished: state.finished,
+        continued_after_victory: state.continued_after_victory,
         history: (state.finished && full).then(|| state.history.clone()),
     }
 }

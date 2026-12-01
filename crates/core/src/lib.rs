@@ -71,8 +71,9 @@ pub mod rules;
 /// 73: Occupation lock (#593): occupation-locked garrison units cannot shoot (`Order::RangedAttack`) or enable `Order::SetAutoFire`; `occupation::hold_locked_units` assigns `StandingOrder::Sleep` (never `AutoFire`) to all locked units and downgrades any existing `AutoFire` to `Sleep`. Save shape is unchanged.
 /// 74: Egypt Growth queue advancement (#568): when an Egyptian city running `IndustryProject::Grow` has at least one item queued behind it, the next natural food-driven +1 population gain completes `Grow` and advances to the next queued item (after `produce()`). `Grow` with an empty queue remains indefinite. Save shape is unchanged.
 /// 75: Siege upgrade costs 0 Gold (#639): `SIEGE_BASE_GOLD = 0` and Military Engineering no longer applies a Siege Gold discount (still halves unit upgrades); 1 Iron supply, Mathematics, own territory, and the unit's turn remain the requirements. Save shape is unchanged.
-/// 76: Harrying (#459): pre-Modern horse-mounted melee charges (`data::is_horse_mounted`) against a visible enemy unit reachable at turn start keep pursuing past normal moves if the target retreats, until overtaking and striking it or hitting a natural stop condition (friendly city with HP, blocked/impassable path, lost sight, target destroyed, or cycle guard). Ordinary travel, Keshig ranged shots, and armour from Early Tank on do not trigger Harrying. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 76;
+/// 76: Single-player "One more turn" post-victory continuation (#649): `GameState::continued_after_victory` (omitted when false) and `GameState::continue_after_victory()` resume a won single-player game with `finished = false` while preserving `winner` and suppressing further victory or turn-limit termination.
+/// 77: Harrying (#459): pre-Modern horse-mounted melee charges (`data::is_horse_mounted`) against a visible enemy unit reachable at turn start keep pursuing past normal moves if the target retreats, until overtaking and striking it or hitting a natural stop condition (friendly city with HP, blocked/impassable path, lost sight, target destroyed, or cycle guard). Ordinary travel, Keshig ranged shots, and armour from Early Tank on do not trigger Harrying. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 77;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -88,6 +88,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         next_city_id: 0,
         winner: None,
         finished: false,
+        continued_after_victory: false,
         vp_holds: BTreeMap::new(),
         era_firsts: BTreeMap::new(),
         aircraft: Vec::new(),
