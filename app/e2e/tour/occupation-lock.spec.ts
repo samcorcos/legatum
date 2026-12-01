@@ -1,5 +1,5 @@
 // The occupation lock experiment as the player meets it (UI review, rules 27): the capture forecast that warns the capturer will be
-// locked, the locked unit's panel, the frozen city's panel and pending list, and the World Ages ledger opened from "Score ledger".
+// locked, the notice a locked unit gives instead of a panel, the frozen city's panel and pending list, and the World Ages ledger opened from "Score ledger".
 // Run alone: `npx playwright test e2e/tour/occupation-lock`.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -14,11 +14,15 @@ function lockedCapture() {
   return { game: coreFixture(state), attackers };
 }
 
-/** The turn's story arrives as a moment card, then the turn report: close both so the shots show the panels and the map. */
+/**
+ * The turn's story arrives as a moment card, then the turn report, and the rival's Peace offer opens full-screen peace talks: close the
+ * cards and the report, and put the talks off ("Decide later" changes nothing, so the city stays held), so the shots show the panels and the map.
+ */
 async function clearTurnStory(page: Page) {
-  const moment = page.locator('.moment-card'), report = page.getByRole('button', { name: 'Close report' });
+  const moment = page.locator('.moment-card'), report = page.getByRole('button', { name: 'Close report' }), talks = page.getByTestId('peace-talks');
   for (let i = 0; i < 8; i++) {
-    if (await moment.isVisible()) await page.keyboard.press('Escape');
+    if (await talks.isVisible()) await talks.getByRole('button', { name: 'Decide later' }).click();
+    else if (await moment.isVisible()) await page.keyboard.press('Escape');
     else if (await report.isVisible()) { await report.click(); return; }
     await page.waitForTimeout(400);
   }
@@ -96,29 +100,15 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     // The turn's story (the city taken moment, then the report) is read first; close it so the shots show the panels.
     await clearTurnStory(page);
 
-    // The unit card: the garrison line says it once, with the reason under it; the unit fortifies by itself and the card offers no Move, Disband, Fortify or Skip.
+    // A locked unit is not selectable (it holds the city by itself): selecting it opens no unit card and says why instead.
     await selectThing(page, 'unit', held.unit);
-    const card = page.locator('.unit-panel');
-    await expect(card.getByTestId('occupation-lock')).toHaveText(/^\s*Garrisoning Vestige: holding the city down until Peace with /);
-    await expect(card.getByTestId('occupation-lock-note')).toContainText('people will not accept your rule while');
-    await expect(card.locator('.up-status')).toHaveText('Fortified until woken');
-    for (const name of [/^Move/, /^Disband/, /^Fortify/, /^Skip/]) await expect(card.getByRole('button', { name })).toHaveCount(0);
-    await expect(card).not.toContainText('Needs orders');
+    await expect(page.locator('.game-error-toast').filter({ hasText: 'is occupying Vestige while you are at War with' })).toContainText('cannot be given orders until Peace or their elimination');
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind ?? null)).not.toBe('unit');
+    await expect(page.locator('.unit-panel')).toHaveCount(0);
     // It is never in the queue, and nothing it could be asked is pending.
     expect(await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; const u = v.units.find((x) => x.id === id)!; return [u.standing_order, !!u.needs_orders]; }, held.unit)).toEqual(['Sleep', false]);
-    // The card fits the window: nothing scrolls.
-    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'the unit card does not scroll').toBeLessThanOrEqual(1);
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'b1-locked-unit-panel');
-
-    // A right-click move is refused at the click, with the reason, and nothing is queued.
-    const away = await hexPoint(page, { q: CAPTURE_AT.q + 1, r: CAPTURE_AT.r });
-    const home = await hexPoint(page, CAPTURE_AT);
-    await page.mouse.click(Math.round(away.x + (away.x - home.x) * 0.3), away.y, { button: 'right' });
-    await expect(page.locator('.order-error, [role="alert"]').filter({ hasText: 'is holding Vestige down and cannot leave until Peace with' }).first()).toBeVisible();
-    expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat].length; })).toBe(0);
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'b2-locked-rightclick-refused');
+    await shot(page, size, 'b1-locked-unit-notice');
 
     // The frozen city: the build list is replaced by the Occupied note, nothing to build or buy, and no "No production chosen".
     await selectThing(page, 'city', held.city);
