@@ -673,16 +673,9 @@ it('uses the map tile-picker for non-resource terrain improvements and ignores b
   const grass = neighbors(city.pos)[0];
   state.resource = state.terrain.map(() => null);
   state.terrain[tileIndex(grass, state.width, state.height)] = 'Grassland';
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Irrigation' as const])];
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
-  // Inject a non-resource terrain Farm option (matching core view when Irrigation is researched).
-  const farmOption = {
-    item: { kind: 'Improvement' as const, improvement: 'Farm' as const, tile: grass },
-    cost: 30, production_stored: 0, production_banked: 0, buy_cost: 60, turns: 4,
-    yields: c.detail!.yields,
-    improvement: { tile: grass, resource: null, gain: { food: 1, production: 0, gold: 0, science: 0 }, repair: false, upgrade: null },
-  };
-  c.detail!.options = [...c.detail!.options.filter((o) => o.item.kind !== 'Improvement'), farmOption];
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'city', id: city.id } });
   act(() => root.render(<CityPanel city={c} view={view} />));
 
