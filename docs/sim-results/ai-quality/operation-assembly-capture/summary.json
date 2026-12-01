@@ -1,0 +1,229 @@
+{
+  "discovery": {
+    "baseline_attacking_seat_turns": 25088,
+    "baseline_capture_available_seat_turns_per_episode": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      3,
+      4,
+      5,
+      5
+    ],
+    "baseline_episodes_capture_available": 20,
+    "baseline_episodes_zero_hp": 403,
+    "baseline_games_reaching_stage": [
+      569,
+      569,
+      569,
+      484,
+      257,
+      83,
+      19,
+      19
+    ],
+    "baseline_games_with_capture_available": 19,
+    "baseline_stage_seat_turns": [
+      91,
+      74,
+      12970,
+      3822,
+      591,
+      155,
+      0,
+      35
+    ],
+    "first_offered_seat": {
+      "Final VP": {
+        "high": 0.016666666666666666,
+        "low": -0.03166666666666667,
+        "mean": -0.006666666666666667
+      },
+      "Final VP (offered pairs)": {
+        "high": 0.5263157894736842,
+        "low": -0.9473684210526315,
+        "mean": -0.21052631578947367
+      },
+      "Final cities": {
+        "high": 0.058333333333333334,
+        "low": -0.05,
+        "mean": 0.0
+      },
+      "Final cities (offered pairs)": {
+        "high": 1.7894736842105263,
+        "low": -1.5789473684210527,
+        "mean": 0.0
+      },
+      "Game end turn": {
+        "high": 0.6333333333333333,
+        "low": -0.22833333333333333,
+        "mean": 0.18
+      },
+      "Game end turn (offered pairs)": {
+        "high": 19.36842105263158,
+        "low": -7.315789473684211,
+        "mean": 5.684210526315789
+      },
+      "Won": {
+        "high": 0.0,
+        "low": 0.0,
+        "mean": 0.0
+      },
+      "Won (offered pairs)": {
+        "high": 0.0,
+        "low": 0.0,
+        "mean": 0.0
+      },
+      "fewer_cities": 8,
+      "more_cities": 6,
+      "same_cities": 5
+    },
+    "first_seed": 990001,
+    "last_seed": 990600,
+    "pairs": 600,
+    "pairs_capture_available_but_identical": 0,
+    "pairs_differ_without_available_capture": 0,
+    "pairs_final_outcome_differs": 17,
+    "pairs_only_trace_differs": 2,
+    "pairs_winner_differs": 0
+  },
+  "heldout": {
+    "baseline_attacking_seat_turns": 25272,
+    "baseline_capture_available_seat_turns_per_episode": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      6,
+      6,
+      6
+    ],
+    "baseline_episodes_capture_available": 45,
+    "baseline_episodes_zero_hp": 392,
+    "baseline_games_reaching_stage": [
+      570,
+      570,
+      570,
+      482,
+      235,
+      96,
+      40,
+      40
+    ],
+    "baseline_games_with_capture_available": 40,
+    "baseline_stage_seat_turns": [
+      60,
+      54,
+      13089,
+      3548,
+      582,
+      158,
+      0,
+      93
+    ],
+    "first_offered_seat": {
+      "Final VP": {
+        "high": 0.03333333333333333,
+        "low": -0.008333333333333333,
+        "mean": 0.011666666666666667
+      },
+      "Final VP (offered pairs)": {
+        "high": 0.475,
+        "low": -0.125,
+        "mean": 0.175
+      },
+      "Final cities": {
+        "high": 0.021666666666666667,
+        "low": -0.06166666666666667,
+        "mean": -0.016666666666666666
+      },
+      "Final cities (offered pairs)": {
+        "high": 0.35,
+        "low": -0.925,
+        "mean": -0.25
+      },
+      "Game end turn": {
+        "high": 0.33,
+        "low": -1.24,
+        "mean": -0.37666666666666665
+      },
+      "Game end turn (offered pairs)": {
+        "high": 5.125,
+        "low": -18.325,
+        "mean": -5.65
+      },
+      "Won": {
+        "high": 0.005,
+        "low": 0.0,
+        "mean": 0.0016666666666666668
+      },
+      "Won (offered pairs)": {
+        "high": 0.075,
+        "low": 0.0,
+        "mean": 0.025
+      },
+      "fewer_cities": 13,
+      "more_cities": 12,
+      "same_cities": 15
+    },
+    "first_seed": 20261129,
+    "last_seed": 20261728,
+    "pairs": 600,
+    "pairs_capture_available_but_identical": 6,
+    "pairs_differ_without_available_capture": 0,
+    "pairs_final_outcome_differs": 33,
+    "pairs_only_trace_differs": 1,
+    "pairs_winner_differs": 5
+  }
+}

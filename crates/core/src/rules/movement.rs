@@ -2329,7 +2329,11 @@ fn movement_round(
         }
     }
     for (unit, city) in &captures_city {
-        let owner = state.units[unit].owner;
+        // An earlier capture this step can destroy this unit: a collapsing Byzantium hands the
+        // city it just entered to another captor, which kills hostile military on the tile.
+        let Some(owner) = state.units.get(unit).map(|u| u.owner) else {
+            continue;
+        };
         // An earlier capture this step may already have taken the city (the fall of
         // Constantinople takes every Byzantine city at once): only a hostile city is taken.
         if !state
@@ -2344,7 +2348,7 @@ fn movement_round(
     // Hostile civilians left under an arriving military unit are captured.
     for id in &succeeded {
         let i = intents[id];
-        if !i.military {
+        if !i.military || !state.units.contains_key(id) {
             continue;
         }
         let captives: Vec<UnitId> = state
@@ -3193,6 +3197,41 @@ mod tests {
             events
                 .iter()
                 .any(|e| matches!(e, Event::CityCaptured { .. }))
+        );
+    }
+
+    #[test]
+    fn a_collapsing_empire_takes_the_city_a_third_empire_entered_the_same_step() {
+        let mut s = game(&[0, 1, 2]);
+        s.players[1].faction = Faction::Byzantium;
+        let capital = city(&mut s, 1, hex(5, 4), 3);
+        let second = city(&mut s, 1, hex(5, 8), 3);
+        for c in [capital, second] {
+            s.cities.get_mut(&c).unwrap().hp = 0;
+        }
+        s.cities.get_mut(&capital).unwrap().is_capital = true;
+        let settler = unit(&mut s, 1, UnitKind::Settler, hex(5, 8));
+        // The lower unit ID takes the capital first, so the collapse reaches `second` while
+        // the third empire's unit already stands in it.
+        let captor = unit(&mut s, 2, UnitKind::Spearman, hex(4, 4));
+        let rival = unit(&mut s, 0, UnitKind::Spearman, hex(4, 8));
+        goto(&mut s, captor, hex(5, 4));
+        goto(&mut s, rival, hex(5, 8));
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_eq!(next.cities[&capital].owner, PlayerId(2));
+        assert_eq!(next.cities[&second].owner, PlayerId(2));
+        assert!(!next.units.contains_key(&rival));
+        assert!(events.iter().any(|e| matches!(
+            e, Event::UnitDestroyed { unit, owner: PlayerId(0), .. } if *unit == rival
+        )));
+        // The dead unit captures nothing: the Settler stays with the collapsed empire.
+        assert_eq!(next.units[&settler].owner, PlayerId(1));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::CityCaptured { .. }))
+                .count(),
+            2
         );
     }
 

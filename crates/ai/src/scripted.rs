@@ -784,6 +784,41 @@ impl ScriptedBrain {
             .peace_diagnosis(against)
     }
 
+    pub(crate) fn quote_copy(&self) -> Self {
+        let mut copy = self.rollout_copy();
+        copy.planning_campaigns = self.planning_campaigns.clone();
+        copy.search = self.search;
+        copy.oracle = self.oracle.clone();
+        copy
+    }
+
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).
+    pub fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        if view.finished {
+            return crate::DealSuggestion::Refused;
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.quote_copy();
+        copy.assess_opponents(&affordable);
+        let starting_campaigns = copy
+            .planning_campaigns
+            .as_ref()
+            .filter(|(turn, _)| *turn == affordable.turn)
+            .map_or_else(|| copy.campaigns.clone(), |(_, memory)| memory.clone());
+        copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
+        copy.campaigns = starting_campaigns;
+        let mut p = copy.planner_through_plan(&affordable, false);
+        p.suggest_deal_gold(from_team, kind, max_payer_gold, max_receiver_gold)
+    }
+
     /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
     /// the local defence
     /// it is weighed against, the exposure to the top threat and whether a rival's border
@@ -1012,6 +1047,24 @@ impl Brain for ScriptedBrain {
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
         );
         extend_air(orders, air);
+    }
+
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        ScriptedBrain::suggest_deal_gold(
+            self,
+            view,
+            from_team,
+            kind,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
 
     /// Plan and return orders using the scripted policy.
@@ -1591,6 +1644,7 @@ impl<'a> Planner<'a> {
         } else {
             0
         };
+        let deficit = self.deficit_reserve();
         if goal
             && self.faction == Faction::Switzerland
             && self.saving_for_goal()
@@ -1603,30 +1657,26 @@ impl<'a> Planner<'a> {
             // turn's income will draw down) is spendable on routine buys.
             let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
             return defender.max(if self.hoard_held() {
-                hoard + (-self.view().economy.gold_per_turn.total).max(0)
+                hoard + (-self.planned_net_gold(0)).max(0)
             } else {
                 hoard
             });
         }
         if self.faction == Faction::Switzerland {
             let defense = 100;
-            let deficit = self.decisions.reserve_deficit_turns
-                * (-self.view().economy.gold_per_turn.total).max(0);
             return defense.max(deficit).max(defender);
         }
         if let Some(o) = self.opening.filter(|_| !self.rushing()) {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         if let Some(reserve) = self.primitive_gold_reserve() {
-            return reserve.max(defender);
+            return reserve.max(deficit).max(defender);
         }
         if let Some(o) = self.opening {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.
-        let deficit = self.decisions.reserve_deficit_turns
-            * (-self.view().economy.gold_per_turn.total).max(0);
         deficit.max(defender)
     }
 

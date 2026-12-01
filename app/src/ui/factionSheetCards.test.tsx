@@ -9,14 +9,15 @@ import { FactionSheetView } from './FactionPicker';
 
 const BUILDING_CARDS: Record<string, string[]> = {
   Switzerland: ['Alpine Redoubt'],
-  India: ['Revenue Office', 'Imperial Diwan'],
+  India: ['Revenue Office'],
   Germany: ['Ruhr Foundry'],
-  Mongols: ['Yam Relay Station'],
   Sparta: ['Agoge'],
   Athens: ['Lyceum'],
   Egypt: ['Royal Granary'],
   Rome: ['Castrum'],
 };
+
+const GOAL_BUILDINGS = new Set(['ImperialDiwan', 'YamRelayStation', 'RoyalTomb']);
 
 const sheetOf = (f: (typeof FACTIONS)[number]) => {
   const host = document.createElement('div');
@@ -25,12 +26,15 @@ const sheetOf = (f: (typeof FACTIONS)[number]) => {
 };
 
 describe('faction sheet cards', () => {
-  it('shows the special unit first and each live special building after it, all painted', () => {
+  it('shows the special unit first and each live special building after it (never 2 VP goal buildings), all painted', () => {
     for (const f of FACTIONS) {
       const cards = sheetCards(f);
       expect(cards[0].item.kind, `${f} unit`).toBe('Unit');
       expect(cards.slice(1).map((c) => c.name), `${f} buildings`).toEqual(BUILDING_CARDS[f] ?? []);
-      for (const c of cards) expect(itemArtUrl(c.item, f, 256), `${f} ${c.name} art`).not.toBeNull();
+      for (const c of cards) {
+        if (c.item.kind === 'Building') expect(GOAL_BUILDINGS.has(c.item.building), `${f} ${c.name} is not a goal building`).toBe(false);
+        expect(itemArtUrl(c.item, f, 256), `${f} ${c.name} art`).not.toBeNull();
+      }
       expect(sheetOf(f).querySelectorAll('.pc'), `${f} cards`).toHaveLength(cards.length);
     }
   });

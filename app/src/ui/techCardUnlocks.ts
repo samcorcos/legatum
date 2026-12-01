@@ -125,7 +125,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     .sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index).map(({ entry }) => entry);
 }
 
-/** An upgrade line's clauses as a unit subline: "strikes 7 tiles, guards 5", "strikes 10 tiles; only Stealth Fighters stop it". */
+/** An upgrade line's clauses as a unit subline: "strikes 7 tiles, guards 5", "strikes and scouts anywhere on the map; only Stealth Fighters stop it". */
 function unitNote(clauses: string[]): string {
   const reach: [string, string][] = [];
   const rest: string[] = [];
@@ -135,6 +135,7 @@ function unitNote(clauses: string[]): string {
     const stop = /^only (.+) intercept (?:them|it)$/.exec(clause);
     if (strike) reach.push(['strikes', strike[1]]);
     else if (guard) reach.push(['guards', guard[1]]);
+    else if (clause === 'strike and scout anywhere on the map') rest.push('strikes and scouts anywhere on the map');
     else rest.push(stop ? `only ${stop[1]} stop it` : clause);
   }
   const reachText = reach.map(([verb, n], i) => `${verb} ${n}${i === 0 ? ' tiles' : ''}`).join(', ');

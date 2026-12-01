@@ -15,8 +15,9 @@ mod adaptation;
 mod air;
 mod analysis;
 mod army_commit;
-mod barbarians;
 #[doc(hidden)]
+pub mod assembly_trace;
+mod barbarians;
 pub mod buy_trace;
 mod byzantium;
 mod campaign;
@@ -48,7 +49,8 @@ pub use diplomacy::{
 pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 mod contest;
-mod deals;
+pub mod deals;
+pub use deals::DealSuggestion;
 mod decision_trace;
 pub mod designer;
 mod development;
@@ -118,6 +120,7 @@ pub fn automatic_garrison_target(
         .iter()
         .find(|u| u.id == unit && u.owner == view.me)?;
     if u.ranged <= 0
+        || u.occupation_lock.is_some()
         || !view
             .cities
             .iter()
@@ -256,6 +259,19 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).
+    fn suggest_deal_gold(
+        &self,
+        _view: &PlayerView,
+        _from_team: legatum_core::TeamId,
+        _kind: legatum_core::diplomacy::TreatyKind,
+        _max_payer_gold: i32,
+        _max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        DealSuggestion::Refused
+    }
+
     /// Every brain sees only production it has strategic supply for and never starts more
     /// supply users than are spare, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
@@ -310,8 +326,8 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
     });
 }
 
-/// Occupation lock: a locked unit cannot leave its city, and validation refuses
-/// the order that would take it out (or disband it), so the AI never issues one.
+/// Occupation lock: a locked unit cannot leave its city, disband, or shoot out of it,
+/// and validation refuses those orders, so the AI never issues one.
 pub(crate) fn drop_leaving_orders_of_locked_units(view: &PlayerView, orders: &mut Vec<Order>) {
     let locked_at = |id: legatum_core::UnitId| {
         view.units
@@ -328,7 +344,13 @@ pub(crate) fn drop_leaving_orders_of_locked_units(view: &PlayerView, orders: &mu
             automation: Some(_),
             ..
         }
-        | Order::DisbandUnit { unit } => locked_at(*unit).is_none(),
+        | Order::DisbandUnit { unit }
+        | Order::RangedAttack { unit, .. }
+        | Order::SetAutoFire {
+            unit,
+            enabled: true,
+            ..
+        } => locked_at(*unit).is_none(),
         _ => true,
     });
 }

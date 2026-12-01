@@ -76,3 +76,10 @@ it('the German piece card shows its gain without attaching the faction Food cost
   const prices = html.slice(html.indexOf('data-testid="fs-prices"'), html.indexOf('fs-lower'));
   expect(text(prices)).toContain(cost);
 });
+
+it('the Mongol Keshig piece card shows its horse-discounted cost (109 Production) as better than Cataphract (150)', () => {
+  const html = renderToStaticMarkup(<FactionSheetView faction="Mongols" sheetId="s" />);
+  expect(html).toMatch(/pc-stat good[^>]*data-diff="good"[^>]*>.*?<b>109<\/b>.*?Production.*?Cataphract: 150/s);
+  expect(html).not.toContain('pc-stat bad');
+  expect(html).not.toContain('<b>164</b>');
+});

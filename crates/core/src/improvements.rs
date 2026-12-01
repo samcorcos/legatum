@@ -1,20 +1,26 @@
-//! Tile improvements (playtest 8, user decision 2026-10-04): no Builder units. A city builds an
-//! improvement as a production item that names one tile it owns and works. A resource tile
-//! yields its bonus only once improved, and tile improvements upgrade by themselves with
-//! technology (no re-building).
+//! Tile improvements (playtest 8, user decision 2026-10-04; non-resource terrain improvements
+//! added in rules 75, #526): no Builder units. A city builds an improvement as a production item
+//! that names one tile it owns and works. A resource tile yields its bonus only once improved,
+//! eligible non-resource terrain can also be improved, and tile improvements upgrade by themselves
+//! with technology (no re-building).
 //!
 //! The rules in one place:
-//! - Four improvements cover the six resources: Farm (Wheat), Pasture (Cattle), Quarry (Stone),
-//!   Mine (Copper, Iron, Coal). Only resource tiles can be improved; the resource must be known
-//!   to the owner, so a hidden strategic deposit can't be targeted.
+//! - Resource improvements: Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron,
+//!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). A hidden strategic
+//!   deposit cannot be targeted as a resource improvement until revealed.
+//! - Non-resource terrain improvements (rules 75): Farm on bare Grassland/Plains (Irrigation ->
+//!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working; if a hidden strategic
+//!   deposit is later revealed on an already-mined bare Hill, it seamlessly becomes a resource
+//!   Mine), Lumber Mill on Forest (Machinery -> Railways), and Aquaculture on Coast (Green
+//!   Revolution, +2 Food, un-pillageable).
 //! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
-//! - An improved resource tile yields the resource's bonus, plus one more of its main yield once
-//!   the owner knows the improvement's upgrade technology (`upgrade_tech`).
+//! - An improved tile yields its improvement/resource bonus, plus its upgrade bonus once the owner
+//!   knows the improvement's upgrade technology (`upgrade_tech`).
 //! - Supply: a known strategic deposit inside the borders supplies 2, and a Mine on it adds 1
-//!   (`resources::SUPPLY_PER_MINE`).
-//! - Releasing the tile, razing its city or founding a city on it loses its improvement
-//!   (`Tile::improved`); a captured city's improved land passes to the captor.
+//!   (`resources::SUPPLY_PER_MINE`, or +2 for Germany).
+//! - Razing a city or founding a city on an improved tile clears `Tile::improved`; a captured
+//!   city's improved land passes to the captor.
 
 use crate::data;
 use crate::economy;

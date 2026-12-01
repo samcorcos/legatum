@@ -55,6 +55,8 @@ vi.mock('./ui/forecastWarnings', () => ({
   idleCitiesNeedingProduction: () => [],
   disbandUnitLabel: () => null,
   occupationRefusal: () => null,
+  occupationRangedRefusal: () => null,
+  occupationSelectionNotice: () => null,
 }));
 
 function makeView(turn: number, opts?: { me?: number; observer?: boolean; god?: boolean }): PlayerView {

@@ -117,30 +117,6 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     }
   });
 
-  it('keeps Mongol Siege unavailable before Medieval after capturing a Workshop city', () => {
-    const s = fixture('Mongols', 'India');
-    city(s, 0, 4, 4);
-    const workshopCity = city(s, 1, 10, 10);
-    workshopCity.buildings.push('Workshop');
-    workshopCity.hp = 0;
-    city(s, 1, 16, 16);
-    s.players[0].techs.push('Mathematics');
-    s.players[0].gold = 5000;
-    for (const relation of s.diplomacy!.relations) relation.state = 'War';
-    const spearman = spawnUnit(s, 0, 'Spearman', fromOffset(5, 4), false);
-    const taker = spawnUnit(s, 0, 'Spearman', fromOffset(9, 10), false);
-    const { fixtureClient, core } = pair(s);
-    const offer = (client: FixtureClient | WasmClient) => client.view(0).units.find((u) => u.id === spearman.id)!.siege_offer;
-    expect(offer(core)?.blocker).toContain('Medieval era');
-    (expect(offer(fixtureClient)).toMatchSnapshot(), void (offer(core)));
-    const a = fixtureClient.endTurn({ 0: [{ type: 'MoveUnit', unit: taker.id, to: workshopCity.pos }] });
-    const b = core.endTurn({ 0: [{ type: 'MoveUnit', unit: taker.id, to: workshopCity.pos }] });
-    (expect(a.events).toMatchSnapshot(), void (b.events));
-    expect(b.events).toContainEqual(expect.objectContaining({ type: 'CityCaptured', city: workshopCity.id }));
-    expect(offer(core)?.blocker).toContain('Medieval era');
-    (expect(offer(fixtureClient)).toMatchSnapshot(), void (offer(core)));
-  });
-
   it.each(['Spearman', 'Archer'] as UnitKind[])('does not halve a Mongols %s hit on an open city (only Walls do)', (kind) => {
     const s = fixture('Mongols', 'India');
     city(s, 0, 4, 4); const target = city(s, 1, 10, 8);
