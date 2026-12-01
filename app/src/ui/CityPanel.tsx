@@ -694,7 +694,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         title={imp || site ? detail : undefined}
         disabled={view.finished} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
-        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span>{terrainUnplaced ? <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span> : <span className="prod-where">{improvementWhere(imp, city.pos)}</span>}</> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a lit tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
+        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span>{terrainUnplaced ? <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span> : <span className="prod-where">{improvementWhere(imp, city.pos)}</span>}</> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
         <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>
@@ -862,7 +862,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
   ).length;
   const improvementsSubNote = dormant > 0 && terrainRemainingCount > 0
-    ? `${dormant} resource, ${terrainRemainingCount} terrain`
+    ? `${dormant} resource and ${terrainRemainingCount} terrain tiles to improve`
     : dormant > 0
       ? `${dormant} resource tile${dormant === 1 ? '' : 's'} unimproved`
       : `${terrainRemainingCount} terrain tile${terrainRemainingCount === 1 ? '' : 's'} improvable`;
@@ -944,7 +944,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   if (!peek && place?.city === city.id) {
     if (place.intent === 'tile') return <section className="panel city-panel city-placement" aria-label="Choose a tile to buy" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · Buy a tile</p>
-      <p className="city-placement-instruction">Click a lit tile to buy it for {city.name}</p>
+      <p className="city-placement-instruction">Click a highlighted tile to buy it for {city.name}</p>
       <p className="city-placement-note"><Amounts text={`You have ${tilePurchasePreview(city, view, orders, errors).funds} Gold. A greyed price costs more than that.`} /></p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
@@ -1173,7 +1173,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
-            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>}
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a highlighted tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

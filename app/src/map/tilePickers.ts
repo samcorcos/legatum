@@ -92,14 +92,14 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   const placeNote = !placeSites || !hover || placeRefusal ? undefined : placeHover && placeHover.price > 0
     ? placeHover.queued ? 'Queued for this turn. Click to cancel it.'
       : `Click to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
-    : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a lit tile, or press Esc to cancel.'
+    : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a highlighted tile, or press Esc to cancel.'
     : placeSites.kind === 'improvement'
     ? placeHover
       ? `${placeSites.name} here adds ${yieldsText(nileYields(placeSites.faction, placeHover.gain!))}. Click to ${placeSites.intent === 'buy' ? 'buy' : placeSites.intent === 'queue' ? 'queue' : 'build'} it here.`
-      : `Can't place ${placeSites.name} here. Click a lit tile, or press Esc to cancel.`
+      : `Can't place ${placeSites.name} here. Click a highlighted tile, or press Esc to cancel.`
     : placeHover
     ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`
-    : `${capitalise(theName(placeSites.name))} can't go here. Click a lit tile, or press Esc to cancel.`;
+    : `${capitalise(theName(placeSites.name))} can't go here. Click a highlighted tile, or press Esc to cancel.`;
   return { placeOverlay, placeNote, placeRefusal };
 }
 

@@ -323,7 +323,7 @@ it('shows terrain improvement status and bonus yields on non-resource improved t
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: v, hex })));
   const card = host.querySelector('.tilecard')!;
-  expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Irrigated Farm: +2 Food');
+  expect(card.querySelector('[data-testid="tile-terrain-improvement"]')!.textContent).toBe('Irrigated Farm: +2 Food');
   // Grassland base 2 Food + 2 Food from Irrigated Farm = 4 Food.
   expect(card.querySelector('.tilecard-yields')!.textContent).toContain('4');
   await act(async () => root.unmount());

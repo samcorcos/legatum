@@ -240,7 +240,7 @@ it('has a Buy a tile button that opens placement, then shows the queued tile wit
   expect(useGame.getState().place).toBeNull();
   act(() => button.click());
   expect(useGame.getState().place).toMatchObject({ city: city.id, building: null, intent: 'tile' });
-  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Click a lit tile to buy it for ${city.name}`);
+  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Click a highlighted tile to buy it for ${city.name}`);
   act(() => useGame.getState().set({ place: null }));
   act(() => useGame.setState({ orders: [[{ type: 'BuyTile', city: city.id, tile: first.tile }]] }));
   expect(control().textContent).toContain('Buying ');
