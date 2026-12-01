@@ -4,17 +4,20 @@
 //! technology (no re-building).
 //!
 //! The rules in one place:
-//! - Four improvements cover the six resources: Farm (Wheat), Pasture (Cattle), Quarry (Stone),
-//!   Mine (Copper, Iron, Coal). Only resource tiles can be improved; the resource must be known
-//!   to the owner, so a hidden strategic deposit can't be targeted.
+//! - Resource improvements: Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron,
+//!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). The resource must be
+//!   known to the owner, so a hidden strategic deposit can't be targeted as a resource improvement.
+//! - Non-resource terrain improvements (rules 74, #526): Farm on Grassland/Plains (Irrigation ->
+//!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working), Lumber Mill on Forest
+//!   (Machinery -> Railways), Aquaculture on Coast (Green Revolution, un-pillageable).
 //! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
-//! - An improved resource tile yields the resource's bonus, plus one more of its main yield once
-//!   the owner knows the improvement's upgrade technology (`upgrade_tech`).
+//! - An improved tile yields its base bonus, plus its upgrade bonus once the owner knows the
+//!   improvement's upgrade technology (`upgrade_tech`).
 //! - Supply: a known strategic deposit inside the borders supplies 2, and a Mine on it adds 1
 //!   (`resources::SUPPLY_PER_MINE`).
-//! - Releasing the tile, razing its city or founding a city on it loses its improvement
-//!   (`Tile::improved`); a captured city's improved land passes to the captor.
+//! - Releasing the tile keeps its improvement; razing its city or founding a city on it loses its
+//!   improvement (`Tile::improved`); a captured city's improved land passes to the captor.
 
 use crate::data;
 use crate::economy;
