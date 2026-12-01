@@ -379,12 +379,12 @@ impl Host {
         Ok(host)
     }
 
-    /// Sets or clears (`None` or empty) the join code: 4 to 12 letters or digits, not case sensitive.
     /// The transport's clock (`performance.now()` in ms), for the join-code rate limit.
     pub(crate) fn set_clock(&mut self, now: f64) {
         self.code_guard.set_clock(now);
     }
 
+    /// Sets or clears (`None` or empty) the join code: 4 to 12 letters or digits, not case sensitive.
     pub(crate) fn set_join_code(&mut self, code: Option<&str>) -> Result<(), String> {
         let code = code.map(str::trim).filter(|c| !c.is_empty());
         self.join_code = match code {
