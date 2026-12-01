@@ -53,7 +53,7 @@ import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox }
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawChimneySmoke, drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
-import { drawLandmarks, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, townCover } from './landmarks';
+import { drawLandmarks, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
@@ -478,7 +478,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at }))]
       : vc.staticLandmarks;
     // Landmarks use a fixed footprint chosen from every banner at one reference zoom (never these screen covers, never moving units).
-    fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege));
+    fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege), referenceMarkContext(view));
     if (!moments) vc.landmarkBoxes = { camX: cam.x, camY: cam.y, zoom: z, w, h, siege, boxes: fixedLandmarkBoxes };
   }
   // The ink-and-wash landmark sits in the land, under everything else the map draws (full colour belongs to its cards).

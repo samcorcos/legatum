@@ -5,7 +5,9 @@ import { hexAt, hexToPixel, neighbors, tileIndex } from '../hex';
 import { drawBehindTowns, type TownStamp } from './wonderArt';
 import { buildingArtSlug, itemArtUrl } from '../unlockArt';
 import { tintedIcon } from '../icons';
-import { HEX_SIZE, isFar } from './grid';
+import { HEX_SIZE, isFar, tokenHalf } from './grid';
+import { medallionSlots } from './resourceIcons';
+import { improvementSize } from './improvementArt';
 import { ATLAS } from './style';
 import { cityDrawDrop, cityArtFootprint } from './cityArt';
 import { CITY_WORLD } from './terrain';
@@ -78,52 +80,133 @@ type Rect = { x: number; y: number; w: number; h: number };
 const SPOTS: readonly (readonly [number, number])[] = [[0, 0], [-0.7, 0], [-0.7, 0.55], [0.7, 0], [0.7, 0.55], [0, 0.8], [-0.75, 0], [0.75, 0]];
 
 /**
- * Where an unpainted work's mark sits in its own hex, in hex radii from the centre, and how its label lines up. A unit's
- * counter fills the middle of the hex (about ±0.55 across, −0.6 to +0.6 down, its badge at the upper left and its
- * strength tag at the bottom), so the mark takes a side strip or the right of a tip;
- * a city banner over the hex pushes it to the next spot. The label sits under the mark, kept inside the hex.
+ * An unpainted work's mark: a vellum seal beside where a unit's counter stands. The counter (a painted miniature) fills the
+ * middle of the hex: its base about ±0.4 across, its figure up to about −0.75 and its era plaque down to about +0.85, with
+ * the owner roundel at its upper left and the order badge at its upper right. So the seal sits just outside it, the way a
+ * resource medallion does: right, left (under the roundel), above the head, beside the order badge, lower right, lower
+ * left, beside the roundel. A counter behind a city banner rises (`bannerLift` in render.ts), so the places follow it up. The first place whose
+ * ring keeps clear of the map's other furniture wins (`markSpot`); its label goes under, beside or over the seal, wherever
+ * it is clear, else nowhere (the tile card names the work).
  */
-const MARK_SPOTS: readonly { at: readonly [number, number]; align: CanvasTextAlign; below: boolean }[] = [
-  { at: [0.66, 0.08], align: 'right', below: true },
-  { at: [-0.66, 0.08], align: 'left', below: true },
-  { at: [0.28, -0.8], align: 'center', below: false },
-  { at: [0.28, 0.82], align: 'center', below: true },
-];
-export const MARK_RADIUS = 0.2;
-const MARK_LABEL_W = 1.6, MARK_LABEL_H = 0.34;
+export const markRadius = (hexPx: number) => Math.max(10, hexPx * 0.29);
+/** The label's type size, never under 8 px. */
+export const markLabelSize = (hexPx: number) => Math.max(8, Math.min(10, hexPx * 0.22));
+const MARK_GAP = 2.5;
+/** How many places the seal and its label may take. */
+const MARK_SPOT_COUNT = 7, MARK_LABEL_PLACES = 3;
+/** The owner roundel's centre (× token half-width, from the counter's centre) and its radius with its pen (sprites.ts). */
+const ROUNDEL = { dx: -0.9, dy: -0.85, r: 8.6 };
 
-/** The mark's ring and its label as rectangles, for a hex centre `c` on screen. */
-const LABEL_FALLBACKS: readonly { align: CanvasTextAlign; below: boolean }[] = [{ align: 'center', below: true }, { align: 'center', below: false }];
-
-export function markRects(c: { x: number; y: number }, hexPx: number, spot: number, labelAt = -1) {
-  const m = labelAt < 0 ? MARK_SPOTS[spot] : { ...MARK_SPOTS[spot], ...LABEL_FALLBACKS[labelAt] };
-  const r = hexPx * MARK_RADIUS, x = c.x + m.at[0] * hexPx, y = c.y + m.at[1] * hexPx;
-  const lw = hexPx * MARK_LABEL_W, lh = hexPx * MARK_LABEL_H;
-  const lx = m.align === 'right' ? x + r - lw : m.align === 'left' ? x - r : x - lw / 2;
-  const ly = m.below ? y + r : y - r - lh;
-  return { ring: { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, label: { x: lx, y: ly, w: lw, h: lh }, cx: x, cy: y, r, align: m.align, below: m.below };
+function markCentre(c: { x: number; y: number }, hexPx: number, spot: number, lift = 0) {
+  const t = tokenHalf(hexPx), r = markRadius(hexPx), y0 = c.y - lift * hexPx;
+  // The miniature's base ring reaches 0.91 token half-widths across (and its 2.2 px ring).
+  const side = Math.max(t * 0.91 + 2.2, hexPx * 0.45) + MARK_GAP + r;
+  // Left of the counter: just low enough to clear the owner roundel.
+  const rx = side + ROUNDEL.dx * t, reach = ROUNDEL.r + MARK_GAP + r;
+  const leftY = ROUNDEL.dy * t + Math.sqrt(Math.max(0, reach * reach - rx * rx));
+  const at = [
+    [side, 0],
+    [-side, Math.max(0, leftY)],
+    [hexPx * 0.15, -(Math.max(t * 1.05, hexPx * 0.74) + MARK_GAP + r)],
+    [Math.max(t * 1.37, hexPx * 0.45) + MARK_GAP + r, -0.85 * t],
+    [side, hexPx * 0.5],
+    [-side, hexPx * 0.5],
+    [-(Math.max(-ROUNDEL.dx * t + ROUNDEL.r, hexPx * 0.45) + MARK_GAP + r), ROUNDEL.dy * t],
+  ][spot] ?? [side, 0];
+  return { x: c.x + at[0], y: y0 + at[1], r };
 }
 
 /**
- * The first mark spot whose ring keeps clear of `covers` (city banners and towns, with a margin for a banner's drawn rows),
- * else the least covered; and where its label is clear (null: every place is covered, so the tile card names it).
+ * The seal's ring and its label as rectangles, for a hex centre `c` on screen. `labelAt`: 0 under the seal, 1 beside it
+ * (on its outer side), 2 over it; `labelW` is the label's width in px; `lift` how far a counter here rises (× hex radius).
  */
-function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[]): { spot: number; label: number | null } {
+export function markRects(c: { x: number; y: number }, hexPx: number, spot: number, labelAt = 0, labelW = 0, lift = 0) {
+  const { x, y, r } = markCentre(c, hexPx, spot, lift);
+  const lh = markLabelSize(hexPx) * 1.2, lw = labelW;
+  const outward = x >= c.x ? 1 : -1;
+  const label = labelAt === 1
+    ? { x: outward > 0 ? x + r + 3 : x - r - 3 - lw, y: y - lh / 2, w: lw, h: lh }
+    : { x: x - lw / 2, y: labelAt === 2 ? y - r - 1 - lh : y + r + 1, w: lw, h: lh };
+  return { ring: { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, label, cx: x, cy: y, r };
+}
+
+/** A label's width at the reference zoom, before a canvas can measure it (Georgia semibold capitals run about 0.7 em). */
+const estimateLabelW = (text: string, hexPx: number) => text.length * markLabelSize(hexPx) * 0.7 + 3;
+
+/**
+ * The first seal spot whose ring keeps clear of `covers` (city banners and towns, resource medallions and their
+ * improvement rings, improvements, other landmarks and their seals), else the least covered; and the first clear place
+ * for its label (null: every place is covered, so the tile card names it).
+ */
+function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[], labelW: number, banners: readonly Rect[] = covers): { spot: number; label: number | null; lift: number } {
   const overlap = (a: Rect, r: Rect) =>
     Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
   const pad = hexPx * 0.15;
   const padded = covers.map((r) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }));
   const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlap(rect, r), 0);
+  // As bannerLift (render.ts): a counter whose head a banner would cover rises to the banner's top, at most half a hex.
+  const t = tokenHalf(hexPx);
+  let raise = 0;
+  for (const r of banners) {
+    if (c.x + t <= r.x || c.x - t >= r.x + r.w || c.y >= r.y + r.h || c.y + t * 1.3 <= r.y) continue;
+    raise = Math.max(raise, c.y - r.y);
+  }
+  const lift = Math.min(raise, hexPx * 0.5) / hexPx;
   let best = 0, least = Infinity;
-  for (let i = 0; i < MARK_SPOTS.length; i++) {
-    const n = hit(markRects(c, hexPx, i).ring);
+  for (let i = 0; i < MARK_SPOT_COUNT; i++) {
+    const n = hit(markRects(c, hexPx, i, 0, 0, lift).ring);
     if (n === 0) { best = i; least = 0; break; }
     if (n < least) { best = i; least = n; }
   }
-  // The label's own place first, then centred under or over the ring; none when all three are covered.
-  for (const at of [-1, ...LABEL_FALLBACKS.keys()]) if (hit(markRects(c, hexPx, best, at).label) === 0) return { spot: best, label: at };
-  return { spot: best, label: null };
+  for (let at = 0; at < MARK_LABEL_PLACES; at++) if (hit(markRects(c, hexPx, best, at, labelW, lift).label) === 0) return { spot: best, label: at, lift };
+  return { spot: best, label: null, lift };
 }
+
+/** What an unpainted work's seal keeps clear of besides banners, in world units × LANDMARK_REF_ZOOM, and each seal's label. */
+export interface MarkContext { covers: Rect[]; labels: ReadonlyMap<number, string> }
+const markMemo = new WeakMap<PlayerView, MarkContext>();
+export function referenceMarkContext(view: PlayerView): MarkContext {
+  const hit = markMemo.get(view);
+  if (hit) return hit;
+  const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+  const labels = new Map<number, string>();
+  const near = new Set<number>();
+  for (const l of landmarksOf(view)) {
+    const faction = view.players.find((p) => p.id === l.owner)?.faction;
+    if (landmarkArtUrl(l.building, faction)) continue;
+    labels.set(l.tile, shortLabel(itemName({ kind: 'Building', building: l.building }, faction)).toUpperCase());
+    // A seal and its label reach up to about two hexes out.
+    for (const n of [l.hex, ...neighbors(l.hex)]) for (const m of [n, ...neighbors(n)]) {
+      const i = tileIndex(m, view.width, view.height);
+      if (i >= 0) near.add(i);
+    }
+  }
+  const cities = new Set(view.cities.map((c) => tileIndex(c.pos, view.width, view.height)));
+  const covers: Rect[] = [];
+  const imp = improvementSize(refPx) / 2;
+  for (const i of near) {
+    const t = view.tiles[i];
+    if (!t?.explored) continue;
+    const w = hexToPixel(hexAt(i, view.width), HEX_SIZE), x = w.x * LANDMARK_REF_ZOOM, y = w.y * LANDMARK_REF_ZOOM;
+    // A resource's medallion may take its top or its side slot (`pickSlot`): both count, with room for its improvement ring.
+    if (t.resource) {
+      const slots = medallionSlots(refPx, cities.has(i));
+      for (const s of [slots.top, slots.side, slots.stacked]) {
+        const r = s.radius + 2;
+        covers.push({ x: x + s.dx - r, y: y + s.dy - r, w: 2 * r, h: 2 * r });
+      }
+    }
+    // An improvement's painting fills its hex (clipped to it).
+    if (t.improvement) {
+      const hw = Math.min(imp, refPx * 0.84), hh = Math.min(imp, refPx * 0.97);
+      covers.push({ x: x - hw, y: y - hh, w: 2 * hw, h: 2 * hh });
+    }
+  }
+  const ctx = { covers, labels };
+  markMemo.set(view, ctx);
+  return ctx;
+}
+
 /** The zoom the footprint is chosen at (the opening zoom), so zooming and panning never move a wonder. */
 export const LANDMARK_REF_ZOOM = 0.9;
 
@@ -150,7 +233,7 @@ function landmarkSpot(c: { x: number; y: number }, hexPx: number, covers: readon
 }
 
 /** Each world wonder fills at least the city's painted footprint on its own wonder tile. */
-export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = []): { x: number; y: number; s: number; mark?: { spot: number; label: number | null } } {
+export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = []): { x: number; y: number; s: number; mark?: { spot: number; label: number | null; lift: number } } {
   return boxAt(c, hexPx, landmarkSpot(c, hexPx, covers));
 }
 
@@ -161,18 +244,34 @@ export type LandmarkBox = ReturnType<typeof landmarkBox>;
  * LANDMARK_REF_ZOOM against `refCovers` (every banner on the map, in world units × LANDMARK_REF_ZOOM), then scaled to the
  * camera: banners keep a near-fixed pixel size, so choosing at the live zoom made a wonder hop a hex as the player zoomed.
  */
-export function landmarkBoxes(sites: readonly { tile: number; hex: Hex }[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, refCovers: readonly Rect[]): Map<number, LandmarkBox> {
+export function landmarkBoxes(sites: readonly { tile: number; hex: Hex }[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, refCovers: readonly Rect[], marks: MarkContext = { covers: [], labels: new Map() }): Map<number, LandmarkBox> {
   const boxes = new Map<number, LandmarkBox>();
   const covers = [...refCovers];
   const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+  const placed: { tile: number; ref: { x: number; y: number }; core: Rect }[] = [];
   for (const site of [...sites].sort((a, b) => a.tile - b.tile)) {
     if (boxes.has(site.tile)) continue;
     const world = hexToPixel(site.hex, HEX_SIZE);
     const ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const spot = landmarkSpot(ref, refPx, covers);
-    covers.push(landmarkCore(boxAt(ref, refPx, spot)));
-    // An unpainted work's mark picks its own spot against the banners alone, at the same reference zoom.
-    boxes.set(site.tile, { ...boxAt(toScreen(world), hexPx, spot), mark: markSpot(ref, refPx, refCovers) });
+    const core = landmarkCore(boxAt(ref, refPx, spot));
+    covers.push(core);
+    placed.push({ tile: site.tile, ref, core });
+    boxes.set(site.tile, boxAt(toScreen(world), hexPx, spot));
+  }
+  // An unpainted work's seal and label, once every painting has its place: clear of the banners, the furniture around
+  // it (`referenceMarkContext`), every other landmark's painting and the seals placed before it.
+  const taken = [...refCovers, ...marks.covers];
+  for (const p of placed) {
+    const text = marks.labels.get(p.tile);
+    if (text === undefined) continue;
+    const others = placed.filter((o) => o.tile !== p.tile).map((o) => o.core);
+    const labelW = estimateLabelW(text, refPx);
+    const mark = markSpot(p.ref, refPx, [...taken, ...others], labelW, refCovers);
+    const r = markRects(p.ref, refPx, mark.spot, mark.label ?? 0, labelW, mark.lift);
+    taken.push(r.ring);
+    if (mark.label !== null) taken.push(r.label);
+    boxes.set(p.tile, { ...boxes.get(p.tile)!, mark });
   }
   return boxes;
 }
@@ -221,9 +320,9 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
       const unpainted = !landmarkArtUrl(l.building, faction);
       if (!img && !unpainted) continue;
-      // An unpainted work: a small ink-and-gilt mark beside the unit counter's place, clear of any city banner
-      // (`markSpot`); its label only while no unit stands on the hex, kept inside the hex.
-      const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, b.mark?.label ?? -1) : null;
+      // An unpainted work: its seal beside the unit counter's place (`markSpot`); its label only while no unit stands on
+      // the hex, at a comfortable zoom, and where the reference layout found it clear.
+      const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, 0, 0, b.mark?.lift ?? 0) : null;
       if (labels !== true) {
         if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
         else if (mark) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);
@@ -231,11 +330,12 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
       if (mark) {
-        if (occupied.has(l.tile) || b.mark?.label === null) continue;
-        const size = Math.max(7, Math.min(10, hexPx * .19));
-        ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = mark.align; ctx.textBaseline = 'alphabetic';
-        const tx = mark.align === 'right' ? mark.cx + mark.r : mark.align === 'left' ? mark.cx - mark.r : mark.cx;
-        const ty = mark.below ? mark.cy + mark.r + size * 1.1 : mark.cy - mark.r - size * .35;
+        const at = b.mark?.label;
+        if (occupied.has(l.tile) || at === null || at === undefined || hexPx < HEX_SIZE * LANDMARK_REF_ZOOM * 0.85) continue;
+        const size = markLabelSize(hexPx);
+        ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const box = markRects(c, hexPx, b.mark!.spot, at, ctx.measureText(label).width, b.mark!.lift).label;
+        const tx = box.x + box.w / 2, ty = box.y + box.h / 2;
         ctx.lineWidth = 2.5; ctx.strokeStyle = ATLAS.tone.vellum; ctx.lineJoin = 'round'; ctx.strokeText(label, tx, ty);
         ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, tx, ty);
         continue;
@@ -252,11 +352,14 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
   ctx.restore();
 }
 
-/** A built work still owed its painting: its icon in ink inside a solid gilt ring, with no fill (the vellum map shows through). */
+/** A built work still owed its painting: a seal like the far-tier badge (vellum disc, gilt ring, ink rim), its icon at 16 px or more. */
 function drawMark(ctx: CanvasRenderingContext2D, l: Landmark, x: number, y: number, r: number, dpr: number) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.lineWidth = Math.max(1.4, r * 0.14); ctx.strokeStyle = ATLAS.tone.gold; ctx.stroke();
-  const g = r * 1.35;
+  ctx.fillStyle = ATLAS.tone.vellum; ctx.fill();
+  ctx.lineWidth = Math.max(1.6, r * 0.16); ctx.strokeStyle = ATLAS.tone.gold; ctx.stroke();
+  ctx.lineWidth = 1; ctx.strokeStyle = ATLAS.tone.ink;
+  ctx.beginPath(); ctx.arc(x, y, r + Math.max(1.6, r * 0.16) / 2 + 0.5, 0, Math.PI * 2); ctx.stroke();
+  const g = Math.max(16, r * 1.5);
   const icon = tintedIcon(buildingIconName(l.building), ATLAS.tone.ink, Math.ceil(g * dpr));
   if (icon) ctx.drawImage(icon, x - g / 2, y - g / 2, g, g);
 }
