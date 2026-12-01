@@ -44,7 +44,6 @@ export function Socket({ size = 20, e }: { size?: number; e?: VpEmpire }) {
 }
 
 export const FAMILY_ICON: Record<ObjectiveFamily, string> = { Build: 'building-workshop', Expand: 'city', Fight: 'unit-spearman' };
-const COUNT_UNIT: Record<string, string> = { Cities: 'cities', Population: 'population', Territory: 'tiles', Buildings: 'buildings' };
 
 /** An Age's card: its family, the rule, your own progress, and who has scored the Age with it. */
 function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObjective; scored: boolean; era: number }) {
@@ -56,18 +55,18 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   // An Age you scored with another card has nothing left to count on this one: no meter.
   const idle = scored && !mineDone;
   const rule = o.objective;
-  const meter = have && !idle && (rule && cardMeter(rule, have.current, have.target)
+  const ruled = have && rule ? cardMeter(rule, have.current, have.target) : null;
+  // A met card that has not scored yet waits for turn end (one Age scores per turn).
+  const waiting = !!have && !mineDone && have.current >= have.target;
+  // One Age scores per turn, oldest first: an older met Age goes first.
+  const olderFirst = waiting && !!view?.objective_progress?.some((p) => p.era < era && p.entered && !p.era_scored && p.current >= p.target);
+  const meter = have && !idle && (ruled && { ...ruled, label: waiting ? `${ruled.label} · met, scores ${olderFirst ? 'after an older Age' : 'at turn end'}` : ruled.label }
     || { value: have.current, target: have.target, label: have.current >= have.target ? (scored ? 'Met' : 'Met: scores at turn end') : `${have.current} of ${have.target}` });
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;
-  const ownCount = !['Breach', 'HumbleTheMighty', 'Veterans'].includes(o.kind ?? '');
   return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot}>
     <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.family}</span>
     <span className="vh-obj-text">{o.text}</span>
     {meter && <Meter p={meter} color={me?.ink} />}
-    {have && !scored && ownCount && have.countBaseline != null && have.countTotal != null && have.countingSinceTurn != null &&
-      <span className="vh-obj-account" data-testid="era-count-account">You had {have.countBaseline} {COUNT_UNIT[o.kind ?? ''] ?? 'in total'} on turn {have.countingSinceTurn}; now {have.countTotal}.</span>}
-    {have && !scored && (have.ready ?? have.current >= have.target) && (have.restartEras?.length ?? 0) > 0 &&
-      <span className="vh-obj-restart" data-testid="era-count-restart">When this scores, your {have.restartEras!.map((e) => eraName(e - 1)).join(' and ')} progress goes back to zero.</span>}
     <span className="vh-obj-by">
       {by.length ? by.map((e) => <Marker key={e.id} e={e} size={15} title={`${e.isMe ? 'You' : e.name} scored this Age with it`} />) : <Socket size={15} />}
       <small>{mineDone && turn !== undefined ? `Scored on turn ${turn} with this` : by.length ? 'Scored with this' : 'Nobody yet'}</small>

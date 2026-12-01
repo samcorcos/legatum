@@ -1076,6 +1076,7 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
             to: TeamId(1),
             kind: legatum_core::diplomacy::TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         }],
     );
     let (state, _) = resolve_turn(&state, &propose);
@@ -1131,4 +1132,87 @@ fn determinize_propagates_continued_after_victory_past_turn_limit() {
         "reconstructed continued view at/past turn_limit must not finish again"
     );
     assert_eq!(next.winner, Some(my_team));
+}
+
+#[test]
+fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
+    use legatum_core::diplomacy::{ActiveGptDeal, TreatyKind};
+    use legatum_core::{Order, TeamId};
+
+    let mut setup = GameSetup::all_ai(11);
+    setup.deals = true;
+    setup.players.truncate(3);
+    let mut state = legatum_core::game::new_game(&setup);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let p2 = PlayerId(2);
+    for p in &mut state.players {
+        p.gold = 1000;
+    }
+    // Establish contact and add an active 2-turn GPT deal between p0 and p1, plus a private
+    // p1->p2 deal that p0 must not see.
+    if let Some(d) = state.diplomacy.as_mut() {
+        d.contacts = None;
+        d.gpt_deals.push(ActiveGptDeal {
+            from: p0,
+            to: p1,
+            gold_per_turn: 4,
+            turns_left: 2,
+        });
+        d.gpt_deals.push(ActiveGptDeal {
+            from: p1,
+            to: p2,
+            gold_per_turn: 3,
+            turns_left: 5,
+        });
+    }
+
+    let view = player_view(&state, p0);
+    assert_eq!(view.diplomacy.gpt_deals.len(), 1);
+    let prior = prior_map(&view, 7);
+    let det = determinize(&view, &prior, 7);
+
+    // Determinized state preserves p0's visible GPT deal and excludes third-party private deals.
+    let det_deals = &det.diplomacy.as_ref().unwrap().gpt_deals;
+    assert_eq!(det_deals.len(), 1);
+    assert_eq!(det_deals[0].from, p0);
+    assert_eq!(det_deals[0].to, p1);
+    assert_eq!(det_deals[0].gold_per_turn, 4);
+    assert_eq!(det_deals[0].turns_left, 2);
+
+    // Reconstructed income includes the -4 GPT obligation.
+    let det_income = legatum_core::economy::player_income(&det, p0);
+    assert!(
+        det_income
+            .gold
+            .parts
+            .iter()
+            .any(|(label, amt)| label.contains("Deal to") && *amt == -4),
+        "determinized income must include visible GPT obligation: {:?}",
+        det_income.gold.parts
+    );
+
+    // Expiry: after 2 turns, the deal decrements and expires cleanly.
+    let (det_t1, _) = resolve_turn(&det, &BTreeMap::new());
+    assert_eq!(det_t1.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
+    assert_eq!(
+        det_t1.diplomacy.as_ref().unwrap().gpt_deals[0].turns_left,
+        1
+    );
+    let (det_t2, _) = resolve_turn(&det_t1, &BTreeMap::new());
+    assert!(det_t2.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+
+    // Cancellation on War: declaring war cancels the determinized GPT deal immediately.
+    let mut war_orders = BTreeMap::new();
+    war_orders.insert(
+        p0,
+        vec![Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        }],
+    );
+    let (det_war, _) = resolve_turn(&det, &war_orders);
+    assert!(det_war.at_war(p0, p1));
+    assert!(det_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+    let _ = TreatyKind::OpenBorders;
 }

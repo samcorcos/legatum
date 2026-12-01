@@ -9,7 +9,7 @@ import { useGame } from '../store';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
 import { unitsNeedingOrders } from '../orders';
-import { foundCitySelected, healBlocker, healForecast } from '../commands';
+import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -53,7 +53,7 @@ async function spearman({ tech, owned, gold, spare = 3 }: { tech: boolean; owned
 
 it.each([
   [{ tech: false, owned: true, gold: 500 }, 'Needs Mathematics', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
-  [{ tech: true, owned: false, gold: 500 }, 'Move into your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
+  [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only in your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
   // The playtest bug: owned territory, the tech, 59 Gold used to say "Only inside your territory".
   [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', 'Iron supply: needs 1 spare, you have 3 ✓']],
   [{ tech: true, owned: true, gold: 60 }, null, ['Mathematics ✓', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
@@ -120,6 +120,34 @@ it('shows one unmet requirement as a single sentence next to the button, not rep
   expect(reason.querySelector('.act-needs')).toBeNull();
 });
 
+it('says why outside the borders, under the button and when U is pressed, and queues nothing', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(upgradeReason(container).textContent).toBe('Units upgrade only in your territory');
+  upgradeSelected();
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(useGame.getState().error).toBe('Units upgrade only in your territory.');
+});
+
+it('says the territory rule once when it blocks both Upgrade and Siege', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500 });
+  unit.siege_offer = { price: { total: 30, parts: [] }, blocker: 'Siege is equipped only in your own territory' } as unknown as UnitView['siege_offer'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toEqual(['Upgrade and Siege: only in your territory']);
+});
+
+it('queues the upgrade from the U key when every requirement is met', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500 });
+  vi.spyOn(client, 'validate').mockReturnValue([]);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  upgradeSelected();
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'UpgradeUnit', unit: unit.id });
+  expect(useGame.getState().error).toBeFalsy();
+});
+
 it('shows marked requirements beside the row when more than one is unmet', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 500, spare: 0 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
@@ -169,7 +197,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
 
 it('does not compact unrelated engine refusals or call reserved/idle supply in use', async () => {
   const { view } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
-  expect(improvementReason('Move into your territory', 'Iron', view)).toBe('Move into your territory');
+  expect(improvementReason('Units upgrade only in your territory', 'Iron', view)).toBe('Units upgrade only in your territory');
   view.supply![0].held = ['Forge in Kyoto'];
   expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
   view.supply![0].idle = ['Pikeman'];
@@ -449,9 +477,10 @@ it('disables Found City where a known city is too close, says why beside the but
   expect(found.disabled).toBe(true);
   const reason = document.getElementById(found.getAttribute('aria-describedby')!)!;
   expect(reason.textContent).toBe(`Too close to ${capital.name}: cities must be at least 3 tiles apart.`);
-  // The B key goes through the same command: still no order.
+  // The B key goes through the same command: still no order, and the same reason as a notice.
   foundCitySelected();
   expect(useGame.getState().orders[0]).toEqual([]);
+  expect(useGame.getState().error).toBe(`Too close to ${capital.name}: cities must be at least 3 tiles apart.`);
   // The phone's pinned action row carries the same reason.
   act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
   const phone = [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith('Found City'))!;

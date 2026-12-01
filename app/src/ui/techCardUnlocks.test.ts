@@ -150,3 +150,13 @@ describe('a tech card states a unit once', () => {
     }
   });
 });
+
+describe('a wonder this empire can never build', () => {
+  const pyramids = (locked_note: string | null) => ({ unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'Pyramids' }, name: 'Pyramids', yields: {}, locked_note }] } as unknown as ResearchView);
+  it('leads the card while it is open, and not once it is closed to this empire', () => {
+    expect(techCardUnlocks(pyramids(null), 'Masonry', 'India').find((u) => u.label === 'Pyramids')?.wonder).toBe(true);
+    const closed = techCardUnlocks(pyramids('This empire has already completed its world wonder.'), 'Masonry', 'India').find((u) => u.label === 'Pyramids')!;
+    expect(closed.wonder).toBe(false);
+    expect(closed.locked).toBe('This empire has already completed its world wonder.');
+  });
+});

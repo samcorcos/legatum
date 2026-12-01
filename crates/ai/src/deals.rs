@@ -55,6 +55,15 @@ pub(crate) const TRIBUTE_MAX: i32 = 250;
 pub(crate) const MIN_DEAL_GOLD: i32 = 20;
 /// Gold of a deal worth one point of treaty score (as `TREATY_GOLD_PER_POINT` prices upkeep).
 const GOLD_PER_POINT: i32 = 10;
+/// AI discount rate for 10-turn Gold per turn relative to lump-sum Gold: 80%.
+/// With `GPT_DEAL_TURNS == 10`, 1 GPT over 10 turns is valued at `8` lump-sum Gold.
+pub const GPT_DISCOUNT_PERCENT: i32 = 80;
+
+/// Lump-sum Gold equivalent of `gold_per_turn` over `GPT_DEAL_TURNS` at the AI's 80% discount
+/// rate (`10 GPT` -> `80` lump-sum Gold).
+pub fn gpt_lump_equivalent(gold_per_turn: i32) -> i32 {
+    gold_per_turn * (legatum_core::diplomacy::GPT_DEAL_TURNS as i32) * GPT_DISCOUNT_PERCENT / 100
+}
 /// Coalition Gold goes out on turns divisible by this.
 pub(crate) const GIFT_EVERY_TURNS: u32 = 5;
 /// A coalition gift is this percent of the Gold above our reserve...
@@ -131,6 +140,20 @@ impl Planner<'_> {
         self.gold_left.max(0)
     }
 
+    /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
+    /// GPT offers on the table and GPT already committed this turn).
+    pub(crate) fn available_gpt(&self) -> i32 {
+        let v = self.view();
+        let pending: i32 = v
+            .diplomacy
+            .proposals
+            .iter()
+            .filter(|p| p.proposer == v.me && p.gold_per_turn > 0)
+            .map(|p| p.gold_per_turn)
+            .sum();
+        (v.economy.gold_per_turn.total - pending - self.gpt_committed).max(0)
+    }
+
     /// The Gold a losing AI's Peace offer carries: `TRUCE_OFFER_PERCENT` of its free Gold, at
     /// most `TRUCE_OFFER_MAX`; 0 when that is under `MIN_DEAL_GOLD`.
     pub(crate) fn truce_offer(&self) -> i32 {
@@ -138,9 +161,31 @@ impl Planner<'_> {
         if gold >= MIN_DEAL_GOLD { gold } else { 0 }
     }
 
+    /// The GPT a losing AI's Peace offer carries when it lacks lump-sum Gold: `TRUCE_OFFER_PERCENT`
+    /// of its available positive net GPT, capped so its discounted value stays within
+    /// `TRUCE_OFFER_MAX`, or 0 when its discounted value is under `MIN_DEAL_GOLD`.
+    pub(crate) fn truce_gpt_offer(&self) -> i32 {
+        let unit = gpt_lump_equivalent(1).max(1);
+        let gpt = (self.available_gpt() * TRUCE_OFFER_PERCENT / 100).min(TRUCE_OFFER_MAX / unit);
+        if gpt_lump_equivalent(gpt) >= MIN_DEAL_GOLD {
+            gpt
+        } else {
+            0
+        }
+    }
+
     /// The most a losing AI pays for a Peace it is asked to pay for.
     pub(crate) fn truce_cap(&self) -> i32 {
         (self.deal_gold() * TRUCE_PAY_PERCENT / 100).min(TRUCE_PAY_MAX)
+    }
+
+    /// The most GPT a losing AI will commit for a Peace it is asked to pay for, respecting
+    /// solvency (`available_gpt`) and the discounted `TRUCE_PAY_MAX` ceiling.
+    pub(crate) fn truce_gpt_cap(&self) -> i32 {
+        let unit = gpt_lump_equivalent(1).max(1);
+        (self.available_gpt() * TRUCE_PAY_PERCENT / 100)
+            .min(TRUCE_PAY_MAX / unit)
+            .min(self.available_gpt())
     }
 
     /// What a winning AI asks of `enemy` for Peace: `TRIBUTE_PERCENT` of the smallest public
@@ -160,44 +205,80 @@ impl Planner<'_> {
         if gold >= MIN_DEAL_GOLD { gold } else { 0 }
     }
 
-    /// The Gold to put in our own offer of `kind` to `to`: positive pays, negative asks.
+    /// The lump-sum Gold part of `offer_terms` (convenience for callers/tests checking lump-sum).
+    #[cfg(test)]
     pub(crate) fn offer_gold(&self, to: TeamId, kind: TreatyKind) -> i32 {
+        self.offer_terms(to, kind).0
+    }
+
+    /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
+    /// negative asks.
+    pub(crate) fn offer_terms(&self, to: TeamId, kind: TreatyKind) -> (i32, i32) {
         if !self.deals_on() || kind != TreatyKind::Peace {
-            return 0;
+            return (0, 0);
         }
         if self.winning_war(to) {
-            -self.tribute(to)
+            (-self.tribute(to), 0)
         } else if self.losing_war(to) {
-            self.truce_offer()
+            let gold = self.truce_offer();
+            if gold > 0 {
+                (gold, 0)
+            } else {
+                (0, self.truce_gpt_offer())
+            }
         } else {
-            0
+            (0, 0)
         }
     }
 
-    /// An incoming offer's score once its Gold is counted. `score` is the plain treaty's score
-    /// (`None`: refused). Asked-for Gold is paid only for a Peace we are losing, at a price we can
-    /// afford; a winning AI refuses a Peace that pays under half its price; Gold paid to us adds
-    /// a point per `GOLD_PER_POINT`.
+    /// An incoming offer's score once its Gold and discounted Gold-per-turn terms are counted.
+    /// `score` is the plain treaty's score (`None`: refused). Asked-for Gold/GPT is paid only for
+    /// a Peace we are losing, within our lump-sum and GPT solvency caps; a winning AI refuses a
+    /// Peace whose lump-sum equivalent is under half its price; value paid to us adds a point per
+    /// `GOLD_PER_POINT`.
     pub(crate) fn deal_response_score(
         &self,
         p: &PeaceProposal,
         other: TeamId,
         score: Option<i32>,
     ) -> Option<i32> {
-        let pays_us = if p.from == other { p.gold } else { -p.gold };
+        let lump_pays_us = if p.from == other { p.gold } else { -p.gold };
+        let gpt_pays_us = if p.from == other {
+            p.gold_per_turn
+        } else {
+            -p.gold_per_turn
+        };
+        if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
+            return Some(-100);
+        }
+        let pays_us = lump_pays_us + gpt_lump_equivalent(gpt_pays_us);
         match p.kind {
             TreatyKind::Peace => {
                 let price = self.tribute(other);
                 if price > 0 && self.winning_war(other) && pays_us * 2 < price {
                     return Some(-100);
                 }
-                if pays_us < 0 && !(self.losing_war(other) && -pays_us <= self.truce_cap()) {
-                    return Some(-100);
+                let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
+                if asks_us {
+                    let lump_cost = (-lump_pays_us).max(0);
+                    let gpt_cost = (-gpt_pays_us).max(0);
+                    if !(self.losing_war(other)
+                        && lump_cost <= self.truce_cap()
+                        && gpt_cost <= self.truce_gpt_cap())
+                    {
+                        return Some(-100);
+                    }
                 }
             }
-            TreatyKind::Alliance if pays_us < 0 => return Some(-100),
+            TreatyKind::Alliance if pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0 => {
+                return Some(-100);
+            }
             TreatyKind::OpenBorders => {
-                if pays_us < 0 || self.borders_threat(other, Threat::Open) {
+                if pays_us < 0
+                    || lump_pays_us < 0
+                    || gpt_pays_us < 0
+                    || self.borders_threat(other, Threat::Open)
+                {
                     return Some(-100);
                 }
                 // A harmless neighbour that pays for passage is welcome even when we gain no
@@ -338,7 +419,7 @@ impl Planner<'_> {
             || self.difficulty != legatum_core::AiDifficulty::Hard
             || !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
             || v.economy.bankruptcy.is_some()
-            || v.economy.gold_per_turn.total <= 0
+            || v.economy.gold_per_turn.total - self.gpt_committed <= 0
         {
             return None;
         }
@@ -387,6 +468,7 @@ impl Planner<'_> {
             to: from_team,
             kind,
             gold: 0,
+            gold_per_turn: 0,
         };
         let Some(action) = v
             .diplomacy
@@ -450,6 +532,7 @@ impl Planner<'_> {
             to: from_team,
             kind,
             gold: 0,
+            gold_per_turn: 0,
         };
         if !self.incoming_treaty_legal(from_team, kind) {
             return DealSuggestion::Refused;
@@ -506,6 +589,7 @@ impl Planner<'_> {
                     respond_by: v.turn + 1,
                     relation_version: 0,
                     gold,
+                    gold_per_turn: 0,
                     consents: Vec::new(),
                     needs: vec![v.team],
                     required_teams: vec![from_team, v.team],
@@ -592,6 +676,10 @@ mod tests {
     }
 
     fn peace_from_enemy(gold: i32) -> PeaceProposal {
+        peace_from_enemy_with_gpt(gold, 0)
+    }
+
+    fn peace_from_enemy_with_gpt(gold: i32, gold_per_turn: i32) -> PeaceProposal {
         PeaceProposal {
             explanation: None,
             id: ProposalId(1),
@@ -603,6 +691,7 @@ mod tests {
             respond_by: 51,
             relation_version: 0,
             gold,
+            gold_per_turn,
             consents: vec![TeamId(1)],
             needs: vec![TeamId(0)],
             required_teams: vec![TeamId(0), TeamId(1)],
@@ -686,6 +775,59 @@ mod tests {
     }
 
     #[test]
+    fn gpt_discount_rate_values_10_gpt_at_80_lump_sum_gold() {
+        assert_eq!(GPT_DISCOUNT_PERCENT, 80);
+        assert_eq!(gpt_lump_equivalent(1), 8);
+        assert_eq!(gpt_lump_equivalent(10), 80);
+        assert_eq!(gpt_lump_equivalent(-10), -80);
+    }
+
+    #[test]
+    fn ai_evaluates_gpt_offers_with_80_percent_discount_and_solvency_cap() {
+        let enemy = TeamId(1);
+        // Winning war: enemy treasury is 500 -> tribute = 125, half = 62.5 (need pays_us * 2 >= 125, so >= 63).
+        let v = war_view(200);
+        let p = planner(&v);
+        assert_eq!(p.tribute(enemy), 125);
+        // 7 GPT -> 56 lump-sum equiv (< 63): refused.
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, 7), enemy, Some(10)),
+            Some(-100)
+        );
+        // 10 GPT -> 80 lump-sum equiv (>= 63): accepted with +8 score (80 / 10).
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, 10), enemy, Some(10)),
+            Some(18)
+        );
+
+        // Losing war with +15 net GPT and 0 cash: respects solvency cap and truce_gpt_cap.
+        let mut v = war_view(40);
+        v.economy.gold = 0;
+        v.economy.gold_per_turn.total = 15;
+        let p = planner(&v);
+        // 33% of 15 = 4 GPT truce cap.
+        assert_eq!(p.truce_gpt_cap(), 4);
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, -4), enemy, Some(10)),
+            Some(10)
+        );
+        // Asking 5 GPT exceeds truce_gpt_cap (4): refused.
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, -5), enemy, Some(10)),
+            Some(-100)
+        );
+        // Asking 20 GPT exceeds net GPT (15): refused by solvency cap.
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, -20), enemy, Some(10)),
+            Some(-100)
+        );
+        // Losing AI with 0 cash and +20 net GPT offers 4 GPT (20% of 20 = 4 GPT = 32 equiv >= 20).
+        v.economy.gold_per_turn.total = 20;
+        let p = planner(&v);
+        assert_eq!(p.offer_terms(enemy, TreatyKind::Peace), (0, 4));
+    }
+
+    #[test]
     fn suggest_deal_gold_returns_exact_max_extraction_when_ai_is_losing() {
         let enemy = TeamId(1);
         let v = war_view(40); // AI army 40 vs enemy 100 -> losing war
@@ -708,6 +850,7 @@ mod tests {
             to: enemy,
             kind: TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         };
         let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
         assert!(
@@ -770,6 +913,7 @@ mod tests {
             to: enemy,
             kind: TreatyKind::Peace,
             gold: 0,
+            gold_per_turn: 0,
         };
         let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
         assert!(
@@ -920,6 +1064,7 @@ mod tests {
             respond_by: turn + 1,
             relation_version: rel_ver,
             gold,
+            gold_per_turn: 0,
             consents: vec![from],
             needs: vec![TeamId(0)],
             required_teams: vec![from, TeamId(0)],
@@ -1139,6 +1284,7 @@ mod tests {
             to: TeamId(1),
             kind: TreatyKind::Alliance,
             gold: 0,
+            gold_per_turn: 0,
         };
         assert!(
             v_ai_betrayed
@@ -1316,6 +1462,110 @@ mod tests {
             ),
             Some(true),
             "live Easy AI must accept at quoted Gold ({gold}) on a non-lapsed seed"
+        );
+    }
+
+    #[test]
+    fn multiple_incoming_gpt_demands_respect_cumulative_budget_and_funding() {
+        // 5-player game: P0 (Switzerland, 1000 Gold -> +10 net GPT) is at War with 4 stronger
+        // enemies who each send an individually permissible 3 GPT Peace demand (4 × 3 = 12 > 10).
+        let mut setup = GameSetup::all_ai(7);
+        setup.deals = true;
+        setup.players.truncate(5);
+        setup.players[0].faction = Faction::Switzerland;
+        for i in 1..5 {
+            setup.players[i].faction = Faction::Rome;
+        }
+        let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+        for (idx, pos) in [
+            (0, Hex::from_offset(4, 4)),
+            (1, Hex::from_offset(20, 4)),
+            (2, Hex::from_offset(20, 10)),
+            (3, Hex::from_offset(20, 15)),
+            (4, Hex::from_offset(12, 16)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(idx), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        s.turn = 25;
+        let p0 = PlayerId(0);
+        for i in 1..5 {
+            let enemy = PlayerId(i as u8);
+            // Each enemy has a stronger army so P0 is losing every war.
+            for k in 0..4 {
+                spawn_unit(
+                    &mut s,
+                    enemy,
+                    UnitKind::Spearman,
+                    Hex::from_offset(14 + i, 4 + k),
+                );
+            }
+        }
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+            for r in &mut d.relations {
+                if r.a == TeamId(0) || r.b == TeamId(0) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 1;
+                    r.war_id = Some(1);
+                }
+            }
+        }
+        // Each enemy proposes Peace asking P0 for 3 GPT (gold_per_turn = -3).
+        let mut orders = std::collections::BTreeMap::new();
+        for i in 1..5 {
+            orders.insert(
+                PlayerId(i as u8),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Peace,
+                    gold: 0,
+                    gold_per_turn: -3,
+                }],
+            );
+        }
+        let (mut s, _) = rules::resolve_turn(&s, &orders);
+        // Tune P0's treasury so its net Gold/turn is exactly 10.
+        let base_net = legatum_core::economy::player_income(&s, p0).gold.total;
+        let needed_interest = (10 - base_net).max(0);
+        s.players[0].gold = (s.players[0].gold + needed_interest * 100).max(0);
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, p0);
+        assert_eq!(v.economy.gold_per_turn.total, 10);
+        assert_eq!(v.diplomacy.proposals.len(), 4);
+
+        let mut p = planner(&v);
+        let net_before = p.planned_net_gold(0);
+        p.plan_diplomacy();
+        let accepted_gpt: i32 = p
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } => v
+                    .diplomacy
+                    .proposals
+                    .iter()
+                    .find(|pr| pr.id == *proposal)
+                    .map(|pr| (-pr.gold_per_turn).max(0)),
+                _ => None,
+            })
+            .sum();
+
+        // First 3 GPT demand is accepted (3 <= floor(10 * 33%)); remaining available_gpt is 7,
+        // so truce_gpt_cap drops to 2 and the other three 3 GPT demands are declined.
+        assert_eq!(accepted_gpt, 3, "orders: {:?}", p.orders);
+        assert_eq!(p.gpt_committed, 3);
+        assert_eq!(p.available_gpt(), 7);
+        assert_eq!(p.planned_net_gold(0), net_before - 3);
+        assert!(
+            rules::validate_orders(&s, p0, &p.orders).is_empty(),
+            "all AI diplomatic decisions must pass core cumulative GPT validation"
         );
     }
 }
