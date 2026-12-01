@@ -21,6 +21,12 @@ pub struct BarbarianTelemetry {
     pub barbarian_units_killed: u32,
     /// Empire units killed in any fight with barbarians (attacking or defending).
     pub empire_units_killed: u32,
+    /// Empire units killed or settlers captured, by the era reached by half the living empires.
+    #[serde(default)]
+    pub empire_units_lost_by_era: BTreeMap<u8, u32>,
+    /// Cities captured or razed by barbarians, by that same world era.
+    #[serde(default)]
+    pub cities_lost_by_era: BTreeMap<u8, u32>,
     /// Of those, units that died attacking barbarians (the rest died defending).
     #[serde(default)]
     pub empire_units_killed_attacking: u32,
@@ -40,7 +46,7 @@ pub struct BarbarianTelemetry {
 }
 
 impl BarbarianTelemetry {
-    pub fn observe(&mut self, turn: u32, event: &Event) {
+    pub fn observe(&mut self, turn: u32, world_era: u8, event: &Event) {
         let early = turn < EARLY_TURN;
         let lost = |t: &mut Self, owner: PlayerId, settler: bool| {
             if early && !owner.is_barbarian() {
@@ -67,7 +73,14 @@ impl BarbarianTelemetry {
             Event::BarbarianRaidLaunched { .. } => self.raids_launched += 1,
             Event::SettlerCaptured { from, to, .. } if to.is_barbarian() => {
                 self.settlers_captured += 1;
+                *self.empire_units_lost_by_era.entry(world_era).or_default() += 1;
                 lost(self, *from, true);
+            }
+            Event::CityCaptured { to, .. } if to.is_barbarian() => {
+                *self.cities_lost_by_era.entry(world_era).or_default() += 1;
+            }
+            Event::CityRazed { by, .. } if by.is_barbarian() => {
+                *self.cities_lost_by_era.entry(world_era).or_default() += 1;
             }
             Event::SettlerCaptured { from, .. } if from.is_barbarian() => {
                 self.settlers_rescued += 1;
@@ -123,6 +136,7 @@ impl BarbarianTelemetry {
                         self.barbarian_units_killed += 1;
                     } else {
                         self.empire_units_killed += 1;
+                        *self.empire_units_lost_by_era.entry(world_era).or_default() += 1;
                         self.empire_units_killed_attacking += u32::from(attacking);
                         *self.empire_losses_by_kind.entry(kind).or_default() += 1;
                         lost(self, owner, false);

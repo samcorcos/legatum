@@ -50,11 +50,10 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
       await hexPoint(page, at);
       await page.mouse.move(5, size.height / 2);
       const siege = page.locator(`.seatbar .siege-card[data-city="${setup.own}"]`);
-      if (faction === 'Celts') await expect.soft(siege, 'no siege card for the Celts').toHaveCount(0);
-      else await expect.soft(siege).toContainText('under attack');
+      // Barbarians never strike a city, so neither empire gets a siege alarm.
+      await expect.soft(siege, 'no siege card for barbarians').toHaveCount(0);
       const cta = page.locator('.seatbar .cta .cta-label');
-      if (faction === 'Celts') await expect.soft(cta, 'no siege call to action for the Celts').not.toHaveText('City under attack');
-      else await expect.soft(cta).toHaveText('City under attack');
+      await expect.soft(cta, 'no siege call to action for barbarians').not.toHaveText('City under attack');
       expect.soft(await primaries(page), 'one primary action').toBe(1);
       if (faction === 'Celts') await shot(page, size, 'cb-celts-own-banner-above-barbarians');
       await shot(page, size, `cb-${label}-01-this-turn`);

@@ -5,10 +5,9 @@ import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
-import { stageHeirHolder } from '../vpStage';
-import { forgeHeirFixture } from '../../src/test/forgeHeirFixture';
+import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
 import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, sakokuCoreSave, wildClearedCoreSave, wildCoreSave } from '../../src/test/goalActionsFixture';
-import { SIZES, aim, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, closeLedger, ledgerGoal, loadFixture, openReport, primaries, selectThing, shot, showMoment, type GameWindow } from './helpers';
+import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, closeLedger, ledgerGoal, loadFixture, openReport, primaries, selectThing, shot, showMoment, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -17,9 +16,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
 
-  // Germany's live Foundry goal and Byzantium's Heir.
+  // Germany's live Foundry goal and Byzantium's Walls of Constantinople.
   test('Germany: five Ruhr Foundries score the live goal', async ({ page }) => {
-    const forge = forgeHeirFixture('Germany');
+    const forge = forgeWallsFixture('Germany');
     await loadFixture(page, coreFixture(forge.fixture), forge.fixture.turn);
     await selectThing(page, 'city', forge.capital);
     await page.mouse.move(5, size.height / 2);
@@ -30,76 +29,31 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect((await ledgerGoal(page, { mine: true })).locator('.vh-meter')).toContainText('4 of 5 Ruhr Foundries');
     await shot(page, size, '90c-germany-goal-meter');
     await closeLedger(page);
-    await page.mouse.move(5, size.height / 2);
-    await stageHeirHolder(page, { holder: 2, of: 1 });
-    await shot(page, size, '90d-race-heir-held-by-rival');
-    // The Heir's holder scores Byzantium's goal: its line in the Score ledger says who holds him.
-    await expect((await ledgerGoal(page, { name: 'Heir to the Throne' })).locator('.sl-goal-state')).toHaveText(/^Held by /);
-    await shot(page, size, '90e-race-heir-card');
   });
 
-  test('Byzantium: the Heir card, the Heir at home, and the Heir captured by a rival', async ({ page, browser, baseURL }) => {
+  test('Byzantium: the Walls of Constantinople card, and the Walls standing in the capital', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000);
-    const none = forgeHeirFixture('Byzantium', 'none');
+    const none = forgeWallsFixture('Byzantium', 'none');
     await loadFixture(page, coreFixture(none.fixture), 2);
     await selectThing(page, 'city', none.capital);
-    const card = page.locator('.city-panel .production-choice[data-item="u:HeirToTheThrone"]');
+    const card = page.locator('.city-panel .production-choice[data-item="b:WallsOfConstantinople"]');
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
-    await expect(card.locator('.btn-buy')).toBeDisabled();
-    const meta = await page.locator('.city-panel .cp-meta > *').evaluateAll((els) => els.map((el) => {
-      const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    }));
-    for (let i = 1; i < meta.length; i++) {
-      if (meta[i].top < meta[i - 1].bottom) expect(meta[i].left - meta[i - 1].right, 'city stats have visible space').toBeGreaterThanOrEqual(6);
-    }
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '91a-byzantium-heir-card');
-    await expect(await ledgerGoal(page, { mine: true })).toContainText('Nobody holds the Heir now');
-    await shot(page, size, '91f-byzantium-heir-goal-card-nobody');
+    await shot(page, size, '91a-byzantium-walls-card');
+    await expect(await ledgerGoal(page, { mine: true })).toContainText('Walls of Constantinople');
+    await shot(page, size, '91b-byzantium-walls-goal-not-built');
     await closeLedger(page);
 
-    for (const [heir, id] of [['own', '91b-heir-own-map-and-panel'], ['captured', '91c-heir-captured-map-and-panel']] as const) {
-      const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
-      try {
-        const p = await context.newPage();
-        const fx = forgeHeirFixture('Byzantium', heir);
-        await loadFixture(p, coreFixture(fx.fixture), 2);
-        await selectThing(p, 'unit', fx.heirUnit!);
-        await expect(p.getByTestId('heir-note')).toBeVisible();
-        await p.mouse.move(5, size.height / 2);
-        await shot(p, size, id);
-        if (heir === 'own') {
-          // Disband asks first and says what it forfeits.
-          await p.locator('.unit-panel button.act', { hasText: /^Disband/ }).click();
-          await expect(p.getByTestId('heir-disband-confirm')).toContainText('forfeit 2 VP');
-          await p.mouse.move(5, size.height / 2);
-          await shot(p, size, '91d-heir-disband-confirm');
-          await p.getByRole('button', { name: 'Keep him' }).click();
-          await selectThing(p, 'city', fx.capital);
-          const blocked = p.locator('.city-panel .production-choice[data-item="u:HeirToTheThrone"]');
-          await blocked.scrollIntoViewIfNeeded();
-          await expect(blocked).toContainText('The Heir to the Throne still lives');
-          await p.mouse.move(5, size.height / 2);
-          await shot(p, size, '91e-heir-card-blocked');
-        } else {
-          await stageHeirHolder(p, { holder: 1, of: 0 });
-          await p.mouse.move(5, size.height / 2);
-          await shot(p, size, '91g-race-own-heir-held-by-rival');
-          // A military unit beside him: his tile offers the capture.
-          await selectThing(p, 'unit', fx.spearman!);
-          const capture = p.getByTestId('heir-capture');
-          await aim(p, fx.heirHex!, capture);
-          await expect(capture).toHaveText('Capture the Heir (+2 VP)');
-          await shot(p, size, '91h-heir-capture-tile-card');
-          // Zoomed out, units are pips: the Heir's wears a gilt ring.
-          await p.mouse.move(size.width / 2, size.height / 2);
-          for (let i = 0; i < 3; i++) await p.mouse.wheel(0, 300);
-          await p.mouse.move(5, size.height / 2);
-          await shot(p, size, '91i-heir-pip-zoomed-out');
-        }
-      } finally { await context.close(); }
-    }
+    const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
+    try {
+      const p = await context.newPage();
+      const fx = forgeWallsFixture('Byzantium', 'built');
+      await loadFixture(p, coreFixture(fx.fixture), 2);
+      await selectThing(p, 'city', fx.capital);
+      await p.mouse.move(5, size.height / 2);
+      await shot(p, size, '91c-byzantium-walls-standing');
+    } finally { await context.close(); }
   });
 
   test('Sparta 7b: Agoge in the production picker, older-save message', async ({ browser, baseURL }) => {

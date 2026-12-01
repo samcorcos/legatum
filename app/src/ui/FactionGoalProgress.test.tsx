@@ -20,7 +20,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const goals: { faction: Faction; name: string; value: number; target: number; label: string }[] = [
   { faction: 'Switzerland', name: 'The Reserve', value: 3800, target: 5000, label: '3,800 of 5,000 Gold' },
   { faction: 'India', name: 'The Imperial Diwan', value: 1, target: 1, label: 'The Imperial Diwan stands in City' },
-  { faction: 'Byzantium', name: 'The Heir to the Throne', value: 1, target: 1, label: 'Yours' },
+  { faction: 'Byzantium', name: 'The Walls of Constantinople', value: 1, target: 1, label: 'Standing' },
   { faction: 'Germany', name: 'Five Ruhr Foundries', value: 4, target: 5, label: '4 of 5 Ruhr Foundries' },
   { faction: 'Celts', name: 'Raise the Warbands', value: 3, target: 4, label: '3 of 4 cities with a wild camp in their territory' },
   { faction: 'Mongols', name: 'The Yam Network', value: 1, target: 1, label: 'The Yam Relay Station stands in City' },

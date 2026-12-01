@@ -666,6 +666,7 @@ pub(crate) fn determinize_with(
         s.betrayals = d.betrayals.clone();
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
+        s.gpt_deals = d.gpt_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -814,6 +815,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         has_workshop: c.has_workshop,
         has_air_defence: c.has_air_defence,
         walls_breached_by: live.and_then(|l| l.walls_breached_by),
+        constantinople_walls: c.constantinople_walls,
         is_capital: c.is_capital,
     }
 }
@@ -828,6 +830,9 @@ fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     }
     if c.has_air_defence {
         buildings.insert(BuildingKind::AirDefence);
+    }
+    if c.constantinople_walls {
+        buildings.insert(BuildingKind::WallsOfConstantinople);
     }
     let mut city = City {
         last_attacked_turn: None,
@@ -927,7 +932,6 @@ fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         created_turn: u.created_turn.unwrap_or(1),
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
-        heir_of: u.heir_of,
     }
 }
 
@@ -954,7 +958,6 @@ fn fresh_unit(state: &GameState, id: UnitId, owner: PlayerId, kind: UnitKind, po
         created_turn: 1,
         attack_revealed_to: BTreeSet::new(),
         attack_revealed_turn: None,
-        heir_of: None,
     }
 }
 

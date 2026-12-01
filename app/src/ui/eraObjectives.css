@@ -12,7 +12,6 @@
 .eo-num.met { color: var(--good); }
 .eo-num.scored { color: #7a5a12; }
 .eo-scored-by { grid-column: 2 / 4; font: 500 11px/1.2 var(--sans); color: var(--ink-2); overflow-wrap: normal; }
-.eo-account { grid-column: 2 / 4; font: 500 11px/1.2 var(--sans); color: var(--ink-2); }
 .eo-restart { margin: 3px 0 0; font: 600 11px/1.25 var(--sans); color: var(--ink); }
 .eo-line.idle { opacity: .55; }
 .eo-next-reveal { display: block; margin: 3px 7px; color: var(--ink-2); font: 500 10.5px/1.25 var(--sans); }

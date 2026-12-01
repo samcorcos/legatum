@@ -154,7 +154,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
   // The capital and wonder exception belongs only to the two capture cards.
   const captureCard = info.objectives.some((o) => o.kind === 'HumbleTheMighty' || o.kind === 'Breach');
   return <div className={`sl-detail sl-era${info.myScored ? ' scored' : ''}`}>
-    <p className="sl-detail-rule">{eraLine(s)} <span className="sl-detail-fine">{`${info.myScored ? 'Every empire sees this card the turn the first empire enters the era, and it never expires. ' : ''}Each card counts only what you do after its Age begins.${captureCard ? ' Humble the mighty and Breach never count capitals or wonder cities.' : ''}`}</span></p>
+    <p className="sl-detail-rule">{eraLine(s)} <span className="sl-detail-fine">{`${info.myScored ? 'Every empire sees this card the turn the first empire enters the era, and it never expires. ' : ''}${captureCard ? 'Humble the mighty and Breach never count capitals or wonder cities.' : ''}`}</span></p>
     <EraObjectives model={model} s={s} />
   </div>;
 }

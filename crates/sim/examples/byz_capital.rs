@@ -210,7 +210,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> Game {
     let mut eliminated_turn: Option<u32> = None;
     let mut capital_lost_turn: Option<u32> = None;
     let mut fall: Option<Value> = None;
-    let mut refuges: Vec<u32> = Vec::new();
+    let mut walls_built_turn: Option<u32> = None;
+    let mut walls_breached_turns: Vec<u32> = Vec::new();
     let mut first_war_turn: Option<u32> = None;
     let mut first_near_turn: Option<u32> = None;
     let mut war_turns = 0u32;
@@ -276,7 +277,19 @@ fn play(args: &Args, params: &AiParams, index: u64) -> Game {
                         "cities": cities.len(),
                     }));
                 }
-                Event::HeirRefuge { player, .. } if *player == seat => refuges.push(turn),
+                Event::ProductionCompleted {
+                    owner,
+                    item:
+                        legatum_core::ProductionItem::Building {
+                            building: legatum_core::BuildingKind::WallsOfConstantinople,
+                        },
+                    ..
+                } if *owner == seat => {
+                    walls_built_turn.get_or_insert(turn);
+                }
+                Event::WallsBreached { city, .. } if Some(*city) == capital => {
+                    walls_breached_turns.push(turn);
+                }
                 Event::CityCaptured { from, to, .. } => {
                     if *from == seat {
                         cities_lost += 1;
@@ -308,7 +321,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> Game {
         "eliminated_turn": eliminated_turn,
         "capital_lost_turn": capital_lost_turn,
         "fall": fall,
-        "refuge_turns": refuges,
+        "walls_built_turn": walls_built_turn,
+        "walls_breached_turns": walls_breached_turns,
         "first_war_turn": first_war_turn,
         "first_near_turn": first_near_turn,
         "war_turns": war_turns,

@@ -49,8 +49,6 @@ export interface MUnit {
   attack_revealed_to?: TeamId[];
   /** Latest turn this attacker was revealed to its victim's team. */
   attack_revealed_turn?: number;
-  /** An Heir only (core `Unit::heir_of`): the Byzantium empire whose goal he carries. A captured Heir keeps it. */
-  heir_of?: PlayerId;
 }
 
 export interface MCity {
@@ -110,7 +108,7 @@ export interface MPlayer {
   factionGoalDone: boolean;
   /** The goal has scored at least once (a Live goal regained is not a first completion). */
   factionGoalReachedBefore?: boolean;
-  /** Core `Player::goal_holder`: who scored this empire's held goal (the Heir's holder) at the last scoring. */
+  /** Core `Player::goal_holder`: who scored this empire's held goal (its holder) at the last scoring. */
   goalHolder?: PlayerId | null;
   /** Core `Player::hall_city`: Mongols's Yam Relay Station city. The Station exists only while that city still stands with the building (`hallCity` in rules). */
   hallCity?: CityId | null;

@@ -53,19 +53,6 @@ export async function stageHold(page: Page, { mine = false }: { mine?: boolean }
   await expect(page.locator('.vhc-hold').first()).toBeVisible();
 }
 
-/** The Byzantium `of` has its goal held by `holder` (render only): the holder's public VP sources name it, as the core's do. */
-export async function stageHeirHolder(page: Page, { holder, of }: { holder: number; of: number }) {
-  await page.evaluate(({ holder, of }) => {
-    const store = (window as unknown as GameWindow).legatum, s = store.getState();
-    const v = structuredClone(s.views![s.seat]);
-    v.players = v.players.map((p) => (p.id === holder ? { ...p, vp: p.vp + 2, vp_sources: [...p.vp_sources, [{ kind: 'FactionGoal' as const, of }, 2] as [{ kind: 'FactionGoal'; of: number }, number]] } : p));
-    // The HUD and the race rows read the standings: stage the same points the token shows.
-    v.standings = v.standings.map((t) => (t.members.includes(holder) ? { ...t, vp: t.vp + 2 } : t));
-    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)), seat: s.seat });
-  }, { holder, of });
-  await expect(page.locator('.rivals .rv-row').first()).toBeVisible();
-}
-
 /**
  * Stage decadence on your first city (render only), the way the core reports it: the city's tiles and
  * citizens give some yields, and each cut of Production, Gold and Science is its own source line

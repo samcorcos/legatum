@@ -1408,11 +1408,12 @@ fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> 
 /// A city in resistance produces nothing; its counter ticks down at the end of
 /// `process_borders`.
 pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
+    crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, economy::player_income(state, p.id)))
+        .map(|p| (p.id, economy::base_player_income(state, p.id)))
         .collect();
     let yields: BTreeMap<CityId, Yields> = state
         .cities
@@ -1501,11 +1502,36 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
             )
         })
         .collect();
+    // Compute pre-GPT net Gold per player (including newly produced units' upkeep), then resolve
+    // active GPT transfers from each payer's available funds before applying `pay_gold`. That way:
+    // - An insolvent payer transfers only what it can cover (zero Gold minted from nothing).
+    // - A recipient receives incoming GPT before bankruptcy/disbanding is checked, matching
+    //   `economy::player_income` and the bankruptcy forecast.
+    let pre_gpt_nets: BTreeMap<PlayerId, i64> = incomes
+        .iter()
+        .map(|(p, income)| {
+            let new_upkeep = i64::from(economy::upkeep(state, *p)) - i64::from(income.upkeep);
+            (*p, i64::from(income.gold.total) - new_upkeep)
+        })
+        .collect();
+    let transfers = economy::effective_gpt_transfers(state, |payer| {
+        i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
+    });
+    let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    if let Some(d) = state.diplomacy.as_mut() {
+        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
+            if paid > 0 {
+                *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
+                *gpt_net.entry(deal.to).or_default() += i64::from(paid);
+            }
+            deal.turns_left = deal.turns_left.saturating_sub(1);
+        }
+        d.gpt_deals.retain(|deal| deal.turns_left > 0);
+    }
     for (p, income) in incomes {
-        // City's remittance is fixed by its pre-growth yields. Newly completed troops still
-        // pay upkeep this turn, after production has added them to the army.
-        let new_upkeep = i64::from(economy::upkeep(state, p)) - i64::from(income.upkeep);
-        pay_gold(state, p, i64::from(income.gold.total) - new_upkeep, events);
+        let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
+        let deal_net = gpt_net.get(&p).copied().unwrap_or(0);
+        pay_gold(state, p, base_net + deal_net, events);
         let history_turns = crate::data::SCIENCE_HISTORY_TURNS;
         let history = &mut state.player_mut(p).science_history;
         history.push(income.science.total.clamp(0, crate::validation::MAX_STORED));
@@ -1523,6 +1549,67 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
     crate::scoring::refresh_decadence(state);
 
     heal_cities(state);
+    constantinople_walls_turn(state);
+}
+
+/// The Walls level the Walls of Constantinople keep for `owner`: its era's cap (Ancient I ..
+/// Future IX), the most an ordinary Upgrade Walls could reach.
+pub fn constantinople_walls_level(state: &GameState, owner: PlayerId) -> u8 {
+    (state.era_of(owner) + 1).min(data::MAX_WALL_TIER)
+}
+
+/// Whether the Walls of Constantinople in `c` recover this turn: the city was not hit this turn
+/// or in the `CONSTANTINOPLE_WALLS_QUIET_TURNS - 1` turns before it (`City::last_attacked_turn`,
+/// set by any attack that damages its Walls or HP: a shot, a melee attack or an air strike).
+pub fn constantinople_walls_quiet(state: &GameState, c: &City) -> bool {
+    c.last_attacked_turn
+        .is_none_or(|t| t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS <= state.turn)
+}
+
+/// The Walls of Constantinople at the end of each turn (rules 81, #487), after city healing:
+/// - **Era:** standing Walls rise to the owner's era level (`constantinople_walls_level`). A full
+///   bar stays full; a damaged one keeps its current strength (the new levels arrive as damage),
+///   so an era change never repairs it.
+/// - **Recovery:** once the city has gone two turns without a hit (`constantinople_walls_quiet`),
+///   the bar regains `CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` of its full size each turn. Breached
+///   Walls (knocked down, level 0) rise again at the era's level holding that much.
+fn constantinople_walls_turn(state: &mut GameState) {
+    use crate::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT as RECOVERY;
+    let ids: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| c.has_constantinople_walls())
+        .map(|c| c.id)
+        .collect();
+    for id in ids {
+        let c = &state.cities[&id];
+        let level = constantinople_walls_level(state, c.owner);
+        let quiet = constantinople_walls_quiet(state, c);
+        let c = state.cities.get_mut(&id).expect("city exists");
+        if c.wall_tier() == 0 {
+            if quiet {
+                economy::install_building(c, BuildingKind::Walls);
+                c.walls_level = level;
+                let max = c.walls_max_hp();
+                c.walls_damage = max - max * RECOVERY / 100;
+                c.walls_breached_by = None;
+            }
+            continue;
+        }
+        if c.wall_tier() < level {
+            let before = c.walls_max_hp();
+            c.walls_level = level;
+            c.buildings.remove(&BuildingKind::Castle);
+            c.buildings.remove(&BuildingKind::StarFort);
+            if c.walls_damage > 0 {
+                c.walls_damage += c.walls_max_hp() - before;
+            }
+        }
+        if quiet && c.walls_damage > 0 {
+            let max = c.walls_max_hp();
+            c.walls_damage = (c.walls_damage - max * RECOVERY / 100).max(0);
+        }
+    }
 }
 
 /// The order cities produce in this phase: by city id, except that cities about to finish the
@@ -1741,9 +1828,6 @@ fn complete_item(
             if unit == UnitKind::Settler && c.population < SETTLER_MIN_POP {
                 return false;
             }
-            if unit == UnitKind::HeirToTheThrone && crate::goals::heir(state, owner).is_some() {
-                return false;
-            }
             if data::is_aircraft(unit) {
                 if super::air::hangar_blocker(state, id).is_some() {
                     return false;
@@ -1760,15 +1844,6 @@ fn complete_item(
                 return false;
             };
             let uid = game::spawn_unit(state, owner, unit, tile);
-            if unit == UnitKind::HeirToTheThrone {
-                state.units.get_mut(&uid).expect("just spawned").heir_of = Some(owner);
-                events.push(Event::HeirBorn {
-                    city: id,
-                    owner,
-                    city_name: state.cities[&id].name.clone(),
-                    at: tile,
-                });
-            }
             if data::unit_stats(unit).military
                 && state.player(owner).faction == Faction::Sparta
                 && agoge
@@ -1812,8 +1887,22 @@ fn complete_item(
             city.buildings.remove(&BuildingKind::StarFort);
         }
         ProductionItem::Building {
-            building: BuildingKind::Walls,
+            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople,
         } if walls_work_blocked(state, &state.cities[&id]) => return false,
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        } => {
+            // They raise the city's Walls at once to the era's level, at full strength.
+            let level = constantinople_walls_level(state, owner);
+            let city = state.cities.get_mut(&id).expect("city exists");
+            city.buildings.insert(BuildingKind::WallsOfConstantinople);
+            economy::install_building(city, BuildingKind::Walls);
+            city.walls_level = city.wall_tier().max(level);
+            city.buildings.remove(&BuildingKind::Castle);
+            city.buildings.remove(&BuildingKind::StarFort);
+            city.walls_damage = 0;
+            city.walls_breached_by = None;
+        }
         ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
             economy::install_building(state.cities.get_mut(&id).expect("city exists"), building);
             if building == BuildingKind::Walls {

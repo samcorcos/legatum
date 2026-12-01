@@ -41,6 +41,7 @@ mod tests {
                     to: TeamId(1),
                     kind: TreatyKind::Peace,
                     gold: 0,
+                    gold_per_turn: 0,
                 }],
             )]),
         );
@@ -83,6 +84,7 @@ mod alliance_terms_visibility {
                 to: TeamId(1),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             },
         )
         .0;
@@ -165,6 +167,7 @@ mod alliance_visibility {
                 to: TeamId(1),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             },
         )
         .0;
