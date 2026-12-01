@@ -1,6 +1,6 @@
 # The Walls of Constantinople need a bar table per level, not a multiplier
 
-Rules 80 replaces Byzantium's Heir with the Walls of Constantinople ([#487](https://github.com/samcorcos/legatum/issues/487); the Heir is archived in `docs/archive/byzantine-heir.md`). The approved direction asks a strong contemporary army to breach them in about 3 to 5 turns in every era.
+Rules 81 replaces Byzantium's Heir with the Walls of Constantinople ([#487](https://github.com/samcorcos/legatum/issues/487); the Heir is archived in `docs/archive/byzantine-heir.md`). The approved direction asks a strong contemporary army to breach them in about 3 to 5 turns in every era.
 
 **A single multiplier on ordinary Walls misses the target at both ends.** The first draft scaled the ordinary bar (100 + 50 per level) by one percentage. At 300% to 400%, a Classical army needed about 9 turns and a Future army 2. The bar grows linearly with the level, but army damage grows faster with each era. The shipped bar is a table by level (`combat::CONSTANTINOPLE_WALLS_HP`: 300, 350, 450, 550, 900, 1250, 1750, 2300, 2800), set from measured damage per turn. A future change to unit strength by era needs this table checked again.
 
@@ -19,7 +19,7 @@ Rules 80 replaces Byzantium's Heir with the Walls of Constantinople ([#487](http
 
 The strong army meets the target in every era. A small or outdated army mostly cannot breach them at all. This is the turtle edge, and it stays open for review (see the PR).
 
-**An era change must not repair the bar.** When the owner's era rises, the level rises and the damage is carried over, so the new top of the bar starts empty (`rules/cities.rs::constantinople_walls_turn`). Recovery is separate. Once 2 turns pass with no damaging hit on the city (`City::last_attacked_turn`), the bar mends 10% of its full size each turn. Breached Walls rise again at 10%.
+**An era change must not repair the bar.** When the owner's era rises, the level rises too. An untouched bar (`walls_damage == 0`) stays full. A damaged bar keeps its current strength: the added levels arrive as damage, so the era change repairs nothing (`rules/cities.rs::constantinople_walls_turn`). Recovery is separate. Once 2 turns pass with no damaging hit on the city (`City::last_attacked_turn`), the bar mends 10% of its full size each turn. Breached Walls rise again at 10%.
 
 **`UnitKind::ALL` indices are pinned.** Removing `HeirToTheThrone` from `UnitKind::ALL` shifted every later unit's index and failed `eras_tests::identifiers_renamed_in_rules_52...`. The variant stays in the enum, available to no faction. `crates/ai/tests/ui_rules.rs::ui_units` leaves it out of the UI rules, so the app has no Heir. A retired unit can leave a typed enum only through a save migration.
 

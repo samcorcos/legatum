@@ -721,7 +721,7 @@ fn taking_byzantiums_capital_takes_every_byzantine_city() {
 
 #[test]
 fn no_refuge_saves_the_empire_since_the_heir_was_retired() {
-    // Rules 80 retired the Heir and his refuge: an old record's Heir standing in another
+    // Rules 81 retired the Heir and his refuge: an old record's Heir standing in another
     // Byzantine city no longer keeps it, and the whole empire falls with the capital.
     let (mut s, cities) = collapse_world(&[]);
     spawn_unit(&mut s, BYZ, UnitKind::HeirToTheThrone, h(3, 1));

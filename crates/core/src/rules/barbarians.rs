@@ -39,9 +39,9 @@
 //!   and never explore ruins.
 //! - **Clearing**: an empire's military unit ending its move on a camp destroys it and its
 //!   owner gets [`CAMP_CLEAR_GOLD`] Gold (Civ 6's Prince value). Borders growing over a camp disperse it with no reward.
-//! - **Units by era**: barbarians field Pikemen (and later Assault Pikemen) once half of the
-//!   living empires know Feudalism (Gunpowder), and Crossbowmen once half know Machinery
-//!   (Civ 6's `BARBARIAN_TECH_PERCENT` = 50).
+//! - **Units by era**: barbarians advance through the melee and ranged lines through Modern
+//!   when half the living empires know each kind's required technology (Civ 6's
+//!   `BARBARIAN_TECH_PERCENT` = 50). The two early intermediate kinds stay skipped.
 //! - **Experience** (`rules::promotion::combat_xp`): fighting barbarians earns a unit XP only
 //!   up to its first promotion ([`cap_barbarian_xp`], Civ 6's `EXPERIENCE_MAX_BARB_LEVEL` = 2,
 //!   counting the unpromoted level as 1). Barbarian units never gain XP.
@@ -186,26 +186,52 @@ pub fn resting_heal() -> Breakdown {
     }
 }
 
-/// The melee and ranged unit types barbarians field now: a technology counts once half the
-/// living empires know it.
+/// Whether half the living empires know a technology. Barbarian equipment and indirect fire
+/// share this threshold; eliminated empires do not count.
+pub(crate) fn knows_tech(state: &GameState, tech: TechId) -> bool {
+    let alive = state.players.iter().filter(|p| p.alive).count();
+    alive > 0
+        && state
+            .players
+            .iter()
+            .filter(|p| p.alive && p.techs.contains(&tech))
+            .count()
+            * 2
+            >= alive
+}
+
+/// The melee and ranged unit types barbarians field now. Read each unlock from the same
+/// design stats as empire units, and stop before the Future era. Phalangites and Composite
+/// Archers remain skipped: they were never part of the existing barbarian progression.
 pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
-    let alive: Vec<_> = state.players.iter().filter(|p| p.alive).collect();
-    let known = |t: TechId| {
-        !alive.is_empty()
-            && alive.iter().filter(|p| p.techs.contains(&t)).count() * 2 >= alive.len()
+    const MELEE: &[UnitKind] = &[
+        UnitKind::MechanisedInfantry,
+        UnitKind::Infantry,
+        UnitKind::TrenchInfantry,
+        UnitKind::Rifleman,
+        UnitKind::Musketman,
+        UnitKind::Pikeman,
+    ];
+    const RANGED: &[UnitKind] = &[
+        UnitKind::RocketArtillery,
+        UnitKind::Artillery,
+        UnitKind::Howitzer,
+        UnitKind::FieldCannon,
+        UnitKind::Arquebusier,
+        UnitKind::Crossbowman,
+    ];
+    let latest = |line: &[UnitKind], base| {
+        line.iter()
+            .copied()
+            .find(|kind| {
+                data::design_stats(*kind)
+                    .requires
+                    .is_some_and(|tech| knows_tech(state, tech))
+            })
+            .unwrap_or(base)
     };
-    let melee = if known(TechId::Gunpowder) {
-        UnitKind::Musketman
-    } else if known(TechId::Feudalism) {
-        UnitKind::Pikeman
-    } else {
-        UnitKind::Spearman
-    };
-    let ranged = if known(TechId::Machinery) {
-        UnitKind::Crossbowman
-    } else {
-        UnitKind::Archer
-    };
+    let melee = latest(MELEE, UnitKind::Spearman);
+    let ranged = latest(RANGED, UnitKind::Archer);
     (melee, ranged)
 }
 
@@ -550,7 +576,16 @@ fn raider_plan(
             .values()
             .filter(foe)
             .filter(|v| is_military(v.kind) && (1..=stats.range).contains(&v.pos.distance(u.pos)))
-            .filter(|v| los::visible(u.pos, v.pos, |h| state.map.get(h).map(|t| t.terrain)))
+            .filter(|v| {
+                los::ranged_clear_with_tech(
+                    u.kind,
+                    knows_tech(state, TechId::Steel),
+                    false,
+                    u.pos,
+                    v.pos,
+                    |h| state.map.get(h).map(|t| t.terrain),
+                )
+            })
             .filter(|v| state.city_at(v.pos).is_none())
             .min_by_key(|v| (v.hp, v.id))
             .map(|v| v.pos);

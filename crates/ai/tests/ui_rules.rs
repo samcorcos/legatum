@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 /// The display calendar's labels are exported for turns 0..=this; the UI clamps beyond it.
 const CALENDAR_LABEL_TURNS: u32 = 1000;
 
-/// Every unit the UI knows: `UnitKind::ALL` without the retired Heir (rules 80), which stays in
+/// Every unit the UI knows: `UnitKind::ALL` without the retired Heir (rules 81), which stays in
 /// the enum only so old records keep their unit indices.
 fn ui_units() -> impl Iterator<Item = UnitKind> {
     UnitKind::ALL

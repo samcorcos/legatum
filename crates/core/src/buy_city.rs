@@ -61,7 +61,7 @@
 //! When a Byzantium's current capital (`City::is_capital`) is captured, every other city of that
 //! Byzantium is captured by the same captor in the same step, through the ordinary capture path,
 //! in city-id order ([`capital_fall`], called from `rules::battle::capture_city`). There is no
-//! refuge (the Heir's refuge was retired in rules 80, #487). Units left with no city follow the ordinary elimination rule (`rules::units::check_elimination`).
+//! refuge (the Heir's refuge was retired in rules 81, #487). Units left with no city follow the ordinary elimination rule (`rules::units::check_elimination`).
 //!
 //! # API for the AI and the UI
 //!

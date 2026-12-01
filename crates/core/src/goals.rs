@@ -38,7 +38,7 @@ pub enum GoalRule {
     /// India: hold the Imperial Diwan's city (Held).
     Diwan,
     /// Byzantium: keep the Walls of Constantinople standing in its original capital (Live; rules
-    /// 80 replaced the Heir, whose saved name still loads).
+    /// 81 replaced the Heir, whose saved name still loads).
     #[serde(alias = "Heir")]
     Walls,
     /// Germany: own five Ruhr Foundries (Live).

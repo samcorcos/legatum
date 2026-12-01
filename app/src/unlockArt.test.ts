@@ -11,7 +11,7 @@ const TECHS = RULES.techOrder as TechId[];
  * and its upgrade, and every effect line that is not a unit or improvement upgrade. */
 /**
  * Pieces whose painting is owed: they show their engraved icon until it is painted. The Walls of Constantinople
- * (rules 80, issue #487) shipped without a painting; remove the entry in the change that adds it.
+ * (rules 81, issue #487) shipped without a painting; remove the entry in the change that adds it.
  */
 const OWED = new Set(['building-wallsofconstantinople']);
 

@@ -496,7 +496,7 @@ pub fn walls_hp_with(level: u8, damage: i32, constantinople: bool) -> i32 {
     (walls_max_hp_with(level, constantinople) - damage).max(0)
 }
 
-/// The Walls of Constantinople's bar at Walls levels I to IX (rules 80, #487): level = Byzantium's
+/// The Walls of Constantinople's bar at Walls levels I to IX (rules 81, #487): level = Byzantium's
 /// era (Ancient I .. Future IX). Each is about what a strong army of that era (three shooters and
 /// three melee units with Siege) takes off in four turns, so a breach takes about 3 to 5 turns;
 /// later armies hit harder for each turn, hence the steeper climb. Measured in
