@@ -1,11 +1,10 @@
-//! Research under the strict era gate.
+//! Research under tech-tree prerequisites and the rolling two-era foundation.
 //!
-//! An empire may research only the unknown technologies of its current era (at most five),
-//! with no prerequisites inside the era, and enters the next era the turn it finishes the last
-//! one. So the choice is not *what* but *in what order*, and the AI orders the whole era at
-//! once: it fills `Order::SetResearchQueue` with every researchable technology, best first, and
-//! re-evaluates each turn because threats and rivals change. The queue also means no
-//! turn is wasted between two technologies.
+//! An empire may research any unknown technology whose direct prerequisites and E - 2 era
+//! foundation are known, and enters the next era the turn it finishes the last technology of its
+//! current era. Each turn the AI ranks every currently researchable technology (best first),
+//! fills `Order::SetResearchQueue`, and re-evaluates as threats and rivals change so no turn is
+//! wasted between technologies.
 //!
 //! The order, from most to least decisive:
 //! 1. **Threat tier.** When the empire is threatened, has an aggressive rival within reach of
@@ -263,8 +262,8 @@ impl Planner<'_> {
         order
     }
 
-    /// The strict era gate permits only a change in order. If this era has no useful
-    /// counter, finish its cheapest remaining technology to reach the next era sooner.
+    /// If no currently researchable technology unlocks a useful counter, pick the cheapest
+    /// remaining legal technology to advance toward the next era sooner.
     fn counter_tech_choice(&self) -> Option<TechId> {
         let v = self.view();
         let runaway = self.runaway_read().map(|r| r.team);

@@ -1,5 +1,5 @@
-/* The research screen under the strict era gate: the current era's cards, the queue with its arrival
-   forecast, the later eras as quiet rows, and the era chip in the top bar. */
+/* The research screen: researchable technology cards, the queue with its arrival forecast,
+   later eras as quiet rows, and the era chip in the top bar. */
 
 /* ---------- Top bar era chip ---------- */
 .era-chip-tip { display: inline-flex; align-items: center; height: 100%; }

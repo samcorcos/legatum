@@ -187,7 +187,8 @@ pub fn broadcast_receivers(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
-/// Technologies `p` could take as free picks right now: the unknown ones of its current era.
+/// Technologies `p` could take as free picks right now: any unknown technology whose direct
+/// prerequisites and E - 2 era foundation are met.
 pub fn free_tech_choices(state: &GameState, p: PlayerId) -> Vec<TechId> {
     TechId::ALL
         .iter()

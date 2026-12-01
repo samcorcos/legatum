@@ -1104,7 +1104,8 @@ pub struct ScheduleSlot {
 pub struct ResearchView {
     #[serde(default)]
     pub science_conversion: ScienceConversion,
-    /// The empire's current era (the strict gate: only this era's technologies can be researched).
+    /// The empire's current era (the first era with an unknown technology; finishing all of its
+    /// technologies enters the next era).
     #[serde(default)]
     pub era: u8,
     pub era_name: String,

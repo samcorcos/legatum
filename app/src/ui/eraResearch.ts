@@ -142,28 +142,6 @@ function isLegalWith(r: Pick<ResearchView, 'catalog'>, ahead: ReadonlySet<TechId
   return true;
 }
 
-/** The earliest blocking era for `queue[index]` (missing direct prerequisite or E - 2 foundation), or null when legal there. */
-export function queueGap(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], index: number): number | null {
-  const tech = queue[index];
-  const opt = r.catalog.find((t) => t.tech === tech);
-  if (!opt) return null;
-  const ahead = new Set([...r.known, ...queue.slice(0, index)]);
-  let blockingEra = Infinity;
-  for (const p of techPrereqs(r, tech)) {
-    if (!ahead.has(p)) {
-      const pEra = r.catalog.find((t) => t.tech === p)?.era ?? 0;
-      if (pEra < blockingEra) blockingEra = pEra;
-    }
-  }
-  const fEra = opt.foundation_era !== undefined ? opt.foundation_era : techFoundationEra(opt.era);
-  if (fEra !== null) {
-    for (const c of r.catalog) {
-      if (c.era <= fEra && !ahead.has(c.tech) && c.era < blockingEra) blockingEra = c.era;
-    }
-  }
-  return blockingEra === Infinity ? null : blockingEra;
-}
-
 /** Retain only entries legal in order under prerequisites and E - 2 foundations (mirrors core `normalize_research`). */
 export function legalQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[]): TechId[] {
   const ahead = new Set<TechId>(r.known);
@@ -252,7 +230,7 @@ export function techLockReason(r: Pick<ResearchView, 'catalog' | 'known'>, optio
     const fEras = [...new Set(missingFoundations.map((t) => r.catalog.find((c) => c.tech === t)?.era ?? fEra))].sort((a, b) => a - b);
     parts.push(fEras.length === 1 ? `every ${eraName(fEras[0])} technology` : `every ${eraName(fEras[0])} to ${eraName(fEras.at(-1)!)} technology`);
   }
-  return parts.length ? `Needs ${parts.join(' and ')}` : null;
+  return parts.length ? `Needs ${parts.join(', ')}` : null;
 }
 
 /** The auto-order: every researchable tech, cheapest first (discounted ones lead), ties in catalog order. */

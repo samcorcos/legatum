@@ -26,7 +26,7 @@ interface CardProps {
   picked?: boolean;
 }
 
-/** One current-era technology: the only kind of card the strict gate lets you choose. */
+/** One researchable technology card in the research panel. */
 export function EraCard({ view, tech: option, faction, queueIndex, slot, stored, selected, noScience, onDetails, onResearchNow, onQueue, onRemove, picked }: CardProps) {
   const t = option.tech;
   const known = view.research.known.includes(t);

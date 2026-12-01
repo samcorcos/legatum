@@ -1,9 +1,9 @@
-// The tech tree (Civ style) over the strict era gate: every era a column of its technologies, linked by
-// the real upgrade lines (each unit class's line and each building line), your era open to research,
-// later eras visible but locked. Every unknown technology has its own Queue button. A later one queues
-// behind every technology of the eras before it (core `eras::queue_gap`): picking it first marks the ones
-// still missing in red and offers to queue them all in order. An old research goal (Player::research_goal)
-// still shows, with a button to clear it. Rules: legatum-rules research-and-eras.
+// The tech tree (Civ style): every era a column of its technologies, linked by direct prerequisites and
+// upgrade lines, with every researchable technology open to start and locked ones naming what they need.
+// Every unknown technology has its own Queue button. A locked one queues behind its missing direct
+// prerequisites and E - 2 foundation technologies (core `eras::research_path`): picking it first marks
+// the missing technologies in red and offers to queue them in order. An old research goal
+// (Player::research_goal) still shows, with a button to clear it. Rules: legatum-rules research-and-eras.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { BUILDING_STATS, TECH_NAME, UNIT_STATS, effectiveTurnLimit, unitClass } from '../data';
 import type { BuildingKind, Faction, PlayerView, TechId, TechOption, UnitKind } from '../types';

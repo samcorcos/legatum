@@ -142,3 +142,11 @@ it('shows a Post-victory badge and hides the turn limit when continuing after vi
   expect(container.querySelector('[data-testid="continued-badge"]')?.textContent).toBe('Post-victory');
   expect(container.querySelector('[data-testid="turn-of"]')).toBeNull();
 });
+
+it('explains era advancement in the era chip tooltip without the removed strict gate', () => {
+  act(() => root.render(<TopBar />));
+  act(() => (container.querySelector('.era-chip-tip') as HTMLElement).click());
+  const text = [...document.querySelectorAll('.tip-pinned')].map((el) => el.textContent ?? '').join('\n');
+  expect(text).toContain('Finishing all technologies in this era enters the next era.');
+  expect(text).not.toMatch(/only this era.s technologies can be researched/i);
+});

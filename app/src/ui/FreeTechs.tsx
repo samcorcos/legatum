@@ -1,8 +1,8 @@
 // A rival's Share the Learning left this empire free technologies to choose. Two pieces: the prompt,
 // Civ 6's leader screen with the broadcasting leader's portrait (the alarm pattern of a war
 // declaration, as it is good news), which comes back every turn until the choice is made; and the
-// picker, where the current era's technologies are lit (free picks come only from it) and the choice is
-// confirmed. Nothing is chosen for a human. Rules: core `rules::actions`; the order is
+// picker, where every currently researchable technology is lit (free picks use `tech_available`) and the
+// choice is confirmed. Nothing is chosen for a human. Rules: core `rules::actions`; the order is
 // `Action::ChooseFreeTechs`, which resolves when the turn ends.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';

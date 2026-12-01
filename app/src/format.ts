@@ -1237,7 +1237,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from Athens: one free technology`, {
         at: ctx.cityPos(e.city), players: [e.from, e.to], weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
-        details: ['The captor chooses a technology from its current era. Each empire can earn this reward once per city.'],
+        details: ['The captor chooses any technology whose prerequisites it has met. Each empire can earn this reward once per city.'],
       });
     case 'SpartaConquest':
       return line('combat', `Spartan units healed by the conquest of ${ctx.cityName(e.city)}`, {

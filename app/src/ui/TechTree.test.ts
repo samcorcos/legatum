@@ -23,7 +23,7 @@ it('links each unit and building line forward across eras, never inside one era'
 
 it('forecasts a goal from its missing prerequisites and E - 2 foundations, at one a turn at least', () => {
   const cols = treeColumns(catalog);
-  // Feudalism (Medieval, era 2) requires IronWorking + Mathematics (Classical) plus every Ancient tech (already known here).
+  // Feudalism (Medieval, era 2) requires CodeOfLaws + Mathematics (Classical) plus every Ancient tech (already known here).
   const goal = cols[2][0];
   const view = { turn: 10, economy: { science_per_turn: { total: 1000 } }, research: { known: cols[0], catalog, progress: 0, era: 1 } } as unknown as PlayerView;
   const f = goalForecast(view, goal, cols);
@@ -37,7 +37,7 @@ it('forecasts a goal from its missing prerequisites and E - 2 foundations, at on
 });
 
 it('queues a technology behind its missing prerequisites and E - 2 foundations, and names lock reasons', async () => {
-  const { legalQueue, missingBefore, queueGap, queueThrough, removeFromQueue, techLockReason } = await import('./eraResearch');
+  const { legalQueue, missingBefore, queueThrough, removeFromQueue, techLockReason } = await import('./eraResearch');
   const priced = catalog.map((t) => ({ ...t, cost: { total: t.tech === 'Writing' ? 10 : t.tech === 'Masonry' ? 90 : 50, parts: [] } as never }));
   const r = { catalog: priced, known: ['Irrigation', 'BronzeWorking', 'Currency'] as TechId[] };
   // Feudalism (Medieval) needs Ancient foundation (Writing, Masonry) plus Classical prerequisites (Mathematics, CodeOfLaws).
@@ -47,8 +47,8 @@ it('queues a technology behind its missing prerequisites and E - 2 foundations, 
   // Classical Mathematics only needs Writing (Irrigation is already known), not Masonry!
   const q = queueThrough(r, [], 'Mathematics');
   expect(q).toEqual(['Writing', 'Mathematics']);
-  expect(q.every((_, i) => queueGap(r, q, i) === null)).toBe(true);
-  expect(queueGap(r, ['Mathematics', 'Writing'], 0)).toBe(0);
+  expect(legalQueue(r, q)).toEqual(q);
+  expect(legalQueue(r, ['Mathematics', 'Writing'])).toEqual(['Writing']);
   // Taking out Writing drops Mathematics that depended on it; removing Mathematics keeps Writing.
   expect(removeFromQueue(r, q, 'Writing')).toEqual([]);
   expect(removeFromQueue(r, q, 'Mathematics')).toEqual(['Writing']);
@@ -58,5 +58,5 @@ it('queues a technology behind its missing prerequisites and E - 2 foundations, 
   const eng = priced.find((t) => t.tech === 'Engineering')!;
   expect(techLockReason(r, eng)).toBe('Needs Masonry and Mathematics');
   const feud = priced.find((t) => t.tech === 'Feudalism')!;
-  expect(techLockReason(r, feud)).toBe('Needs Code of Laws and Mathematics and every Ancient technology');
+  expect(techLockReason(r, feud)).toBe('Needs Code of Laws and Mathematics, every Ancient technology');
 });
