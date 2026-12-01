@@ -16,7 +16,7 @@ import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
-import type { BattleForecast, CityView, Event, Hex, Order, OrderError, PlayerView, TechId, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, Event, Hex, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, TechId, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
@@ -51,6 +51,8 @@ export interface AdvisorContext {
   turnLabel?: string;
   /** The city whose Buy a tile placement is open, if any: the advisor guides the last click there. */
   placingTile?: number | null;
+  /** Active map placement for a build (terrain improvement or wonder), if any. */
+  placingBuild?: { city: number; building: BuildingKind | null; improvement?: ImprovementKind | null; intent: 'build' | 'queue' | 'buy' } | null;
   /** The latest resolved turn finished a technology and left no next technology. */
   researchQueueDrained?: boolean;
   /** This turn's own era-entry event, with the turn hash to keep lessons separate across games. */
@@ -184,18 +186,35 @@ const control = (name: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>['na
 const unitName = (v: PlayerView, u: UnitView) => itemName({ kind: 'Unit', unit: u.kind }, factionOf(v));
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
+function placingMatchesItem(place: AdvisorContext['placingBuild'], cityId: number, item: ProductionItem | undefined): boolean {
+  if (!place || !item || place.city !== cityId) return false;
+  if (item.kind === 'Improvement') return place.improvement === item.improvement;
+  if (item.kind === 'Wonder') return place.building === item.building;
+  return false;
+}
+
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
   const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_level ?? Number(city.walls), itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
-  const isRepair = item?.kind === 'Improvement' && !!city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.improvement?.repair;
+  const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
+  const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
+  const needsPlace = !!item && (
+    (item.kind === 'Improvement' && !!opt?.improvement && !opt.improvement.resource && !opt.improvement.repair)
+    || item.kind === 'Wonder'
+  );
+  const placingThis = needsPlace && placingMatchesItem(ctx.placingBuild, city.id, item);
   const verb = isRepair ? 'Repair' : 'Build';
+  const steps: AdvisorStep[] = [
+    { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name}.`, target: tile(city.pos) },
+    { instruction: name ? `${ctx.touch ? 'Tap' : 'Click'} ${verb} on ${name}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+    ...(needsPlace && (item.kind === 'Improvement' || item.kind === 'Wonder')
+      ? [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} the marked tile.`, target: tile(item.tile) }]
+      : []),
+  ];
   return { id: `city:${city.id}`, title: name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
-    current: selected(ctx, 'city', city.id) ? 1 : 0,
-    steps: [
-      { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name}.`, target: tile(city.pos) },
-      { instruction: name ? `${ctx.touch ? 'Tap' : 'Click'} ${verb} on ${name}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
-    ] };
+    current: placingThis ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
   const planned = order?.type === 'SetResearch' ? [order.tech] : order?.techs ?? [];
@@ -382,7 +401,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       current: 0, acknowledge: true };
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
-  if (seen.includes('welcome') && !ctx.techOpen) {
+  if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
     const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan);
     if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0)) return tip;
   }

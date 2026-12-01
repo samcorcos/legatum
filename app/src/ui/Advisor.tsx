@@ -16,6 +16,23 @@ import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type A
 import { useCoarsePointer } from './useCoarsePointer';
 import './Advisor.css';
 
+function productionCard(value?: string): HTMLElement | null {
+  if (!value) return null;
+  const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
+  const exact = cards.find((e) => e.dataset.item === value);
+  if (exact) return exact;
+  const available = cards.filter((e) => !e.dataset.unavailable);
+  if (value.startsWith('i:')) {
+    const kind = value.split(':')[1];
+    if (kind) return available.find((e) => e.dataset.terrainPlace === kind) ?? available.find((e) => e.dataset.item?.startsWith(`i:${kind}:`)) ?? null;
+  }
+  if (value.startsWith('w:')) {
+    const building = value.split(':')[1];
+    if (building) return available.find((e) => e.dataset.item?.startsWith(`w:${building}:`)) ?? null;
+  }
+  return null;
+}
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
@@ -53,13 +70,13 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'queueBuild': {
-      const card = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')].find((e) => e.dataset.item === target.value);
+      const card = productionCard(target.value);
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? null;
     }
     case 'ranged': return action(/^Ranged attack/i);
     case 'build': {
-      const card = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')].find((e) => e.dataset.item === target.value);
+      const card = productionCard(target.value);
       // An older unit folded under "Also: ..." is reached by opening that list first.
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
@@ -222,7 +239,7 @@ export function Advisor() {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
-  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] || (!!s.place && s.place.intent !== 'tile') ||
+  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
@@ -233,7 +250,9 @@ export function Advisor() {
     const unsubscribe = useGame.subscribe(check);
     return () => { observer.disconnect(); unsubscribe(); };
   }, []);
-  const placingTile = useGame((s) => (s.place?.intent === 'tile' ? s.place.city : null));
+  const place = useGame((s) => s.place);
+  const placingTile = place?.intent === 'tile' ? place.city : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, improvement: place.improvement ?? null, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -252,14 +271,18 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
     forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
-  // While a tile is being placed, only the tip that asked for that tile keeps guiding (its last step rings the tile).
-  const suggestion = placingTile !== null && !(advice?.tip && advice.current === 2) ? null : advice;
+  // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
+  const suggestion = placingTile !== null
+    ? (advice?.tip && advice.current === 2 ? advice : null)
+    : placingBuild !== null
+      ? (advice && (advice.id === `city:${placingBuild.city}` || advice.id === 'tileImprovements') && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);

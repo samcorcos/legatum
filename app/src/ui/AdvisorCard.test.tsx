@@ -360,3 +360,89 @@ it('drops the old ring when the next target is a tile it cannot find on screen',
   expect(screen.queryByTestId('advisor-ring')).toBeNull();
   delete (document as { elementFromPoint?: unknown }).elementFromPoint;
 });
+
+it('rings terrain-improvement and wonder Build/Queue cards even when the AI picks a non-first tile', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const firstMill = { q: city.pos.q + 1, r: city.pos.r };
+  const secondMill = { q: city.pos.q + 2, r: city.pos.r };
+  const ironMine = { q: city.pos.q, r: city.pos.r + 1 };
+  const firstBareMine = { q: city.pos.q - 1, r: city.pos.r };
+  const secondBareMine = { q: city.pos.q - 2, r: city.pos.r };
+  const firstWonder = { q: city.pos.q, r: city.pos.r - 1 };
+  const secondWonder = { q: city.pos.q + 1, r: city.pos.r - 1 };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      options: [
+        ...city.detail!.options,
+        { ...base, item: { kind: 'Improvement' as const, tile: firstMill, improvement: 'LumberMill' as const }, improvement: { tile: firstMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondMill, improvement: 'LumberMill' as const }, improvement: { tile: secondMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: ironMine, improvement: 'Mine' as const }, improvement: { tile: ironMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: firstBareMine, improvement: 'Mine' as const }, improvement: { tile: firstBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondBareMine, improvement: 'Mine' as const }, improvement: { tile: secondBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Wonder' as const, tile: firstWonder, building: 'GreatLibrary' as const }, wonder: { tile: firstWonder, lost: zeroYields } },
+        { ...base, item: { kind: 'Wonder' as const, tile: secondWonder, building: 'GreatLibrary' as const }, wonder: { tile: secondWonder, lost: zeroYields } },
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  render(<CityPanel city={patchedCity} view={patchedView} />);
+  const millKey = itemKey({ kind: 'Improvement', tile: secondMill, improvement: 'LumberMill' });
+  const millBuild = control('build', millKey);
+  expect(millBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(millBuild?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  const millQueue = targetElement({ kind: 'control', name: 'queueBuild', value: millKey });
+  expect(millQueue).toBeInstanceOf(HTMLButtonElement);
+  expect(millQueue?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  // Bare-hill Mine target lands on the terrain-place Mine card, not the direct Iron Mine card.
+  const bareMineKey = itemKey({ kind: 'Improvement', tile: secondBareMine, improvement: 'Mine' });
+  expect(control('build', bareMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('Mine');
+  // Direct resource Mine target still hits its exact card.
+  const ironMineKey = itemKey({ kind: 'Improvement', tile: ironMine, improvement: 'Mine' });
+  expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  // World wonder target for a non-first site tile lands on the Great Library card.
+  const wonderKey = itemKey({ kind: 'Wonder', tile: secondWonder, building: 'GreatLibrary' });
+  const wonderBuild = control('build', wonderKey);
+  expect(wonderBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(wonderBuild?.closest<HTMLElement>('.production-choice')?.classList.contains('wonder-site')).toBe(true);
+  expect(targetElement({ kind: 'control', name: 'queueBuild', value: wonderKey })).toBeInstanceOf(HTMLButtonElement);
+});
+
+it('stays visible during matching terrain-improvement placement and hides for unrelated placement', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const millTile = { q: city.pos.q + 1, r: city.pos.r };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      producing: null,
+      options: [
+        { ...base, item: { kind: 'Improvement' as const, tile: millTile, improvement: 'LumberMill' as const }, turns: 3, resource_blocker: null, improvement: { tile: millTile, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        ...city.detail!.options,
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, turn: 5, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  act(() => {
+    useGame.setState({
+      views: [patchedView],
+      selection: { kind: 'city', id: city.id },
+      place: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build', pick: null },
+    });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+  });
+  render(<div className="game"><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('tileImprovements');
+  expect(card.textContent).toContain('Step 2 of 2');
+  expect(card.textContent).toContain('Click the marked tile.');
+  // Unrelated placement hides the advisor cleanly.
+  act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build', pick: null } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+});
+
