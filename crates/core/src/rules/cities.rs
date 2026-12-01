@@ -1413,7 +1413,7 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, economy::player_income(state, p.id)))
+        .map(|p| (p.id, economy::base_player_income(state, p.id)))
         .collect();
     let yields: BTreeMap<CityId, Yields> = state
         .cities
@@ -1513,11 +1513,25 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
         let excess = history.len().saturating_sub(history_turns);
         history.drain(..excess);
     }
-    if let Some(d) = state.diplomacy.as_mut() {
-        for deal in &mut d.gpt_deals {
+    // Settle active GPT deals directly between post-upkeep treasuries so payer and recipient
+    // always move the exact same amount (no Gold created when a payer is insolvent).
+    let transfers =
+        economy::effective_gpt_transfers(state, |payer| i64::from(state.player(payer).gold));
+    if let Some(mut d) = state.diplomacy.take() {
+        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
+            if paid > 0 {
+                state.player_mut(deal.from).gold -= paid;
+                let next = state
+                    .player(deal.to)
+                    .gold
+                    .saturating_add(paid)
+                    .min(crate::validation::MAX_GOLD);
+                state.player_mut(deal.to).gold = next;
+            }
             deal.turns_left = deal.turns_left.saturating_sub(1);
         }
         d.gpt_deals.retain(|deal| deal.turns_left > 0);
+        state.diplomacy = Some(d);
     }
     let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
     // Power remains public for AI economic threat estimates and optional decadence.

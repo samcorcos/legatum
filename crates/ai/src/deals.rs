@@ -141,7 +141,7 @@ impl Planner<'_> {
     }
 
     /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
-    /// GPT offers we already have on the table).
+    /// GPT offers on the table and GPT already committed this turn).
     pub(crate) fn available_gpt(&self) -> i32 {
         let v = self.view();
         let pending: i32 = v
@@ -151,7 +151,7 @@ impl Planner<'_> {
             .filter(|p| p.proposer == v.me && p.gold_per_turn > 0)
             .map(|p| p.gold_per_turn)
             .sum();
-        (v.economy.gold_per_turn.total - pending).max(0)
+        (v.economy.gold_per_turn.total - pending - self.gpt_committed).max(0)
     }
 
     /// The Gold a losing AI's Peace offer carries: `TRUCE_OFFER_PERCENT` of its free Gold, at
@@ -419,7 +419,7 @@ impl Planner<'_> {
             || self.difficulty != legatum_core::AiDifficulty::Hard
             || !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
             || v.economy.bankruptcy.is_some()
-            || v.economy.gold_per_turn.total <= 0
+            || v.economy.gold_per_turn.total - self.gpt_committed <= 0
         {
             return None;
         }
@@ -1462,6 +1462,110 @@ mod tests {
             ),
             Some(true),
             "live Easy AI must accept at quoted Gold ({gold}) on a non-lapsed seed"
+        );
+    }
+
+    #[test]
+    fn multiple_incoming_gpt_demands_respect_cumulative_budget_and_funding() {
+        // 5-player game: P0 (Switzerland, 1000 Gold -> +10 net GPT) is at War with 4 stronger
+        // enemies who each send an individually permissible 3 GPT Peace demand (4 × 3 = 12 > 10).
+        let mut setup = GameSetup::all_ai(7);
+        setup.deals = true;
+        setup.players.truncate(5);
+        setup.players[0].faction = Faction::Switzerland;
+        for i in 1..5 {
+            setup.players[i].faction = Faction::Rome;
+        }
+        let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+        for (idx, pos) in [
+            (0, Hex::from_offset(4, 4)),
+            (1, Hex::from_offset(20, 4)),
+            (2, Hex::from_offset(20, 10)),
+            (3, Hex::from_offset(20, 15)),
+            (4, Hex::from_offset(12, 16)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(idx), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        s.turn = 25;
+        let p0 = PlayerId(0);
+        for i in 1..5 {
+            let enemy = PlayerId(i as u8);
+            // Each enemy has a stronger army so P0 is losing every war.
+            for k in 0..4 {
+                spawn_unit(
+                    &mut s,
+                    enemy,
+                    UnitKind::Spearman,
+                    Hex::from_offset(14 + i, 4 + k),
+                );
+            }
+        }
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+            for r in &mut d.relations {
+                if r.a == TeamId(0) || r.b == TeamId(0) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 1;
+                    r.war_id = Some(1);
+                }
+            }
+        }
+        // Each enemy proposes Peace asking P0 for 3 GPT (gold_per_turn = -3).
+        let mut orders = std::collections::BTreeMap::new();
+        for i in 1..5 {
+            orders.insert(
+                PlayerId(i as u8),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Peace,
+                    gold: 0,
+                    gold_per_turn: -3,
+                }],
+            );
+        }
+        let (mut s, _) = rules::resolve_turn(&s, &orders);
+        // Tune P0's treasury so its net Gold/turn is exactly 10.
+        let base_net = legatum_core::economy::player_income(&s, p0).gold.total;
+        let needed_interest = (10 - base_net).max(0);
+        s.players[0].gold = (s.players[0].gold + needed_interest * 100).max(0);
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, p0);
+        assert_eq!(v.economy.gold_per_turn.total, 10);
+        assert_eq!(v.diplomacy.proposals.len(), 4);
+
+        let mut p = planner(&v);
+        let net_before = p.planned_net_gold(0);
+        p.plan_diplomacy();
+        let accepted_gpt: i32 = p
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } => v
+                    .diplomacy
+                    .proposals
+                    .iter()
+                    .find(|pr| pr.id == *proposal)
+                    .map(|pr| (-pr.gold_per_turn).max(0)),
+                _ => None,
+            })
+            .sum();
+
+        // First 3 GPT demand is accepted (3 <= floor(10 * 33%)); remaining available_gpt is 7,
+        // so truce_gpt_cap drops to 2 and the other three 3 GPT demands are declined.
+        assert_eq!(accepted_gpt, 3, "orders: {:?}", p.orders);
+        assert_eq!(p.gpt_committed, 3);
+        assert_eq!(p.available_gpt(), 7);
+        assert_eq!(p.planned_net_gold(0), net_before - 3);
+        assert!(
+            rules::validate_orders(&s, p0, &p.orders).is_empty(),
+            "all AI diplomatic decisions must pass core cumulative GPT validation"
         );
     }
 }

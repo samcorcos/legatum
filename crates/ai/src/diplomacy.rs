@@ -790,10 +790,16 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold we agreed to pay is not spent on anything else this turn.
+                // Gold and GPT we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
+                    let gpt_pays_us = if p.from == other {
+                        p.gold_per_turn
+                    } else {
+                        -p.gold_per_turn
+                    };
+                    self.gpt_committed += (-gpt_pays_us).max(0);
                 }
                 decisions.push(order);
                 handled.insert(other);
@@ -1218,8 +1224,14 @@ impl Planner<'_> {
             if let Some((_, _, _, order)) =
                 offers.into_iter().find(|(_, t, _, _)| !handled.contains(t))
             {
-                if let Order::ProposeTreaty { gold, .. } = order {
+                if let Order::ProposeTreaty {
+                    gold,
+                    gold_per_turn,
+                    ..
+                } = order
+                {
                     self.gold_left -= gold.max(0);
+                    self.gpt_committed += gold_per_turn.max(0);
                 }
                 decisions.push(order);
             }

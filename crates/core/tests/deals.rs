@@ -570,9 +570,55 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
     let id = proposal_id(&s);
     let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
 
-    // Drain payer's treasury to 0 so net income is -5 GPT.
+    // Full insolvency: drain payer's treasury to 0 (Swiss interest drops to 0).
+    // Compare against an identical baseline with no GPT deal: neither side changes, zero Gold minted.
     s.player_mut(PlayerId(0)).gold = 0;
+    let mut baseline = s.clone();
+    baseline.diplomacy.as_mut().unwrap().gpt_deals.clear();
+
+    assert_eq!(
+        economy::player_income(&s, PlayerId(0)).gold.total,
+        economy::player_income(&baseline, PlayerId(0)).gold.total
+    );
+    assert_eq!(
+        economy::player_income(&s, PlayerId(1)).gold.total,
+        economy::player_income(&baseline, PlayerId(1)).gold.total
+    );
+
     let (after, _) = step(&s, &[]);
+    let (base_after, _) = step(&baseline, &[]);
+    let payer_delta = after.player(PlayerId(0)).gold - base_after.player(PlayerId(0)).gold;
+    let recip_delta = after.player(PlayerId(1)).gold - base_after.player(PlayerId(1)).gold;
     assert_eq!(after.player(PlayerId(0)).gold, 0);
+    assert_eq!(payer_delta, 0);
+    assert_eq!(recip_delta, 0);
+    assert_eq!(payer_delta + recip_delta, 0);
     assert_eq!(after.diplomacy.as_ref().unwrap().gpt_deals[0].turns_left, 9);
+
+    // Partial shortfall: payer has only 2 Gold left (0 income) against a 5 GPT deal.
+    // Exactly 2 Gold transfers: payer delta -2, recipient delta +2 (exact conservation).
+    let mut partial = after;
+    partial.player_mut(PlayerId(0)).gold = 2;
+    let mut partial_base = partial.clone();
+    partial_base.diplomacy.as_mut().unwrap().gpt_deals.clear();
+
+    assert_eq!(economy::player_income(&partial, PlayerId(0)).gold.total, -2);
+    assert_eq!(
+        economy::player_income(&partial, PlayerId(1)).gold.total,
+        economy::player_income(&partial_base, PlayerId(1))
+            .gold
+            .total
+            + 2
+    );
+
+    let (partial_after, _) = step(&partial, &[]);
+    let (partial_base_after, _) = step(&partial_base, &[]);
+    let p_delta =
+        partial_after.player(PlayerId(0)).gold - partial_base_after.player(PlayerId(0)).gold;
+    let r_delta =
+        partial_after.player(PlayerId(1)).gold - partial_base_after.player(PlayerId(1)).gold;
+    assert_eq!(partial_after.player(PlayerId(0)).gold, 0);
+    assert_eq!(p_delta, -2);
+    assert_eq!(r_delta, 2);
+    assert_eq!(p_delta + r_delta, 0);
 }
