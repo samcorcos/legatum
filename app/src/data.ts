@@ -88,6 +88,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'StockExchange',
   'Supermarket',
   'AirDefence',
+  'WallsOfConstantinople',
 ];
 /** Every technology in research order: five per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
@@ -187,7 +188,6 @@ const MOUNTED_NOTE = `+${CLASS_BONUS_PERCENT}% strength charging ranged units, �
 const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Scout: { summary: 'Explores quickly and finds ruins and rivals', blurb: 'Fast explorer. Finds ruins and rivals.' },
   Settler: { summary: 'Founds a city. Costs 1 population.', blurb: 'Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.' },
-  HeirToTheThrone: { summary: `Whoever holds him scores ${RULES.factionGoals.Byzantium.vp} VP`, blurb: `The last heir of the old empire, a civilian. Whoever holds him scores ${RULES.factionGoals.Byzantium.vp} VP.` },
   Spearman: { summary: 'Holds ground and takes cities; strong against mounted', blurb: `The spear line: holds ground and takes cities. ${MELEE_NOTE}` },
   Phalangite: { summary: 'Holds ground and takes cities; strong against mounted', blurb: `The pike phalanx of the Classical age. ${MELEE_NOTE}` },
   Pikeman: { summary: 'Holds ground and takes cities; strong against mounted', blurb: `The pike line of the Medieval age. ${MELEE_NOTE}` },
@@ -260,6 +260,7 @@ export const BUILDING_STATS: Record<
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
+  WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: `First capital only: Walls that grow and mend; ${RULES.factionGoals.Byzantium.vp} VP while they stand`, blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. ${RULES.factionGoals.Byzantium.vp} VP while they stand; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
   Mill: { cost: 200, yields: { food: 3 }, cityStrength: 0, requires: 'Feudalism', predecessor: 'Granary', summary: '+3 Food; upgrades your Granary', blurb: '+3 Food' },
   Forge: { cost: 320, yields: { production: 3 }, cityStrength: 0, requires: 'IronWorking', predecessor: 'Workshop', minPopulation: 4, summary: '+3 Production; upgrades your Workshop', blurb: '+3 Production' },
@@ -536,7 +537,7 @@ const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
 /** Byzantium's rule break, Buy a city (core `buy_city`, rules 66): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
 export const BYZANTIUM_BUY_CITY = `Buy a rival’s city with Gold. The owner gets the Gold and ${RULES.buyCity.offerTurns} turns’ warning.`;
 /** Its price, the fall of Constantinople (core `buy_city::capital_fall`). */
-export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city, unless your Heir is in another of your cities.';
+export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city.';
 /** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
 export const byzantiumBuyCityDetail = (): string => {
   const b = RULES.buyCity;
@@ -553,7 +554,7 @@ export const byzantiumBuyCityDetail = (): string => {
     'You can make one offer at a time.',
   ].join(' ');
 };
-export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual. If your Heir stands in another of your cities then, only the capital falls, and that city becomes your capital.';
+export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';
 /** Switzerland's tolls in plain words: +1 Gold for every N people in a city (the number is core's `data::SWISS_TOLL_POPULATION`). */
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';
@@ -605,9 +606,9 @@ export interface FactionGoal {
   ask?: () => string;
   /** A live goal is held, not earned: it scores only while the condition stands and can be lost. */
   live: boolean;
-  /** A held goal belongs to a capturable item (Byzantium's Heir): whoever holds the item scores it, so it can change hands. Not `live` (its condition is not the owner's own). */
+  /** A held goal belongs to a capturable item (India's Imperial Diwan): whoever holds the item scores it, so it can change hands. Not `live` (its condition is not the owner's own). */
   held?: boolean;
-  /** For a held goal: the item whose holder scores ("the Heir"), as the terms line names it. */
+  /** For a held goal: the item whose holder scores ("the Imperial Diwan"), as the terms line names it. */
   heldItem?: string;
   /** What a live goal adds to its rule: the VP is lost when the condition stops holding. */
   liveNote?: string;
@@ -658,11 +659,12 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
     sheet: () => `Build a Revenue Office in every city, then the Imperial Diwan: whoever holds its city scores ${goalVp('India')} VP`,
   },
   Byzantium: {
-    name: 'The Heir to the Throne', live: goalLive('Byzantium'), held: goalHeld('Byzantium'), heldItem: 'the Heir', icon: 'unit-heirtothethrone',
-    rule: () => `Train the Heir and keep him: whoever holds him scores ${goalVp('Byzantium')} VP`,
-    ask: () => 'Train the Heir and keep him',
-    detail: () => `Train the Heir and keep him. Whoever holds him scores ${goalVp('Byzantium')} VP; if a rival captures him, be at War and retake him to get the points back. Costs ${UNIT_STATS.HeirToTheThrone.cost} Production · cannot be bought`,
-    sheet: () => `Train the Heir and keep him: whoever holds him scores ${goalVp('Byzantium')} VP`,
+    name: 'The Walls of Constantinople', live: goalLive('Byzantium'), held: goalHeld('Byzantium'), icon: 'building-wallsofconstantinople',
+    rule: () => `Build the Walls of Constantinople in your first capital: ${goalVp('Byzantium')} VP while they stand`,
+    ask: () => 'Build the Walls of Constantinople in your first capital',
+    detail: () => `Build them in your first capital (${BUILDING_STATS.WallsOfConstantinople.cost} Production, cannot be bought). You hold ${goalVp('Byzantium')} VP while they stand. Their Walls bar grows with each era. After ${RULES.constantinopleWallsQuietTurns} turns without an attack they mend ${RULES.constantinopleWallsRecoveryPercent}% of the bar each turn, and breached Walls rise again. If the city is captured they are destroyed: the captor gains nothing, and you must rebuild them if you retake it`,
+    sheet: () => `Build the Walls of Constantinople in your first capital: ${goalVp('Byzantium')} VP while they stand`,
+    liveNote: 'You lose the VP if the city is captured; retake it and rebuild them to score again',
   },
   Germany: {
     name: 'Five Ruhr Foundries', live: goalLive('Germany'), icon: 'building-foundry',
@@ -781,7 +783,6 @@ export function factionUnavailableReason(item: ProductionItem, faction: Faction)
   if (item.kind === 'Building' && item.building === 'RiceStorehouse') return 'No people can build the Rice Storehouse yet';
   if ((item.kind === 'Building' || item.kind === 'Wonder') && item.building === 'YamRelayStation') return 'Only Mongols can build the Yam Relay Station';
   if (faction === 'Mongols' && item.kind === 'Building' && isWallsLine(item.building)) return MONGOL_WALLS_REASON;
-  if (item.kind === 'Unit' && item.unit === 'HeirToTheThrone') return 'Only Byzantium can train a Heir to the Throne';
   return `Does nothing for ${factionName(faction)}`;
 }
 
@@ -837,6 +838,7 @@ export function factionExcludedBuilding(faction: Faction, building: BuildingKind
   if (faction !== 'Sparta' && building === 'Agoge') return 'Only Sparta can build an Agoge';
   if (building === 'RiceStorehouse') return 'No people can build the Rice Storehouse yet';
   if (faction !== 'India' && building === 'ImperialDiwan') return 'Only India can build the Imperial Diwan';
+  if (faction !== 'Byzantium' && building === 'WallsOfConstantinople') return 'Only Byzantium can build the Walls of Constantinople';
   if (faction !== 'Mongols' && building === 'YamRelayStation') return 'Only Mongols can build the Yam Relay Station';
   if (faction === 'Mongols' && isWallsLine(building)) return MONGOL_WALLS_REASON;
   return null;
@@ -855,11 +857,11 @@ export function availableToFaction(faction: Faction, item: ProductionItem): bool
   if (item.kind === 'Project') return item.project === 'Grow' ? faction === 'Egypt' : item.project !== 'Food' || faction !== 'Egypt';
   // The Nile: Egypt has no Production, so the Workshop line would do nothing.
   if (faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) return false;
-  if (item.kind === 'Unit') return (item.unit !== 'HeirToTheThrone' || faction === 'Byzantium') && (faction !== 'Aztecs' || !HORSE_MOUNTED.includes(item.unit)) && (faction !== 'Rome' || item.unit !== 'Settler');
+  if (item.kind === 'Unit') return (faction !== 'Aztecs' || !HORSE_MOUNTED.includes(item.unit)) && (faction !== 'Rome' || item.unit !== 'Settler');
   if (item.kind === 'Improvement') return true;
   const b = item.building;
   if (factionExcludedBuilding(faction, b)) return false;
-  return isGreatWork(b) || b === 'Agoge' || b === 'YamRelayStation' || b === 'ImperialDiwan' || buildingStatsFor(faction, b).cityStrength > 0
+  return isGreatWork(b) || b === 'Agoge' || b === 'YamRelayStation' || b === 'ImperialDiwan' || b === 'WallsOfConstantinople' || buildingStatsFor(faction, b).cityStrength > 0
     || Object.values(buildingStatsFor(faction, b).yields).some((n) => !!n);
 }
 

@@ -74,8 +74,11 @@ pub mod rules;
 /// 76: Single-player "One more turn" post-victory continuation (#649): `GameState::continued_after_victory` (omitted when false) and `GameState::continue_after_victory()` resume a won single-player game with `finished = false` while preserving `winner` and suppressing further victory or turn-limit termination.
 /// 77: Harrying (#459): pre-Modern horse-mounted melee charges (`data::is_horse_mounted`) against a visible enemy unit reachable at turn start keep pursuing past normal moves if the target retreats, until overtaking and striking it or hitting a natural stop condition (friendly city with HP, blocked/impassable path, lost sight, target destroyed, or cycle guard). Ordinary travel, Keshig ranged shots, and armour from Early Tank on do not trigger Harrying. Save shape is unchanged.
 /// 78: 10-turn Gold per Turn (GPT) in diplomatic deals (#561): `Order::ProposeTreaty` and `PeaceProposal` gain optional `gold_per_turn`, and `DiplomacyState` gains `gpt_deals: Vec<ActiveGptDeal>` (transferred each turn for `GPT_DEAL_TURNS = 10` turns via `economy::effective_gpt_transfers`, capped by available post-upkeep funds so payer and recipient always move the exact same amount, cancelled on War or elimination). New save fields default empty/0; version-77 saves are refused like any other.
-/// 79: Technology prerequisite branches and rolling two-era foundation (#441): each technology defines direct prerequisites in `eras::TECHS`, and researching an era-`E` technology requires its direct prerequisites plus all technologies from era `E - 2` and earlier (`E - 1` may remain incomplete). `TechOption` exports `prerequisites`, `missing_prerequisites`, `foundation_era`, and `missing_foundations`. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 79;
+/// 79: World Age holding cards (Buildings, Population, Territory, Cities) count current totals held, and Fight cards count deeds since the Age reveal; scoring one Age no longer resets another Age's count. `EraRecord` loses its holdings snapshot (`levels`, `counting_since`).
+/// 80: Barbarian camps advance their melee and ranged units through the Modern era once half the living empires know each unit's technology (`rules::barbarians::unit_kinds`); barbarian Howitzers and later guns gain indirect fire at that same Steel threshold (`rules::barbarians::knows_tech`). Save shape unchanged.
+/// 81: Byzantium's Walls of Constantinople replace the Heir (#487): `BuildingKind::WallsOfConstantinople` (only in Byzantium's own original capital; Engineering, 600 Production, never bought) keeps the city's Walls at Byzantium's era level with a larger bar set by level (`combat::CONSTANTINOPLE_WALLS_HP`), recovers 10% a turn after two turns without a damaging hit (`City::last_attacked_turn`); an era change carries the damage over (`rules::cities::constantinople_walls_turn`), survives a breach (the Walls fall and rise again) and is destroyed on capture. Byzantium's goal (`GoalRule::Walls`, alias `Heir`) is 2 VP while they stand. The Heir can no longer be trained (`UnitKind::HeirToTheThrone` stays for old records), `Unit::heir_of`, `UnitView::heir_of`, `CapitalFallView::refuge`, `Event::HeirBorn` and `Event::HeirRefuge` are removed, and the fall of Constantinople has no refuge. Save shape gains `CityMemory::constantinople_walls` and `CityView::constantinople_walls`/`constantinople_walls_stage`.
+/// 82: Technology prerequisite branches and rolling two-era foundation (#441): each technology defines direct prerequisites in `eras::TECHS`, and researching an era-`E` technology requires its direct prerequisites plus all technologies from era `E - 2` and earlier (`E - 1` may remain incomplete). `TechOption` exports `prerequisites`, `missing_prerequisites`, `foundation_era`, and `missing_foundations`. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 82;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -104,6 +107,8 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 mod bicycle_tests;
 #[cfg(test)]
 mod chariot_tests;
+#[cfg(test)]
+mod constantinople_walls_tests;
 #[cfg(test)]
 mod eras_tests;
 #[cfg(test)]

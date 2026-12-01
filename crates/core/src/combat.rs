@@ -479,6 +479,36 @@ pub fn walls_hp(level: u8, damage: i32) -> i32 {
     (walls_max_hp(level) - damage).max(0)
 }
 
+/// The Walls bar of a city at `level`, with the Walls of Constantinople standing
+/// (`constantinople`): `CONSTANTINOPLE_WALLS_HP` at that level instead of the ordinary bar. The
+/// level follows Byzantium's era (`rules::cities::constantinople_walls_turn`), so the bar
+/// scales with it.
+pub fn walls_max_hp_with(level: u8, constantinople: bool) -> i32 {
+    if constantinople && level > 0 {
+        CONSTANTINOPLE_WALLS_HP[usize::from(level.min(9)) - 1]
+    } else {
+        walls_max_hp(level)
+    }
+}
+
+/// `walls_hp` with the Walls of Constantinople (`walls_max_hp_with`).
+pub fn walls_hp_with(level: u8, damage: i32, constantinople: bool) -> i32 {
+    (walls_max_hp_with(level, constantinople) - damage).max(0)
+}
+
+/// The Walls of Constantinople's bar at Walls levels I to IX (rules 81, #487): level = Byzantium's
+/// era (Ancient I .. Future IX). Each is about what a strong army of that era (three shooters and
+/// three melee units with Siege) takes off in four turns, so a breach takes about 3 to 5 turns;
+/// later armies hit harder for each turn, hence the steeper climb. Measured in
+/// `constantinople_walls_tests.rs`; ordinary Walls are 100 to 500.
+pub const CONSTANTINOPLE_WALLS_HP: [i32; 9] = [300, 350, 450, 550, 900, 1250, 1750, 2300, 2800];
+/// Share of the Walls of Constantinople's full bar they recover each turn once the city has gone
+/// `CONSTANTINOPLE_WALLS_QUIET_TURNS` turns without being hit.
+pub const CONSTANTINOPLE_WALLS_RECOVERY_PERCENT: i32 = 10;
+/// Turns without a hit on the city (`City::last_attacked_turn`) before the Walls of
+/// Constantinople start to recover.
+pub const CONSTANTINOPLE_WALLS_QUIET_TURNS: u32 = 2;
+
 /// A city's whole front against an attacker whose hits take `wall_percent` off its Walls bar: the
 /// full-rate damage it takes to empty both the bar and the HP (`city_hit`). The AI's planning
 /// estimates use it; resolution applies `city_hit` hit by hit.

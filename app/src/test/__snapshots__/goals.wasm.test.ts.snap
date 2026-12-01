@@ -1123,8 +1123,8 @@ exports[`faction goal WASM behavior > every faction goal view agrees 6`] = `
 exports[`faction goal WASM behavior > every faction goal view agrees 7`] = `
 {
   "done": false,
-  "label": "The Heir to the Throne is not trained",
-  "live": false,
+  "label": "The Walls of Constantinople are not built",
+  "live": true,
   "target": 1,
   "value": 0,
 }

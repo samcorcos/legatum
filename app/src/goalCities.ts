@@ -1,6 +1,6 @@
 // The two goals that live in a city (rules 51): Rome's Colonia Victrix and Egypt's Royal Tomb.
 // Whoever holds the city scores its faction's goal VP, so the city is public to every empire, through
-// fog and on unexplored land (core `view.colonias`, `view.royal_tombs`, like the Heir). One place
+// fog and on unexplored land (core `view.colonias`, `view.royal_tombs`). One place
 // gives every surface its mark, its name and its words: the banner end-cap, the tile and banner
 // hovers, the attack forecast, the race row, the ledger, the city panel and the report.
 // Rules live in the core (`goals.rs`); nothing here decides who scores.

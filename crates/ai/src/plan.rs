@@ -1493,8 +1493,8 @@ impl Planner<'_> {
         // Below five cities, a capture offers another Foundry slot. Enemy
         // buildings are normally private, so known Foundries need no estimate.
         let own_goal_delay = self.factory_goal_capture_delay(city);
-        // The fall of Constantinople (gene `byz_capital_target`): a Byzantine capital with no
-        // Heir refuge brings every other Byzantine city with it, each at this city's share.
+        // The fall of Constantinople (gene `byz_capital_target`): a Byzantine capital brings
+        // every other Byzantine city with it, each at this city's share.
         let falls = 1 + self.byz_collapse_cities(city).len() as i32
             * self.decisions.byz_capital_target
             / 100;

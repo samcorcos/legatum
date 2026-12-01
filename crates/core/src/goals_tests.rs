@@ -1,8 +1,6 @@
 use super::*;
 use crate::economy;
 use crate::events::Event;
-use crate::game::spawn_unit;
-use crate::hex::Hex;
 use crate::rules::cities::tests::{P0, P1, P2, at, found, test_game};
 use crate::scoring;
 
@@ -12,9 +10,9 @@ fn factory() -> ProductionItem {
     }
 }
 
-fn heir_item() -> ProductionItem {
-    ProductionItem::Unit {
-        unit: UnitKind::HeirToTheThrone,
+fn walls_item() -> ProductionItem {
+    ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
     }
 }
 
@@ -58,13 +56,6 @@ fn goal_vp(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
             _ => None,
         })
         .collect()
-}
-
-/// An Heir of `of`, held by `owner`.
-fn heir_for(state: &mut GameState, of: PlayerId, owner: PlayerId, pos: Hex) -> UnitId {
-    let u = spawn_unit(state, owner, UnitKind::HeirToTheThrone, pos);
-    state.units.get_mut(&u).unwrap().heir_of = Some(of);
-    u
 }
 
 // ---------- Germany's Five Ruhr Foundries goal ----------
@@ -182,71 +173,67 @@ fn a_captured_factory_counts_only_for_a_germany() {
     assert!(!reached(&s, P2));
 }
 
-// ---------- the Heir ----------
+// ---------- the Walls of Constantinople ----------
 
 #[test]
-fn only_the_byzantium_trains_an_heir_and_never_buys_one() {
+fn only_byzantium_builds_the_walls_only_in_its_first_capital_and_never_buys_them() {
     for f in Faction::ALL {
         assert_eq!(
-            data::available_to_faction(f, heir_item()),
+            data::available_to_faction(f, walls_item()),
             f == Faction::Byzantium,
             "{f:?}"
         );
     }
+    // The Heir is retired: no people trains him.
+    let heir = ProductionItem::Unit {
+        unit: UnitKind::HeirToTheThrone,
+    };
+    assert!(
+        Faction::ALL
+            .iter()
+            .all(|f| !data::available_to_faction(*f, heir))
+    );
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
-    let a = found(&mut s, P0, at(3, 3));
+    let capital = found(&mut s, P0, at(3, 3));
+    let other = found(&mut s, P0, at(10, 10));
+    s.player_mut(P0).techs.insert(TechId::Engineering);
     s.player_mut(P0).gold = 100_000;
-    assert!(economy::can_produce(&s, &s.cities[&a], heir_item()));
-    assert_eq!(economy::buy_cost_for(&s, &s.cities[&a], heir_item()), None);
+    assert!(s.cities[&capital].original_capital);
+    assert!(economy::can_produce(&s, &s.cities[&capital], walls_item()));
+    let why = economy::production_blocker(&s, &s.cities[&other], walls_item(), true).unwrap();
+    assert_eq!(why, economy::CONSTANTINOPLE_ONLY);
     assert_eq!(
-        economy::buy_block(&s, &s.cities[&a], heir_item()),
+        economy::buy_block(&s, &s.cities[&capital], walls_item()),
         Some(economy::BuyBlock::NotBuyable)
     );
-    assert!(
-        data::unit_stats(UnitKind::HeirToTheThrone).cost
-            >= 2 * data::unit_stats(UnitKind::Crossbowman).cost
-    );
-    assert!(!data::unit_stats(UnitKind::HeirToTheThrone).military);
+    // A moved capital is not Constantinople.
+    s.cities.get_mut(&capital).unwrap().is_capital = false;
+    s.cities.get_mut(&other).unwrap().is_capital = true;
+    assert!(!economy::can_produce(&s, &s.cities[&other], walls_item()));
+    // Nor is a rival's original capital Byzantium took.
+    let rival = found(&mut s, P1, at(16, 3));
+    s.cities.get_mut(&rival).unwrap().owner = P0;
+    assert!(!economy::can_produce(&s, &s.cities[&rival], walls_item()));
 }
 
 #[test]
-fn one_heir_at_a_time_and_retrained_only_once_he_is_gone() {
+fn the_walls_score_while_they_stand_and_a_capture_destroys_them_for_good() {
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
-    let a = found(&mut s, P0, at(3, 3));
-    let b = found(&mut s, P0, at(10, 10));
-    // Another city already building one blocks the second.
-    s.cities.get_mut(&a).unwrap().producing = Some(heir_item());
-    assert!(!economy::can_produce(&s, &s.cities[&b], heir_item()));
-    assert!(economy::can_produce(&s, &s.cities[&a], heir_item()));
-    // Completing him marks whose Heir he is.
-    let mut ev = Vec::new();
-    crate::rules::cities::produce(&mut s, a, 10_000, &mut ev);
-    let heir = s
-        .units
-        .values()
-        .find(|u| u.kind == UnitKind::HeirToTheThrone)
-        .expect("trained");
-    assert_eq!((heir.owner, heir.heir_of), (P0, Some(P0)));
-    let id = heir.id;
-    assert!(!economy::can_produce(&s, &s.cities[&b], heir_item()));
-    // A rival holding him still blocks a new one: retake him.
-    s.units.get_mut(&id).unwrap().owner = P1;
-    let why = economy::production_blocker(&s, &s.cities[&b], heir_item(), true).unwrap();
-    assert!(why.contains("retake"), "{why}");
-    // Only once he no longer exists (disbanded, razed) can another be trained.
-    s.units.remove(&id);
-    assert!(economy::can_produce(&s, &s.cities[&b], heir_item()));
-}
-
-#[test]
-fn the_heir_scores_for_whoever_holds_him() {
-    let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
-    found(&mut s, P0, at(3, 3));
+    let capital = found(&mut s, P0, at(3, 3));
     found(&mut s, P1, at(12, 12));
-    let id = heir_for(&mut s, P0, P0, at(3, 4));
+    s.player_mut(P0).techs.insert(TechId::Engineering);
+    assert_eq!(pv(&s), (0, 1));
+    s.cities.get_mut(&capital).unwrap().producing = Some(walls_item());
+    let mut ev = Vec::new();
+    crate::rules::cities::produce(&mut s, capital, 10_000, &mut ev);
+    let c = &s.cities[&capital];
+    assert!(c.has_constantinople_walls());
+    // They raise the city's Walls at once, at the era's level and full strength.
+    assert_eq!(c.wall_tier(), 1);
+    assert_eq!(c.walls_hp(), crate::combat::CONSTANTINOPLE_WALLS_HP[0]);
     let ev = run(&mut s);
     assert_eq!(goal_vp(&s, P0), vec![P0]);
-    assert!(s.player(P0).faction_goal_done);
+    assert_eq!(pv(&s), (1, 1));
     assert!(ev.iter().any(|e| matches!(
         e,
         Event::FactionGoalCompleted {
@@ -256,13 +243,15 @@ fn the_heir_scores_for_whoever_holds_him() {
             ..
         }
     )));
-    // A rival captures him: the points go with him, whoever's Heir he is.
-    s.units.get_mut(&id).unwrap().owner = P1;
+    // India takes the city: the Walls are destroyed and nobody scores them.
+    s.cities.get_mut(&capital).unwrap().hp = 0;
+    crate::rules::battle::capture_city(&mut s, capital, P1, &mut Vec::new());
+    let c = &s.cities[&capital];
+    assert!(!c.has_constantinople_walls());
+    assert_eq!((c.wall_tier(), c.walls_hp()), (0, 0));
     let ev = run(&mut s);
     assert!(goal_vp(&s, P0).is_empty());
-    assert_eq!(goal_vp(&s, P1), vec![P0]);
-    assert_eq!(scoring::vp_total(&s, P1), 2);
-    assert!(!s.player(P0).faction_goal_done);
+    assert!(goal_vp(&s, P1).is_empty());
     assert!(ev.iter().any(|e| matches!(
         e,
         Event::FactionGoalLost {
@@ -271,42 +260,11 @@ fn the_heir_scores_for_whoever_holds_him() {
             ..
         }
     )));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P1,
-            faction: Faction::Byzantium,
-            again: true,
-            ..
-        }
-    )));
-    // Barbarians hold him: nobody scores.
-    s.units.get_mut(&id).unwrap().owner = PlayerId::BARBARIAN;
-    run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty() && goal_vp(&s, P1).is_empty());
-    // Freed to the clearer, then retaken by his own empire.
-    s.units.get_mut(&id).unwrap().owner = P1;
-    run(&mut s);
-    assert_eq!(goal_vp(&s, P1), vec![P0]);
-    s.units.get_mut(&id).unwrap().owner = P0;
-    run(&mut s);
-    assert_eq!(goal_vp(&s, P0), vec![P0]);
-    assert!(goal_vp(&s, P1).is_empty());
-    // Disbanding him forfeits the VP.
-    s.units.remove(&id);
+    // Retaken, the city has no Walls of Constantinople until Byzantium builds them again.
+    s.cities.get_mut(&capital).unwrap().owner = P0;
     run(&mut s);
     assert!(goal_vp(&s, P0).is_empty());
-    assert_eq!(pv(&s), (0, 1));
-}
-
-#[test]
-fn each_byzantines_heir_scores_for_its_own_empire() {
-    let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::Byzantium, 1)]);
-    heir_for(&mut s, P0, P1, at(3, 3));
-    heir_for(&mut s, P1, P1, at(8, 8));
-    run(&mut s);
-    assert_eq!(goal_vp(&s, P1), vec![P0, P1]);
-    assert!(goal_vp(&s, P0).is_empty());
+    assert!(economy::can_produce(&s, &s.cities[&capital], walls_item()));
 }
 
 // ---------- the Yam Relay Station ----------

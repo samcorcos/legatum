@@ -155,37 +155,16 @@ function offerText(view: Pick<PlayerView, 'me' | 'team' | 'players' | 'cities'>,
   };
 }
 
-/** The fall of Constantinople, for a city that is a Byzantine capital or the Heir's refuge. */
-export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): { fall: CapitalFallView; role: 'capital' | 'refuge' } | undefined {
-  for (const fall of view.byzantine_capitals ?? []) {
-    if (fall.capital === city) return { fall, role: 'capital' };
-    if (fall.refuge === city) return { fall, role: 'refuge' };
-  }
-  return undefined;
+/** The fall of Constantinople, for a city that is a Byzantine capital. */
+export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): CapitalFallView | undefined {
+  return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
 }
 
-/** The public line on a Byzantine capital or refuge, from the viewer's side. */
+/** The public line on a Byzantine capital, from the viewer's side. */
 export function capitalFallLine(view: Pick<PlayerView, 'me' | 'players' | 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
-  const id = typeof city === 'number' ? city : city.id;
-  const hit = capitalFallOf(view, id);
-  if (!hit) return null;
-  const { fall, role } = hit;
-  const own = fall.player === view.me;
-  const name = (c: number | null | undefined) => view.cities.find((x) => x.id === c)?.name ?? 'another city';
-  const of = empireOfPlayer(view, fall.player);
-  if (role === 'refuge') {
-    return own
-      ? `Your Heir shelters here: if ${name(fall.capital)} falls, this city becomes your capital and nothing else falls.`
-      : `${of}'s Heir shelters here: if ${name(fall.capital)} falls, this city becomes the capital and nothing else falls.`;
-  }
-  if (fall.refuge != null) {
-    return own
-      ? `Your capital. Your Heir shelters in ${name(fall.refuge)}: if this city falls, only this city falls.`
-      : `${of}'s capital. Its Heir shelters in ${name(fall.refuge)}: take this city and only this city falls.`;
-  }
-  return own
-    ? 'Lose this city and you lose every city, unless your Heir is in another of your cities.'
-    : 'Take it and you take every Byzantine city.';
+  const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
+  if (!fall) return null;
+  return fall.player === view.me ? 'Lose this city and you lose every city.' : 'Take it and you take every Byzantine city.';
 }
 
 /**
@@ -201,7 +180,7 @@ export function buyBlocker(view: Pick<PlayerView, 'players' | 'me' | 'team'>, ci
 export function cityBuyTileLines(view: PlayerView, city: CityView): { key: string; text: string; tone?: 'good' | 'bad'; icon?: string }[] {
   const out: { key: string; text: string; tone?: 'good' | 'bad'; icon?: string }[] = [];
   const fall = capitalFallLine(view, city);
-  if (fall) out.push({ key: 'capital-fall', text: fall, icon: 'unit-heirtothethrone' });
+  if (fall) out.push({ key: 'capital-fall', text: fall, icon: 'capital' });
   const offer = offerOn(view, city.id);
   if (offer) {
     const lines = offerLines(view, offer);

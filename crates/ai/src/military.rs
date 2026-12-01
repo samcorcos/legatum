@@ -31,9 +31,6 @@ struct Target {
     their: i32,
     /// A lone civilian: capture it with one melee unit.
     civilian: bool,
-    /// A visible Heir held by someone else: capturing him swings Byzantium's goal VP, so he
-    /// is struck first and on thinner margins than any other civilian.
-    heir: bool,
 }
 
 #[cfg(test)]
@@ -153,8 +150,6 @@ impl Planner<'_> {
         self.secure_capital(&army);
         self.pass("gather_veterans");
         self.gather_veterans();
-        self.pass("protect_heirs");
-        self.protect_heirs();
         self.pass("plan_primitive_escorts");
         let primitive_escorts = if self.settler_safety() || self.rome_opening_active() {
             false
@@ -3126,7 +3121,6 @@ impl Planner<'_> {
                 pos: e.pos,
                 their: own + support(e.pos),
                 civilian,
-                heir: civilian && self.heir_capture_value(e) > 0,
             });
         }
         for c in &ctx.enemy_cities {
@@ -3140,7 +3134,6 @@ impl Planner<'_> {
                 pos: c.pos,
                 their: self.city_defence_weight(c),
                 civilian: false,
-                heir: false,
             });
         }
         out
@@ -3273,8 +3266,8 @@ impl Planner<'_> {
                 continue;
             }
             let ratio = mine * 100 / t.their.max(1);
-            if ratio >= if t.heir { threshold / 2 } else { threshold } {
-                candidates.push((ratio + if t.heir { 10_000 } else { 0 }, t));
+            if ratio >= threshold {
+                candidates.push((ratio, t));
             }
         }
         // A target that denies a team counting down to victory comes first (`hold.rs`).
@@ -3320,9 +3313,7 @@ impl Planner<'_> {
                 continue;
             }
             let mine: i32 = self.attack_force(&near) + self.committed_fire_support(army, t.pos);
-            if mine == 0
-                || mine * 100 / t.their.max(1) < if t.heir { threshold / 2 } else { threshold }
-            {
+            if mine == 0 || mine * 100 / t.their.max(1) < threshold {
                 continue;
             }
             if t.civilian {
@@ -4326,10 +4317,10 @@ impl Planner<'_> {
                         })
                         .count() as i32;
                 // A containment march: the VP the capture takes from the target, before a hold
-                // starts too (the Heir it shelters).
+                // starts too (the Walls of Constantinople it destroys).
                 let priority = priority
                     + if contain {
-                        self.heir_in_city_value(city)
+                        self.constantinople_walls_denial(city)
                             + if self.decisions.vp_denial > 0 {
                                 (self.hall_in_city_value(city)
                                     + self.goal_city_in_city_value(city)

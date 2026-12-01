@@ -2,6 +2,8 @@
 
 This archive is the bounded preservation prerequisite for [#487](https://github.com/samcorcos/legatum/issues/487). The Heir remains an active mechanic at the source snapshot; this document does not implement its removal or the Walls of Constantinople replacement.
 
+Status: rules 81 removed the Heir and its refuge and added the Walls of Constantinople ([#662](https://github.com/samcorcos/legatum/pull/662)). Everything below still describes the source snapshot.
+
 Source snapshot: [e09fbb9376761ec614bcd6f2d9a0fa8e7d04e072](https://github.com/samcorcos/legatum/tree/e09fbb9376761ec614bcd6f2d9a0fa8e7d04e072), rules version 74 (2026-12-01 UTC). All paths and function names below refer to that snapshot, so they remain recoverable after removal. This is a historical implementation record and future-reuse backlog, not the current rules reference or a new faction decision.
 
 ## Preserved concept and rules

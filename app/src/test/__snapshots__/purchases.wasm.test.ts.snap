@@ -52,13 +52,6 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -561,13 +554,6 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -1035,13 +1021,6 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -1299,13 +1278,6 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
     },
   },
   {
-    "cost": 720,
-    "item": {
-      "kind": "Unit",
-      "unit": "HeirToTheThrone",
-    },
-  },
-  {
     "cost": 99,
     "item": {
       "kind": "Unit",
@@ -1548,13 +1520,6 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {
@@ -12740,13 +12705,6 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
     "upgrade": 80,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -13769,13 +13727,6 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -14697,13 +14648,6 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 5,
     "ranged": 0,
@@ -15203,13 +15147,6 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {
@@ -17946,13 +17883,6 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -18717,13 +18647,6 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {

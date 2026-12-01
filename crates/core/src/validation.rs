@@ -190,7 +190,6 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         *id != u.id
             || id.0 > state.next_unit_id
             || !(player(u.owner) || u.owner.is_barbarian())
-            || u.heir_of.is_some_and(|id| !player(id))
             || map.index(u.pos).is_none()
     }) {
         return Err(damaged(

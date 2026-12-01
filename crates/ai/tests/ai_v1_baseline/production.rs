@@ -273,6 +273,7 @@ impl Planner<'_> {
                     | BuildingKind::Castle
                     | BuildingKind::YamRelayStation
                     | BuildingKind::ImperialDiwan
+                    | BuildingKind::WallsOfConstantinople
                     | BuildingKind::Roadworks
                     | BuildingKind::Pyramids
                     | BuildingKind::HagiaSophia

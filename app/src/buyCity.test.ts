@@ -97,13 +97,11 @@ describe('the price on the tile card', () => {
 });
 
 describe('the fall of Constantinople', () => {
-  it('is public on the capital, and the refuge says what it saves', () => {
-    expect(capitalFallLine(view(1, { byzantine_capitals: [{ player: 0, capital: 1 }] }), 1)).toBe('Take it and you take every Byzantine city.');
-    expect(capitalFallLine(view(0, { byzantine_capitals: [{ player: 0, capital: 1 }] }), 1)).toBe('Lose this city and you lose every city, unless your Heir is in another of your cities.');
-    const refuge = { byzantine_capitals: [{ player: 0, capital: 1, refuge: 2 }] };
-    expect(capitalFallLine(view(1, refuge), 1)).toBe("Byzantium's capital. Its Heir shelters in Nicaea: take this city and only this city falls.");
-    expect(capitalFallLine(view(1, refuge), 2)).toBe("Byzantium's Heir shelters here: if Constantinople falls, this city becomes the capital and nothing else falls.");
-    expect(capitalFallLine(view(1, refuge), 3)).toBeNull();
+  it('is public on the capital only', () => {
+    const fall = { byzantine_capitals: [{ player: 0, capital: 1 }] };
+    expect(capitalFallLine(view(1, fall), 1)).toBe('Take it and you take every Byzantine city.');
+    expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and you lose every city.');
+    expect(capitalFallLine(view(1, fall), 2)).toBeNull();
   });
 });
 
@@ -127,10 +125,8 @@ describe('report lines', () => {
     expect(lines(1, [{ type: 'CityOfferEnded', city: 3, buyer: 0, seller: 1, outcome: 'Sold', paid: 600, reason: 'AI 1 bought Pylos from AI 2 for 600 Gold.' }]))
       .toEqual(['Byzantium bought Pylos from you: you get 600 Gold']);
   });
-  it('the fall and the refuge', () => {
+  it('the fall', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
       .toEqual(['You took Constantinople and with it every city of Byzantium: 1 more city']);
-    expect(lines(2, [{ type: 'HeirRefuge', player: 0, captor: 1, capital: 1, refuge: 2 }]))
-      .toEqual(["Sparta took Constantinople, but Byzantium's Heir shelters in Nicaea: it is the capital now, and no other city fell"]);
   });
 });
