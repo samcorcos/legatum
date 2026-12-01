@@ -100,10 +100,11 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await assertSettleLegend(); // On a phone this is visible before opening the chooser.
     await openLenses();
     await expect(group.getByRole('radio', { name: 'Settle', exact: true })).toBeChecked();
-    // A random opening may have zero or three known safe sites. Both states
-    // retain a useful explanation; the explored-map fixture below requires ranks.
-    if (await page.locator('[data-settle-rank]').count()) {
-      await expect(page.locator('[data-settle-rank]')).toHaveText(['Best spot', '#2', '#3']);
+    // A random opening may know zero to three safe sites. Every state
+    // retains a useful explanation; the explored-map fixture below requires all three ranks.
+    const ranks = await page.locator('[data-settle-rank]').count();
+    if (ranks) {
+      await expect(page.locator('[data-settle-rank]')).toHaveText(['Best spot', '#2', '#3'].slice(0, ranks));
     } else {
       await expect(page.getByText('No safe reachable recommendations. Explore more land or clear nearby threats.')).toBeVisible();
     }
