@@ -563,7 +563,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     if (!o) return;
     if (place.intent === 'queue') append(o.item);
     else if (place.intent === 'buy') buy(o.item, null);
-    else if (!buildNow(o.item)) advanceAfterBuild();
+    // Placing a world wonder keeps the city panel open so the player sees it in Great Works;
+    // terrain improvements advance to the next pending decision like other routine builds.
+    else if (!buildNow(o.item) && o.item.kind !== 'Wonder') advanceAfterBuild();
   };
   // Short of a strategic resource, the newest buildings that need it yield nothing: say so beside the building list.
   const idleBuildings = d.idle_buildings ?? [];
@@ -949,11 +951,15 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const name = place.improvement
       ? IMPROVEMENT_INFO[place.improvement].name
       : baseItemName({ kind: 'Building', building: place.building! }, faction);
-    // A wonder takes its article ("the Grand Canal"); an improvement reads as its kind ("Build Farm").
+    // A wonder takes its article ("the Grand Canal"); an improvement reads as its kind ("Build Farm")
+    // and takes an indefinite article in the prompt ("Choose a tile for a Farm"), except uncountable Aquaculture.
     const named = place.improvement ? name : theName(name);
+    const promptName = place.improvement
+      ? (place.improvement === 'Aquaculture' ? name : `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`)
+      : theName(name);
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {named}</p>
-      <p className="city-placement-instruction">Choose a tile for {named}: click a highlighted tile near {city.name}</p>
+      <p className="city-placement-instruction">Choose a tile for {promptName}: click a highlighted tile near {city.name}</p>
       <p className="city-placement-note">{place.improvement ? 'Hover a highlighted tile to see its yield bonus.' : 'Hover a highlighted tile to see what it gives up.'}</p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
