@@ -4947,6 +4947,7 @@ mod pillage_ai_tests {
         view.tiles[idx].improvement = Some(TileImprovement {
             kind: ImprovementKind::Farm,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -4977,6 +4978,7 @@ mod pillage_ai_tests {
         view.tiles[idx1].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -4992,6 +4994,7 @@ mod pillage_ai_tests {
         view.tiles[idx2].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
 
@@ -5032,7 +5035,7 @@ mod pillage_ai_tests {
         opt.turns = 2;
         opt.improvement = Some(ImprovementPreview {
             tile,
-            resource: Resource::Iron,
+            resource: Some(Resource::Iron),
             gain: Yields::new(0, 2, 0, 0),
             repair: true,
             upgrade: None,

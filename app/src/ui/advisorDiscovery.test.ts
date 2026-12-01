@@ -258,7 +258,7 @@ describe('feature discovery', () => {
     // advisorWhy explains wounded Farm pillage heal/denial tradeoff instead of generic fallback.
     const farmWhy = advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout);
     expect(farmWhy).toContain('heal 40 health');
-    expect(farmWhy).toContain('resource bonus');
+    expect(farmWhy).toContain('tile bonus');
     expect(farmWhy).not.toBe('This is your best move right now.');
 
     // advisorWhy explains Mine pillage Gold payout.

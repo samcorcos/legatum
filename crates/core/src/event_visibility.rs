@@ -747,6 +747,7 @@ mod tests {
             owner: tile_owner,
             ruin: false,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             city: Some(crate::state::CityMemory::from(&city)),
         });

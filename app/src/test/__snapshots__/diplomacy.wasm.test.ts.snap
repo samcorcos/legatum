@@ -7011,6 +7011,328 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     {
       "buy_blocker": null,
+      "buy_cost": 60,
+      "buy_quote": {
+        "additional_settler_production": 0,
+        "gold_percent": 200,
+        "production": {
+          "parts": [
+            [
+              "Listed cost",
+              30,
+            ],
+          ],
+          "total": 30,
+        },
+      },
+      "cost": 30,
+      "improvement": {
+        "gain": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0,
+        },
+        "resource": "Stone",
+        "tile": {
+          "q": 12,
+          "r": 7,
+        },
+        "upgrade": {
+          "gain": {
+            "food": 0,
+            "gold": 0,
+            "production": 1,
+            "science": 0,
+          },
+          "name": "Deep Quarry",
+          "tech": "Masonry",
+        },
+      },
+      "item": {
+        "improvement": "Quarry",
+        "kind": "Improvement",
+        "tile": {
+          "q": 12,
+          "r": 7,
+        },
+      },
+      "production_banked": 0,
+      "production_stored": 5,
+      "turns": 4,
+      "yields": {
+        "focus": "Balanced",
+        "focus_reason": "building Quarry",
+        "sources": [
+          {
+            "label": "City center",
+            "yields": {
+              "food": 4,
+              "gold": 1,
+              "production": 1,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Worked tiles",
+            "yields": {
+              "food": 16,
+              "gold": 0,
+              "production": 0,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Minimum city production",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Citizens",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 0,
+              "science": 1,
+            },
+          },
+          {
+            "label": "Capital",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 2,
+            },
+          },
+          {
+            "label": "India network",
+            "yields": {
+              "food": 1,
+              "gold": 0,
+              "production": 0,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Giant's Causeway (+25%)",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 0,
+            },
+          },
+        ],
+        "total": {
+          "food": 21,
+          "gold": 1,
+          "production": 7,
+          "science": 3,
+        },
+        "worked": [
+          {
+            "q": 11,
+            "r": 6,
+          },
+          {
+            "q": 12,
+            "r": 6,
+          },
+          {
+            "q": 12,
+            "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 4,
+          },
+          {
+            "q": 13,
+            "r": 5,
+          },
+          {
+            "q": 13,
+            "r": 7,
+          },
+          {
+            "q": 14,
+            "r": 5,
+          },
+          {
+            "q": 14,
+            "r": 6,
+          },
+        ],
+      },
+    },
+    {
+      "buy_blocker": null,
+      "buy_cost": 60,
+      "buy_quote": {
+        "additional_settler_production": 0,
+        "gold_percent": 200,
+        "production": {
+          "parts": [
+            [
+              "Listed cost",
+              30,
+            ],
+          ],
+          "total": 30,
+        },
+      },
+      "cost": 30,
+      "improvement": {
+        "gain": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0,
+        },
+        "resource": "Stone",
+        "tile": {
+          "q": 13,
+          "r": 5,
+        },
+        "upgrade": {
+          "gain": {
+            "food": 0,
+            "gold": 0,
+            "production": 1,
+            "science": 0,
+          },
+          "name": "Deep Quarry",
+          "tech": "Masonry",
+        },
+      },
+      "item": {
+        "improvement": "Quarry",
+        "kind": "Improvement",
+        "tile": {
+          "q": 13,
+          "r": 5,
+        },
+      },
+      "production_banked": 0,
+      "production_stored": 5,
+      "turns": 4,
+      "yields": {
+        "focus": "Balanced",
+        "focus_reason": "building Quarry",
+        "sources": [
+          {
+            "label": "City center",
+            "yields": {
+              "food": 4,
+              "gold": 1,
+              "production": 1,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Worked tiles",
+            "yields": {
+              "food": 16,
+              "gold": 0,
+              "production": 0,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Minimum city production",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Citizens",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 0,
+              "science": 1,
+            },
+          },
+          {
+            "label": "Capital",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 2,
+            },
+          },
+          {
+            "label": "India network",
+            "yields": {
+              "food": 1,
+              "gold": 0,
+              "production": 0,
+              "science": 0,
+            },
+          },
+          {
+            "label": "Giant's Causeway (+25%)",
+            "yields": {
+              "food": 0,
+              "gold": 0,
+              "production": 2,
+              "science": 0,
+            },
+          },
+        ],
+        "total": {
+          "food": 21,
+          "gold": 1,
+          "production": 7,
+          "science": 3,
+        },
+        "worked": [
+          {
+            "q": 11,
+            "r": 6,
+          },
+          {
+            "q": 12,
+            "r": 6,
+          },
+          {
+            "q": 12,
+            "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 4,
+          },
+          {
+            "q": 13,
+            "r": 5,
+          },
+          {
+            "q": 13,
+            "r": 7,
+          },
+          {
+            "q": 14,
+            "r": 5,
+          },
+          {
+            "q": 14,
+            "r": 6,
+          },
+        ],
+      },
+    },
+    {
+      "buy_blocker": null,
       "buy_cost": 80,
       "buy_quote": {
         "additional_settler_production": 0,
@@ -7063,328 +7385,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "yields": {
         "focus": "Balanced",
         "focus_reason": "building Mine",
-        "sources": [
-          {
-            "label": "City center",
-            "yields": {
-              "food": 4,
-              "gold": 1,
-              "production": 1,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Worked tiles",
-            "yields": {
-              "food": 16,
-              "gold": 0,
-              "production": 0,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Minimum city production",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Citizens",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 0,
-              "science": 1,
-            },
-          },
-          {
-            "label": "Capital",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 2,
-            },
-          },
-          {
-            "label": "India network",
-            "yields": {
-              "food": 1,
-              "gold": 0,
-              "production": 0,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Giant's Causeway (+25%)",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 0,
-            },
-          },
-        ],
-        "total": {
-          "food": 21,
-          "gold": 1,
-          "production": 7,
-          "science": 3,
-        },
-        "worked": [
-          {
-            "q": 11,
-            "r": 6,
-          },
-          {
-            "q": 12,
-            "r": 6,
-          },
-          {
-            "q": 12,
-            "r": 7,
-          },
-          {
-            "q": 13,
-            "r": 4,
-          },
-          {
-            "q": 13,
-            "r": 5,
-          },
-          {
-            "q": 13,
-            "r": 7,
-          },
-          {
-            "q": 14,
-            "r": 5,
-          },
-          {
-            "q": 14,
-            "r": 6,
-          },
-        ],
-      },
-    },
-    {
-      "buy_blocker": null,
-      "buy_cost": 60,
-      "buy_quote": {
-        "additional_settler_production": 0,
-        "gold_percent": 200,
-        "production": {
-          "parts": [
-            [
-              "Listed cost",
-              30,
-            ],
-          ],
-          "total": 30,
-        },
-      },
-      "cost": 30,
-      "improvement": {
-        "gain": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
-          "science": 0,
-        },
-        "resource": "Stone",
-        "tile": {
-          "q": 12,
-          "r": 7,
-        },
-        "upgrade": {
-          "gain": {
-            "food": 0,
-            "gold": 0,
-            "production": 1,
-            "science": 0,
-          },
-          "name": "Deep Quarry",
-          "tech": "Masonry",
-        },
-      },
-      "item": {
-        "improvement": "Quarry",
-        "kind": "Improvement",
-        "tile": {
-          "q": 12,
-          "r": 7,
-        },
-      },
-      "production_banked": 0,
-      "production_stored": 5,
-      "turns": 4,
-      "yields": {
-        "focus": "Balanced",
-        "focus_reason": "building Quarry",
-        "sources": [
-          {
-            "label": "City center",
-            "yields": {
-              "food": 4,
-              "gold": 1,
-              "production": 1,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Worked tiles",
-            "yields": {
-              "food": 16,
-              "gold": 0,
-              "production": 0,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Minimum city production",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Citizens",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 0,
-              "science": 1,
-            },
-          },
-          {
-            "label": "Capital",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 2,
-            },
-          },
-          {
-            "label": "India network",
-            "yields": {
-              "food": 1,
-              "gold": 0,
-              "production": 0,
-              "science": 0,
-            },
-          },
-          {
-            "label": "Giant's Causeway (+25%)",
-            "yields": {
-              "food": 0,
-              "gold": 0,
-              "production": 2,
-              "science": 0,
-            },
-          },
-        ],
-        "total": {
-          "food": 21,
-          "gold": 1,
-          "production": 7,
-          "science": 3,
-        },
-        "worked": [
-          {
-            "q": 11,
-            "r": 6,
-          },
-          {
-            "q": 12,
-            "r": 6,
-          },
-          {
-            "q": 12,
-            "r": 7,
-          },
-          {
-            "q": 13,
-            "r": 4,
-          },
-          {
-            "q": 13,
-            "r": 5,
-          },
-          {
-            "q": 13,
-            "r": 7,
-          },
-          {
-            "q": 14,
-            "r": 5,
-          },
-          {
-            "q": 14,
-            "r": 6,
-          },
-        ],
-      },
-    },
-    {
-      "buy_blocker": null,
-      "buy_cost": 60,
-      "buy_quote": {
-        "additional_settler_production": 0,
-        "gold_percent": 200,
-        "production": {
-          "parts": [
-            [
-              "Listed cost",
-              30,
-            ],
-          ],
-          "total": 30,
-        },
-      },
-      "cost": 30,
-      "improvement": {
-        "gain": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
-          "science": 0,
-        },
-        "resource": "Stone",
-        "tile": {
-          "q": 13,
-          "r": 5,
-        },
-        "upgrade": {
-          "gain": {
-            "food": 0,
-            "gold": 0,
-            "production": 1,
-            "science": 0,
-          },
-          "name": "Deep Quarry",
-          "tech": "Masonry",
-        },
-      },
-      "item": {
-        "improvement": "Quarry",
-        "kind": "Improvement",
-        "tile": {
-          "q": 13,
-          "r": 5,
-        },
-      },
-      "production_banked": 0,
-      "production_stored": 5,
-      "turns": 4,
-      "yields": {
-        "focus": "Balanced",
-        "focus_reason": "building Quarry",
         "sources": [
           {
             "label": "City center",

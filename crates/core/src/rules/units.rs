@@ -576,8 +576,14 @@ pub fn pillage_blocker(
     if !super::hostile(state, player, tile_owner) {
         return Some("you must be at War with the tile's owner to pillage".into());
     }
-    if t.resource.is_none() || !t.improved {
-        return Some("there is no improved resource on this tile".into());
+    if !t.improved {
+        return Some("there is no improvement on this tile".into());
+    }
+    let Some(improvement) = crate::improvements::tile_kind(state, t) else {
+        return Some("there is no improvement on this tile".into());
+    };
+    if improvement == ImprovementKind::Aquaculture {
+        return Some("aquaculture cannot be pillaged".into());
     }
     if t.pillaged {
         return Some("this improvement is already pillaged".into());
@@ -594,8 +600,8 @@ pub fn pillage_preview(
     if pillage_blocker(state, player, u).is_some() {
         return None;
     }
-    let resource = state.map.get(u.pos)?.resource?;
-    let improvement = crate::improvements::kind_for(resource);
+    let tile = state.map.get(u.pos)?;
+    let improvement = crate::improvements::tile_kind(state, tile)?;
     let era = crate::eras::current_era(&state.player(player).techs);
     let (heal, gold) = crate::improvements::pillage_payout(improvement, era);
     Some(crate::view::PillagePreview {
@@ -628,8 +634,8 @@ pub fn resolve_pillage(
         let tile = state.map.get(pos).expect("validated tile");
         let owner = tile.owner.expect("validated owner");
         let city = tile.city;
-        let resource = tile.resource.expect("validated resource");
-        let improvement = crate::improvements::kind_for(resource);
+        let improvement =
+            crate::improvements::tile_kind(state, tile).expect("validated improvement");
         let era = crate::eras::current_era(&state.player(player).techs);
         let (heal_amount, gold_amount) = crate::improvements::pillage_payout(improvement, era);
         let healed = if heal_amount > 0 {

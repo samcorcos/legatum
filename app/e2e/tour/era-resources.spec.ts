@@ -295,7 +295,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, 'e15-guide-era-resources');
     await guide.locator('.guide-era-table').evaluate(scrollPaneTo);
     await shot(page, size, 'e16-guide-era-table');
-    await guide.getByRole('heading', { name: /Improvements: waking a resource/ }).evaluate(scrollPaneTo);
+    await guide.getByRole('heading', { name: /Improvements: resources and terrain/ }).evaluate(scrollPaneTo);
     await shot(page, size, 'e17-guide-improvements');
   });
 });

@@ -160,11 +160,11 @@ export type ProductionItem =
   | { kind: 'Building'; building: BuildingKind }
   | { kind: 'Wonder'; building: BuildingKind; tile: Hex }
   | { kind: 'Project'; project: 'Gold' | 'Science' | 'Food' | 'Grow' }
-  /** Improve one owned, worked resource tile (core `improvements`); `improvement` matches the tile's resource. */
+  /** Improve one owned, worked tile (core `improvements`). */
   | { kind: 'Improvement'; improvement: ImprovementKind; tile: Hex };
 
 /** A tile improvement (core `ImprovementKind`); it upgrades by itself with technology. */
-export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
+export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
 
 export interface Yields {
   food: number;
@@ -223,6 +223,7 @@ export interface TileView {
 interface TileImprovement {
   kind: ImprovementKind;
   upgraded?: boolean;
+  railways?: boolean;
   pillaged?: boolean;
 }
 
@@ -236,7 +237,7 @@ export interface PillagePreview {
 /** What building an improvement does, shown with its production option. */
 export interface ImprovementPreview {
   tile: Hex;
-  resource: Resource;
+  resource?: Resource | null;
   /** What the tile gains when built (or repaired), at the owner's current technology. */
   gain: Yields;
   /** True when this item repairs a pillaged improvement (half Production/Gold cost). */

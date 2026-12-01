@@ -786,12 +786,14 @@ export function factionUnavailableReason(item: ProductionItem, faction: Faction)
   return `Does nothing for ${factionName(faction)}`;
 }
 
-/** Core `improvements`: names, base costs and upgrade techs, generated. */
-export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<ImprovementKind, { name: string; upgradedName: string; cost: number; upgradeTech: TechId }>;
+/** Core `improvements`: names, base costs, upgrade techs and terrain yields, generated. */
+export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<ImprovementKind, { name: string; upgradedName: string; cost: number; upgradeTech: TechId | null; terrainBaseYields: Yields; terrainUpgradeYields: Yields }>;
 export const IMPROVEMENT_KINDS = Object.keys(IMPROVEMENT_INFO).sort() as ImprovementKind[];
 /** Every improvement has one build-list line; tile-specific yield forecasts stay in More. */
 export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
+  Aquaculture: 'Adds Food to a worked Coast tile',
   Farm: 'Adds Food to a worked tile; improves automatically later',
+  LumberMill: 'Adds Production to a worked Forest tile; improves automatically later',
   QuartzMine: 'Adds tile yields and Silicon supply',
   Mine: 'Adds Production to a worked tile, plus supply on Iron or Coal',
   OilWell: 'Adds tile yields and Oil supply',
@@ -940,7 +942,10 @@ export function itemSummary(item: ProductionItem, faction?: Faction): string {
 export function itemDescription(item: ProductionItem, faction?: Faction): string {
   if (item.kind === 'Improvement') {
     const info = IMPROVEMENT_INFO[item.improvement];
-    return `Improves a resource tile this city works. A resource yields its bonus only once improved. Becomes ${/^[AEIOU]/.test(info.upgradedName) ? 'an' : 'a'} ${info.upgradedName} by itself with ${TECH_NAME[info.upgradeTech]}.`;
+    const upgradeNote = info.upgradeTech
+      ? ` Becomes ${/^[AEIOU]/.test(info.upgradedName) ? 'an' : 'a'} ${info.upgradedName} by itself with ${TECH_NAME[info.upgradeTech]}.`
+      : '';
+    return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
   const piece = faction ? FACTION_PIECES[faction] : null;

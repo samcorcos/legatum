@@ -135,8 +135,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (item.kind === 'Improvement') {
       const opt = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item));
       const impName = itemName(item, factionOf(view));
-      if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its resource bonus.`;
-      return `${impName} adds its resource bonus in ${city.name}.`;
+      if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its tile bonus.`;
+      return `${impName} adds its tile bonus in ${city.name}.`;
     }
     return `${city.name} can put its Production to work.`;
   }
@@ -148,14 +148,14 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if (order.type === 'Pillage') {
     const p = unit?.pillage;
     const imp = p ? improvementName(p.improvement, false) : 'tile';
-    if (p?.gold) return `Pillage the enemy ${imp} for ${p.gold} Gold and stop its resource bonus.`;
+    if (p?.gold) return `Pillage the enemy ${imp} for ${p.gold} Gold and stop its tile bonus.`;
     if (p?.heal) {
       const gain = Math.min(p.heal, Math.max(0, 100 - (unit?.hp ?? 100)));
       return gain > 0
-        ? `Pillage the enemy ${imp} to heal ${gain} health and stop its resource bonus.`
-        : `Pillage the enemy ${imp} to stop its resource bonus.`;
+        ? `Pillage the enemy ${imp} to heal ${gain} health and stop its tile bonus.`
+        : `Pillage the enemy ${imp} to stop its tile bonus.`;
     }
-    return 'Pillaging stops the enemy tile’s resource bonus until repaired.';
+    return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
   if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Waiting keeps this unit in place until you give another order.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';

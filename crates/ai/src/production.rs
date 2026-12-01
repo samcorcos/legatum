@@ -5353,10 +5353,13 @@ impl Planner<'_> {
         let points =
             |y: legatum_core::Yields| 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science;
         // A Mine on Iron or Coal adds supply: the Forge or Factory it would put to work.
-        let supply = if legatum_core::resources::is_strategic(preview.resource) {
+        let strategic = preview
+            .resource
+            .filter(|r| legatum_core::resources::is_strategic(*r));
+        let supply = if let Some(resource) = strategic {
             3 * crate::supply_value::own_gain(
                 self.view(),
-                preview.resource,
+                resource,
                 legatum_core::resources::mine_supply_gain(
                     self.faction,
                     self.view().rule_experiments.faction_rules_off,
@@ -5366,7 +5369,9 @@ impl Planner<'_> {
         } else {
             0
         };
-        let goal_supply = self.factory_goal_supply_value(preview.resource);
+        let goal_supply = preview
+            .resource
+            .map_or(0, |r| self.factory_goal_supply_value(r));
         let gain = points(preview.gain)
             + preview.upgrade.as_ref().map_or(0, |u| points(u.gain) / 2)
             + supply;
@@ -5379,11 +5384,11 @@ impl Planner<'_> {
         }
         // The Forge or Factory its supply lets us build is worth its priority (the Mine is
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
-        let unlock = if legatum_core::resources::is_strategic(preview.resource) {
+        let unlock = if let Some(resource) = strategic {
             self.decisions.industry_priority
                 * crate::supply_value::own_gain(
                     self.view(),
-                    preview.resource,
+                    resource,
                     legatum_core::resources::mine_supply_gain(
                         self.faction,
                         self.view().rule_experiments.faction_rules_off,

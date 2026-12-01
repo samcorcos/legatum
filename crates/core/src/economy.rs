@@ -640,7 +640,9 @@ fn yields_base<const FULL: bool>(
 
     let mut tiles = Yields::ZERO;
     let mut resources = Yields::ZERO;
+    let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
+    let mut imp_names = Vec::new();
     for h in std::iter::once(&city.pos).chain(&y.y.worked) {
         let Some(tile) = state.map.get(*h) else {
             continue;
@@ -648,25 +650,31 @@ fn yields_base<const FULL: bool>(
         if tile.landmark.is_some() {
             continue;
         }
-        let bonus = crate::improvements::tile_resource_yields(tile, *h == city.pos, knows);
+        let is_centre = *h == city.pos;
+        let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
-            resources += bonus;
-            if !FULL {
-                // Names only label the line.
-                continue;
+            if let Some(resource) = tile.resource.filter(|r| crate::resources::known(*r, knows)) {
+                resources += bonus;
+                if FULL {
+                    let kind = crate::improvements::kind_for(resource);
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    names.push(if is_centre {
+                        crate::resources::name(resource).to_string()
+                    } else {
+                        format!(
+                            "{} ({})",
+                            crate::resources::name(resource),
+                            crate::improvements::name(kind, upgraded)
+                        )
+                    });
+                }
+            } else if let Some(kind) = crate::improvements::terrain_kind(tile.terrain) {
+                improvements += bonus;
+                if FULL {
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    imp_names.push(crate::improvements::name(kind, upgraded).to_string());
+                }
             }
-            let resource = tile.resource.expect("bonus");
-            let upgraded =
-                crate::improvements::upgraded(crate::improvements::kind_for(resource), knows);
-            names.push(if *h == city.pos {
-                crate::resources::name(resource).to_string()
-            } else {
-                format!(
-                    "{} ({})",
-                    crate::resources::name(resource),
-                    crate::improvements::name(crate::improvements::kind_for(resource), upgraded)
-                )
-            });
         }
     }
     for h in &y.y.worked {
@@ -679,6 +687,10 @@ fn yields_base<const FULL: bool>(
     }
     y.add("Worked tiles", tiles);
     y.add(|| format!("Resources: {}", names.join(", ")), resources);
+    y.add(
+        || format!("Improvements: {}", imp_names.join(", ")),
+        improvements,
+    );
 
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
@@ -1443,7 +1455,7 @@ fn undiscounted_production_cost(
     } else {
         faction_cost
     };
-    let full = if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    let full = if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         full / 2
     } else {
@@ -1674,7 +1686,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
-    if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         production.add("Repair (50%)", production.total / 2 - production.total);
     }

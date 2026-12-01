@@ -644,8 +644,9 @@ pub enum ProductionItem {
     Project {
         project: IndustryProject,
     },
-    /// Improve one owned, worked tile that holds a matching resource (`crate::improvements`).
-    /// `improvement` is always the one `improvements::kind_for` names for that tile's resource.
+    /// Improve one owned, worked tile (`crate::improvements`).
+    /// `improvement` is the resource's improvement when a known resource sits on `tile`,
+    /// or the terrain's improvement (`Farm`, `Mine`, `LumberMill`, `Aquaculture`) otherwise.
     Improvement {
         improvement: ImprovementKind,
         tile: Hex,
@@ -659,6 +660,10 @@ pub enum ImprovementKind {
     Pasture,
     Quarry,
     Mine,
+    /// Forest improvement (Machinery -> Railways).
+    LumberMill,
+    /// Coast improvement (Green Revolution; no auto-upgrade).
+    Aquaculture,
     /// Oil's improvement (Modern era resource).
     OilWell,
     /// Niter's improvement (Renaissance era resource).

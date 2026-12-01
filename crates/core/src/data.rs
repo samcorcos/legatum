@@ -933,7 +933,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
     use CardEffect::*;
     use TechId::*;
     match tech {
-        Irrigation => &[("+1 Food in every city", Other)],
+        Irrigation => &[
+            ("+1 Food in every city", Other),
+            ("Can build Farms on Grassland and Plains (+1 Food)", Other),
+        ],
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
@@ -952,6 +955,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Composite Archers can upgrade to Crossbowmen", Other),
             ("Siege covers Walls up to level II", Siege),
             ("+1 Production per Workshop family", Production),
+            (
+                "Can build Lumber Mills on Forest (+1 Production)",
+                Production,
+            ),
         ],
         CropRotation => &[
             (
@@ -984,6 +991,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
             ("Mines +1 Production", Production),
+            (
+                "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)",
+                Production,
+            ),
         ],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),
@@ -1038,8 +1049,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Masonry => &[("Quarries upgrade: Deep Quarry (+1 Production)", Production)],
         Philosophy => &[("+1 Science in every city", CityScience)],
-        BronzeWorking | Currency | Writing | Education | Banking | Industrialization | Flight
-        | Electricity | Electronics | GreenRevolution => &[],
+        BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
+        GreenRevolution => &[("Can build Aquaculture on Coast (+2 Food)", Other)],
+        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
+        | Electronics => &[],
     }
 }
 
