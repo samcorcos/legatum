@@ -273,7 +273,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   - **What the Celts gain:** the Gold the sack pays (population × 60 since 2026-11-06, previously × 30; `opportunity.rs::sack_gold_value`; before 2026-11-03 population × 25 plus a quarter of an estimated treasury), turned into the army it would buy (`plan.rs::gold_as_army`), and a "capture" objective if the city completes one. They gain **no** city, population, land, output, supply deposit, "four cities" or "20 population" milestone or title: none of `conquest_victory_value`'s keep terms, and no "Own N cities" or land count is credited by `objective_capture_value`.
   - **What the victim loses:** the city, its people, land and public output share (as for any capture), **and its VP**: the held faction goal the city props up (Swiss hoard, Germany Ruhr Foundries, the Heir, the Hall, a closed Japan's vow; `victory.rs::sack_vp_denied`). Age cards and milestones already scored are permanent and the progress a sack sets back on an unscored one is private to its owner, so neither counts.
   - **A strike's worth (Production):** a kept city is worth `city_keep_value` to its captor; a sacked one is worth `sack_loss_percent` of that (the victim's lost output) plus the Gold term; the race, hold and last-city terms (what the victim loses) are unchanged.
-  - **`sack_commit`:** a new Celtic Contain war needs a funded siege route to a named city with at least `contain_min_odds` capture odds (the Sparta's `contain_commit`).
+  - **`sack_commit`:** a new Celtic Contain war needs a funded siege route to a named city with at least `contain_min_odds` capture odds (the Sparta's `contain_commit`), except against a rival actively holding victory (`hold::rival_hold_of`) when opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), which bypasses the funded-forecast gate.
   - **Also lifted for the Celts:** `scout_front`, `diplomacy::border_raid_opportunity` and the "never sieges" test of `diplomatic_campaign` (Germany kept these gates until the 2026-11-05 rework), `peace_would_be_broken`, `second_front_temperament` (now 0). `war_siege` now includes the Celts; `siege_exempt` 1 restores the earlier exclusion for a comparison arm.
   - **Measured** (2026-10-23, master `de34c553a` as control; `docs/sim-results/ai-quality/celts-sack.md`): the 8.9.7 tag read Celts 2.4% (gates lifted 5.2%), but master had already moved to **8.3%** (the camp-count fix `e840acb4b`, 8.9.7 to now); balanced 8-empire Hard, 2,048 games: control 8.3%, sack priced 7.7%, gates lifted with keep pricing (`sack_price` 0) 6.5%, sack plus `sack_commit` 7.6%; on fresh seeds (9310001) control 7.3% against 8.1% (paired deltas -0.6 and +0.7 pp, each ±1.5: no change in win share). What changed is what the Celts do: sacks per seat 0.01 -> 2.0 to 2.7 (1,024 seats each, tape replay), wars declared 1.4 -> 1.1 to 1.9, era-objective VP 2.4 -> 2.8, Raise the Warbands held at the end 78% -> 67%, Gold taken about 300 a seat; seats with three or more sacks win 14 to 18%, seats with none 2%. Human-seat benchmark (8 maps x 128 salts, reseeded dice): every map without a Celtic seat is identical to the control (the changes touch only Celts), the Celtic seat's map 10.9% -> 20.3% (priced), 25.0% (keep pricing), +9.4 pp ±8.5; opponents-only is zero by construction (no Celtic rival on those maps). War suite 42% -> 42% (only `war-german-stand` 100% -> 96%).
 
@@ -332,11 +332,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   prefers an adjacent tile to stop the city's 20-HP end-turn regeneration. When the top threat
   has no currently visible city, `scout_threat_front` sends one spare field unit to refresh a
   remembered city on that front using only the AI's own fogged view.
-- **Human-playbook proxies** (`proxy.rs`, `proxy_v5.rs`, `proxy_v6.rs`, `proxy_v7.rs`, `proxy_v8_sparta.rs`, `proxy_v8_mongols.rs`): fixed, non-knob benchmark
-  brains, not a player difficulty, used to validate balance. v2: expand to 7 cities, then ranged+melee
-  conquest. **v5** (forked from frozen v2): 3 cities, funded ranged campaign, then science/defense.
-  **v6** (forked from frozen v5): adds economic "consolidation" (reinvest captured-city treasury)
-  and a split tactics module. **v7** (forked from frozen v6, `proxy_v7.rs`, `--proxy-version 7`,
+- **Human-playbook proxies** (`proxy.rs`, `proxy_v5.rs`, and `proxy_playbook/mod.rs` with shared `campaign.rs`, `economy.rs`, and `tactics.rs` modules hosting the preserved `ProxyProfile::{V6, V7, V8Sparta, V8Mongols}` profiles): fixed, non-knob benchmark
+  brains, not a player difficulty, used to validate balance. v2 (`proxy.rs`): expand to 7 cities, then ranged+melee
+  conquest. **v5** (`proxy_v5.rs`, historically forked from frozen v2): 3 cities, funded ranged campaign, then science/defense.
+  **v6** (`ProxyProfile::V6`, historically forked from frozen v5): adds economic "consolidation" (reinvest captured-city treasury)
+  and a split tactics module. **v7** (`ProxyProfile::V7` in `proxy_playbook/mod.rs`, historically forked from frozen v6, `--proxy-version 7`,
   `--duel-opponent proxy7`): the "conqueror" from playtest 8.2. Spearmen from turn 2 (one Settler
   wave only after two Spearmen exist; Sparta keep one Archer, others an Archer per two Spearmen),
   Settler snipes (declare war beside an unescorted Settler and take it the same turn), staging 2-3
@@ -352,7 +352,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   committing to that war. From T20–60 it may declare with four
   infantry against an unwalled city within ten hexes of home, even before the assault stack is
   staged. Its Spearman target is five before T40, then seven plus two per city, and it defers
-  Archers until T40 and researches Feudalism before Currency and Bronze Working. An early
+  Archers until T40 and prioritizes Irrigation, Masonry, Engineering, Currency, Bronze Working,
+  then Feudalism (`ProxyProfile::V8Sparta::tech_priorities`). An early
   Wall aborts a weak assault; a later seasoned army can gather outside one and attacks only
   when the local forecast is favorable. Wounded Spearmen rotate home, and forward cities
   favor War Shrines after the first conquests.
@@ -471,9 +472,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (no threat, no resistance, no at-war army or city within 5) does not start or continue a
   troop whose upkeep leaves the runway under the floor unless the campaign's capture comes
   first, switching to its best-Gold non-unit option; on a short runway it also takes any
-  option that raises Gold (a Gold project, Germany only: `production.rs::gold_swap_allows`; Egypt's Grow stays allowed). Optional purchases that would leave the
-  runway short are withdrawn newest first (emergency and threat-defense purchases stand),
-  and unit upgrades need the runway too. **Hard troop funding (`troop_runway`, default 10 turns,
+  option that raises Gold (a Gold project, Germany only: `production.rs::gold_swap_allows`; Egypt's Grow stays allowed). Projected net Gold (`funding.rs::planned_net_gold`) includes newly accepted non-waived Alliance upkeep (`funding.rs::alliance_upkeep_delta`) alongside this turn's planned military purchases, disbands, completing troops, and production switches. Beyond the 4-turn runway floor, discretionary spending also preserves `deficit_reserve()` (`reserve_deficit_turns × (−planned_net_gold(0)).max(0)`, default 10 turns; faction overrides in `params.rs`): optional purchases that breach either floor are withdrawn newest first (`veto_unfunded_purchases`; emergency and threat-defense purchases stand), and named-fund upgrade waves (`modernization.rs::plan_modernization` via `affordable_beyond_runway`), opening/primitive buys (`openings.rs::plan_opening_buy`, `openings/primitives.rs`, `scripted.rs::ordinary_gold_reserve_with`), door floors (`door.rs::door_gold_floor`), and decisive buys (`decisive_buy.rs::decisive_floor`) enforce the same reserve. Aircraft upgrades (`air.rs::hold_or_upgrade`) enforce the 4-turn runway floor against cumulative planned ground and earlier air spending this turn (including newly accepted non-waived Alliance upkeep). **Hard troop funding (`troop_runway`, default 10 turns,
   2026-10-11, `production.rs::troop_unfunded`):** away from the front a Hard
   city does not start a troop (any production path, including the Sparta and rush openings)
   whose unit upkeep leaves the runway under that floor; a troop not yet begun is paused by the same test
@@ -501,7 +500,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   from its assault tiles and loses a tenth of the odds per turn on the road, and opens no
   second front); Contain a rival (the coalition or threat target) priced by the VP the war denies it, not by captures; Snipe an exposed rival
   Settler. The plan persists in `CampaignMemory::plan` (saved with the opponent memory); a
-  challenger must beat it by 40 (80 before its review turn). An Sparta Campaign may keep
+  challenger must beat it by 40 (80 before its review turn), except when opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), a passive Economy or Peace plan switches immediately (0 extra margin, breaking its `review_turn` lock) to any higher-valued war plan whose target is actively holding victory (`hold::rival_hold_of`). An Sparta Campaign may keep
   marching for up to `campaign_march_patience` (6 Standard turns) through a missing
   prospective forecast while its known city remains unwalled and two healthy, reachable
   troops including infantry remain; other war plans survive one missed turn. It ends early
@@ -608,6 +607,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Urgent leader war candidate (AI, 2026-11-21; gene `leader_war`, default on):** a Contain that leads the alternatives by at least 100 may pass `reachable_wars`' one-front filters when its target is publicly counting down to a VP win or reads as a containable VP contender (at least 40% of its target and within two VP of the public leader). Two own military units still have to route to the same known city within the public hold countdown, or ten turns before a hold. This route uses prospective war entry and movement turns. The force must beat visible nearby defenders, the per-city share of unseen public army, and one purchase per nearby city using public Gold. When Swiss public Gold is within one affordable defender purchase of the 5,000 Reserve threshold, Gold below 5,000 is treated as VP committed to the Reserve; spending it to defend also delays the win. Other declarations retain the existing eight-tile, one-front gate. This changes only Hard's decision; orders, combat, saves and `RULES_VERSION` are unchanged.
 - **Closing in on a fallen own city (AI, 2026-11-21; gene `held_shot_stepin`, default 1, Hard; `military.rs::may_close_into`, used by the `relief` branch of `Planner::defend`; `claude/hc-stepin`):** when every safe tile beside a besieged own city is taken or under fire, a free unit closes in on a nearer free tile. That branch no longer includes the city tile itself when the city is at 0 HP and `can_defend_at` is false for the unit (it would die to the volley and the charge with the city lost anyway). AI only; no rule, save or `RULES_VERSION` change. 0 restores the old step-in. Learnings 2026-11-21.
 - **Storming a fallen enemy city (AI, 2026-11-22; gene `storm_fallen`, default 1, Hard; `military.rs::storm_fallen`, a pass before `withdraw_failed_campaign`; `claude/ai-storm-fallen`):** the pass handles a visible enemy city at war at 0 HP only when every land tile beside it is held. A city with a free tile beside it is left to the ordinary passes. For a held city, a free charger beside it storms it when `too_risky` passes. Otherwise the nearest charger within `open_city_radius` (at least 4) works in through our own non-capturing units (`storm_lane`), swapping places each turn with the one on its next step; the engine moves a closed friendly cycle together. Units within 4 of an own city with an at-war enemy within 3 stay home, unless already beside the target. With the gene off (0), nothing in Hard moves its own shooter off a fallen city's only approach. `strike` charges only from 2 hexes or nearer, its staging (`campaign_staging_spot`, `storm_ring_spot`) needs a free tile beside the city, and `seize_open_city` skips a city with any enemy unit beside it. Rules-50 seed 21999 ran to the 1,200-turn cap that way: Karakorum is coastal with two land neighbours, Egypt's CombatDrone held one, and the city sat at 0 HP for 888 turns. AI only; no rule, save or `RULES_VERSION` change. Learnings 2026-11-22.
+- **Pillaging and economic raiding (rules 68, 2026-11-28; no gene, always on; `military.rs::pillage_heal`, `pillage_standing`, `raid_enemy_resources`, `economic_automation.rs`, `production.rs::improvement_value`, `search/determinize.rs`):** wounded units standing on an enemy Farm or Pasture pillage for +50 health before `recover_wounded` (`pillage_heal`); unassigned units standing on any pillageable enemy resource tile pillage after attacks (`pillage_standing`); spare mobile raiders detour to visible enemy strategic deposits or nearby pillageable tiles (`raid_enemy_resources`). Automated economy and AI production skip building or repairing improvements on tiles currently marked `TileView::blocked` by a hostile unit, and `search/determinize.rs` preserves observed/remembered `improved` and `pillaged` tile state in rollout maps.
 - **Containing the leader (2026-10-07, playtest 8.4, Hard genes `contain_leader_percent` 70,
   `contain_share` 250, `contain_campaign`, `search_race`; `plan.rs`, `military.rs::contain_target`)**:
   in the Celts game two AIs at war with the human leader under Contain made 0 campaigns in 94 turns,
@@ -636,9 +636,12 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   has a body: while at war its free field units (after home defence and garrisons) march on the
   target's city with the most VP at stake for the least defence and distance
   (`campaign_target_for(.., contain = true)`: +400 per title its capture takes, the Heir it shelters,
-  plus the ordinary denial, hoard and bounty terms; for Sparta, `contain_commit` (default on)
-  requires `campaign_against` to find a funded, reachable forecast with at least
-  `contain_min_odds` (30%) calibrated capture odds before a new declaration. Its
+  plus the ordinary denial, hoard and bounty terms; for Sparta (and Celts under `sack_commit`, or
+  `leader_commit >= 2`), `contain_commit` (default on) requires `campaign_against` to find a
+  funded, reachable forecast with at least `contain_min_odds` (30%) calibrated capture odds before
+  a new declaration, except against a rival actively holding victory (`hold::rival_hold_of`) when
+  opt-in `vp_hold_contain_coalition` is enabled (`1`, default `0`), which bypasses the
+  funded-forecast gate. Its
   march chooses only forecastable cities, including a softer unwalled city when one qualifies;
   range 20 measured from our cities or the marching army; the early Sparta restraint on walled or
   Celts cities is lifted; Germany may march, and so may Celts since 2026-10-23). Once two or more units stand within 4 of

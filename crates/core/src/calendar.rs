@@ -9,9 +9,6 @@ use std::sync::OnceLock;
 
 const ANCHORS_JSON: &str = include_str!("calendar.json");
 
-/// The last anchored turn; beyond it the calendar runs one year per turn.
-pub const CALENDAR_END_TURN: u32 = 300;
-
 fn anchors() -> &'static [(i64, i64)] {
     static ANCHORS: OnceLock<Vec<(i64, i64)>> = OnceLock::new();
     ANCHORS.get_or_init(|| {

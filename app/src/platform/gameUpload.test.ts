@@ -148,11 +148,13 @@ it('historyToRecord adds rewinds beside coach_answers, only for uploads and only
   expect((await import('./gameUpload')).historyToRecord(client, [], rewinds)).toBe(recording());
 });
 
-it('exporting a retained history strips coach_answers and rewinds (the engine refuses unknown keys)', async () => {
+it('exporting a retained history strips coach_answers, rewinds, and perf (the engine refuses unknown keys)', async () => {
   const { historyToRecord } = await import('./gameUpload');
-  const json = historyToRecord({ archive: () => recording() }, [{ type: 'answer' }], [{ at: '2026-11-22T19:10:00.000Z', from_turn: 4, to_turn: 2 }]);
+  const perf = { v: 1 as const, load: { wasmMs: 120 }, turns: {}, env: { renderer: '2d' as const, dpr: 1 } };
+  const json = historyToRecord({ archive: () => recording() }, [{ type: 'answer' }], [{ at: '2026-11-22T19:10:00.000Z', from_turn: 4, to_turn: 2 }], perf);
   expect(json).toContain('coach_answers');
   expect(json).toContain('rewinds');
+  expect(json).toContain('"perf"');
   let blob: Blob | null = null;
   vi.stubGlobal('CompressionStream', undefined);
   vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { blob = b as Blob; return 'blob:x'; });
@@ -162,6 +164,18 @@ it('exporting a retained history strips coach_answers and rewinds (the engine re
   const exported = JSON.parse(await (blob as unknown as Blob).text());
   expect(exported).not.toHaveProperty('coach_answers');
   expect(exported).not.toHaveProperty('rewinds');
+  expect(exported).not.toHaveProperty('perf');
+});
+
+it('historyToRecord attaches perf only when uploads are on and perf is provided', async () => {
+  const { historyToRecord } = await import('./gameUpload');
+  const client = { archive: () => recording(), publicArchive: () => recording() };
+  const perf = { v: 1 as const, load: { titleMs: 420, wasmMs: 180 }, turns: {}, env: { renderer: '2d' as const, dpr: 2 } };
+  expect(JSON.parse(historyToRecord(client, [], [], perf)).perf).toEqual(perf);
+  expect(historyToRecord(client, [], [], null)).toBe(recording());
+  vi.stubEnv('VITE_LEGATUM_GAMES_URL', '');
+  vi.resetModules();
+  expect((await import('./gameUpload')).historyToRecord(client, [], [], perf)).toBe(recording());
 });
 
 it('captures the record after each of the first five turns, then every fifth', async () => {

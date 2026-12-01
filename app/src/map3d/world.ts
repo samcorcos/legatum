@@ -263,10 +263,3 @@ export function heightAt(f: Field, x: number, z: number): number {
   const u = Math.max(0, Math.min(1, fx - xi)), v = Math.max(0, Math.min(1, fz - zi)), k = zi * nx + xi, H = f.height;
   return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v;
 }
-
-/** True when the terrain shape must be rebuilt: a tile's known terrain changed (new land explored). */
-export function shapeChanged(a: World, b: World): boolean {
-  if (a.w !== b.w || a.h !== b.h) return true;
-  for (let i = 0; i < a.cls.length; i++) if (a.cls[i] !== b.cls[i]) return true;
-  return false;
-}

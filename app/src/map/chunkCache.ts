@@ -3,6 +3,12 @@
 
 /** Fewest chunks the cache may hold: about 110 MB of canvases. */
 export const MAX_CHUNKS = 110;
+/**
+ * Maximum distinct zoom levels kept in the cache (excluding the stand-in layer and any level with pinned
+ * chunks). Zooming across all 9 levels would otherwise leave dozens of half-filled stale zoom buckets
+ * occupying canvas memory until the global chunk cap is hit.
+ */
+export const MAX_CACHED_LEVELS = 3;
 /** Room kept beyond the chunks the current view needs, so a pan never evicts what it is about to show. */
 export const CACHE_SLACK = 16;
 /**
@@ -28,17 +34,59 @@ export function cacheLimit(pinned: number, base = MAX_CHUNKS): number {
 }
 
 /**
- * Keys to drop to bring the cache down to `limit`: oldest first among the chunks that are not pinned.
- * The kept level (the stand-in layer) is never dropped. A view that pins the whole cache evicts nothing.
+ * Keys to drop to bring the cache within both `maxLevels` distinct zoom levels and `limit` total chunks:
+ * oldest zoom levels beyond `maxLevels` are dropped first, then oldest individual chunks among those that
+ * are not pinned. The kept level (the stand-in layer) and pinned chunks are never dropped.
  */
-export function evictionPlan(entries: readonly CacheEntry[], limit: number, keepLevel: number): string[] {
-  const over = entries.length - limit;
-  if (over <= 0) return [];
-  return entries
-    .filter((e) => !e.pinned && e.level !== keepLevel)
-    .sort((a, b) => a.used - b.used)
-    .slice(0, over)
-    .map((e) => e.key);
+export function evictionPlan(
+  entries: readonly CacheEntry[],
+  limit: number,
+  keepLevel: number,
+  maxLevels = MAX_CACHED_LEVELS,
+): string[] {
+  const dropped = new Set<string>();
+
+  // 1. Cap distinct non-stand-in zoom levels: drop unpinned chunks from the least recently used levels.
+  if (maxLevels > 0) {
+    const levelLastUsed = new Map<number, number>();
+    const pinnedLevels = new Set<number>();
+    for (const e of entries) {
+      if (e.level === keepLevel) continue;
+      if (e.pinned) pinnedLevels.add(e.level);
+      const prev = levelLastUsed.get(e.level);
+      if (prev === undefined || e.used > prev) levelLastUsed.set(e.level, e.used);
+    }
+    if (levelLastUsed.size > maxLevels) {
+      const evictableLevels = [...levelLastUsed.entries()]
+        .filter(([lv]) => !pinnedLevels.has(lv))
+        .sort((a, b) => a[1] - b[1]);
+      let excess = levelLastUsed.size - maxLevels;
+      const dropLevels = new Set<number>();
+      for (const [lv] of evictableLevels) {
+        if (excess <= 0) break;
+        dropLevels.add(lv);
+        excess--;
+      }
+      if (dropLevels.size > 0) {
+        for (const e of entries) {
+          if (!e.pinned && dropLevels.has(e.level)) dropped.add(e.key);
+        }
+      }
+    }
+  }
+
+  // 2. Cap total chunks: drop oldest unpinned non-stand-in chunks if still over `limit`.
+  const remaining = entries.length - dropped.size;
+  const over = remaining - limit;
+  if (over > 0) {
+    const extra = entries
+      .filter((e) => !dropped.has(e.key) && !e.pinned && e.level !== keepLevel)
+      .sort((a, b) => a.used - b.used)
+      .slice(0, over);
+    for (const e of extra) dropped.add(e.key);
+  }
+
+  return [...dropped];
 }
 
 /**
@@ -86,4 +134,18 @@ export function showLanded(more: boolean, slow: boolean, sinceDrawMs: number, ba
 export function gestureLevel(cur: number, wanted: number, missing: number): number {
   if (missing > 0 || wanted === cur) return cur;
   return wanted > cur ? Math.min(wanted, cur + FALLBACK_SPAN) : wanted;
+}
+
+/** Cached chunk coordinates touched by changed world rectangles and their painting reach.
+ * Enumerate locally even for large batches: 401 clustered fog changes must not invalidate
+ * every cached level across the whole map. Upper edges are exclusive, like the painter.
+ */
+export function affectedChunkKeys(rects: readonly (readonly [number, number, number, number])[], levels: ReadonlyMap<number, number>, margin: number): Set<string> {
+  const keys = new Set<string>();
+  for (const [level, width] of levels) for (const [x0, y0, x1, y1] of rects) {
+    for (let y = Math.floor((y0 - margin) / width); y < Math.ceil((y1 + margin) / width); y++) {
+      for (let x = Math.floor((x0 - margin) / width); x < Math.ceil((x1 + margin) / width); x++) keys.add(`${level}:${x}:${y}`);
+    }
+  }
+  return keys;
 }

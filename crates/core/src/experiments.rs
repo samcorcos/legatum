@@ -116,7 +116,7 @@ faction_rules! {
     RomeNoSettlers => ("rome_no_settlers", Rome, Drawback),
     RomeLegionary => ("rome_legionary", Rome, Strength),
     RomeCastrum => ("rome_castrum", Rome, Strength),
-    // The Nile (designer, 2026-11-21): doubled Food, no Production, surplus Food builds and a
+    // The Nile (designer, 2026-11-21): +50% Food, no Production, surplus Food builds and a
     // Grow project grows. Switching it off restores the earlier rule (`EgyptConstruction`).
     EgyptNile => ("egypt_nile", Egypt, Strength),
     RomeGoal => ("rome_goal", Rome, Strength),
@@ -132,6 +132,9 @@ faction_rules! {
     // The fall of Constantinople (rules 66): taking Byzantium's capital takes every Byzantine city
     // unless its Heir shelters in another (`buy_city::capital_fall`).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
+    // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
+    // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).
+    MongolsHorseDiscount => ("mongols_horse_discount", Mongols, Strength),
 }
 
 impl FactionRule {
@@ -374,8 +377,8 @@ pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
 /// `objective-scale` can vary the counts in VP pacing batches.
 pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
 
-/// The Nile doubles Egypt's Food (designer, 2026-11-21: "double food yield, no production").
-pub const EGYPT_NILE_FOOD_PERCENT: u16 = 200;
+/// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
+pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
 /// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).
@@ -614,7 +617,8 @@ impl RuleExperiments {
         crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 }
     }
 
-    /// City upkeep for an empire of `cities` cities: each costs (cities - free) Gold.
+    /// City upkeep for an empire of `cities` cities: each costs
+    /// `(cities - free).clamp(0, data::CITY_UPKEEP_RATE_CAP)` Gold.
     pub fn city_upkeep(self, cities: i32) -> i32 {
         self.city_upkeep_with_liable(cities, cities)
     }
@@ -628,7 +632,7 @@ impl RuleExperiments {
             .city_upkeep_free
             .map_or(crate::data::CITY_UPKEEP_FREE, i32::from);
         let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
-        liable * (cities - free).max(0) * percent / 100
+        liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
     }
 
     /// The cities free of city upkeep.

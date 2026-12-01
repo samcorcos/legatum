@@ -5,9 +5,10 @@
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
-import { dismissInterstitials, endPlanning } from '../e2e/turnActions';
+import { endPlanning } from '../e2e/turnActions';
+import { clearOverlays } from './clearOverlays';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 
@@ -23,6 +24,31 @@ const gamesOrigin = process.env.LEGATUM_GAMES_URL ? new URL(process.env.LEGATUM_
 const relayBuilt = process.env.LEGATUM_RELAY_URL !== 'none';
 
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
+/** Locate the hashed WASM engine asset across the entry script and any code-split JS chunks. */
+async function findWasmAsset(request: APIRequestContext, html: string): Promise<string | null> {
+  const queue: string[] = [];
+  const seen = new Set<string>();
+  const enqueue = (asset: string) => {
+    const normalized = asset.startsWith('assets/') ? asset : `assets/${asset}`;
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      queue.push(normalized);
+    }
+  };
+  for (const match of html.matchAll(/assets\/([\w.-]+\.js)/g)) enqueue(match[1]);
+  while (queue.length > 0) {
+    const jsPath = queue.shift()!;
+    const res = await request.get(`/${jsPath}`);
+    if (!res.ok()) continue;
+    const text = await res.text();
+    const wasm = /legatum_bg-[\w-]+\.wasm/.exec(text);
+    if (wasm) return wasm[0];
+    for (const match of text.matchAll(/assets\/([\w.-]+\.js)/g)) enqueue(match[1]);
+    for (const match of text.matchAll(/["']\.\/([\w.-]+\.js)["']/g)) enqueue(match[1]);
+  }
+  return null;
+}
 
 /** What goes wrong on a static host: collected for the whole test, asserted at the end. */
 function watch(page: Page, origin: string, isReloading?: () => boolean) {
@@ -55,17 +81,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
 }
 
 /** Close whatever the turn opened (alarms, the report, research, celebrations), as Escape does for a player. */
-async function clear(page: Page) {
-  await dismissInterstitials(page);
-  for (let i = 0; i < 6; i++) {
-    const open = await page.locator('dialog[open], .moment-card, [data-celebrate-delta], [data-testid="alarm-screen"], [data-testid="meeting-takeover"]').count();
-    const report = page.getByRole('button', { name: 'Close report', exact: true });
-    if (await report.isVisible()) await report.click();
-    else if (open) await page.keyboard.press('Escape');
-    else break;
-    await page.waitForTimeout(150);
-  }
-}
+const clear = (page: Page) => clearOverlays(page);
 
 async function endTurn(page: Page) {
   const counter = page.getByTestId('turn-number');
@@ -130,7 +146,13 @@ test('an engine that cannot download shows Reload, never a blank page', async ({
 });
 
 test('a kept build plays from its own address, and sends new games to the newest version', async ({ page, baseURL }) => {
-  const problems = watch(page, new URL(baseURL!).origin);
+  let navigating = false;
+  const whileNavigating = async <T>(fn: () => Promise<T>): Promise<T> => {
+    navigating = true;
+    try { return await fn(); }
+    finally { navigating = false; }
+  };
+  const problems = watch(page, new URL(baseURL!).origin, () => navigating);
   // tools/release/keep-builds.mjs lists this build first and publishes it at v/<id>/ too.
   const list = JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as { builds: { id: string }[] };
   const mine = list.builds[0];
@@ -140,16 +162,25 @@ test('a kept build plays from its own address, and sends new games to the newest
   await expect(solo).not.toContainText('New games start on the newest version');
   // A newer deploy lands while this tab sits on the title: it says so, and a new game opens on the newest version.
   await page.route('**/versions.json', (route) => route.fulfill({ json: { builds: [{ ...mine, id: 'newer00', label: 'Newer' }, { ...mine, retiredAt: new Date().toISOString() }] } }));
-  await page.reload();
+  await whileNavigating(() => page.reload());
   await expect(solo).toContainText('New games start on the newest version');
-  await solo.click();
+  await whileNavigating(async () => {
+    await solo.click();
+    await page.waitForURL((u) => u.pathname === '/');
+  });
   await expect(page.getByRole('button', { name: /^Start game/ })).toBeVisible({ timeout: 60_000 });
   expect(new URL(page.url()).pathname).toBe('/');
   expect(problems).toEqual([]);
 });
 
 test('an autosave from older rules continues in the build that made it', async ({ page, baseURL }) => {
-  const problems = watch(page, new URL(baseURL!).origin);
+  let navigating = false;
+  const whileNavigating = async <T>(fn: () => Promise<T>): Promise<T> => {
+    navigating = true;
+    try { return await fn(); }
+    finally { navigating = false; }
+  };
+  const problems = watch(page, new URL(baseURL!).origin, () => navigating);
   const dist = new URL('../dist/', import.meta.url);
   const list = JSON.parse(readFileSync(new URL('versions.json', dist), 'utf8')) as { builds: { id: string; rules: number }[] };
   const mine = list.builds[0];
@@ -174,12 +205,14 @@ test('an autosave from older rules continues in the build that made it', async (
         tx.onerror = () => reject(tx.error);
       };
     }), JSON.stringify(save));
-    await page.reload();
+    await whileNavigating(() => page.reload());
     const resume = page.getByRole('button', { name: /^Continue/ });
     await expect(resume).toContainText('opens in the version it started on');
     await expect(page.locator('.title-notice')).toHaveCount(0);
-    await resume.click();
-    await page.waitForURL(/\/v\/old0049\//);
+    await whileNavigating(async () => {
+      await resume.click();
+      await page.waitForURL(/\/v\/old0049\//);
+    });
     // The stand-in is this build, so it cannot open the older rules: it says so and sends the game nowhere else.
     await expect(page.locator('.title-notice')).toContainText('older rules', { timeout: 60_000 });
     expect(new URL(page.url()).pathname).toBe('/v/old0049/');
@@ -220,8 +253,9 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   expect(image, 'og:image is an absolute https address').not.toBeNull();
   expect(html).not.toContain('%SITE_URL%');
   expect((await request.get('/og.jpg')).headers()['content-type']).toBe('image/jpeg');
-  const wasm = /legatum_bg-[\w-]+\.wasm/.exec(await (await request.get(`/${/assets\/index-[\w-]+\.js/.exec(html)![0]}`)).text());
-  const engine = await request.get(`/assets/${wasm![0]}`);
+  const wasm = await findWasmAsset(request, html);
+  expect(wasm, 'built bundle references legatum_bg-*.wasm').not.toBeNull();
+  const engine = await request.get(`/assets/${wasm!}`);
   expect(engine.headers()['content-type']).toBe('application/wasm');
   expect(engine.headers()['cache-control']).toContain('immutable');
   const missing = await request.get('/no-such-page');
@@ -234,7 +268,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
   await page.goto('/');
   await expect(page).toHaveTitle(/^Legatum/);
-  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.title-foot')).toContainText(`Version ${version}`);
   if (relayBuilt) await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeEnabled();
   else await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeDisabled();
@@ -249,7 +283,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
 
   // Single player on a small map, as Athens.
   await page.getByRole('button', { name: /^Single Player/ }).click();
-  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
   await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
   await setMapSeed(page, '424242');

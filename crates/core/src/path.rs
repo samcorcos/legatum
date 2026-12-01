@@ -47,11 +47,44 @@ pub fn find_path_by_step(
         // Equal-cost routes prefer road tiles, so units use the roads laid beside a plain
         // route. Costs scale by `ROAD_SCALE` and a road tile takes one off, which never outweighs
         // a whole step on a path shorter than the scale; the heuristic scales with them.
-        let scaled =
-            |a: Hex, b: Hex| cost(a, b).map(|c| c * ROAD_SCALE - i32::from(map.is_road(b)));
+        let scaled = |_: usize, bi: usize, a: Hex, b: Hex| {
+            cost(a, b).map(|c| c * ROAD_SCALE - i32::from(map.tiles[bi].is_road()))
+        };
         return run_search(map, from, to, start, goal, &scaled, ROAD_SCALE - 1);
     }
-    run_search(map, from, to, start, goal, &cost, 1)
+    let plain = |_: usize, _: usize, a: Hex, b: Hex| cost(a, b);
+    run_search(map, from, to, start, goal, &plain, 1)
+}
+
+/// Edge-aware pathfinding passing tile indices `(from_idx, to_idx)` directly so hot closures
+/// index dense tables without converting `Hex` to `usize` on every edge.
+pub fn find_path_by_index(
+    map: &Map,
+    from: Hex,
+    to: Hex,
+    cost: impl Fn(usize, usize) -> Option<i32>,
+) -> Option<Vec<Hex>> {
+    if from == to {
+        return Some(Vec::new());
+    }
+    let goal = map.index(to)?;
+    let start = map.index(from)?;
+    if !to
+        .neighbors()
+        .into_iter()
+        .any(|h| map.index(h).is_some_and(|hi| cost(hi, goal).is_some()))
+    {
+        return None;
+    }
+
+    if map.has_roads() {
+        let scaled = |ai: usize, bi: usize, _: Hex, _: Hex| {
+            cost(ai, bi).map(|c| c * ROAD_SCALE - i32::from(map.tiles[bi].is_road()))
+        };
+        return run_search(map, from, to, start, goal, &scaled, ROAD_SCALE - 1);
+    }
+    let plain = |ai: usize, bi: usize, _: Hex, _: Hex| cost(ai, bi);
+    run_search(map, from, to, start, goal, &plain, 1)
 }
 
 /// Cost scale of a map with roads (`find_path_by_step`): more than any sensible path length.
@@ -63,7 +96,7 @@ fn run_search(
     to: Hex,
     start: usize,
     goal: usize,
-    cost: &impl Fn(Hex, Hex) -> Option<i32>,
+    cost: &impl Fn(usize, usize, Hex, Hex) -> Option<i32>,
     hscale: i32,
 ) -> Option<Vec<Hex>> {
     let fast = SEARCH.with(|scratch| {
@@ -89,7 +122,7 @@ fn search_generic(
     to: Hex,
     start: usize,
     goal: usize,
-    cost: &impl Fn(Hex, Hex) -> Option<i32>,
+    cost: &impl Fn(usize, usize, Hex, Hex) -> Option<i32>,
     hscale: i32,
 ) -> Option<Vec<Hex>> {
     let n = map.len();
@@ -116,7 +149,9 @@ fn search_generic(
         }
         for nb in cur.neighbors() {
             let Some(ni) = map.index(nb) else { continue };
-            let Some(step) = cost(cur, nb) else { continue };
+            let Some(step) = cost(ci, ni, cur, nb) else {
+                continue;
+            };
             let ng = cur_g + step;
             if ng < g[ni] {
                 g[ni] = ng;
@@ -203,7 +238,7 @@ impl Scratch {
         map: &Map,
         (from, to): (Hex, Hex),
         (start, goal): (usize, usize),
-        cost: &impl Fn(Hex, Hex) -> Option<i32>,
+        cost: &impl Fn(usize, usize, Hex, Hex) -> Option<i32>,
         hscale: i32,
     ) -> Option<Option<Vec<Hex>>> {
         if !self.prepare(map) {
@@ -246,7 +281,9 @@ impl Scratch {
                 }
                 let ni = ni as usize;
                 let nb = self.hexes[ni];
-                let Some(step) = cost(cur, nb) else { continue };
+                let Some(step) = cost(ci, ni, cur, nb) else {
+                    continue;
+                };
                 let ng = cur_g + step;
                 if self.stamp[ni] != epoch || ng < self.g[ni] {
                     let f = ng.saturating_add(nb.distance(to).saturating_mul(hscale));
@@ -432,6 +469,44 @@ pub fn route_around_friends(
     (moves_left, max_moves): (i32, i32),
     reserved: impl Fn(Hex) -> bool,
 ) -> Option<Vec<Hex>> {
+    route_around_friends_indexed(
+        map,
+        from,
+        to,
+        |ai, bi| cost(map.hex_at(ai), map.hex_at(bi)),
+        |i| blocked(map.hex_at(i)),
+        |i| passable(map.hex_at(i)),
+        |i| waiting(map.hex_at(i)),
+        |i| risky(map.hex_at(i)),
+        (moves_left, max_moves),
+        |i| reserved(map.hex_at(i)),
+    )
+}
+
+/// Index-based counterpart of [`route_around_friends`]: every tile predicate and step cost
+/// receives map tile indices directly instead of converting `Hex` on each A* edge.
+#[allow(clippy::too_many_arguments)]
+pub fn route_around_friends_indexed(
+    map: &Map,
+    from: Hex,
+    to: Hex,
+    cost: impl Fn(usize, usize) -> Option<i32>,
+    blocked: impl Fn(usize) -> bool,
+    passable: impl Fn(usize) -> bool,
+    waiting: impl Fn(usize) -> bool,
+    risky: impl Fn(usize) -> bool,
+    (moves_left, max_moves): (i32, i32),
+    reserved: impl Fn(usize) -> bool,
+) -> Option<Vec<Hex>> {
+    if from == to {
+        return Some(Vec::new());
+    }
+    let to_idx = map.index(to)?;
+    map.index(from)?;
+    let idx = |h: Hex| map.index(h).expect("path hex on map");
+    let cost_hex = |a: Hex, b: Hex| cost(idx(a), idx(b));
+    let blocked_hex = |h: Hex| blocked(idx(h));
+    let passable_hex = |h: Hex| passable(idx(h));
     // Only fall back to plain terrain if occupancy actually pruned a legal edge. Terrain or
     // border disconnection cannot be repaired by the same second search.
     let pruned = std::cell::Cell::new(false);
@@ -440,44 +515,46 @@ pub fn route_around_friends(
     // waited for); risky ones when asked. Also whether the route waits behind a friend.
     let around =
         |cross: bool, avoid_risky: bool, avoid_reserved: bool| -> Option<(Vec<Hex>, bool)> {
-            let mut walls: Vec<Hex> = Vec::new();
+            let mut walls: Vec<usize> = Vec::new();
             // Every retry walls a new tile, so this ends; the cap keeps a crowded route cheap.
             for _ in 0..6 {
-                let path = find_path_by_step(map, from, to, |a, b| {
-                    cost(a, b).filter(|_| {
-                        let avoid = b != to
-                            && (blocked(b)
-                                || (!cross && passable(b))
-                                || walls.contains(&b)
-                                || (avoid_risky && risky(b))
-                                || (avoid_reserved && reserved(b)));
+                let path = find_path_by_index(map, from, to, |ai, bi| {
+                    cost(ai, bi).filter(|_| {
+                        let avoid = bi != to_idx
+                            && (blocked(bi)
+                                || (!cross && passable(bi))
+                                || walls.contains(&bi)
+                                || (avoid_risky && risky(bi))
+                                || (avoid_reserved && reserved(bi)));
                         if avoid {
                             pruned.set(true);
                         }
                         !avoid
                     })
                 })?;
-                let faults = crossing_faults(&path, from, &cost, &blocked, &passable, max_moves);
-                match faults.iter().find(|f| !waiting(**f)) {
+                let faults =
+                    crossing_faults(&path, from, cost_hex, blocked_hex, passable_hex, max_moves);
+                match faults.iter().find(|f| !waiting(idx(**f))) {
                     None => return Some((path, !faults.is_empty())),
-                    Some(&first) => walls.push(first),
+                    Some(&first) => walls.push(idx(first)),
                 }
             }
             None
         };
     let walk = |p: &[Hex], waits: bool| {
-        let mut prev = from;
+        let mut prev = idx(from);
         path_turns(
             p,
             |h| {
-                let c = cost(prev, h).unwrap_or(1);
-                prev = h;
+                let hi = idx(h);
+                let c = cost(prev, hi).unwrap_or(1);
+                prev = hi;
                 c
             },
             (from, moves_left, max_moves),
-            |h| map.is_road(h),
+            |h| map.tiles[idx(h)].is_road(),
             // Waiting behind a friend is plain steps: it clears before the unit gets there.
-            |h| !waits && passable(h),
+            |h| !waits && passable(idx(h)),
         )
     };
     let mut cross = true;
@@ -491,7 +568,7 @@ pub fn route_around_friends(
     // friend waited for, in no more turns than waiting behind it.
     if cross
         && let Some((through, waits)) = &found
-        && interior(through).iter().any(|h| passable(*h))
+        && interior(through).iter().any(|h| passable(idx(*h)))
         && let Some((round, _)) = around(false, false, false)
     {
         let (round_turns, through_turns) = (walk(&round, false), walk(through, *waits));
@@ -507,20 +584,20 @@ pub fn route_around_friends(
     let Some((mut path, mut waits)) = found else {
         return pruned
             .get()
-            .then(|| find_path_by_step(map, from, to, &cost))
+            .then(|| find_path_by_index(map, from, to, &cost))
             .flatten();
     };
     // A claim is temporary. The first claim can be deferred, but it consumes no movement
     // budget and the next round can follow the friend through the pass. The comparison is
     // in turns; a one-round pause only matters if it makes arrival a later turn.
-    if interior(&path).iter().any(|h| reserved(*h))
+    if interior(&path).iter().any(|h| reserved(idx(*h)))
         && let Some((free, free_waits)) = around(cross, false, true)
         && walk(&free, free_waits) < walk(&path, waits)
     {
         path = free;
         waits = free_waits;
     }
-    if !interior(&path).iter().any(|h| risky(*h)) {
+    if !interior(&path).iter().any(|h| risky(idx(*h))) {
         return Some(path);
     }
     match around(cross, true, false) {
@@ -576,7 +653,7 @@ pub fn crossing_faults(
 
 /// Standard land-unit movement costs from terrain.
 pub fn land_path(map: &Map, from: Hex, to: Hex) -> Option<Vec<Hex>> {
-    find_path(map, from, to, |h| map.move_cost(h))
+    find_path_by_index(map, from, to, |_, bi| map.move_cost_at(bi))
 }
 
 #[cfg(test)]

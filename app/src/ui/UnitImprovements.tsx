@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, UnitKind, UnitView } from '../types';
-import { builtInSiege, MONGOL_SIEGE_REASON, itemName, SIEGE_HEADLINE, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, itemName, SIEGE_HEADLINE, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
@@ -59,9 +59,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   // The newer unit its supply holds back: one quiet line under the upgrade, as in the build list.
   const held = unit.upgrade_held_back;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
-  // The Mongol era gate is a closed door, not a price you can't pay: it replaces the price, and the reason line steps aside.
-  const siegeClosed = siegeBlocker === MONGOL_SIEGE_REASON ? `${faction} can buy Siege from the Medieval era.` : null;
-  let siegeWhy = siegeClosed ? null : improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
+  let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
   // The same shortage blocks both: one line for both, not two.
   if (upgradeWhy?.startsWith('Upgrade needs ') && siegeWhy?.startsWith('Siege needs ') && upgradeWhy.slice('Upgrade'.length) === siegeWhy.slice('Siege'.length)) {
     upgradeWhy = siegeWhy = `Upgrade and Siege need ${upgradeWhy.slice('Upgrade needs '.length)}`;
@@ -89,11 +87,11 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       </Tip>
     </div>}
     {offer && <ImproveRow label="Siege" effect={`Covers Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
-      icon="ui-siege" cost={offer.price.total} resource={SIEGE_USES_IRON ? 'Iron' : null}
-      closed={siegeClosed} primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeClosed ? `${id}-siege-closed` : siegeReasonId} onClick={siegeSelected}
-      tip={<><p>{SIEGE_HEADLINE} The unit rests this turn.</p><p>{SIEGE_USES_IRON && 'Uses 1 Iron supply while it exists.'}</p>
-        <p>Treasury: <Amounts text={`${siegeGold} Gold → ${siegeGold - offer.price.total} Gold`} />.</p>
-        <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>} />}
+      icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
+      primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
+      tip={<><p>{SIEGE_HEADLINE} The unit rests this turn.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
+        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${siegeGold} Gold → ${siegeGold - offer.price.total} Gold`} />.</p>
+          <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>
@@ -116,6 +114,9 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
   label: string; effect: string; icon: string; cost: number | null; resource?: Resource | null; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
+  const costAria = cost !== null && cost > 0
+    ? `Costs ${cost} Gold${resource ? `; uses 1 ${resource}` : ''}`
+    : resource ? `Uses 1 ${resource}` : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked}
@@ -126,8 +127,8 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
       </button>
     </Tip>
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
-      : <div className="improve-cost" aria-label={`${cost === null ? 'Price unavailable' : `Costs ${cost} Gold`}${resource ? `; uses 1 ${resource}` : ''}`}>
-        {cost !== null && <span><Amounts text={`−${cost} Gold`} /></span>}
+      : <div className="improve-cost" aria-label={costAria}>
+        {cost !== null && cost > 0 && <span><Amounts text={`−${cost} Gold`} /></span>}
         {resource && <span className="improve-supply"><Amounts text={`Uses 1 ${resource}`} /></span>}
       </div>}
   </div>;

@@ -11,7 +11,7 @@ for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
     await loadFixture(page, allianceCoreSave(), 50);
     await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const panel = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await panel.getByRole('tab', { name: 'Relations' }).click();
     const tableRegion = panel.getByRole('region', { name: 'Relations table' });
     await expect(tableRegion).toBeVisible();

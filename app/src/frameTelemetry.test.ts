@@ -39,4 +39,22 @@ describe('frame telemetry', () => {
   it('records an empty turn as zeros', () => {
     expect(new FrameStats().summary(1, scene)).toMatchObject({ frames: 0, frame_p50_ms10: 0, frame_p95_ms10: 0, inputs: 0, map_draws: 0, map_draw_mean_ms10: 0 });
   });
+
+  it('tracks dropped frames (>33ms) and merges across turns for game-wide health', () => {
+    const a = new FrameStats();
+    for (let i = 0; i < 18; i++) a.frame(16.7);
+    a.frame(35);
+    a.frame(60);
+    a.input(15);
+
+    const b = new FrameStats();
+    for (let i = 0; i < 19; i++) b.frame(16.7);
+    b.frame(40);
+    b.input(45);
+
+    const total = new FrameStats();
+    total.mergeFrom(a);
+    total.mergeFrom(b);
+    expect(total.health()).toEqual({ frames: 40, frameP95Ms: 35, droppedPct: 7.5, inputP95Ms: 45 });
+  });
 });

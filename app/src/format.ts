@@ -7,7 +7,7 @@ import { ruinText } from './celebrate/moments';
 import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
-import { improvementTitle } from './improvements';
+import { improvementName, improvementTitle } from './improvements';
 import type { Breakdown, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
@@ -1045,7 +1045,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       }
       // Units of teams not at War stepped onto one tile: the stronger moved in, nobody fought.
       if (e.reason.startsWith(OUTMATCHED_PREFIX)) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${rename(e.reason.slice(OUTMATCHED_PREFIX.length))}`, {
+        const reason = rename(e.reason.slice(OUTMATCHED_PREFIX.length)).replace(/([ (])-(\d)/g, '$1−$2');
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${reason}`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
@@ -1311,6 +1312,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.tile,
         players: [e.owner],
       });
+    case 'TilePillaged': {
+      const imp = improvementName(e.improvement, undefined);
+      const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      const place = e.city !== null ? ` near ${ctx.cityName(e.city)}` : ` ${at(ctx, e.at)}`;
+      const whoOwner = mine(e.owner) ? 'your' : `${possessive(ctx, e.owner)}`;
+      return line('combat', `${unitLabel(ctx, e.unit, e.raider, e.unit_kind)} pillaged ${whoOwner} ${imp}${place}${gain}`, {
+        at: e.at,
+        players: [e.raider, e.owner],
+        tone: mine(e.raider) ? 'good' : mine(e.owner) ? 'bad' : 'neutral',
+        weight: mine(e.owner) ? 2 : 1,
+      });
+    }
     case 'TileClaimed': {
       const tile = ctx.claimedTile?.(e.tile, e.owner);
       return line('cities', tile ? `${ctx.cityName(e.city)} claimed ${/^[AEIOU]/.test(tile.terrain) ? 'an' : 'a'} ${tile.terrain} tile${tile.yields ? ` (${tile.yields})` : ''}` : `${ctx.cityName(e.city)} claimed a tile ${at(ctx, e.tile)}`, {
@@ -1577,7 +1590,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         });
     }
     case 'SiegeBought':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`, {
+      return line('economy', e.gold > 0
+        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`
+        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: its attacks on a city ignore enemy Walls`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

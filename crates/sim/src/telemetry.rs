@@ -1981,6 +1981,7 @@ mod tests {
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
+                walled: false,
             },
         );
         collector.observe_event(

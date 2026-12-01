@@ -202,15 +202,16 @@ it('an active Alliance shows its protected window; leaving early and war on the 
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
   const row = container.querySelector('.empire-row.open')!;
+  const detail = container.querySelector('.empire-detail')!;
   const them = empireTitle(view, 1);
   expect(row.querySelector('.empire-relation')!.textContent).toBe('Alliance');
-  expect(row.textContent).toContain('Protected until turn 12');
+  expect(detail.textContent).toContain('Protected until turn 12');
   const leave = labelled('Leave the Alliance')!;
   expect(leave.querySelector('.cost-chip')!.textContent).toContain('−60');
   expect(labelled('Declare War on your ally')!.querySelector('.cost-chip')!.textContent).toContain('−60');
   expect(labelled('Declare War')).toBeUndefined();
   const betrayal = `Betrayal: ${them} won't ally with you for ${allianceTerms().betrayalTurns} turns`;
-  expect([...row.querySelectorAll('.for-you-line.cost')].filter((li) => li.textContent?.includes(betrayal))).toHaveLength(2);
+  expect([...detail.querySelectorAll('.for-you-line.cost')].filter((li) => li.textContent?.includes(betrayal))).toHaveLength(2);
   act(() => leave.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }]);
 });
@@ -218,11 +219,11 @@ it('an active Alliance shows its protected window; leaving early and war on the 
 it('after the protected window, leaving is free and says so plainly', () => {
   useGame.setState({ views: [allied(1, [{ order: { type: 'BreakTreaty', with: 1, agreement: 'Security' }, cost: 0 }])], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  const row = container.querySelector('.empire-row.open')!;
+  const detail = container.querySelector('.empire-detail')!;
   expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')).toBeNull();
-  expect(row.textContent).toContain(`Free: the ${allianceTerms().protectedTurns}-turn protected window has passed`);
-  expect(row.textContent).not.toContain('Betrayal');
-  expect(row.textContent).toContain('leaving is free');
+  expect(detail.textContent).toContain(`Free: the ${allianceTerms().protectedTurns}-turn protected window has passed`);
+  expect(detail.textContent).not.toContain('Betrayal');
+  expect(detail.textContent).toContain('leaving is free');
 });
 
 it('a rival row shows its public betrayals, and an Alliance offer it refuses says why; no trust numbers', () => {
@@ -237,7 +238,7 @@ it('a rival row shows its public betrayals, and an Alliance offer it refuses say
   const betrayer = rows.find((r) => r.querySelector('.empire-pick-name')!.textContent === empireTitle(view, 1))!;
   expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an alliance on turn 52: ${empireTitle(view, 2)} won't ally until turn 72`);
   expect(container.querySelectorAll('.betrayal-line')).toHaveLength(1);
-  expect(container.querySelector('.empire-row.open .diplomacy-unavailable')!.textContent).toContain(`Offer Alliance. ${refused}`);
+  expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent).toContain(`Offer Alliance. ${refused}`);
   expect(container.textContent!.toLowerCase()).not.toMatch(/\btrust\b|\bnotice\b|\bpacts?\b/);
 });
 
@@ -247,10 +248,10 @@ it('an Alliance offer from an empire row shows upkeep and net income before you 
   for (const a of view.diplomacy.actions) if (a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance') Object.assign(a, { cost: 0, upkeep: 1, blocked_reason: null });
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  const row = container.querySelector('.empire-row.open')!;
+  const detail = container.querySelector('.empire-detail')!;
   const offer = labelled('Offer Alliance')!;
   expect(offer.querySelector('.cost-chip')).toBeNull();
-  expect([...row.querySelectorAll('.diplomacy-action-lines .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
+  expect([...detail.querySelectorAll('.diplomacy-action-lines .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
 });
 
 it('opened for one empire, scrolls to its row and actions unless an offer awaits a reply', () => {
@@ -269,10 +270,10 @@ it('opened for one empire, scrolls to its row and actions unless an offer awaits
     useGame.setState({ views: [view], diplomacyOpen: true, diplomacyTeam: 2 });
     act(() => root.render(<DiplomacyPanel />));
     expect(scroll).toHaveBeenCalledTimes(1);
-    // The empire's own row (its relation and actions), not the list heading above six empires.
+    // The empire's own row is scrolled into view, and its detail stage renders in the takeover.
     const row = scroll.mock.contexts[0] as HTMLElement;
     expect(row.classList.contains('empire-row') && row.classList.contains('open')).toBe(true);
-    expect(row.querySelector('.empire-detail')).not.toBeNull();
+    expect(container.querySelector('.empire-detail')).not.toBeNull();
   } finally { window.Element.prototype.scrollIntoView = original; }
 });
 
@@ -318,17 +319,18 @@ it('lists empires with mark, faction name, relation and VP, and collapses unusab
   const rows = [...container.querySelectorAll('.empire-row')];
   expect(rows.length).toBeGreaterThan(1);
   const open = container.querySelector('.empire-row.open')!;
+  const detail = container.querySelector('.empire-detail')!;
   const view = useGame.getState().views![0];
   expect(open.querySelector('.empire-pick-name')!.textContent).toBe(empireTitle(view, 1));
   expect(open.querySelector('.empire-relation')!.textContent).toBe('Peace');
   expect(open.querySelector('.empire-vp')!.textContent).toMatch(/^\d+\/\d+ VP$/);
-  // One sentence says what Peace means on its row (the generic definition is not repeated above it).
-  expect(open.querySelector('.treaty-definition')).toBeNull();
-  expect(open.textContent).toContain('No combat or captures; closed borders.');
+  // One sentence says what Peace means in its detail (the generic definition is not repeated above it).
+  expect(detail.querySelector('.treaty-definition')).toBeNull();
+  expect(detail.textContent).toContain('No combat or captures; closed borders.');
   // Team 1 has an outstanding proposal to us: its offers are one muted line, not disabled buttons.
-  expect([...open.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Offer'))).toBe(false);
+  expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Offer'))).toBe(false);
   // Its reason says whose answer the offers wait for, and by when (not core's bare "outstanding proposal").
-  expect(open.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Offer Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer in the Inbox, due turn 3.`);
+  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Offer Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer in the Inbox, due turn 3.`);
   act(() => (rows.find((r) => r !== open)!.querySelector('.empire-pick') as HTMLButtonElement).click());
   expect(useGame.getState().diplomacyTeam).not.toBe(1);
 });
@@ -347,8 +349,9 @@ it('opens the War plate for a protected Peace and shows the refusal there', () =
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
   const row = container.querySelector('.empire-row.open')!;
+  const detail = container.querySelector('.empire-detail')!;
   expect(row.querySelector('.empire-relation')!.textContent).toContain(`truce through turn ${through}`);
-  const war = [...row.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Declare War') as HTMLButtonElement;
+  const war = [...detail.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Declare War') as HTMLButtonElement;
   expect(war.disabled).toBe(false);
   act(() => war.click());
   expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'war', team: 1 });

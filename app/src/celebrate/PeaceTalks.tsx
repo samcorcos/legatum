@@ -123,8 +123,8 @@ function People({ view, team, own = false }: { view: PlayerView; team: TeamId; o
   </div>;
 }
 
-function Top({ view, team, war = false }: { view: PlayerView; team: TeamId; war?: boolean }) {
-  const facts = warFacts(view, team);
+function Top({ view, team, war = false, extraFacts = [] }: { view: PlayerView; team: TeamId; war?: boolean; extraFacts?: string[] }) {
+  const facts = [...warFacts(view, team), ...extraFacts];
   return <header className="pt-top">
     <span className="pt-kicker">{war ? 'A declaration of War' : 'Peace talks'} · Turn {view.turn}</span>
     {facts.length > 0 && <div className="pt-facts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</div>}
@@ -132,8 +132,8 @@ function Top({ view, team, war = false }: { view: PlayerView; team: TeamId; war?
 }
 
 function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: PeaceProposal; close(): void }) {
-  const primary = useRef<HTMLButtonElement>(null);
-  useEffect(() => { primary.current?.focus({ preventScroll: true }); }, [proposal.id]);
+  const defer = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { defer.current?.focus({ preventScroll: true }); }, [proposal.id]);
   const team = proposal.from;
   const actions = view.diplomacy.actions.filter((a) => a.order.type === 'RespondToProposal' && a.order.proposal === proposal.id);
   const accept = actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept);
@@ -159,9 +159,9 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
         </div>
         {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}
         <div className="pt-actions">
-          {accept && !accept.blocked_reason && <button ref={primary} className="btn primary" onClick={() => respond(accept)}>Accept Peace</button>}
+          {accept && !accept.blocked_reason && <button className="btn primary" onClick={() => respond(accept)}>Accept Peace</button>}
           {decline && <button className="btn quiet" onClick={() => respond(decline)}>Refuse, fight on</button>}
-          <button ref={!accept || accept.blocked_reason ? primary : undefined} className="btn quiet" onClick={close}>Decide later</button>
+          <button ref={defer} className="btn quiet" onClick={close}>Decide later</button>
         </div>
         {accept?.blocked_reason && <p className="pt-blocked">{accept.blocked_reason}</p>}
         <p className="pt-footnote">Answer by turn {proposal.respond_by}. Peace starts next turn. {peaceScope(view, proposal).reason}</p>
@@ -170,14 +170,17 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   </Plate>;
 }
 
-function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; close(): void }) {
+function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; team: TeamId; initialGold?: number; close(): void }) {
   const sendButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const [gold, setGold] = useState(0);
+  const [gold, setGold] = useState(() => clampDealGold(initialGold));
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === team);
+  const peaceAvailable = !!action && !action.blocked_reason;
   const forecast = offerGoldForecast(view, gold, orders);
-  const blocked = action?.blocked_reason ?? forecast?.error ?? (!action ? 'Peace is unavailable now.' : null);
+  const engineBlocked = action?.blocked_reason ?? (!action ? 'Peace is unavailable now.' : null);
+  const blocked = engineBlocked ?? forecast?.error ?? null;
+  const armies = armyLine(view, team);
   useEffect(() => {
     (blocked ? cancelButton.current : sendButton.current)?.focus({ preventScroll: true });
   }, [team]);
@@ -187,17 +190,38 @@ function TermsPlate({ view, team, close }: { view: PlayerView; team: TeamId; clo
     close();
   };
   return <Plate view={view} team={team} mode="terms" onClose={close}>
-    <Top view={view} team={team} />
+    <Top view={view} team={team} extraFacts={armies ? [armies] : []} />
     <main className="pt-terms-main">
       <People view={view} team={view.team} own />
-      <div className="pt-term"><h1>You give</h1><div className="pt-term-box"><p>Peace, guaranteed 10 turns</p>{gold > 0 && <p className="cost">{gold} Gold</p>}</div></div>
-      <div className="pt-term"><h1>You demand</h1><div className="pt-term-box"><p>Peace, guaranteed 10 turns</p>{gold < 0 && <p className="gain">{-gold} Gold</p>}</div></div>
+      <section className="pt-deal-card" aria-label={`Peace terms with ${empireTitle(view, team)}`}>
+        <div className="pt-deal-head">
+          <h1>10-turn Peace</h1>
+          <p className="pt-deal-sub">If they accept, Peace starts the following turn.</p>
+        </div>
+        <div className="pt-deal-summary" aria-label="Deal summary">
+          <div className="pt-deal-side">
+            <h2>You give</h2>
+            {gold > 0 ? <p className="cost">{gold} Gold</p> : <p className="pt-deal-none">No Gold</p>}
+          </div>
+          <div className="pt-deal-side">
+            <h2>You demand</h2>
+            {gold < 0 ? <p className="gain">{-gold} Gold</p> : <p className="pt-deal-none">No Gold</p>}
+          </div>
+        </div>
+        <div className="pt-add">
+          {dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} team={team} kinds={peaceAvailable ? ['Peace'] : []} /> : <p className="pt-deal-none">Peace has no Gold term in this game.</p>}
+        </div>
+        <footer className="pt-deal-foot">
+          {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}
+          <p className="pt-deal-window">{empireTitle(view, team)} has up to 3 turns to answer (by turn {view.turn + 3}).</p>
+          <div className="pt-actions">
+            <button ref={cancelButton} className="btn quiet" onClick={close}>Cancel</button>
+            <button ref={sendButton} className="btn primary" disabled={!!blocked} onClick={send}>Send terms to {empireTitle(view, team)}</button>
+          </div>
+        </footer>
+      </section>
       <People view={view} team={team} />
     </main>
-    <div className="pt-add"><h2>Add a term</h2>{dealsOn(view) ? <DealGold view={view} orders={orders} gold={gold} onChange={setGold} /> : <p>Peace has no Gold term in this game.</p>}</div>
-    <footer className="pt-bottom"><div><p>{warFacts(view, team).join(' · ')}{armyLine(view, team) ? ` · ${armyLine(view, team)}` : ''}</p><p>{empireTitle(view, team)} has up to 3 turns to answer (by turn {view.turn + 3}).</p>{blocked && <p className="pt-blocked">{blocked}</p>}</div>
-      <div className="pt-actions"><button ref={cancelButton} className="btn quiet" onClick={close}>Cancel</button><button ref={sendButton} className="btn primary" disabled={!!blocked} onClick={send}>Send terms to {empireTitle(view, team)}</button></div>
-    </footer>
   </Plate>;
 }
 
@@ -292,7 +316,7 @@ export function PeaceTalks() {
   }, [view, request, automatic, story.holding, story.active, seat, offers, warPrompt, diplomacyOpen]);
   const close = () => { setAutomatic(null); useGame.getState().set({ diplomacyTakeover: null }); };
   if (!view || view.finished) return null;
-  if (request?.mode === 'terms') return <TermsPlate key={`${seat}:${request.team}`} view={view} team={request.team} close={close} />;
+  if (request?.mode === 'terms') return <TermsPlate key={`${seat}:${request.team}:${request.gold ?? 0}`} view={view} team={request.team} initialGold={request.gold} close={close} />;
   if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
     const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === request.team && !!a.order.breach === (relationWith(view, request.team)?.state === 'Alliance'));
     if (!action || action.blocked_reason) return;

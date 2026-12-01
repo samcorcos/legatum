@@ -3201,6 +3201,7 @@ mod tests {
             original_capital: false,
             greece_captive_paid: Default::default(),
             occupied_from: None,
+            walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
         };

@@ -8,7 +8,7 @@ export function cardHint(kind: string | undefined): string {
   switch (kind) {
     case 'Veterans': return 'Counts levels your units gain in battle from now on; levels they already have do not count';
     case 'HumbleTheMighty': return 'Counts captures you make from now on; capitals and wonder cities do not count';
-    case 'Breach': return 'Counts captures you make from now on; capitals and wonder cities do not count';
+    case 'Breach': return 'Captures count after the Age begins. Capitals and wonder cities do not count.';
     case 'Cities': return 'Counts cities you gain from now on, founded or captured';
     default: return '';
   }

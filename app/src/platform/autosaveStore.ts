@@ -222,8 +222,6 @@ export async function listAutosaves(): Promise<AutosaveRecord[]> {
   return records.filter((r) => !skipped.includes(r.id)).sort(newestFirst);
 }
 
-export const hasAutosave = async () => (await listAutosaves()).length > 0;
-
 /** Every turn kept for one game, compacted ones included, newest first, without their text. Never throws. */
 export async function listCampaignTurns(campaign: string): Promise<AutosaveTurn[]> {
   try {

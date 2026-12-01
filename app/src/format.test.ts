@@ -296,6 +296,12 @@ describe('event formatting', () => {
     expect(l.details[0]).not.toContain('new route');
   });
 
+  it('negative strengths in outmatched reasons use a true minus sign', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
+      reason: `${OUTMATCHED_PREFIX}Saint Veyra's Hoplite is stronger (22 against -3) and moved in` }, ctx);
+    expect(l.text).toBe("Your Spearman couldn't enter this tile: Saint Veyra's Hoplite is stronger (22 against −3) and moved in");
+  });
+
   it('G2: attack pursuit outcomes say plainly what happened', () => {
     const base = { type: 'AttackPursuit' as const, unit: 7, owner: 0, at: { q: 1, r: 1 }, target: 9, target_owner: 3, target_kind: 'Scout' as const };
     const followed = formatEvent({ ...base, target_at: { q: 3, r: 1 }, outcome: 'Followed' }, ctx);

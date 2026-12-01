@@ -404,6 +404,9 @@ pub enum Event {
         to: PlayerId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
+        /// The city had Walls (or Walls breached by the captor's team during the ongoing war).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        walled: bool,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit
@@ -820,6 +823,20 @@ pub enum Event {
         unit_kind: UnitKind,
         level: u8,
         at: Hex,
+    },
+    /// A land military unit pillaged an at-War empire's improved resource tile (`Order::Pillage`).
+    TilePillaged {
+        raider: PlayerId,
+        unit: UnitId,
+        unit_kind: UnitKind,
+        owner: PlayerId,
+        city: Option<CityId>,
+        at: Hex,
+        improvement: ImprovementKind,
+        /// Instant Gold gained (Quarry/Mine/Saltpetre Works/Oil Well/Quartz Mine), 0 for Farm/Pasture.
+        gold: i32,
+        /// Health restored (Farm/Pasture, capped at 100), 0 for Gold improvements.
+        healed: i32,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {

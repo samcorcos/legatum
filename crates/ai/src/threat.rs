@@ -8,11 +8,9 @@
 //! snapshot so transfers can be attributed, and seeds itself from a single view (relations
 //! with eliminated empires persist) so a loaded game is not blind to earlier conquests.
 use crate::opponents::OpponentAssessment;
-#[cfg(test)]
-use legatum_core::Faction;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{CityId, Hex, PlayerId, TeamId, data};
+use legatum_core::{BuildingKind, CityId, Faction, Hex, PlayerId, TeamId, data};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -200,6 +198,117 @@ fn economic_signs(view: &PlayerView, team: TeamId) -> i32 {
         })
         .max()
         .unwrap_or(0)
+}
+
+/// Minimum public science pressure to prioritize contesting safe border sites or repricing
+/// feasible campaigns against a fast-scaling research rival.
+pub(crate) const SCIENCE_PRESSURE_SITE_FLOOR: i32 = 20;
+/// Minimum public science pressure to nominate an early containment candidate before VP gates.
+pub(crate) const SCIENCE_PRESSURE_CONTAIN_FLOOR: i32 = 30;
+
+/// Public research-growth pressure for a rival team (Pillar 6: public `PlayerView` data only).
+/// Separates realized Science lead from a discounted Athenian Lyceum city-base proxy so military
+/// danger stays separate from economic scaling. Because public Science totals cannot distinguish
+/// built from unbuilt Libraries/Lyceums, `capacity` is an uncertain proxy rather than an exact
+/// count of unbuilt Lyceums.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SciencePressure {
+    /// Realized public Science / era lead over our team and peers (0..=70).
+    pub realized: i32,
+    /// Uncertain city-base proxy for Athenian Lyceum scaling potential (0..=40); discounted by
+    /// Science above baseline, not by observed built Lyceums.
+    pub capacity: i32,
+}
+
+impl SciencePressure {
+    pub(crate) fn total(self) -> i32 {
+        (self.realized + self.capacity).clamp(0, 100)
+    }
+}
+
+/// Assess a rival team's realized Science lead and an uncertain Athenian Lyceum city-base proxy
+/// from public `PlayerView` fields only. Decays automatically when cities or economy are lost or
+/// when `AthensLyceum` is ablated off.
+pub(crate) fn science_pressure(view: &PlayerView, team: TeamId) -> SciencePressure {
+    if team == view.team {
+        return SciencePressure::default();
+    }
+    let members: Vec<_> = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.cities > 0 && p.team == team)
+        .collect();
+    if members.is_empty() {
+        return SciencePressure::default();
+    }
+    let rival_science: i32 = members.iter().map(|p| p.science.max(0)).sum();
+    let own_science: i32 = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.team == view.team)
+        .map(|p| p.science.max(0))
+        .sum();
+    let mut team_science: BTreeMap<TeamId, i32> = BTreeMap::new();
+    for p in view.players.iter().filter(|p| p.alive && p.team != team) {
+        *team_science.entry(p.team).or_insert(0) += p.science.max(0);
+    }
+    let mut peers: Vec<i32> = team_science.into_values().collect();
+    peers.sort_unstable();
+    let median_science = peers.get(peers.len() / 2).copied().unwrap_or(own_science);
+    let baseline = own_science.max(median_science).max(6);
+
+    let diff = (rival_science - baseline).max(0);
+    let ratio_lead = if diff >= 4 {
+        (diff * 100 / baseline).clamp(0, 150)
+    } else {
+        0
+    };
+    let rival_era = members.iter().map(|p| i32::from(p.era)).max().unwrap_or(1);
+    let own_era = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.team == view.team)
+        .map(|p| i32::from(p.era))
+        .max()
+        .unwrap_or(1);
+    let era_confirm = if rival_science >= baseline && rival_era > own_era {
+        ((rival_era - own_era) * 10).min(20)
+    } else {
+        0
+    };
+    let realized = (ratio_lead * 40 / 100 + era_confirm).clamp(0, 70);
+
+    let off = view.rule_experiments.faction_rules_off;
+    let library = data::building_stats_for_rules(off, Faction::Rome, BuildingKind::Library);
+    let lyceum = data::building_stats_for_rules(off, Faction::Athens, BuildingKind::Library);
+    let lyceum_edge = (lyceum.yields.science - library.yields.science).max(0);
+    let capacity = if lyceum_edge > 0 {
+        let mut projected_extra = 0;
+        let cost_scale = (lyceum.cost / 2).max(1);
+        for p in members
+            .iter()
+            .filter(|p| p.faction == Faction::Athens && p.cities >= 3)
+        {
+            let nominal_edge = lyceum_edge * (p.cities as i32);
+            // Heuristic discount using Science above our/peer baseline (public totals cannot
+            // distinguish built vs. unbuilt Lyceums, so peer-competitive cities can retain
+            // residual proxy capacity).
+            let already_counted = (p.science - baseline).max(0);
+            let incremental_edge = (nominal_edge - already_counted).max(0);
+            let eff_scale = 100 - p.decadence_percent.clamp(0, 90);
+            let feasibility = (p.economy.max(0) * 100 / cost_scale).clamp(0, 100);
+            projected_extra += incremental_edge * eff_scale / 100 * feasibility / 100;
+        }
+        if projected_extra >= 6 {
+            (projected_extra * 25 / baseline).clamp(0, 40)
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+
+    SciencePressure { realized, capacity }
 }
 
 /// How empty `team`'s cities are, 0..100: its public army strength per city against the median of every other living empire's, 100 for no army at all, 0 at
@@ -681,21 +790,55 @@ impl ThreatTracker {
                 let captures = record.captures.len() as u32;
                 let eliminations = record.eliminations.len() as u32;
                 let assessed = rivals.get(&p.id);
-                let declared_now = |count_fought: bool| {
-                    view.diplomacy
-                        .relations
-                        .iter()
-                        .filter(|r| {
-                            r.state == RelationState::War
-                                && r.declarers == vec![p.team]
-                                && (count_fought || !against_fought(r, p.team))
-                        })
-                        .count() as u32
+                let distinct_declared = |exclude_fought: bool, living_only: bool| -> u32 {
+                    let fought_ids: BTreeSet<u32> = if exclude_fought {
+                        view.diplomacy
+                            .relations
+                            .iter()
+                            .filter(|r| {
+                                r.state == RelationState::War
+                                    && r.declarers == [p.team]
+                                    && against_fought(r, p.team)
+                            })
+                            .filter_map(|r| r.war_id)
+                            .collect()
+                    } else {
+                        BTreeSet::new()
+                    };
+                    let mut ids = BTreeSet::new();
+                    let mut unkeyed = 0u32;
+                    for r in &view.diplomacy.relations {
+                        if r.state != RelationState::War || r.declarers != [p.team] {
+                            continue;
+                        }
+                        if exclude_fought
+                            && (against_fought(r, p.team)
+                                || r.war_id.is_some_and(|id| fought_ids.contains(&id)))
+                        {
+                            continue;
+                        }
+                        if living_only
+                            && !view.players.iter().any(|o| {
+                                o.alive && o.team != p.team && (o.team == r.a || o.team == r.b)
+                            })
+                        {
+                            continue;
+                        }
+                        match r.war_id {
+                            Some(id) => {
+                                ids.insert(id);
+                            }
+                            None => unkeyed += 1,
+                        }
+                    }
+                    ids.len() as u32 + unkeyed
                 };
+                let all_declared_now = distinct_declared(false, false);
+                let non_fought_declared_now = distinct_declared(true, false);
                 let wars_declared = (assessed
                     .map_or(0, |a| a.declared_wars)
-                    .max(declared_now(true)))
-                .saturating_sub(declared_now(true) - declared_now(false));
+                    .max(all_declared_now))
+                .saturating_sub(all_declared_now - non_fought_declared_now);
                 let city_growth = record
                     .cities
                     .front()
@@ -772,20 +915,8 @@ impl ThreatTracker {
                     .iter()
                     .find(|s| s.team == p.team)
                     .map_or(0, |s| (100 * s.vp / s.target.max(1)) as i32);
-                // Wars it started and is still fighting against living empires.
-                let offensive = view
-                    .diplomacy
-                    .relations
-                    .iter()
-                    .filter(|r| {
-                        r.state == RelationState::War
-                            && r.declarers == vec![p.team]
-                            && !against_fought(r, p.team)
-                            && view.players.iter().any(|o| {
-                                o.alive && o.team != p.team && (o.team == r.a || o.team == r.b)
-                            })
-                    })
-                    .count() as i32;
+                // Distinct wars it started and is still fighting against living empires.
+                let offensive = distinct_declared(true, true) as i32;
                 let conquest = 35 * eliminations.min(3) as i32
                     + 15 * recent_captures.min(6) as i32
                     + 5 * captures.saturating_sub(recent_captures).min(4) as i32
@@ -1487,23 +1618,28 @@ impl<'a> Planner<'a> {
                             _ => None,
                         })
                         .or(d.producing);
-                    let keep = matches!(already, Some(ProductionItem::Unit { unit: old })
-                    if (crate::composition::is_melee_line(old)
-                        || crate::composition::is_ranged_line(old))
-                        && ((data::unit_stats(old)
-                            .requires
-                            .map(legatum_core::eras::era_of_tech)
-                            >= data::unit_stats(unit)
+                    let fall_turn = (self.decisions.siege_survival_clock > 0
+                        && self.hard_defense())
+                    .then(|| self.defense_risk(c, None).production_deadline())
+                    .flatten();
+                    let keep = self.keeps_committed_unit(c, fall_turn)
+                        || matches!(already, Some(ProductionItem::Unit { unit: old })
+                        if crate::composition::is_combat(old)
+                            && ((data::unit_stats(old)
                                 .requires
                                 .map(legatum_core::eras::era_of_tech)
-                            && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos) * 4
-                                >= power * 3)
-                            || d.options.iter().any(|o| {
-                                o.item == ProductionItem::Unit { unit: old }
-                                    && o.turns > 0
-                                    && o.turns <= front.arrival + 2
-                                    && o.turns < option.turns
-                            })));
+                                >= data::unit_stats(unit)
+                                    .requires
+                                    .map(legatum_core::eras::era_of_tech)
+                                && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                                    * 4
+                                    >= power * 3)
+                                || d.options.iter().any(|o| {
+                                    o.item == ProductionItem::Unit { unit: old }
+                                        && o.turns > 0
+                                        && o.turns <= front.arrival + 2
+                                        && o.turns < option.turns
+                                })));
                     if !keep {
                         self.orders.retain(
                             |o| !matches!(o, Order::SetProduction { city, .. } if *city == c.id),
@@ -1593,10 +1729,26 @@ impl<'a> Planner<'a> {
                 .iter()
                 .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= reach);
             if !shooter_here && !c.walls && !self.walls_beat_arrival(c) {
-                let Some(option) = crate::composition::RANGED_LADDER
+                let ranged_candidates: Vec<_> = crate::composition::RANGED_LADDER
                     .into_iter()
                     .map(|unit| ProductionItem::Unit { unit })
-                    .filter_map(|item| d.options.iter().find(|o| o.item == item))
+                    .filter_map(|item| {
+                        d.options
+                            .iter()
+                            .find(|o| o.item == item && o.resource_blocker.is_none())
+                    })
+                    .collect();
+                let floor =
+                    self.modern_floor(ranged_candidates.iter().filter_map(|o| match o.item {
+                        ProductionItem::Unit { unit } => Some(unit),
+                        _ => None,
+                    }));
+                let Some(option) = ranged_candidates
+                    .into_iter()
+                    .filter(|o| match o.item {
+                        ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                        _ => true,
+                    })
                     .max_by_key(|o| {
                         if self.decisions.hard_purchase_scorer == 0
                             || self.difficulty != legatum_core::AiDifficulty::Hard
@@ -1629,6 +1781,12 @@ impl<'a> Planner<'a> {
                 continue;
             }
             if c.walls {
+                let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
+                    .then(|| self.defense_risk(c, None).production_deadline())
+                    .flatten();
+                if self.keeps_committed_unit(c, fall_turn) {
+                    continue;
+                }
                 let warning = self.conqueror_alarm(c);
                 if (self.decisions.walled_defense_percent > 0 && self.defense_risk(c, None).falls)
                     || warning > self.local_defense(c)
@@ -2477,6 +2635,126 @@ mod tests {
         assert_eq!(
             p.threat_exposure(p.ctx.own_cities[0]),
             if top.score >= TOP_THREAT + 30 { 2 } else { 1 }
+        );
+    }
+
+    #[test]
+    fn alliance_war_joins_do_not_inflate_declared_wars_or_conquest() {
+        const FOURTH: PlayerId = PlayerId(4);
+        const FIFTH: PlayerId = PlayerId(5);
+        const SIXTH: PlayerId = PlayerId(6);
+
+        let war = |a: u8, b: u8, war_id: u32, turn: u32| Relation {
+            a: TeamId(a),
+            b: TeamId(b),
+            state: RelationState::War,
+            effective_turn: turn,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(war_id),
+            declarers: vec![TeamId(2)],
+        };
+
+        let base_world = |relations: Vec<Relation>| {
+            let mut b = ViewBuilder::new(30, 16);
+            let template = b.view.players[3].clone();
+            for id in [4u8, 5, 6] {
+                let mut p = template.clone();
+                p.id = PlayerId(id);
+                p.team = TeamId(id);
+                p.name = format!("P{id}");
+                b.view.players.push(p);
+            }
+            let mut v = b
+                .city(1, ME, off(4, 8), 3)
+                .city(2, ENEMY, off(14, 8), 3)
+                .city(3, THIRD, off(20, 4), 2)
+                .city(4, FOURTH, off(20, 8), 2)
+                .city(5, FIFTH, off(24, 4), 2)
+                .city(6, SIXTH, off(24, 8), 2)
+                .build();
+            v.diplomacy.legacy = false;
+            v.diplomacy.relations = relations;
+            for p in &mut v.players {
+                p.cities = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
+            }
+            v.turn = 30;
+            v
+        };
+
+        // 1. Two genuinely initiated wars, no alliance joins.
+        let two_wars = base_world(vec![
+            war(2, 3, 1, 10),
+            war(2, 4, 2, 12),
+            relation(2, 5, RelationState::Peace, &[]),
+            relation(2, 6, RelationState::Peace, &[]),
+        ]);
+        let mut base_model = OpponentAssessments::default();
+        base_model.update(&two_wars);
+        assert_eq!(base_model.rivals[&ENEMY].declared_wars, 2);
+        let base_threat = base_model.threats.get(ENEMY).unwrap().clone();
+        assert_eq!(base_threat.wars_declared, 2);
+
+        // 2. Same two initiated wars + two alliance joins inheriting war_id 1 and 2.
+        let with_joins = base_world(vec![
+            war(2, 3, 1, 10),
+            war(2, 4, 2, 12),
+            relation(3, 5, RelationState::Alliance, &[]),
+            relation(4, 6, RelationState::Alliance, &[]),
+            war(2, 5, 1, 15),
+            war(2, 6, 2, 15),
+        ]);
+        let mut join_model = OpponentAssessments::default();
+        join_model.update(&with_joins);
+        assert_eq!(join_model.rivals[&ENEMY].declared_wars, 2);
+        let join_threat = join_model.threats.get(ENEMY).unwrap();
+        assert_eq!(
+            join_threat.wars_declared, 2,
+            "alliance war joins must not manufacture extra declarations: {join_threat:?}"
+        );
+        assert_eq!(join_threat.score, base_threat.score);
+
+        // 3. One initiated war + two alliance joins must not inflate `offensive` or `wars_declared`.
+        let one_war = base_world(vec![
+            war(2, 3, 1, 10),
+            relation(2, 4, RelationState::Peace, &[]),
+            relation(2, 5, RelationState::Peace, &[]),
+        ]);
+        let mut one_base_model = OpponentAssessments::default();
+        one_base_model.update(&one_war);
+        let one_base_threat = one_base_model.threats.get(ENEMY).unwrap().clone();
+        assert_eq!(one_base_threat.wars_declared, 1);
+
+        let one_war_two_joins = base_world(vec![
+            war(2, 3, 1, 10),
+            relation(3, 4, RelationState::Alliance, &[]),
+            relation(3, 5, RelationState::Alliance, &[]),
+            war(2, 4, 1, 10),
+            war(2, 5, 1, 12),
+        ]);
+        let mut one_model = OpponentAssessments::default();
+        one_model.update(&one_war_two_joins);
+        assert_eq!(one_model.rivals[&ENEMY].declared_wars, 1);
+        let one_threat = one_model.threats.get(ENEMY).unwrap();
+        assert_eq!(one_threat.wars_declared, 1);
+        assert_eq!(one_threat.score, one_base_threat.score);
+
+        // 4. Genuine repeated declarations (four distinct war IDs) are still counted accurately.
+        let four_genuine = base_world(vec![
+            war(2, 3, 1, 10),
+            war(2, 4, 2, 12),
+            war(2, 5, 3, 14),
+            war(2, 6, 4, 16),
+        ]);
+        let mut genuine_model = OpponentAssessments::default();
+        genuine_model.update(&four_genuine);
+        assert_eq!(genuine_model.rivals[&ENEMY].declared_wars, 4);
+        let genuine_threat = genuine_model.threats.get(ENEMY).unwrap();
+        assert_eq!(genuine_threat.wars_declared, 4);
+        assert!(
+            genuine_threat.score > base_threat.score,
+            "four genuine declarations must raise threat above two: {genuine_threat:?} vs {base_threat:?}"
         );
     }
 }

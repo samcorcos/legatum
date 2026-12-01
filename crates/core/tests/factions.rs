@@ -174,7 +174,7 @@ fn nile_surplus_food_builds_everything_and_a_building_city_does_not_grow() {
     };
     assert!(base.production > 0);
     let growing = economy::city_yields_for(&s, &s.cities[&id], Some(grow())).total;
-    assert_eq!(growing.food, 2 * base.food);
+    assert_eq!(growing.food, base.food * 150 / 100);
     assert_eq!(growing.production, 0);
     let surplus = growing.food - data::FOOD_PER_POP;
     let progress = surplus * i32::from(legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT) / 100;
@@ -224,6 +224,269 @@ fn nile_surplus_food_builds_everything_and_a_building_city_does_not_grow() {
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(s, loaded);
+}
+
+#[test]
+fn egypt_grow_alone_continues_indefinitely() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    s.cities
+        .get_mut(&id)
+        .unwrap()
+        .switch_production(Some(grow()));
+    for expected_pop in 2..=3 {
+        let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+        s.cities.get_mut(&id).unwrap().food_stored = threshold;
+        let mut events = vec![];
+        rules::cities::process_cities(&mut s, &mut events);
+        assert_eq!(s.cities[&id].population, expected_pop);
+        assert_eq!(s.cities[&id].producing, Some(grow()));
+        assert!(s.cities[&id].production_queue.is_empty());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::CityGrew {
+                city,
+                population,
+                ..
+            } if *city == id && *population == expected_pop
+        )));
+    }
+}
+
+#[test]
+fn egypt_grow_with_queued_item_advances_after_one_natural_growth_without_same_turn_production() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    let granary = building(BuildingKind::Granary);
+    let cost = economy::city_production_cost(&s, &s.cities[&id], granary);
+    // Bank enough progress that if `produce` ran on the transition turn it would complete.
+    {
+        let c = s.cities.get_mut(&id).unwrap();
+        c.switch_production(Some(granary));
+        c.production_stored = cost - 1;
+    }
+    let order = Order::SetProductionQueue {
+        city: id,
+        queue: vec![grow(), granary],
+    };
+    let mut events = vec![];
+    rules::cities::apply_city_orders(&mut s, P, &[order], &mut events);
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(s.cities[&id].producing, Some(grow()));
+    assert_eq!(s.cities[&id].production_queue, vec![granary]);
+    assert_eq!(s.cities[&id].banked(granary), cost - 1);
+
+    // Turn 1: not enough Food to grow yet -> stays on Grow.
+    s.cities.get_mut(&id).unwrap().food_stored = 0;
+    events.clear();
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 1);
+    assert_eq!(s.cities[&id].producing, Some(grow()));
+    assert_eq!(s.cities[&id].production_queue, vec![granary]);
+
+    // Turn 2: natural +1 pop -> Grow finishes and advances to Granary, without running `produce`
+    // for Granary on the transition turn.
+    let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+    s.cities.get_mut(&id).unwrap().food_stored = threshold;
+    events.clear();
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 2);
+    assert_eq!(s.cities[&id].producing, Some(granary));
+    assert!(s.cities[&id].production_queue.is_empty());
+    assert_eq!(s.cities[&id].production_stored, cost - 1);
+    assert!(!s.cities[&id].buildings.contains(&BuildingKind::Granary));
+
+    // Turn 3: Granary now builds from Nile surplus Food and completes.
+    events.clear();
+    rules::cities::process_cities(&mut s, &mut events);
+    assert!(s.cities[&id].buildings.contains(&BuildingKind::Granary));
+    assert_eq!(s.cities[&id].producing, None);
+}
+
+#[test]
+fn egypt_repeated_grow_entries_advance_once_per_growth_with_surplus_carryover() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    let granary = building(BuildingKind::Granary);
+    let order = Order::SetProductionQueue {
+        city: id,
+        queue: vec![grow(), grow(), granary],
+    };
+    let mut events = vec![];
+    rules::cities::apply_city_orders(&mut s, P, &[order], &mut events);
+    assert!(events.is_empty(), "{events:?}");
+    let t1 = economy::growth_threshold(&s, &s.cities[&id]).total;
+    // Enough stored Food to cover pop 1->2 and carry over into pop 2->3.
+    let extra = 200;
+    s.cities.get_mut(&id).unwrap().food_stored = t1 + extra;
+
+    // First growth: 1 -> 2, carries leftover Food, advances to second Grow.
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 2);
+    assert!(s.cities[&id].food_stored > extra);
+    assert_eq!(s.cities[&id].producing, Some(grow()));
+    assert_eq!(s.cities[&id].production_queue, vec![granary]);
+
+    // Second growth: 2 -> 3, advances to Granary.
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 3);
+    assert_eq!(s.cities[&id].producing, Some(granary));
+    assert!(s.cities[&id].production_queue.is_empty());
+}
+
+#[test]
+fn egypt_grow_after_population_drop_advances_on_next_natural_growth() {
+    let mut s = state(Faction::Egypt);
+    // Use Desert so a high-population city starves cleanly before we restore Food.
+    for t in &mut s.map.tiles {
+        t.terrain = Terrain::Desert;
+    }
+    let id = city(&mut s, at(4, 4));
+    let granary = building(BuildingKind::Granary);
+    s.cities.get_mut(&id).unwrap().population = 4;
+    s.cities.get_mut(&id).unwrap().food_stored = 0;
+    let order = Order::SetProductionQueue {
+        city: id,
+        queue: vec![grow(), granary],
+    };
+    rules::cities::apply_city_orders(&mut s, P, &[order], &mut vec![]);
+
+    // Turn 1: city starves 4 -> 3; Grow must NOT advance.
+    let mut events = vec![];
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 3);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityStarved {
+            city,
+            population: 3,
+            ..
+        } if *city == id
+    )));
+    assert_eq!(s.cities[&id].producing, Some(grow()));
+    assert_eq!(s.cities[&id].production_queue, vec![granary]);
+
+    // Turn 2: restore Grassland and feed city to naturally grow 3 -> 4; this counts and advances.
+    for t in &mut s.map.tiles {
+        t.terrain = Terrain::Grassland;
+    }
+    let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+    s.cities.get_mut(&id).unwrap().food_stored = threshold;
+    events.clear();
+    rules::cities::process_cities(&mut s, &mut events);
+    assert_eq!(s.cities[&id].population, 4);
+    assert_eq!(s.cities[&id].producing, Some(granary));
+    assert!(s.cities[&id].production_queue.is_empty());
+}
+
+#[test]
+fn egypt_ruin_population_reward_does_not_consume_grow() {
+    let mut base = state(Faction::Egypt);
+    // Keep Player 1 alive so resolve_turn runs through process_cities without ending the game.
+    let rival_settler = game::spawn_unit(&mut base, PlayerId(1), UnitKind::Settler, at(20, 20));
+    rules::cities::found_city(&mut base, rival_settler, &mut vec![]).unwrap();
+    let id = city(&mut base, at(4, 4));
+    let granary = building(BuildingKind::Granary);
+    base.cities.get_mut(&id).unwrap().population = 2;
+    base.cities.get_mut(&id).unwrap().food_stored = 0;
+    let order = Order::SetProductionQueue {
+        city: id,
+        queue: vec![grow(), granary],
+    };
+    rules::cities::apply_city_orders(&mut base, P, &[order], &mut vec![]);
+
+    let scout = game::spawn_unit(&mut base, P, UnitKind::Scout, at(6, 5));
+    let ruin_hex = at(7, 5);
+    base.map.get_mut(ruin_hex).unwrap().ruin = true;
+    let mut turn_orders = std::collections::BTreeMap::new();
+    turn_orders.insert(
+        P,
+        vec![Order::MoveUnit {
+            unit: scout,
+            to: ruin_hex,
+        }],
+    );
+    // Find a seed that rolls Population (+1 pop) for this ruin.
+    let (s, events) = (0..100u64)
+        .find_map(|seed| {
+            let mut trial = base.clone();
+            trial.setup.seed = seed;
+            trial.dice_seed = None;
+            let (after, events) = rules::resolve_turn(&trial, &turn_orders);
+            events
+                .iter()
+                .any(|e| {
+                    matches!(
+                        e,
+                        Event::RuinExplored {
+                            reward: legatum_core::events::RuinReward::Population { city, .. },
+                            ..
+                        } if *city == id
+                    )
+                })
+                .then_some((after, events))
+        })
+        .expect("a seed in 0..100 rolls Population ruin reward");
+    assert!(!events.iter().any(|e| matches!(e, Event::CityGrew { .. })));
+    assert_eq!(s.cities[&id].population, 3);
+    // Ruin pop gain must NOT consume Grow; Granary remains queued behind Grow.
+    assert_eq!(s.cities[&id].producing, Some(grow()));
+    assert_eq!(s.cities[&id].production_queue, vec![granary]);
+}
+
+#[test]
+fn egypt_grow_preserves_order_time_settler_legality() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    assert_eq!(s.cities[&id].population, 1);
+    let order = Order::SetProductionQueue {
+        city: id,
+        queue: vec![grow(), unit(UnitKind::Settler)],
+    };
+    let errs = rules::cities::validate_city_orders(&s, P, &[order]);
+    assert!(
+        !errs.is_empty(),
+        "population-1 city must still be refused when queuing Settler behind Grow"
+    );
+}
+
+#[test]
+fn nile_food_bonus_rounds_once_on_the_city_total_and_keeps_grow() {
+    let mut s = state(Faction::Egypt);
+    let id = city(&mut s, at(4, 4));
+    let mut observed_odd = false;
+    for granary in [false, true] {
+        if granary {
+            s.cities
+                .get_mut(&id)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Granary);
+        }
+        let mut plain = s.clone();
+        plain.setup.rule_experiments.egypt_nile_food = Some(100);
+        let base = economy::city_yields_for(&plain, &plain.cities[&id], Some(grow()))
+            .total
+            .food;
+        assert!(base > 0);
+        observed_odd |= base % 2 == 1;
+        let y = economy::city_yields_for(&s, &s.cities[&id], Some(grow()));
+        assert_eq!(y.total.food, base + base / 2);
+        assert_eq!(y.total.production, 0);
+        let mut old = s.clone();
+        old.setup.rule_experiments.egypt_nile_food = Some(200);
+        assert_eq!(
+            economy::city_yields_for(&old, &old.cities[&id], Some(grow()))
+                .total
+                .food,
+            base * 2
+        );
+        let building =
+            economy::city_yields_for(&s, &s.cities[&id], Some(unit(UnitKind::Spearman))).total;
+        assert_eq!(building.food, data::FOOD_PER_POP);
+        assert_eq!(building.production, y.total.food - data::FOOD_PER_POP);
+    }
+    assert!(observed_odd, "exercise fractional bonus rounding");
 }
 
 #[test]
@@ -369,7 +632,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
         (
             Faction::Mongols,
             data::KESHIG_KIND,
-            data::KESHIG_COST,
+            data::KESHIG_COST * economy::MONGOLS_HORSE_COST_PERCENT / 100,
             data::MOUNTED_MOVES + 1,
             data::unit_stats(data::KESHIG_KIND).strength,
             data::era_scaled(data::KESHIG_RANGED, 1),
@@ -467,11 +730,14 @@ fn building_prices_purchases_and_settler_sequence_apply_once() {
         }
     }
     let mut s = state(Faction::Germany);
+    city(&mut s, at(4, 4));
     for n in 0..3 {
-        s.player_mut(P).settlers_trained = n;
+        if n > 0 {
+            game::spawn_unit(&mut s, P, UnitKind::Settler, at(n, 1));
+        }
         assert_eq!(
             economy::production_cost(&s, P, unit(UnitKind::Settler)),
-            // The first Settler costs FIRST_SETTLER_PERCENT (65%).
+            // The first Settler costs FIRST_SETTLER_PERCENT (100%).
             if n == 0 {
                 70 * data::FIRST_SETTLER_PERCENT / 100
             } else {

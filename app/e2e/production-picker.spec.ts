@@ -156,7 +156,8 @@ for (const faction of ['Switzerland', 'India'] as const) {
       (f) => { f.players[0].faction = faction; f.players[0].gold = 100_000; f.players[0].techs = [...TECHS]; });
     const works = panel.locator('.cp-great-works');
     await expect(works.getByRole('heading', { name: /World wonders/ })).toBeVisible();
-    await expect(works.locator('.production-choice')).toHaveCount(7);
+    await expect(works.locator('.production-choice.wonder-locked')).toHaveCount(0);
+    await expect(works.locator('.prod-unavailable-toggle')).toBeVisible();
     await expect(works).not.toContainText('No Gold purchases');
     const site = works.locator('.production-choice.wonder-site').first();
     const cardFit = await site.evaluate((row) => {

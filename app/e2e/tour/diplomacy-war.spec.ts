@@ -25,7 +25,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     test.setTimeout(120_000);
     await loadFixture(page, diplomacyCoreSave(16, { met: true }), 16);
     await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+    const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await expect(inbox).toBeVisible();
     await expect(inbox.getByRole('button', { name: 'Declare War', exact: true })).toBeVisible();
     await shot(page, size, '16-diplomacy-inbox');
@@ -108,7 +108,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // First contact: a freshly met empire's row opens with its leader, quote and relation emblem.
     await loadFixture(page, diplomacyCoreSave(3, { met: true }), 3);
     await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    await expect(page.getByRole('complementary', { name: 'Diplomacy', exact: true }).locator('.relation-head')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true }).locator('.diplo-empire-hero')).toBeVisible();
     await shot(page, size, '16b-first-contact-inbox');
 
     // An accepted Alliance and a Peace, as one turn's report (the real formatting, fed synthetic events).
@@ -275,7 +275,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'city', setup.own);
     const works = page.locator('.city-panel .cp-great-works');
     const card = works.locator('.production-choice[data-item^="w:"]').first();
-    await expect(works.locator('.production-choice')).toHaveCount(7);
+    await expect(works.locator('.production-choice.wonder-locked')).toHaveCount(0);
+    await expect(works.locator('.prod-unavailable-toggle')).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '86c0-great-works-list-open');

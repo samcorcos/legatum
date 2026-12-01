@@ -12,7 +12,6 @@
 
 /* ---------- Footer ---------- */
 .vp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 12px 7px; text-align: left; }
-.vp-foot .vp-more { display: inline-flex; align-items: center; gap: 3px; margin-right: auto; }
 .vp-foot .link + .link { margin-left: 0; }
 /* One line in every state: "Back to top" and a pending-offer count must not wrap the footer, or the paged rows lose 33px and the last one is cut (the allies save, 1000x600). */
 .vp .vp-foot { flex-wrap: nowrap; gap: 6px; }
@@ -49,8 +48,6 @@
 .vhc-tomb.working { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--gilt); }
 .vhc-closed.blocked { color: var(--bad); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent); }
 /* The "N more" / "Back to top" control is a real button: it pages the rows. */
-.vp-foot .vp-more { margin-right: auto; font: 600 11.5px/1 var(--sans); color: var(--ink-2); }
-.vp-foot .vp-more:hover, .vp-foot .vp-more:focus-visible { color: var(--ink); }
 /* A short window (the 1000x600 laptop): a tighter head, foot and rows, so four rows are whole beside a siege card. */
 @media (max-height: 700px) {
   .game .vp .vhc-head { padding-top: 5px; padding-bottom: 2px; }

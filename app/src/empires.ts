@@ -39,13 +39,18 @@ export function empireTitle(view: PlayerView, team: TeamId): string {
 
 /**
  * A rival team this seat has not met: every screen hides who it is and shows only its VP (the race stays public).
- * A War names the enemy even before contact. A save from before first contact has no record and treats every empire as met.
+ * A War, Alliance, or active Peace truce names the empire even before map contact. A save from before first contact has no record and treats every empire as met.
  */
 export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: TeamId): boolean {
   if (team === view.team) return false;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
-  return !view.diplomacy.relations.some((r) => r.state === 'War' && (r.a === team || r.b === team) && (r.a === view.team || r.b === view.team));
+  return !view.diplomacy.relations.some(
+    (r) =>
+      (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) &&
+      (r.a === team || r.b === team) &&
+      (r.a === view.team || r.b === view.team),
+  );
 }
 
 /** How a sentence names an empire this seat has not met, as in Civ: no people, crest or portrait. */

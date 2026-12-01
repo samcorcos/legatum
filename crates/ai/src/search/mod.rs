@@ -541,7 +541,7 @@ fn rival_brain(
     let brain: Box<dyn Brain> = match variant & 0xF {
         1 => opening(Opening::Rush),
         2 => opening(Opening::GreedyExpand),
-        PROXY_RIVAL => Box::new(crate::proxy_v6::HumanPlaybookV6Brain::default()),
+        PROXY_RIVAL => Box::new(crate::HumanPlaybookV6Brain::default()),
         3 => {
             let mut b = ScriptedBrain::with_strategy(faction, seed, id, crate::Strategy::Turtle);
             b.difficulty = AiDifficulty::Hard;

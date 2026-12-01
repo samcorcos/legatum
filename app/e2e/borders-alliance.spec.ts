@@ -66,7 +66,7 @@ for (const size of SIZES) {
       s.diplomacy!.betrayals = [{ by: 1, against: 0, turn: 8, until: 28 }];
       await load(page, coreFixture(s), 12);
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-      const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+      const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
       await inbox.locator('.empire-pick').first().click();
       await expect(inbox.locator('.betrayal-line').first()).toHaveText("Broke an alliance on turn 8: your team won't ally until turn 28");
       await shot(page, size.name, '07-betrayal-record');
@@ -76,7 +76,7 @@ for (const size of SIZES) {
       const s = diplomacyState(12, { strangers: true });
       await load(page, coreFixture(s), 12);
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-      const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+      const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
       await expect(inbox.locator('.empire-pick')).toHaveCount(0);
       const line = inbox.getByTestId('unmet-empires');
       await expect(line).toContainText('1 empire not met yet');
@@ -92,7 +92,7 @@ for (const size of SIZES) {
       await shot(page, size.name, '05-economy-gold');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-      await expect(page.getByRole('complementary', { name: 'Diplomacy', exact: true })).toContainText('Protected until turn 20');
+      await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toContainText('Protected until turn 20');
       await shot(page, size.name, '06-diplomacy-allied');
     });
   });

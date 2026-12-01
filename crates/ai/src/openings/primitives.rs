@@ -694,10 +694,7 @@ impl<'a> Planner<'a> {
                 .max(0);
         }
         let reserve = price * missing * g.save_and_burst_reserve_percent / 100;
-        Some((reserve * g.save_and_burst_weight / 100).max(
-            self.decisions.reserve_deficit_turns
-                * (-self.view().economy.gold_per_turn.total).max(0),
-        ))
+        Some((reserve * g.save_and_burst_weight / 100).max(self.deficit_reserve()))
     }
 
     pub(crate) fn plan_primitive_buy(&mut self) -> bool {
@@ -760,8 +757,7 @@ impl<'a> Planner<'a> {
             })
             .map(|c| c.pos);
         cities.sort_by_key(|c| (target.map_or(0, |h| c.pos.distance(h)), c.id));
-        let runway = self.decisions.reserve_deficit_turns
-            * (-self.view().economy.gold_per_turn.total).max(0);
+        let runway = self.deficit_reserve();
         let mut bought = 0;
         for c in cities {
             if bought >= count {

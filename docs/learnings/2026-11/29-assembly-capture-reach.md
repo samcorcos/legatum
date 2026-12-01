@@ -1,0 +1,7 @@
+## 2026-11-29: Count how often a candidate's branch is reached before sizing its gate
+
+- `operation_assembly_capture` (#472) acts on few games. On rules 69, with the gene off, a waiting operation met every capture precondition in 59 of 1,200 six-seat all-AI games (4.9%, 95% CI 3.8% to 6.3%; 19 of 600 discovery, 40 of 600 held out) and on 128 of 35,322 waiting seat-turns.
+- A 96-pair run therefore offers the capture in about 5 pairs. Measure reach first (`rush_ladder --assembly-trace 1`), then size the paired run from it; identical arm summaries on a small run mean "not reached", not "no effect".
+- A waiting operation facing a 0 HP target was mostly blocked by a military unit on the city tile (1,173 seat-turns) or by having no free adjacent melee land unit (313). The reach and melee-risk checks never blocked an otherwise available capture (0 seat-turns).
+- With the gene on, 50 of 1,200 pairs ended differently and no pair differed without an offered capture. The seat first offered a capture ended with more cities in 18 pairs, fewer in 21, the same in 20; every paired interval for its final cities and VP includes 0. No improvement or regression is shown.
+- Limits: every seat played the candidate, not the designer-seat gate; rules 69 and scripted Hard only, so later rules versions are not validated. Data, scripts and checksums: `docs/sim-results/ai-quality/operation-assembly-capture/results.md`.

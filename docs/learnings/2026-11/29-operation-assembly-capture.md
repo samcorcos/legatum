@@ -1,0 +1,7 @@
+## 2026-11-29: Separate an available capture from an operation's assault schedule
+
+- The assembly hold in `operation.rs::execute_operation` can defer an adjacent melee unit even when its own visible target is empty and already at zero HP (#472). The narrow candidate captures with one unreleased unit while the rest of the operation continues assembling.
+- The candidate is off by default (`operation_assembly_capture=0`). Enabling it does not itself enable operations, declare war, change the operation phase or reclaim units released for home defense. It uses the existing movement-budget and melee-risk forecasts.
+- Validate the actual emitted order through the engine, not just its presence in a synthetic planner result. A visible empty city must still belong to the operation's enemy team; any military occupant blocks this shortcut. Fog, positive HP, immobility and ranged-only units remain on the ordinary path.
+- Synthetic tests do not establish campaign quality or improved win rate. Paired continuations and the full hill-climb gate remain necessary before considering a default change. Evidence and remaining work live in `docs/sim-results/ai-quality/operation-assembly-capture/README.md`.
+- Review found that `unit_order` can redirect a Roman veteran capture to another recruit, including one released for home defense. The shortcut conservatively excludes occupation-lock targets when the recruit guard is active or the selected unit is Colonia-reserved; it does not bypass or rewrite the existing guards.

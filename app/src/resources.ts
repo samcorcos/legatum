@@ -119,14 +119,6 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
 
-/** The totals in words, never "in use" for what is only wanted: "3 of 5 Iron at work", or when short "needs 6, supplies 4". */
-export function supplyTotalsText(s: SupplyView): string {
-  if (s.supplied.total === 0 && s.used.total === 0) return `no ${RESOURCE_INFO[s.resource].name} supplied`;
-  return (s.idle?.length ?? 0) > 0
-    ? `needs ${s.used.total}, supplies ${s.supplied.total}`
-    : `${supplyAtWork(s)} of ${s.supplied.total} ${RESOURCE_INFO[s.resource].name} at work`;
-}
-
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
 
@@ -193,7 +185,7 @@ function improvedTileBonus(r: Resource, upgraded: boolean): Yields {
 /**
  * Faction-adjusted terrain plus the improved resource: what a citizen working this tile earns.
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
- * that is the Nile's double Food and no Production.
+ * that is the Nile's +50% Food and no Production.
  */
 export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
@@ -204,7 +196,7 @@ export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'r
   return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
-/** The Nile (core `economy::nile`): Egypt's Food is doubled and it has no Production. Other factions' yields pass through. */
+/** The Nile (core `economy::nile`): Egypt's Food gains 50% and it has no Production. Other factions' yields pass through. */
 export function nileYields(faction: Faction | string | undefined, y: Yields): Yields {
   return faction === 'Egypt' ? { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 } : y;
 }

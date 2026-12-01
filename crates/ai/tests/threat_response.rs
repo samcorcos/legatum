@@ -1,6 +1,6 @@
-//! Replay the playtest-6 Mongols rush under current rules. The archived assault eliminated the
-//! Byzantium and Athens; current rules still eliminate Byzantium but Athens survives. Provenance
-//! are in fixtures/threat-t35.md.
+//! Replay the playtest-6 Mongols rush under current rules. The archived assault eliminated
+//! Byzantium and Athens; under rules 68 (enemy-occupied tile denial during the siege of Carrier)
+//! both are eliminated again. Provenance is in fixtures/threat-t35.md.
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::rng::{Rng, purpose};
@@ -146,8 +146,9 @@ fn top_threat(brain: &ScriptedBrain) -> Option<PlayerId> {
     brain.opponents.threats.top().map(|t| t.rival)
 }
 
-/// The fixture is the user's state before turn 35. Since cities shield their garrisons
-/// (`combat::city_tile_defender`), the same recorded orders now leave Athens alive.
+/// The fixture is the user's state before turn 35. Under rules 68, enemy-occupied tile denial on
+/// Carrier's worked tiles during the T42-T50 siege slows Athens's defender production enough that
+/// the same recorded orders eliminate Athens on T50 (matching the archived outcome).
 #[test]
 fn the_fixture_is_the_users_game_and_its_orders_still_resolve() {
     let mut state = original();
@@ -157,11 +158,11 @@ fn the_fixture_is_the_users_game_and_its_orders_still_resolve() {
         state = resolve_archived(&state, &units.orders(&state, orders));
         assert_eq!(state.turn, turn + 1);
     }
-    assert!(state.player(ATHENS).alive);
+    assert!(!state.player(ATHENS).alive);
     assert!(!state.player(BYZANTIUM).alive);
     assert_eq!(
         state.cities.values().filter(|c| c.owner == HUMAN).count(),
-        4
+        5
     );
 }
 
@@ -196,6 +197,9 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
     assert_eq!(
         first,
         BTreeMap::from([
+            // Rules 68 (enemy-occupied tile denial) eliminates Athens on T50 during the siege of
+            // Carrier, so P1 also marks the human top threat on T51; none names another threat.
+            (PlayerId(1), 51),
             // Rules 66 (Buy a city, the fall of Constantinople, no thin levies) moved three
             // watchers a turn or two earlier; none names another threat.
             (PlayerId(2), 40),
@@ -206,7 +210,7 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
             (BYZANTIUM, 35)
         ])
     );
-    assert!(state.player(ATHENS).alive);
+    assert!(!state.player(ATHENS).alive);
     assert!(!state.player(BYZANTIUM).alive);
 }
 

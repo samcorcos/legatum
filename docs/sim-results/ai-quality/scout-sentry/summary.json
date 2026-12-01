@@ -1,0 +1,962 @@
+{
+ "primary": {
+  "pairs": 299,
+  "panicked_seeds_excluded": [
+   52561
+  ],
+  "scout_turns": {
+   "pairs": 299,
+   "on": 129.8395,
+   "off": 142.8462,
+   "diff": 13.0067,
+   "ci95": [
+    4.7324,
+    21.4381
+   ],
+   "test_higher": 161,
+   "test_lower": 119
+  },
+  "skip_share_pct": {
+   "pairs": 299,
+   "on": 19.4288,
+   "off": 11.9114,
+   "diff": -7.5174,
+   "ci95": [
+    -9.6043,
+    -5.4122
+   ],
+   "test_higher": 81,
+   "test_lower": 188
+  },
+  "parked_share_pct": {
+   "pairs": 299,
+   "on": 9.6384,
+   "off": 6.2196,
+   "diff": -3.4188,
+   "ci95": [
+    -5.2147,
+    -1.622
+   ],
+   "test_higher": 60,
+   "test_lower": 119
+  },
+  "longest_skip_streak": {
+   "pairs": 299,
+   "on": 12.3746,
+   "off": 10.5853,
+   "diff": -1.7893,
+   "ci95": [
+    -3.913,
+    0.4716
+   ],
+   "test_higher": 90,
+   "test_lower": 170
+  },
+  "scouts_owned": {
+   "pairs": 299,
+   "on": 2.4147,
+   "off": 2.3846,
+   "diff": -0.0301,
+   "ci95": [
+    -0.1873,
+    0.1304
+   ],
+   "test_higher": 81,
+   "test_lower": 86
+  },
+  "cities_lost": {
+   "pairs": 299,
+   "on": 3.6756,
+   "off": 3.6187,
+   "diff": -0.0569,
+   "ci95": [
+    -0.4448,
+    0.3278
+   ],
+   "test_higher": 111,
+   "test_lower": 111
+  },
+  "cities_taken": {
+   "pairs": 299,
+   "on": 3.913,
+   "off": 3.7124,
+   "diff": -0.2007,
+   "ci95": [
+    -0.7425,
+    0.311
+   ],
+   "test_higher": 101,
+   "test_lower": 116
+  },
+  "end_cities": {
+   "pairs": 299,
+   "on": 5.1204,
+   "off": 5.0134,
+   "diff": -0.107,
+   "ci95": [
+    -0.7224,
+    0.5117
+   ],
+   "test_higher": 99,
+   "test_lower": 101
+  },
+  "eliminated_pct": {
+   "pairs": 299,
+   "on": 37.4582,
+   "off": 41.1371,
+   "diff": 3.6789,
+   "ci95": [
+    -2.0067,
+    9.3645
+   ],
+   "test_higher": 42,
+   "test_lower": 31
+  },
+  "finished_pct": {
+   "pairs": 299,
+   "on": 99.6656,
+   "off": 100.0,
+   "diff": 0.3344,
+   "ci95": [
+    0.0,
+    1.0033
+   ],
+   "test_higher": 1,
+   "test_lower": 0
+  },
+  "win_pct": {
+   "pairs": 299,
+   "on": 18.0602,
+   "off": 20.0669,
+   "diff": 2.0067,
+   "ci95": [
+    -2.3411,
+    6.3545
+   ],
+   "test_higher": 26,
+   "test_lower": 20
+  },
+  "vp_share_pct": {
+   "pairs": 299,
+   "on": 17.123,
+   "off": 16.565,
+   "diff": -0.558,
+   "ci95": [
+    -2.2377,
+    1.1507
+   ],
+   "test_higher": 107,
+   "test_lower": 117
+  },
+  "rivals_ever_known": {
+   "pairs": 299,
+   "on": 3.8027,
+   "off": 3.9866,
+   "diff": 0.1839,
+   "ci95": [
+    0.0803,
+    0.2876
+   ],
+   "test_higher": 75,
+   "test_lower": 33
+  },
+  "t40_explored_pct": {
+   "pairs": 271,
+   "on": 16.1646,
+   "off": 18.6313,
+   "diff": 2.4668,
+   "ci95": [
+    2.0247,
+    2.9379
+   ],
+   "test_higher": 171,
+   "test_lower": 24
+  },
+  "t40_rival_share": {
+   "pairs": 271,
+   "on": 37.8475,
+   "off": 43.321,
+   "diff": 5.4736,
+   "ci95": [
+    3.8192,
+    7.2325
+   ],
+   "test_higher": 64,
+   "test_lower": 14
+  },
+  "t40_city_share": {
+   "pairs": 271,
+   "on": 24.3842,
+   "off": 29.917,
+   "diff": 5.5328,
+   "ci95": [
+    4.1895,
+    6.9293
+   ],
+   "test_higher": 103,
+   "test_lower": 27
+  },
+  "t40_own_cities": {
+   "pairs": 271,
+   "on": 2.5351,
+   "off": 2.5683,
+   "diff": 0.0332,
+   "ci95": [
+    -0.0406,
+    0.107
+   ],
+   "test_higher": 33,
+   "test_lower": 22
+  },
+  "t80_explored_pct": {
+   "pairs": 262,
+   "on": 21.7189,
+   "off": 26.8314,
+   "diff": 5.1124,
+   "ci95": [
+    4.1893,
+    6.0269
+   ],
+   "test_higher": 195,
+   "test_lower": 46
+  },
+  "t80_rival_share": {
+   "pairs": 262,
+   "on": 57.4237,
+   "off": 65.7252,
+   "diff": 8.3015,
+   "ci95": [
+    5.4707,
+    11.2277
+   ],
+   "test_higher": 97,
+   "test_lower": 36
+  },
+  "t80_city_share": {
+   "pairs": 262,
+   "on": 34.1631,
+   "off": 43.7698,
+   "diff": 9.6066,
+   "ci95": [
+    7.3133,
+    11.8469
+   ],
+   "test_higher": 179,
+   "test_lower": 48
+  },
+  "t80_own_cities": {
+   "pairs": 262,
+   "on": 4.2863,
+   "off": 4.2595,
+   "diff": -0.0267,
+   "ci95": [
+    -0.1908,
+    0.1374
+   ],
+   "test_higher": 73,
+   "test_lower": 76
+  },
+  "t120_explored_pct": {
+   "pairs": 257,
+   "on": 25.399,
+   "off": 31.0233,
+   "diff": 5.6243,
+   "ci95": [
+    4.5117,
+    6.7658
+   ],
+   "test_higher": 190,
+   "test_lower": 57
+  },
+  "t120_rival_share": {
+   "pairs": 257,
+   "on": 66.0895,
+   "off": 74.6563,
+   "diff": 8.5668,
+   "ci95": [
+    5.7134,
+    11.4008
+   ],
+   "test_higher": 102,
+   "test_lower": 43
+  },
+  "t120_city_share": {
+   "pairs": 257,
+   "on": 39.8632,
+   "off": 49.131,
+   "diff": 9.2678,
+   "ci95": [
+    6.6747,
+    11.8574
+   ],
+   "test_higher": 167,
+   "test_lower": 78
+  },
+  "t120_own_cities": {
+   "pairs": 257,
+   "on": 5.3307,
+   "off": 5.2879,
+   "diff": -0.0428,
+   "ci95": [
+    -0.2763,
+    0.1907
+   ],
+   "test_higher": 90,
+   "test_lower": 94
+  },
+  "t160_explored_pct": {
+   "pairs": 233,
+   "on": 28.633,
+   "off": 34.9347,
+   "diff": 6.3017,
+   "ci95": [
+    5.0644,
+    7.5708
+   ],
+   "test_higher": 169,
+   "test_lower": 59
+  },
+  "t160_rival_share": {
+   "pairs": 233,
+   "on": 69.8283,
+   "off": 79.4492,
+   "diff": 9.6209,
+   "ci95": [
+    6.4092,
+    12.9328
+   ],
+   "test_higher": 100,
+   "test_lower": 39
+  },
+  "t160_city_share": {
+   "pairs": 233,
+   "on": 42.8501,
+   "off": 54.4559,
+   "diff": 11.6058,
+   "ci95": [
+    8.6362,
+    14.5765
+   ],
+   "test_higher": 162,
+   "test_lower": 64
+  },
+  "t160_own_cities": {
+   "pairs": 233,
+   "on": 6.4678,
+   "off": 6.309,
+   "diff": -0.1588,
+   "ci95": [
+    -0.5193,
+    0.1974
+   ],
+   "test_higher": 95,
+   "test_lower": 99
+  },
+  "t200_explored_pct": {
+   "pairs": 161,
+   "on": 33.1607,
+   "off": 39.1899,
+   "diff": 6.0292,
+   "ci95": [
+    4.3616,
+    7.6669
+   ],
+   "test_higher": 113,
+   "test_lower": 43
+  },
+  "t200_rival_share": {
+   "pairs": 161,
+   "on": 72.9089,
+   "off": 83.0849,
+   "diff": 10.176,
+   "ci95": [
+    5.8592,
+    14.3685
+   ],
+   "test_higher": 66,
+   "test_lower": 23
+  },
+  "t200_city_share": {
+   "pairs": 161,
+   "on": 46.6606,
+   "off": 58.3481,
+   "diff": 11.6875,
+   "ci95": [
+    7.9408,
+    15.691
+   ],
+   "test_higher": 100,
+   "test_lower": 51
+  },
+  "t200_own_cities": {
+   "pairs": 161,
+   "on": 7.7826,
+   "off": 7.5776,
+   "diff": -0.205,
+   "ci95": [
+    -0.8012,
+    0.3851
+   ],
+   "test_higher": 69,
+   "test_lower": 71
+  },
+  "by_faction": {
+   "Athens": {
+    "pairs": 29,
+    "parked_share_pct_on": 9.26,
+    "t120_explored_diff": 5.6966,
+    "win_on": 6,
+    "win_off": 10
+   },
+   "Aztecs": {
+    "pairs": 28,
+    "parked_share_pct_on": 11.79,
+    "t120_explored_diff": 5.0215,
+    "win_on": 2,
+    "win_off": 3
+   },
+   "Byzantium": {
+    "pairs": 29,
+    "parked_share_pct_on": 9.13,
+    "t120_explored_diff": 2.7786,
+    "win_on": 6,
+    "win_off": 9
+   },
+   "Celts": {
+    "pairs": 20,
+    "parked_share_pct_on": 10.03,
+    "t120_explored_diff": 7.5399,
+    "win_on": 8,
+    "win_off": 8
+   },
+   "Egypt": {
+    "pairs": 26,
+    "parked_share_pct_on": 10.52,
+    "t120_explored_diff": 10.7747,
+    "win_on": 1,
+    "win_off": 2
+   },
+   "Germany": {
+    "pairs": 21,
+    "parked_share_pct_on": 11.28,
+    "t120_explored_diff": 6.5502,
+    "win_on": 3,
+    "win_off": 3
+   },
+   "India": {
+    "pairs": 22,
+    "parked_share_pct_on": 10.04,
+    "t120_explored_diff": 2.4007,
+    "win_on": 7,
+    "win_off": 6
+   },
+   "Mongols": {
+    "pairs": 32,
+    "parked_share_pct_on": 3.21,
+    "t120_explored_diff": 6.2274,
+    "win_on": 2,
+    "win_off": 2
+   },
+   "Rome": {
+    "pairs": 26,
+    "parked_share_pct_on": 8.42,
+    "t120_explored_diff": 6.614,
+    "win_on": 3,
+    "win_off": 0
+   },
+   "Sparta": {
+    "pairs": 28,
+    "parked_share_pct_on": 4.46,
+    "t120_explored_diff": 5.2455,
+    "win_on": 7,
+    "win_off": 4
+   },
+   "Switzerland": {
+    "pairs": 38,
+    "parked_share_pct_on": 16.83,
+    "t120_explored_diff": 3.5195,
+    "win_on": 9,
+    "win_off": 13
+   }
+  }
+ },
+ "heldout": {
+  "pairs": 300,
+  "panicked_seeds_excluded": [],
+  "scout_turns": {
+   "pairs": 300,
+   "on": 122.47,
+   "off": 128.97,
+   "diff": 6.5,
+   "ci95": [
+    -1.3833,
+    14.3067
+   ],
+   "test_higher": 154,
+   "test_lower": 121
+  },
+  "skip_share_pct": {
+   "pairs": 300,
+   "on": 18.2488,
+   "off": 10.4995,
+   "diff": -7.7494,
+   "ci95": [
+    -9.7796,
+    -5.7605
+   ],
+   "test_higher": 72,
+   "test_lower": 201
+  },
+  "parked_share_pct": {
+   "pairs": 300,
+   "on": 8.2836,
+   "off": 6.1038,
+   "diff": -2.1799,
+   "ci95": [
+    -3.8609,
+    -0.4385
+   ],
+   "test_higher": 63,
+   "test_lower": 100
+  },
+  "longest_skip_streak": {
+   "pairs": 300,
+   "on": 11.8633,
+   "off": 10.3233,
+   "diff": -1.54,
+   "ci95": [
+    -4.02,
+    0.9933
+   ],
+   "test_higher": 86,
+   "test_lower": 170
+  },
+  "scouts_owned": {
+   "pairs": 300,
+   "on": 2.28,
+   "off": 2.2267,
+   "diff": -0.0533,
+   "ci95": [
+    -0.2267,
+    0.12
+   ],
+   "test_higher": 75,
+   "test_lower": 89
+  },
+  "cities_lost": {
+   "pairs": 300,
+   "on": 3.74,
+   "off": 3.89,
+   "diff": 0.15,
+   "ci95": [
+    -0.2167,
+    0.51
+   ],
+   "test_higher": 117,
+   "test_lower": 99
+  },
+  "cities_taken": {
+   "pairs": 300,
+   "on": 2.8267,
+   "off": 2.67,
+   "diff": -0.1567,
+   "ci95": [
+    -0.56,
+    0.23
+   ],
+   "test_higher": 99,
+   "test_lower": 87
+  },
+  "end_cities": {
+   "pairs": 300,
+   "on": 3.84,
+   "off": 3.78,
+   "diff": -0.06,
+   "ci95": [
+    -0.59,
+    0.4667
+   ],
+   "test_higher": 95,
+   "test_lower": 93
+  },
+  "eliminated_pct": {
+   "pairs": 300,
+   "on": 44.3333,
+   "off": 45.3333,
+   "diff": 1.0,
+   "ci95": [
+    -4.6667,
+    6.6667
+   ],
+   "test_higher": 40,
+   "test_lower": 37
+  },
+  "finished_pct": {
+   "pairs": 300,
+   "on": 98.6667,
+   "off": 99.0,
+   "diff": 0.3333,
+   "ci95": [
+    -1.3333,
+    2.0
+   ],
+   "test_higher": 4,
+   "test_lower": 3
+  },
+  "win_pct": {
+   "pairs": 300,
+   "on": 12.0,
+   "off": 11.6667,
+   "diff": -0.3333,
+   "ci95": [
+    -4.0,
+    3.3333
+   ],
+   "test_higher": 16,
+   "test_lower": 17
+  },
+  "vp_share_pct": {
+   "pairs": 300,
+   "on": 14.0344,
+   "off": 13.5644,
+   "diff": -0.47,
+   "ci95": [
+    -2.0221,
+    1.1404
+   ],
+   "test_higher": 101,
+   "test_lower": 123
+  },
+  "rivals_ever_known": {
+   "pairs": 300,
+   "on": 3.7567,
+   "off": 3.8967,
+   "diff": 0.14,
+   "ci95": [
+    0.04,
+    0.24
+   ],
+   "test_higher": 70,
+   "test_lower": 41
+  },
+  "t40_explored_pct": {
+   "pairs": 271,
+   "on": 15.7965,
+   "off": 17.6884,
+   "diff": 1.8919,
+   "ci95": [
+    1.507,
+    2.2916
+   ],
+   "test_higher": 157,
+   "test_lower": 30
+  },
+  "t40_rival_share": {
+   "pairs": 271,
+   "on": 40.0615,
+   "off": 44.9508,
+   "diff": 4.8893,
+   "ci95": [
+    3.0873,
+    6.802
+   ],
+   "test_higher": 58,
+   "test_lower": 12
+  },
+  "t40_city_share": {
+   "pairs": 271,
+   "on": 25.9078,
+   "off": 30.2241,
+   "diff": 4.3163,
+   "ci95": [
+    2.9199,
+    5.7386
+   ],
+   "test_higher": 94,
+   "test_lower": 33
+  },
+  "t40_own_cities": {
+   "pairs": 271,
+   "on": 2.476,
+   "off": 2.4797,
+   "diff": 0.0037,
+   "ci95": [
+    -0.059,
+    0.0627
+   ],
+   "test_higher": 25,
+   "test_lower": 19
+  },
+  "t80_explored_pct": {
+   "pairs": 256,
+   "on": 21.0622,
+   "off": 25.2741,
+   "diff": 4.2119,
+   "ci95": [
+    3.3325,
+    5.0654
+   ],
+   "test_higher": 193,
+   "test_lower": 50
+  },
+  "t80_rival_share": {
+   "pairs": 256,
+   "on": 59.6354,
+   "off": 65.1107,
+   "diff": 5.4753,
+   "ci95": [
+    2.4935,
+    8.3919
+   ],
+   "test_higher": 89,
+   "test_lower": 42
+  },
+  "t80_city_share": {
+   "pairs": 256,
+   "on": 35.2375,
+   "off": 42.7316,
+   "diff": 7.4942,
+   "ci95": [
+    5.105,
+    9.8884
+   ],
+   "test_higher": 155,
+   "test_lower": 73
+  },
+  "t80_own_cities": {
+   "pairs": 256,
+   "on": 3.918,
+   "off": 3.9922,
+   "diff": 0.0742,
+   "ci95": [
+    -0.0625,
+    0.2109
+   ],
+   "test_higher": 71,
+   "test_lower": 61
+  },
+  "t120_explored_pct": {
+   "pairs": 252,
+   "on": 24.7711,
+   "off": 30.1319,
+   "diff": 5.3608,
+   "ci95": [
+    4.2034,
+    6.5272
+   ],
+   "test_higher": 179,
+   "test_lower": 64
+  },
+  "t120_rival_share": {
+   "pairs": 252,
+   "on": 68.869,
+   "off": 77.1164,
+   "diff": 8.2474,
+   "ci95": [
+    5.0661,
+    11.5146
+   ],
+   "test_higher": 102,
+   "test_lower": 46
+  },
+  "t120_city_share": {
+   "pairs": 252,
+   "on": 41.2883,
+   "off": 50.4188,
+   "diff": 9.1306,
+   "ci95": [
+    6.3843,
+    11.8947
+   ],
+   "test_higher": 164,
+   "test_lower": 75
+  },
+  "t120_own_cities": {
+   "pairs": 252,
+   "on": 4.8452,
+   "off": 4.9683,
+   "diff": 0.123,
+   "ci95": [
+    -0.0833,
+    0.3373
+   ],
+   "test_higher": 100,
+   "test_lower": 76
+  },
+  "t160_explored_pct": {
+   "pairs": 226,
+   "on": 28.7426,
+   "off": 34.3229,
+   "diff": 5.5802,
+   "ci95": [
+    4.2197,
+    6.9794
+   ],
+   "test_higher": 160,
+   "test_lower": 58
+  },
+  "t160_rival_share": {
+   "pairs": 226,
+   "on": 74.6829,
+   "off": 81.4823,
+   "diff": 6.7994,
+   "ci95": [
+    3.4366,
+    10.0885
+   ],
+   "test_higher": 86,
+   "test_lower": 46
+  },
+  "t160_city_share": {
+   "pairs": 226,
+   "on": 45.5369,
+   "off": 55.1854,
+   "diff": 9.6485,
+   "ci95": [
+    6.3552,
+    12.8523
+   ],
+   "test_higher": 147,
+   "test_lower": 69
+  },
+  "t160_own_cities": {
+   "pairs": 226,
+   "on": 5.7035,
+   "off": 5.7478,
+   "diff": 0.0442,
+   "ci95": [
+    -0.2788,
+    0.3628
+   ],
+   "test_higher": 95,
+   "test_lower": 88
+  },
+  "t200_explored_pct": {
+   "pairs": 154,
+   "on": 34.52,
+   "off": 38.8883,
+   "diff": 4.3683,
+   "ci95": [
+    2.4824,
+    6.2449
+   ],
+   "test_higher": 104,
+   "test_lower": 45
+  },
+  "t200_rival_share": {
+   "pairs": 154,
+   "on": 80.7792,
+   "off": 83.9719,
+   "diff": 3.1926,
+   "ci95": [
+    -0.8983,
+    7.4459
+   ],
+   "test_higher": 47,
+   "test_lower": 35
+  },
+  "t200_city_share": {
+   "pairs": 154,
+   "on": 53.0628,
+   "off": 59.5054,
+   "diff": 6.4427,
+   "ci95": [
+    1.9525,
+    10.9355
+   ],
+   "test_higher": 81,
+   "test_lower": 65
+  },
+  "t200_own_cities": {
+   "pairs": 154,
+   "on": 6.6169,
+   "off": 6.2078,
+   "diff": -0.4091,
+   "ci95": [
+    -1.0065,
+    0.1883
+   ],
+   "test_higher": 58,
+   "test_lower": 66
+  },
+  "by_faction": {
+   "Athens": {
+    "pairs": 23,
+    "parked_share_pct_on": 7.35,
+    "t120_explored_diff": 4.366,
+    "win_on": 2,
+    "win_off": 2
+   },
+   "Aztecs": {
+    "pairs": 21,
+    "parked_share_pct_on": 3.73,
+    "t120_explored_diff": 7.0616,
+    "win_on": 2,
+    "win_off": 3
+   },
+   "Byzantium": {
+    "pairs": 27,
+    "parked_share_pct_on": 6.08,
+    "t120_explored_diff": 3.3351,
+    "win_on": 2,
+    "win_off": 4
+   },
+   "Celts": {
+    "pairs": 31,
+    "parked_share_pct_on": 12.43,
+    "t120_explored_diff": 6.9361,
+    "win_on": 11,
+    "win_off": 10
+   },
+   "Egypt": {
+    "pairs": 51,
+    "parked_share_pct_on": 13.01,
+    "t120_explored_diff": 8.168,
+    "win_on": 0,
+    "win_off": 1
+   },
+   "Germany": {
+    "pairs": 26,
+    "parked_share_pct_on": 5.12,
+    "t120_explored_diff": 1.9361,
+    "win_on": 4,
+    "win_off": 4
+   },
+   "India": {
+    "pairs": 32,
+    "parked_share_pct_on": 8.37,
+    "t120_explored_diff": 5.3385,
+    "win_on": 3,
+    "win_off": 3
+   },
+   "Mongols": {
+    "pairs": 23,
+    "parked_share_pct_on": 9.7,
+    "t120_explored_diff": 8.4983,
+    "win_on": 2,
+    "win_off": 2
+   },
+   "Rome": {
+    "pairs": 23,
+    "parked_share_pct_on": 2.7,
+    "t120_explored_diff": 3.252,
+    "win_on": 3,
+    "win_off": 3
+   },
+   "Sparta": {
+    "pairs": 26,
+    "parked_share_pct_on": 6.73,
+    "t120_explored_diff": 4.2995,
+    "win_on": 6,
+    "win_off": 3
+   },
+   "Switzerland": {
+    "pairs": 17,
+    "parked_share_pct_on": 9.61,
+    "t120_explored_diff": 2.5228,
+    "win_on": 1,
+    "win_off": 0
+   }
+  }
+ }
+}

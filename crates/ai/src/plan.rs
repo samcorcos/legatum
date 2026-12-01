@@ -1106,6 +1106,7 @@ impl Planner<'_> {
         let v = self.view();
         if self.decisions.peace_redeclare == 0
             || !v.teams_at_war(v.team, team)
+            || self.overextended_multifront(team)
             || (if self.decisions.peace_pair_scope > 0 {
                 self.endangered_by(team)
             } else {
@@ -1666,6 +1667,18 @@ impl Planner<'_> {
         if captive_tech > 0 && in_time {
             terms.push(("Athenian technology".into(), p * captive_tech / 100));
         }
+        if self.difficulty == AiDifficulty::Hard
+            && self.decisions.science_containment > 0
+            && in_time
+        {
+            let science_pressure = crate::threat::science_pressure(v, owner).total();
+            if science_pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR {
+                terms.push((
+                    "science containment".into(),
+                    p * (science_pressure * 6 / 10) / 100,
+                ));
+            }
+        }
         if in_time {
             let objective_denial = self.rival_objective_denial(city);
             if objective_denial > 0 {
@@ -1927,7 +1940,10 @@ impl Planner<'_> {
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
             return None;
         }
-        if !v.at_war(v.me, city.owner) && !legal_declaration(v, v.team_of(city.owner)) {
+        if !v.at_war(v.me, city.owner)
+            && (!legal_declaration(v, v.team_of(city.owner))
+                || self.multifront_war_blocked(v.team_of(city.owner)))
+        {
             return None;
         }
         // No new campaign begins while the army holds a captured city (`reconcile_campaign`).
@@ -2114,7 +2130,9 @@ impl Planner<'_> {
                     return None;
                 }
                 let team = v.team_of(city.owner);
-                if !v.at_war(v.me, city.owner) && !legal_declaration(v, team) {
+                if !v.at_war(v.me, city.owner)
+                    && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+                {
                     return None;
                 }
                 // Gene `stale_intel`: no new war on a picture too old to trust; a war already
@@ -2373,12 +2391,22 @@ impl Planner<'_> {
         {
             teams.push(*against);
         }
+        // Early science-growth containment: a rival with strong public Science or Athenian
+        // city-base capacity can be considered before the VP-only gate, strictly subject to
+        // home-safety, funded siege-route, and non-outmatched force guardrails below.
+        let science_only_target = self
+            .science_containment_target()
+            .filter(|t| !teams.contains(t));
+        if let Some(t) = science_only_target {
+            teams.push(t);
+        }
         let h = self.plan_horizon();
         teams
             .into_iter()
             .filter(|t| alive(v, *t) && *t != v.team)
             .filter_map(|t| {
                 let at_war = v.teams_at_war(v.team, t);
+                let science_only = science_only_target == Some(t);
                 let progress = v
                     .standings
                     .iter()
@@ -2395,15 +2423,39 @@ impl Planner<'_> {
                                     breach: true,
                                 }
                     });
-                if !at_war && !legal_declaration(v, t) && !breach {
+                if !at_war
+                    && ((!legal_declaration(v, t) && !breach) || self.multifront_war_blocked(t))
+                {
                     return None;
+                }
+                if !at_war && science_only {
+                    // Never open a speculative early science-containment war while defending at
+                    // home or already fighting another living rival.
+                    if self.ctx.threat.iter().any(|threat| *threat > 0)
+                        || v.standings.iter().any(|s| {
+                            s.team != v.team
+                                && s.team != t
+                                && alive(v, s.team)
+                                && v.teams_at_war(v.team, s.team)
+                        })
+                    {
+                        return None;
+                    }
+                    if !self
+                        .campaign_against(t)
+                        .is_ok_and(|outlook| outlook.odds >= self.decisions.contain_min_odds)
+                    {
+                        return None;
+                    }
                 }
                 // A new containment declaration needs a funded route to a city that the
                 // normal siege forecast can take. Otherwise the plan would declare first,
                 // then find no field campaign (or abort it on arrival).
                 // Gene `leader_commit` asks the same of every faction (user, 2026-10-17: "the
                 // AIs should commit to war if they're going to declare it").
+                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war
+                    && !(holder && self.decisions.vp_hold_contain_coalition > 0)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -2417,7 +2469,6 @@ impl Planner<'_> {
                     return None;
                 }
                 // No new long war on a runway under the floor, unless the enemy wins otherwise.
-                let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war && !holder && self.gold_runway().is_some_and(|r| r < self.runway_floor())
                 {
                     return None;
@@ -2485,6 +2536,9 @@ impl Planner<'_> {
                 // The war slows their race only where armies can meet: full effect within 5
                 // hexes of their nearest known city, none beyond 15.
                 let ratio = (coalition * 100 / theirs).min(100);
+                if !at_war && science_only && (own_force <= 0 || coalition * 100 < theirs * 80) {
+                    return None;
+                }
                 let old_army_near = if holder || self.decisions.contain_campaign > 0 {
                     army_near
                 } else {
@@ -2534,6 +2588,19 @@ impl Planner<'_> {
                     ("war footing".into(), c_footing - c0),
                     ("attrition".into(), worn.chance() - deny.chance()),
                 ];
+                if self.difficulty == AiDifficulty::Hard
+                    && self.decisions.science_containment > 0
+                    && ratio > 0
+                    && reach > 0
+                {
+                    let science_pressure = crate::threat::science_pressure(v, t).total();
+                    if science_pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR {
+                        terms.push((
+                            "science containment".into(),
+                            (science_pressure * ratio * reach / 1000).min(120),
+                        ));
+                    }
+                }
                 if let prize @ 1.. = self.busy_front_prize(t) {
                     terms.push(("exposed leader city".into(), prize));
                 }
@@ -2641,6 +2708,23 @@ impl Planner<'_> {
             return Some(lead.team);
         }
         self.hollow_leader()
+    }
+
+    /// A rival team with enough public science-growth pressure (realized Science lead and/or
+    /// discounted Athenian city-base capacity) to consider proportionate early containment
+    /// before VP gates open (Hard only, gated behind `science_containment`).
+    pub(crate) fn science_containment_target(&self) -> Option<TeamId> {
+        if self.difficulty != AiDifficulty::Hard || self.decisions.science_containment == 0 {
+            return None;
+        }
+        let v = self.view();
+        v.standings
+            .iter()
+            .filter(|s| s.team != v.team && alive(v, s.team))
+            .map(|s| (crate::threat::science_pressure(v, s.team).total(), s.team))
+            .filter(|(pressure, _)| *pressure >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR)
+            .max_by_key(|(pressure, team)| (*pressure, std::cmp::Reverse(*team)))
+            .map(|(_, team)| team)
     }
 
     /// A rival close enough to the public VP lead to finish a held goal before
@@ -2950,6 +3034,7 @@ impl Planner<'_> {
         let v = self.view();
         self.snipe_targets()
             .into_iter()
+            .filter(|(_, s)| !self.multifront_war_blocked(v.team_of(s.owner)))
             .map(|(u, s)| {
                 let team = v.team_of(s.owner);
                 // Their Settler founds under every other plan; ours does under this one.
@@ -3017,7 +3102,9 @@ impl Planner<'_> {
                     .any(|c| c.pos.distance(u.pos) <= 3)
         }) {
             let team = v.team_of(target.owner);
-            if !v.teams_at_war(v.team, team) && !legal_declaration(v, team) {
+            if !v.teams_at_war(v.team, team)
+                && (!legal_declaration(v, team) || self.multifront_war_blocked(team))
+            {
                 continue;
             }
             let nearby: Vec<_> = v
@@ -3222,10 +3309,10 @@ impl Planner<'_> {
                         && !self.view().same_team(self.view().me, c.owner)
                         && !c.walls
                         && (self.view().at_war(self.view().me, c.owner)
-                            || crate::opportunity::legal_declaration(
+                            || (crate::opportunity::legal_declaration(
                                 self.view(),
                                 self.view().team_of(c.owner),
-                            ))
+                            ) && !self.multifront_war_blocked(self.view().team_of(c.owner))))
                 })
                 .filter_map(|c| {
                     let distance = self
@@ -3732,8 +3819,36 @@ impl Planner<'_> {
                             && standing.vp + 2 >= highest);
                     let turns = crate::hold::rival_hold_of(v, *against)
                         .map_or(self.plan_horizon(), |h| h.turns_left as i32);
-                    (race && c.value >= next + 100 && self.reachable_war_force_by(*against, turns))
+                    if self.decisions.vp_hold_contain_coalition > 0 {
+                        let hold_contender = standing.victory_hold.is_some()
+                            && v.cities
+                                .iter()
+                                .any(|city| v.team_of(city.owner) == *against)
+                            && self
+                                .ctx
+                                .own_units
+                                .iter()
+                                .filter(|u| u.military && u.kind != UnitKind::Scout)
+                                .count()
+                                >= 2;
+                        let urgent_gap = if standing.victory_hold.is_some() {
+                            c.value > next
+                        } else {
+                            c.value >= next + 100
+                        };
+                        (race
+                            && urgent_gap
+                            && (self.reachable_war_force_by(*against, turns)
+                                || hold_contender
+                                || (standing.victory_hold.is_some()
+                                    && self.busy_leader_front(*against))))
                         .then_some(*against)
+                    } else {
+                        (race
+                            && c.value >= next + 100
+                            && self.reachable_war_force_by(*against, turns))
+                        .then_some(*against)
+                    }
                 }
                 _ => None,
             })
@@ -3757,6 +3872,12 @@ impl Planner<'_> {
                                 && (leader != Some(*against)
                                     || self.reachable_war_force(*against))))
                 }
+                _ => true,
+            });
+        }
+        if self.byz_capital_under_existential_threat().is_some() {
+            candidates.retain(|c| match &c.kind {
+                PlanKind::Campaign { against, .. } => v.teams_at_war(v.team, *against),
                 _ => true,
             });
         }
@@ -3834,7 +3955,16 @@ impl Planner<'_> {
                         }
                         None => Decision::Switch(best, PlanReason::Infeasible),
                         Some(same) => {
-                            let margin = if v.turn < plan.review_turn {
+                            let breaks_passive_for_hold = self.decisions.vp_hold_contain_coalition
+                                > 0
+                                && matches!(plan.kind, PlanKind::Economy | PlanKind::Peace { .. })
+                                && best
+                                    .kind
+                                    .war_target()
+                                    .is_some_and(|t| crate::hold::rival_hold_of(v, t).is_some());
+                            let margin = if breaks_passive_for_hold {
+                                0
+                            } else if v.turn < plan.review_turn {
                                 2 * self.decisions.switch_margin
                             } else {
                                 self.decisions.switch_margin
@@ -4019,6 +4149,7 @@ impl Planner<'_> {
                 };
                 let nominated = self.diplomatic_target() == Some(team)
                     || self.contain_leader() == Some(team)
+                    || self.science_containment_target() == Some(team)
                     || crate::hold::holds(v).iter().any(|h| h.team == team)
                     || (fought == Some(team) && at_war);
                 let progress = 100 * standing.vp / standing.target.max(1);
@@ -4040,6 +4171,7 @@ impl Planner<'_> {
                 } else if !at_war && !legal_declaration(v, team) && !breach {
                     "containment declaration illegal"
                 } else if !at_war
+                    && !(holder && self.decisions.vp_hold_contain_coalition > 0)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)

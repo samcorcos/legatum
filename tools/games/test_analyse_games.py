@@ -276,6 +276,51 @@ class Reviewer(unittest.TestCase):
         self.assertIn("from T22 back to T19", text)
         self.assertIn("rewinds", ag.UPLOAD_ONLY_KEYS)
         self.assertIn("coach_answers", ag.UPLOAD_ONLY_KEYS)
+        self.assertIn("perf", ag.UPLOAD_ONLY_KEYS)
+
+    def test_perf_is_stripped_from_engine_record_and_retained_separately(self):
+        r = record()
+        r["rewinds"] = [{"at": "2026-11-22T19:10:00Z", "from_turn": 22, "to_turn": 19}]
+        r["perf"] = {
+            "v": 1,
+            "load": {"titleMs": 420, "wasmMs": 180, "startToTurn1Ms": 95},
+            "turns": {"early": {"n": 5, "total": {"p50": 20, "p95": 35, "max": 40},
+                                "wasm": {"p50": 12, "p95": 20, "max": 25},
+                                "io": {"p50": 4, "p95": 8, "max": 10},
+                                "commit": {"p50": 4, "p95": 7, "max": 9}}},
+            "env": {"renderer": "2d", "dpr": 2},
+        }
+        engine_record = ag.strip_upload_only(r)
+        self.assertNotIn("perf", engine_record)
+        self.assertNotIn("coach_answers", engine_record)
+        self.assertNotIn("rewinds", engine_record)
+        self.assertIn("metadata", engine_record)
+        self.assertIn("tape", engine_record)
+
+        import json
+        import tempfile
+
+        seen_archive: dict = {}
+        with tempfile.TemporaryDirectory() as d:
+            home = ag.Path(d)
+            fake_bins = {"game_dump": home / "game_dump", "analyze": home / "analyze"}
+
+            def fake_run(cmd, _log, **_kw):
+                if cmd and cmd[0] == str(fake_bins["analyze"]):
+                    seen_archive.update(json.loads(ag.Path(cmd[1]).read_text()))
+                return type("Proc", (), {"returncode": 0, "stdout": "ok\n"})()
+
+            with mock.patch.object(ag, "download", return_value=r), \
+                 mock.patch.object(ag, "engine_bins", return_value=fake_bins), \
+                 mock.patch.object(ag, "run", side_effect=fake_run):
+                game_dir = ag.analyse_game(home, "https://games.example", "tok",
+                                           "games/2026-11/web-perf.json.gz", {"etag": "e1"},
+                                           "final", do_review=False, log=lambda _: None)
+            self.assertEqual(json.loads((game_dir / "perf.json").read_text()), r["perf"])
+            self.assertNotIn("perf", seen_archive)
+            self.assertNotIn("coach_answers", seen_archive)
+            self.assertNotIn("rewinds", seen_archive)
+            self.assertEqual(seen_archive["metadata"]["game_id"], r["metadata"]["game_id"])
 
     def test_crafted_frame_times_are_dropped(self):
         good = {"turn": 3, "frames": 100, "slow_frames": 2, "frame_p95_ms10": 200, "input_p95_ms": 40,

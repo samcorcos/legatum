@@ -389,6 +389,7 @@ fn ui_rules_match_core() {
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,
         "startGold": data::START_GOLD,
         "cityUpkeepFree": data::CITY_UPKEEP_FREE,
+        "cityUpkeepRateCap": data::CITY_UPKEEP_RATE_CAP,
         "resources": resources,
         "improvements": {
             "kinds": improvement_kinds,
@@ -412,6 +413,11 @@ fn ui_rules_match_core() {
         "factionUnitStats": faction_unit_stats,
         "standardUnitStats": standard_unit_stats,
         "unitOrder": UnitKind::ALL.iter().map(|u| format!("{u:?}")).collect::<Vec<_>>(),
+        "unlimitedAirRange": UnitKind::ALL
+            .iter()
+            .filter(|u| data::has_unlimited_air_range(**u))
+            .map(|u| format!("{u:?}"))
+            .collect::<Vec<_>>(),
         "unitNames": UnitKind::ALL
             .iter()
             .map(|u| (format!("{u:?}"), data::unit_name(*u)))
@@ -458,9 +464,8 @@ fn ui_rules_match_core() {
             "builtInNote": data::BUILT_IN_SIEGE_NOTE,
         },
         "mountedMoves": data::MOUNTED_MOVES,
-        "mongolSiegeEra": data::MONGOL_SIEGE_ERA,
         "mongolWallsReason": data::MONGOL_WALLS_REASON,
-        "mongolSiegeReason": data::MONGOL_SIEGE_REASON,
+        "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
         "indirectFire": UnitKind::ALL
@@ -475,6 +480,7 @@ fn ui_rules_match_core() {
         "bomberRange": data::BOMBER_RANGE,
         "jetFighterStrikeRange": data::JET_FIGHTER_STRIKE_RANGE,
         "jetBomberRange": data::JET_BOMBER_RANGE,
+        "stealthBomberRange": data::STEALTH_BOMBER_RANGE,
         "rocketArtilleryRange": data::ROCKET_ARTILLERY_RANGE,
         "mechanisedInfantryMoves": data::MECHANISED_INFANTRY_MOVES,
         "biplaneStrikeRange": data::BIPLANE_STRIKE_RANGE,

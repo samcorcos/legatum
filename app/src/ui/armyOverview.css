@@ -1,0 +1,13 @@
+.co-tabs { display: flex; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
+.co-tabs button[aria-pressed=true] { background: var(--panel-2); border-color: var(--accent); color: var(--accent); }
+.army-summary { margin: 8px 16px; font: 12px/1.4 var(--sans); color: var(--ink-2); }
+.army-table { table-layout: fixed; }
+.army-table th:first-child { width: 20%; }
+.army-table th:last-child { width: 32%; padding: 8px; }
+.army-table td { overflow-wrap: anywhere; }
+.army-table .co-city { flex-wrap: wrap; }
+.army-table .co-city .co-sub { width: 100%; font: 11px var(--sans); }
+.army-upgrades .btn { white-space: normal; text-align: left; }
+.army-upgrades > div + div { margin-top: 8px; }
+.army-table tbody tr { cursor: default; }
+.co-head .co-close { margin-left: auto; }

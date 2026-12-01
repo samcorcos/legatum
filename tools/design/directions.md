@@ -2,15 +2,7 @@
 
 North star (from the user): refined and grand, a real 4X that could succeed Civilization. That means premium, ceremonial, and historically weighty, with rich but restrained materials, beautiful type, and confident negative space. The map should feel like a place, not a diagram.
 
-Mockups (static HTML at 1440x900, built from `tools/design/mockups/build/`):
-
-| Direction | Mockup | Render |
-| --- | --- | --- |
-| A. Imperial Instrument | `mockups/variant-a.html` | `.progress/art/direction-a.png` |
-| B. Atlas of Heirs | `mockups/variant-b.html` | `.progress/art/direction-b.png` |
-| C. Heir's Court (recommended) | `mockups/variant-c.html`, `title-c.html`, `lobby-c.html` | `direction-c.png`, `title-c.png`, `lobby-c.png` |
-
-Rebuild with `node tools/design/mockups/build/build.mjs a b c title-c lobby-c`. The map, scene, and content live in `build/shared.mjs`. Each `variant-*.mjs` holds one direction's map palette, tokens, and CSS.
+Historical design-direction decisions below were settled from three 1440x900 exploration mockups (A. Imperial Instrument, B. Atlas of Heirs, and C. Heir's Court — recommended). The static HTML mockups and their generator under `tools/design/mockups/` have since been retired and removed; this document retains the brand, typography, and direction rules.
 
 ---
 

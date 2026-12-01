@@ -214,20 +214,32 @@ export interface TileView {
   improvement?: TileImprovement | null;
   /** The tile's road links (core `Tile::road`): bit d links to the neighbour in direction d, 64 marks a road tile. Public and always current on explored tiles. Absent = no road. */
   road?: number;
+  /** Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and strategic supply from this tile are 0 while occupied. */
+  blocked?: boolean;
 }
 
 /** A built improvement as the viewer sees it; the upgraded form shows only on the viewer's own tiles. */
 interface TileImprovement {
   kind: ImprovementKind;
   upgraded?: boolean;
+  pillaged?: boolean;
+}
+
+/** What pillaging the tile this unit stands on would yield right now (own units only, when legal). */
+export interface PillagePreview {
+  improvement: ImprovementKind;
+  heal?: number;
+  gold?: number;
 }
 
 /** What building an improvement does, shown with its production option. */
 export interface ImprovementPreview {
   tile: Hex;
   resource: Resource;
-  /** What the tile gains when built, at the owner's current technology. */
+  /** What the tile gains when built (or repaired), at the owner's current technology. */
   gain: Yields;
+  /** True when this item repairs a pillaged improvement (half Production/Gold cost). */
+  repair?: boolean;
   /** The automatic upgrade the owner doesn't have yet. */
   upgrade?: { tech: TechId; name: string; gain: Yields } | null;
 }
@@ -243,6 +255,8 @@ interface DepositView {
   hex: Hex;
   city: CityId | null;
   mined: boolean;
+  pillaged?: boolean;
+  blocked?: boolean;
   supply: number;
 }
 
@@ -328,12 +342,14 @@ export interface UnitView {
   upgrade_held_back?: { to: UnitKind; need: Resource; reason: string } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
   siege?: boolean;
-  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, Mongol era, territory, Gold, Iron). */
+  /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, territory, Gold, Iron). */
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
   /** An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now. */
   heir_of?: PlayerId | null;
+  /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
+  pillage?: PillagePreview | null;
 }
 
 /** Military upkeep effect of building one more of this unit (legatum-ui: every build card shows
@@ -500,6 +516,8 @@ export interface CityView {
   revenue_office_upkeep_savings?: number;
   revenue_office_remittance_gain?: number;
   walls: boolean;
+  /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
+  walls_breached?: boolean;
   walls_level?: number;
   /** Last observed Walls bar and its full size at this level (core `combat::walls_hp`). Hits land on it before the city's HP; it never heals. */
   walls_hp?: number;
@@ -743,6 +761,16 @@ export interface Relation {
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+
+export interface DealSuggestion {
+  acceptable: boolean;
+  /** Signed Gold on the offer: positive = proposer pays AI, negative = AI pays proposer, 0 = no Gold. */
+  gold: number;
+  /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
+  affordable: boolean;
+  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  no_answer?: boolean;
+}
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
 /** The terms of an active Alliance. Leaving before `protected_until` costs Gold and is a betrayal. */
@@ -1021,6 +1049,8 @@ export interface PlayerView {
   standings: TeamStanding[];
   winner: TeamId | null;
   finished: boolean;
+  /** True once a single-player game has been resumed after victory ("One more turn"). */
+  continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
 }
@@ -1181,6 +1211,8 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks on a city ignore enemy Walls, for good (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
+  /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
+  | { type: 'Pillage'; unit: UnitId }
   | { type: 'Action'; action: GameAction }
   /** Give Gold to a living teammate (core `rules::gifts`): it moves after this turn's purchases, capped at the Gold left then. */
   | { type: 'GiveGold'; to: PlayerId; amount: number }
@@ -1327,6 +1359,7 @@ export type Event =
   | { type: 'TileClaimed'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileReleased'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileBought'; city: CityId; owner: PlayerId; tile: Hex; gold: number }
+  | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
   | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward }
@@ -1494,6 +1527,7 @@ export interface GameSetup {
 
 /** The core rule switches the app reads. */
 export interface RuleSwitches {
+  faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
   walls_cost?: number;

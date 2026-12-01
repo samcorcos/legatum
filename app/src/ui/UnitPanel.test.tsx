@@ -253,8 +253,12 @@ it('Fortify persists visibly with its keyboard hint, and Skip is the only other 
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SkipUnit', unit: unit.id }]);
 });
 
-it('a unit locked in a captured city says it is the garrison once, and offers no Move, Disband, Fortify or Skip', async () => {
+it('a unit locked in a captured city says it is the garrison once, and offers no Move, Ranged Attack, Auto-fire, Disband, Fortify or Skip', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  unit.pos = city.pos;
+  unit.ranged = 20;
+  unit.range = 2;
   unit.occupation_lock = (view.me + 1) as typeof unit.occupation_lock;
   unit.standing_order = 'Sleep';
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, selection: { kind: 'unit', id: unit.id } });
@@ -262,9 +266,9 @@ it('a unit locked in a captured city says it is the garrison once, and offers no
   const labels = [...container.querySelectorAll<HTMLButtonElement>('button.act')].map((b) => b.textContent ?? '');
   expect(container.querySelectorAll('[data-testid="occupation-lock"]')).toHaveLength(1);
   expect(container.querySelector('[data-testid="occupation-lock"]')!.textContent).toMatch(/^\s*Garrisoning .+: holding the city down until Peace with /);
-  expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave or disband\.$/);
+  expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave, shoot, or disband\.$/);
   expect(container.textContent).not.toContain('Needs orders');
-  for (const label of ['Move', 'Disband', 'Fortify', 'Skip', 'Auto-explore']) expect(labels.some((l) => l.startsWith(label)), label).toBe(false);
+  for (const label of ['Move', 'Ranged Attack', 'Auto-fire', 'Disband', 'Fortify', 'Skip', 'Auto-explore']) expect(labels.some((l) => l.startsWith(label)), label).toBe(false);
   expect(container.textContent!.match(/holding/g)).toHaveLength(1);
 });
 
@@ -574,3 +578,24 @@ it('says why the upgrade stops short of the newest researched unit', async () =>
   // One quiet line under the upgrade row names the newer unit and the resource it needs.
   expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs Niter');
 });
+
+it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on foot infantry or tanks', async () => {
+  const { HARRYING_HEADLINE, HORSE_MOUNTED, UNIT_STATS } = await import('../data');
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 100 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+
+  for (const kind of HORSE_MOUNTED) {
+    const mounted: UnitView = { ...unit, kind };
+    act(() => root.render(<UnitPanel unit={mounted} view={view} />));
+    expect(container.querySelector('[data-testid="harrying-note"]')?.textContent).toBe(HARRYING_HEADLINE);
+    expect(UNIT_STATS[kind].blurb).toMatch(/Harrying/i);
+  }
+
+  for (const kind of ['Spearman', 'Pikeman', 'Archer', 'EarlyTank', 'Tank', 'MainBattleTank'] as const) {
+    const other: UnitView = { ...unit, kind };
+    act(() => root.render(<UnitPanel unit={other} view={view} />));
+    expect(container.querySelector('[data-testid="harrying-note"]')).toBeNull();
+    expect(UNIT_STATS[kind].blurb).not.toMatch(/Harrying/i);
+  }
+});
+

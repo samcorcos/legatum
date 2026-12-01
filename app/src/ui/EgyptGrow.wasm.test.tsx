@@ -46,6 +46,18 @@ it.skipIf(!available)('offers Egypt a Grow button that sets the Grow project, an
     const costLabels = [...container.querySelectorAll('.prod-cost [aria-label]')].map((e) => e.getAttribute('aria-label'));
     expect(costLabels.length).toBeGreaterThan(0);
     expect(costLabels).not.toContain('Production');
+    // Grow has a Grow-only + Queue button; Gold project does not.
+    const queueGrow = container.querySelector<HTMLButtonElement>('button[aria-label="Queue Grow"]');
+    expect(queueGrow).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Queue Gold project"]')).toBeNull();
+    // Queue a second Grow and a Royal Granary behind Grow: wording switches to single-growth queue transition.
+    act(() => queueGrow!.click());
+    const queueGranary = container.querySelector<HTMLButtonElement>('button[aria-label="Queue Royal Granary"]');
+    expect(queueGranary).not.toBeNull();
+    act(() => queueGranary!.click());
+    expect(container.querySelector('[data-testid="egypt-grow-queue"]')?.textContent).toContain('Grow once, then start the next item');
+    expect(container.querySelector('[data-item="p:Grow"] .queue-count')?.textContent).toBe('×2');
+    expect(container.querySelector('[data-testid="production-queue"]')?.textContent).toContain('Grow once (+1 pop)');
   } finally {
     act(() => root.unmount());
     container.remove();

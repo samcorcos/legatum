@@ -121,8 +121,12 @@ pub(crate) fn determinize_with(
             {
                 tile.resource = t.resource;
             }
+            tile.improved = t.improvement.is_some();
+            tile.pillaged = t.improvement.is_some_and(|imp| imp.pillaged);
         } else {
             tile.owner = None;
+            tile.improved = false;
+            tile.pillaged = false;
         }
         tile.city = None;
     }
@@ -140,6 +144,7 @@ pub(crate) fn determinize_with(
     }
     state.winner = view.winner;
     state.finished = view.finished;
+    state.continued_after_victory = view.continued_after_victory;
     for p in &view.players {
         let player = state.player_mut(p.id);
         player.alive = p.alive;
@@ -274,6 +279,7 @@ pub(crate) fn determinize_with(
                     original_capital: capital,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
+                    walls_breached_by: None,
                     founded_turn: 1,
                     resistance: 0,
                 },
@@ -752,6 +758,7 @@ pub(crate) fn determinize_with(
                     owner: t.owner,
                     ruin: t.ruin,
                     improved: t.improvement.is_some(),
+                    pillaged: t.improvement.is_some_and(|imp| imp.pillaged),
                     city: memories[i].clone(),
                 });
             }
@@ -777,6 +784,7 @@ pub(crate) fn determinize_with(
                         owner: tile.owner,
                         ruin: tile.ruin,
                         improved: tile.improved,
+                        pillaged: tile.pillaged,
                         city: state.city_at(x).map(CityMemory::from),
                     });
                 }
@@ -805,6 +813,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         star_fort: c.star_fort,
         has_workshop: c.has_workshop,
         has_air_defence: c.has_air_defence,
+        walls_breached_by: live.and_then(|l| l.walls_breached_by),
         is_capital: c.is_capital,
     }
 }
@@ -860,6 +869,7 @@ fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
             Default::default()
         },
         occupied_from: (c.owner == me).then_some(c.occupation_lock).flatten(),
+        walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
     };

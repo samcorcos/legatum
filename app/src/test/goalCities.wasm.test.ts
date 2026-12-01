@@ -7,7 +7,6 @@ import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
 import { goalCitiesFixture, type GoalCityMode } from './goalCitiesFixture';
 import { goalCitiesAt, goalCityLine, goalSealFor, tombPublicLine, tombSiteLine, tombSites, tombStatus } from '../goalCities';
-import { bannerTooltip } from '../map/bannerTooltip';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
@@ -34,14 +33,13 @@ describe.skipIf(!available)('goal cities through the engine', () => {
     expect(view.colonias ?? []).toEqual([]);
   });
 
-  it('a rival sees the Colonia, and its banner names it first', () => {
+  it('a rival sees the Colonia, and its tile line explains the scoring', () => {
     const { f, view } = viewOf('romeRival');
     expect(view.colonias).toHaveLength(1);
     expect(view.colonias![0]).toMatchObject({ of: 1, holder: 1, city: f.colonia });
     const city = view.cities.find((c) => c.id === f.colonia)!;
     expect(goalCitiesAt(view, city.id)).toHaveLength(1);
     expect(goalCitiesAt(view, city.id)[0].kind).toBe('colonia');
-    expect(bannerTooltip(view, city).startsWith('Colonia Victrix of')).toBe(true);
     expect(goalCityLine(view, goalCitiesAt(view, city.id)[0])).toBe("Rome's Colonia Victrix: Rome scores 2 VP while holding it. Take the city to take the points.");
   });
 

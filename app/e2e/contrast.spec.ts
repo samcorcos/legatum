@@ -195,7 +195,7 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   // The diplomacy inbox (no AI offers alliances this early). On turn 2 nobody has been met, so the
   // empires list is the one "not met yet" line (unmet empires are hidden, as in the rivals table).
   await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-  const inbox = page.getByRole('complementary', { name: 'Diplomacy', exact: true });
+  const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(inbox).toBeVisible();
   // Audit only what the player sees once it settles: no story card over the inbox and no
   // layout still moving.

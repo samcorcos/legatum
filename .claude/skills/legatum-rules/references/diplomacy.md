@@ -42,7 +42,7 @@ Alliances cost per turn only (designer decision 2026-10-31). Each empire on both
 - **Tests:** `crates/core/tests/diplomacy.rs` (defenders join at once, the call and its answers, lapse, void calls, signing in wartime, guarantees, Peace without the decliner, chains), `crates/ai/tests/proxy_alliances.rs`, WASM behavior checks in `app/src/test/diplomacy.wasm.test.ts`, the card in `app/src/ui/AlliesFight.test.tsx`.
 
 **Offers end when answered or overtaken (2026-10-17, playtest 8.9.2 T20 loop).** An offer (`PeaceProposal`, any kind) records
-the pair's `relation_version`; `resolve_boundary` drops it when declined (`ProposalRejected`, 5-turn cooldown), withdrawn,
+the pair's `relation_version`; `resolve_boundary` drops it when declined (`ProposalRejected`, `PEACE_OFFER_COOLDOWN_TURNS` = 10-turn cooldown for Peace, `DEAL_OFFER_COOLDOWN_TURNS` = 5-turn cooldown for Open Borders and Alliance), withdrawn,
 accepted, expired, or when the pair's relation changed this turn: `ProposalInvalidated` with reason `diplomacy::WAR_ENDS_OFFERS`
 ("War was declared") when the pair is now at War (a surprise war at the start of resolution or a boundary declaration), else
 "Relationship changed" (an Alliance left, bought peace). An Alliance offer that the turn's other diplomacy made impossible
@@ -126,18 +126,18 @@ held, accepted this turn or offered (`TREATY_HELD_PENALTY`, `TreatyBudget`) − 
 (`alliance_war_value` over `DiplomaticAction.new_wars`: a war we would join costs `join_war_value`; an ally who would join our war is worth
 `10 + min(20, edge/5)` (+10 endangered), scaled by how far it can reach the enemy, `helper_reach_percent`: all within 8 hexes, none past 16).
 Offers to us are answered best first against the budget earlier acceptances leave. Refused when the partner is at
-≥60% victory progress, has an active betrayal against us, or the treasury cannot cover
-20 turns of any deficit the upkeep leaves (`TreatyCost::affordable`). **Against a shared
-leader (Hard, gene `coalition_alliance`, 2026-10-07, playtest 8.4)**: when both teams are at war
+≥60% victory progress, has an active betrayal against us, or a non-zero-upkeep alliance cannot be covered for
+20 turns of any deficit the upkeep leaves (`TreatyCost::affordable`; zero-upkeep alliances, including those waived by `PlayerView::alliance_upkeep_waived_by` when either side fights a team close to winning or holding victory, are treated as affordable regardless of treasury in `diplomacy.rs::treaty_cost`). **Against a shared
+leader or active rival hold (Hard, gene `coalition_alliance`, 2026-10-07, playtest 8.4; active-hold extension gated behind opt-in gene `vp_hold_contain_coalition`, default 0 pending paired validation, 2026-11-30, #607)**: when both teams are at war
 with a team counting down, with our diplomatic target, or with the strict public VP leader at 50%
-or more (`diplomacy.rs::shared_leader_war`), the 20-turn treasury test is relaxed for a shared leader (a bankrupt treasury still refuses), the score gains
+or more (`diplomacy.rs::shared_leader_war`), the 20-turn deficit check for non-zero-upkeep alliances is relaxed to solvency and a non-negative treasury (zero-upkeep/waived alliances remain affordable regardless of treasury; bankrupt or negative treasuries still refuse non-zero-upkeep alliances), the score gains
 `leader_war_value` ((leader progress − 40)/2, 0..30), and a partner past 60% is still accepted while
-the leader is 10 points further ahead and the partner under 70%. The AI leaves an Alliance
-only when leaving is free: partner ≥70% progress, a growing aggressor, a lapsed coalition reason,
+the leader is 10 points further ahead and the partner under 70%. When opt-in `vp_hold_contain_coalition` is enabled (`1`) and the partner is not itself holding victory and is already at war with another alive rival actively holding victory (`diplomacy.rs::partner_fights_rival_hold`, even before our own declaration), zero-upkeep alliances waived by `alliance_upkeep_waived_by` stay affordable regardless of treasury while any non-zero-upkeep alliance uses the same solvency-and-non-negative-treasury check, the ≥60% offer refusal and ≥70% free-exit trigger are waived so the coalition partner is accepted and retained, `alliance_opportunity` (foreclosed wars) is zeroed, and `leader_war_value(100)` (+30) is added if `shared_leader_war` is not already active. The AI leaves an Alliance
+only when leaving is free: partner ≥70% progress (unless `partner_fights_rival_hold` with `vp_hold_contain_coalition = 1`), a growing aggressor, a lapsed coalition reason,
 or a forecast bankruptcy. War on an ally is reserved for a coalition leader at ≥90%. An AI waits
 `ALLIANCE_ACQUAINTANCE_TURNS` (15) before offering; human recipients need no signing treasury (`crates/ai/src/diplomacy.rs::alliance_acquainted,treaty_cost`). **Calls to arms (2026-10-23):** an AI answers each call by
 `Planner::call_value` (§5, "Defenders join at once"): `join_war_value(target)` plus 10 per team of the target's side it already fights. `join_war_value` also charges the front the war
-would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). The shared settlement scorer discounts a colony's
+would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). **Alliance war-join bookkeeping (2026-11-30, #592):** `crates/ai/src/threat.rs` counts distinct initiated `war_id`s rather than pairwise War relations so alliance joins do not inflate `wars_declared` or `offensive`. In `crates/ai/src/diplomacy.rs::rival_redeclare_permille`, a war relation is classified as an inherited alliance join (excluding the +250 direct-declaration term) only when an ally on the viewer's side has a War relation with the same enemy and `war_id` on a strictly earlier `effective_turn` (`r.effective_turn < war.effective_turn`). Because `start_war_effects` assigns identical `war_id`, `declarers`, and `effective_turn` to both the direct target and its pre-existing defending allies and `PlayerView` exposes no separate direct-target field, same-turn ties conservatively retain +250 so the direct victim never loses justified redeclaration-risk evidence. The shared settlement scorer discounts a colony's
 site value by 40% per travel turn after the first city, up from 10%, so both UI advice and AI
 value reaching a city before rival borders close (`core::settlement::analyze_sites`,
 `ai::civilians::choose_site`).
@@ -216,14 +216,46 @@ says whether it is on.
   minimum one, as Diplomacy prices it); its sound is the `vpGained` feel call voiced by the card's tier (`sting.notable`, `sting.major` for an Alliance). Tour:
   `app/e2e/tour/deals.spec.ts`.
 - **AI** (`crates/ai/src/deals.rs`, wired into `diplomacy.rs::plan_diplomacy`; every scripted difficulty unless noted,
-  only when `DiplomacyView::deals` is on, so games without deals plan exactly as before). "Losing" a war: an enemy army
-  presses one of our cities (`endangered_by`), a city is collapsing, or our side's public army is at most 70% of theirs;
-  "winning": at least 150% and none of our cities in danger.
+  only when `DiplomacyView::deals` is on for Gold/Open Borders). "Losing" a war (`deals.rs::losing_war`): an enemy army
+  presses one of our cities (`endangered_by`), a city is collapsing, our side's public army is at most 70%
+  (`LOSING_PERCENT`) of theirs, or (when opt-in gene `multifront_war_cap > 0` and fighting 2+ living enemies) our own
+  public army is at most 70% of all active enemies combined (`total_war_enemies_strength`). "Winning"
+  (`deals.rs::winning_war`): our side's public army is at least 150% (`WINNING_PERCENT`) of theirs, none of our cities
+  is in danger, and (when `multifront_war_cap > 0` on 2+ living fronts) our own public army is also at least 150% of all
+  active enemies combined.
   - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20). It pays for a Peace
     it is asked to pay for only while losing, and only up to a third of its free Gold, at most 300.
   - A winning AI asks 25% of the smallest public treasury among the enemy team's empires, at most 250 (no price under
     20): its own Peace offers carry that ask, and it refuses a Peace that pays under half of it (it must still want
-    Peace: with no plan, an army at 130% of the enemy's or more wants it only to leave a coalition's war).
+    Peace: with no plan, an army at 130% of the enemy's or more wants Peace only to leave a coalition's war, or when
+    `multifront_war_cap > 0` to close a secondary front under `overextended_multifront`).
+  - **Multi-front war cap & secondary-front Peace (opt-in candidate `multifront_war_cap`, default `0`, range `0..=1`,
+    pending paired `hill_suite` acceptance; `diplomacy.rs::prospective_war_teams`, `multifront_war_blocked`,
+    `secondary_front_peace_bonus`, `overextended_multifront`; `plan.rs`, `operation.rs`):** when `0` (default),
+    shipped diplomacy behavior is unchanged. When enabled (`1`):
+    - **Prospective war cap:** counts deduplicated living enemies resulting from a declaration — existing active wars,
+      the target, and automatic defender joins from `DiplomaticAction::new_wars`. Blocks any offensive declaration that
+      would create 3+ living fronts (or when already in 2+ wars) unless the target holds a victory countdown
+      (`rival_hold_of`). When already in 1 active war and the target neither holds a countdown nor is the formal public
+      `coalition_target`, also blocks a 2nd offensive front if endangered, collapsing, or our public army is under 90%
+      of current enemies' combined strength. Enforced across all offensive declaration paths (`plan_diplomacy`,
+      Roman/Spartan opening and second-war declarations, capital-coalition declarations, plans, and operations).
+    - **Secondary-front Peace (`overextended_multifront`):** `secondary_front_peace_bonus(other)` is positive whenever
+      we fight 2+ living enemies, `other` does not hold a victory countdown, and either `other` is not our
+      `diplomatic_target` or another active enemy is stronger than `other`, holds a countdown, or is our
+      `diplomatic_target`. Bonus: `+20` per other living enemy, `+15` if outnumbered by combined active enemies,
+      endangered, or collapsing, and `+15` if another active enemy is stronger or urgent. Because `overextended_multifront`
+      means any positive bonus, it applies **even to a dominant army fighting two weak opponents** (not only when
+      losing) so the AI consolidates onto one primary front. When true, it adds the bonus to `peace_terms`, zeros the
+      `"truce forgoes pressing"` penalty, quarters `"rival would redeclare"` (`/ 40` instead of `/ 10`), and bypasses
+      `peace_would_be_broken` (`peace_redeclare`), the `rival_redeclare_percent` veto, the `diplomatic_target` veto,
+      and the no-plan age/130%-strength refusal.
+    - **Remaining vetoes:** secondary-front consolidation still respects countdown holders (`rival_hold_of`, bonus 0),
+      a primary `diplomatic_target` with no stronger/urgent other enemy (bonus 0), Sparta follow-up/chain cities,
+      `leader_peace_continuation_value` (when not endangered by `other`), an active routed plan targeting `other`, an
+      active positive-value campaign, a live forecast city capture, Hard's counterattack on a damaged nearby city,
+      `persist_conquest`/`strike_against`, `primitive_persist_siege`, and (when deals are on and the dominant army
+      still clears `winning_war` overall) refusing unpaid Peace below half its tribute ask.
   - Gold paid to the AI adds a point of treaty score per 10 Gold; it never pays for an Alliance or for Open Borders.
   - Gold its open offers may still pay is held back from the turn's purchases (`Planner::gold_left`), as is Gold it
     agrees to pay.
@@ -238,4 +270,21 @@ says whether it is on.
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
     them for Gold.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
+    `DealGold` in `app/src/ui/DiplomacyPanel.tsx` and `app/src/celebrate/PeaceTalks.tsx`): read-only valuation query against
+    the AI recipient's own fogged `PlayerView` (never mutates brain or game state; available in local/WASM games via
+    `WasmClient::suggestDealGold`, omitted on remote multiplayer clients and for human rivals). Validates the hypothetical
+    incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
+    player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
+    runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
+    read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection and `OpeningBrain`'s
+    rushing Alliance strip), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
+    ("They would not answer ... right now.") distinctly from `Refused` when Easy's lapse drops the response order this turn.
+    Reports a current-turn forecast ("They would accept Peace for 40 Gold now.", "They would pay up to 120 Gold for Peace
+    now.", "They would accept Peace for no Gold now.", "They would not accept Peace right now.", "They would not answer
+    Peace right now.") since wars, treasuries or other offers can change before the AI answers next turn. Gated on legal
+    treaty availability (separately from player Gold affordability) and kept bound to the quoted treaty in `EmpireActions`
+    through stepper/input/mode edits until cleared to No Gold, replaced by another quote, or queued. Taught in the
+    reachable single-step `deals` advisor card (`advisorDiscovery.ts`) when `canSuggestDeal` is true and an eligible AI
+    rival has a legal treaty offer.
 - **Tests:** `crates/core/tests/deals.rs`.

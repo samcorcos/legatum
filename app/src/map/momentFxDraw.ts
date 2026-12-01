@@ -193,7 +193,7 @@ function drawFound(ctx: CanvasRenderingContext2D, f: FxFound, t: number, v: Mome
   const stem = cityStem(v.eraOf(f.owner), cityTier(pop));
   if (!stem) return;
   const scale = v.far ? 1 : cityDrawScale(stem);
-  const box = townBox(v.toScreen(worldOf(f.at)), v.zoom, scale, v.far ? CITY_DROP : cityDrawDrop(scale));
+  const box = townBox(v.toScreen(worldOf(f.at)), v.zoom, scale, v.far ? CITY_DROP : cityDrawDrop());
   const progress = clamp01(dt / FOUND.done);
   const phase = progress < .22 ? 1 : progress < .48 ? 2 : progress < .76 ? 3 : 4;
   const image = phase < 4 ? stageImage(stem, phase, box.s * v.dpr) : townSprite(v.eraOf(f.owner), pop, v.far, box.s * v.dpr)?.img;
@@ -292,7 +292,7 @@ function drawGrow(ctx: CanvasRenderingContext2D, g: FxGrow, t: number, v: Moment
   const stem = cityStem(v.eraOf(city.owner), cityTier(city.population));
   const townScale = v.far ? 1 : cityDrawScale(stem);
   const ringScale = wallDrawScale(townScale);
-  const drop = v.far ? CITY_DROP : cityDrawDrop(townScale);
+  const drop = v.far ? CITY_DROP : cityDrawDrop();
   const px = townBox(c, v.zoom, v.far ? 1 : ringScale).s * v.dpr;
   const ring = !v.far && city.ring ? cityImage(city.ring, spriteSize(px)) : null;
   const sprite = townSprite(v.eraOf(city.owner), city.population, v.far, px);
@@ -449,7 +449,7 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   if (!city?.ring) return;
   const stem = cityStem(v.eraOf(city.owner), cityTier(city.population));
   const scale = wallDrawScale(cityDrawScale(stem));
-  const box = townBox(v.toScreen(worldOf(x.at)), v.zoom, scale, cityDrawDrop(cityDrawScale(stem)));
+  const box = townBox(v.toScreen(worldOf(x.at)), v.zoom, scale, cityDrawDrop());
   const ring = cityImage(city.ring, spriteSize(box.s * v.dpr));
   if (!ring) return;
   const town = townSprite(v.eraOf(city.owner), city.population, false, box.s * v.dpr)?.img ?? null;

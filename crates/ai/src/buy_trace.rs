@@ -1,7 +1,7 @@
 //! Diagnostics only: which planning pass ordered each purchase. Off unless a measurement
-//! (`crates/sim/examples/raze_buy_census.rs`) turns it on for its thread; it never changes an
-//! order. Each pass calls `note` after it may have bought, and the first pass to list a
-//! purchase owns it.
+//! binary (such as `crates/sim/examples/hill_suite.rs` or `crates/sim/examples/matchup_run.rs`)
+//! turns it on for its thread; it never changes an order. Each pass calls `note` after it may
+//! have bought, and the first pass to list a purchase owns it.
 use legatum_core::{CityId, Order, PlayerId, ProductionItem};
 use std::cell::RefCell;
 

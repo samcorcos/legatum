@@ -12,7 +12,7 @@ import { CITY_CANVAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals,
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel } from './chunkCache';
+import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
@@ -103,7 +103,7 @@ const PAD = 72;
 export const CITY_WORLD = 92;
 export const CITY_DROP = 18;
 /** A town's footprint about its hex centre (world units): the land art and ruins beside a town keep clear of it. */
-export const TOWN_OVAL = townOval(CITY_WORLD, CITY_DROP);
+export const TOWN_OVAL = townOval(CITY_WORLD, cityDrawDrop());
 
 const TERRAIN_IDX: Record<Terrain, number> = {
   Ocean: 1,
@@ -379,10 +379,6 @@ export class TerrainCache {
     let dirty = false;
     // Whether the land itself changed (see landChanged): only then are the blurred land fields rebuilt.
     let land = false;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
     const rects: [number, number, number, number][] = [];
     for (let i = 0; i < n; i++) {
       const t = view.tiles[i];
@@ -407,10 +403,6 @@ export class TerrainCache {
       dirty = true;
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
       rects.push([x, y, x, y]);
     }
     this.tiles = view.tiles;
@@ -419,7 +411,7 @@ export class TerrainCache {
     this.ownerEra = ownerEra;
     if (!dirty) return;
     this.cancelJob();
-    if (regions) {
+    if (regions && land) {
       const isCity = (i: number) => cityAt.has(i);
       const tundraNear = (i: number) => [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && view.tiles[j].explored && view.tiles[j].terrain === 'Tundra'; });
       this.regions = regions;
@@ -460,21 +452,11 @@ export class TerrainCache {
   /** Mark chunks stale near changed tiles (blur, displacement and bands reach ~2 hexes; organic sprites a little more). */
   private staleNear(rects: [number, number, number, number][]) {
     const m = Math.max(HEX_SIZE * 2.2, this.organic ? ORGANIC_REACH + HEX_SIZE : 0);
-    if (rects.length > 400) {
-      for (const ch of this.chunks.values()) ch.stale = true;
-      return;
-    }
-    for (const ch of this.chunks.values()) {
-      if (ch.stale) continue;
-      const s = scaleOf(ch.level);
-      const cw = CHUNK / s;
-      const x0 = ch.cx * cw;
-      const y0 = ch.cy * cw;
-      for (const r of rects)
-        if (r[2] + m > x0 && r[0] - m < x0 + cw && r[3] + m > y0 && r[1] - m < y0 + cw) {
-          ch.stale = true;
-          break;
-        }
+    const levels = new Map<number, number>();
+    for (const ch of this.chunks.values()) levels.set(ch.level, CHUNK / scaleOf(ch.level));
+    for (const key of affectedChunkKeys(rects, levels, m)) {
+      const ch = this.chunks.get(key);
+      if (ch) ch.stale = true;
     }
   }
 
@@ -919,9 +901,12 @@ export class TerrainCache {
     // for older ones, and the limit grows with the view, so a big window cannot evict what it shows.
     const ring = need(level, gesture ? 2 : 1);
     const pinned = new Set<string>(ring.map(([cx, cy]) => `${level}:${cx}:${cy}`));
-    if (this.chunks.size > cacheLimit(pinned.size)) {
+    const limit = cacheLimit(pinned.size);
+    const cachedLevels = new Set<number>();
+    for (const c of this.chunks.values()) if (c.level !== STANDIN) cachedLevels.add(c.level);
+    if (this.chunks.size > limit || cachedLevels.size > MAX_CACHED_LEVELS) {
       const entries = [...this.chunks.entries()].map(([key, c]) => ({ key, level: c.level, used: c.used, pinned: pinned.has(key) }));
-      for (const key of evictionPlan(entries, cacheLimit(pinned.size), STANDIN)) { this.dropChunk(key); this.evictions++; }
+      for (const key of evictionPlan(entries, limit, STANDIN)) { this.dropChunk(key); this.evictions++; }
     }
     let missing = 0;
     for (const lv of new Set(level === OVERVIEW ? [level] : [STANDIN, level]))
@@ -935,8 +920,17 @@ export class TerrainCache {
     this.lastWorkMs = performance.now() - t0;
     let stale = 0;
     for (const c of this.chunks.values()) if (c.stale) stale++;
-    this.lastStats = { chunks: this.chunks.size, renders: this.renders, missing, visible: visible.length, exposed, level, wanted, failures: this.failures, pinned: pinned.size, limit: cacheLimit(pinned.size), stale, evictions: this.evictions, workMs: Math.round(this.lastWorkMs), epochs: this.epochs, artRenders: this.artRenders };
+    this.lastStats = { chunks: this.chunks.size, renders: this.renders, missing, visible: visible.length, exposed, level, wanted, failures: this.failures, pinned: pinned.size, limit, stale, evictions: this.evictions, workMs: Math.round(this.lastWorkMs), epochs: this.epochs, artRenders: this.artRenders };
     return pending;
+  }
+
+  /** Release every cached chunk and scratch canvas back to the browser immediately. */
+  dispose() {
+    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+    if (this.scratch) {
+      for (const c of Object.values(this.scratch)) { c.width = 0; c.height = 0; }
+      this.scratch = null;
+    }
   }
 
   // ---------------------------------------------------------------- chunk rendering
@@ -1829,11 +1823,13 @@ export class TerrainCache {
   }
 
   /**
-   * Stamps the towns `near` accepts onto a screen canvas (CSS px transform already set), opaque: the shape of each painted
-   * town and its walls, for art drawn later over the land to cut itself away from (a natural wonder's painting).
+   * Stamps the towns `near` accepts onto a screen canvas in CSS pixels (applying `dpr` scaling), opaque: the shape of
+   * each painted town and its walls, for art drawn later over the land to cut itself away from or sit behind.
    */
   stampTowns(g: CanvasRenderingContext2D, cam: { x: number; y: number; zoom: number }, w: number, h: number, dpr: number, near: (tile: number) => boolean) {
     const far = isFar(HEX_SIZE * cam.zoom);
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [i, ci] of this.cityAt) {
       const t = this.tiles[i];
       if (!t?.explored || this.hold.towns.has(i) || !near(i)) continue;
@@ -1843,6 +1839,7 @@ export class TerrainCache {
       this.drawTown(g, i, ci, cam.zoom * dpr, far);
       g.restore();
     }
+    g.restore();
   }
 
   /** One town in world units about its hex centre, at `s` device px per world px: the mark zoomed out, else the painted town in its ring. */
@@ -1854,7 +1851,7 @@ export class TerrainCache {
     const stem = far ? markStem(tier) : cityStem(era, tier);
     const townScale = far ? 1 : cityDrawScale(stem);
     const ringScale = wallDrawScale(townScale);
-    const drop = far ? CITY_DROP : cityDrawDrop(townScale);
+    const drop = far ? CITY_DROP : cityDrawDrop();
     const size = spriteSize(CITY_WORLD * s * (far ? 1 : Math.max(townScale, ringScale)));
     const img = stem ? cityImage(stem, size) : null;
     const rstem = this.ringStem(i);

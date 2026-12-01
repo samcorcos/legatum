@@ -25,10 +25,15 @@ export function cityDrawScale(stem: string | null): number {
   return base === undefined ? 1 : base * cityScaleData.globalScaleFactor;
 }
 
-/** Keep the highest ordinary roof below the banner block, including a small gap. */
-export function cityDrawDrop(scale: number): number {
-  // 50 rounds up the source y=60 roof offset in world units; -15 leaves 3 units below the banner bottom at -18.
-  return Math.max(18, 50 * scale - 15);
+/** Register the centre of the painted ground footprint to the city's hex centre. */
+export function cityDrawDrop(): number {
+  return 0;
+}
+
+/** Raise the banner rather than displacing the town to clear its highest ordinary roof. */
+export function cityBannerRise(scale: number): number {
+  // Source y=60 is a conservative roof line, about 50 world units above the ground centre.
+  return Math.max(18, 50 * scale + 3);
 }
 
 // Machine Age, World War, Modern and Future wall families added 2026-11-16; refresh the shared glob transform cache.

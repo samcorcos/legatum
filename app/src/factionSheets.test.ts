@@ -47,8 +47,9 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.India.pairs[0].priceDetail).toContain('Production never falls below 3');
     expect(FACTION_SHEETS.India.pairs[1].priceDetail).toContain('all the Gold they make');
     expect(FACTION_SHEETS.India.pairs[2].strength).toContain('Imperial Diwan');
-    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls and buy no Siege before the Medieval era.');
-    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('buy no Siege before the Medieval era');
+    expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls.');
+    expect(FACTION_SHEETS.Mongols.pairs[0].price).not.toContain('buy no Siege');
+    expect(FACTION_SHEETS.Mongols.pairs[1].strength).toContain('Horse-mounted units cost 33% less Production and Gold.');
     expect(FACTION_SHEETS.Athens.lore).toBe('Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.');
     expect(FACTION_SHEETS.Athens.lore).not.toContain('excluded many residents');
     expect(FACTION_GOAL.Mongols.detail()).toContain('Yam Relay Station');
@@ -68,5 +69,14 @@ describe('faction sheets', () => {
     const sheet = FACTION_SHEETS.Byzantium;
     const text = [sheet.identity, sheet.lore, sheet.lose, sheet.counteredBy, ...sheet.pairs.flatMap((p) => [p.strength, p.price ?? ''])].join(' ');
     expect(text).not.toMatch(/Company|Companies|levies|tribute|bought peace/i);
+  });
+
+  it('calibrates complexity by rule-break depth and gives Rome max aggression', () => {
+    expect(FACTION_SHEETS.Rome.ratings.aggression).toBe(5);
+    expect([FACTION_SHEETS.Rome, FACTION_SHEETS.Egypt, FACTION_SHEETS.Celts].map((s) => s.ratings.complexity)).toEqual([5, 5, 5]);
+    expect([FACTION_SHEETS.Athens, FACTION_SHEETS.Switzerland, FACTION_SHEETS.Germany].map((s) => s.ratings.complexity)).toEqual([1, 1, 1]);
+    expect([FACTION_SHEETS.India, FACTION_SHEETS.Byzantium].map((s) => s.ratings.complexity)).toEqual([4, 4]);
+    expect([FACTION_SHEETS.Mongols, FACTION_SHEETS.Sparta].map((s) => s.ratings.complexity)).toEqual([3, 3]);
+    expect(FACTION_SHEETS.Aztecs.ratings.complexity).toBe(2);
   });
 });
