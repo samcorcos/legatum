@@ -68,10 +68,10 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'Library',
   'Walls',
   'GreatLibrary',
-  'Pyramids',
-  'HagiaSophia',
-  'EiffelTower',
-  'IterFusionReactor',
+  'MaribDam',
+  'GrandCanal',
+  'HighlandParkFordPlant',
+  'Fab18',
   'Mill',
   'Forge',
   'Agoge',
@@ -79,8 +79,8 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'Bank',
   'Factory',
   'UpgradeWalls',
-  'RoyalArsenal',
-  'GrandBazaar',
+  'SuezCanal',
+  'VenetianArsenal',
   'ResearchLab',
   'YamRelayStation',
   'ImperialDiwan',
@@ -89,13 +89,15 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'Supermarket',
   'AirDefence',
   'WallsOfConstantinople',
+  'BletchleyPark',
+  'KennedySpaceCenter',
 ];
 /** Every technology in research order: five per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
-export const GREAT_WORK_DESC = 'Complete one of the seven world wonders on a chosen tile. Each can be completed only once in the world. Its holder scores 2 VP, and capturing it transfers those points.';
+export const GREAT_WORK_DESC = 'Complete one of the nine world wonders on a chosen tile. Each can be completed only once in the world. Its holder scores 2 VP, and capturing it transfers those points.';
 export const GREAT_WORK_RULE = 'Complete a world wonder';
 
 const UNIT_DATA = RULES.unitStats as unknown as Record<
@@ -271,13 +273,15 @@ export const BUILDING_STATS: Record<
   StockExchange: { cost: 360, yields: { gold: 6 }, cityStrength: 0, requires: 'Electricity', predecessor: 'Bank', minPopulation: 8, summary: '+6 Gold; upgrades your Bank', blurb: '+6 Gold, on top of the Market and Bank' },
   Factory: { cost: 440, yields: { production: 5 }, cityStrength: 0, requires: 'Industrialization', predecessor: 'Forge', minPopulation: 6, summary: '+5 Production; upgrades your Forge', blurb: '+5 Production' },
   UpgradeWalls: { cost: 240, yields: {}, cityStrength: 0, requires: null, warBuilding: true, summary: '+50 Walls for each new level; repairs the Walls', blurb: 'Adds a Walls level, up to one per era you have reached. Walls never heal, so this repairs them.' },
-  GreatLibrary: { cost: 400, yields: {}, cityStrength: 0, requires: 'Philosophy', summary: 'World wonder: whoever holds its tile scores +2 VP', blurb: 'World wonder: whoever holds its tile scores +2 VP. Requires a Library in this city.' },
-  Pyramids: { cost: 360, yields: { production: 1 }, cityStrength: 0, requires: 'Masonry', summary: 'World wonder: +1 Production and +2 held VP', blurb: 'The Pyramids can be completed once in the world. The holder gains +1 Production in its city and +2 VP.' },
-  HagiaSophia: { cost: 400, yields: { science: 2 }, cityStrength: 0, requires: 'Machinery', summary: 'World wonder: +2 Science and +2 held VP', blurb: 'Hagia Sophia can be completed once in the world. The holder gains +2 Science in its city and +2 VP.' },
-  EiffelTower: { cost: 720, yields: { gold: 3 }, cityStrength: 0, requires: 'Steel', summary: 'World wonder: +3 Gold and +2 held VP', blurb: 'One Eiffel Tower can be completed in the world. The holder gains +3 Gold in its city and +2 VP.' },
-  IterFusionReactor: { cost: 900, yields: { science: 4 }, cityStrength: 0, requires: 'FusionPower', summary: 'World wonder: +4 Science and +2 held VP', blurb: 'The ITER Fusion Reactor can be completed once in the world. The holder gains +4 Science in its city and +2 VP.' },
-  RoyalArsenal: { cost: 600, yields: {}, cityStrength: 0, requires: 'Cannonry', summary: 'World wonder: whoever holds its tile scores +2 VP', blurb: 'World wonder: whoever holds its tile scores +2 VP. Requires a Factory in this city.' },
-  GrandBazaar: { cost: 600, yields: {}, cityStrength: 0, requires: 'Banking', summary: 'World wonder: whoever holds its tile scores +2 VP', blurb: 'World wonder: whoever holds its tile scores +2 VP. Own two Banks; build in one of them.' },
+  MaribDam: { cost: 360, yields: { food: 1 }, cityStrength: 0, requires: 'Masonry', summary: 'World wonder: +1 Food and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Food in its city and +2 VP.' },
+  GreatLibrary: { cost: 400, yields: { science: 1 }, cityStrength: 0, requires: 'Philosophy', summary: 'World wonder: +1 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +1 Science in its city and +2 VP; build it in a city with a Library.' },
+  GrandCanal: { cost: 400, yields: { gold: 2 }, cityStrength: 0, requires: 'Machinery', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP.' },
+  VenetianArsenal: { cost: 600, yields: { production: 2 }, cityStrength: 0, requires: 'MilitaryEngineering', summary: 'World wonder: +2 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Production in its city and +2 VP.' },
+  SuezCanal: { cost: 600, yields: { gold: 2 }, cityStrength: 0, requires: 'Railways', summary: 'World wonder: +2 Gold and +2 held VP', blurb: 'Only one can exist. Its holder gains +2 Gold in its city and +2 VP; it needs two Banks, one in its city.' },
+  HighlandParkFordPlant: { cost: 720, yields: { production: 3 }, cityStrength: 0, requires: 'ReplaceableParts', summary: 'World wonder: +3 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Production in its city and +2 VP; build it in a city with a Factory.' },
+  BletchleyPark: { cost: 780, yields: { science: 3 }, cityStrength: 0, requires: 'Electronics', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
+  KennedySpaceCenter: { cost: 840, yields: { science: 3 }, cityStrength: 0, requires: 'GuidedMissiles', summary: 'World wonder: +3 Science and +2 held VP', blurb: 'Only one can exist. Its holder gains +3 Science in its city and +2 VP.' },
+  Fab18: { cost: 900, yields: { production: 4 }, cityStrength: 0, requires: 'Robotics', summary: 'World wonder: +4 Production and +2 held VP', blurb: 'Only one can exist. Its holder gains +4 Production in its city and +2 VP.' },
   YamRelayStation: { cost: 600, yields: {}, cityStrength: 0, requires: null, summary: `Links cities by road; whoever holds its tile scores ${RULES.factionGoals.Mongols.vp} VP`, blurb: `Each Mongol empire gets one. It lays roads to every city on the map, and whoever holds its tile scores ${RULES.factionGoals.Mongols.vp} VP.` },
   Roadworks: { cost: 140, yields: { gold: 1 }, cityStrength: 0, requires: 'Engineering', summary: '+1 Gold; links cities within 8 tiles (12 with Railways)', blurb: '+1 Gold. Builds roads to cities within 8 tiles, or 12 once you know Railways, including cities founded later. Rivals can use them too.' },
 };
@@ -286,47 +290,47 @@ export const BUILDING_STATS: Record<
 const TECH_BLURB: Record<TechId, string> = {
   Irrigation: "+1 Food in every city",
   BronzeWorking: "Unlocks Workshop",
-  Masonry: "Unlocks Walls and the Pyramids; Quarries +1 Production",
+  Masonry: "Unlocks Walls and the Marib Dam; Quarries +1 Production",
   Currency: "Unlocks Market",
   Writing: "Unlocks Library",
   Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can equip Siege using 1 Iron, covering Walls up to level I.`,
   Engineering: "Unlocks Roadworks and Composite Archer; Archers can upgrade",
   IronWorking: "Unlocks Forge and Cataphract. Mines improve; Horsemen can upgrade",
   CodeOfLaws: "Each city claims its best tile 2 tiles out",
-  Philosophy: "Unlocks the Great Library; +1 Science in every city",
+  Philosophy: "Unlocks the Library of Alexandria; +1 Science in every city",
   Feudalism: "Unlocks Pikeman and Mill; Phalangites can upgrade",
-  Machinery: "Unlocks Crossbowman and Hagia Sophia. Workshops gain 1 Production. Siege covers Walls up to level II",
+  Machinery: "Unlocks Crossbowman and the Grand Canal. Workshops gain 1 Production. Siege covers Walls up to level II",
   Chivalry: "Unlocks Knight and Sparta's Agoge. Cataphracts can upgrade to Knights.",
   Education: "Library → University",
   CropRotation: "Farms and Pastures upgrade; Granaries +1 Food",
   Gunpowder: "Unlocks Musketman and Arquebusier; Pikemen and Crossbowmen can upgrade. Reveals Niter",
   Metallurgy: "Unlocks Cuirassier; Knights can upgrade. Siege covers Walls up to level III",
-  MilitaryEngineering: "Upgrading units costs half the Gold",
-  Banking: "Market → Bank; unlocks Grand Bazaar",
+  MilitaryEngineering: "Unlocks the Venetian Arsenal; upgrading units costs half the Gold",
+  Banking: "Market → Bank",
   PrintingPress: "+1 Science per Library; +1 Gold per Market",
   Rifling: "Unlocks Rifleman; Musketmen can upgrade",
   MilitaryScience: "Unlocks Cavalry; land units cost 10% less Production",
-  Cannonry: "Unlocks Field Cannon and Royal Arsenal; Arquebusiers can upgrade",
+  Cannonry: "Unlocks Field Cannon; Arquebusiers can upgrade",
   Industrialization: "Forge → Factory. Reveals Coal",
-  Railways: "Road start +2 moves. Roadworks link cities within 12 tiles. Mines gain 1 Production",
-  ReplaceableParts: "Unlocks Trench Infantry; Riflemen can upgrade. Factories +2 Production",
+  Railways: "Unlocks the Suez Canal. Road start +2 moves. Roadworks link cities within 12 tiles. Mines gain 1 Production",
+  ReplaceableParts: "Unlocks Trench Infantry and the Highland Park Ford Plant; Riflemen can upgrade. Factories +2 Production",
   Combustion: "Unlocks Early Tank; Cavalry can upgrade. Oil Wells +1 Gold. Reveals Oil",
-  Steel: `Unlocks Howitzer and the Eiffel Tower; Field Cannons can upgrade. Howitzers fire over terrain; their built-in Siege covers Walls up to level V.`,
+  Steel: `Unlocks Howitzer; Field Cannons can upgrade. Howitzers fire over terrain; their built-in Siege covers Walls up to level V.`,
   Flight: `Unlocks Biplane (sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles out, guards ${RULES.biplaneGuardRange}); it lives in a city's hangar`,
   Electricity: "Bank → Stock Exchange",
   MassMobilisation: "Unlocks Infantry; Trench Infantry can upgrade",
   Rocketry: "Unlocks Artillery; Howitzers can upgrade",
   ArmouredWarfare: "Unlocks Tank; Early Tanks can upgrade",
   AirPower: `Unlocks Fighter (guards a city, strikes ${RULES.fighterStrikeRange} tiles out) and Bomber (strikes ${RULES.bomberRange} tiles out); each Biplane can upgrade to either`,
-  Electronics: "University → Research Lab",
+  Electronics: "University → Research Lab; unlocks Bletchley Park",
   MechanisedWarfare: `Unlocks Mechanised Infantry (${RULES.mechanisedInfantryMoves} moves); Infantry can upgrade`,
   CompositeArmour: "Unlocks Main Battle Tank; Tanks can upgrade",
-  GuidedMissiles: `Unlocks Rocket Artillery (strikes ${RULES.rocketArtilleryRange} tiles out) and Air Defence; Artillery can upgrade`,
+  GuidedMissiles: `Unlocks Rocket Artillery (strikes ${RULES.rocketArtilleryRange} tiles out), Air Defence and Kennedy Space Center; Artillery can upgrade`,
   JetEngines: `Unlocks Jet Fighter (strikes ${RULES.jetFighterStrikeRange} tiles out) and Jet Bomber (strikes ${RULES.jetBomberRange} tiles out); Fighters and Bombers can upgrade`,
   GreenRevolution: "Mill → Supermarket",
   AutonomousSystems: "Unlocks Combat Drone and Autonomous Armour; Rocket Artillery and Main Battle Tanks can upgrade. Reveals Silicon",
-  Robotics: "Unlocks Hunter-Killer; Mechanised Infantry can upgrade",
-  FusionPower: "+5 Production in every city. Factories and Research Labs need no Coal or Oil. Unlocks ITER Fusion Reactor",
+  Robotics: "Unlocks Hunter-Killer and Fab 18; Mechanised Infantry can upgrade",
+  FusionPower: "+5 Production in every city. Factories and Research Labs need no Coal or Oil",
   StealthTechnology: "Jet Fighters and Jet Bombers upgrade to Stealth aircraft; hangars hold 3",
   RecursiveAi: "Reveals the map to your team; +20% Production in every city",
 };
@@ -1129,13 +1133,18 @@ export function wonderTileText(building: BuildingKind): string {
   const gives = Object.entries(BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
   return `Whoever holds this tile scores +${GREAT_WORK_VP} VP.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
 }
-export const GREAT_WORKS = ['Pyramids', 'GreatLibrary', 'HagiaSophia', 'GrandBazaar', 'RoyalArsenal', 'EiffelTower', 'IterFusionReactor'] as const;
+/** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */
+export const GREAT_WORKS = ['MaribDam', 'GreatLibrary', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'] as const;
+/** Names that read without "the" ("Bletchley Park", not "the Bletchley Park"). */
+const NO_ARTICLE = new Set(['Walls', 'Bletchley Park', 'Kennedy Space Center', 'Fab 18']);
+/** "the Marib Dam", but "Bletchley Park": a building or wonder name inside a sentence. */
+export const theName = (name: string): string => (NO_ARTICLE.has(name) ? name : `the ${name}`);
 export const isGreatWork = (building: BuildingKind) => (GREAT_WORKS as readonly BuildingKind[]).includes(building);
 export function greatWorkRequirement(building: BuildingKind): [BuildingKind, number] | null {
   switch (building) {
-    case 'RoyalArsenal': return ['Factory', 1];
-    case 'GrandBazaar': return ['Bank', 2];
     case 'GreatLibrary': return ['Library', 1];
+    case 'SuezCanal': return ['Bank', 2];
+    case 'HighlandParkFordPlant': return ['Factory', 1];
     default: return null;
   }
 }

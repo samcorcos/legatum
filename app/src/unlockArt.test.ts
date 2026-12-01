@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS, RULES, techCardEffectsFor } from './data';
 import type { BuildingKind, ImprovementKind, TechId } from './types';
-import { buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
+import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
 
 const BUILDINGS = Object.keys(RULES.buildingNames) as BuildingKind[];
 const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine'];
@@ -17,7 +17,8 @@ const OWED = new Set(['building-wallsofconstantinople']);
 
 function expectedSlugs() {
   const slugs = new Set<string>();
-  for (const b of BUILDINGS) {
+  // The wonders still owed a painting (UNPAINTED_WONDERS) draw their icon until it lands; nothing else may be missing.
+  for (const b of BUILDINGS.filter((b) => !UNPAINTED_WONDERS.includes(b))) {
     slugs.add(buildingArtSlug(b));
     for (const f of FACTIONS) slugs.add(buildingArtSlug(b, f));
   }

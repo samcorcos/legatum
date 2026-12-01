@@ -9,7 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, projectPercent, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, wallsUpgradeName, wallsRepairing } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, projectPercent, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, isGreatWork, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, wallsUpgradeName, wallsRepairing, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -491,7 +491,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
   const switchNote = buildChanged && ((oldItem && oldItem.kind !== 'Project' && d.production_stored > 0) || (option?.production_stored ?? 0) > 0) ? upperFirst([
-    oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${faction === 'Egypt' && oldItem.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into the ${itemName(oldItem, faction)}` : null,
+    oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${faction === 'Egypt' && oldItem.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(oldItem, faction))}` : null,
     !producing ? 'choose a new build' : producing.kind !== 'Project' && option ? `${itemName(producing, faction)} ${option.production_banked > 0 ? 'resumes' : 'starts'} at ${option.production_stored}/${option.cost}` : null,
   ].filter(Boolean).join('; ')) : '';
   // No build because the city can't make what it banked (e.g. a Settler after the city shrank to 1).
@@ -501,7 +501,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const u = unavailable.find((x) => sameItem(x.item, parked.item))!;
     const why = whyUnavailable(u);
     const until = why.growth?.startsWith(`${city.name} grows to`) ? why.growth : `${city.name} can build it again (${lowerFirst(why.short)}${why.growth ? `; ${why.growth}` : ''})`;
-    return `${city.name} keeps the ${parked.progress} ${faction === 'Egypt' && parked.item.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into the ${itemName(parked.item, faction)} until ${until}.`;
+    return `${city.name} keeps the ${parked.progress} ${faction === 'Egypt' && parked.item.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
   })();
   // The Banked line skips what another line already states (the resumed build, the parked item).
   const shownBanks = banks.filter((b) => !(buildChanged && sameItem(b.item, producing)) && b !== parked);
@@ -866,8 +866,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       : `${terrainRemainingCount} terrain tile${terrainRemainingCount === 1 ? '' : 's'} improvable`;
   const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
-      <p>Resources yield their bonus once improved. Strategic deposits supply their resource inside your borders; improving them adds yield and 1 more supply.</p>
-      <p>Pick a Farm, Mine, Lumber Mill or Aquaculture, then click a lit tile on the map.</p>
+      <p>Improve resources for their tile bonuses. Strategic deposits provide supply inside your borders and give {supplyPerMine(faction)} more supply when improved.</p>
+      {terrainPlaceCards.length > 0 && <p>Pick an available terrain improvement, then click a highlighted tile on the map.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>
       Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>
@@ -949,9 +949,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const name = place.improvement
       ? IMPROVEMENT_INFO[place.improvement].name
       : baseItemName({ kind: 'Building', building: place.building! }, faction);
+    // A wonder takes its article ("the Grand Canal"); an improvement reads as its kind ("Build Farm").
+    const named = place.improvement ? name : theName(name);
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
-      <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {name}</p>
-      <p className="city-placement-instruction">Choose a tile for {name}: click a highlighted tile near {city.name}</p>
+      <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {named}</p>
+      <p className="city-placement-instruction">Choose a tile for {named}: click a highlighted tile near {city.name}</p>
       <p className="city-placement-note">{place.improvement ? 'Hover a highlighted tile to see its yield bonus.' : 'Hover a highlighted tile to see what it gives up.'}</p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;

@@ -24,13 +24,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8; uses no resource (it keeps the Bank's Niter) | Electricity |
 | Research Lab (`ResearchLab`) | 360 | +6 Science | Electronics |
 | Factory | 440 | +5 Production; adds 1 Coal and keeps the Forge's Iron (idle without either) | Industrialization |
-| Pyramids (Masonry, Ancient) | 360 (rules 50; was 240) | +1 Production | World wonder, +2 held VP |
-| Great Library (`GreatLibrary`, Philosophy, Classical) | 400 (rules 50; was 600) | — | World wonder, +2 held VP; needs a Library in its city |
-| Hagia Sophia (Machinery, Medieval) | 400 | +2 Science | World wonder, +2 held VP |
-| Grand Bazaar (`GrandBazaar`, Banking, Renaissance) | 600 | — | World wonder, +2 held VP; needs two Banks, including one in its city |
-| Royal Arsenal (`RoyalArsenal`, Ballistics, Industrial) | 600 | — | World wonder, +2 held VP; needs a Factory in its city |
-| Eiffel Tower (Steel, Machine Age) | 720 | +3 Gold | World wonder, +2 held VP |
-| ITER Fusion Reactor (Fusion Power, Future) | 900 | +4 Science | World wonder, +2 held VP |
+| Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +2 held VP |
+| Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder, +2 held VP; needs a Library in its city |
+| Grand Canal (`GrandCanal`, Machinery, Medieval) | 400 | +2 Gold | World wonder, +2 held VP |
+| Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder, +2 held VP |
+| Suez Canal (`SuezCanal`, Railways, Industrial) | 600 | +2 Gold | World wonder, +2 held VP; needs two Banks, including one in its city |
+| Highland Park Ford Plant (`HighlandParkFordPlant`, Replaceable Parts, Machine Age) | 720 | +3 Production | World wonder, +2 held VP; needs a Factory in its city |
+| Bletchley Park (`BletchleyPark`, Electronics, World War) | 780 | +3 Science | World wonder, +2 held VP |
+| Kennedy Space Center (`KennedySpaceCenter`, Guided Missiles, Modern) | 840 | +3 Science | World wonder, +2 held VP |
+| Fab 18 (`Fab18`, Robotics, Future) | 900 | +4 Production | World wonder, +2 held VP |
 
 **Aircraft promote the same way (RULES_VERSION 27, user 2026-11-10):** `Aircraft::xp` (serde default 0, omitted at 0, so old saves load) rides on the temporary map unit that stands in for a plane during the ranged phase (`air::ghost`, written back with its HP), so the ground-unit code runs unchanged: a striker earns the ranged-shot XP (or the city-attack XP, 3, or 10 for the blow that drops the city to 0), an interception is a melee exchange that gives the striker the attacker XP and the guard the defender XP, and the level adds the same 10% of base strength per level to the strike and interception strength as its own breakdown line ("Level N: +X%") in the forecast (`forecast_air_strike` reads `AircraftView::level`) and the resolved Battle alike. XP and level survive the Stealth upgrade and any rebase. Sparta's rule reads on "military", so Spartan aircraft start at level 1 (`promotion::starting_xp`, shared with `unit_with_id`), earn XP +50% and may reach level 6; the War Shrine start bonus is not implemented in code for any unit. A promotion is a `UnitPromoted` event (the aircraft's id) like a ground unit's, and `army::aircraft_value` (Strongest Army) counts the level. A Bomber levels risk-free when nothing intercepts it (accepted by the designer, no limiter). Only the enemy/own-strength term of fight XP doubles on a kill (`unit_fight_xp`). Fights with barbarians award XP only until the first promotion, at the first threshold (`barbarians::BARBARIAN_XP_MAX_LEVEL`, `cap_barbarian_xp`).
 

@@ -262,6 +262,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // Switching to the Settler: the Spearman's progress stays banked, the Settler resumes from its own.
     await panel.getByRole('button', { name: 'Build Settler', exact: true }).click();
     await selectThing(page, 'city', setup.own);
+    // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(panel.getByTestId('production-switch')).toContainText('keeps the 12 Production already put into the Spearman');
     await expect(panel.getByTestId('production-switch')).toContainText('Settler resumes at 38/');
     await shot(page, size, '28b-production-switch');
@@ -276,6 +277,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         productionBanked: [{ item: { kind: 'Unit', unit: 'Settler' }, progress: 38 }] });
       await loadFixture(p2, coreFixture(again.fixture), 2);
       await selectThing(p2, 'city', again.own);
+      // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
       await expect(p2.locator('.city-panel').getByTestId('production-choose')).toContainText('keeps the 38 Production already put into the Settler until');
       await shot(p2, size, '29-production-choose');
     } finally { await parked.close(); }

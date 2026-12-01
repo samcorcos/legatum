@@ -465,7 +465,7 @@ impl Plan<'_> {
             }
             ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
                 match building {
-                    GreatLibrary | RoyalArsenal | GrandBazaar => -100,
+                    GreatLibrary | SuezCanal | VenetianArsenal => -100,
                     Workshop => 350,
                     Granary => {
                         if c.is_capital && self.goal_pending(Faction::Germany) {

@@ -76,7 +76,7 @@ describe('the score check model', () => {
     const goal = card.lines.find((l) => l.key === 'goal')!;
     expect(goal.boxes.reduce((n, b) => n + (b.span ?? 1), 0)).toBe(2);
     expect(goal.boxes[0].icon).toBeTruthy();
-    expect(wonders.detail).toContain('Great Library');
+    expect(wonders.detail).toContain('Library of Alexandria');
   });
 
   it('names a rival holding its target, and how soon it wins', () => {

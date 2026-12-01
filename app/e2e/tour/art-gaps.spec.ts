@@ -34,7 +34,7 @@ for (const size of SIZES) test.describe(`art gaps ${size.name}`, () => {
     const city = s.cities[0];
     await loadFixture(page, coreFixture(s), 12);
     const sites = [ring(city.pos, 2)[1], ring(city.pos, 2)[4], ring(city.pos, 2)[8], ring(city.pos, 2)[10]];
-    const kinds = ['GreatLibrary', 'GrandBazaar', 'RoyalArsenal', 'YamRelayStation'] as const;
+    const kinds = ['GreatLibrary', 'KennedySpaceCenter', 'Fab18', 'YamRelayStation'] as const;
     await page.evaluate(({ indices, cityId, kinds }) => {
       const w = window as unknown as GameWindow & { legatumMap: { camera: { zoom: number }; redraw(): void } };
       const game = w.legatum, state = game.getState(), views = [...state.views!], v = views[state.seat], tiles = [...v.tiles];
@@ -48,7 +48,7 @@ for (const size of SIZES) test.describe(`art gaps ${size.name}`, () => {
       game.getState().select(null);
       w.legatumMap.redraw();
     }, { indices: sites.map((h) => tileIndex(h, s.width, s.height)), cityId: city.id, kinds: [...kinds] });
-    for (const [i, name] of ['great-library', 'grand-bazaar', 'royal-arsenal', 'yam-relay-station'].entries()) {
+    for (const [i, name] of ['library-of-alexandria', 'kennedy-space-center', 'fab-18', 'yam-relay-station'].entries()) {
       await page.evaluate((h) => (window as unknown as GameWindow).legatum.getState().jumpTo(h), sites[i]);
       const spot = await hexPoint(page, sites[i]);
       await page.mouse.move(spot.x - 3, spot.y - 3);

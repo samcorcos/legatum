@@ -419,7 +419,7 @@ describe('feature discovery', () => {
     for (const ineligible of [
       { ...baseCity, is_capital: true },
       { ...baseCity, original_capital: true },
-      { ...baseCity, great_works: ['Pyramids' as const] },
+      { ...baseCity, great_works: ['MaribDam' as const] },
       { ...baseCity, walls_breached: false },
       { ...baseCity, walls: true },
       { ...baseCity, visible: false },

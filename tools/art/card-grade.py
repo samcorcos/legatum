@@ -8,7 +8,7 @@ ungraded neighbours (art audit 2026-11-22). This keeps the graded 256 px paintin
 `app/src/assets/landmarks/<slug>-256.png` and rewrites `app/src/assets/unlocks/<slug>-{256,128,64}.png` with the grade
 undone and the faded ground firmed up, so the card matches its set.
 
-    python3 tools/art/card-grade.py building-pyramids ...      # idempotent: always starts from the landmarks/ copy
+    python3 tools/art/card-grade.py building-greatlibrary ...  # idempotent: always starts from the landmarks/ copy
 """
 import shutil
 import sys

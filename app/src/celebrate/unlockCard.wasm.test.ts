@@ -36,7 +36,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       if (!techHasBenefit(faction, tech)) continue;
       const card = unlockCardFor(view, tech);
       expect(card.tiles.length, `${faction} ${tech}`).toBeGreaterThan(0);
-      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it on a chosen tile; its holder scores \+2 VP\..*)/);
+      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it on a chosen tile: .+its holder scores \+2 VP\..*)/);
     }
   });
 
@@ -44,7 +44,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const sentence = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.sentence).filter(Boolean);
     expect(sentence('India', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Switzerland', 'Masonry')).toEqual([
-      'Build it on a chosen tile; its holder scores +2 VP.',
+      'Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP.',
       'Build an Alpine Redoubt in any city: +15 city strength, more each era. Walls cost 100 Production and give +10 city strength',
     ]);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
@@ -56,7 +56,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Athens', 'Writing')).toEqual(['Build a Lyceum in any city: +6 Science. A Library costs 80 Production and gives +3 Science']);
     expect(sentence('Byzantium', 'Writing')).toEqual(['Build a Library in any city: +3 Science']);
     expect(sentence('India', 'Philosophy')).not.toContain('Build an Academy in any city: +3 Science');
-    // Byzantium researches like everyone; Philosophy still unlocks the Great Library.
+    // Byzantium researches like everyone; Philosophy still unlocks the Library of Alexandria.
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
@@ -70,7 +70,9 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('India', 'CodeOfLaws')).toEqual([]);
     expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production', 'Train a Cataphract in any city: 33 strength, 4 moves']);
     expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 32 strength, 2 moves/);
-    expect(sentence('India', 'Philosophy')[0]).toMatch(/^Build it on a chosen tile; its holder scores \+2 VP\./);
+    expect(sentence('India', 'Philosophy')[0]).toBe('Build it on a chosen tile: +1 Science in its city, and its holder scores +2 VP. Needs a Library in the same city.');
+    expect(sentence('India', 'Railways')).toContain('Build it on a chosen tile: +2 Gold in its city, and its holder scores +2 VP. Needs a Bank in the same city and a second in another city.');
+    expect(sentence('India', 'ReplaceableParts')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
     // A tech that upgrades an improvement says so, as an effect tile (no item behind it).
     const names = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.name);
     expect(names('India', 'CropRotation')).toContain('Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
@@ -108,7 +110,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const view = views.get('Switzerland')!;
     const ctx = contextFromViews(view, view);
     const mine = formatEvent({ type: 'TechResearched', player: view.me, tech: 'Masonry' }, ctx);
-    expect(mine.text).toMatch(/researched Masonry · unlocks Pyramids, Alpine Redoubt$/);
+    expect(mine.text).toMatch(/researched Masonry · unlocks Marib Dam, Alpine Redoubt$/);
     expect(mine.reopenTech).toBe('Masonry');
     expect(formatEvent({ type: 'TechResearched', player: view.me, tech: 'BronzeWorking' }, ctx).text).toMatch(/researched Bronze Working · unlocks Workshop$/);
     // No item: nothing to name. Another empire's tech is theirs.

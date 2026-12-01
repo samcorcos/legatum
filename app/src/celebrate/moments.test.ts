@@ -199,7 +199,7 @@ it('reuses every tier for city growth/founding, research and Great Works', () =>
   const events: Event[] = [
     { type: 'CityGrew', owner: 0, city: city.id, population: 3 },
     { type: 'CityFounded', owner: 0, city: 99, name: 'New Home', at: city.pos },
-    { type: 'ProductionCompleted', city: city.id, owner: 0, item: { kind: 'Building', building: 'RoyalArsenal' } },
+    { type: 'ProductionCompleted', city: city.id, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } },
   ];
   expect(map(events).map((m) => m.tier)).toEqual(['legendary', 'notable', 'minor']);
   const before = structuredClone(view); before.players[0].cities = 0;
@@ -286,15 +286,15 @@ it('a capital taken with a world wonder tells both point gains on one card', () 
   const rival = view.players.find((p) => p.team !== view.team)!;
   const after = structuredClone(view);
   const tile = tileIndex(city.pos, after.width, after.height);
-  after.tiles[tile] = { ...after.tiles[tile], landmark: { building: 'Pyramids', city: city.id, of: rival.id } };
+  after.tiles[tile] = { ...after.tiles[tile], landmark: { building: 'MaribDam', city: city.id, of: rival.id } };
   const events: Event[] = [
     { type: 'CapitalTaken', captor: 0, capital: city.id, name: city.name },
     { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 },
-    { type: 'GreatWorkCompleted', player: 0, of: rival.id, building: 'Pyramids', vp: 2, again: true },
+    { type: 'GreatWorkCompleted', player: 0, of: rival.id, building: 'MaribDam', vp: 2, again: true },
   ];
   const cards = momentsForTurn(events, 0, view, after);
   expect(cards).toHaveLength(1);
-  expect(cards[0].effect).toContain('+2 held VP from Pyramids');
+  expect(cards[0].effect).toContain('+2 held VP from Marib Dam');
   expect(cards[0].deltas).toEqual([{ counter: 'vp', amount: 3 }]);
 });
 
@@ -404,7 +404,7 @@ describe('reward emblems and gain lists', () => {
       [{ type: 'CityCaptured', city: c.id, from: 2, to: 0 }, 'captured'],
       [{ type: 'CityFounded', city: c.id, owner: 0, name: c.name, at: c.pos }, 'founded'],
       [{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Learn 9 technologies' }, 'milestone'],
-      [{ type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Building', building: 'RoyalArsenal' } }, 'greatwork'],
+      [{ type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }, 'greatwork'],
       [{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 3 }, undefined],
     ];
     // A Live goal regained, and one lost, are report lines: no celebration moment.
@@ -506,18 +506,18 @@ describe('world wonder moments', () => {
     const after = structuredClone(view);
     const c = after.cities.find((x) => x.id === cityId)!;
     const index = tileIndex({ q: c.pos.q + 1, r: c.pos.r }, after.width, after.height);
-    after.tiles[index] = { ...after.tiles[index], landmark: { building: 'Pyramids', city: cityId, of } };
+    after.tiles[index] = { ...after.tiles[index], landmark: { building: 'MaribDam', city: cityId, of } };
     return after;
   };
 
   it('a completed wonder carries its VP, its yield and that only one exists', () => {
     const c = city();
     const [card] = momentsForTurn([
-      { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building: 'Pyramids', tile: { q: c.pos.q + 1, r: c.pos.r } } },
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'Pyramids', vp: 2, again: false },
+      { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building: 'MaribDam', tile: { q: c.pos.q + 1, r: c.pos.r } } },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 2, again: false },
     ], 0, view, view);
-    expect(card).toMatchObject({ tier: 'legendary', title: 'Pyramids', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
-    expect(card.effect).toBe(`+2 VP while you hold it · +1 Production in ${c.name} · only one in the world`);
+    expect(card).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(card.effect).toBe(`+2 VP while you hold it · +1 Food in ${c.name} · only one in the world`);
     expect(card.details).toEqual(['Only one in the world: no other empire can build it.']);
   });
 
@@ -525,11 +525,11 @@ describe('world wonder moments', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'Pyramids', vp: 2 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'Pyramids', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, withWonder(c.id, r.id));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Pyramids', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
     expect(moments[0].loss).toBeFalsy();
   });
 
@@ -537,28 +537,28 @@ describe('world wonder moments', () => {
     const c = city(), r = rival();
     const [card] = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'Pyramids', vp: 2, again: true },
+      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, view);
-    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'Pyramids', place: c.name });
+    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'Marib Dam', place: c.name });
   });
 
   it('losing a wonder city is one loss card with the signed VP', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: 0, to: r.id },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'Pyramids', vp: 2 },
-      { type: 'GreatWorkCompleted', player: r.id, of: 0, building: 'Pyramids', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkCompleted', player: r.id, of: 0, building: 'MaribDam', vp: 2, again: true },
     ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Pyramids', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
   });
 
   it('a wonder destroyed with a razed city is a loss card that says it cannot be built again', () => {
     const c = city();
     const [loss] = momentsForTurn([
       { type: 'CityRazed', city: c.id, from: 0, by: rival().id, at: c.pos, ordered: true },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'Pyramids', vp: 2 },
-    ], 0, view, view).filter((m) => m.title === 'Pyramids');
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
+    ], 0, view, view).filter((m) => m.title === 'Marib Dam');
     expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−2 VP · destroyed with its city' });
     expect(loss.details).toContain('It can never be built again.');
   });
@@ -620,7 +620,7 @@ it('the turn report names an empire you have not met as "an unknown empire", cap
   after.diplomacy.met = after.diplomacy.met!.filter((t) => t !== rival.team);
   after.diplomacy.relations = after.diplomacy.relations.filter((r) => r.state !== 'War');
   const ctx = contextFromViews(view, after);
-  const text = formatEvent({ type: 'WonderRaceLost', owner: view.me, winner: rival.id, building: 'Pyramids', city: city.id, production: 0, gold: 0 } as Event, ctx).text;
-  expect(text).toMatch(/^An unknown empire completed the Pyramids first/);
+  const text = formatEvent({ type: 'WonderRaceLost', owner: view.me, winner: rival.id, building: 'MaribDam', city: city.id, production: 0, gold: 0 } as Event, ctx).text;
+  expect(text).toMatch(/^An unknown empire completed the Marib Dam first/);
   expect(ctx.playerFaction?.(rival.id)).toBeUndefined();
 });

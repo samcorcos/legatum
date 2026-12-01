@@ -202,7 +202,7 @@ fn archived_detour_avoids_repeating_a_three_tile_loop() {
             serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
         // A save round trip changes nothing: a fresh brain orders the same from the state and
         // from its reloaded copy. The persistent brain's memory may legitimately differ from a
-        // fresh one (under World Ages, rules 50, it picks the Pyramids on T153 where a fresh brain picks Walls), so
+        // fresh one (under World Ages, rules 50, it picks the Pyramids (now the Marib Dam) on T153 where a fresh brain picks Walls), so
         // the route is driven by the persistent brain, as in a real game.
         assert_eq!(
             route_brain(&state, case.player).orders(&player_view(&state, case.player)),

@@ -26,6 +26,10 @@ export function stageImage(stem: string, n: number, px: number): HTMLImageElemen
   return null;
 }
 
+/** Whether a building has painted construction stages; a world wonder not yet painted (`UNPAINTED_WONDERS`) has none. */
+const staged = new Set([...byKey.keys()].map((k) => k.replace(/-stage\d.*$/, '')));
+export const hasStages = (building: string): boolean => staged.has(`building-${building.toLowerCase()}`);
+
 type Box = { x: number; y: number; s: number };
 type Pt = { x: number; y: number };
 const ink = ATLAS.tone.ink, earth = ATLAS.tone.vellum;
@@ -50,7 +54,8 @@ export function drawConstructionSites(ctx: CanvasRenderingContext2D, view: Playe
     ctx.globalAlpha = view.tiles[site.tile]?.visible ? 1 : .75;
     // Walls footings belong to the town: the terrain cache draws them with it (back half, town, front half).
     if (site.walls) continue;
-    if (far) {
+    // A wonder with no painted stages yet shows the far tier's dashed site badge at every zoom (placeholder art).
+    if (far || !hasStages(site.building)) {
       const r = Math.max(7, hexPx * .5);
       ctx.fillStyle = earth; ctx.strokeStyle = ATLAS.tone.gold; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);

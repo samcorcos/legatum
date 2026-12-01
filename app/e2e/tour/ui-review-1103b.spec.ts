@@ -17,7 +17,7 @@ for (const size of SIZES) test.describe(`ui review 1103b ${size.name}`, () => {
       const views = [...state.views!];
       const v = views[state.seat];
       const tiles = [...v.tiles];
-      tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'Pyramids', city: cityId, of: v.me } };
+      tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'MaribDam', city: cityId, of: v.me } };
       views[state.seat] = { ...v, tiles };
       game.setState({ views, techOpen: false });
     }, { index: tileIndex(ring(city.pos, 2)[1], s.width, s.height), cityId: city.id });
@@ -25,8 +25,8 @@ for (const size of SIZES) test.describe(`ui review 1103b ${size.name}`, () => {
     const [from, to] = kind === 'captured' ? [1, 0] : [0, 1];
     await stageHallReport(page, [
       { type: 'CityCaptured', city: city.id, from, to },
-      { type: 'GreatWorkLost', player: from, of: from, building: 'Pyramids', vp: 2 },
-      { type: 'GreatWorkCompleted', player: to, of: from, building: 'Pyramids', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: from, of: from, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkCompleted', player: to, of: from, building: 'MaribDam', vp: 2, again: true },
     ]);
     await page.waitForTimeout(600);
     await shot(page, size, `m-${kind}-card`);

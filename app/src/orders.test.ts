@@ -199,7 +199,7 @@ describe('errors, pruning, descriptions', () => {
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');
     expect(describeOrder({ type: 'Raze', city: 5 }, v)).toBe('Raze Tithe');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'GreatLibrary' } }, v)).toBe(
-      'Tithe: build Great Library',
+      'Tithe: build Library of Alexandria',
     );
     expect(describeOrder({ type: 'SetResearch', tech: 'Writing' }, v)).toBe('Research Writing');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'RiceStorehouse' } }, v)).toBe('Tithe: build Rice Storehouse');
