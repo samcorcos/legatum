@@ -99,6 +99,9 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
     return hit ? { unit: hit[1] } : null;
   }
   if (/^Farms and Pastures upgrade/.test(label)) return { slug: improvementArtSlug('Farm', true) };
+  if (/^Can build Farms\b/.test(label)) return { slug: improvementArtSlug('Farm') };
+  if (/^Can build Mines\b/.test(label)) return { slug: improvementArtSlug('Mine') };
+  if (/^Can build Aquaculture\b/.test(label)) return { slug: 'effect-irrigation' };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
   // One painting per rule: a row names its own building or improvement, so two rows of a card never share an image.
