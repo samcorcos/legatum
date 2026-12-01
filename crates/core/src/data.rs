@@ -186,13 +186,11 @@ pub const HEIR_COST: i32 = 800;
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;
-/// Siege (user decision 2026-10-22): a Gold upgrade that makes
-/// one land military unit ignore enemy Walls when it attacks a city, for good. The price is this
-/// many Gold for an Ancient unit (the Engineer's old 80 Production, at the upgrade rate of 2 Gold
-/// a Production), scaled by the unit's era like the units themselves (`siege_gold`).
-pub const SIEGE_BASE_GOLD: i32 = 160;
-/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does (user, 2026-10-22:
-/// "not sure" about a resource, so this is the one switch: `false` makes Siege cost Gold only).
+/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade
+/// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
+/// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
+pub const SIEGE_BASE_GOLD: i32 = 0;
+/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does.
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
@@ -926,7 +924,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
-            ("Units can buy Siege: it covers Walls level I", Siege),
+            ("Units can equip Siege: it covers Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
         IronWorking => &[

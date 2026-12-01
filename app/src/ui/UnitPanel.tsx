@@ -138,7 +138,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
   const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
-  const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
+  const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && unit.siege_offer.price.total > 0 && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
     : unit.siege_offer && SIEGE_USES_IRON && (siegeBalance.supply.get('Iron') ?? 0) >= (view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) ? 'No Iron to spare after your queued orders.' : null);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = !roleAction && upgrade && !upgrade.blocker ? 'upgrade'

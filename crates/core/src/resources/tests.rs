@@ -876,14 +876,12 @@ fn siege(unit: UnitId) -> Order {
 }
 
 #[test]
-fn siege_costs_gold_and_one_iron_and_the_unit_acts_next_turn() {
-    let (s, a, _) = siege_game();
+fn siege_costs_zero_gold_and_one_iron_and_the_unit_acts_next_turn() {
+    let (mut s, a, _) = siege_game();
+    s.player_mut(P0).gold = 0;
     let price = crate::rules::siege::price(&s, P0, UnitKind::Spearman).total;
-    assert_eq!(
-        price,
-        data::SIEGE_BASE_GOLD,
-        "an Ancient unit pays the base price"
-    );
+    assert_eq!(price, 0, "Siege costs 0 Gold (Iron supply only)");
+    assert_eq!(data::SIEGE_BASE_GOLD, 0);
     let os = orders(P0, vec![siege(a)]);
     assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
     let (next, events) = resolve_turn(&s, &os);
@@ -892,7 +890,7 @@ fn siege_costs_gold_and_one_iron_and_the_unit_acts_next_turn() {
     assert_eq!(unit.moves_left, 0);
     assert!(events.iter().any(|e| matches!(
         e,
-        Event::SiegeBought { unit, owner, gold } if *unit == a && *owner == P0 && *gold == price
+        Event::SiegeBought { unit, owner, gold } if *unit == a && *owner == P0 && *gold == 0
     )));
     assert_eq!(in_use(&next, P0, Resource::Iron), 1);
     assert_eq!(spare(&next, P0, Resource::Iron, None), 1);
@@ -939,7 +937,7 @@ fn newest_siege_units_beyond_the_supply_go_idle_and_fight_weaker() {
 }
 
 #[test]
-fn siege_asks_for_mathematics_territory_gold_a_land_unit_and_only_once() {
+fn siege_asks_for_mathematics_territory_iron_a_land_unit_and_only_once() {
     let (mut s, a, _) = siege_game();
     let refused = |s: &GameState, unit: UnitId| {
         validate_orders(s, P0, &[siege(unit)])
@@ -947,6 +945,10 @@ fn siege_asks_for_mathematics_territory_gold_a_land_unit_and_only_once() {
             .map(|e| e.message.clone())
     };
     assert_eq!(refused(&s, a), None);
+    // 0 Gold with spare Iron is allowed.
+    let mut poor = s.clone();
+    poor.player_mut(P0).gold = 0;
+    assert_eq!(refused(&poor, a), None);
     // No Mathematics: no Siege, and the card says why.
     let mut early = s.clone();
     early.player_mut(P0).techs.remove(&TechId::Mathematics);
@@ -955,10 +957,6 @@ fn siege_asks_for_mathematics_territory_gold_a_land_unit_and_only_once() {
     let mut abroad = s.clone();
     abroad.units.get_mut(&a).unwrap().pos = at(12, 8);
     assert!(refused(&abroad, a).unwrap().contains("own territory"));
-    // Gold.
-    let mut poor = s.clone();
-    poor.player_mut(P0).gold = 10;
-    assert!(refused(&poor, a).unwrap().contains("Gold"));
     // Scouts and Settlers take none; aircraft are not land units.
     let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(5, 6));
     assert!(refused(&s, scout).unwrap().contains("cannot have Siege"));
@@ -1015,17 +1013,18 @@ fn siege_is_built_in_from_the_industrial_era_never_bought_and_dropped_on_upgrade
 }
 
 #[test]
-fn military_engineering_halves_the_siege_price_and_later_units_pay_more() {
+fn siege_is_zero_gold_across_eras_and_unaffected_by_military_engineering() {
     let (mut s, _, _) = siege_game();
-    let ancient = crate::rules::siege::price(&s, P0, UnitKind::Spearman).total;
+    for kind in [UnitKind::Spearman, UnitKind::Musketman, UnitKind::Infantry] {
+        assert_eq!(data::siege_gold(kind), 0);
+        let p = crate::rules::siege::price(&s, P0, kind);
+        assert_eq!(p.total, 0);
+        assert!(p.parts.is_empty());
+    }
     s.player_mut(P0).techs.insert(TechId::MilitaryEngineering);
-    assert_eq!(
-        crate::rules::siege::price(&s, P0, UnitKind::Spearman).total,
-        ancient / 2
-    );
-    // Era-scaled on the units' own curve: about flat to the Medieval era, dearer after.
-    assert!(data::siege_gold(UnitKind::Musketman) > data::siege_gold(UnitKind::Spearman));
-    assert!(data::siege_gold(UnitKind::Infantry) > data::siege_gold(UnitKind::Musketman));
+    let p = crate::rules::siege::price(&s, P0, UnitKind::Spearman);
+    assert_eq!(p.total, 0);
+    assert!(p.parts.is_empty());
 }
 
 #[test]
@@ -1037,9 +1036,10 @@ fn the_mongols_buy_siege_as_soon_as_they_know_mathematics() {
 }
 
 #[test]
-fn the_unit_card_offers_siege_with_its_price_and_the_reason_it_cannot_be_bought() {
-    let (mut s, a, _) = siege_game();
+fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
+    let (mut s, a, b) = siege_game();
     let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(5, 6));
+    s.player_mut(P0).gold = 0;
     let view = player_view(&s, P0);
     let offer = view
         .units
@@ -1049,8 +1049,9 @@ fn the_unit_card_offers_siege_with_its_price_and_the_reason_it_cannot_be_bought(
         .siege_offer
         .clone()
         .unwrap();
-    assert_eq!(offer.price.total, data::SIEGE_BASE_GOLD);
+    assert_eq!(offer.price.total, 0);
     assert_eq!(offer.blocker, None);
+    assert!(!offer.waits_for_gold);
     assert!(
         view.units
             .iter()
@@ -1059,18 +1060,23 @@ fn the_unit_card_offers_siege_with_its_price_and_the_reason_it_cannot_be_bought(
             .siege_offer
             .is_none()
     );
-    s.player_mut(P0).gold = 3;
-    let poor = player_view(&s, P0)
+    // Exhaust all 2 Iron supply: the third unit's card reports the Iron shortage.
+    let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
+    s.units.get_mut(&a).unwrap().siege = true;
+    s.units.get_mut(&b).unwrap().siege = true;
+    let mut events = Vec::new();
+    update_supply(&mut s, &mut events);
+    let blocked = player_view(&s, P0)
         .units
         .iter()
-        .find(|u| u.id == a)
+        .find(|u| u.id == c)
         .unwrap()
         .siege_offer
         .clone()
         .unwrap();
-    assert!(poor.blocker.unwrap().contains("Gold"));
+    assert!(blocked.blocker.unwrap().contains("Iron"));
+    assert!(!blocked.waits_for_gold);
     // A rival sees the siege gear, never the offer.
-    s.units.get_mut(&a).unwrap().siege = true;
     let rival = player_view(&s, P1);
     if let Some(u) = rival.units.iter().find(|u| u.id == a) {
         assert!(u.siege);
