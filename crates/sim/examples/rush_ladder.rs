@@ -343,6 +343,8 @@ fn play(
     let mut rusher_captures = 0u32;
     // Every capture of an original capital from its holder: (captor seat, turn).
     let mut capital_takes: Vec<(u8, u32)> = Vec::new();
+    // With `--assembly-trace`: every city capture as (turn, city, from, to).
+    let mut city_captures: Vec<(u32, u32, u8, u8)> = Vec::new();
     // After a handover: how the rivals fight the seat (attacks each way, city hits, losses,
     // rival units pressing the seat's cities, army sizes every 10 turns).
     let mut front: BTreeMap<&str, i64> = BTreeMap::new();
@@ -534,6 +536,9 @@ fn play(
                     first_lost.get_or_insert(turn);
                 }
                 Event::CityCaptured { from, to, city, .. } => {
+                    if args.assembly_trace {
+                        city_captures.push((turn, city.0, from.0, to.0));
+                    }
                     if before
                         .cities
                         .get(city)
@@ -601,6 +606,11 @@ fn play(
             "stages": funnel.stages,
             "attacking": funnel.attacking,
             "zero_hp": funnel.zero_hp.iter().map(|z| json!([z.turn, z.player.0, z.target.0, z.stage])).collect::<Vec<_>>(),
+            "factions": setup.players.iter().map(|p| format!("{:?}", p.faction)).collect::<Vec<_>>(),
+            "captures": city_captures,
+            // Final owner of every city a waiting operation found at 0 HP (null: razed or gone).
+            "target_owner_end": funnel.zero_hp.iter().map(|z| z.target).collect::<std::collections::BTreeSet<_>>().into_iter()
+                .map(|c| json!([c.0, state.cities.get(&c).map(|x| x.owner.0)])).collect::<Vec<_>>(),
             "standings": state.players.iter().filter(|p| !p.id.is_barbarian()).map(|p| json!([
                 state.cities_of(p.id).count(),
                 scoring::vp_total(&state, p.id),
