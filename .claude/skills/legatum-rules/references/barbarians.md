@@ -10,7 +10,7 @@ each has a guard, a scout, up to `MAX_RAIDERS` = 4 raiders. A scout that sees a 
 raiders also require the shared terrain LOS check before ordering a shot
 except Howitzers and later guns after half the living empires know Steel; their shots use the
 same indirect-fire check in planning and resolution (`crates/core/src/rules/barbarians.rs::raider_plan`,
-`crates/core/src/rules/battle.rs::check_ranged_attack`, `crates/core/src/los.rs::ranged_clear_with_tech`). Clearing
+`crates/core/src/rules/battle.rs::ranged_target`, `crates/core/src/los.rs::ranged_clear_with_tech`). Clearing
 a camp pays `CAMP_CLEAR_GOLD` = 50 Gold.
 **Units by era** (`barbarians.rs::unit_kinds`, `data.rs::design_stats`): a required technology counts
 once at least half the living empires know it. Melee advances Spearman, Pikeman (Feudalism),
