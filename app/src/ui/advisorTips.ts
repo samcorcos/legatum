@@ -90,9 +90,11 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
         target: build || fallback ? { kind: 'control', name: 'build', value: itemKey(build ?? fallback!) } : null }] };
 }
 
-function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null): Tip | null {
+function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const enemies = v.units.filter((u) => u.military && u.hp > 0 && isThreat(v, u.owner) && rivalTeam(v, u.owner));
   const unit = v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
+    // A unit already told to heal needs no reminder (it stays near the enemy while it rests).
+    && u.standing_order !== 'Heal' && !orders.some((o) => o.type === 'SleepUnit' && o.unit === u.id)
     && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
@@ -124,7 +126,7 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
     return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`,
-      why: city.population > 1 ? `${city.name} loses Food each turn and will shrink.` : `${city.name} uses more Food than it makes.`,
+      why: city.population > 1 ? `${city.name} loses Food each turn and may shrink.` : `${city.name} uses more Food than it makes.`,
       current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `${option.item.kind === 'Project' ? 'Choose' : 'Build'} ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }] };
@@ -242,7 +244,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
     if (view.turn - lastOfKind(tip.kind) < wait) return false;
     return view.turn - lastOther(tip.key) >= TIP_GAP;
   };
-  const tips = [offerTip(view), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), healTip(view, touch, selection), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
+  const tips = [offerTip(view), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), healTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };

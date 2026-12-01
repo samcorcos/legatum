@@ -102,6 +102,10 @@ describe('situational tips', () => {
     unit.occupation_lock = r.id;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
     unit.occupation_lock = null;
+    unit.standing_order = 'Heal';
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
+    unit.standing_order = null;
+    expect(strategyTip(v, {}, false, null, [{ type: 'SleepUnit', unit: unit.id, until_healed: true }])?.id).not.toBe(`tip:heal:${unit.id}`);
     v.diplomacy.relations[0].state = 'Peace';
     expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
   });
@@ -127,7 +131,7 @@ describe('situational tips', () => {
     detail.yields = { ...detail.yields, total: { ...detail.yields.total, food: 0 } };
     granary.yields = { ...granary.yields, total: { ...granary.yields.total, food: 2 } };
     expect(strategyTip(v, {})).toEqual({ id: `tip:food:${city.id}`, title: `${city.name} is starving`,
-      why: `${city.name} loses Food each turn and will shrink.`,
+      why: `${city.name} loses Food each turn and may shrink.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }],
       current: 0, acknowledge: true, tip: true });
@@ -159,7 +163,7 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.id).not.toBe(`tip:food:${city.id}`);
     const losing: Order[] = [{ type: 'SetProduction', city: city.id, item: other.item }];
     expect(strategyTip(v, {}, false, null, losing)).toMatchObject({ id: `tip:food:${city.id}`,
-      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and will shrink.`,
+      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and may shrink.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
     detail.yields.total.food = 0;
@@ -180,7 +184,7 @@ describe('situational tips', () => {
     const clear: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [] }];
     expect(strategyTip(v, {})?.id).not.toBe(`tip:food:${city.id}`);
     expect(strategyTip(v, {}, false, null, clear)).toMatchObject({ id: `tip:food:${city.id}`,
-      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and will shrink.`,
+      title: `${city.name} is starving`, why: `${city.name} loses Food each turn and may shrink.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
     detail.yields.total.food = 0;

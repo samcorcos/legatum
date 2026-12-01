@@ -267,7 +267,9 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   }) ?? [];
   const build = builds[0];
   const item = build?.type === 'SetProduction' ? build.item : build?.type === 'SetProductionQueue' ? build.queue[0] : null;
-  const city = build && 'city' in build ? v.cities.find((c) => c.id === build.city && c.owner === v.me) : null;
+  // Once the player has set that city's production, the build line would be stale: fall back to research.
+  const city = build && 'city' in build && !ctx.orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === build.city)
+    ? v.cities.find((c) => c.id === build.city && c.owner === v.me) : null;
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
   const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
