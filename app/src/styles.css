@@ -3126,7 +3126,8 @@ dialog.settings-modal {
   .forecast .forecast-risk[data-testid='forecast-occupation-lock'] { font-size: 12px; line-height: 1.2; padding: 2px 0; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-bd .bd-row { min-height: 15px; line-height: 15px; }
   /* The lock card also gives up the city-fire sentence's tail (the HP line under the bar already says the fire is included) and some padding. */
-  .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-included { display: none; }
+  /* The walled whole fight keeps it: with its attack split hidden, it is the only line that says the city fire is part of the loss. */
+  .forecast:has([data-testid='forecast-occupation-lock']) .forecast-included { display: none; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-risk { margin-bottom: 3px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .forecast-head { padding: 6px 16px 4px; gap: 2px; }
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) .fside-str { margin: 2px 0; }

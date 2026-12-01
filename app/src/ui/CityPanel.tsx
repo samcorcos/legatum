@@ -835,7 +835,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const autoPickReason = !automating || !autoPick ? null : autoPick.kind === 'Project' && autoPick.project === 'Gold'
     ? 'Earns Gold while further investment would not pay back soon enough. Automate picks again at Ready.'
     : autoPick.kind === 'Project' ? 'Grows sooner to work another tile. Automate picks again at Ready.'
-      : 'Invests in income and useful growth, allowing for build time. Automate picks again at Ready.';
+      : 'Invests in income and useful growth. Automate picks again at Ready.';
   const autoSelect = <button type="button" className="btn" id={`city-automation-${city.id}`} data-advisor="automate"
     aria-label={`Automate ${city.name}`} aria-pressed={!!buildFocus} title="Chooses economic buildings and tile improvements. Your queue goes first."
     disabled={view.finished} onClick={() => editOrders((list) => setCityAutomation(list, city.id, buildFocus ? null : 'Economy'))}>

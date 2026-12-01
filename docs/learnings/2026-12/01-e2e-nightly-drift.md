@@ -1,6 +1,6 @@
 ## 2026-12-01: How the full browser suite drifted, and what to check first
 
-The nightly full Playwright suite (`e2e-nightly.yml`) failed every night from 2026-11-27 with about 60 failing tests in 41 spec files. Pull requests run only the smoke subset, so specs outside it drifted for days. Most failures were stale specs after deliberate app changes; seven were real app bugs (#664).
+The nightly full Playwright suite (`e2e-nightly.yml`) failed every night from 2026-11-27 with about 60 failing tests in 41 spec files. Pull requests run only the smoke subset, so specs outside it drifted for days. Most failures were stale specs after deliberate app changes; eight were real app bugs, fixed in the same pull request (#664).
 
 Causes worth checking first when a spec breaks:
 
