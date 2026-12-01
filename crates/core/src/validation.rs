@@ -352,14 +352,26 @@ fn check_references(state: &GameState) -> Result<(), String> {
             return fail("a team's barbarian camp memory is off the map");
         }
     }
-    if let Some(d) = &state.diplomacy
-        && (d.proposals.iter().any(|p| !player(p.proposer))
+    if let Some(d) = &state.diplomacy {
+        if d.proposals.iter().any(|p| !player(p.proposer))
             || d.replies.iter().any(|r| !player(r.proposal.proposer))
             || d.superseded
                 .iter()
-                .any(|s| !player(s.player) || !player(s.winner)))
-    {
-        return fail("a treaty offer or superseded order names an unknown empire");
+                .any(|s| !player(s.player) || !player(s.winner))
+        {
+            return fail("a treaty offer or superseded order names an unknown empire");
+        }
+        if d.gpt_deals.iter().any(|g| {
+            !player(g.from)
+                || !player(g.to)
+                || g.from == g.to
+                || g.gold_per_turn <= 0
+                || g.gold_per_turn > crate::diplomacy::MAX_DEAL_GPT
+                || g.turns_left == 0
+                || g.turns_left > crate::diplomacy::GPT_DEAL_TURNS
+        }) {
+            return fail("a Gold-per-turn deal has invalid empires, amount or duration");
+        }
     }
     use crate::history::Chronicle;
     let chronicle_ok = |c: &Chronicle| match c {
@@ -690,5 +702,113 @@ mod tests {
         state.players[2].team = state.players[1].team;
         state.setup.players[2].team = state.players[1].team;
         check_state(&state).expect("stale city and team references load");
+    }
+
+    #[test]
+    fn malformed_gpt_deals_are_refused_and_valid_ones_resolve() {
+        use crate::diplomacy::{ActiveGptDeal, GPT_DEAL_TURNS, MAX_DEAL_GPT};
+        use crate::types::PlayerId;
+
+        let base: GameState = serde_json::from_value(saved()).unwrap();
+        let bad_cases = [
+            (
+                "unknown from",
+                ActiveGptDeal {
+                    from: PlayerId(250),
+                    to: PlayerId(1),
+                    gold_per_turn: 5,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "unknown to",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(250),
+                    gold_per_turn: 5,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "same player",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(0),
+                    gold_per_turn: 5,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "zero amount",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    gold_per_turn: 0,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "negative amount",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    gold_per_turn: -5,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "amount above cap",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    gold_per_turn: MAX_DEAL_GPT + 1,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "zero turns_left",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    gold_per_turn: 5,
+                    turns_left: 0,
+                },
+            ),
+            (
+                "turns_left above cap",
+                ActiveGptDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    gold_per_turn: 5,
+                    turns_left: GPT_DEAL_TURNS + 1,
+                },
+            ),
+        ];
+        for (name, deal) in bad_cases {
+            let mut s = base.clone();
+            s.diplomacy.as_mut().unwrap().gpt_deals.push(deal);
+            let err = check_state(&s).expect_err(name);
+            assert!(
+                err.starts_with("The save is damaged: "),
+                "{name}: unexpected error {err}"
+            );
+        }
+
+        // A valid GPT deal passes check_state and resolves cleanly without panic.
+        let mut valid = base;
+        valid
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .gpt_deals
+            .push(ActiveGptDeal {
+                from: PlayerId(0),
+                to: PlayerId(1),
+                gold_per_turn: 5,
+                turns_left: GPT_DEAL_TURNS,
+            });
+        check_state(&valid).expect("valid gpt_deal passes check_state");
+        let (next, _) = crate::resolve_turn(&valid, &BTreeMap::new());
+        check_state(&next).expect("resolved state with valid gpt_deal stays valid");
     }
 }

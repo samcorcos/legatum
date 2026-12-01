@@ -158,6 +158,7 @@ fn decode(encoded: impl AsRef<[i32]>) -> Order {
                 _ => panic!("invalid treaty kind"),
             },
             gold: 0,
+            gold_per_turn: 0,
         },
         11 => Order::RespondToProposal {
             proposal: legatum_core::diplomacy::ProposalId(a as u32),
@@ -511,6 +512,7 @@ mod codec_tests {
                 to: TeamId(3),
                 kind,
                 gold: 0,
+                gold_per_turn: 0,
             };
             assert_round_trip(order);
         }

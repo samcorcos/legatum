@@ -1147,7 +1147,7 @@ pub fn swiss_capture_bounty(state: &GameState, city: &City) -> i32 {
     .min(i64::from(state.player(city.owner).gold.max(0))) as i32
 }
 
-pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
     let mut cities = Yields::ZERO;
     let mut gold = Breakdown::default();
     let mut science = Breakdown::default();
@@ -1226,6 +1226,86 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
         gold,
         science,
     }
+}
+
+/// Actual Gold transferred this turn for each active GPT deal in `state.diplomacy.gpt_deals`.
+/// Each payer's outgoing payments are capped by `available(payer).max(0)` in deal order, so no
+/// Gold is ever created from nothing when a payer is insolvent.
+pub(crate) fn effective_gpt_transfers(
+    state: &GameState,
+    available: impl Fn(crate::types::PlayerId) -> i64,
+) -> Vec<i32> {
+    let Some(d) = state.diplomacy.as_ref() else {
+        return Vec::new();
+    };
+    let mut remaining: std::collections::BTreeMap<crate::types::PlayerId, i64> =
+        std::collections::BTreeMap::new();
+    let mut out = Vec::with_capacity(d.gpt_deals.len());
+    for deal in &d.gpt_deals {
+        if deal.turns_left == 0
+            || deal.gold_per_turn <= 0
+            || !state.player(deal.from).alive
+            || !state.player(deal.to).alive
+        {
+            out.push(0);
+            continue;
+        }
+        let avail = remaining
+            .entry(deal.from)
+            .or_insert_with(|| available(deal.from).max(0));
+        let paid = i64::from(deal.gold_per_turn).min(*avail).max(0) as i32;
+        *avail -= i64::from(paid);
+        out.push(paid);
+    }
+    out
+}
+
+pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+    let mut income = base_player_income(state, p);
+    if let Some(d) = state.diplomacy.as_ref()
+        && d.gpt_deals.iter().any(|deal| {
+            deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
+        })
+    {
+        let transfers = effective_gpt_transfers(state, |payer| {
+            let base = if payer == p {
+                income.gold.total
+            } else {
+                base_player_income(state, payer).gold.total
+            };
+            i64::from(state.player(payer).gold) + i64::from(base)
+        });
+        for (deal, paid) in d.gpt_deals.iter().zip(transfers) {
+            if paid <= 0 {
+                continue;
+            }
+            let turns = if deal.turns_left == 1 {
+                "turn"
+            } else {
+                "turns"
+            };
+            if deal.from == p {
+                income.gold.add(
+                    format!(
+                        "Deal to {} ({} {turns} left)",
+                        data::faction_name(state.player(deal.to).faction),
+                        deal.turns_left
+                    ),
+                    -paid,
+                );
+            } else if deal.to == p {
+                income.gold.add(
+                    format!(
+                        "Deal from {} ({} {turns} left)",
+                        data::faction_name(state.player(deal.from).faction),
+                        deal.turns_left
+                    ),
+                    paid,
+                );
+            }
+        }
+    }
+    income
 }
 
 /// Other living empires that know a tech (what drives its diffusion discount).
