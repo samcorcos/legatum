@@ -9276,6 +9276,7 @@
     "forResource": {
       "Cattle": {
         "kind": "Pasture",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9285,6 +9286,7 @@
       },
       "Coal": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9294,6 +9296,7 @@
       },
       "Copper": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9303,6 +9306,7 @@
       },
       "Iron": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9312,6 +9316,7 @@
       },
       "Niter": {
         "kind": "SaltpetreWorks",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9321,6 +9326,7 @@
       },
       "Oil": {
         "kind": "OilWell",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9330,6 +9336,7 @@
       },
       "Silicon": {
         "kind": "QuartzMine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9339,6 +9346,7 @@
       },
       "Stone": {
         "kind": "Quarry",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9348,6 +9356,7 @@
       },
       "Wheat": {
         "kind": "Farm",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -10147,7 +10156,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 78,
+  "saveVersion": 80,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

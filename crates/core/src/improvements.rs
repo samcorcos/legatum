@@ -1,5 +1,5 @@
 //! Tile improvements (playtest 8, user decision 2026-10-04; non-resource terrain improvements
-//! added in rules 78, #526): no Builder units. A city builds an improvement as a production item
+//! added in rules 80, #526): no Builder units. A city builds an improvement as a production item
 //! that names one tile it owns and works. A resource tile yields its bonus only once improved,
 //! eligible non-resource terrain can also be improved, and tile improvements upgrade by themselves
 //! with technology (no re-building).
@@ -8,13 +8,14 @@
 //! - Resource improvements: Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron,
 //!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). A hidden strategic
 //!   deposit cannot be targeted as a resource improvement until revealed.
-//! - Non-resource terrain improvements (rules 78): Farm on bare Grassland/Plains (Irrigation ->
+//! - Non-resource terrain improvements (rules 80): Farm on bare Grassland/Plains (Irrigation ->
 //!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working, plus +1 Production with
-//!   Railways; if a hidden strategic deposit is later revealed on an already-improved tile, only a
-//!   matching improvement kind carries over — bare-Hill Mine -> Iron/Coal Mine — while mismatched
-//!   terrain improvements such as Farm on Oil/Niter, Lumber Mill on Coal, or Mine on Silicon are
-//!   cleared), Lumber Mill on Forest (Machinery -> Railways), and Aquaculture on Coast (Green
-//!   Revolution, +2 Food, un-pillageable).
+//!   Railways; `Tile::terrain_improvement` records the built terrain kind so on hidden-resource
+//!   reveal or ownership transfer, a matching kind carries over — bare-Hill Mine -> Iron/Coal Mine
+//!   — while a mismatched terrain improvement keeps paying its terrain yield without granting free
+//!   resource yields or supply until replaced by building the resource works), Lumber Mill on
+//!   Forest (Machinery -> Railways), and Aquaculture on Coast (Green Revolution, +2 Food,
+//!   un-pillageable).
 //! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
 //! - An improved tile yields its improvement/resource bonus, plus its upgrade bonus once the owner
@@ -96,9 +97,27 @@ pub fn kind_for_tile(tile: &Tile, knows: impl Fn(TechId) -> bool) -> Option<Impr
     }
 }
 
-/// The improvement kind standing on `tile` in `state`, resolved from its owner's tech knowledge
-/// (so hidden strategic resources are not leaked before their owner reveals them).
-pub fn tile_kind(state: &GameState, tile: &Tile) -> Option<ImprovementKind> {
+/// Whether `tile`'s improvement satisfies `resource` (either built as a resource improvement,
+/// or a matching terrain improvement such as a bare-Hill Mine on Iron/Coal).
+pub fn has_resource_improvement(tile: &Tile, resource: Resource) -> bool {
+    tile.improved
+        && tile
+            .terrain_improvement
+            .is_none_or(|k| k == kind_for(resource))
+}
+
+/// The improvement kind standing on `tile` in `state` given an explicit `terrain_improvement`
+/// record (live tile or fogged `TileMemory`). When a mismatched terrain improvement sits on a
+/// revealed resource (e.g. a Farm on Oil), returns the standing terrain improvement until the
+/// resource improvement is built over it.
+pub fn tile_kind_with(
+    state: &GameState,
+    tile: &Tile,
+    terrain_improvement: Option<ImprovementKind>,
+) -> Option<ImprovementKind> {
+    if let Some(kind) = terrain_improvement {
+        return Some(kind);
+    }
     if let Some(owner) = tile.owner {
         let techs = &state.player(owner).techs;
         kind_for_tile(tile, |tech| techs.contains(&tech))
@@ -107,6 +126,12 @@ pub fn tile_kind(state: &GameState, tile: &Tile) -> Option<ImprovementKind> {
             .map(kind_for)
             .or_else(|| terrain_kind(tile.terrain))
     }
+}
+
+/// The improvement kind standing on `tile` in `state`, resolved from its owner's tech knowledge
+/// (so hidden strategic resources are not leaked before their owner reveals them).
+pub fn tile_kind(state: &GameState, tile: &Tile) -> Option<ImprovementKind> {
+    tile_kind_with(state, tile, tile.terrain_improvement)
 }
 
 /// The improvement's name before and after its upgrade.
@@ -162,6 +187,14 @@ pub fn upgraded(kind: ImprovementKind, knows: impl Fn(TechId) -> bool) -> bool {
     upgrade_tech(kind).is_some_and(knows)
 }
 
+/// Whether `Railways` adds +1 Production to the improved form of `resource` (Mines and Quartz Mines).
+pub fn railways_boosts_resource(resource: Resource) -> bool {
+    matches!(
+        resource,
+        Resource::Copper | Resource::Iron | Resource::Coal | Resource::Silicon
+    )
+}
+
 /// Base yield added by a non-resource terrain improvement before its auto-upgrade.
 pub fn terrain_base_yields(kind: ImprovementKind) -> Yields {
     match kind {
@@ -193,33 +226,6 @@ pub fn terrain_yields(kind: ImprovementKind, knows: impl Fn(TechId) -> bool) -> 
     y
 }
 
-/// Whether a non-resource terrain improvement on `terrain` matches the resource improvement for
-/// `resource` (currently only a bare-Hill Mine carrying over into an Iron or Coal Mine).
-pub fn terrain_matches_resource(terrain: Terrain, resource: Resource) -> bool {
-    terrain_kind(terrain) == Some(kind_for(resource))
-}
-
-/// Clear mismatched terrain improvements on tiles owned by `player` when `tech` reveals a hidden
-/// strategic resource. Matching improvements (bare-Hill Mine -> Iron/Coal Mine) carry over;
-/// mismatched ones (Grassland/Plains Farm on Oil/Niter, Forest Lumber Mill on Coal, bare-Hill
-/// Mine on Silicon) are cleared so a newly revealed deposit never silently converts an unrelated
-/// terrain improvement into a free resource improvement.
-pub fn clear_mismatched_on_reveal(state: &mut GameState, player: PlayerId, tech: TechId) {
-    for t in &mut state.map.tiles {
-        if t.owner != Some(player) || !t.improved {
-            continue;
-        }
-        let Some(r) = t.resource else {
-            continue;
-        };
-        if resources::stats(r).revealed_by == Some(tech) && !terrain_matches_resource(t.terrain, r)
-        {
-            t.improved = false;
-            t.pillaged = false;
-        }
-    }
-}
-
 /// The upgrade's extra yield: one more of the resource's main yield.
 pub fn upgrade_yields(resource: Resource) -> Yields {
     if resource == Resource::Oil {
@@ -244,11 +250,7 @@ pub fn resource_yields(resource: Resource, knows: impl Fn(TechId) -> bool) -> Yi
     if upgraded(kind_for(resource), &knows) {
         y += upgrade_yields(resource);
     }
-    if matches!(
-        resource,
-        Resource::Copper | Resource::Iron | Resource::Coal | Resource::Silicon
-    ) && knows(TechId::Railways)
-    {
+    if railways_boosts_resource(resource) && knows(TechId::Railways) {
         y.production += 1;
     }
     y
@@ -273,7 +275,16 @@ pub fn pillage_payout(kind: ImprovementKind, era: u8) -> (i32, i32) {
     }
 }
 
-/// Whether building an improvement on `tile` is repairing a pillaged improvement (half cost).
+/// Whether building `kind` on `tile` is repairing a matching pillaged improvement (half cost).
+/// Replacing a pillaged mismatched terrain improvement with a resource improvement is a new build.
+pub fn is_repair_kind(state: &GameState, tile: Hex, kind: ImprovementKind) -> bool {
+    state
+        .map
+        .get(tile)
+        .is_some_and(|t| t.improved && t.pillaged && tile_kind(state, t) == Some(kind))
+}
+
+/// Whether building the tile's current improvement on `tile` is repairing a pillaged improvement.
 pub fn is_repair(state: &GameState, tile: Hex) -> bool {
     state
         .map
@@ -283,22 +294,32 @@ pub fn is_repair(state: &GameState, tile: Hex) -> bool {
 
 /// Extra yields from a tile's improvement (resource or non-resource terrain).
 /// A city centre counts as improving its own resource, but never counts as a terrain improvement.
+/// When a mismatched terrain improvement sits on a revealed resource (e.g. a Farm on Oil), the
+/// tile keeps paying its terrain improvement yield until the resource improvement is built over it.
 pub fn tile_improvement_yields(
     tile: &Tile,
     centre: bool,
     knows: impl Fn(TechId) -> bool,
 ) -> Yields {
     if let Some(r) = tile.resource.filter(|r| resources::known(*r, &knows)) {
-        return if (tile.improved && !tile.pillaged) || centre {
-            resource_yields(r, knows)
-        } else {
-            Yields::ZERO
-        };
+        if centre || (has_resource_improvement(tile, r) && !tile.pillaged) {
+            return resource_yields(r, knows);
+        }
+        if !centre
+            && tile.improved
+            && !tile.pillaged
+            && let Some(kind) = tile.terrain_improvement
+        {
+            return terrain_yields(kind, knows);
+        }
+        return Yields::ZERO;
     }
     if !centre
         && tile.improved
         && !tile.pillaged
-        && let Some(kind) = terrain_kind(tile.terrain)
+        && let Some(kind) = tile
+            .terrain_improvement
+            .or_else(|| terrain_kind(tile.terrain))
     {
         return terrain_yields(kind, knows);
     }
@@ -352,7 +373,7 @@ pub fn check<R: economy::Reason>(
                 )
             }));
         }
-        if t.improved && !t.pillaged {
+        if has_resource_improvement(t, resource) && !t.pillaged {
             return Some(R::word(|| {
                 format!("{} is already improved", resources::name(resource))
             }));
@@ -390,7 +411,8 @@ pub fn check<R: economy::Reason>(
 
 /// Every improvement this city could build or repair now, nearest ring first then hex order:
 /// its worked tiles (known resource or eligible non-resource terrain) that are unoccupied and
-/// either unimproved or pillaged.
+/// either unimproved, pillaged, or holding a mismatched terrain improvement under a newly revealed
+/// resource.
 pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
     let techs = &state.player(city.owner).techs;
     let knows = |t: TechId| techs.contains(&t);
@@ -414,9 +436,38 @@ pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
     out
 }
 
-/// Mark the tile improved and clear any pillaged state (the completed item).
-pub fn complete(state: &mut GameState, tile: Hex) {
+/// Mark `tile` improved with `kind` and clear any pillaged state (the completed item).
+/// Records `terrain_improvement` when built as a non-resource terrain improvement, and clears it
+/// when built as a resource improvement.
+pub fn complete_kind(state: &mut GameState, tile: Hex, kind: ImprovementKind) {
+    let is_resource = state.map.get(tile).is_some_and(|t| {
+        t.resource.is_some_and(|r| {
+            let known = t
+                .owner
+                .is_none_or(|o| resources::known_to(r, &state.player(o).techs));
+            known && kind_for(r) == kind
+        })
+    });
     if let Some(t) = state.map.get_mut(tile) {
+        t.improved = true;
+        t.pillaged = false;
+        t.terrain_improvement = if is_resource { None } else { Some(kind) };
+    }
+}
+
+/// Mark the tile improved using its owner's applicable improvement kind (convenience for tests).
+pub fn complete(state: &mut GameState, tile: Hex) {
+    let kind = state.map.get(tile).and_then(|t| {
+        if let Some(owner) = t.owner {
+            let techs = &state.player(owner).techs;
+            kind_for_tile(t, |tech| techs.contains(&tech))
+        } else {
+            t.resource.map(kind_for).or_else(|| terrain_kind(t.terrain))
+        }
+    });
+    if let Some(kind) = kind {
+        complete_kind(state, tile, kind);
+    } else if let Some(t) = state.map.get_mut(tile) {
         t.improved = true;
         t.pillaged = false;
     }

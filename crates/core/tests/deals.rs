@@ -50,6 +50,7 @@ fn propose(to: u8, kind: TreatyKind, gold: i32) -> Order {
         to: TeamId(to),
         kind,
         gold,
+        gold_per_turn: 0,
     }
 }
 
@@ -393,4 +394,277 @@ fn gold_gifts_reach_a_met_empire_not_at_war() {
     let mut s = s;
     s.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
     assert!(errors(&s, 0, &[gift(1)])[0].contains("is not on your team"));
+}
+
+fn propose_gpt(to: u8, kind: TreatyKind, gold: i32, gold_per_turn: i32) -> Order {
+    Order::ProposeTreaty {
+        to: TeamId(to),
+        kind,
+        gold,
+        gold_per_turn,
+    }
+}
+
+#[test]
+fn gpt_deal_transfers_for_ten_turns_updates_breakdown_and_expires() {
+    // 3 Swiss empires with 1000 Gold each -> +10 GPT interest each.
+    let mut s = game(3, true);
+    for p in &mut s.players {
+        p.gold = 1000;
+    }
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 4)])],
+    );
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+
+    // Active GPT deal starts with 10 turns_left and shows in view & economy breakdown.
+    let d = s.diplomacy.as_ref().unwrap();
+    assert_eq!(d.gpt_deals.len(), 1);
+    assert_eq!(d.gpt_deals[0].turns_left, diplomacy::GPT_DEAL_TURNS);
+    assert_eq!(d.gpt_deals[0].gold_per_turn, 4);
+
+    let v0 = player_view(&s, PlayerId(0));
+    let v1 = player_view(&s, PlayerId(1));
+    let v2 = player_view(&s, PlayerId(2));
+    assert_eq!(v0.diplomacy.gpt_deals.len(), 1);
+    assert_eq!(v1.diplomacy.gpt_deals.len(), 1);
+    // Third party does not see private GPT deal.
+    assert!(v2.diplomacy.gpt_deals.is_empty());
+    assert!(
+        v0.economy
+            .gold_per_turn
+            .parts
+            .iter()
+            .any(|(label, amt)| label.contains("Deal to") && *amt == -4)
+    );
+    assert!(
+        v1.economy
+            .gold_per_turn
+            .parts
+            .iter()
+            .any(|(label, amt)| label.contains("Deal from") && *amt == 4)
+    );
+
+    // Step 10 turns: each turn transfers 4 GPT and decrements turns_left until removed after turn 10.
+    for remaining in (1..=10).rev() {
+        assert_eq!(
+            s.diplomacy.as_ref().unwrap().gpt_deals[0].turns_left,
+            remaining
+        );
+        let inc0 = economy::player_income(&s, PlayerId(0)).gold.total;
+        let inc1 = economy::player_income(&s, PlayerId(1)).gold.total;
+        let g0 = s.player(PlayerId(0)).gold;
+        let g1 = s.player(PlayerId(1)).gold;
+        let (next, _) = step(&s, &[]);
+        assert_eq!(next.player(PlayerId(0)).gold, g0 + inc0);
+        assert_eq!(next.player(PlayerId(1)).gold, g1 + inc1);
+        s = next;
+    }
+    assert!(s.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+    assert!(
+        !economy::player_income(&s, PlayerId(0))
+            .gold
+            .parts
+            .iter()
+            .any(|(label, _)| label.contains("Deal to"))
+    );
+}
+
+#[test]
+fn gpt_deal_cancels_immediately_on_war() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.gold = 1000;
+    }
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 4)])],
+    );
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert_eq!(s.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
+
+    // Declaring surprise war cancels the GPT deal immediately before economy resolves!
+    let (after_war, _) = step(&s, &[(0, vec![war(1)])]);
+    assert!(after_war.at_war(PlayerId(0), PlayerId(1)));
+    assert!(after_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+}
+
+#[test]
+fn gpt_deal_cancels_immediately_on_elimination() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.gold = 1000;
+    }
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 4)])],
+    );
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert_eq!(s.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
+
+    // Remove payer's only settler so check_elimination eliminates them before process_cities.
+    let settler_ids: Vec<UnitId> = s.units_of(PlayerId(0)).map(|u| u.id).collect();
+    for uid in settler_ids {
+        s.units.remove(&uid);
+    }
+    let (after, _) = step(&s, &[]);
+    assert!(!after.player(PlayerId(0)).alive);
+    assert!(after.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+}
+
+#[test]
+fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
+    let mut s = game(3, true);
+    // 500 Gold Swiss -> +5 net GPT each.
+    for p in &mut s.players {
+        p.gold = 500;
+    }
+    assert_eq!(diplomacy::available_gpt(&s, PlayerId(0)), 5);
+
+    // Exceeding net GPT (6 > 5) is rejected.
+    let errs = errors(&s, 0, &[propose_gpt(1, TreatyKind::OpenBorders, 0, 6)]);
+    assert!(
+        !errs.is_empty() && errs[0].contains("Gold a turn"),
+        "{errs:?}"
+    );
+
+    // Two same-turn offers (3 + 3 = 6 > 5) reject the second.
+    let errs = errors(
+        &s,
+        0,
+        &[
+            propose_gpt(1, TreatyKind::OpenBorders, 0, 3),
+            propose_gpt(2, TreatyKind::OpenBorders, 0, 3),
+        ],
+    );
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert!(errs[0].contains("exceed your net income"), "{errs:?}");
+
+    // Accepting an incoming demand exceeding net GPT is also rejected.
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, -6)])],
+    );
+    let id = proposal_id(&s);
+    let errs = errors(&s, 1, &[accept(id)]);
+    assert!(
+        !errs.is_empty() && errs[0].contains("Gold a turn"),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
+    let mut s = game(2, true);
+    for p in &mut s.players {
+        p.gold = 1000;
+    }
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 5)])],
+    );
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+
+    // Full insolvency: drain payer's treasury to 0 (Swiss interest drops to 0).
+    // Compare against an identical baseline with no GPT deal: neither side changes, zero Gold minted.
+    s.player_mut(PlayerId(0)).gold = 0;
+    let mut baseline = s.clone();
+    baseline.diplomacy.as_mut().unwrap().gpt_deals.clear();
+
+    assert_eq!(
+        economy::player_income(&s, PlayerId(0)).gold.total,
+        economy::player_income(&baseline, PlayerId(0)).gold.total
+    );
+    assert_eq!(
+        economy::player_income(&s, PlayerId(1)).gold.total,
+        economy::player_income(&baseline, PlayerId(1)).gold.total
+    );
+
+    let (after, _) = step(&s, &[]);
+    let (base_after, _) = step(&baseline, &[]);
+    let payer_delta = after.player(PlayerId(0)).gold - base_after.player(PlayerId(0)).gold;
+    let recip_delta = after.player(PlayerId(1)).gold - base_after.player(PlayerId(1)).gold;
+    assert_eq!(after.player(PlayerId(0)).gold, 0);
+    assert_eq!(payer_delta, 0);
+    assert_eq!(recip_delta, 0);
+    assert_eq!(payer_delta + recip_delta, 0);
+    assert_eq!(after.diplomacy.as_ref().unwrap().gpt_deals[0].turns_left, 9);
+
+    // Partial shortfall: payer has only 2 Gold left (0 income) against a 5 GPT deal.
+    // Exactly 2 Gold transfers: payer delta -2, recipient delta +2 (exact conservation).
+    let mut partial = after;
+    partial.player_mut(PlayerId(0)).gold = 2;
+    let mut partial_base = partial.clone();
+    partial_base.diplomacy.as_mut().unwrap().gpt_deals.clear();
+
+    assert_eq!(economy::player_income(&partial, PlayerId(0)).gold.total, -2);
+    assert_eq!(
+        economy::player_income(&partial, PlayerId(1)).gold.total,
+        economy::player_income(&partial_base, PlayerId(1))
+            .gold
+            .total
+            + 2
+    );
+
+    let (partial_after, _) = step(&partial, &[]);
+    let (partial_base_after, _) = step(&partial_base, &[]);
+    let p_delta =
+        partial_after.player(PlayerId(0)).gold - partial_base_after.player(PlayerId(0)).gold;
+    let r_delta =
+        partial_after.player(PlayerId(1)).gold - partial_base_after.player(PlayerId(1)).gold;
+    assert_eq!(partial_after.player(PlayerId(0)).gold, 0);
+    assert_eq!(p_delta, -2);
+    assert_eq!(r_delta, 2);
+    assert_eq!(p_delta + r_delta, 0);
+}
+
+#[test]
+fn incoming_gpt_covers_recipient_upkeep_before_bankruptcy_check() {
+    let mut s = game(2, true);
+    // Solvent Swiss payer (3000 Gold -> +30 net GPT) offers 20 GPT to P1.
+    s.player_mut(PlayerId(0)).gold = 3000;
+    s.player_mut(PlayerId(1)).gold = 0;
+    let (s, _) = step(
+        &s,
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, 20)])],
+    );
+    let id = proposal_id(&s);
+    let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
+
+    // Give recipient P1 0 Gold and 4 Spearmen costing 6 upkeep (0 base income - 6 upkeep + 20 GPT = +14).
+    s.player_mut(PlayerId(1)).gold = 0;
+    for k in 0..4 {
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(4 + k, 4));
+    }
+    assert_eq!(economy::upkeep(&s, PlayerId(1)), 6);
+    legatum_core::validation::check_state(&s).expect("state with active GPT deal is valid");
+
+    let view = player_view(&s, PlayerId(1));
+    assert_eq!(view.economy.bankruptcy, None);
+    assert_eq!(view.economy.gold_per_turn.total, 14);
+    assert_eq!(economy::player_income(&s, PlayerId(1)).gold.total, 14);
+
+    let spearmen_before = s
+        .units_of(PlayerId(1))
+        .filter(|u| u.kind == UnitKind::Spearman)
+        .count();
+    let (after, events) = step(&s, &[]);
+    let spearmen_after = after
+        .units_of(PlayerId(1))
+        .filter(|u| u.kind == UnitKind::Spearman)
+        .count();
+
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::UnitDisbanded { owner, .. } if *owner == PlayerId(1))),
+        "incoming GPT must prevent recipient bankruptcy disband: {events:?}"
+    );
+    assert_eq!(spearmen_after, spearmen_before);
+    assert_eq!(after.player(PlayerId(1)).gold, 14);
 }

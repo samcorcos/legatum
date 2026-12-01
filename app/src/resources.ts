@@ -1,7 +1,7 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName } from './data';
-import { improvementGain, improvementKindFor, improvementUpgradeYields } from './improvements';
+import { improvementGain, improvementKindFor, improvementRailwaysBonus, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
@@ -179,7 +179,7 @@ const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_
 /** An improved resource's bonus, with the upgrade's extra yield and Railways Mine bonus when applicable. */
 function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
-  const rails = railways && (r === 'Copper' || r === 'Iron' || r === 'Coal' || r === 'Silicon') ? 1 : 0;
+  const rails = railways && improvementRailwaysBonus(r) ? 1 : 0;
   return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
@@ -196,16 +196,17 @@ export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, r
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
  * that is the Nile's +50% Food and no Production.
  */
-export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>, railways = false): Yields {
+export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
   // An improvement yields its bonus once built and not pillaged (plus upgrade and Railways on Mines).
   const t = terrainYields(faction, tile.terrain);
-  const b = !tile.improvement || tile.improvement.pillaged
+  const imp = tile.improvement;
+  const b = !imp || imp.pillaged
     ? ZERO
-    : tile.resource
-      ? improvedTileBonus(tile.resource, !!tile.improvement.upgraded, railways)
-      : improvedTerrainBonus(tile.improvement.kind, !!tile.improvement.upgraded, railways);
+    : tile.resource && imp.kind === improvementKindFor(tile.resource)
+      ? improvedTileBonus(tile.resource, !!imp.upgraded, !!imp.railways)
+      : improvedTerrainBonus(imp.kind, !!imp.upgraded, !!imp.railways);
   return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 

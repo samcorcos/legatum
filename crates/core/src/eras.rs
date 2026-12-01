@@ -277,9 +277,6 @@ pub fn learn(
             crate::rules::cities::claim_code_of_laws_tile(state, city, events);
         }
     }
-    if first_time {
-        crate::improvements::clear_mismatched_on_reveal(state, player, tech);
-    }
     if first_time && tech == TechId::RecursiveAi {
         crate::visibility::reveal_all_to_team(state, player);
     }

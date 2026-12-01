@@ -67,8 +67,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const base = TERRAIN_YIELDS[t.terrain];
   // Worked-tile yields include the resource or terrain improvement (the view hides unrevealed resources).
-  const knowsRailways = t.owner === view.me && !!view.research?.known?.includes('Railways');
-  const y0 = faction ? tileYields(faction, t, knowsRailways) : base;
+  const y0 = faction ? tileYields(faction, t) : base;
   const terrainOnly = faction ? terrainYields(faction, t.terrain) : base;
   const adjusted = YIELD_KEYS.some((k) => terrainOnly[k] !== base[k]);
   const nile = faction === 'Egypt';
@@ -91,6 +90,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const fire = city?.visible ? cityFireStatus(view, city) : null;
   // One status line, from the same check as the map's faded medallion and the picker's count.
   const kind = resource ? improvementKindFor(resource) : null;
+  const hasResourceWorks = !!resource && !!kind && t.improvement?.kind === kind;
   // Which of your cities builds it: the one whose territory holds the tile, else the nearest.
   const holds = (c: (typeof view.cities)[number]) => !!c.detail?.territory.some((h) => hexEq(h, hex));
   const owningCity = t.owner === view.me ? view.cities.find((c) => c.owner === view.me && holds(c)) : undefined;
@@ -108,17 +108,17 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'another empire';
   const resourceStatus = !resource || !kind ? null
-    : t.improvement?.pillaged
+    : hasResourceWorks && t.improvement?.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
-    : t.improvement ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: the resource is yielding its bonus`
+    : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
     : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0]])} this deposit.${lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
     : dormantNote;
-  const terrainBonus = !resource && t.improvement && !t.improvement.pillaged
-    ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, knowsRailways))
+  const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
+    ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
     : null;
   const terrainBonusText = terrainBonus && YIELD_KEYS.some((k) => terrainBonus[k] > 0) ? yieldsText(terrainBonus) : null;
-  const terrainImprovementStatus = resource || !t.improvement || t.wonder || t.landmark ? null
+  const terrainImprovementStatus = hasResourceWorks || !t.improvement || t.wonder || t.landmark ? null
     : t.improvement.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no bonus until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : terrainBonusText

@@ -691,7 +691,7 @@ fn bare_hill_mine_gets_railways_production_bonus() {
 }
 
 #[test]
-fn hidden_resource_reveal_clears_mismatched_terrain_improvements() {
+fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replaced() {
     let (mut s, id) = game();
     let oil_grass = at(4, 5);
     let niter_plains = at(5, 4);
@@ -699,65 +699,98 @@ fn hidden_resource_reveal_clears_mismatched_terrain_improvements() {
     let silicon_hill = at(4, 6);
     let iron_hill = at(5, 6);
 
-    for (h, terrain, res) in [
-        (oil_grass, Terrain::Grassland, Resource::Oil),
-        (niter_plains, Terrain::Plains, Resource::Niter),
-        (coal_forest, Terrain::Forest, Resource::Coal),
-        (silicon_hill, Terrain::Hills, Resource::Silicon),
-        (iron_hill, Terrain::Hills, Resource::Iron),
-    ] {
-        let t = s.map.get_mut(h).unwrap();
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.improved = true;
-        t.pillaged = false;
-        t.owner = Some(P0);
-        t.city = Some(id);
-    }
-
     s.player_mut(P0)
         .techs
         .extend([TechId::Irrigation, TechId::BronzeWorking, TechId::Machinery]);
 
-    // Before reveal, each tile is treated as its terrain improvement.
+    for (h, terrain, res, kind) in [
+        (
+            oil_grass,
+            Terrain::Grassland,
+            Resource::Oil,
+            ImprovementKind::Farm,
+        ),
+        (
+            niter_plains,
+            Terrain::Plains,
+            Resource::Niter,
+            ImprovementKind::Farm,
+        ),
+        (
+            coal_forest,
+            Terrain::Forest,
+            Resource::Coal,
+            ImprovementKind::LumberMill,
+        ),
+        (
+            silicon_hill,
+            Terrain::Hills,
+            Resource::Silicon,
+            ImprovementKind::Mine,
+        ),
+        (
+            iron_hill,
+            Terrain::Hills,
+            Resource::Iron,
+            ImprovementKind::Mine,
+        ),
+    ] {
+        let t = s.map.get_mut(h).unwrap();
+        t.terrain = terrain;
+        t.resource = Some(res);
+        t.improved = false;
+        t.terrain_improvement = None;
+        t.pillaged = false;
+        t.owner = Some(P0);
+        t.city = Some(id);
+        complete_kind(&mut s, h, kind);
+    }
+
+    // Before reveal, each tile records its terrain improvement kind.
+    assert_eq!(
+        s.map.get(oil_grass).unwrap().terrain_improvement,
+        Some(ImprovementKind::Farm)
+    );
+    assert_eq!(
+        s.map.get(coal_forest).unwrap().terrain_improvement,
+        Some(ImprovementKind::LumberMill)
+    );
+    assert_eq!(
+        s.map.get(iron_hill).unwrap().terrain_improvement,
+        Some(ImprovementKind::Mine)
+    );
+
+    let mut events = Vec::new();
+    // Revealing Iron on a mined bare Hill carries over seamlessly (Mine == Mine).
+    crate::eras::learn(&mut s, P0, TechId::IronWorking, &mut events);
+    assert!(has_resource_improvement(
+        s.map.get(iron_hill).unwrap(),
+        Resource::Iron
+    ));
+    assert_eq!(
+        tile_improvement_yields(s.map.get(iron_hill).unwrap(), false, |t| {
+            s.player(P0).techs.contains(&t)
+        }),
+        Yields::new(0, 2, 0, 0)
+    );
+
+    // Revealing Oil on a Grassland Farm keeps the Farm yielding +1 Food (no silent deletion,
+    // no free Oil Well, no free +1 Oil supply) and allows building OilWell over it.
+    crate::eras::learn(&mut s, P0, TechId::Combustion, &mut events);
+    assert!(s.map.get(oil_grass).unwrap().improved);
+    assert!(!has_resource_improvement(
+        s.map.get(oil_grass).unwrap(),
+        Resource::Oil
+    ));
     assert_eq!(
         tile_kind(&s, s.map.get(oil_grass).unwrap()),
         Some(ImprovementKind::Farm)
     );
     assert_eq!(
-        tile_kind(&s, s.map.get(niter_plains).unwrap()),
-        Some(ImprovementKind::Farm)
-    );
-    assert_eq!(
-        tile_kind(&s, s.map.get(coal_forest).unwrap()),
-        Some(ImprovementKind::LumberMill)
-    );
-    assert_eq!(
-        tile_kind(&s, s.map.get(silicon_hill).unwrap()),
-        Some(ImprovementKind::Mine)
-    );
-    assert_eq!(
-        tile_kind(&s, s.map.get(iron_hill).unwrap()),
-        Some(ImprovementKind::Mine)
-    );
-
-    let mut events = Vec::new();
-    // Revealing Iron on a mined bare Hill carries over (Mine == Mine).
-    crate::eras::learn(&mut s, P0, TechId::IronWorking, &mut events);
-    assert!(s.map.get(iron_hill).unwrap().improved);
-    assert_eq!(
-        tile_kind(&s, s.map.get(iron_hill).unwrap()),
-        Some(ImprovementKind::Mine)
-    );
-
-    // Revealing Oil on a Grassland Farm clears `improved` instead of creating a free Oil Well.
-    crate::eras::learn(&mut s, P0, TechId::Combustion, &mut events);
-    assert!(!s.map.get(oil_grass).unwrap().improved);
-    assert_eq!(
         tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
             s.player(P0).techs.contains(&t)
         }),
-        Yields::ZERO
+        Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
         crate::resources::supply_views(&s, P0)
@@ -768,14 +801,55 @@ fn hidden_resource_reveal_clears_mismatched_terrain_improvements() {
             .total,
         crate::resources::SUPPLY_PER_DEPOSIT
     );
+    let c = s.cities[&id].clone();
+    assert_eq!(blocker(&s, &c, ImprovementKind::OilWell, oil_grass), None);
 
-    // Revealing Niter on a Plains Farm clears `improved` instead of creating a free Saltpetre Works.
+    // Building OilWell replaces the Farm with the Oil Well (clears terrain_improvement).
+    complete_kind(&mut s, oil_grass, ImprovementKind::OilWell);
+    assert!(has_resource_improvement(
+        s.map.get(oil_grass).unwrap(),
+        Resource::Oil
+    ));
+    assert_eq!(s.map.get(oil_grass).unwrap().terrain_improvement, None);
+    assert_eq!(
+        crate::resources::supply_views(&s, P0)
+            .into_iter()
+            .find(|v| v.resource == Resource::Oil)
+            .unwrap()
+            .supplied
+            .total,
+        crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
+    );
+
+    // Revealing Niter on a Plains Farm keeps the Farm yielding +1 Food and lets SaltpetreWorks build.
     crate::eras::learn(&mut s, P0, TechId::Gunpowder, &mut events);
-    assert!(!s.map.get(niter_plains).unwrap().improved);
+    assert!(!has_resource_improvement(
+        s.map.get(niter_plains).unwrap(),
+        Resource::Niter
+    ));
+    assert_eq!(
+        tile_improvement_yields(s.map.get(niter_plains).unwrap(), false, |t| {
+            s.player(P0).techs.contains(&t)
+        }),
+        Yields::new(1, 0, 0, 0)
+    );
+    assert_eq!(
+        blocker(&s, &c, ImprovementKind::SaltpetreWorks, niter_plains),
+        None
+    );
 
-    // Revealing Coal on a Forest Lumber Mill clears `improved` instead of creating a free Coal Mine.
+    // Revealing Coal on a Forest Lumber Mill keeps the Lumber Mill (+1 Prod) and no free +1 Coal supply.
     crate::eras::learn(&mut s, P0, TechId::Industrialization, &mut events);
-    assert!(!s.map.get(coal_forest).unwrap().improved);
+    assert!(!has_resource_improvement(
+        s.map.get(coal_forest).unwrap(),
+        Resource::Coal
+    ));
+    assert_eq!(
+        tile_improvement_yields(s.map.get(coal_forest).unwrap(), false, |t| {
+            s.player(P0).techs.contains(&t)
+        }),
+        Yields::new(0, 1, 0, 0)
+    );
     assert_eq!(
         crate::resources::supply_views(&s, P0)
             .into_iter()
@@ -785,8 +859,107 @@ fn hidden_resource_reveal_clears_mismatched_terrain_improvements() {
             .total,
         crate::resources::SUPPLY_PER_DEPOSIT
     );
+    assert_eq!(blocker(&s, &c, ImprovementKind::Mine, coal_forest), None);
 
-    // Revealing Silicon on a bare-Hill Mine clears `improved` instead of creating a free Quartz Mine.
+    // Revealing Silicon on a bare-Hill Mine keeps the Deep Mine (+2 Prod) and lets QuartzMine build.
     crate::eras::learn(&mut s, P0, TechId::AutonomousSystems, &mut events);
-    assert!(!s.map.get(silicon_hill).unwrap().improved);
+    assert!(!has_resource_improvement(
+        s.map.get(silicon_hill).unwrap(),
+        Resource::Silicon
+    ));
+    assert_eq!(
+        tile_improvement_yields(s.map.get(silicon_hill).unwrap(), false, |t| {
+            s.player(P0).techs.contains(&t)
+        }),
+        Yields::new(0, 2, 0, 0)
+    );
+    assert_eq!(
+        blocker(&s, &c, ImprovementKind::QuartzMine, silicon_hill),
+        None
+    );
+}
+
+#[test]
+fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_well() {
+    let (mut s, id) = game();
+    let p1 = PlayerId(1);
+    let oil_grass = at(4, 5);
+
+    // P0 (no Combustion) builds a Grassland Farm over hidden Oil.
+    s.player_mut(P0).techs.insert(TechId::Irrigation);
+    {
+        let t = s.map.get_mut(oil_grass).unwrap();
+        t.terrain = Terrain::Grassland;
+        t.resource = Some(Resource::Oil);
+        t.improved = false;
+        t.terrain_improvement = None;
+        t.pillaged = false;
+        t.owner = Some(P0);
+        t.city = Some(id);
+    }
+    complete_kind(&mut s, oil_grass, ImprovementKind::Farm);
+
+    // P1 knows Combustion (can see Oil).
+    s.player_mut(p1).techs.insert(TechId::Combustion);
+
+    // 1. Simulate buy_city transfer of city & tiles from P0 to P1.
+    s.cities.get_mut(&id).unwrap().owner = p1;
+    for t in &mut s.map.tiles {
+        if t.city == Some(id) {
+            t.owner = Some(p1);
+        }
+    }
+    assert!(!has_resource_improvement(
+        s.map.get(oil_grass).unwrap(),
+        Resource::Oil
+    ));
+    assert_eq!(
+        tile_kind(&s, s.map.get(oil_grass).unwrap()),
+        Some(ImprovementKind::Farm)
+    );
+    assert_eq!(
+        tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
+            s.player(p1).techs.contains(&t)
+        }),
+        Yields::new(1, 0, 0, 0)
+    );
+    assert_eq!(
+        crate::resources::supply_views(&s, p1)
+            .into_iter()
+            .find(|v| v.resource == Resource::Oil)
+            .unwrap()
+            .supplied
+            .total,
+        crate::resources::SUPPLY_PER_DEPOSIT
+    );
+
+    // 2. Simulate release-then-claim (tile becomes unowned, then claimed by P1).
+    {
+        let t = s.map.get_mut(oil_grass).unwrap();
+        t.owner = None;
+        t.city = None;
+    }
+    assert_eq!(
+        tile_kind(&s, s.map.get(oil_grass).unwrap()),
+        Some(ImprovementKind::Farm)
+    );
+    {
+        let t = s.map.get_mut(oil_grass).unwrap();
+        t.owner = Some(p1);
+        t.city = Some(id);
+    }
+    assert!(!has_resource_improvement(
+        s.map.get(oil_grass).unwrap(),
+        Resource::Oil
+    ));
+    assert_eq!(
+        tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
+            s.player(p1).techs.contains(&t)
+        }),
+        Yields::new(1, 0, 0, 0)
+    );
+    assert_eq!(
+        blocker(&s, &s.cities[&id], ImprovementKind::OilWell, oil_grass),
+        None
+    );
 }

@@ -10,6 +10,12 @@ import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 
+it('distinguishes routine plans from situational advice', () => {
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(controls).toContain('Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map.');
+  expect(controls).toContain('If the problem is still there, the same advice can come back later, with a longer wait each time.');
+});
+
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {
   const start = renderToStaticMarkup(<GuideContent section="start" />);
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
@@ -241,7 +247,7 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
 
 it('explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(victory).toContain('Breach (take a city with Walls, or one whose Walls your team broke during this war)');
+  expect(victory).toContain('Breach asks you to take a city with Walls, or one whose Walls your team broke during this war');
   expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
   expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
   expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');

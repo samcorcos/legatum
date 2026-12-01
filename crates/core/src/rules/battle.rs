@@ -1583,6 +1583,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
                 t.city = None;
                 t.owner = None;
                 t.improved = false;
+                t.terrain_improvement = None;
                 t.pillaged = false;
                 t.landmark = None;
             }
@@ -1701,24 +1702,10 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.bought = None;
     c.is_capital = false;
     c.resistance = CAPTURE_RESISTANCE_TURNS;
-    let from_techs = state.player(from).techs.clone();
-    let captor_techs = state.player(captor).techs.clone();
     for i in 0..state.map.tiles.len() {
         if state.map.tiles[i].city == Some(city) {
-            let t = &mut state.map.tiles[i];
-            // A captured city keeps its improved land: the captor inherits it, except a terrain
-            // improvement on a resource the previous owner hadn't revealed that mismatches the
-            // resource improvement the captor can now see.
-            if t.improved
-                && let Some(r) = t.resource
-                && !crate::resources::known_to(r, &from_techs)
-                && crate::resources::known_to(r, &captor_techs)
-                && !crate::improvements::terrain_matches_resource(t.terrain, r)
-            {
-                t.improved = false;
-                t.pillaged = false;
-            }
-            t.owner = Some(captor);
+            // A captured city keeps its improved land: the captor inherits it.
+            state.map.tiles[i].owner = Some(captor);
         }
     }
     let doomed: Vec<UnitId> = state

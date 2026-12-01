@@ -27,6 +27,11 @@ pub enum Order {
         /// other team to pay its absolute value. At most 999 either way. Omitted when 0.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold: i32,
+        /// Deals (`GameSetup::deals`): Gold per turn paid for `GPT_DEAL_TURNS` (10) turns after
+        /// the treaty takes effect. Positive: proposer pays recipient; negative: proposer demands
+        /// from recipient. Omitted when 0.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold_per_turn: i32,
     },
     RespondToProposal {
         proposal: crate::diplomacy::ProposalId,

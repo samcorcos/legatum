@@ -222,6 +222,7 @@ export interface TileView {
 interface TileImprovement {
   kind: ImprovementKind;
   upgraded?: boolean;
+  railways?: boolean;
   pillaged?: boolean;
 }
 
@@ -722,14 +723,11 @@ export interface ObjectiveProgress {
   ready?: boolean | null;
 }
 
-/** Own gain-count totals and the other open eras affected by scoring. */
+/** Own holding total for a World Age card. */
 export interface ObjectiveAccounting {
   era: number;
   slot: number;
-  baseline: number;
   total: number;
-  counting_since_turn: number;
-  restart_eras: number[];
 }
 
 /** A team that has reached its VP target wins once it has held it this many consecutive turns (10 turns); dropping below resets the count. Public. */
@@ -790,12 +788,21 @@ export interface PeaceProposal {
   relation_version: number;
   /** Deals: Gold that changes hands when the treaty takes effect. Positive: the proposer pays it; negative: the accepting empire pays its absolute value. Omitted when 0. */
   gold?: number;
+  /** Deals: Gold per turn paid for 10 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
+  gold_per_turn?: number;
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
   /** Views only: the teams whose answer is still awaited (never the proposer). */
   needs?: TeamId[];
   /** Views and Peace events only: the core's two named teams, including one that already agreed. */
   required_teams?: TeamId[];
+}
+/** An active 10-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
+export interface ActiveGptDeal {
+  from: PlayerId;
+  to: PlayerId;
+  gold_per_turn: number;
+  turns_left: number;
 }
 /** A war that begins for `team` against `enemy` because Alliances make each side one. */
 export interface NewWar { team: TeamId; enemy: TeamId }
@@ -854,6 +861,8 @@ export interface DiplomacyView {
   met?: TeamId[];
   /** Public: every team pair (lower id first) with Open Borders. Omitted when none. */
   open_borders?: [TeamId, TeamId][];
+  /** Active Gold-per-turn obligations involving this team. Omitted when none. */
+  gpt_deals?: ActiveGptDeal[];
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1176,8 +1185,8 @@ export type Order =
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
-  /** `gold` (deals only): positive, the proposer pays it; negative, the other team is asked to pay its absolute value (at most 999). Omitted when 0. */
-  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number }
+  /** `gold` / `gold_per_turn` (deals only): positive, the proposer pays; negative, the other team is asked to pay. Omitted when 0. */
+  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }

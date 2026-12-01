@@ -67,6 +67,7 @@ fn ui_rules_match_core() {
                 json!({
                     "kind": legatum_core::improvements::kind_for(r),
                     "upgradeYields": legatum_core::improvements::upgrade_yields(r),
+                    "railwaysBonus": legatum_core::improvements::railways_boosts_resource(r),
                 }),
             )
         })

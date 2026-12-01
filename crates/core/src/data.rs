@@ -154,6 +154,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 
 /// Gold every empire starts with.
 pub const START_GOLD: i32 = 60;
+/// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
+pub const GPT_DEAL_TURNS: u32 = 10;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;

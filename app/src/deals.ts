@@ -2,15 +2,21 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { empireMembers } from './empires';
-import type { Order, PeaceProposal, PlayerId, PlayerView, TeamId, TreatyKind } from './types';
+import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
+/** Core `diplomacy::MAX_DEAL_GPT`: an offer carries at most this much Gold/turn either way. */
+export const MAX_DEAL_GPT = 999;
+/** Core `data::GPT_DEAL_TURNS`: active GPT deals last 10 turns. */
+export const GPT_DEAL_TURNS = 10;
 /** When a gift arrives, in one wording for the panel and the Guide (plain-language review of PR 184). */
 export const GIFT_ARRIVES = 'It arrives next turn, after this turn’s purchases.';
 
-/** The stepper's step. */
+/** The stepper's step for lump-sum Gold. */
 export const DEAL_GOLD_STEP = 10;
+/** The stepper's step for Gold per turn. */
+export const DEAL_GPT_STEP = 5;
 
 /** Deals are on in this game (`DiplomacyView.deals`); old saves and simulations have them off. */
 export const dealsOn = (view: Pick<PlayerView, 'diplomacy'>): boolean => view.diplomacy?.deals === true;
@@ -21,16 +27,39 @@ export function bordersOpen(view: Pick<PlayerView, 'diplomacy' | 'team'>, team: 
   return (view.diplomacy?.open_borders ?? []).some(([x, y]) => x === a && y === b);
 }
 
+/** Active GPT deals between the viewer's team and `team`. */
+export function activeGptDealsWith(view: Pick<PlayerView, 'diplomacy' | 'players' | 'team'>, team: TeamId): ActiveGptDeal[] {
+  const teamOf = (id: PlayerId) => view.players.find((p) => p.id === id)?.team;
+  return (view.diplomacy?.gpt_deals ?? []).filter((d) => {
+    const tf = teamOf(d.from), tt = teamOf(d.to);
+    return (tf === view.team && tt === team) || (tf === team && tt === view.team);
+  });
+}
+
 /** Whole Gold, inside the core's limit. */
 export const clampDealGold = (n: number): number =>
   Number.isFinite(n) ? Math.max(-MAX_DEAL_GOLD, Math.min(MAX_DEAL_GOLD, Math.trunc(n))) : 0;
 
+/** Whole Gold/turn, inside the core's limit. */
+export const clampDealGpt = (n: number): number =>
+  Number.isFinite(n) ? Math.max(-MAX_DEAL_GPT, Math.min(MAX_DEAL_GPT, Math.trunc(n))) : 0;
+
+/** The order with its deal Gold and Gold/turn: each omitted when 0, as core serializes it. */
+export function withDealTerms(order: Order, gold: number, goldPerTurn = 0): Order {
+  if (order.type !== 'ProposeTreaty') return order;
+  const { gold: _old, gold_per_turn: _oldGpt, ...rest } = order;
+  const g = clampDealGold(gold);
+  const gpt = clampDealGpt(goldPerTurn);
+  return {
+    ...rest,
+    ...(g !== 0 ? { gold: g } : {}),
+    ...(gpt !== 0 ? { gold_per_turn: gpt } : {}),
+  };
+}
+
 /** The order with its deal Gold: omitted when 0, as core serializes it. */
 export function withDealGold(order: Order, gold: number): Order {
-  if (order.type !== 'ProposeTreaty') return order;
-  const { gold: _old, ...rest } = order;
-  const g = clampDealGold(gold);
-  return g === 0 ? rest : { ...rest, gold: g };
+  return withDealTerms(order, gold, order.type === 'ProposeTreaty' ? (order.gold_per_turn ?? 0) : 0);
 }
 
 /** The treaty as a noun in a sentence: "Peace", "an Alliance", "Open Borders". */
@@ -55,9 +84,26 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
   }, 0);
 }
 
+/** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */
+export function promisedGpt(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: Order[]): number {
+  return orders.reduce((n, o) => {
+    if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold_per_turn ?? 0);
+    if (o.type === 'RespondToProposal' && o.accept) {
+      const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
+      return n + (p ? Math.max(0, -gptForViewer(view, p)) : 0);
+    }
+    return n;
+  }, 0);
+}
+
 /** The Gold the viewer's team has free: its treasury less the Gold queued orders already promise. */
 export function freeGold(view: PlayerView, orders: Order[]): number {
   return view.economy.gold - promisedGold(view, orders);
+}
+
+/** Positive net Gold/turn available for new GPT commitments. */
+export function freeGpt(view: PlayerView, orders: Order[]): number {
+  return Math.max(0, view.economy.gold_per_turn.total - promisedGpt(view, orders));
 }
 
 export type DealForecast = { tone: 'cost' | 'gain'; text: string; error?: string };
@@ -77,27 +123,73 @@ export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[
   return { tone: 'gain', text: `They pay you ${-g} Gold when they accept.` };
 }
 
+/**
+ * The forecast under the Gold/turn field of an offer we are making: who pays, for 10 turns,
+ * and whether it fits inside our positive net Gold/turn solvency cap.
+ */
+export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: Order[]): DealForecast | null {
+  const gpt = clampDealGpt(goldPerTurn);
+  if (gpt === 0) return null;
+  const cap = freeGpt(view, orders);
+  const spare = cap === 0
+    ? 'You have no spare Gold income to promise.'
+    : `You have ${cap} Gold a turn to spare.`;
+  if (gpt > 0) return {
+    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${gpt * GPT_DEAL_TURNS} total). ${spare}`,
+    ...(gpt > cap
+      ? {
+          error: cap === 0
+            ? 'You have no spare Gold income to promise.'
+            : `You have ${cap} Gold a turn to spare, so offer at most ${cap}.`,
+        }
+      : {}),
+  };
+  return { tone: 'gain', text: `They pay you ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${-gpt * GPT_DEAL_TURNS} total).` };
+}
+
 /** An offer's Gold from the viewer's side: positive the viewer receives it, negative the viewer pays. 0 when none. */
 export function goldForViewer(view: Pick<PlayerView, 'team'>, p: Pick<PeaceProposal, 'gold' | 'from'>): number {
   const g = p.gold ?? 0;
   return p.from === view.team ? -g : g;
 }
 
+/** An offer's Gold/turn from the viewer's side: positive the viewer receives it, negative the viewer pays. 0 when none. */
+export function gptForViewer(view: Pick<PlayerView, 'team'>, p: Pick<PeaceProposal, 'gold_per_turn' | 'from'>): number {
+  const g = p.gold_per_turn ?? 0;
+  return p.from === view.team ? -g : g;
+}
+
+/** Format a non-zero lump-sum Gold and/or GPT amount as a short phrase, e.g. "50 Gold and 10 Gold a turn for 10 turns". */
+function formatTerms(lump: number, gpt: number): string {
+  const parts: string[] = [];
+  if (lump > 0) parts.push(`${lump} Gold`);
+  if (gpt > 0) parts.push(`${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns`);
+  return parts.join(' and ');
+}
+
 /**
- * An incoming offer's headline with its Gold: "Sparta offers Peace and 40 Gold.", "Sparta asks
- * 40 Gold for Peace.", or "Sparta offers Peace." without Gold.
+ * An incoming offer's headline with its Gold and/or GPT: "Sparta offers Peace and 40 Gold.",
+ * "Sparta asks 10 Gold a turn for 10 turns for Peace.", or "Sparta offers Peace." without Gold.
  */
-export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'kind'>): string {
-  const g = p.gold ?? 0, what = treatyNoun(p.kind);
-  if (g > 0) return `${empire} offers ${what} and ${g} Gold`;
-  if (g < 0) return `${empire} asks ${-g} Gold for ${what}`;
+export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'kind'>): string {
+  const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
+  const offers = formatTerms(Math.max(0, g), Math.max(0, gpt));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt));
+  if (offers && asks) return `${empire} offers ${what} and ${offers} for ${asks}`;
+  if (offers) return `${empire} offers ${what} and ${offers}`;
+  if (asks) return `${empire} asks ${asks} for ${what}`;
   return `${empire} offers ${what}`;
 }
 
-/** A sent offer's Gold line ("You pay 40 Gold if they accept."), or null without Gold. */
-export function sentOfferGold(p: Pick<PeaceProposal, 'gold'>): string | null {
-  const g = p.gold ?? 0;
-  return g > 0 ? `You pay ${g} Gold if they accept.` : g < 0 ? `You ask them for ${-g} Gold.` : null;
+/** A sent offer's Gold/GPT line ("You pay 40 Gold if they accept."), or null without Gold/GPT. */
+export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn'>): string | null {
+  const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0;
+  const pays = formatTerms(Math.max(0, g), Math.max(0, gpt));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt));
+  if (pays && asks) return `You pay ${pays} and ask them for ${asks} if they accept.`;
+  if (pays) return `You pay ${pays} if they accept.`;
+  if (asks) return `You ask them for ${asks}.`;
+  return null;
 }
 
 /** The player a gift to `team` goes to: its first living member (a gift goes to one empire). */

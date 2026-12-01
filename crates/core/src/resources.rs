@@ -362,12 +362,13 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
                     .and_then(|c| state.cities.get(&c))
                     .is_some_and(|c| c.pos == at);
                 let blocked = !centre && tile_occupied_by_enemy(state, p, at);
+                let res_imp = crate::improvements::has_resource_improvement(t, r);
                 Deposit {
                     resource: r,
                     at,
                     city: t.city,
-                    mined: (t.improved && !t.pillaged) || centre,
-                    pillaged: !centre && t.improved && t.pillaged,
+                    mined: (res_imp && !t.pillaged) || centre,
+                    pillaged: !centre && res_imp && t.pillaged,
                     blocked,
                 }
             })
@@ -392,11 +393,12 @@ pub fn supplied(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
         if !centre && tile_occupied_by_enemy(state, p, at) {
             return total;
         }
+        let res_imp = crate::improvements::has_resource_improvement(t, resource);
         total
             + deposit_supply(
                 state.player(p).faction,
                 state.setup.rule_experiments.faction_rules_off,
-                (t.improved && !t.pillaged) || centre,
+                (res_imp && !t.pillaged) || centre,
             )
     })
 }
@@ -627,10 +629,11 @@ impl ViewSupply {
             if !centre && tile_occupied_by_enemy(state, player, at) {
                 continue;
             }
+            let res_imp = crate::improvements::has_resource_improvement(t, resource);
             supplied_counts[resource as usize] += deposit_supply(
                 p.faction,
                 faction_rules_off,
-                (t.improved && !t.pillaged) || centre,
+                (res_imp && !t.pillaged) || centre,
             );
         }
         // Single pass over cities for building in_use and producing reservations.

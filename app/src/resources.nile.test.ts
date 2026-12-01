@@ -45,8 +45,8 @@ describe('tileYields for non-resource terrain improvements', () => {
     expect(pillagedGrass).toEqual(bareGrass);
 
     const bareHill = tileYields('India', { terrain: 'Hills', resource: null, improvement: null, landmark: null });
-    const deepMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true }, landmark: null }, false);
-    const railMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true }, landmark: null }, true);
+    const deepMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true }, landmark: null });
+    const railMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true, railways: true }, landmark: null });
     expect(deepMine.production).toBe(bareHill.production + 2);
     expect(railMine.production).toBe(bareHill.production + 3);
 

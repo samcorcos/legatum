@@ -666,6 +666,7 @@ pub(crate) fn determinize_with(
         s.betrayals = d.betrayals.clone();
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
+        s.gpt_deals = d.gpt_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -758,6 +759,12 @@ pub(crate) fn determinize_with(
                     owner: t.owner,
                     ruin: t.ruin,
                     improved: t.improvement.is_some(),
+                    terrain_improvement: t.improvement.and_then(|imp| {
+                        let is_res = t
+                            .resource
+                            .is_some_and(|r| legatum_core::improvements::kind_for(r) == imp.kind);
+                        (!is_res).then_some(imp.kind)
+                    }),
                     pillaged: t.improvement.is_some_and(|imp| imp.pillaged),
                     city: memories[i].clone(),
                 });
@@ -784,6 +791,7 @@ pub(crate) fn determinize_with(
                         owner: tile.owner,
                         ruin: tile.ruin,
                         improved: tile.improved,
+                        terrain_improvement: tile.terrain_improvement,
                         pillaged: tile.pillaged,
                         city: state.city_at(x).map(CityMemory::from),
                     });

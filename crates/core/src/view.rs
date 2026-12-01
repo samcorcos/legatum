@@ -81,6 +81,9 @@ pub struct TileImprovement {
     /// The upgraded form (Deep Mine...): known only for the viewer's own tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upgraded: bool,
+    /// Railways +1 Production bonus on Mines / Quartz Mines: known only for the viewer's own tiles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub railways: bool,
     /// Pillaged: yields no resource bonus and no improved-deposit supply bonus until repaired.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pillaged: bool,
@@ -1032,17 +1035,12 @@ pub struct ObjectiveProgress {
     pub ready: Option<bool>,
 }
 
-/// The viewer's own accounting for a gain-count objective. Kept separate from the progress
-/// contract used by AI planning and its fixture builders.
+/// The viewer's own holding total, kept separate from the progress contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObjectiveAccounting {
     pub era: u8,
     pub slot: u8,
-    pub baseline: u32,
     pub total: u32,
-    pub counting_since_turn: u32,
-    /// Other entered, unscored eras whose objectives restart if this era scores.
-    pub restart_eras: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1237,7 +1235,7 @@ pub struct PlayerView {
     /// next one.
     #[serde(default)]
     pub objective_progress: Vec<ObjectiveProgress>,
-    /// Own gain-count baselines and prospective effects on other open eras.
+    /// Own holding totals for World Age cards.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub objective_accounting: Vec<ObjectiveAccounting>,
     #[serde(default)]
@@ -1613,18 +1611,22 @@ fn improvement_view(
     state: &GameState,
     me: PlayerId,
     t: &crate::state::Tile,
-    seen: Option<(bool, bool)>,
+    seen: Option<(bool, Option<ImprovementKind>, bool)>,
 ) -> Option<TileImprovement> {
-    let (improved, pillaged) = seen?;
+    let (improved, terrain_improvement, pillaged) = seen?;
     if !improved {
         return None;
     }
-    let kind = crate::improvements::tile_kind(state, t)?;
+    let kind = crate::improvements::tile_kind_with(state, t, terrain_improvement)?;
     let upgraded = t.owner == Some(me)
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
+    let railways = t.owner == Some(me)
+        && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
+        && state.player(me).techs.contains(&TechId::Railways);
     Some(TileImprovement {
         kind,
         upgraded,
+        railways,
         pillaged,
     })
 }
@@ -1662,7 +1664,7 @@ fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<Improve
         tile,
         resource: known_resource,
         gain,
-        repair: crate::improvements::is_repair(state, tile),
+        repair: crate::improvements::is_repair_kind(state, tile, kind),
         upgrade,
     })
 }
@@ -1835,30 +1837,15 @@ fn objective_accounting(state: &GameState, me: PlayerId) -> Vec<ObjectiveAccount
     let player = state.player(me);
     (2..=objectives::era_of(state, me).max(objectives::revealed_era(state)))
         .flat_map(|era| {
-            let Some(record) = player.eras.get(&era) else {
+            if !player.eras.contains_key(&era) {
                 return Vec::new();
-            };
-            let restart_eras: Vec<u8> = if record.scored.is_none() {
-                player
-                    .eras
-                    .iter()
-                    .filter_map(|(&other, r)| (other != era && r.scored.is_none()).then_some(other))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            }
             objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .filter_map(|o| {
-                    let (baseline, total) = o.count_accounting(state, me, era)?;
-                    Some(ObjectiveAccounting {
-                        era,
-                        slot: objectives::slot_in(&state.setup, era, o),
-                        baseline,
-                        total,
-                        counting_since_turn: record.counting_since,
-                        restart_eras: restart_eras.clone(),
-                    })
+                .map(|o| ObjectiveAccounting {
+                    era,
+                    slot: objectives::slot_in(&state.setup, era, o),
+                    total: o.progress(state, me, era),
                 })
                 .collect::<Vec<_>>()
         })
@@ -2045,11 +2032,11 @@ pub fn player_view_cached(
                     me,
                     t,
                     if vis {
-                        Some((t.improved, t.pillaged))
+                        Some((t.improved, t.terrain_improvement, t.pillaged))
                     } else {
                         memory
                             .filter(|_| explored)
-                            .map(|m| (m.improved, m.pillaged))
+                            .map(|m| (m.improved, m.terrain_improvement, m.pillaged))
                     },
                 ),
                 road: if explored { t.road } else { 0 },
@@ -2471,7 +2458,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                     state,
                     t.owner.unwrap_or(PlayerId(0)),
                     t,
-                    Some((t.improved, t.pillaged)),
+                    Some((t.improved, t.terrain_improvement, t.pillaged)),
                 ),
                 road: t.road,
                 blocked: t.owner.is_some_and(|owner| {
