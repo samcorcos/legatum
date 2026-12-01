@@ -1495,10 +1495,20 @@ impl Plan<'_> {
                             -200
                         }
                     }
-                    StarFort | GreatLibrary | MaribDam | GrandCanal | HighlandParkFordPlant
-                    | Fab18 | SuezCanal | VenetianArsenal | BletchleyPark | KennedySpaceCenter
+                    StarFort
+                    | GreatLibrary
+                    | MaribDam
+                    | GrandCanal
+                    | HighlandParkFordPlant
+                    | Fab18
+                    | SuezCanal
+                    | VenetianArsenal
+                    | BletchleyPark
+                    | KennedySpaceCenter
                     | YamRelayStation
-                    | ImperialDiwan | Roadworks | AirDefence => -200,
+                    | ImperialDiwan
+                    | Roadworks
+                    | AirDefence => -200,
                     ResearchLab => 520,
                     Factory => 440,
                     Agoge => {

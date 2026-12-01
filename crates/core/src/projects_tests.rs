@@ -270,10 +270,7 @@ fn public_progress_does_not_reveal_hidden_city_details_and_another_empire_can_bu
     let rival = player_view(&s, PlayerId(1));
     assert!(rival.cities.is_empty());
     assert_eq!(rival.great_works[0].progress, 123);
-    assert_eq!(
-        rival.great_works[0].building,
-        Some(BuildingKind::SuezCanal)
-    );
+    assert_eq!(rival.great_works[0].building, Some(BuildingKind::SuezCanal));
     assert_eq!(rival.great_works[0].turns, None);
     assert_eq!(rival.great_works[0].blocker, None);
     for id in [city(&mut s, 2, hex(2, 7), 8), city(&mut s, 2, hex(7, 7), 8)] {
@@ -283,15 +280,12 @@ fn public_progress_does_not_reveal_hidden_city_details_and_another_empire_can_bu
             .buildings
             .insert(BuildingKind::Bank);
         assert!(
-            economy::can_produce(
-                &s,
-                &s.cities[&id],
-                wonder(&s, id, BuildingKind::SuezCanal)
-            ) == (s
-                .cities_of(PlayerId(2))
-                .filter(|c| c.buildings.contains(&BuildingKind::Bank))
-                .count()
-                == 2)
+            economy::can_produce(&s, &s.cities[&id], wonder(&s, id, BuildingKind::SuezCanal))
+                == (s
+                    .cities_of(PlayerId(2))
+                    .filter(|c| c.buildings.contains(&BuildingKind::Bank))
+                    .count()
+                    == 2)
         );
     }
     let c = s.cities_of(PlayerId(2)).next().unwrap().id;
@@ -587,4 +581,28 @@ fn switzerland_cannot_buy_a_great_work() {
     );
     assert!(!cities::validate_city_orders(&state, P, &[Order::BuyItem { city, item }]).is_empty());
     assert_eq!(state.player(P).gold, 2_000);
+}
+
+#[test]
+fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
+    let (mut s, _, _) = setup(BuildingKind::MaribDam);
+    let note = |s: &GameState, building| {
+        research::tech_unlocks(s, P)
+            .into_iter()
+            .find(|u| u.item == item(building))
+            .unwrap()
+            .locked_note
+    };
+    assert_eq!(note(&s, BuildingKind::MaribDam), None, "still open");
+    // Another empire completes the Marib Dam: nobody else can ever build it.
+    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::MaribDam);
+    let dam = note(&s, BuildingKind::MaribDam).unwrap();
+    assert!(dam.starts_with("Marib Dam was completed by "), "{dam}");
+    assert_eq!(note(&s, BuildingKind::GrandCanal), None);
+    // This empire completes its one wonder: every other wonder is closed to it.
+    s.player_mut(P).great_work_completed = Some(BuildingKind::GreatLibrary);
+    assert_eq!(
+        note(&s, BuildingKind::GrandCanal).as_deref(),
+        Some("This empire has already completed its world wonder.")
+    );
 }

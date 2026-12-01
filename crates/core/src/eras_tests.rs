@@ -867,7 +867,10 @@ fn buildings_have_historical_display_names() {
         (BuildingKind::GrandCanal, "Grand Canal"),
         (BuildingKind::VenetianArsenal, "Venetian Arsenal"),
         (BuildingKind::SuezCanal, "Suez Canal"),
-        (BuildingKind::HighlandParkFordPlant, "Highland Park Ford Plant"),
+        (
+            BuildingKind::HighlandParkFordPlant,
+            "Highland Park Ford Plant",
+        ),
         (BuildingKind::BletchleyPark, "Bletchley Park"),
         (BuildingKind::KennedySpaceCenter, "Kennedy Space Center"),
         (BuildingKind::Fab18, "Fab 18"),
@@ -1111,7 +1114,11 @@ fn retired_wonders_load_as_their_eras_new_wonder() {
 fn one_world_wonder_per_era_in_era_order() {
     for (era, wonder) in data::GREAT_WORKS.into_iter().enumerate() {
         let tech = data::building_stats(wonder).requires.unwrap();
-        assert_eq!(usize::from(crate::eras::era_of_tech(tech)), era, "{wonder:?}");
+        assert_eq!(
+            usize::from(crate::eras::era_of_tech(tech)),
+            era,
+            "{wonder:?}"
+        );
     }
     assert_eq!(data::GREAT_WORKS.len(), crate::eras::ERA_COUNT);
 }
