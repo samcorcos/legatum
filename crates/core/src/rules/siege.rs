@@ -1,4 +1,4 @@
-//! Siege (user decision 2026-10-22; Iron-only rules 73 / #639, 2026-11-30): a permanent upgrade,
+//! Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade,
 //! equipped in the owner's own territory like a unit upgrade (`Order::UpgradeSiege`), that makes
 //! one land military unit ignore enemy Walls when it attacks a city.
 //!
@@ -20,7 +20,7 @@ use crate::data;
 use crate::state::GameState;
 use crate::types::*;
 
-/// The Gold price of Siege for a unit of `kind`, with its breakdown (0 Gold since rules 73 / #639).
+/// The Gold price of Siege for a unit of `kind`, with its breakdown (0 Gold since rules 75 / #639).
 pub fn price(_state: &GameState, _player: PlayerId, kind: UnitKind) -> Breakdown {
     let mut b = Breakdown::default();
     let base = data::siege_gold(kind);
