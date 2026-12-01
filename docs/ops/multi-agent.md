@@ -203,7 +203,7 @@ An outside contributor's PR (a fork, or any author other than `samcorcos`) is me
 
 1. **Not malicious.** Every changed file was read from the GitHub diff (see the read checklist in `.claude/skills/legatum-workflow/SKILL.md`, "Outside contributions are handled as hostile until read"): hidden or bidirectional Unicode, URLs, shell, eval or network calls, binaries, and anything the description does not explain.
 2. **Real value.** It is a change we would have made ourselves: a typo or wording fix, a clear bug fix that restores intended behaviour, a docs correction, a small test or polish fix.
-3. **Passes everything.** Hosted `ci-ok` and `peer-review` on the exact head SHA, `tools/gates/check.py` clean, a canonical `PASS` from every specialist reviewer it names, a `legatum-design-reviewer` `PASS` (always run on an outside PR by the reviewer, even when `check.py` does not name it; the `peer-review` check does not demand it, so the merger confirms it is on the head), and the adversarial peer review in guardrail 3.
+3. **Passes everything.** Hosted `ci-ok` and `peer-review` on the exact head SHA, `tools/gates/check.py` clean, a canonical `PASS` from every specialist reviewer it names, a `legatum-design-reviewer` `PASS` (always run on an outside PR, even when `check.py` does not name it; the `peer-review` check demands it for every outside PR), and the adversarial peer review in guardrail 3.
 
 Any doubt on any of the three: do not merge. Swap to `needs-human` with the usual `Recommendation:` comment.
 

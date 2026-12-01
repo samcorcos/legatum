@@ -43,6 +43,7 @@ OUTSIDE_FENCE = re.compile(
     r"|(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|\.npmrc|build\.rs|Makefile|[^/]*\.sh"
     r"|vite[^/]*\.ts|playwright[^/]*\.ts|wrangler\.toml|requirements[^/]*\.txt|pyproject\.toml)$"
     r"|(^|/)[^/]*([Rr]elay|[Ss]ocket|[Uu]pload|[Tt]elemetry)[^/]*$")
+DESIGN = "legatum-design-reviewer"
 OUTSIDE = frozenset()  # identity() result for an outside PR: no agent family authored it
 
 
@@ -317,6 +318,8 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         reasons = ["changes-requested must be resolved before approval"]
     else:
         required = classify(pr, number)
+        if authors is OUTSIDE:
+            required = set(required) | {DESIGN}  # an outside PR always gets a design verdict
         fenced = fence(pr, number) if authors is OUTSIDE else []
         if fenced:
             authors = None

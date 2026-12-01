@@ -255,13 +255,18 @@ class EvaluationTests(unittest.TestCase):
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
             self.assertFalse(gate.run(api, 381, lambda *_: set(), fenced))
             self.assertIn("maintainer-only paths: app/package.json", api.calls[-1][2]["output"]["summary"])
-        api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS")])
+        api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS")])
         api.initial["head"]["repo"]["full_name"] = "outside/fork"
         self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, fenced))
 
     def test_outside_pr_outside_fence_takes_any_family_peer(self):
+        both = f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS"
+        api = FakeAPI([comment("claude", f"peer: PASS\n{DOCS}: PASS")])
+        api.initial["head"]["repo"]["full_name"] = "outside/fork"
+        self.assertFalse(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
+        self.assertIn(gate.DESIGN, api.calls[-1][2]["output"]["summary"])
         for family in ["claude", "chatgpt", "gemini", "human"]:
-            api = FakeAPI([comment(family, f"peer: PASS\n{DOCS}: PASS")])
+            api = FakeAPI([comment(family, both)])
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
             api.initial["user"]["login"] = "outside-user"
             api.initial["labels"] = []
