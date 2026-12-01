@@ -398,7 +398,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const unit = spawnUnit(s, 1, kind, start, false);
       return { s, unit, target };
     }
-    const MOVERS = UNIT_KINDS.filter((k) => k !== 'HeirToTheThrone');
+    const MOVERS = UNIT_KINDS;
 
     function cross(holder: 'Mongols' | 'India', kind: UnitKind, hall: boolean) {
       const { s, unit, target } = crossing(holder, kind, hall);

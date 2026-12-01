@@ -13,7 +13,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, cardNameAndAsk } from './ageCards';
 import { CITY_HEAL, CITY_HP, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallLevelLabel, wallsUpgradeName } from './data';
+import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallLevelLabel, wallsUpgradeName } from './data';
 import { closeObjectives } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
@@ -563,41 +563,18 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
 
-/** The Heir changes hands in one pair of events: the old holder's loss comes with the new holder's gain. */
-const heirLoss = (events: Event[] | undefined) =>
-  events?.find((x): x is Extract<Event, { type: 'FactionGoalLost' }> => x.type === 'FactionGoalLost' && x.faction === 'Byzantium');
-
-/**
- * The Byzantium's held goal, in the viewer's words. A hand-over is one line from the new holder's
- * event (the old holder's loss folds into it, see `formatEvents`); a loss with no new holder (he
- * was disbanded, killed, or taken by barbarians) is its own line.
- */
-function heirGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
+/** The Byzantium's live goal: the Walls of Constantinople stand in its first capital, and fall with it. */
+function wallsGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
-  const isByzantium = (p: PlayerId) => ctx.playerFaction?.(p) === 'Byzantium';
-  const subject = (p: PlayerId) => (p === ctx.me ? 'You' : who(ctx, p));
-  const gain = (p: PlayerId) => (mine(p) ? ` (+${e.vp} VP)` : '');
-  const loss = (p: PlayerId) => (mine(p) ? ` (−${e.vp} VP)` : '');
-  const base = { weight: 2, icon: 'unit-heirtothethrone' } as const;
+  const base = { players: [e.player], weight: 2 as const, icon: 'building-wallsofconstantinople' };
   if (e.type === 'FactionGoalLost') {
-    const text = isByzantium(e.player) ? `${subject(e.player)} lost the Heir: nobody scores until he is held again` : `${subject(e.player)} lost Byzantine Heir`;
-    return line('victory', `${text}${loss(e.player)}`, { ...base, players: [e.player], tone: mine(e.player) ? 'bad' : 'neutral' });
+    return line('victory', `${who(ctx, e.player)} lost the Walls of Constantinople (−${e.vp} VP): they were destroyed when the city fell${mine(e.player) ? '. Retake it and rebuild them to score again' : ''}`, {
+      ...base, tone: mine(e.player) ? 'bad' : 'good',
+    });
   }
-  const taker = e.player;
-  const from = heirLoss(ctx.events)?.player ?? null;
-  const opts = { ...base, players: from === null ? [taker] : [taker, from] };
-  if (isByzantium(taker)) {
-    if (from === null) return line('victory', `${subject(taker)} trained the Heir${gain(taker)}`, { ...opts, tone: mine(taker) ? 'good' : 'neutral' });
-    const text = `${subject(taker)} retook ${taker === ctx.me ? 'your' : 'its'} Heir from ${whom(ctx, from)}`;
-    return line('victory', `${text}${gain(taker)}${loss(from)}`, { ...opts, tone: mine(taker) ? 'good' : mine(from) ? 'bad' : 'neutral' });
-  }
-  if (from === null) return line('victory', `${subject(taker)} freed Byzantium's Heir${gain(taker)}`, { ...opts, tone: mine(taker) ? 'good' : 'neutral' });
-  if (mine(taker)) return line('victory', `${subject(taker)} captured Byzantium's Heir from ${whom(ctx, from)}${gain(taker)}`, { ...opts, tone: 'good' });
-  if (mine(from)) {
-    const what = isByzantium(from) && from === ctx.me ? 'your Heir' : `Byzantium's Heir from ${whom(ctx, from)}`;
-    return line('victory', `${subject(taker)} captured ${what}${loss(from)}`, { ...opts, tone: 'bad' });
-  }
-  return line('victory', `Byzantium's Heir changed hands: ${who(ctx, taker)} now holds him`, { ...opts, tone: 'neutral' });
+  return line('victory', `${who(ctx, e.player)} ${e.again ? 'rebuilt' : 'built'} the Walls of Constantinople (+${e.vp} VP while they stand)`, {
+    ...base, tone: mine(e.player) ? 'good' : 'neutral',
+  });
 }
 
 /**
@@ -687,7 +664,7 @@ function goalCityGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
 }
 
 /** Format one event, with its report icon. UnitMoved steps are collapsed by `formatEvents`. */
-type ByzantineEvent = Extract<Event, { type: 'CityOfferMade' | 'CityOfferEnded' | 'CapitalFell' | 'HeirRefuge' }>;
+type ByzantineEvent = Extract<Event, { type: 'CityOfferMade' | 'CityOfferEnded' | 'CapitalFell' }>;
 
 /** Byzantium's Buy a city and the fall of Constantinople (core `buy_city`): the offer, its end, and a fallen capital. */
 function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) => boolean): ReportLine {
@@ -737,14 +714,9 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
       return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), 'Taking a Byzantine capital takes every Byzantine city, unless its Heir is in another Byzantine city.'],
+        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), 'Taking a Byzantine capital takes every Byzantine city.'],
       });
     }
-    case 'HeirRefuge':
-      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)}, but ${e.player === ctx.me ? 'your' : `${possessiveOf(who(ctx, e.player))}`} Heir shelters in ${city(e.refuge)}: it is the capital now, and no other city fell`, {
-        at: ctx.cityPos(e.refuge), players: [e.player, e.captor], weight: 2, icon: 'unit-heirtothethrone',
-        tone: mine(e.player) ? 'good' : 'neutral',
-      });
   }
 }
 
@@ -1251,20 +1223,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 1,
         tone: toneFor(e.owner, false),
       });
-    case 'HeirBorn': {
-      const vp = factionGoalVp('Byzantium');
-      if (mine(e.owner)) {
-        return line('victory', `${e.owner === ctx.me ? 'Your' : `${possessiveOf(who(ctx, e.owner))}`} Heir was born in ${e.city_name}: hold him to score ${vp} VP, and keep him safe`, {
-          at: e.at, players: [e.owner], weight: 2, tone: 'good', icon: 'unit-heirtothethrone',
-          details: ['Every empire was told where he was born. His position is public from now on: a rival that captures him scores the points.'],
-        });
-      }
-      return line('victory', `${possessiveOf(who(ctx, e.owner))} Heir was born in ${e.city_name}: be at War, then capture him to score ${vp} VP`, {
-        at: e.at, players: [e.owner], weight: 2, tone: 'neutral', icon: 'unit-heirtothethrone',
-        details: ['Every empire is told where he was born. His position is public every turn, on the map and the minimap, and whoever holds him scores the points. To capture him you must be at War with his holder.'],
-      });
-    }
-    case 'CityOfferMade': case 'CityOfferEnded': case 'CapitalFell': case 'HeirRefuge':
+    case 'CityOfferMade': case 'CityOfferEnded': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
@@ -1421,7 +1380,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'FactionGoalCompleted':
       if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
-      if (e.faction === 'Byzantium') return heirGoalLine(e, ctx);
+      if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);
       if (e.faction === 'Mongols') return hallGoalLine(e, ctx);
       if (e.faction === 'India') {
         const captured = ctx.events?.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === e.player);
@@ -1439,7 +1398,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'FactionGoalLost':
       if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
-      if (e.faction === 'Byzantium') return heirGoalLine(e, ctx);
+      if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);
       if (e.faction === 'Mongols') return hallGoalLine(e, ctx);
       if (e.faction === 'India') return line('victory', `${who(ctx, e.player)} lost the Imperial Diwan (−${e.vp} VP): retake its city to score again`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', icon: 'building-imperialdiwan',
@@ -1771,13 +1730,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   const captured = new Set(events.flatMap((x) => (x.type === 'CityCaptured' ? [x.city] : [])));
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   for (const e of events) {
-    // A hand-over of the Heir is one line, from the new holder's gain; the old holder's loss folds into it.
     // A hand-over of the Imperial Diwan is one line, from the new holder's gain.
-    // The birth line says it all: the first completion of Byzantium's goal is the same event.
-    if (e.type === 'FactionGoalCompleted' && e.faction === 'Byzantium' && !heirLoss(events) && events.some((x) => x.type === 'HeirBorn' && x.owner === e.player)) continue;
     // The tomb's goal line says it stands, so its TombRaised line folds into it.
     if (e.type === 'TombRaised' && events.some((x) => x.type === 'FactionGoalCompleted' && x.faction === 'Egypt' && x.player === e.player)) continue;
-    if (e.type === 'FactionGoalLost' && (e.faction === 'Byzantium' || e.faction === 'Mongols' || e.faction === 'India' || e.faction === 'Rome' || e.faction === 'Egypt') && events.some((x) => x.type === 'FactionGoalCompleted' && x.faction === e.faction)) continue;
+    if (e.type === 'FactionGoalLost' && (e.faction === 'Mongols' || e.faction === 'India' || e.faction === 'Rome' || e.faction === 'Egypt') && events.some((x) => x.type === 'FactionGoalCompleted' && x.faction === e.faction)) continue;
     if (e.type === 'FactionGoalLost' && events.some((x) => x.type === 'SakokuReopened' && x.player === e.player)) continue;
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;

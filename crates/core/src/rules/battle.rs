@@ -1474,8 +1474,7 @@ fn end_orders_into_city(state: &mut GameState, city_pos: Hex, captor: PlayerId) 
 
 /// A melee attacker took the city: it changes hands and hostile military units are destroyed.
 /// Civilians remain for movement's capture pass. Taking a Byzantium's capital takes every other
-/// city of that empire too, unless its Heir shelters in one (`buy_city::capital_fall`, the fall of
-/// Constantinople).
+/// city of that empire too (`buy_city::capital_fall`, the fall of Constantinople).
 pub fn capture_city(
     state: &mut GameState,
     city: CityId,
@@ -1492,22 +1491,7 @@ pub fn capture_city(
     capture_one(state, city, captor, events);
     match fall {
         None => {}
-        Some(crate::buy_city::CapitalFall::Refuge {
-            byz,
-            capital,
-            refuge,
-        }) => {
-            if let Some(c) = state.cities.get_mut(&refuge).filter(|c| c.owner == byz) {
-                c.is_capital = true;
-            }
-            events.push(Event::HeirRefuge {
-                player: byz,
-                captor,
-                capital,
-                refuge,
-            });
-        }
-        Some(crate::buy_city::CapitalFall::Collapse {
+        Some(crate::buy_city::CapitalFall {
             byz,
             capital,
             cities,
@@ -1681,7 +1665,9 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     for (building, _) in &plundered {
         c.buildings.remove(building);
     }
-    if slight_walls {
+    // A capture destroys the Walls of Constantinople and the Walls they kept (rules 81, #487):
+    // no captor inherits them or their goal, and a retaken city must build them again.
+    if slight_walls || c.buildings.remove(&BuildingKind::WallsOfConstantinople) {
         destroy_walls(c);
     }
     c.walls_breached_by = None;

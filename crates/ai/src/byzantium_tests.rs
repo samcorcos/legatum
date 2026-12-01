@@ -247,13 +247,12 @@ fn empire(n: u32) -> PlayerView {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     v
 }
 
 #[test]
-fn the_capital_guard_grows_with_the_empire_and_stops_with_a_refuge() {
+fn the_capital_guard_grows_with_the_empire() {
     let small = empire(2);
     let big = empire(7);
     let (ps, pb) = (planner(&small), planner(&big));
@@ -269,42 +268,41 @@ fn the_capital_guard_grows_with_the_empire_and_stops_with_a_refuge() {
     // Another city is not the capital.
     assert_eq!(pb.byz_capital_walls_value(&big.cities[1]), 0);
 
-    let mut sheltered = empire(7);
-    sheltered.byzantine_capitals[0].refuge = Some(CityId(2));
-    let p = planner(&sheltered);
-    assert_eq!(p.byz_capital_riders(&sheltered.cities[0]), 0);
-    assert_eq!(p.byz_capital_walls_value(&sheltered.cities[0]), 0);
-
     let mut off_gene = planner(&big);
     off_gene.decisions.byz_capital_guard = 0;
     assert_eq!(off_gene.byz_capital_walls_value(cb), 0);
 }
 
 #[test]
-fn a_threatened_capital_sends_the_heir_to_another_city() {
-    let mut v = empire(3);
-    v.units.push(
-        ViewBuilder::new(40, 24)
-            .unit(2, ME, UnitKind::Spearman, off(10, 4))
-            .build()
-            .units[0]
-            .clone(),
-    );
-    let mut heir = ViewBuilder::new(40, 24)
-        .unit(77, ME, UnitKind::HeirToTheThrone, off(4, 4))
-        .build()
-        .units[0]
-        .clone();
-    heir.military = false;
-    v.units.push(heir);
-    let mut p = planner(&v);
-    p.protect_heirs();
-    assert!(
-        p.orders.iter().any(|o| matches!(o,
-            Order::MoveUnit { unit, to } if *unit == UnitId(77) && *to != off(4, 4))),
-        "{:?}",
-        p.orders
-    );
+fn byzantium_builds_the_walls_of_constantinople_and_rivals_value_breaching_them() {
+    // Our original capital: the Walls of Constantinople are the goal's 2 VP (core refuses them
+    // anywhere else, so the option only appears there).
+    let v = empire(3);
+    let p = planner(&v);
+    let capital = &v.cities[0];
+    assert_eq!(p.constantinople_walls_value(capital, 8), 2 * 1500);
+    // Built already, or finishing too late to score: nothing.
+    let mut built = capital.clone();
+    built.constantinople_walls = true;
+    assert_eq!(p.constantinople_walls_value(&built, 8), 0);
+    assert_eq!(p.constantinople_walls_value(capital, -1), 0);
+    // Our own walls are nothing to deny.
+    assert_eq!(p.constantinople_walls_denial(&built), 0);
+
+    // A rival of a Byzantium whose capital stands behind the Walls: taking the city ends the
+    // goal, so the capture is worth the goal's VP on top of the collapse.
+    let byz = PlayerId(3);
+    let mut r = ViewBuilder::new(40, 24)
+        .city(1, ME, off(4, 4), 3)
+        .city(30, byz, off(20, 4), 3)
+        .build();
+    r.players[3].faction = Faction::Byzantium;
+    r.cities[1].constantinople_walls = true;
+    let rival = planner(&r);
+    assert_eq!(rival.constantinople_walls_denial(&r.cities[1]), 2 * 100);
+    assert_eq!(rival.capture_goal_swing(&r.cities[1]).1, 2);
+    r.cities[1].constantinople_walls = false;
+    assert_eq!(planner(&r).constantinople_walls_denial(&r.cities[1]), 0);
 }
 
 /// A rival (me, Athens) whose city 5 a Byzantium (ENEMY) is buying for `escrow`.
@@ -456,7 +454,6 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: byz,
         capital: Some(CityId(30)),
-        refuge: None,
     }];
     let p = planner(&v);
     assert_eq!(p.byz_collapse_cities(&v.cities[1]).len(), 3);
@@ -467,13 +464,6 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
             + crate::production::new_city_keep_value(1)
     );
     assert_eq!(p.byz_collapse_value(&v.cities[2]), 0, "not the capital");
-
-    let mut sheltered = v.clone();
-    sheltered.byzantine_capitals[0].refuge = Some(CityId(31));
-    assert_eq!(
-        planner(&sheltered).byz_collapse_value(&sheltered.cities[1]),
-        0
-    );
 
     let mut p = planner(&v);
     p.decisions.byz_capital_target = 0;
@@ -514,7 +504,6 @@ fn existential_defense_flags_obsolete_two_unit_garrison_against_higher_era_siege
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     // Legacy byz_capital_guard (gene 0): 8 hexes is outside CAPITAL_REACH (6), and 2 bodies
@@ -583,7 +572,6 @@ fn existential_defense_prioritizes_capital_defender_upgrade_and_emergency_buy() 
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     // Also add a tempting buyable rival city to verify city purchase is deferred.
     v.city_buys = vec![buy(20, ME, 200, None)];
@@ -663,7 +651,6 @@ fn safe_capital_with_no_approaching_threat_preserves_normal_expansion_and_city_b
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     // Place a distant enemy unit far away (not approaching Constantinople).
     rival_unit(&mut v, 95, 35);
@@ -698,7 +685,6 @@ fn pillar_six_unseen_enemies_behind_fog_do_not_trigger_existential_defense() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     let p = existential_planner(&v);
@@ -754,7 +740,6 @@ fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare(
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     let mut p = existential_planner(&v);

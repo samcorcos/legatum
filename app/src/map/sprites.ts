@@ -92,16 +92,6 @@ function smallCaps(g: CanvasRenderingContext2D, text: string, x: number, y: numb
 
 // ---- unit tokens ----
 
-/**
- * The Byzantium's Heir: a gilt inner rim on his chit says "this one scores"; when a rival holds him,
- * Byzantium's own crest sits on his corner in Byzantium's seat colour, so everyone can tell
- * whose Heir it is (the rim and the numeral say who holds him).
- */
-export interface HeirMark { crestColor?: string }
-
-/** The gilt of the Heir's rim and the pip's ring: the chevron gold, drawn over an ink hairline so it holds on parchment. */
-const heirGilt = () => ATLAS.tone.chevron;
-
 /** A unit token centered at (x, y); `w` is the half-size in CSS px. */
 export function drawToken(
   ctx: CanvasRenderingContext2D,
@@ -116,16 +106,15 @@ export function drawToken(
   owner: number,
   alpha = 1,
   faction?: Faction,
-  heir?: HeirMark,
 ) {
   const q = Math.round(w * 2) / 2;
   const icon = unitIconName(kind, faction);
   // Normal zoom: the painted miniature on a base washed in the owner's colour; the engraved glyph counter until its image loads.
   const art = miniatureImage(kind, faction);
   const sp = art
-    ? cached(`mini|${look}|${kind}|${faction ?? ''}|${color}|${q}|${dpr}|${heir ? `heir${heir.crestColor ?? ''}` : ''}`, () => miniatureToken(art, color, q, dpr, heir))
-    : cached(`tok|${look}|${icon}|${color}|${military}|${q}|${dpr}|${heir ? `heir${heir.crestColor ?? ''}` : ''}`, () =>
-      atlasToken(icon, color, military, q, dpr, heir),
+    ? cached(`mini|${look}|${kind}|${faction ?? ''}|${color}|${q}|${dpr}`, () => miniatureToken(art, color, q, dpr))
+    : cached(`tok|${look}|${icon}|${color}|${military}|${q}|${dpr}`, () =>
+      atlasToken(icon, color, military, q, dpr),
     );
   ctx.globalAlpha = alpha;
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
@@ -153,11 +142,10 @@ export function miniatureGeometry(w: number) {
 
 /**
  * The painted miniature as a map token (`assets/units`): the figure stands on a stone base that wears the owner's colour twice,
- * a wash over the stone and a ring beneath it, so ownership reads at a glance without hiding the painting. The Heir adds his gilt
- * rim, and a rival's hold shows Byzantium's crest, as on the engraved counter. `stone` washes the base in another colour than the
- * ring and `notch` marks the ring's left end (barbarians: charred ink stone in an ink ring with a blood-red notch).
+ * a wash over the stone and a ring beneath it, so ownership reads at a glance without hiding the painting. `stone` washes the
+ * base in another colour than the ring and `notch` marks the ring's left end (barbarians: charred ink stone in an ink ring with a blood-red notch).
  */
-function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: number, heir?: HeirMark, stone = color, notch?: string): Sprite {
+function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: number, stone = color, notch?: string): Sprite {
   const S = miniSide(w);
   const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
   const size = S + 2 * pad;
@@ -192,10 +180,6 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
     g.beginPath(); g.ellipse(cx, baseY, baseRx + 2.4 + ring / 2, baseRy + 1.8 + ring * 0.2, 0, Math.PI * 0.8, Math.PI * 1.12);
     g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
   }
-  if (heir) {
-    g.beginPath(); g.ellipse(cx, baseY, baseRx + 5 + ring, baseRy + 4 + ring * 0.4, 0, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = 3.4; g.stroke();
-    g.beginPath(); g.ellipse(cx, baseY, baseRx + 5 + ring, baseRy + 4 + ring * 0.4, 0, 0, Math.PI * 2); g.strokeStyle = heirGilt(); g.lineWidth = 1.8; g.stroke();
-  }
   // The painting itself, its base washed in the owner's colour (multiplied so the highlights stay).
   const [p, pg] = canvas(S, S, dpr);
   pg.drawImage(art, 0, 0, S, S);
@@ -203,15 +187,6 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   pg.beginPath(); pg.ellipse(S / 2, S * 0.9 - 0 + 0, baseRx, baseRy * 1.15, 0, 0, Math.PI * 2);
   pg.fillStyle = rgba(stone, 0.52); pg.fill();
   g.drawImage(p, cx - S / 2, top, S, S);
-  if (heir?.crestColor) {
-    const r = Math.max(7, w * 0.5), px = cx + S * 0.34, py = top + S * 0.86;
-    g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.fillStyle = ATLAS.seat.plate; g.fill();
-    g.beginPath(); g.arc(px, py, r - 1.1, 0, Math.PI * 2); g.strokeStyle = heir.crestColor; g.lineWidth = 2.2; g.stroke();
-    g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
-    const gw = r * 1.5;
-    const gl = tintedIcon('faction-byzantium', INK.atlas.ink, gw * dpr);
-    if (gl) g.drawImage(gl, px - gw / 2, py - gw / 2, gw, gw);
-  }
   // Anchor at the token's centre: the figure's body is centred on the hex, the base just below it.
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
@@ -223,10 +198,10 @@ function mixInk(hex: string, t: number): string {
   return `#${part(1)}${part(3)}${part(5)}`;
 }
 
-function atlasToken(icon: string, color: string, military: boolean, w: number, dpr: number, heir?: HeirMark): Sprite {
+function atlasToken(icon: string, color: string, military: boolean, w: number, dpr: number): Sprite {
   const I = INK.atlas;
   const { pen, seat } = ATLAS;
-  const pad = heir?.crestColor ? 4 + Math.ceil(w * 0.6) : 4;
+  const pad = 4;
   const size = 2 * w + 2 * pad;
   const [c, g] = canvas(size, size, dpr);
   const o = pad + w;
@@ -263,30 +238,9 @@ function atlasToken(icon: string, color: string, military: boolean, w: number, d
   g.strokeStyle = I.ink;
   g.lineWidth = pen.thin;
   g.strokeRect(o - w, o - w, 2 * w, 2 * w);
-  if (heir) {
-    // A gilt line inside the seat rim, ink-edged on both sides so it reads on any parchment.
-    const rim = Math.max(2, w * 0.15), at = rim + Math.max(2, w * 0.1);
-    const x0 = o - w + at, side = 2 * (w - at);
-    g.strokeStyle = I.ink;
-    g.lineWidth = Math.max(2.6, w * 0.2);
-    g.strokeRect(x0, o - w + at, side, side);
-    g.strokeStyle = heirGilt();
-    g.lineWidth = Math.max(1.6, w * 0.12);
-    g.strokeRect(x0, o - w + at, side, side);
-  }
   const iw = military ? w * 0.92 : w * 1.3;
   const ic = tintedIcon(icon, I.ink, iw * dpr);
   if (ic) g.drawImage(ic, o - iw / 2, o - iw / 2, iw, iw);
-  if (heir?.crestColor) {
-    // The Byzantium's crest, pinned on the lower-right corner: a parchment disc ringed in its seat colour.
-    const r = Math.max(7, w * 0.58), cx = o + w * 0.9, cy = o + w * 0.9;
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = seat.plate; g.fill();
-    g.beginPath(); g.arc(cx, cy, r - 1.1, 0, Math.PI * 2); g.strokeStyle = heir.crestColor; g.lineWidth = 2.2; g.stroke();
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.strokeStyle = I.ink; g.lineWidth = pen.thin; g.stroke();
-    const gw = r * 1.5;
-    const gl = tintedIcon('faction-byzantium', I.ink, gw * dpr);
-    if (gl) g.drawImage(gl, cx - gw / 2, cy - gw / 2, gw, gw);
-  }
   return { c, ax: o, ay: o, w: size, h: size };
 }
 
@@ -373,7 +327,7 @@ export function drawBadge(ctx: CanvasRenderingContext2D, look: LookId, x: number
 }
 
 /**
- * A small word tag under a token ("Byzantium's Heir", "Held by Sparta"), centred on `x` with its
+ * A small word tag under a token, centred on `x` with its
  * top at `y`. `bad` uses the warning red, `good` the ally green; neutral is plain ink. The word
  * always carries the meaning, never the colour alone.
  */
@@ -415,21 +369,6 @@ export function drawOfferCoin(ctx: CanvasRenderingContext2D, look: LookId, x: nu
   ctx.fillStyle = INK.atlas.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `700 11px ${FONTS[look].sans}`;
   ctx.fillText(String(turnsLeft), x, y + 0.5);
-  ctx.restore();
-}
-
-/** Under Byzantium's Heir on a tile nobody of yours can see: a gilt halo, so he reads as "here" over the fog (his position is public). */
-export function drawHeirHalo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
-  ctx.save();
-  const r = w * 1.5;
-  const g = ctx.createRadialGradient(x, y, w * 0.4, x, y, r);
-  g.addColorStop(0, 'rgba(240,214,120,0.85)');
-  g.addColorStop(1, 'rgba(240,214,120,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  // A solid gilt ring with an ink rim: he is here, now, and everyone can see it.
-  ctx.beginPath(); ctx.arc(x, y, w * 1.3, 0, Math.PI * 2); ctx.strokeStyle = INK.atlas.ink; ctx.lineWidth = 4.4; ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, y, w * 1.3, 0, Math.PI * 2); ctx.strokeStyle = heirGilt(); ctx.lineWidth = 2.6; ctx.stroke();
   ctx.restore();
 }
 
@@ -478,7 +417,7 @@ export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, 
   const q = Math.round(w * 2) / 2;
   const art = barbarianMiniatureImage(kind);
   const sp = art
-    ? cached(`barbmini|${kind}|${q}|${dpr}`, () => miniatureToken(art, barb().ink, q, dpr, undefined, barb().ink, barb().blood))
+    ? cached(`barbmini|${kind}|${q}|${dpr}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood))
     : cached(`barb|${look}|${kind}|${military}|${q}|${dpr}`, () => barbarianToken(look, kind, military, q, dpr));
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
 }
@@ -552,7 +491,7 @@ function barbarianToken(_look: LookId, kind: UnitKind, military: boolean, w: num
  * blood red under a heavy ink ring, with the torn red corner of their counters, never a seat colour. The parchment pip (square
  * military, round civilian) stands in while a roundel loads.
  */
-export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: number, military: boolean, x: number, y: number, half: number, dpr: number, heir = false, kind?: UnitKind, faction?: Faction) {
+export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: number, military: boolean, x: number, y: number, half: number, dpr: number, kind?: UnitKind, faction?: Faction) {
   // A seat's unit is a class roundel (the painted set's far-zoom mark): the class silhouette in ink, the owner's colour as disc wash and rim.
   const barbarian = owner === 255;
   const round = kind ? roundelImage(kind, barbarian ? undefined : faction, barbarian ? barb().blood : mapPlayerColor(owner)) : null;
@@ -574,8 +513,8 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
     return;
   }
   if (round) {
-    const sp = cached(`rpip|${kind}|${faction ?? ''}|${owner}|${half}|${dpr}|${heir ? 'heir' : ''}`, () => {
-      const pad = heir ? 6 : 3, r = half + 1, size = 2 * r + 2 * pad;
+    const sp = cached(`rpip|${kind}|${faction ?? ''}|${owner}|${half}|${dpr}`, () => {
+      const pad = 3, r = half + 1, size = 2 * r + 2 * pad;
       const [c, g] = canvas(size, size, dpr);
       const o = pad + r;
       g.beginPath(); g.arc(o + 1, o + 1.4, r, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
@@ -586,19 +525,15 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
       // The centre stays identifiable by emblem shape even when the unit art is only a few pixels wide.
       const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), Math.max(8, Math.round(half * 1.35 * dpr))) : null;
       if (mark) g.drawImage(mark, o - Math.max(4, half * 0.68), o - Math.max(4, half * 0.68), Math.max(8, half * 1.35), Math.max(8, half * 1.35));
-      if (heir) {
-        g.beginPath(); g.arc(o, o, r + 2.6, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = 3.6; g.stroke();
-        g.beginPath(); g.arc(o, o, r + 2.6, 0, Math.PI * 2); g.strokeStyle = heirGilt(); g.lineWidth = 2; g.stroke();
-      }
       return { c, ax: o, ay: o, w: size, h: size };
     });
     ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
     return;
   }
-  const sp = cached(`pip|${look}|${owner === 255 ? 'b' : owner}|${military}|${half}|${dpr}|${heir ? 'heir' : ''}`, () => {
+  const sp = cached(`pip|${look}|${owner === 255 ? 'b' : owner}|${military}|${half}|${dpr}`, () => {
     const { pen, seat } = ATLAS;
     const B = barb();
-    const pad = heir ? 6 : 3, size = 2 * half + 2 * pad;
+    const pad = 3, size = 2 * half + 2 * pad;
     const [c, g] = canvas(size, size, dpr);
     const o = pad + half;
     const shape = (inset: number) => {
@@ -624,12 +559,6 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
       const mark = tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), Math.max(8, Math.round(half * 1.35 * dpr)));
       const markSize = Math.max(8, half * 1.35);
       if (mark) g.drawImage(mark, o - markSize / 2, o - markSize / 2, markSize, markSize);
-    }
-    if (heir) {
-      // The Heir's pip: a gilt ring just outside the seat rim and a gilt dot, so the one pip that scores stands out.
-      g.beginPath(); g.arc(o, o, half + 2.6, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = 3.6; g.stroke();
-      g.beginPath(); g.arc(o, o, half + 2.6, 0, Math.PI * 2); g.strokeStyle = heirGilt(); g.lineWidth = 2; g.stroke();
-      g.beginPath(); g.arc(o, o, half * 0.34, 0, Math.PI * 2); g.fillStyle = heirGilt(); g.fill(); g.strokeStyle = INK.atlas.ink; g.lineWidth = pen.thin; g.stroke();
     }
     return { c, ax: o, ay: o, w: size, h: size };
   });
@@ -719,6 +648,8 @@ export interface BannerSpec {
   glyph: string | null;
   /** Visible wall level: 0 none, 1 through 9 Walls levels. Drawn after the name as the Walls mark and the level. */
   wallTier: number;
+  /** The Walls of Constantinople stand here: the Walls mark is theirs. */
+  constantinople?: boolean;
 }
 
 /**
@@ -746,7 +677,7 @@ export function bannerRect(look: LookId, b: BannerSpec, x: number, y: number, fs
 
 function bannerSprite(look: LookId, b: BannerSpec, fs: number, dpr: number): Sprite {
   const q = Math.round(fs * 2) / 2;
-  return cached(`ban|${look}|${b.owner}|${b.name}|${b.pop}|${b.color}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${b.wallTier}|${q}|${dpr}`, () =>
+  return cached(`ban|${look}|${b.owner}|${b.name}|${b.pop}|${b.color}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${b.wallTier}|${b.constantinople ? 'c' : ''}|${q}|${dpr}`, () =>
     atlasBanner(b, q, dpr),
   );
 }
@@ -999,7 +930,7 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
   if (wallLabel !== null) {
     // The wall level after the name, so an attacker sees how strong the Walls are before the city fires.
     const ww = fs * 1.05, wx = cx + nameW + 4;
-    const ic = tintedIcon('building-walls', I.ink, ww * dpr);
+    const ic = tintedIcon(b.constantinople ? 'building-wallsofconstantinople' : 'building-walls', I.ink, ww * dpr);
     if (ic) g.drawImage(ic, wx, 0.5 + (h - ww) / 2, ww, ww);
     if (wallLabel) {
       g.font = wallFont;

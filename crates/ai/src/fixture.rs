@@ -456,7 +456,6 @@ impl ViewBuilder {
             xp_next: None,
             occupation_lock: None,
             upgrade_cost: None,
-            heir_of: None,
             pillage: None,
         });
         self
@@ -517,6 +516,8 @@ impl ViewBuilder {
             occupation_lock: None,
             construction: None,
             walls_building: false,
+            constantinople_walls: false,
+            constantinople_walls_stage: 0,
             great_works: detail
                 .as_ref()
                 .map(|d| {
@@ -569,13 +570,16 @@ impl ViewBuilder {
                 .map(|project| ProductionItem::Project { project }),
             )
             .filter(|i| data::item_requires(*i).is_none_or(|t| known.contains(&t)))
-            // The Rice Storehouse, Yam Relay Station and Heir belong to one faction each, as in core.
+            // The Rice Storehouse, Yam Relay Station and Walls of Constantinople belong to one
+            // faction each, as in core.
             .filter(|i| {
                 data::available_to_faction(self.view.faction_of(ME), *i)
                     || !matches!(
                         i,
                         ProductionItem::Building {
-                            building: BuildingKind::RiceStorehouse | BuildingKind::YamRelayStation
+                            building: BuildingKind::RiceStorehouse
+                                | BuildingKind::YamRelayStation
+                                | BuildingKind::WallsOfConstantinople
                         } | ProductionItem::Unit {
                             unit: UnitKind::HeirToTheThrone
                         }

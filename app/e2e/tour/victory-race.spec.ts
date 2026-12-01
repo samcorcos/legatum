@@ -53,16 +53,15 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '45-hold-broken-report');
   });
 
-  test('VP race: your own Byzantium goal says whether the Heir is trained and who holds him', async ({ page }) => {
+  test('VP race: your own Byzantium goal names the Walls of Constantinople and where to build them', async ({ page }) => {
     await loadFixture(page, coreFixture(researchFixture('Byzantium')), 2);
     await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
     const sheet = page.getByTestId('objective-sheet');
     await expect(sheet).toBeVisible();
     const goal = sheet.locator('.sl-row.k-heldGoal');
-    await expect(goal).toContainText('The Heir to the Throne');
+    await expect(goal).toContainText('The Walls of Constantinople');
     await goal.locator('button').click();
-    await expect(sheet.locator('#sl-detail-held-goal')).toContainText('Train the Heir and keep him');
-    await expect(sheet.locator('#sl-detail-held-goal')).toContainText('Nobody holds the Heir now');
+    await expect(sheet.locator('#sl-detail-held-goal')).toContainText('Build the Walls of Constantinople in your first capital');
     await shot(page, size, '75-vp-byzantium-goal-expanded');
   });
 

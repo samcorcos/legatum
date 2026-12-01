@@ -298,8 +298,6 @@ export interface State {
   eliminationTurns: Record<number, number>;
   resolvingToEnd: boolean;
   vpExpanded: boolean;
-  /** The Heir whose Disband is waiting for confirmation (it forfeits Byzantium's 2 VP). */
-  heirDisbandAsk: number | null;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
   goalDialog: 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
@@ -1657,7 +1655,6 @@ export const useGame = create<State>((set, get) => {
     eliminationTurns: {},
     resolvingToEnd: false,
     vpExpanded: false,
-    heirDisbandAsk: null,
     goalDialog: null,
     goalDialogUnit: null,
     goalDecisionSeen: {},

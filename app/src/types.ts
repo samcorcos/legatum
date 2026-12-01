@@ -26,7 +26,7 @@ export type Terrain =
 
 export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome';
 export type UnitKind =
-  | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman' | 'HeirToTheThrone'
+  | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
   | 'Rifleman' | 'Infantry' | 'HunterKiller' | 'StealthFighter' | 'StealthBomber'
   | 'FieldCannon' | 'Artillery' | 'CombatDrone'
@@ -103,7 +103,8 @@ export type BuildingKind =
   | 'Roadworks'
   | 'StockExchange'
   | 'Supermarket'
-  | 'AirDefence';
+  | 'AirDefence'
+  | 'WallsOfConstantinople';
 /** Declaration order is research order: five per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =
@@ -346,8 +347,6 @@ export interface UnitView {
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
-  /** An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now. */
-  heir_of?: PlayerId | null;
   /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
   pillage?: PillagePreview | null;
 }
@@ -534,6 +533,10 @@ export interface CityView {
   construction?: { building: BuildingKind; tile: Hex; stage: number; progress: number } | null;
   /** The city is building Walls: public, including through fog, like a wonder site. */
   walls_building?: boolean;
+  /** The Walls of Constantinople stand here (public, like a wonder): a bigger Walls bar that recovers on its own. */
+  constantinople_walls?: boolean;
+  /** The Walls of Constantinople under construction here (public through fog): 1 footings, 2 half built, 3 nearly done. */
+  constantinople_walls_stage?: number;
   visible: boolean;
   detail: CityDetail | null;
 }
@@ -542,7 +545,7 @@ export interface CityView {
 export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Heir' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
+export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
 
 export interface PlayerPublic {
   id: PlayerId;
@@ -1052,7 +1055,7 @@ export interface PlayerView {
   city_buys?: CityBuyView[];
   /** Every running city offer the viewer may know of (core `buy_city::offer_views`). */
   city_offers?: CityOfferView[];
-  /** Each living Byzantium's capital and Heir refuge, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
+  /** Each living Byzantium's capital, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
   byzantine_capitals?: CapitalFallView[];
   standings: TeamStanding[];
   winner: TeamId | null;
@@ -1121,13 +1124,11 @@ export interface CityOfferView {
   walls_to_stop?: number | null;
 }
 
-/** A Byzantium's capital and Heir refuge (core `buy_city::CapitalFallView`). */
+/** A Byzantium's capital (core `buy_city::CapitalFallView`). */
 export interface CapitalFallView {
   player: PlayerId;
-  /** Take it and you take every Byzantine city, unless `refuge`. */
+  /** Take it and you take every Byzantine city. */
   capital: CityId | null;
-  /** The other Byzantine city the Heir stands in now, which would become the capital. */
-  refuge?: CityId | null;
 }
 
 export type OfferOutcome = 'Sold' | 'Cancelled' | 'Failed';
@@ -1285,16 +1286,12 @@ export type Event =
   | { type: 'CallToArms'; call: WarCall }
   | { type: 'CallAnswered'; call: WarCall; joined: boolean; effective_turn: number }
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
-  /** Byzantium's Heir was born in `city` (public: every empire is told, and his position is public from then on). */
-  | { type: 'HeirBorn'; city: CityId; owner: PlayerId; city_name: string; at: Hex }
   /** Byzantium made an offer for a rival's city: `escrow` Gold is held and the city changes hands at the end of turn `ends_turn` unless the offer is stopped. */
   | { type: 'CityOfferMade'; city: CityId; buyer: PlayerId; seller: PlayerId; escrow: number; price?: number; guards_to_stop?: number; ends_turn: number }
   /** An offer ended: sold (`paid` to the seller), cancelled (`refund` in full) or failed on a price rise (`refund` minus the lost `fee`). */
   | { type: 'CityOfferEnded'; city: CityId; buyer: PlayerId; seller: PlayerId; outcome: OfferOutcome; paid?: number; refund?: number; fee?: number; reason: string }
   /** The fall of Constantinople: `captor` took Byzantium's capital and with it every city in `cities`. */
   | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
-  /** `captor` took Byzantium's capital, but its Heir stood in `refuge`, which became the capital. */
-  | { type: 'HeirRefuge'; player: PlayerId; captor: PlayerId; capital: CityId; refuge: CityId }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }
   | { type: 'BordersOpened'; a: TeamId; b: TeamId; effective_turn: number }

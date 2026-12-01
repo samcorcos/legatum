@@ -20,7 +20,9 @@
 //! A city carrying public held VP is also a source during a live hold. Its force and arrival
 //! time use the shared siege forecast (walls, city healing, garrison and relief), never the
 //! camp's stationary-guard estimate. Known cities only; public goal markers do not invent
-//! unseen cities or terrain. Local attacks use the coordinated city-assault planner.
+//! unseen cities or terrain. Local attacks use the coordinated city-assault planner. Capture
+//! values elsewhere (`victory.rs::capture_goal_swing`, `hold.rs::hold_city_points`) also count
+//! the Walls of Constantinople a capture destroys.
 
 use crate::analysis::{defense_power, offense_power};
 use crate::purchase_defense::{city_attacks, city_risk_with};
@@ -149,7 +151,7 @@ impl Planner<'_> {
                                     g.city == city.id && g.holder == city.owner && g.of == *of
                                 }) || v.imperial_diwans.iter().any(|g| {
                                     g.city == city.id && g.holder == city.owner && g.of == *of
-                                })
+                                }) || (city.constantinople_walls && *of == city.owner)
                             }
                             _ => false,
                         };

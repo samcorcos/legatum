@@ -3,7 +3,8 @@
 //! runner's existing canonical records, including the replay exporter's city-capture count.
 
 use legatum_core::{
-    Event, GameState, Order, PlayerId, ProductionItem, UnitKind, VpSource, data, scoring,
+    BuildingKind, Event, GameState, Order, PlayerId, ProductionItem, UnitKind, VpSource, data,
+    scoring,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -318,8 +319,19 @@ impl Collector {
                 b.collapses += 1;
                 b.cities_lost_to_collapse += cities.len() as u32;
             }
-            Event::HeirRefuge { player, .. } => {
-                self.byzantium.entry(player.0).or_default().refuges += 1;
+            Event::ProductionCompleted {
+                owner,
+                item:
+                    ProductionItem::Building {
+                        building: BuildingKind::WallsOfConstantinople,
+                    },
+                ..
+            } => {
+                self.byzantium
+                    .entry(owner.0)
+                    .or_default()
+                    .walls_built_turn
+                    .get_or_insert(resolved_turn);
             }
             Event::EraEntered { player, era, .. } => {
                 self.era_entries
@@ -1190,8 +1202,9 @@ pub struct ByzantiumTelemetry {
     /// Its capital was taken and every other city with it.
     pub collapses: u32,
     pub cities_lost_to_collapse: u32,
-    /// Its capital was taken while the Heir sheltered elsewhere.
-    pub refuges: u32,
+    /// The resolved turn its Walls of Constantinople were first completed (rules 81).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_built_turn: Option<u32>,
 }
 
 /// A cancellation reason (core `buy_city`'s public line, "Offer for X called off: <why>. ...")
@@ -1288,7 +1301,7 @@ pub struct GameTelemetry {
     pub celts_razes: BTreeMap<u8, u64>,
     /// Byzantium's Buy a city and the fall of Constantinople, by Byzantium seat (offers it made,
     /// cities bought, the first purchase's resolved turn, offers failed and cancelled and why,
-    /// collapses and Heir refuges). Older reports omit it.
+    /// collapses, and when the Walls of Constantinople were built). Older reports omit it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub byzantium: BTreeMap<u8, ByzantiumTelemetry>,
     /// Units disbanded for unpaid upkeep (`rules::cities::pay_gold`), by owner seat.
@@ -2038,7 +2051,7 @@ mod tests {
     #[test]
     fn score_sources_reconcile_permanent_points() {
         let mut state = state();
-        // Permanent goals score from the flag; Byzantium's held goal needs its Heir.
+        // Permanent goals score from the flag.
         state.players[0].faction = Faction::Athens;
         state.players[1].faction = Faction::Athens;
         state.players[0].faction_goal_done = true;

@@ -403,10 +403,6 @@ pub struct Unit {
     /// Turn of the latest ordinary attack reveal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attack_revealed_turn: Option<u32>,
-    /// An Heir only: the Byzantium empire whose goal he carries. A captured Heir keeps it, so
-    /// whoever holds him scores that empire's goal (`goals::heir_holder`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heir_of: Option<PlayerId>,
 }
 
 fn unit_creation_turn() -> u32 {
@@ -530,9 +526,22 @@ impl City {
     pub fn wall_tier(&self) -> u8 {
         crate::data::wall_tier(self)
     }
-    /// What is left of the Walls bar (`combat::walls_hp`); 0 without Walls.
+    /// What is left of the Walls bar (`combat::walls_hp_with`); 0 without Walls.
     pub fn walls_hp(&self) -> i32 {
-        crate::combat::walls_hp(self.wall_tier(), self.walls_damage)
+        crate::combat::walls_hp_with(
+            self.wall_tier(),
+            self.walls_damage,
+            self.has_constantinople_walls(),
+        )
+    }
+    /// The full Walls bar at the city's level (`combat::walls_max_hp_with`); 0 without Walls.
+    pub fn walls_max_hp(&self) -> i32 {
+        crate::combat::walls_max_hp_with(self.wall_tier(), self.has_constantinople_walls())
+    }
+    /// Whether Byzantium's Walls of Constantinople stand in this city.
+    pub fn has_constantinople_walls(&self) -> bool {
+        self.buildings
+            .contains(&BuildingKind::WallsOfConstantinople)
     }
     /// Whether the active build owns `production_stored`. Projects never hold progress, so
     /// with a project (or nothing) active the stored amount is unassigned.
@@ -689,6 +698,10 @@ pub struct CityMemory {
     /// so third-party breaches and unseen rebuilds in fog are never revealed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls_breached_by: Option<PlayerId>,
+    /// Public observation of the Walls of Constantinople (`City::has_constantinople_walls`): they
+    /// set the size of the Walls bar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub constantinople_walls: bool,
     pub is_capital: bool,
 }
 
@@ -720,6 +733,7 @@ impl From<&City> for CityMemory {
                 .any(|building| crate::data::is_workshop_line_building(*building)),
             has_air_defence: crate::data::has_building(&city.buildings, BuildingKind::AirDefence),
             walls_breached_by: city.walls_breached_by,
+            constantinople_walls: city.has_constantinople_walls(),
             is_capital: city.is_capital,
         }
     }
@@ -746,10 +760,13 @@ impl CityMemory {
                 has_workshop: false,
                 has_air_defence: false,
                 walls_breached_by: None,
+                constantinople_walls: false,
                 is_capital: false,
             });
         if memory.owner != current.owner {
             memory.walls_breached_by = None;
+            // A capture destroys the Walls of Constantinople, and the new owner is public.
+            memory.constantinople_walls = false;
         }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);
@@ -859,8 +876,8 @@ pub struct Player {
     /// The goal has scored at least once (a Live goal regained is not a first completion).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub faction_goal_reached_before: bool,
-    /// Who scored this empire's Held goal at the last scoring (`goals::held_by`): the Heir's
-    /// holder. Used to report each change of hands once.
+    /// Who scored this empire's Held goal at the last scoring (`goals::held_by`): the city's or
+    /// the landmark's holder. Used to report each change of hands once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_holder: Option<PlayerId>,
     /// Mongols only: the city its Yam Relay Station was built in. The Station is a Held goal: the city

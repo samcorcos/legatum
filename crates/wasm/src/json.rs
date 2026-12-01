@@ -177,9 +177,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-79 saved state as a current (rules-80) one, for analysis that starts from
+/// Read a rules-49 to rules-80 saved state as a current (rules-81) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 79) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 80) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -190,7 +190,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         None | Some(50) | Some(51) | Some(52) | Some(53) | Some(54) | Some(55) | Some(56)
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
         | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
-        | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) => {
+        | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -218,7 +218,8 @@ pub fn carries_rules_49_fields(v: &Value) -> bool {
 /// field; rules 60 adds the optional research goal, rules 61 only adds the deals fields, which
 /// take their defaults: deals off, no Open Borders, and rules 62 adds `City::walls_damage`,
 /// absent meaning a full Walls bar; rules 63 adds city upkeep, a rule with no field; rules 65 changes India upkeep and Gold with no field, rules 66 adds `Player::city_offer`,
-/// absent meaning no offer running). Rules 51
+/// absent meaning no offer running; rules 81 retires the Heir: `Unit::heir_of` is ignored and a
+/// saved Heir stays as a civilian that scores nothing). Rules 51
 /// changes how peaceful units contest a tile, rules 52 renames identifiers (the old names still
 /// parse through serde aliases) and rules 53 changes who counts for Humble the mighty
 /// (`objectives::humbles`, judged each turn from the turn-start VP); rules 55 adds city
@@ -415,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_80_saves_round_trip_and_a_version_79_save_is_refused() {
+    fn rules_81_saves_round_trip_and_a_version_80_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -459,7 +460,9 @@ mod tests {
         // Rules 79: holding cards count totals held and scoring one Age resets no other; the
         // `EraRecord` holdings snapshot is gone.
         // Rules 80: barbarian units advance through the Modern era; save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 80);
+        // Rules 81: the Walls of Constantinople replace Byzantium's Heir (#487): the
+        // `GoalRule::Heir` name parses as `Walls` and `Unit::heir_of` is no longer written.
+        assert_eq!(legatum_core::RULES_VERSION, 81);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -482,7 +485,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":80"));
+        assert!(save.contains("\"save_version\":81"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -493,12 +496,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(79);
+        old["save_version"] = Value::from(80);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(79), current {}",
+                    "incompatible rules version: saved Some(80), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
