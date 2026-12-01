@@ -16,16 +16,12 @@ import type { PlayerView } from '../types';
 import type { VpModel } from '../vpModel';
 import './eraObjectives.css';
 
-/** Peaceful cards count current totals; war cards count what you do after the Age begins. */
-const COUNT_NOTE = 'Peaceful cards count what you have now. War cards count what you do after this Age begins.';
-
 /** "2/6" with a bar. An Age not begun shows nothing yet. */
 function Count({ l, preview }: { l: ObjectiveLine; preview: boolean }) {
-  const note = COUNT_NOTE;
   if (l.scoredHere) return <span className="eo-num scored"><Icon name="ui-check" size={11} className="ui-mark" /> Scored</span>;
-  if (preview) return <span className="eo-num" title={note}><b>0</b>/{l.target}</span>;
-  if (l.met && !preview) return <span className="eo-num met" title={note}><Icon name="ui-check" size={11} className="ui-mark" /> Met</span>;
-  return <span className="eo-num" title={note}><b>{l.shown}</b>/{l.target}</span>;
+  if (preview) return <span className="eo-num"><b>0</b>/{l.target}</span>;
+  if (l.met && !preview) return <span className="eo-num met"><Icon name="ui-check" size={11} className="ui-mark" /> Met</span>;
+  return <span className="eo-num"><b>{l.shown}</b>/{l.target}</span>;
 }
 
 const FAMILY_ICON: Record<ObjectiveLine['family'], string> = { Build: 'building-workshop', Expand: 'city', Fight: 'unit-spearman' };

@@ -121,12 +121,18 @@ function ageLine(view: PlayerView, era: number): SheetLine {
   const open: { era: number; name: string; card: string; current: number; target: number }[] = [];
   // The newest Age begun is the new card: on a replay from an older report, that is the Age begun since.
   const newest = Math.max(era, ...(view.eras ?? []).map((x) => x.era));
+  let atOnce: string | null = null;
   for (let e = 2; e <= ERA_COUNT; e++) {
     const ev = view.eras?.find((x) => x.era === e);
     const o = ev ? eraObjectivesFor(view, e) : null;
     const line = o?.lines[0];
     if (!ev || !o) { boxes.push({ state: 'later', mark: roman(e), title: `${eraName(e - 1)}: not begun yet` }); continue; }
-    if (o.state === 'scored') { boxes.push({ state: 'kept', mark: roman(e), title: `${ev.name}: scored, yours for good` }); continue; }
+    if (o.state === 'scored') {
+      // A peaceful card already met when its Age begins scores at once: still name it as the new card.
+      if (e === newest) atOnce = line ? cardNameAndAsk(line.text) : 'its card';
+      boxes.push({ state: e === newest ? 'new' : 'kept', mark: roman(e), title: `${ev.name}: scored, yours for good` });
+      continue;
+    }
     // The name and its plain ask, "Breach, capture a walled city"; every card has a name ("Dominion, hold 4 cities").
     const card = line ? cardNameAndAsk(line.text) : 'its card';
     boxes.push({ state: e === newest ? 'new' : 'open', mark: roman(e), title: `${ev.name}: ${card}, still open` });
@@ -134,13 +140,13 @@ function ageLine(view: PlayerView, era: number): SheetLine {
   }
   const fresh = open.find((a) => a.era === newest);
   const older = open.filter((a) => a.era !== newest);
-  const progress = (a: (typeof open)[number]) => a.target > 1 ? ` · you ${Math.min(a.current, a.target)} of ${a.target}` : '';
-  const how = fresh ? `New card: ${fresh.card}${progress(fresh)}` : older[0] ? `${older[0].name} card: ${older[0].card}${progress(older[0])}` : 'Every Age so far is scored';
+  const progress = (a: (typeof open)[number]) => a.current >= a.target ? ' · met: scores at turn end' : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
+  const how = fresh ? `New card: ${fresh.card}${progress(fresh)}` : atOnce ? `New card: ${atOnce} · scored at once` : older[0] ? `${older[0].name} card: ${older[0].card}${progress(older[0])}` : 'Every Age so far is scored';
   const rest = fresh ? older : older.slice(1);
   const detail = rest.length
     ? `Also still open: ${and(rest.map((a) => `${a.name} (${a.card})`))}.`
     : fresh ? 'Cards never expire: this one stays open until you score it.' : 'Cards never expire.';
-  return { key: 'ages', name: 'Age cards', terms: '1 VP each', boxes, how, detail, open: open.length, fresh: !!fresh };
+  return { key: 'ages', name: 'Age cards', terms: '1 VP each', boxes, how, detail, open: open.length, fresh: !!fresh || !!atOnce };
 }
 
 /** Rival original capitals: 1 VP each while you hold it (rules 50); a Celtic sack keeps its 1 VP for good. */

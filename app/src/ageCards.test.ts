@@ -17,10 +17,11 @@ describe('World Age cards', () => {
   it('words the meters of the capture kinds', () => {
     expect(cardMeter({ kind: 'Breach' }, 0, 1)?.label).toBe('Walled cities captured since the Age began: 0 of 1');
     expect(cardHint('Breach')).toBe('Captures count after the Age begins. Capitals and wonder cities do not count.');
-    expect(cardMeter({ kind: 'Population', n: 9 }, 6, 9)?.label).toBe('Population held: 6 of 9');
-    expect(cardMeter({ kind: 'Cities', n: 4 }, 3, 4)?.label).toBe('Cities held: 3 of 4');
-    expect(cardMeter({ kind: 'Territory', n: 8 }, 5, 8)?.label).toBe('Tiles of territory held: 5 of 8');
-    expect(cardHint('Cities')).toBe('Counts cities you hold');
+    expect(cardMeter({ kind: 'Population', n: 9 }, 6, 9)?.label).toBe('Population: 6 of 9');
+    expect(cardMeter({ kind: 'Cities', n: 4 }, 3, 4)?.label).toBe('Cities: 3 of 4');
+    expect(cardMeter({ kind: 'Territory', n: 8 }, 5, 8)?.label).toBe('Tiles of territory: 5 of 8');
+    expect(cardHint('Cities')).toBe('');
+    expect(cardMeter({ kind: 'Buildings', building: 'ResearchLab', cities: 2 }, 1, 2)?.label).toBe('Cities with a Research Lab: 1 of 2');
     expect(cardNameAndAsk('Dominion: hold 4 cities')).toBe('Dominion, hold 4 cities');
   });
 });

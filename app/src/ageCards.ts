@@ -9,7 +9,6 @@ export function cardHint(kind: string | undefined): string {
     case 'Veterans': return 'Counts promotions your units earn in battle from now on; ones they already have do not count';
     case 'HumbleTheMighty': return 'Counts captures you make from now on; capitals and wonder cities do not count';
     case 'Breach': return 'Captures count after the Age begins. Capitals and wonder cities do not count.';
-    case 'Cities': return 'Counts cities you hold';
     default: return '';
   }
 }
@@ -26,12 +25,16 @@ export function cardMeter(objective: CardRule, current: number, target: number):
     case 'Veterans': return { value: current, target, label: `Promotions earned since the Age began: ${Math.min(current, target)} of ${target}` };
     case 'Breach': return { value: current, target, label: `Walled cities captured since the Age began: ${Math.min(current, target)} of ${target}` };
     case 'HumbleTheMighty': return { value: current, target, label: `Humble the mighty captures since the Age began: ${Math.min(current, target)} of ${target}` };
-    case 'Population': return { value: current, target, label: `Population held: ${Math.min(current, target)} of ${target}` };
-    case 'Cities': return { value: current, target, label: `Cities held: ${Math.min(current, target)} of ${target}` };
-    case 'Territory': return { value: current, target, label: `Tiles of territory held: ${Math.min(current, target)} of ${target}` };
+    case 'Population': return { value: current, target, label: `Population: ${Math.min(current, target)} of ${target}` };
+    case 'Cities': return { value: current, target, label: `Cities: ${Math.min(current, target)} of ${target}` };
+    case 'Territory': return { value: current, target, label: `Tiles of territory: ${Math.min(current, target)} of ${target}` };
+    case 'Buildings': return { value: current, target, label: `Cities with a ${buildingLabel(objective.building)}: ${Math.min(current, target)} of ${target}` };
     default: return null;
   }
 }
+
+/** "ResearchLab" -> "Research Lab": the core's building id as words. */
+const buildingLabel = (id: unknown): string => String(id ?? 'building').replace(/([a-z])([A-Z])/g, '$1 $2');
 
 /** The turn and card with which you scored an Age (null if you have not). */
 export function scoredCard(view: PlayerView, era: number): { turn: number; slot: number } | null {

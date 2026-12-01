@@ -55,7 +55,10 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   // An Age you scored with another card has nothing left to count on this one: no meter.
   const idle = scored && !mineDone;
   const rule = o.objective;
-  const meter = have && !idle && (rule && cardMeter(rule, have.current, have.target)
+  const ruled = have && rule ? cardMeter(rule, have.current, have.target) : null;
+  // A met card that has not scored yet waits for turn end (one Age scores per turn).
+  const waiting = !!have && !mineDone && have.current >= have.target;
+  const meter = have && !idle && (ruled && { ...ruled, label: waiting ? `${ruled.label} · met, scores at turn end` : ruled.label }
     || { value: have.current, target: have.target, label: have.current >= have.target ? (scored ? 'Met' : 'Met: scores at turn end') : `${have.current} of ${have.target}` });
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;
   return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot}>

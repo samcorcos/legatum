@@ -47,7 +47,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     const detail = sheet.locator(`#sl-detail-era-${era}`);
     const row = sheet.locator(`.sl-row[data-row="era-${era}"] button`);
     if (await row.getAttribute('aria-expanded') === 'false') await row.click();
-    const meter = detail.getByText(aboutToScore ? 'Population held: 40 of 40' : 'Cities held: 2 of 4', { exact: true });
+    const meter = detail.getByText(aboutToScore ? 'Population: 40 of 40 · met, scores at turn end' : 'Cities: 2 of 4', { exact: true });
     await meter.scrollIntoViewIfNeeded();
     await expect(meter).toBeInViewport();
     await page.mouse.move(5, size.height / 2);
