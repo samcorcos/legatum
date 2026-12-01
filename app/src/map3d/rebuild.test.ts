@@ -318,7 +318,7 @@ describe('3D rebuild maths', () => {
   it('refreshes retained flora unit clearings when a unit moves between Forest tiles alongside a road delta', async () => {
     const THREE = await import('three');
     const { MapScene } = await import('./scene');
-    const { createFloraCache } = await import('./flora');
+    const { FloraCache } = await import('./flora');
     const { staticRebuildPlan, viewDelta } = await import('./rebuildDelta');
     const { fromOffset } = await import('../hex');
 
@@ -351,7 +351,7 @@ describe('3D rebuild maths', () => {
       fake.improvementMeshes = [];
       fake.flora = null;
       fake.floraKey = '';
-      fake.floraCache = createFloraCache();
+      fake.floraCache = new FloraCache();
       fake.uniforms = { uTime: { value: 0 } };
       fake.still = true;
       fake.dist = 18;
