@@ -1434,6 +1434,7 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
             !egypt || economy::production_blocker(state, &state.cities[id], item, false).is_none()
         });
         let surplus = (y.food - FOOD_PER_POP * state.cities[id].population).max(0);
+        let mut grew = false;
         if egypt && gate_open && y.food < FOOD_PER_POP * state.cities[id].population {
             // Deficits still consume reserves and starve, but never grow a city on a
             // construction turn even if its old Food reserve passed a threshold.
@@ -1451,7 +1452,7 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
                 });
             }
         } else if !egypt || !gate_open {
-            grow(state, *id, y.food, events);
+            grew = grow(state, *id, y.food, events);
         }
         // Occupation lock: a frozen city's Production is lost, not banked.
         if super::occupation::city_freeze(state, &state.cities[id]).is_none()
@@ -1467,6 +1468,22 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
                 },
                 events,
             );
+        }
+        // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
+        // Running this after `produce` ensures the next item never uses the Grow turn's yield
+        // snapshot or completes on the transition turn.
+        if grew
+            && state.cities[id].producing
+                == Some(ProductionItem::Project {
+                    project: IndustryProject::Grow,
+                })
+            && !state.cities[id].production_queue.is_empty()
+        {
+            prune_stale_banks(state, *id);
+            let c = state.cities.get_mut(id).expect("city exists");
+            c.producing = None;
+            c.bought = None;
+            advance_queue(state, *id, events);
         }
     }
 
@@ -1575,10 +1592,13 @@ fn wonder_race_order(state: &GameState, yields: &BTreeMap<CityId, Yields>) -> Ve
     order
 }
 
-pub(crate) fn grow(state: &mut GameState, id: CityId, food: i32, events: &mut Vec<Event>) {
+pub(crate) fn grow(state: &mut GameState, id: CityId, food: i32, events: &mut Vec<Event>) -> bool {
     let threshold = economy::growth_threshold(state, &state.cities[&id]).total;
     let c = state.cities.get_mut(&id).expect("city exists");
-    events.extend(grow_city(c, food, threshold));
+    let event = grow_city(c, food, threshold);
+    let grew = matches!(event, Some(Event::CityGrew { .. }));
+    events.extend(event);
+    grew
 }
 
 /// One active city's growth phase, shared with forecasts. Callers skip resisting cities.

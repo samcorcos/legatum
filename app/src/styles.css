@@ -4002,8 +4002,9 @@ dialog.gameover::backdrop {
 .queue-empty .lbl { margin-right: 4px; }
 .queue-text { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; padding: 1px 0; }
 .queue-name { font: 600 13px/1.25 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
-.queue-sub { font: 400 11px/1.25 var(--sans); color: var(--ink-2); white-space: nowrap; }
+.queue-sub { font: 400 11px/1.25 var(--sans); color: var(--ink-2); min-width: 0; }
 .queue-turns { white-space: nowrap; }
+.queue-turns.queue-turns-wrap { white-space: normal; }
 /* Queue positions are square: the round numbered disc is a seat (player) number. */
 .queue-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border: 1px solid var(--accent); border-radius: 2px; font-size: 11px; color: var(--ink); background: var(--field); }
 .production-queue button { display: inline-grid; place-items: center; width: 26px; height: 26px; min-width: 26px; padding: 0; border: 1px solid var(--rule-2); background: var(--panel-2); color: var(--ink); cursor: pointer; }
