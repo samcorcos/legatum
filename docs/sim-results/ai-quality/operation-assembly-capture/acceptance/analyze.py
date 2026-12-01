@@ -134,7 +134,7 @@ def analyse(ps, label, s, w, rng):
             yn = lambda x: "yes" if x else "no"
             (bc, bv, _), (cc_, cv, _) = b["standings"][p], c["standings"][p]
             w(f"| {k[1]} | {t} | {p} | {b['factions'][p]} | {yn(took_now)} | "
-              f"{f'{min(later) - t} turns later' if later else 'never'} | {yn(off_owner == p)} → {yn(on_owner == p)} | "
+              f"{f'{min(later) - t} turn(s) later' if later else 'never'} | {yn(off_owner == p)} → {yn(on_owner == p)} | "
               f"{bc} → {cc_} | {bv} → {cv} | {yn(p in b['winners'])} → {yn(p in c['winners'])} |")
     w("")
     s["orders"] = orders

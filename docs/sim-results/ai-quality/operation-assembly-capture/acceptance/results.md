@@ -16,9 +16,9 @@ Cities, VP and winner are the ordering seat's at game end; gene off → gene on.
 | Seed | Turn | Seat | Faction | Took the city that turn | Gene off: same seat took it | Held at end | Cities | VP | Won |
 | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
 | 4720086 | 161 | 1 | Germany | no | never | no → no | 2 → 7 | 1 → 3 | no → no |
-| 4720198 | 390 | 3 | Switzerland | yes | 1 turns later | yes → yes | 26 → 26 | 13 → 13 | yes → yes |
+| 4720198 | 390 | 3 | Switzerland | yes | 1 turn(s) later | yes → yes | 26 → 26 | 13 → 13 | yes → yes |
 | 4720248 | 193 | 4 | Rome | no | never | no → no | 19 → 15 | 10 → 14 | yes → yes |
-| 4720468 | 253 | 3 | Egypt | yes | 7 turns later | yes → yes | 1 → 3 | 4 → 4 | no → no |
+| 4720468 | 253 | 3 | Egypt | yes | 7 turn(s) later | yes → yes | 1 → 3 | 4 → 4 | no → no |
 
 ### What the capture did (gene on)
 
@@ -79,11 +79,11 @@ Cities, VP and winner are the ordering seat's at game end; gene off → gene on.
 
 | Seed | Turn | Seat | Faction | Took the city that turn | Gene off: same seat took it | Held at end | Cities | VP | Won |
 | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
-| 14720069 | 159 | 4 | Sparta | yes | 1 turns later | yes → yes | 17 → 21 | 11 → 10 | yes → yes |
-| 14720195 | 234 | 5 | Aztecs | yes | 2 turns later | no → no | 0 → 2 | 6 → 6 | no → no |
-| 14720247 | 174 | 5 | Switzerland | yes | 1 turns later | no → no | 8 → 10 | 4 → 5 | no → yes |
+| 14720069 | 159 | 4 | Sparta | yes | 1 turn(s) later | yes → yes | 17 → 21 | 11 → 10 | yes → yes |
+| 14720195 | 234 | 5 | Aztecs | yes | 2 turn(s) later | no → no | 0 → 2 | 6 → 6 | no → no |
+| 14720247 | 174 | 5 | Switzerland | yes | 1 turn(s) later | no → no | 8 → 10 | 4 → 5 | no → yes |
 | 14720251 | 208 | 1 | Egypt | no | never | no → no | 6 → 5 | 2 → 0 | no → no |
-| 14720367 | 287 | 3 | Sparta | yes | 1 turns later | yes → yes | 19 → 21 | 15 → 13 | yes → yes |
+| 14720367 | 287 | 3 | Sparta | yes | 1 turn(s) later | yes → yes | 19 → 21 | 15 → 13 | yes → yes |
 
 ### What the capture did (gene on)
 
@@ -144,15 +144,15 @@ Cities, VP and winner are the ordering seat's at game end; gene off → gene on.
 
 | Seed | Turn | Seat | Faction | Took the city that turn | Gene off: same seat took it | Held at end | Cities | VP | Won |
 | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
-| 14720069 | 159 | 4 | Sparta | yes | 1 turns later | yes → yes | 17 → 21 | 11 → 10 | yes → yes |
-| 14720195 | 234 | 5 | Aztecs | yes | 2 turns later | no → no | 0 → 2 | 6 → 6 | no → no |
-| 14720247 | 174 | 5 | Switzerland | yes | 1 turns later | no → no | 8 → 10 | 4 → 5 | no → yes |
+| 14720069 | 159 | 4 | Sparta | yes | 1 turn(s) later | yes → yes | 17 → 21 | 11 → 10 | yes → yes |
+| 14720195 | 234 | 5 | Aztecs | yes | 2 turn(s) later | no → no | 0 → 2 | 6 → 6 | no → no |
+| 14720247 | 174 | 5 | Switzerland | yes | 1 turn(s) later | no → no | 8 → 10 | 4 → 5 | no → yes |
 | 14720251 | 208 | 1 | Egypt | no | never | no → no | 6 → 5 | 2 → 0 | no → no |
-| 14720367 | 287 | 3 | Sparta | yes | 1 turns later | yes → yes | 19 → 21 | 15 → 13 | yes → yes |
+| 14720367 | 287 | 3 | Sparta | yes | 1 turn(s) later | yes → yes | 19 → 21 | 15 → 13 | yes → yes |
 | 4720086 | 161 | 1 | Germany | no | never | no → no | 2 → 7 | 1 → 3 | no → no |
-| 4720198 | 390 | 3 | Switzerland | yes | 1 turns later | yes → yes | 26 → 26 | 13 → 13 | yes → yes |
+| 4720198 | 390 | 3 | Switzerland | yes | 1 turn(s) later | yes → yes | 26 → 26 | 13 → 13 | yes → yes |
 | 4720248 | 193 | 4 | Rome | no | never | no → no | 19 → 15 | 10 → 14 | yes → yes |
-| 4720468 | 253 | 3 | Egypt | yes | 7 turns later | yes → yes | 1 → 3 | 4 → 4 | no → no |
+| 4720468 | 253 | 3 | Egypt | yes | 7 turn(s) later | yes → yes | 1 → 3 | 4 → 4 | no → no |
 
 ### What the capture did (gene on)
 
