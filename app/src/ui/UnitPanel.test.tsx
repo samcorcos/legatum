@@ -130,6 +130,15 @@ it('says why outside the borders, under the button and when U is pressed, and qu
   expect(useGame.getState().error).toBe('Units upgrade only in your territory.');
 });
 
+it('says the territory rule once when it blocks both Upgrade and Siege', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500 });
+  unit.siege_offer = { price: { total: 30, parts: [] }, blocker: 'Siege is equipped only in your own territory' } as unknown as UnitView['siege_offer'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toEqual(['Upgrade and Siege: only in your territory']);
+});
+
 it('queues the upgrade from the U key when every requirement is met', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500 });
   vi.spyOn(client, 'validate').mockReturnValue([]);

@@ -800,7 +800,7 @@ it('summarizes when another city is building a wonder, and hides every wonder on
   expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
   expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
   expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
-    .toBe("Your empire has built its one world wonder (Pyramids). Capture a wonder's city to hold more.");
+    .toBe("You built your world wonder: Pyramids. Capture a wonder's city to hold more.");
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {

@@ -730,11 +730,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         <span>{o.supply_need ? <ResourceReason text={short} resource={o.supply_need} /> : short}</span>
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
-        aria-describedby={!view.finished && (headOnly || queue.length >= 50) ? `queue-why-${city.id}-${key}` : undefined}
         title={headOnly ? 'Nothing to queue behind yet. Start another build first.' : `Add to the end of the queue. It starts when you have spare ${o.supply_need ?? 'supply'}.`}
-        onClick={(event) => append(o.item, event.currentTarget)}>{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}</button>
-      {/* A greyed-out + Queue says why beside it, not only on hover. */}
-      {!view.finished && (headOnly || queue.length >= 50) && <span className="act-reason compact upgrade-why" id={`queue-why-${city.id}-${key}`}>{headOnly ? 'Start another build first' : QUEUE_FULL}</span>}
+        onClick={(event) => append(o.item, event.currentTarget)}>{/* A greyed-out + Queue names its state on the button, like the build cards. */}{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : headOnly ? 'Queue after a build' : queue.length >= 50 ? 'Queue full' : '+ Queue'}</button>
     </div>;
   };
   /** A researched item this city can't choose yet: greyed out in its section, with the reason. */
@@ -800,8 +797,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
           <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({locked.cost} <YieldIcon k="production" size={11} />)</span></span>
         </Tip>
-        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : `+ Queue after ${parentName}`}</button>
-        {!view.finished && missing.length > 0 && queue.length + missing.length > 50 && <span className="act-reason compact upgrade-why">{QUEUE_FULL}</span>}
+        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : queue.length + missing.length > 50 ? 'Queue full' : `+ Queue after ${parentName}`}</button>
       </div>
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}
     </div>;
@@ -1112,7 +1108,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders · held for <Amount sign="+" n={2} unit="VP" /></h3>
         {ownCompletedWonder?.completed
-          ? <p className="hint" data-testid="wonder-limit-used">Your empire has built its one world wonder ({baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}). Capture a wonder's city to hold more.</p>
+          ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
             : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>}
