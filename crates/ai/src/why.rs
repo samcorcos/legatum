@@ -2452,7 +2452,7 @@ mod tests {
         let mut out = Vec::new();
         great_work(&view, std::slice::from_ref(&order), &mut out);
         assert_eq!(out.len(), 1);
-        assert!(out[0].text.contains("Eiffel Tower"));
+        assert!(out[0].text.contains("Highland Park Ford Plant"));
         let mut queued = Vec::new();
         great_work(
             &view,

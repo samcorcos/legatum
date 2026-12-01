@@ -39,6 +39,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     const report = { turn: view.turn, hash: '', events: [[event]], moments: [[]], alarms: [[]], lines: [formatEvents([event], contextFromViews(view, view))] };
     await page.evaluate((value) => (window as unknown as GameWindow).legatum.getState().set({ report: value, reportOpen: true, alarmSeen: [] }), report);
     const opened = page.getByRole('complementary', { name: 'Turn report' });
+    // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(opened).toContainText(`${empireOfPlayer(view, rival.id)} completed the Marib Dam first: ${city.name} stopped building it.`);
     await expect(opened).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
     await shot(page, size, 'pyramids-race-report');
@@ -80,6 +81,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     await selectThing(page, 'city', city.id);
     await expect(page.getByTestId('wonder-lost-tag')).toHaveText(`lost to ${rival}`);
     const warning = page.locator('.production-warning');
+    // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(warning).toContainText(`${rival} completed the Marib Dam first: ${city.name} stopped building it.`);
     await expect(warning).toContainText(`Choose what ${city.name} builds next.`);
     await expect(warning).not.toContainText("can't start");
@@ -111,6 +113,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
       return { id: rival.id, view: views[s.seat] };
     }, city.id);
     await selectThing(page, 'city', city.id);
+    // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
     await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} is also building the Marib Dam and should finish in about 2 turns`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'pyramids-race-warning');
