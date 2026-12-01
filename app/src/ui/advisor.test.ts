@@ -432,7 +432,7 @@ describe('one decision at a time', () => {
     const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, []);
     expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
-    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'Pyramids', improvement: null, intent: 'build' } }, seen, []);
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', improvement: null, intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
   });
