@@ -13,6 +13,8 @@ async function fixture() {
   const scout = view.units.find((u) => u.owner === view.me)!;
   scout.kind = 'Scout'; scout.hp = 100; scout.goto = null; scout.standing_order = null; scout.automation = null;
   city.population = 6; city.detail!.resistance = 0; city.detail!.build_automation = null;
+  // Feed the grown city so the starving-city tip stays out of these lessons.
+  city.detail!.yields.total.food = 2 * city.population;
   view.turn = 100; view.research.era = 4;
   const ctx: AdvisorContext = { view, orders: [], selection: null, humans: 1, touch: false, plan: [] };
   return { view, city, scout, ctx };
@@ -454,7 +456,7 @@ describe('feature discovery', () => {
       ],
     });
     expect(advice!.why).toContain('Open Borders');
-    expect(advice!.why).toContain('Gold');
+    expect(advice!.why).toContain('10-turn Gold per turn');
     expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
     expect(advice!.steps[0].instruction).toContain('What would it take?');
@@ -527,10 +529,14 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...afterDiplomacy, 'deals'], [], {})?.id).not.toBe('deals');
     expect(discoverySuggestion(ctx, afterDiplomacy, ['deals'], {})?.id).not.toBe('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }])).not.toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 0 }])).not.toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold: 30 }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold: -20 }])).toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 5 }])).toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold_per_turn: -3 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 4 }] }, afterDiplomacy, [], {})).toBeNull();
   });
 
   it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
