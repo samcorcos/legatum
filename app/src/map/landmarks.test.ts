@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LANDMARK_REF_ZOOM, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
-import { itemArtUrl } from '../unlockArt';
+import { UNPAINTED_WONDERS, itemArtUrl } from '../unlockArt';
 import { GREAT_WORKS } from '../data';
 import { CITY_WORLD } from './terrain';
 import { HEX_SIZE } from './grid';
@@ -53,18 +53,27 @@ describe('constructed wonder landmarks', () => {
     expect(landmarksOf(v)).toMatchObject([{ city: 3, owner: 1, building: 'GreatLibrary', hex: tile }]);
   });
 
-  it('has painted art for every world wonder and the Yam Relay Station, so no stand-in is drawn', () => {
-    for (const building of [...GREAT_WORKS, 'YamRelayStation'] as const) {
+  it('has painted art for every world wonder not listed as unpainted, and the Yam Relay Station', () => {
+    for (const building of [...GREAT_WORKS.filter((b) => !UNPAINTED_WONDERS.includes(b)), 'YamRelayStation'] as const) {
       for (const size of [64, 128, 256] as const) {
         expect(String(itemArtUrl({ kind: 'Building', building }, undefined, size)), `${building} ${size}`).toContain(`building-${building.toLowerCase()}-${size}`);
       }
     }
   });
 
+  it('lists only wonders that really have no painting yet, so the map draws their badge (placeholder)', () => {
+    for (const building of UNPAINTED_WONDERS) {
+      expect(GREAT_WORKS as readonly BuildingKind[]).toContain(building);
+      expect(landmarkArtUrl(building, undefined), building).toBeNull();
+    }
+  });
+
   it('shortens a long wonder label so it stays on its tile', () => {
-    expect(shortLabel('ITER Fusion Reactor')).toBe('ITER Reactor');
-    expect(shortLabel('Great Library')).toBe('Great Library');
-    expect(shortLabel('Hagia Sophia')).toBe('Hagia Sophia');
+    expect(shortLabel('Yam Relay Station')).toBe('Yam Station');
+    expect(shortLabel('Library of Alexandria')).toBe('Alexandria');
+    expect(shortLabel('Kennedy Space Center')).toBe('Space Center');
+    expect(shortLabel('Highland Park Ford Plant')).toBe('Highland Park');
+    expect(shortLabel('Grand Canal')).toBe('Grand Canal');
   });
 
   it('keeps a site at the same footprint across consecutive frames as a unit passes beside it', () => {
@@ -123,7 +132,7 @@ describe('constructed wonder landmarks', () => {
 describe('landmark map art and card art', () => {
   // The map keeps the palette-graded painting; cards use the ungraded copy (tools/art/card-grade.py, 2026-11-22).
   it('the map draws the graded copy, the cards the unlock copy', () => {
-    for (const building of ['Pyramids', 'HagiaSophia', 'EiffelTower', 'IterFusionReactor', 'GreatLibrary', 'GrandBazaar', 'RoyalArsenal'] as BuildingKind[]) {
+    for (const building of ['GreatLibrary'] as BuildingKind[]) {
       const map = landmarkArtUrl(building, undefined);
       const card = itemArtUrl({ kind: 'Building', building }, undefined, 256);
       expect(map, building).toMatch(/assets\/landmarks\//);

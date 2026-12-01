@@ -56,7 +56,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Athens', 'Writing')).toEqual(['Build a Lyceum in any city: +6 Science. A Library costs 80 Production and gives +3 Science']);
     expect(sentence('Byzantium', 'Writing')).toEqual(['Build a Library in any city: +3 Science']);
     expect(sentence('India', 'Philosophy')).not.toContain('Build an Academy in any city: +3 Science');
-    // Byzantium researches like everyone; Philosophy still unlocks the Great Library.
+    // Byzantium researches like everyone; Philosophy still unlocks the Library of Alexandria.
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
@@ -105,7 +105,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const view = views.get('Switzerland')!;
     const ctx = contextFromViews(view, view);
     const mine = formatEvent({ type: 'TechResearched', player: view.me, tech: 'Masonry' }, ctx);
-    expect(mine.text).toMatch(/researched Masonry · unlocks Pyramids, Alpine Redoubt$/);
+    expect(mine.text).toMatch(/researched Masonry · unlocks Marib Dam, Alpine Redoubt$/);
     expect(mine.reopenTech).toBe('Masonry');
     expect(formatEvent({ type: 'TechResearched', player: view.me, tech: 'BronzeWorking' }, ctx).text).toMatch(/researched Bronze Working · unlocks Workshop$/);
     // No item: nothing to name. Another empire's tech is theirs.

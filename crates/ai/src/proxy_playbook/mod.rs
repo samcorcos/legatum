@@ -1495,8 +1495,9 @@ impl Plan<'_> {
                             -200
                         }
                     }
-                    StarFort | GreatLibrary | Pyramids | HagiaSophia | EiffelTower
-                    | IterFusionReactor | RoyalArsenal | GrandBazaar | YamRelayStation
+                    StarFort | GreatLibrary | MaribDam | GrandCanal | HighlandParkFordPlant
+                    | Fab18 | SuezCanal | VenetianArsenal | BletchleyPark | KennedySpaceCenter
+                    | YamRelayStation
                     | ImperialDiwan | Roadworks | AirDefence => -200,
                     ResearchLab => 520,
                     Factory => 440,

@@ -144,11 +144,11 @@ describe('faction-accurate items', () => {
     expect(itemDescription(FACTION_PIECES.Byzantium.item, 'Byzantium')).toContain('Tagmatic Soldier replaces Pikeman');
   });
 
-  it('gives the Byzantium a Library like everyone, and its Great Library needs one', async () => {
+  it('gives the Byzantium a Library like everyone, and its Library of Alexandria needs one', async () => {
     const { availableToFaction, greatWorkRequirement } = await import('./data');
     const library = { kind: 'Building', building: 'Library' } as const;
     expect(availableToFaction('Byzantium', library)).toBe(true);
     expect(greatWorkRequirement('GreatLibrary')).toEqual(['Library', 1]);
-    expect(greatWorkRequirement('RoyalArsenal')).toEqual(['Factory', 1]);
+    expect(greatWorkRequirement('HighlandParkFordPlant')).toEqual(['Factory', 1]);
   });
 });

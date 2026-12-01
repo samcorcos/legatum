@@ -722,7 +722,7 @@ it('collapses unavailable wonders by default and reveals their blockers when exp
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(section.querySelectorAll('.production-choice')).toHaveLength(7);
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(7);
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
+  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
 });
 
 it('tucks rival-completed wonders behind the disclosure while keeping buildable wonders inline', async () => {
@@ -734,23 +734,23 @@ it('tucks rival-completed wonders behind the disclosure while keeping buildable 
     ...updatedCity,
     detail: {
       ...updatedCity.detail!,
-      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'Pyramids')),
+      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'MaribDam')),
     },
   };
   const view: PlayerView = {
     ...baseView,
     cities: baseView.cities.map((c) => (c.id === city.id ? cityAfterRival : c)),
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
   };
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<CityPanel city={cityAfterRival} view={view} />));
 
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice.wonder-site').length).toBeGreaterThan(0);
-  expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
+  expect(section.querySelector('[data-wonder="MaribDam"]')).toBeNull();
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
   act(() => toggle.click());
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain(`Pyramids was completed by ${rival.faction}`);
+  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain(`Marib Dam was completed by ${rival.faction}`);
 });
 
 it('summarizes when another city is building a wonder or when the empire reached its wonder limit', async () => {
@@ -781,15 +781,15 @@ it('summarizes when another city is building a wonder or when the empire reached
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
   const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle.textContent).toBe('Unavailable wonders (7) · Athens is building Great Library');
+  expect(toggle.textContent).toBe('Unavailable wonders (7) · Athens is building Library of Alexandria');
   act(() => toggle.click());
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Athens');
+  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Athens');
 
   // Once the empire completes its world wonder, the disclosure states the limit reached.
   const completedView: PlayerView = {
     ...baseView,
     cities: [cityWithoutWonders],
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
+    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
   };
   act(() => useGame.setState({ views: [completedView] }));
   act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
@@ -825,13 +825,13 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   city.detail!.raze_blocker = undefined;
   city.detail!.buildings = ['Granary', 'Workshop'];
   const site = tileIndex(neighbors(city.pos)[1], view.width, view.height);
-  view.tiles[site] = { ...view.tiles[site], landmark: { building: 'Pyramids', city: city.id, of: 0 } };
+  view.tiles[site] = { ...view.tiles[site], landmark: { building: 'MaribDam', city: city.id, of: 0 } };
   act(() => root.render(<CityPanel city={city} view={view} />));
   const idle = container.querySelector('[data-testid="city-raze"]')!.textContent!;
-  expect(idle).toContain('destroys the Pyramids (−2 VP)');
+  expect(idle).toContain('destroys the Marib Dam (−2 VP)');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Pyramids (−2 VP)', '2 buildings: Granary, Workshop']);
+  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−2 VP)', '2 buildings: Granary, Workshop']);
   const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
   expect(confirmButton.className).toContain('danger');
   expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);

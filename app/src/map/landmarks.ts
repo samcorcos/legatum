@@ -37,7 +37,7 @@ export function landmarkArtUrl(building: BuildingKind, faction: Faction | undefi
 
 const art = new Map<string, HTMLImageElement | null>();
 const listeners = new Set<() => void>();
-/** Called when a landmark painting finishes decoding, so the map repaints (there is no placeholder to stand in). */
+/** Called when a landmark painting finishes decoding, so the map repaints (a painting that is still loading has no stand-in). */
 export function onLandmarkArtLoad(cb: () => void): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
@@ -55,10 +55,16 @@ export function landmarkImage(building: BuildingKind, faction: Faction | undefin
   return img && img.complete && img.naturalWidth > 0 ? img : null;
 }
 
-/** A long work's name shortened to its first and last word ("ITER Fusion Reactor" -> "ITER Reactor") so the label stays on its tile. */
+/** Map labels for long names whose first and last word would mislead ("Kennedy Center" is another place). */
+const SHORT_LABEL: Record<string, string> = {
+  'Library of Alexandria': 'Alexandria',
+  'Highland Park Ford Plant': 'Highland Park',
+  'Kennedy Space Center': 'Space Center',
+};
+/** A long work's name shortened so the label stays on its tile: its own short form, else its first and last word ("Yam Relay Station" -> "Yam Station"). */
 export function shortLabel(name: string): string {
   const words = name.split(' ');
-  return name.length > 14 && words.length > 2 ? `${words[0]} ${words[words.length - 1]}` : name;
+  return SHORT_LABEL[name] ?? (name.length > 14 && words.length > 2 ? `${words[0]} ${words[words.length - 1]}` : name);
 }
 
 /** The solid part of a painting (its building, away from the transparent margin and the faded ground edge). */
@@ -157,11 +163,17 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
     ctx.globalAlpha = seen ? 1 : 0.75;
     if (far) drawBadge(ctx, l, c.x, c.y, hexPx, dpr);
     else {
-      const img = landmarkImage(l.building, view.players.find((p) => p.id === l.owner)?.faction);
+      const faction = view.players.find((p) => p.id === l.owner)?.faction;
+      const img = landmarkImage(l.building, faction);
       const b = boxes.get(l.tile) ?? landmarkBox(c, hexPx);
-      // Every work has painted art; a painting still decoding waits (onLandmarkArtLoad repaints) rather than showing a stand-in.
-      if (!img) continue;
-      if (labels !== true) ctx.drawImage(img, b.x, b.y, b.s, b.s);
+      // A work not yet painted stands as its far-tier badge, sized to the painting's footprint (placeholder until its
+      // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
+      const unpainted = !landmarkArtUrl(l.building, faction);
+      if (!img && !unpainted) continue;
+      if (labels !== true) {
+        if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
+        else drawBadge(ctx, l, b.x + b.s / 2, b.y + b.s * 0.5, b.s * 0.7, dpr);
+      }
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
       const size = Math.max(9, Math.min(13, hexPx * .24));

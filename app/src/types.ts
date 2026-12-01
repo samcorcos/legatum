@@ -91,19 +91,21 @@ export type BuildingKind =
   | 'Factory'
   | 'UpgradeWalls'
   | 'GreatLibrary'
-  | 'Pyramids'
-  | 'HagiaSophia'
-  | 'EiffelTower'
-  | 'IterFusionReactor'
-  | 'RoyalArsenal'
-  | 'GrandBazaar'
+  | 'MaribDam'
+  | 'GrandCanal'
+  | 'HighlandParkFordPlant'
+  | 'Fab18'
+  | 'SuezCanal'
+  | 'VenetianArsenal'
   | 'ResearchLab'
   | 'YamRelayStation'
   | 'ImperialDiwan'
   | 'Roadworks'
   | 'StockExchange'
   | 'Supermarket'
-  | 'AirDefence';
+  | 'AirDefence'
+  | 'BletchleyPark'
+  | 'KennedySpaceCenter';
 /** Declaration order is research order: five per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =

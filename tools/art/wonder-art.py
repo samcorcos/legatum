@@ -1,8 +1,8 @@
 """Turn a generated wonder painting on a flat magenta field into a registered landmark asset.
 
-    python3 tools/art/wonder-art.py master RAW.png building-pyramids [COOL [LIGHT]]  # key, fit, grade, write master + 256/128/64 (COOL shifts the colour cooler, negative warmer; LIGHT scales brightness)
-    python3 tools/art/wonder-art.py master RAW.png building-eiffeltower --lattice    # also fill the magenta seen through a lattice tower's shaft
-    python3 tools/art/wonder-art.py stage RAW.png building-pyramids 2    # same for a construction stage, registered to the master (--lattice works here too)
+    python3 tools/art/wonder-art.py master RAW.png building-maribdam [COOL [LIGHT]]  # key, fit, grade, write master + 256/128/64 (COOL shifts the colour cooler, negative warmer; LIGHT scales brightness)
+    python3 tools/art/wonder-art.py master RAW.png building-kennedyspacecenter --lattice    # also fill the magenta seen through a lattice tower's shaft
+    python3 tools/art/wonder-art.py stage RAW.png building-maribdam 2    # same for a construction stage, registered to the master (--lattice works here too)
     python3 tools/art/wonder-art.py sheet OUT.png stem...                # side-by-side check sheet beside the Great Library
 
 Every piece gets the same treatment the Great Library, Grand Bazaar and Royal Arsenal got:
@@ -197,7 +197,7 @@ def stage(raw: Path, stem: str, n: int, lattice=False):
 
 def sheet(out: Path, stems):
     cell = 384
-    names = ["building-greatlibrary", "building-grandbazaar", "building-royalarsenal", *stems]
+    names = ["building-greatlibrary", *stems]
     img = Image.new("RGB", (cell * 4, cell * ((len(names) + 3) // 4)), (233, 222, 190))
     for i, stem in enumerate(names):
         art = Image.open(UNLOCKS / f"{stem}-256.png").convert("RGBA").resize((cell, cell), Image.Resampling.LANCZOS)

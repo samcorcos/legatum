@@ -274,10 +274,12 @@ impl Planner<'_> {
                     | BuildingKind::YamRelayStation
                     | BuildingKind::ImperialDiwan
                     | BuildingKind::Roadworks
-                    | BuildingKind::Pyramids
-                    | BuildingKind::HagiaSophia
-                    | BuildingKind::EiffelTower
-                    | BuildingKind::IterFusionReactor => 0,
+                    | BuildingKind::MaribDam
+                    | BuildingKind::GrandCanal
+                    | BuildingKind::HighlandParkFordPlant
+                    | BuildingKind::Fab18
+                    | BuildingKind::BletchleyPark
+                    | BuildingKind::KennedySpaceCenter => 0,
                     BuildingKind::RiceStorehouse => {
                         let india = if self.faction == Faction::India {
                             80
@@ -307,7 +309,7 @@ impl Planner<'_> {
                             20
                         }
                     }
-                    BuildingKind::RoyalArsenal | BuildingKind::GrandBazaar => 0,
+                    BuildingKind::SuezCanal | BuildingKind::VenetianArsenal => 0,
                     BuildingKind::GreatLibrary => {
                         let best_producer = ctx
                             .own_cities

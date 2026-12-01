@@ -414,11 +414,11 @@ mod tests {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }
         v.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
-            building: BuildingKind::GrandBazaar,
+            building: BuildingKind::VenetianArsenal,
         });
         v.cities[1].detail.as_mut().unwrap().resistance = 3;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::GrandBazaar);
+        assert_eq!(plan.building, BuildingKind::VenetianArsenal);
         assert_eq!(plan.host, CityId(1));
         assert!(plan.steps.is_empty());
     }
@@ -445,11 +445,11 @@ mod tests {
         // prerequisite of the Industrial era), commit to the Royal Arsenal route: the Forge
         // already built leaves the Factory, Industrialization and Ballistics (Cannonry).
         d.producing = Some(ProductionItem::Building {
-            building: BuildingKind::RoyalArsenal,
+            building: BuildingKind::SuezCanal,
         });
         v.economy.science_per_turn.total = 12;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::RoyalArsenal);
+        assert_eq!(plan.building, BuildingKind::SuezCanal);
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,

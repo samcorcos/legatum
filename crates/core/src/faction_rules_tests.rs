@@ -243,9 +243,11 @@ fn every_production_building_costs_one_german_food_and_the_foundry_has_no_own_fo
         qualifying,
         [
             BuildingKind::Workshop,
-            BuildingKind::Pyramids,
+            BuildingKind::HighlandParkFordPlant,
+            BuildingKind::Fab18,
             BuildingKind::Forge,
-            BuildingKind::Factory
+            BuildingKind::Factory,
+            BuildingKind::VenetianArsenal,
         ]
     );
     assert_eq!(

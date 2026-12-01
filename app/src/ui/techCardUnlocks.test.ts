@@ -99,8 +99,8 @@ describe('faction-accurate tech cards', () => {
     const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Aztecs Chivalry']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
-    // ...and its building and wonder tiles drop their Production yield (the Pyramids' +1 Production).
-    const pyramids = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'Pyramids' }, name: 'Pyramids', cost: 240, buy_cost: null,
+    // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).
+    const pyramids = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'MaribDam', cost: 240, buy_cost: null,
       yields: { food: 0, production: 1, gold: 0, science: 0 }, city_strength: 0, unit_strength: 0, upgrade_cost: null }] } as unknown as ResearchView;
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
