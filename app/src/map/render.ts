@@ -53,7 +53,7 @@ import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox }
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawChimneySmoke, drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
-import { drawLandmarks, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
+import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
@@ -550,6 +550,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
   drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers);
+  // An unpainted wonder's seal sits above the medallions and farms it may lean over in a crowd (landmarks.ts).
+  drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
   const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, [...bannerCovers, ...townCovers], tokenCovers, folded);
 

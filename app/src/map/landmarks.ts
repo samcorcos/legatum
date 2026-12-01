@@ -142,8 +142,11 @@ function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly R
   const overlap = (a: Rect, r: Rect) =>
     Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
   const pad = hexPx * 0.15;
-  const padded = covers.map((r) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }));
-  const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlap(rect, r), 0);
+  const grow = (r: Rect) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad });
+  const padded = covers.map(grow), hard = banners.map(grow);
+  // A banner or a town hides the seal (they draw over it), so in a crowd any overlap with one outweighs all the rest:
+  // the seal then sits over a neighbour's farm or medallion instead, and is drawn above them (`drawLandmarkSeals`).
+  const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlap(rect, r), 0) + 1e6 * hard.reduce((sum, r) => sum + overlap(rect, r), 0);
   // As bannerLift (render.ts): a counter whose head a banner would cover rises to the banner's top, at most half a hex.
   const t = tokenHalf(hexPx);
   let raise = 0;
@@ -296,8 +299,18 @@ export function drawLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, t
   paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes);
 }
 
+/**
+ * The seals of built works still owed their painting, with their labels: drawn after the resource medallions (render.ts),
+ * so a seal pushed onto a neighbour's farm or medallion in a crowd stays whole; still under units and banners.
+ */
+export function drawLandmarkSeals(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip?: (l: Landmark) => boolean, boxes: ReadonlyMap<number, LandmarkBox> = new Map()) {
+  const list = landmarksOf(view);
+  if (!list.length || isFar(hexPx)) return;
+  paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, undefined, true);
+}
+
 /** The landmarks' paintings and labels (`labels`: true only the labels, false only the paintings, unset both). */
-function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: Landmark[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip: ((l: Landmark) => boolean) | undefined, boxes: ReadonlyMap<number, LandmarkBox>, labels?: boolean) {
+function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: Landmark[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip: ((l: Landmark) => boolean) | undefined, boxes: ReadonlyMap<number, LandmarkBox>, labels?: boolean, seals = false) {
   const far = isFar(hexPx);
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -311,7 +324,7 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
     if (c.x < -hexPx * 2 || c.x > w + hexPx * 2 || c.y < -hexPx * 2 || c.y > h + hexPx * 2) continue;
     const seen = view.tiles[l.tile]?.visible ?? false;
     ctx.globalAlpha = seen ? 1 : 0.75;
-    if (far) drawBadge(ctx, l, c.x, c.y, hexPx, dpr);
+    if (far) { if (!seals) drawBadge(ctx, l, c.x, c.y, hexPx, dpr); }
     else {
       const faction = view.players.find((p) => p.id === l.owner)?.faction;
       const img = landmarkImage(l.building, faction);
@@ -323,6 +336,8 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       // An unpainted work: its seal beside the unit counter's place (`markSpot`); its label only while no unit stands on
       // the hex, at a comfortable zoom, and where the reference layout found it clear.
       const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, 0, 0, b.mark?.lift ?? 0) : null;
+      // Seals and their labels have their own pass, above resource medallions and farms (`drawLandmarkSeals`).
+      if (!!mark !== seals) continue;
       if (labels !== true) {
         if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
         else if (mark) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);

@@ -165,6 +165,19 @@ describe('the mark of a built wonder still owed its painting', () => {
     }
   });
 
+  it('in a crowd, leans over farms and medallions rather than slide under a city banner', () => {
+    const hex = { q: 5, r: 4 };
+    const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+    const world = hexToPixel(hex, HEX_SIZE), ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    // Farms everywhere (every place is covered) and a banner over the hex's lower half and its right.
+    const farms = { x: ref.x - refPx * 4, y: ref.y - refPx * 4, w: refPx * 8, h: refPx * 8 };
+    const banner = { x: ref.x - refPx * 0.6, y: ref.y - refPx * 0.1, w: refPx * 4, h: refPx * 1.2 };
+    const b = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [banner], { covers: [farms], labels: new Map([[3, 'MARIB DAM']]) }).get(3)!;
+    const r = markRects(ref, refPx, b.mark!.spot, 0, 0, b.mark!.lift).ring;
+    expect(r.x + r.w <= banner.x || banner.x + banner.w <= r.x || r.y + r.h <= banner.y || banner.y + banner.h <= r.y).toBe(true);
+    expect(b.mark!.label).toBeNull();
+  });
+
   it('keeps its ring and label off a resource medallion beside it, and drops the label when nowhere is clear', () => {
     const hex = { q: 5, r: 4 };
     const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;

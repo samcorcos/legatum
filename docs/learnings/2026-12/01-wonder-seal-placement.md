@@ -10,3 +10,6 @@ roundel). Lessons:
 - A counter behind a city banner rises (`bannerLift`), so the seal's places follow it up, using the same rule at the reference zoom.
 - Resource medallions may take their top, side or stacked slot depending on banners and units, so all three count as covers.
 - Labels are about 0.7 em per capital in Georgia semibold; "ALEXANDRIA LIBRARY" at 8 px is three hexes wide, so a label is hidden whenever no place is clear (the tile card names the work).
+- In a crowd (a city ringed by improved farms) every place is covered, and a least-covered fallback that weighs all
+  overlap alike slid the seal half under the city banner. Banner and town overlap now outweighs everything else, and the
+  seals draw in their own pass after the resource medallions (`drawLandmarkSeals`), so a seal leaning over a farm stays whole.
