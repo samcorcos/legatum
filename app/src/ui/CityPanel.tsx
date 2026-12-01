@@ -861,11 +861,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
     o.item.kind === 'Improvement' && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
   ).length;
-  const improvementsSubNote = dormant > 0 && terrainRemainingCount > 0
-    ? `${dormant} resource and ${terrainRemainingCount} terrain tiles to improve`
-    : dormant > 0
-      ? `${dormant} resource tile${dormant === 1 ? '' : 's'} unimproved`
-      : `${terrainRemainingCount} terrain tile${terrainRemainingCount === 1 ? '' : 's'} improvable`;
+  // One count: the rows below already say which tiles hold a resource and which are bare terrain.
+  const toImprove = dormant + terrainRemainingCount;
+  const improvementsSubNote = `${toImprove} tile${toImprove === 1 ? '' : 's'} to improve`;
   const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
       <p>Improve resources for their tile bonuses. Strategic deposits provide supply inside your borders and give {supplyPerMine(faction)} more supply when improved.</p>
