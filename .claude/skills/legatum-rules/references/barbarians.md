@@ -8,8 +8,20 @@ each has a guard, a scout, up to `MAX_RAIDERS` = 4 raiders. A scout that sees a 
 2 tiles from the city for 12 turns, then a 30-turn cooldown. Raiders capture lone civilians, fight units in the open (never a Celtic unit or civilian: the Celts are spared, below), but
 **never assault/capture a city, never heal** (explicit "this game has no pillage" comment). Ranged
 raiders also require the shared terrain LOS check before ordering a shot
-(`crates/core/src/rules/barbarians.rs::raider_plan`, `crates/core/src/los.rs::ranged_clear`). Clearing
+except Howitzers and later guns after half the living empires know Steel; their shots use the
+same indirect-fire check in planning and resolution (`crates/core/src/rules/barbarians.rs::raider_plan`,
+`crates/core/src/rules/battle.rs::check_ranged_attack`, `crates/core/src/los.rs::ranged_clear_with_tech`). Clearing
 a camp pays `CAMP_CLEAR_GOLD` = 50 Gold.
+**Units by era** (`barbarians.rs::unit_kinds`, `data.rs::design_stats`): a required technology counts
+once at least half the living empires know it. Melee advances Spearman, Pikeman (Feudalism),
+Musketman (Gunpowder), Rifleman (Rifling), Trench Infantry (Replaceable Parts), Infantry
+(Mass Mobilisation), Mechanised Infantry (Mechanised Warfare). Ranged advances Archer,
+Crossbowman (Machinery), Arquebusier (Gunpowder), Field Cannon (Cannonry), Howitzer (Steel),
+Artillery (Rocketry), Rocket Artillery (Guided Missiles). Phalangites and Composite Archers
+remain skipped as in the prior camp roster; Future units never spawn. Industrial and later
+units have built-in Siege through their own era tier (`data.rs::built_in_siege`), but barbarian
+movement and capture resolution still prevent them from taking or razing cities
+(`barbarians.rs::raider_plan`, `movement.rs::movement_round`, `battle.rs::capture_city`).
 Raid prowl, scout-return and random roam destinations must be free of units; the camp's
 stationary guard is not a valid endpoint (`barbarians.rs::beside,random_tile,raider_plan`).
 Movement events store axial `Hex { q, r }`; the stopped-move sentence prints odd-row offset

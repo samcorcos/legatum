@@ -77,6 +77,7 @@ pub struct Collector {
     great_work_turns: BTreeMap<u8, BTreeMap<String, u32>>,
     great_works_bought: BTreeMap<u8, u32>,
     barbarians: crate::barbarian_telemetry::BarbarianTelemetry,
+    pub(crate) barbarian_world_era: u8,
     celts_razes: BTreeMap<u8, u64>,
     byzantium: BTreeMap<u8, ByzantiumTelemetry>,
     germany_project_city_turns: BTreeMap<String, u64>,
@@ -265,7 +266,8 @@ impl Collector {
         if let Some(strategy) = &mut self.strategy {
             strategy.observe_event(resolved_turn, event);
         }
-        self.barbarians.observe(resolved_turn, event);
+        self.barbarians
+            .observe(resolved_turn, self.barbarian_world_era, event);
         self.borders.observe_event(resolved_turn, event);
         match event {
             Event::ItemBought {

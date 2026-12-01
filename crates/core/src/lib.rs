@@ -73,7 +73,8 @@ pub mod rules;
 /// 75: Siege upgrade costs 0 Gold (#639): `SIEGE_BASE_GOLD = 0` and Military Engineering no longer applies a Siege Gold discount (still halves unit upgrades); 1 Iron supply, Mathematics, own territory, and the unit's turn remain the requirements. Save shape is unchanged.
 /// 76: Single-player "One more turn" post-victory continuation (#649): `GameState::continued_after_victory` (omitted when false) and `GameState::continue_after_victory()` resume a won single-player game with `finished = false` while preserving `winner` and suppressing further victory or turn-limit termination.
 /// 77: Harrying (#459): pre-Modern horse-mounted melee charges (`data::is_horse_mounted`) against a visible enemy unit reachable at turn start keep pursuing past normal moves if the target retreats, until overtaking and striking it or hitting a natural stop condition (friendly city with HP, blocked/impassable path, lost sight, target destroyed, or cycle guard). Ordinary travel, Keshig ranged shots, and armour from Early Tank on do not trigger Harrying. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 77;
+/// 78: Barbarian camps advance their melee and ranged units through the Modern era once half the living empires know each unit's technology (`rules::barbarians::unit_kinds`); barbarian Howitzers and later guns gain indirect fire at that same Steel threshold (`rules::barbarians::knows_tech`). Save shape unchanged.
+pub const RULES_VERSION: u32 = 78;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
