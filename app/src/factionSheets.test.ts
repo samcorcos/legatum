@@ -70,4 +70,13 @@ describe('faction sheets', () => {
     const text = [sheet.identity, sheet.lore, sheet.lose, sheet.counteredBy, ...sheet.pairs.flatMap((p) => [p.strength, p.price ?? ''])].join(' ');
     expect(text).not.toMatch(/Company|Companies|levies|tribute|bought peace/i);
   });
+
+  it('calibrates complexity by rule-break depth and gives Rome max aggression', () => {
+    expect(FACTION_SHEETS.Rome.ratings.aggression).toBe(5);
+    expect([FACTION_SHEETS.Rome, FACTION_SHEETS.Egypt, FACTION_SHEETS.Celts].map((s) => s.ratings.complexity)).toEqual([5, 5, 5]);
+    expect([FACTION_SHEETS.Athens, FACTION_SHEETS.Switzerland, FACTION_SHEETS.Germany].map((s) => s.ratings.complexity)).toEqual([1, 1, 1]);
+    expect([FACTION_SHEETS.India, FACTION_SHEETS.Byzantium].map((s) => s.ratings.complexity)).toEqual([4, 4]);
+    expect([FACTION_SHEETS.Mongols, FACTION_SHEETS.Sparta].map((s) => s.ratings.complexity)).toEqual([3, 3]);
+    expect(FACTION_SHEETS.Aztecs.ratings.complexity).toBe(2);
+  });
 });

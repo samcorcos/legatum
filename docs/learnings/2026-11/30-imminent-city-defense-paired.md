@@ -1,0 +1,5 @@
+# Imminent city defense: paired on/off run, and a double count in `rush_ladder` (2026-11-30)
+
+- `imminent_city_defense=1` against shipped Hard, 300 public and 300 held-out paired seeds at rules 72 (`docs/sim-results/ai-quality/imminent-city-defense/`): short-warning city losses did not fall in either range (177 to 204 public, 185 to 184 held-out; before turn 120 the counts are equal in both). Seat wins fell on the public range (50 to 38) and did not move on the held-out range (47 to 48). The gene stays `0`; the cause is not established.
+- `rush_ladder`'s `lost` counted a city twice when its captor later ordered it razed, because an ordered `CityRazed` reports the razer's last victim as `from`. On these 1,200 games that inflated `lost` from 4,649 to 6,445. Count only `CityCaptured` and capture sacks (`ordered: false`); the analysis now asserts `lost` equals assaults that took the city plus bare enemy captures.
+- `late_city_assaults` starts at turn 120 by default, so it cannot see the early rushes reported on #366; `--report-from 1` opens the window.

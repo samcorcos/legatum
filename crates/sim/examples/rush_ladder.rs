@@ -18,6 +18,7 @@
 //! Prints one JSON line per game and arm (to `--out` when given) and a summary per arm on stderr.
 //! `late_city_assaults` records planning-view warning and subsequent city losses; definitions
 //! and paired-analysis limits: docs/sim-results/ai-quality/visible-assaults/README.md.
+//! `--report-from N` sets the first turn whose assaults are reported (default 120).
 //! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
 //! operations got towards the safe target capture of gene `operation_assembly_capture`, and
 //! every empire's final cities, VP and survival (docs/sim-results/ai-quality/operation-assembly-capture/).
@@ -66,6 +67,8 @@ struct Args {
     /// before this one, then let the brains play on. Measures how the AI handles a real
     /// runaway position. The brains still see every replayed turn, so their memory of it holds.
     handover: u32,
+    /// First turn whose city assaults `late_city_assaults` reports (default 120).
+    report_from: u32,
     recorded: Vec<legatum_wasm::tape::TapeTurn>,
     decision_trace: Option<decision_trace::Config>,
 }
@@ -140,6 +143,7 @@ fn parse_args() -> Args {
         assembly_trace: false,
         tape: None,
         handover: 0,
+        report_from: 120,
         recorded: Vec::new(),
         decision_trace: None,
     };
@@ -164,6 +168,7 @@ fn parse_args() -> Args {
             "--all" => a.all = v() == "1",
             "--assembly-trace" => a.assembly_trace = v() == "1",
             "--handover" => a.handover = v().parse().expect("--handover"),
+            "--report-from" => a.report_from = v().parse().expect("--report-from"),
             "--tape" => {
                 let text = std::fs::read_to_string(v()).expect("read --tape");
                 let tape = legatum_wasm::tape::Tape::from_json(&text).expect("tape");
@@ -428,7 +433,13 @@ fn play(
                 }),
             );
         }
-        visibility.resolve(&state, &next, &events, seat, args.handover.max(120));
+        visibility.resolve(
+            &state,
+            &next,
+            &events,
+            seat,
+            args.handover.max(args.report_from),
+        );
         let before = state;
         state = next;
         if args.handover > 0 && turn >= args.handover {
@@ -518,7 +529,7 @@ fn play(
                         }
                     }
                 }
-                Event::CityRazed { from, .. } if *from == seat => {
+                Event::CityRazed { .. } if visibility::sacked_from(event, seat) => {
                     lost += 1;
                     first_lost.get_or_insert(turn);
                 }
