@@ -4,7 +4,7 @@ Historical basis: https://www.nasa.gov/history/50-years-ago-apollo-10-rolls-out-
 Prompt v1:
 Ten-second historical wonder cinematic at Kennedy Space Center in Florida during the Apollo program around1969. Begin beside two adult ground engineers in plain white shirts, dark trousers and simple unmarked hard hats standing safely beside a broad gravel crawlerway. They look upward as a massive tracked crawler-transporter carries a launch platform with a tall white Saturn V-style three-stage lunar rocket and a red-orange open-truss service tower very slowly toward its distant launch pad. Camera gently draws back and tilts upward, revealing full rocket/platform scale against pale blue sky and flat green coastal marsh. Coherent rigid rocket and tower, crawler tracks remain grounded, motion slow and weighty, no launch or ignition. Rocket has white cylindrical stages, black geometric roll-pattern bands, narrow conical upper spacecraft and small escape tower, but no words, flags, insignia or logos. Refined painterly cinematic realism, soft morning sun, white rocket, charcoal tracks, muted green and warm gravel. No modern reusable booster, shuttle, futuristic architecture, readable signs or fantasy. Native sound only low crawler engine rumble, gravel and breeze; no radio, speech, announcements, narration or music. Artistic reconstruction of launch infrastructure supporting a wider lunar program, not sole credit for spaceflight.
 
-Source v1: https://aistudio.google.com/prompts/1Xd_MWypfmqJlzW1C-X78KjZxMwhpXtU4
+Source v1: AI Studio session (link withheld)
 REJECTED v1: two clear US flags and vertical pseudo-lettering on rocket throughout. Rigid rocket/tower/platform and grounded crawler otherwise coherent.
 
 Prompt v2 (same-chat surface cleanup):

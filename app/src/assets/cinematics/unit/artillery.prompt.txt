@@ -3,7 +3,7 @@ Artillery introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s
 Prompt v1:
 Eight-second cinematic of a mid-twentieth-century 105mm field howitzer on a quiet training position. Olive-drab steel gun with a long plain tube without muzzle brake, hydraulic recoil cylinder, flat angular breech shield, two large pneumatic rubber tires on pressed-steel disc wheels and two spread box trails planted on earth. One adult crewman in plain olive fatigues and steel helmet checks the side of the breech and steps away, while a second holds position near the trail. A restrained lateral camera reveals the entire modern rubber-tired gun and crew, no firing or loading. Stable rigid barrel, recoil assembly, wheels and split trails, coherent hands and feet. Refined painterly cinematic realism, matte olive metal, tan dust and soft daylight. Entire gun completely unmarked: no stars, crosses, flags, numbers, stencils, words, logos or national insignia. No wooden wheels, fantasy or modern electronics. Audio: boots on earth, faint metal contact and breeze only; no voices, speech, music or narration.
 
-Source: https://aistudio.google.com/prompts/1tdn05Z0ONhkE0GQMGsyUc_xsyjdwmfpb
+Source: AI Studio session (link withheld)
 Review: provisional visual accept full8s. Sheet/full5s/6.5s show two stable crew, side check then step away. Rigid tube/recoil assembly, rubber wheels, shield and split trails remain grounded; plausible hand contact, no firing/loading. Plain olive gun lacks definite markings. Clear technology distinction from older wooden-wheel guns. Independent review/listening pending.
 
 Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.

@@ -4,7 +4,7 @@ Historical basis: https://www.comune.venezia.it/it/content/storia-dellarsenale-v
 Prompt v1:
 Ten-second historical wonder cinematic inside the Venetian Arsenal around1500, a mature Renaissance shipbuilding complex. Begin beside two adult shipwrights in plain linen shirts, muted wool caps and leather aprons fitting a long finished wooden oar into a rack beside a low narrow galley hull. Their hands guide the single oar continuously onto its supports, then release it. Camera tracks gently backward along the canal-side workshop to reveal several long brick boat sheds with repeated tall arches and tiled roofs, timber hull ribs and a completed galley moored in the sheltered basin. Show coordinated fleet construction and skilled human labor, not a cannon foundry or palace. Galley has a long low wooden hull, simple banks of oars at rest and a furled lateen sail; no modern ship, engines or steel cranes. Stable hull/rack/rigging and natural hands and foot contact. Refined painterly cinematic realism, warm terracotta brick, pale limestone, dark timber, muted teal lagoon water and diffuse afternoon light. Plain walls, no winged-lion devices, coats of arms, flags, lettering, labels, inscriptions, logos or fantasy. Native sound only wood contact, distant gentle hammering, water and breeze; no speech, shouting, singing, narration or music.
 
-Source v1: https://aistudio.google.com/prompts/1v5P7I0vpujn-nHk_cVCGH9q2i2yfp0LE
+Source v1: AI Studio session (link withheld)
 Empty automated speech screen; full listening/independent review pending.
 
 REJECTED full v1: modern rubber tire fender revealed at quay near7s, rooftop aerial-like mast also needs cleanup. Coherent oar/rack handling. Prefer edit preserving basin reveal over short0–4s selection.

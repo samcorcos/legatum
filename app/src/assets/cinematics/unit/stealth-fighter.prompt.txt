@@ -3,7 +3,7 @@ Stealth Fighter introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16
 Prompt v1:
 Eight-second cinematic of an unmarked stealth fighter in smooth flight above a mountain cloud layer. Angular charcoal-gray blended fuselage, trapezoidal swept wings, twin outward-canted tail fins, gold-tinted canopy, two rectangular rear exhausts, closed internal bays and no external stores. Plain matte panels only, absolutely no flags, stars, roundels, crosses, numbers, letters, logos or insignia. A wide aerial three-quarter tracking shot shows the whole aircraft making a gentle bank, rigid consistent wings and tails, subtle natural vapor at wing roots, no bright exhaust flame. Refined painterly cinematic realism, dark tactile metal against pale clouds and distant mountains. No firing, combat, missiles, explosions or fantasy. Audio: subdued jet roar and airflow only; no radio, speech, voices, music or narration.
 
-Source v1: https://aistudio.google.com/prompts/1nB5Po4u3RaqK8jXLbyeflex6kprVxuKT
+Source v1: AI Studio session (link withheld)
 REJECTED v1: pale star-and-bar-like military emblems on upper wing and near tail. No confidently clean substantial trim. Geometry otherwise coherent. No upload.
 
 Prompt v2 (same-chat targeted video edit):
@@ -21,7 +21,7 @@ REJECTED v3: same wing/tail emblem forms persist despite repaint instruction. St
 Prompt v4 (fresh front-on ground scene):
 Eight-second cinematic, low FRONT-ON view of an anonymous angular stealth aircraft prototype taxiing slowly toward camera on an empty concrete test runway. Charcoal-gray pointed nose, gold-tinted canopy, broad angular wings, twin canted tails, two side intakes, three landing-gear legs with rolling black tires. All skin is uniform plain dark charcoal with fine panel seams; no painted graphic, letters, numbers, symbols, roundels, badges or military emblems anywhere. Keep camera low directly in front so wing upper surfaces are not visible. The aircraft advances a short distance and stops, gentle engine heat shimmer behind it, wheels rotate then settle, stable rigid geometry. Wide frame includes whole wingspan and tail silhouette. Painterly cinematic realism, cool gray metal, warm concrete, soft dawn sky. No people outside cockpit, flags, weapons firing, combat, logos or fantasy. Audio: subdued jet idle and tire rumble only; no speech, radio, voices, music or narration.
 
-Source v4: https://aistudio.google.com/prompts/1x94rfUQPoqJkqdlg91nslucvB97CeZuO
+Source v4: AI Studio session (link withheld)
 
 Review v4: provisional visual accept full8s. Front-on taxi has coherent three-wheel ground contact, intakes/wings/canted fins and readable charcoal identity. Previous definite emblems not visible. Faint service-like strokes beside right intake and distant taxiway sign are unreadable, not identifiable insignia; do not claim literally no surface marks. Wing tips crop late as approach fills frame, nonblocking. Independent art/listening pending.
 Audio v4 screening: local Whisper returned no speech segments; final listening pending.

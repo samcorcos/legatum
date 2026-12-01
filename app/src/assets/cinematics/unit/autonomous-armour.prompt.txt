@@ -4,7 +4,7 @@ Reference: miniature inspected; text-only generation.
 Prompt v1:
 Eight-second cinematic of a near-future autonomous tracked armored vehicle moving slowly over a dry earthen testing ground. Broad low angular gray-olive hull, two continuous tracks with credible road wheels, compact unmanned turret with one medium-length conventional gun, practical sensor block and short antennas. No visible crew. One coherent action: the vehicle advances several meters, settles to a gentle halt, then its turret and sensor turn slightly toward the right. Rigid continuous hull and gun geometry, track rotation and ground contact stay believable; dust settles around tracks. Medium-wide three-quarter view keeps entire vehicle visible, gentle lateral camera movement. Refined painterly realism matching a painted strategy-game miniature, muted olive charcoal and warm ochre daylight, tangible metal panels, restrained believable technology rather than fantasy. All surfaces plain, no text, numbers, brands, insignia, flags, glowing weapons, lasers, firing or explosions. Native audio only low electric drivetrain whir, track clatter and breeze; no voices, radio, speech, narration or music.
 
-Source v1: https://aistudio.google.com/prompts/1TvOz2KVtzrnTvcLOMP9Q5j7RoNXpPw6f
+Source v1: AI Studio session (link withheld)
 
 Selected v1: provisional visual pass, full 8s. Coherent hull, visible road wheels, tracks, turret/barrel and sensors through advance and turn; plausible ground contact/dust. No readable markings found. Longer thinner gun and taller sensors than miniature are acceptable variations. Whisper empty segments; independent review and full listening pending.
 

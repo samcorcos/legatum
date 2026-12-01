@@ -3,7 +3,7 @@ Mechanised Infantry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 72
 Prompt v1:
 Eight-second cinematic of mechanised infantry on a quiet late-twentieth-century training ground. A stationary eight-wheeled armored personnel carrier has a sloped boxy hull, four large tires per side, small turret with a slim autocannon, and lowered rear ramp. Plain muted sand-and-olive camouflage, absolutely no markings. Exactly one adult infantryman in olive helmet, body armor and boots steps down the ramp, carrying a rifle across his chest, then turns to scan the tree line. Wide rear three-quarter shot, whole vehicle and soldier visible, restrained camera movement. Natural boot contact on ramp and earth, stable rifle/hands, rigid ramp, consistent wheels. Refined painterly realism, tactile dusty steel, canvas and rubber. No firing, battle, extra people, flags, stars, crosses, numbers, text, insignia, logos or fantasy. Audio: idling engine, boots on metal then gravel, gear rustle and wind only; no voices, radio, speech, music or narration.
 
-Source: https://aistudio.google.com/prompts/1aRRQoR1rA3yAfFLNfY12hPeA1ww42CKm
+Source: AI Studio session (link withheld)
 Review: provisional visual accept full8s. Sheet/full4s show single soldier dismount with grounded ramp and stable body/rifle. Four near-side wheels establish carrier identity; stable hull/turret/ramp, tan/olive match. Rear red circles are reflectors/lights, not roundels; no definite insignia or stencils. Independent review/listening pending.
 
 Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.

@@ -3,7 +3,7 @@ Crossbowman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 
 Prompt v1:
 Eight-second cinematic of a medieval European crossbowman around 1400 on a grassy training field. One adult man in a simple steel kettle hat, ivory quilted gambeson, muted red shoulder cloth, green-brown hose and leather boots stands beside a tall rectangular wooden pavise with broad faded ochre and red diagonal paint bands, no emblem. Holding one wooden-stock crossbow, he plants the pavise firmly, crouches behind its edge, and lifts the already-spanned crossbow into a steady aim around the side, without firing or reloading. Whole figure, pavise and crossbow remain visible. Slow lateral camera move emphasizes the defensive cover and compact horizontal bow. Consistent two-handed grip, separate string and prod, natural knees and feet, rigid shield. Refined painterly realism, weathered wood, linen, iron, earth pigments and soft daylight. No flags, national crosses, coats of arms, writing, logos, modern objects or fantasy. Audio: wood touching earth, cloth and leather, light breeze only; no voices, speech, music or narration.
 
-Source: https://aistudio.google.com/prompts/1aJYvSFJAktpvOgWEgXvjSU0OZUVVQcRy
+Source: AI Studio session (link withheld)
 
 Review: provisional visual accept full8s. Sheet/full2.5s/6s show coherent pavise planting, kneeling and hand transfer into aim. Distinct prod, string, stock and stirrup; shield grounded and rigid, body stable, costume matches. Readying and aiming only; cocked/loading mechanics not independently verified. No shot/reload. Independent art/listening pending.
 Audio screening: local Whisper returned no speech segments; final listening pending.

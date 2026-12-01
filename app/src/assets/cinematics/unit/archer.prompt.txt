@@ -5,7 +5,7 @@ Eight-second cinematic of one Ancient Greek foot archer practicing in a sunlit M
 
 Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.
 
-Source: https://aistudio.google.com/prompts/1Uv6oKUcqcrTlb7W29mjVvzUuBsUSEJu_
+Source: AI Studio session (link withheld)
 
 Review: provisional visual accept, full8s. Sheet plus3.5/4/4.5s show one nocked arrow, coherent draw/release, then empty bow with returned string and follow-through; no duplicated arrow or persistent extra string. Feet, face, arms and costume stable. Upper bow tip briefly approaches/clips frame during follow-through, nonblocking. Independent Claude/listening pending.
 

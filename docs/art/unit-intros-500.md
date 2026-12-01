@@ -2,11 +2,9 @@
 
 Approved scope: every current player-acquirable unit identity, including faction replacements; Heir remains deferred. This implementation is stacked on Draft #477 for the shared cinematic lifecycle and immutable R2 manifest loader. No game rules or unit balance change.
 
-## Delivery state
+## Delivery contract
 
-The fixed producer handoff `9165498e` supplies all 47 eligible unit film records. The original import contained only those unit entries. The combined integration now imports the complete 84-film producer delivery at d44c118d, retaining exact prompt/selection and provenance records. The registry covers 47 eligible identities using the existing art mapping. All eligible identities have producer-delivered films, the draft manifest again contains 47 unit films after importing the replacement drone-swarm audio from producer `b2e5fd60` (2026-11-29). Its rejected helicopter soundtrack is superseded; Sam approved the corrected soundtrack ("sounds better"); in-game verification and Draft-for-Sam gates remain. Missing manifest entries still reveal the full data-derived card immediately, without placeholder URLs or a base-unit film substituted for a faction replacement. Heir remains excluded.
-
-Producer reports of delivery verification, provisional frame review and speech screening remain attributed evidence. Cloud playback is now reachable. Full-file delivery checks cover all 84 manifest films, and live browser checks exercise decoding, natural completion, queued films and card controls; see `cinematic-verification-2026-11-29.md` and `cinematic-live-verification.md` for exact evidence and limits. Independent art and listening reviews remain required. Exact prompt records preserve rejected sources, selected cuts and historical deviations (including the Musketman flintlock selection and Panzer’s stylized six-large-wheel/no-skirts vehicle, not a verified Panzer IV). The eleven legacy tracked MP4s were removed after their immutable R2 objects passed full-byte verification. Their Git history remains intact; the tracked-MP4 guard is unchanged.
+The registry covers all 47 eligible identities; Heir remains excluded. Missing manifest entries reveal the data-derived card immediately, without placeholder URLs or substituted faction films. [Cinematic delivery](../../app/src/assets/cinematics/R2.md) records the manifest, dated verification evidence, commands and release boundaries. Adjacent prompt records retain rejected sources, selected cuts and historical deviations.
 
 ## Behavior
 
@@ -34,6 +32,6 @@ Shot 2: A measured single volley from the formation, smoke drifting across the l
 
 After generation: retain exact prompts, model/account method and output attribution; verify immutable R2 objects and manifest entries; inspect desktop/phone playback and perform independent art plus listening review. No film quality is asserted by card-only tests.
 
-## Drone-swarm audio release gate (2026-11-29)
+## Drone-swarm audio provenance
 
-Preserve the accepted v2 footage; replace only its soundtrack with a small electric multirotor buzz/whine. The rejected source and derived delivery hashes remain recorded in `drone-swarm.prompt.txt`. Replacement `c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54` is imported for draft review (1,379,143 bytes, 8 seconds). The producer reports unchanged video stream, entirely replaced audio, and full GET/bytes/Range verification. Sam approved this replacement soundtrack on 2026-11-29; retain the in-game verification gate and keep this PR in draft. Speech screening alone does not approve sound design. Other films are unaffected; the maintainer's “other clip” is not identified.
+The corrected soundtrack has cut-specific approval (user, 2026-11-29). Exact source/delivery hashes, rejected audio and reconstruction commands remain in the [prompt record](../../app/src/assets/cinematics/unit/drone-swarm.prompt.txt); whole-set listening and independent release review remain separate.

@@ -3,7 +3,7 @@ Hunter-Killer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9
 Prompt v1:
 Eight-second grounded near-future cinematic of an autonomous armored walking vehicle crossing uneven gravel. Original design: low wide tank-like gunmetal hull on FOUR short thick armored legs at its corners, broad flat feet, small turret with short autocannon and squat two-lens sensor block. No head, neck, face or animal shape. It takes two slow deliberate steps, planting each broad foot with weight, then stops and turns the sensor slightly. Full vehicle visible in a low three-quarter tracking shot. Coherent four-leg joints and balance, rigid armor and gun, realistic machinery, no glowing lights or fantasy. Painterly cinematic realism, matte gray and dark olive, dusty earth, soft daylight. No firing, combat, people, company designs, brands, logos, letters, numbers, flags or insignia. Audio: subdued actuators, heavy footfalls on gravel and wind only; no voices, speech, music or narration.
 
-Source: https://aistudio.google.com/prompts/1ced0Y2nxFEYDW15-k-5nS3dKRtSklSzV
+Source: AI Studio session (link withheld)
 Review: provisional visual accept full8s. Sheet/full4s show four thick articulated legs/broad feet, stable hull and plausible stepping/settling. Coherent sensor/turret turn, heavy armored identity matching miniature, no branded robot-dog shape or definite marks. Optical reflections not fantasy glow. Independent review/listening pending.
 
 Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.

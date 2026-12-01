@@ -3,7 +3,7 @@ Rocket Artillery introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p1
 Prompt v1:
 Eight-second cinematic of a Cold War truck-mounted multiple rocket launcher on an empty test range. Olive-drab six-wheeled three-axle truck, boxy hood and cab, rear rectangular rack of many parallel launch tubes, no markings. Vehicle stands still while the whole tube rack slowly elevates as one rigid unit from a shallow angle to about forty-five degrees, then stops. Wide three-quarter side shot with slight camera track, whole truck and rack visible, consistent tube grid, grounded tires and stable hinges. No rocket launch, firing, smoke, people or explosions. Refined painterly realism, dusty olive steel, gray gravel, subdued daylight. No stars, crosses, flags, colored stripes, words, numbers, serials, national insignia, logos or fantasy. Audio: idling diesel and hydraulic motor fading to stillness, breeze only; no radio, speech, voices, music or narration.
 
-Source: https://aistudio.google.com/prompts/14ByI1jbRIHG_LHOz-pJuiuOQQ08qdvFH
+Source: AI Studio session (link withheld)
 Review: provisional visual accept full8s. Sheet/full5s show coherent three-axle truck, grounded tires, rigid tube rack and connected lift cylinder/pivot. No false firing; olive launcher matches miniature. Exact tube count limited by side view, not claimed. No definite branding/serials/insignia. Independent review/listening pending.
 
 Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
