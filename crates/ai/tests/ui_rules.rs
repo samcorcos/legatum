@@ -53,6 +53,8 @@ fn ui_rules_match_core() {
                     "upgradedName": legatum_core::improvements::name(kind, true),
                     "cost": legatum_core::improvements::base_cost(kind),
                     "upgradeTech": legatum_core::improvements::upgrade_tech(kind),
+                    "terrainBaseYields": legatum_core::improvements::terrain_base_yields(kind),
+                    "terrainUpgradeYields": legatum_core::improvements::terrain_upgrade_yields(kind),
                 }),
             )
         })

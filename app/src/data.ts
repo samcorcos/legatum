@@ -785,8 +785,8 @@ export function factionUnavailableReason(item: ProductionItem, faction: Faction)
   return `Does nothing for ${factionName(faction)}`;
 }
 
-/** Core `improvements`: names, base costs and upgrade techs, generated. */
-export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<ImprovementKind, { name: string; upgradedName: string; cost: number; upgradeTech: TechId | null }>;
+/** Core `improvements`: names, base costs, upgrade techs and terrain yields, generated. */
+export const IMPROVEMENT_INFO = RULES.improvements.kinds as unknown as Record<ImprovementKind, { name: string; upgradedName: string; cost: number; upgradeTech: TechId | null; terrainBaseYields: Yields; terrainUpgradeYields: Yields }>;
 export const IMPROVEMENT_KINDS = Object.keys(IMPROVEMENT_INFO).sort() as ImprovementKind[];
 /** Every improvement has one build-list line; tile-specific yield forecasts stay in More. */
 export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {

@@ -5,7 +5,7 @@ import { improvementGain, improvementKindFor, improvementUpgradeYields } from '.
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, Hex, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -176,23 +176,36 @@ const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 /** A resource's worked-tile bonus (the view only lists resources the viewer knows). */
 const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_INFO[r].bonus : ZERO);
 
-/** An improved resource's bonus, with the upgrade's extra yield when the tile's owner has it. */
-function improvedTileBonus(r: Resource, upgraded: boolean): Yields {
+/** An improved resource's bonus, with the upgrade's extra yield and Railways Mine bonus when applicable. */
+function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
-  return { food: b.food + up.food, production: b.production + up.production, gold: b.gold + up.gold, science: b.science + up.science };
+  const rails = railways && (r === 'Copper' || r === 'Iron' || r === 'Coal' || r === 'Silicon') ? 1 : 0;
+  return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
+}
+
+/** An improved non-resource terrain tile's bonus, with its upgrade and Railways Mine bonus when applicable. */
+export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, railways = false): Yields {
+  const info = IMPROVEMENT_INFO[kind];
+  const b = info.terrainBaseYields, up = upgraded ? info.terrainUpgradeYields : ZERO;
+  const rails = railways && kind === 'Mine' ? 1 : 0;
+  return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
 /**
- * Faction-adjusted terrain plus the improved resource: what a citizen working this tile earns.
+ * Faction-adjusted terrain plus any unpillaged improvement bonus: what a citizen working this tile earns.
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
  * that is the Nile's +50% Food and no Production.
  */
-export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
+export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>, railways = false): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
-  // A resource yields its bonus only once its tile is improved (and the upgrade's extra once the owner has it).
+  // An improvement yields its bonus once built and not pillaged (plus upgrade and Railways on Mines).
   const t = terrainYields(faction, tile.terrain);
-  const b = tile.resource && tile.improvement ? improvedTileBonus(tile.resource, !!tile.improvement.upgraded) : ZERO;
+  const b = !tile.improvement || tile.improvement.pillaged
+    ? ZERO
+    : tile.resource
+      ? improvedTileBonus(tile.resource, !!tile.improvement.upgraded, railways)
+      : improvedTerrainBonus(tile.improvement.kind, !!tile.improvement.upgraded, railways);
   return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 

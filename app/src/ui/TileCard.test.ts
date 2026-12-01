@@ -312,3 +312,20 @@ it('reads the supply a deposit gives the viewer, by the viewer\'s faction, not t
   const german = await run('Germany', 'Mongols');
   expect(german).toContain('Supplies 4 Iron inside your borders, 6 with a Mine');
 });
+
+it('shows terrain improvement status and bonus yields on non-resource improved tiles', async () => {
+  const v = view('India');
+  v.research = { known: ['Irrigation', 'CropRotation'] } as unknown as PlayerView['research'];
+  const hex = { q: 1, r: 1 }, i = tileIndex(hex, v.width, v.height);
+  v.tiles[i] = { ...v.tiles[i], terrain: 'Grassland', resource: null, owner: 0, improvement: { kind: 'Farm', upgraded: true } } as PlayerView['tiles'][number];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex })));
+  const card = host.querySelector('.tilecard')!;
+  expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Irrigated Farm: +2 Food');
+  // Grassland base 2 Food + 2 Food from Irrigated Farm = 4 Food.
+  expect(card.querySelector('.tilecard-yields')!.textContent).toContain('4');
+  await act(async () => root.unmount());
+});
+

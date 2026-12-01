@@ -9,9 +9,11 @@
 //!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). A hidden strategic
 //!   deposit cannot be targeted as a resource improvement until revealed.
 //! - Non-resource terrain improvements (rules 78): Farm on bare Grassland/Plains (Irrigation ->
-//!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working; if a hidden strategic
-//!   deposit is later revealed on an already-mined bare Hill, it seamlessly becomes a resource
-//!   Mine), Lumber Mill on Forest (Machinery -> Railways), and Aquaculture on Coast (Green
+//!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working, plus +1 Production with
+//!   Railways; if a hidden strategic deposit is later revealed on an already-improved tile, only a
+//!   matching improvement kind carries over — bare-Hill Mine -> Iron/Coal Mine — while mismatched
+//!   terrain improvements such as Farm on Oil/Niter, Lumber Mill on Coal, or Mine on Silicon are
+//!   cleared), Lumber Mill on Forest (Machinery -> Railways), and Aquaculture on Coast (Green
 //!   Revolution, +2 Food, un-pillageable).
 //! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
@@ -185,7 +187,37 @@ pub fn terrain_yields(kind: ImprovementKind, knows: impl Fn(TechId) -> bool) -> 
     if upgraded(kind, &knows) {
         y += terrain_upgrade_yields(kind);
     }
+    if kind == ImprovementKind::Mine && knows(TechId::Railways) {
+        y.production += 1;
+    }
     y
+}
+
+/// Whether a non-resource terrain improvement on `terrain` matches the resource improvement for
+/// `resource` (currently only a bare-Hill Mine carrying over into an Iron or Coal Mine).
+pub fn terrain_matches_resource(terrain: Terrain, resource: Resource) -> bool {
+    terrain_kind(terrain) == Some(kind_for(resource))
+}
+
+/// Clear mismatched terrain improvements on tiles owned by `player` when `tech` reveals a hidden
+/// strategic resource. Matching improvements (bare-Hill Mine -> Iron/Coal Mine) carry over;
+/// mismatched ones (Grassland/Plains Farm on Oil/Niter, Forest Lumber Mill on Coal, bare-Hill
+/// Mine on Silicon) are cleared so a newly revealed deposit never silently converts an unrelated
+/// terrain improvement into a free resource improvement.
+pub fn clear_mismatched_on_reveal(state: &mut GameState, player: PlayerId, tech: TechId) {
+    for t in &mut state.map.tiles {
+        if t.owner != Some(player) || !t.improved {
+            continue;
+        }
+        let Some(r) = t.resource else {
+            continue;
+        };
+        if resources::stats(r).revealed_by == Some(tech) && !terrain_matches_resource(t.terrain, r)
+        {
+            t.improved = false;
+            t.pillaged = false;
+        }
+    }
 }
 
 /// The upgrade's extra yield: one more of the resource's main yield.
@@ -247,15 +279,6 @@ pub fn is_repair(state: &GameState, tile: Hex) -> bool {
         .map
         .get(tile)
         .is_some_and(|t| t.improved && t.pillaged)
-}
-
-/// The resource part of a tile's yield: nothing until the tile is improved (and not pillaged).
-/// A city centre counts as improved (the city is its improvement).
-pub fn tile_resource_yields(tile: &Tile, centre: bool, knows: impl Fn(TechId) -> bool) -> Yields {
-    match tile.resource {
-        Some(r) if (tile.improved && !tile.pillaged) || centre => resource_yields(r, knows),
-        _ => Yields::ZERO,
-    }
 }
 
 /// Extra yields from a tile's improvement (resource or non-resource terrain).

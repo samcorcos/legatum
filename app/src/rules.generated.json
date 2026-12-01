@@ -9360,54 +9360,162 @@
       "Aquaculture": {
         "cost": 40,
         "name": "Aquaculture",
+        "terrainBaseYields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": null,
         "upgradedName": "Aquaculture"
       },
       "Farm": {
         "cost": 30,
         "name": "Farm",
+        "terrainBaseYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Irrigated Farm"
       },
       "LumberMill": {
         "cost": 40,
         "name": "Lumber Mill",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
         "upgradeTech": "Railways",
         "upgradedName": "Rail Lumber Mill"
       },
       "Mine": {
         "cost": 40,
         "name": "Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Deep Mine"
       },
       "OilWell": {
         "cost": 40,
         "name": "Oil Well",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Combustion",
         "upgradedName": "Oil Well"
       },
       "Pasture": {
         "cost": 30,
         "name": "Pasture",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Ranch"
       },
       "Quarry": {
         "cost": 30,
         "name": "Quarry",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Masonry",
         "upgradedName": "Deep Quarry"
       },
       "QuartzMine": {
         "cost": 40,
         "name": "Quartz Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Quartz Mine"
       },
       "SaltpetreWorks": {
         "cost": 40,
         "name": "Saltpetre Works",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Saltpetre Works"
       }

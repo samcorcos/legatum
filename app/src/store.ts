@@ -20,6 +20,7 @@ import type {
   Faction,
   GameSetup,
   Hex,
+  ImprovementKind,
   Order,
   OrderError,
   PlayerView,
@@ -274,7 +275,7 @@ export interface State {
    * sets `pick`, which the panel turns into that order. Escape or a click elsewhere cancels. Buying a tile uses the same
    * mode (`intent: 'tile'`, no building): the map prices every tile the city can buy and a click on an affordable one queues it.
    */
-  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null } | null;
+  place: { city: number; building: BuildingKind | null; improvement?: ImprovementKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null } | null;
   /**
    * The city panel's Air wing on the map: which aircraft has its strike or rebase picker open (its
    * candidates are ringed and a click on one picks it) and the candidate a row or the pointer is on.

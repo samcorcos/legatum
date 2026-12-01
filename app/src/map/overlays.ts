@@ -68,11 +68,12 @@ const NONE: OverlayTiles = { yields: [] };
 export function buildOverlayTiles(view: PlayerView, overlays: OverlaySet): OverlayTiles {
   if (!overlays.yields) return NONE;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland';
+  const knowsRailways = !!view.research?.known?.includes('Railways');
   const out: OverlayTiles = { yields: [] };
   const towns = new Set(view.cities.map((c) => tileIndex(c.pos, view.width, view.height)));
   view.tiles.forEach((t, index) => {
     if (!t.explored || !t.terrain || towns.has(index)) return;
-    const yields = yieldEntries(tileYields(faction, t));
+    const yields = yieldEntries(tileYields(faction, t, t.owner === view.me && knowsRailways));
     const bonus = t.wonder ? WONDER_INFO[t.wonder].yield : undefined;
     if (yields.length || bonus) out.yields.push({ index, faded: !t.visible, yields, ...(bonus ? { bonus } : {}) });
   });
