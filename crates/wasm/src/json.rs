@@ -446,7 +446,7 @@ mod tests {
         // shape unchanged.
         // Rules 73: Occupation lock (#593): forbid shooting/AutoFire by occupation-locked units;
         // save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 73);
+        assert_eq!(legatum_core::RULES_VERSION, 74);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
