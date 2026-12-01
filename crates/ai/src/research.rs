@@ -30,11 +30,11 @@ use legatum_core::{
 pub(crate) const ERA_STEP_VALUE: i32 = 25;
 /// Added to Irrigation, Bronze Working and Writing while the empire is young (fewer than six
 /// technologies, no strategy): food, production and a Library come first.
-const FOUNDATION_VALUE: i32 = 100;
+const FOUNDATION_VALUE: i32 = 175;
 /// Gene `swiss_playbook`: Masonry as a foundation of a Swiss empire whose cities' garrison is the
 /// Alpine Redoubt, inside the military research weight (the designer queued it first in 8.9.24;
 /// first outright, outside the weight, cost the AI Swiss 2.5 points of win share, 2026-11-05).
-const SWISS_MASONRY_VALUE: i32 = FOUNDATION_VALUE;
+const SWISS_MASONRY_VALUE: i32 = 100;
 /// The technologies that give units or defence, the ones a threatened empire wants first.
 pub(crate) fn is_military_tech(tech: TechId) -> bool {
     use TechId::*;
