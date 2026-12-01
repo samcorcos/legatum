@@ -389,7 +389,7 @@ function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{CLASS_NAME[class_]}.</b> No class bonuses from the World War era: it differs by strength, cost and moves.</p>;
   return <>
     <p><b>{CLASS_NAME[class_]}.</b> {CLASS_NOTE[class_]}</p>
-    {isHorseMounted(kind) && <p><b>Harrying &amp; Outrider:</b> {HARRYING_HEADLINE.replace(/^Harrying:\s*/, '')} Can ride away from a melee attacker that didn't start the turn beside it.</p>}
+    {isHorseMounted(kind) && <p><b>Harrying:</b> charges overtake fleeing enemies. <b>Outrider:</b> horses escape melee attackers that started farther away.</p>}
     {bow && <p>When it shoots it fights as a ranged unit: neither the melee line nor a mounted target gets a bonus against its arrows. When it charges it fights as mounted.</p>}
     <p>The triangle: the melee line beats mounted, ranged beats the melee line, mounted beats ranged in a charge. Siege supports.</p>
   </>;
