@@ -38,6 +38,7 @@ import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, rel
 import { buildCombatPlan, captureTime, type CombatPlan } from './map/combatFx';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
+import { occupationSelectionNotice } from './ui/forecastWarnings';
 import {
   RemoteClient,
   fetchStatus,
@@ -2082,6 +2083,20 @@ export const useGame = create<State>((set, get) => {
     select: (sel, jump = false) => {
       const { selection: prev, attacker, views, seat } = get();
       const v = views?.[seat];
+      if (sel?.kind === 'unit' && v) {
+        const lockedUnit = v.units.find((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null);
+        if (lockedUnit) {
+          const notice = occupationSelectionNotice(v, lockedUnit);
+          set({
+            selection: prev?.kind === 'unit' ? null : prev,
+            mode: 'normal',
+            error: notice,
+          });
+          feel.invalid();
+          if (jump) get().jumpTo(lockedUnit.pos);
+          return;
+        }
+      }
       const foreignCity = sel?.kind === 'city' && v?.cities.some((c) => c.id === sel.id && v.players.find((p) => p.id === c.owner)?.team !== v.team);
       const fromUnit = prev?.kind === 'unit' && v?.units.some((u) => u.id === prev.id && u.owner === v.me && u.military) ? prev.id : null;
       // Clicking a foreign city with a unit selected keeps that unit at hand for "Attack with".

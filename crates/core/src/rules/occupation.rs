@@ -1,12 +1,14 @@
 //! Occupation lock (user proposal 2026-11-09; a rule in every game since rules 31).
 //!
 //! The lock belongs to the city. `battle::capture_city` records the civ the city was taken from
-//! (`City::occupied_from`). A military unit inside a city its owner captured cannot leave it while
-//! its owner is at war with that civ; Peace, or that civ's elimination, releases it. The unit can
-//! still fortify, heal and shoot. Peace or the civ's elimination also clears the record for good
-//! (`clear_released`): a later war with that civ neither locks nor freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`): it is
-//! never in the order cycle, because nothing it could be asked is a move. If it dies another unit may move in, and that unit is locked too.
-//! A city retaken by the civ (or team) it was taken from carries no record.
+//! (`City::occupied_from`). A military unit inside a city its owner captured cannot leave it or
+//! shoot out of it while its owner is at war with that civ; Peace, or that civ's elimination,
+//! releases it. The unit can only fortify, heal, and defend itself. Peace or the civ's elimination
+//! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
+//! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
+//! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
+//! dies another unit may move in, and that unit is locked too. A city retaken by the civ (or team)
+//! it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
@@ -44,11 +46,11 @@ pub fn clear_released(state: &mut GameState) {
     }
 }
 
-/// End of turn: every locked unit is put on a standing order and leaves the order cycle, so the lock
-/// never shows up as a decision (user, 2026-11-11: "they're just automatically fortified"). A melee
-/// unit fortifies (`Sleep`); a ranged unit takes `AutoFire`, which the session turns into a shot at
-/// the best visible target each turn, so being locked never costs a shot. A unit already healing or
-/// firing keeps its order. A route or attack target left over from before the capture is dropped.
+/// End of turn: every locked unit is put on `Sleep` (fortify) and leaves the order cycle, so the
+/// lock never shows up as a decision (user, 2026-11-11: "they're just automatically fortified";
+/// 2026-11-29: locked units hold civilians at bay and cannot shoot out, even if ranged). Any
+/// existing `AutoFire` is downgraded to `Sleep`; a unit already healing keeps `Heal`. A route or
+/// attack target left over from before the capture is dropped.
 pub fn hold_locked_units(state: &mut GameState) {
     let locked: Vec<UnitId> = state
         .units
@@ -58,12 +60,8 @@ pub fn hold_locked_units(state: &mut GameState) {
         .collect();
     for id in locked {
         let u = state.units.get_mut(&id).expect("locked unit");
-        if u.standing_order.is_none() {
-            u.standing_order = Some(if crate::data::unit_stats(u.kind).ranged > 0 {
-                StandingOrder::AutoFire
-            } else {
-                StandingOrder::Sleep
-            });
+        if u.standing_order.is_none() || u.standing_order == Some(StandingOrder::AutoFire) {
+            u.standing_order = Some(StandingOrder::Sleep);
         }
         u.goto = None;
         u.path.clear();
@@ -95,6 +93,18 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
             "{} is holding {} down and cannot leave until Peace with {}",
+            crate::data::unit_name_for(state.made_by(unit), unit.kind),
+            city.name,
+            crate::data::faction_name(state.player(from).faction)
+        )
+    })
+}
+
+/// The refusal for a ranged attack or auto-fire order by a locked unit.
+pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
+    lock(state, unit).map(|(city, from)| {
+        format!(
+            "{} is holding {} down and cannot shoot until Peace with {} or their elimination",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
             crate::data::faction_name(state.player(from).faction)

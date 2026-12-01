@@ -57,6 +57,20 @@ export function occupationRefusal(view: PlayerView, unit: UnitView): string | nu
   return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${ownerName(view, unit.occupation_lock)}`;
 }
 
+/** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
+export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
+  if (unit.occupation_lock == null) return null;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
+  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot shoot until Peace with ${ownerName(view, unit.occupation_lock)} or their elimination`;
+}
+
+/** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
+export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
+  if (unit.occupation_lock == null) return null;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
+  return `${name} is occupying ${occupiedCityName(view, unit)} while you are at War with ${ownerName(view, unit.occupation_lock)} and cannot be given orders until Peace or their elimination.`;
+}
+
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
@@ -66,7 +80,7 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave or disband.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit. */

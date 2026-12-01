@@ -214,7 +214,7 @@ it('always shows the occupation lock, and the World Ages entry only when that op
   const on = render();
   expect(on).toContain('Occupation lock.');
   expect(on).toContain('holding it down');
-  expect(on).toContain('it cannot move or disband');
+  expect(on).toContain('it cannot move, shoot, or disband');
   expect(on).toContain('it builds nothing and buys nothing');
   expect(on).toContain('as soon as you make Peace with the empire you took the city from');
   expect(on).not.toMatch(/at the defence ratio|scaled by the ratio|added up/);
