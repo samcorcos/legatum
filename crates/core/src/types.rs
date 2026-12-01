@@ -335,9 +335,9 @@ pub enum BuildingKind {
     Walls,
     /// Repeatable production choice; completed levels live on the city, not in `buildings`.
     UpgradeWalls,
-    // World wonders (the roster approved in #499, rules 79). A replaced wonder's old name loads as
+    // World wonders (the roster approved in #499, rules 80). A replaced wonder's old name loads as
     // its era's new wonder (`Pyramids` as the Marib Dam, ...), so archived states and tapes from
-    // before rules 79 still decode for analysis tooling; the game itself refuses old saves.
+    // before rules 80 still decode for analysis tooling; the game itself refuses old saves.
     /// Library of Alexandria (Classical). Kept as `GreatLibrary`, the key its art and film use.
     #[serde(alias = "RelayUplink")]
     GreatLibrary,

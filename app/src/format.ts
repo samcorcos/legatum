@@ -1856,7 +1856,7 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
 
 /**
  * Age cards you have just come close to (one short of the target, or within a tenth of it), in an Age you have not scored:
- * "Close to the Classical Age's VP: Dominion, gain 4 cities (3 of 4, 1 to go)". Only the turn it first gets that close.
+ * "Close to the Classical Age's VP: Dominion, hold 4 cities (3 of 4, 1 to go)". Only the turn it first gets that close.
  */
 export function objectiveCloseLines(before: PlayerView | null, after: PlayerView): ReportLine[] {
   return closeObjectives(before, after).map(({ era, line: o }) => line('victory',

@@ -815,7 +815,7 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(set, BTreeSet::from([kind]));
         let written = serde_json::to_string(&kind).unwrap();
         assert_ne!(written, quoted);
-        // The Library of Alexandria keeps the identifier `GreatLibrary` (rules 79): its painting and
+        // The Library of Alexandria keeps the identifier `GreatLibrary` (rules 80): its painting and
         // film are keyed by it.
         let expected = if kind == BuildingKind::GreatLibrary {
             "GreatLibrary".to_string()
@@ -1094,7 +1094,7 @@ fn improvement_steps_follow_their_techs() {
 
 #[test]
 fn retired_wonders_load_as_their_eras_new_wonder() {
-    // Rules 79 (the roster approved in #499): archived states and tapes still decode.
+    // Rules 80 (the roster approved in #499): archived states and tapes still decode.
     for (old, kind) in [
         ("Pyramids", BuildingKind::MaribDam),
         ("HagiaSophia", BuildingKind::GrandCanal),

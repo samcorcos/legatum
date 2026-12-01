@@ -3,11 +3,10 @@
 //!
 //! When the first empire reaches a new era, a new Age begins for the whole world and one card,
 //! drawn at random from the Age's pool (`age_pool`), is revealed to everyone. Any empire may
-//! complete it for 1 permanent VP; the card never expires. Only what an empire does after the
-//! reveal counts: each open Age keeps a snapshot of the empire's fight counters and holdings
-//! (`EraRecord::base`, `EraRecord::levels`), and every Age score takes a fresh snapshot for the
-//! Ages still open, so what scored one Age never scores another (R1). At most one Age scores per
-//! empire per turn, the oldest first (R2). The cards are a pure function of the game seed and the
+//! complete it for 1 permanent VP; the card never expires. Holding cards count the empire's
+//! current total. Fight cards count deeds since the Age began (`EraRecord::base`). Scoring an Age
+//! never resets another Age. At most one Age scores per empire per turn, the oldest first (R2).
+//! The cards are a pure function of the game seed and the
 //! era index, so they need no stored state.
 
 use crate::data;
@@ -19,7 +18,7 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Fights an empire has won so far. Fight cards count from when counting began for their Age
+/// Fights an empire has won so far. Fight cards count from when their Age began
 /// (`EraRecord::base`), so a capture made long ago banks nothing for a later Age.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FightStats {
@@ -59,8 +58,7 @@ fn is_zero_u16(n: &u16) -> bool {
     *n == 0
 }
 
-/// What an empire holds at one moment: the counters the Build and Expand objectives count gains
-/// of. An era's record keeps the holdings from when counting began (`EraRecord::levels`).
+/// What an empire holds now for Build and Expand cards.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Levels {
     pub cities: u16,
@@ -72,10 +70,6 @@ pub struct Levels {
 }
 
 impl Levels {
-    pub fn is_zero(&self) -> bool {
-        *self == Self::default()
-    }
-
     /// What empire `p` holds now.
     pub fn of(state: &GameState, p: PlayerId) -> Levels {
         Levels {
@@ -119,34 +113,16 @@ impl Levels {
             })
             .count() as u16
     }
-
-    fn building_at(&self, building: BuildingKind) -> u16 {
-        self.buildings
-            .iter()
-            .find(|(b, _)| *b == building)
-            .map_or(0, |(_, n)| *n)
-    }
 }
 
-/// An era an empire has entered, and whether it has scored it. `base` and `levels` are what the
-/// empire had when counting began for this era: when it entered, or at its last era score if
-/// later. The era's objectives count what it gained since.
+/// An Age an empire has entered. Fight deeds count from its entry; holdings use current totals.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EraRecord {
     pub entered: u32,
-    /// The turn of the latest snapshot, initially the era-entry turn.
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    pub counting_since: u32,
     #[serde(default, skip_serializing_if = "FightStats::is_zero")]
     pub base: FightStats,
-    #[serde(default, skip_serializing_if = "Levels::is_zero")]
-    pub levels: Levels,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scored: Option<EraScore>,
-}
-
-fn is_zero_u32(n: &u32) -> bool {
-    *n == 0
 }
 
 /// How and when an era was scored: the objective's slot (its family's index) and the turn.
@@ -185,39 +161,17 @@ pub enum Objective {
     HumbleTheMighty,
     /// Breach: capture a walled city. A capital or wonder city never counts.
     Breach,
-    /// Gain `n` cities (founded or captured) after the reveal.
+    /// Hold `n` cities (founded or captured).
     Cities { n: u16 },
-    /// Prosperity: grow total population by `n`.
+    /// Prosperity: hold total population of at least `n`.
     Population { n: u16 },
-    /// Frontier: gain `n` tiles of territory.
+    /// Frontier: hold `n` tiles of territory.
     Territory { n: u16 },
-    /// Patrons: `cities` more cities hold the building (or a later step of its family).
+    /// Patrons: `cities` cities hold the building (or a later step of its family).
     Buildings { building: BuildingKind, cities: u16 },
 }
 
 impl Objective {
-    /// Baseline and current total behind a gain-count objective, in the same units as its text.
-    pub fn count_accounting(self, state: &GameState, p: PlayerId, era: u8) -> Option<(u32, u32)> {
-        let r = state.player(p).eras.get(&era)?;
-        let f = state.player(p).fight;
-        let pair = match self {
-            Objective::Cities { .. } => (
-                u32::from(r.levels.cities),
-                u32::from(Levels::cities_now(state, p)),
-            ),
-            Objective::Population { .. } => (r.levels.population, Levels::population_now(state, p)),
-            Objective::Territory { .. } => (r.levels.tiles, Levels::tiles_now(state, p)),
-            Objective::Buildings { building, .. } => (
-                u32::from(r.levels.building_at(building)),
-                u32::from(Levels::building_now(state, p, building)),
-            ),
-            Objective::HumbleTheMighty => (u32::from(r.base.humbled), u32::from(f.humbled)),
-            Objective::Breach => (u32::from(r.base.walled), u32::from(f.walled)),
-            Objective::Veterans { .. } => (u32::from(r.base.promotions), u32::from(f.promotions)),
-        };
-        Some(pair)
-    }
-
     pub fn family(self) -> Family {
         match self {
             Objective::Cities { .. }
@@ -241,7 +195,7 @@ impl Objective {
         }
     }
 
-    /// Plain-language rule, e.g. "Frontier: gain 80 tiles of territory".
+    /// Plain-language rule, e.g. "Frontier: hold 80 tiles of territory".
     pub fn text(self) -> String {
         let n = self.target();
         let cities = if n == 1 { "city" } else { "cities" };
@@ -255,19 +209,18 @@ impl Objective {
             Objective::Breach => {
                 "Breach: capture a city with Walls, or one whose Walls your team broke during this war".into()
             }
-            Objective::Cities { .. } => format!("Dominion: gain {n} {cities}"),
-            Objective::Population { .. } => format!("Prosperity: grow your population by {n}"),
-            Objective::Territory { .. } => format!("Frontier: gain {n} tiles of territory"),
+            Objective::Cities { .. } => format!("Dominion: hold {n} {cities}"),
+            Objective::Population { .. } => format!("Prosperity: reach {n} population"),
+            Objective::Territory { .. } => format!("Frontier: hold {n} tiles of territory"),
             Objective::Buildings { building, .. } => format!(
-                "Patrons: add a {} to {n} more {cities}",
+                "Patrons: have a {} in {n} {cities}",
                 data::building_name(building)
             ),
         }
     }
 
-    /// How far empire `p` is towards it (not capped at the target), counting only what it gained
-    /// since counting began for the Age: its reveal, or its last Age score if later. An Age that
-    /// has not begun counts nothing.
+    /// How far empire `p` is towards it (not capped at the target). Holding cards use the
+    /// current total; fight cards use deeds since the Age began. An unopened Age counts nothing.
     pub fn progress(self, state: &GameState, p: PlayerId, era: u8) -> u32 {
         let player = state.player(p);
         let record = player.eras.get(&era);
@@ -275,24 +228,16 @@ impl Objective {
             let base = record.map_or(player.fight, |r| r.base);
             player.fight.since(base)
         };
-        let gain = |now: u32, at_base: &dyn Fn(&Levels) -> u32| {
-            record.map_or(0, |r| now.saturating_sub(at_base(&r.levels)))
-        };
+        let held = |now: u32| record.map_or(0, |_| now);
         match self {
             Objective::Veterans { .. } => u32::from(fights().promotions),
             Objective::HumbleTheMighty => u32::from(fights().humbled),
             Objective::Breach => u32::from(fights().walled),
-            Objective::Cities { .. } => gain(u32::from(Levels::cities_now(state, p)), &|l| {
-                u32::from(l.cities)
-            }),
-            Objective::Population { .. } => {
-                gain(Levels::population_now(state, p), &|l| l.population)
-            }
-            Objective::Territory { .. } => gain(Levels::tiles_now(state, p), &|l| l.tiles),
+            Objective::Cities { .. } => held(u32::from(Levels::cities_now(state, p))),
+            Objective::Population { .. } => held(Levels::population_now(state, p)),
+            Objective::Territory { .. } => held(Levels::tiles_now(state, p)),
             Objective::Buildings { building, .. } => {
-                gain(u32::from(Levels::building_now(state, p, building)), &|l| {
-                    u32::from(l.building_at(building))
-                })
+                held(u32::from(Levels::building_now(state, p, building)))
             }
         }
     }
@@ -307,27 +252,35 @@ use Objective as O;
 
 /// Promotions a Veterans card asks for in every Age.
 const VETERANS_PROMOTIONS: u16 = 4;
-/// Cities gained by a Gain N cities card. The card is only in the pool from the Renaissance on,
-/// when free land is gone.
-const CITIES_GAINED: u16 = 3;
-/// The first era whose pool has a Gain N cities card (Renaissance).
+/// The first era whose pool has a Dominion card (Renaissance).
 const CITIES_FROM_ERA: u8 = 4;
+
+/// Dominion follows the size of empires roughly 25 turns after an Age begins.
+fn cities_held(era: u8) -> u16 {
+    match era {
+        4 | 5 => 6,
+        6..=8 => 7,
+        _ => 8,
+    }
+}
 
 /// The peaceful cards of an Age (era 2..9): Patrons (a building that every faction can raise:
 /// the Library line, or the Bank in the Machine Age and World War), Prosperity (population) and
-/// Frontier (territory), so an empire at peace always has a card it can work towards. Counts are
-/// gains after the reveal for an 8-empire lobby (`scaled_for` raises them for fewer), carried
-/// over from the old era objectives, whose counts sat near the 70th percentile of the best gain
-/// entrants made (`docs/sim-results/era-objectives/step1.md`).
+/// Frontier (territory), so an empire at peace always has a card it can work towards. The counts
+/// are calibrated against holdings 25 turns after the Age opens in eight-empire games. The last
+/// two Ages ask for more Universities rather than Research Labs: a Lab needs Electronics, size 8
+/// and Oil or Coal supply, and almost no empire holds one by then
+/// (`docs/sim-results/era-objectives/totals.md`).
 fn peaceful_cards(era: u8) -> [Objective; 3] {
     let (building, cities, population, tiles) = match era {
-        2 => (BuildingKind::Library, 4, 50, 80),
-        3 => (BuildingKind::Library, 4, 42, 62),
-        4 => (BuildingKind::University, 4, 34, 49),
-        5 => (BuildingKind::University, 3, 25, 35),
-        6 => (BuildingKind::Bank, 3, 23, 31),
-        7 => (BuildingKind::Bank, 3, 23, 31),
-        _ => (BuildingKind::ResearchLab, 3, 25, 33),
+        2 => (BuildingKind::Library, 1, 10, 28),
+        3 => (BuildingKind::Library, 2, 23, 57),
+        4 => (BuildingKind::University, 1, 33, 72),
+        5 => (BuildingKind::University, 2, 43, 86),
+        6 => (BuildingKind::Bank, 1, 54, 103),
+        7 => (BuildingKind::Bank, 2, 59, 109),
+        8 => (BuildingKind::University, 3, 64, 114),
+        _ => (BuildingKind::University, 4, 71, 126),
     };
     [
         O::Buildings { building, cities },
@@ -337,10 +290,8 @@ fn peaceful_cards(era: u8) -> [Objective; 3] {
 }
 
 /// The cards a World Age (era 2..9) can draw from, as written (`scaled_pool` applies the lobby
-/// size). None is a stock the empire already holds, so each counts only what is done after the
-/// reveal (cards never expire): Veterans counts promotions earned in battle; Humble the mighty
-/// and Breach are harder captures than a normal war; Gain N cities counts from the Renaissance
-/// on; Patrons, Prosperity and Frontier are the peaceful cards.
+/// size). Holding cards use current totals; Fight cards count deeds after the reveal. Cards never
+/// expire. Dominion enters the pool in the Renaissance.
 pub fn age_pool(era: u8) -> Vec<Objective> {
     if !(2..=data::era_count()).contains(&era) {
         return Vec::new();
@@ -353,7 +304,9 @@ pub fn age_pool(era: u8) -> Vec<Objective> {
         O::Breach,
     ];
     if era >= CITIES_FROM_ERA {
-        pool.push(O::Cities { n: CITIES_GAINED });
+        pool.push(O::Cities {
+            n: cities_held(era),
+        });
     }
     pool.extend(peaceful_cards(era));
     pool
@@ -362,7 +315,7 @@ pub fn age_pool(era: u8) -> Vec<Objective> {
 impl Objective {
     /// The peaceful cards' counts are written for an 8-empire lobby; fewer empires share the land
     /// and each grows bigger, so they rise 12% per missing empire (a 4-empire lobby asks 48% more).
-    /// The fight cards and Gain N cities are not scaled.
+    /// The fight cards and Dominion are not scaled.
     fn scaled_for(self, empires: usize, objective_scale: u16) -> Objective {
         let lobby = 100 + 12 * 8usize.saturating_sub(empires.max(2)) as u32;
         let percent = (lobby * u32::from(objective_scale) + 50) / 100;
@@ -604,14 +557,11 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
         for era in 2..=reached {
             if !state.player(p).eras.contains_key(&era) {
                 let base = state.player(p).fight;
-                let levels = Levels::of(state, p);
                 state.player_mut(p).eras.insert(
                     era,
                     EraRecord {
                         entered: turn,
-                        counting_since: turn,
                         base,
-                        levels,
                         scored: None,
                     },
                 );
@@ -636,8 +586,6 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
                 if let Some(r) = state.player_mut(p).eras.get_mut(&era) {
                     r.scored = Some(EraScore { turn, slot });
                 }
-                // R1: counting starts again for every era still open.
-                restart_counting(state, p);
                 events.push(Event::EraObjectiveScored {
                     player: p,
                     era,
@@ -646,20 +594,6 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
                 });
                 break;
             }
-        }
-    }
-}
-
-/// Take a fresh snapshot of what `p` holds for every era it has entered and not scored.
-fn restart_counting(state: &mut GameState, p: PlayerId) {
-    let base = state.player(p).fight;
-    let levels = Levels::of(state, p);
-    let turn = state.turn;
-    for r in state.player_mut(p).eras.values_mut() {
-        if r.scored.is_none() {
-            r.base = base;
-            r.levels = levels.clone();
-            r.counting_since = turn;
         }
     }
 }
