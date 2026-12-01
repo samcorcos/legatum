@@ -6,7 +6,8 @@ import type { Order, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
-import { advisorSuggestion, advisorWhy, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import type { TurnReport } from '../store';
 
 async function opening() {
   const client = new FixtureClient();
@@ -27,6 +28,181 @@ async function opening() {
 }
 
 describe('one decision at a time', () => {
+  it('teaches a new era from the Hard plan once, with its exact build and research unlocks', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const [knownTech, tech] = view.research.catalog.filter((option) => option.era === 1).map((option) => option.tech);
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, knownTech];
+    view.research.unlocks = [
+      { ...base, tech: knownTech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+    ];
+    const plan: Order[] = [
+      { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } },
+      { type: 'SetResearch', tech },
+    ];
+    const next = { ...ctx([], null, plan), eraUp: { era: 2, hash: 'new-game-turn' } };
+    const seen = ['welcome', 'report', 'howToWin'];
+    const card = advisorSuggestion(next, seen, []);
+    expect(card).toEqual({ id: `era:${view.me}:2:new-game-turn`, title: "Classical era: what's new",
+      why: `You can now build Walls in ${city.name}. Research ${TECH_NAME[tech]} for Spearman.`,
+      steps: [{ instruction: `Click ${city.name} to build Walls.`, target: { kind: 'tile', hex: city.pos } }],
+      current: 0, acknowledge: true });
+    // Once the player has set that city's production, the card stops naming the build and points at Research.
+    const built = advisorSuggestion({ ...next, orders: [plan[0]] }, seen, []);
+    expect(built?.id).toBe(card!.id);
+    expect(built?.steps[0].target).toEqual({ kind: 'control', name: 'research' });
+    expect(advisorSuggestion(next, [...seen, card!.id], [])?.id).not.toBe(card!.id);
+    expect(advisorSuggestion({ ...next, eraUp: undefined }, seen, [])?.id).not.toBe(card!.id);
+    expect(advisorSuggestion({ ...next, eraUp: { era: 1, hash: 'first' } }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, eraUp: { era: 3, hash: 'other' } }, seen, [])?.id).not.toMatch(/^era:/);
+  });
+
+  it('adds a second known unlock to a single planned build', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, tech];
+    view.research.unlocks = [
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+    ];
+    const next = { ...ctx([], null, [{ type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } }]), eraUp: { era: 2, hash: 'single-build' } };
+    const card = advisorSuggestion(next, ['welcome', 'report', 'howToWin'], []);
+    expect(card?.why).toBe(`You can now build Walls in ${city.name}. This era also brings Spearman.`);
+    expect(card?.steps).toEqual([{ instruction: `Click ${city.name} to build Walls.`, target: { kind: 'tile', hex: city.pos } }]);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin', card!.id], [])?.id).not.toBe(card!.id);
+  });
+
+  it('names three distinct choices from a build and planned research', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const [knownTech, tech] = view.research.catalog.filter((option) => option.era === 1).map((option) => option.tech);
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, knownTech];
+    view.research.unlocks = [
+      { ...base, tech: knownTech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Archer' }, name: 'Archer' },
+    ];
+    const next = { ...ctx([], null, [
+      { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } },
+      { type: 'SetResearch', tech },
+    ]), eraUp: { era: 2, hash: 'three' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why)
+      .toBe(`You can now build Walls in ${city.name}. Research ${TECH_NAME[tech]} for Spearman and Archer.`);
+  });
+
+  it('uses known new units and buildings when the plan has no new-era choice', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, tech];
+    view.research.unlocks = [{ ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Archer' }, name: 'Archer' }];
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'fallback' }, touch: true };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:fallback`, title: "Classical era: what's new", why: 'This era brings Spearman, Walls and Archer.',
+      steps: [{ instruction: 'Tap Research to choose a technology.', target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+    view.research.unlocks = view.research.unlocks.slice(0, 1);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('This era brings Spearman.');
+    view.research.known = view.research.known.filter((known) => known !== tech);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a Classical era technology.');
+  });
+
+  it('points at Research when the Hard plan starts with a new-era technology', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.unlocks = [{ ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' }];
+    const next = { ...ctx([], null, [{ type: 'SetResearch', tech }]), eraUp: { era: 2, hash: 'research' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:research`, title: "Classical era: what's new", why: `Research ${TECH_NAME[tech]} for Walls and Spearman.`,
+      steps: [{ instruction: `Click Research, then choose ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+  });
+
+  it('reads an era event from the resolved report and its following view', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const report = { turn: 7, hash: 'resolved-seven', events: [[{ type: 'EraEntered', player: view.me, era: 2, first: true }]] } as TurnReport;
+    const eraUp = eraEntryFromReport(report, view, 0);
+    expect(eraUp).toEqual({ era: 2, hash: 'resolved-seven' });
+    expect(advisorSuggestion({ ...ctx([], null, []), eraUp }, ['welcome', 'report', 'howToWin'], [])?.id)
+      .toBe(`era:${view.me}:2:resolved-seven`);
+    expect(eraEntryFromReport({ ...report, turn: 8 }, view, 0)).toBeUndefined();
+    view.turn = 9;
+    expect(eraEntryFromReport(null, view, 0, [report])).toEqual(eraUp);
+  });
+
+  it('uses the planned technology effect when it unlocks no unit or building', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const next = { ...ctx([], null, [{ type: 'SetResearch', tech: 'CodeOfLaws' }]), eraUp: { era: 2, hash: 'laws' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:laws`, title: "Classical era: what's new",
+      why: 'Research Code of Laws: Each city claims its best tile 2 tiles out.',
+      steps: [{ instruction: 'Click Research, then choose Code of Laws.', target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin', `era:${view.me}:2:laws`], [])?.id).not.toMatch(/^era:/);
+  });
+
+  it('reviews queued research instead of asking the player to choose it again', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    view.research.queue = [tech];
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'queued' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:queued`, title: "Classical era: what's new",
+      why: `Your next technology is ${TECH_NAME[tech]}.`,
+      steps: [{ instruction: `Click Research to review ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+  });
+
+  it('waits for Research to close and urgent choices to be answered', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'waiting' } };
+    const seen = ['welcome', 'report', 'howToWin'];
+    expect(advisorSuggestion({ ...next, techOpen: true }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, selection: { kind: 'city', id: city.id } }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, selection: { kind: 'unit', id: unit.id } }, seen, [])?.id).not.toMatch(/^era:/);
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion(next, seen, [])?.id).toBe('answer:freeTechs:');
+    view.actions.free_techs = null;
+    expect(advisorSuggestion(next, seen, [])?.id).toBe(`era:${view.me}:2:waiting`);
+  });
+
   it('teaches the first locked garrison once, using the rival and city names', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 5;

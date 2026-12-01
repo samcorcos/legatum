@@ -13,6 +13,8 @@ async function fixture() {
   const scout = view.units.find((u) => u.owner === view.me)!;
   scout.kind = 'Scout'; scout.hp = 100; scout.goto = null; scout.standing_order = null; scout.automation = null;
   city.population = 6; city.detail!.resistance = 0; city.detail!.build_automation = null;
+  // Feed the grown city so the starving-city tip stays out of these lessons.
+  city.detail!.yields.total.food = 2 * city.population;
   view.turn = 100; view.research.era = 4;
   const ctx: AdvisorContext = { view, orders: [], selection: null, humans: 1, touch: false, plan: [] };
   return { view, city, scout, ctx };

@@ -55,6 +55,8 @@ const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
 const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift-click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
+/** Why a + Queue button is greyed out once the queue holds its 50 items. */
+const QUEUE_FULL = 'The queue is full (50 items)';
 const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift-click adds to the queue. Greyed-out items show why they cannot start yet.';
 
 /**
@@ -599,7 +601,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </Tip>
         {grow && <div className="production-secondary">
           <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title="Add Grow to the queue; with an item after it, it grows once and starts the next item." disabled={view.finished || queue.length >= 50} onClick={(event) => append(o.item, event.currentTarget)}>
-            {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}
+            {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : queue.length >= 50 ? 'Queue full' : '+ Queue'}
           </button>
         </div>}
         <EffectMore effect={summaryOf(o.item, owner?.faction)}><Amounts text={moreText(descriptionOf(o.item, owner?.faction), summaryOf(o.item, owner?.faction))} /></EffectMore>
@@ -690,7 +692,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
       <div className="production-secondary">
         <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? startPlace(site!.building, 'queue') : append(o.item, event.currentTarget)}>
-          {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}
+          {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
+          {flash?.key === key && flash.city === city.id ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : duplicate ? 'In the queue' : queue.length >= 50 ? 'Queue full' : '+ Queue'}
         </button>
         {!site || !isGreatWork(site.building) ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${price} of your ${purchase.gold} Gold, leaving ${purchase.gold - price}. ` : ''}${purchase.breakdown}`}>
@@ -728,7 +731,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
         title={headOnly ? 'Nothing to queue behind yet. Start another build first.' : `Add to the end of the queue. It starts when you have spare ${o.supply_need ?? 'supply'}.`}
-        onClick={(event) => append(o.item, event.currentTarget)}>{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : '+ Queue'}</button>
+        onClick={(event) => append(o.item, event.currentTarget)}>{/* A greyed-out + Queue names its state on the button, like the build cards. */}{flashed ? <><Icon name="ui-check" size={11} className="ui-mark" /> {flash.label}</> : headOnly ? 'Queue after a build' : queue.length >= 50 ? 'Queue full' : '+ Queue'}</button>
     </div>;
   };
   /** A researched item this city can't choose yet: greyed out in its section, with the reason. */
@@ -794,7 +797,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
           <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({locked.cost} <YieldIcon k="production" size={11} />)</span></span>
         </Tip>
-        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? 'Production queue is full' : undefined} onClick={() => queueUpgrade(node, ancestors)}>+ Queue after {parentName}</button>
+        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : queue.length + missing.length > 50 ? 'Queue full' : `+ Queue after ${parentName}`}</button>
       </div>
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}
     </div>;
@@ -841,10 +844,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const otherWonderItem = otherWonderCity?.detail
     ? [otherWonderCity.detail.producing, ...(otherWonderCity.detail.production_queue ?? [])].find((item): item is Extract<ProductionItem, { kind: 'Wonder' }> => item?.kind === 'Wonder' && isGreatWork(item.building))
     : undefined;
+  // A wonder this empire can never build (its one is used, or another empire completed that wonder) is hidden, not greyed out.
+  const closedWonder = (building: BuildingKind) => !!ownCompletedWonder || !!view.great_works?.some((w) => w.completed === building);
   const wonderBlocker = (building: BuildingKind): string => {
-    const winner = view.great_works?.find((w) => w.completed === building);
-    if (winner) return `${baseItemName({ kind: 'Building', building })} was completed by ${view.players.find((p) => p.id === winner.player)?.faction ?? 'another empire'}.`;
-    if (ownCompletedWonder) return 'Your empire has already completed its world wonder.';
     if (otherWonderCity) return `A world wonder is already being built or queued in ${otherWonderCity.name}.`;
     const tech = BUILDING_STATS[building].requires;
     if (tech && !view.research.known.includes(tech)) return `Needs ${TECH_NAME[tech]}.`;
@@ -859,6 +861,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const availableWonderCards: ReactNode[] = [];
   const unavailableWonderCards: ReactNode[] = [];
   for (const building of GREAT_WORKS) {
+    if (closedWonder(building)) continue;
     const option = listOptions.find((o) => o.item.kind === 'Wonder' && o.item.building === building);
     if (option) {
       availableWonderCards.push(renderOption(siteCard(building)));
@@ -871,9 +874,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       <div className="production-blocker prod-unavailable">{wonderBlocker(building)}</div>
     </div>);
   }
-  const unavailableWondersReason = ownCompletedWonder
-    ? 'Wonder limit reached'
-    : otherWonderCity && otherWonderItem
+  const unavailableWondersReason = otherWonderCity && otherWonderItem
       ? `${otherWonderCity.name} ${otherWonderCity.detail?.producing && sameItem(otherWonderCity.detail.producing, otherWonderItem) ? 'is building' : 'queued'} ${baseItemName({ kind: 'Building', building: otherWonderItem.building }, faction)}`
       : null;
   const unavailableWondersLabel = `Unavailable wonder${unavailableWonderCards.length === 1 ? '' : 's'} (${unavailableWonderCards.length})${unavailableWondersReason ? ` · ${unavailableWondersReason}` : ''}`;
@@ -1106,7 +1107,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       })()}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders · held for <Amount sign="+" n={2} unit="VP" /></h3>
-        <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>
+        {ownCompletedWonder?.completed
+          ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Capture a wonder's city to hold more.</p>
+          : availableWonderCards.length + unavailableWonderCards.length === 0
+            ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capture a wonder's city to hold its VP.</p>
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then click a lit tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

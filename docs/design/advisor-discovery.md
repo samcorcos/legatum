@@ -15,6 +15,10 @@ The advisor teaches useful optional controls as well as mandatory decisions. A f
 | Resource tile improvements | Open a peaceful idle city that can build an improvement; ring its Build control | `advisorDiscovery.ts` |
 | Production queue | Open a peaceful city already producing, with no follow-up queue and another available build; ring + Queue | `advisorDiscovery.ts`, `Advisor.tsx::targetElement` |
 | Heal | Select a damaged unit that can heal, outside visible nearby danger; ring Heal | `advisorDiscovery.ts` |
+| War warning (tip) | A `WarDeclared` event against your team, or a visible enemy military unit within 6 tiles of an ungarrisoned city of yours; city, then ring `build:<unit>` | `advisorTips.ts::warTip`, `advisorTips.test.ts` |
+| Heal under threat (tip) | Own military unit under 40 health with a visible enemy within 3 tiles and not already healing or asleep; unit, then Heal or move to the nearest city (the safe case is the Heal lesson above) | `advisorTips.ts::healTip`, `advisorTips.test.ts` |
+| Starving city (tip) | A city whose net Food is negative with an available Food building, project or improvement (pending production counted); city, then ring `build:<item>` | `advisorTips.ts::foodTip`, `advisorTips.test.ts` |
+| New era | First entry into each era after the first, with Research closed, nothing selected and no urgent decision; one dismissible card naming a Hard-plan build (city tile) or research choice (Research control) | `advisorModel.ts::newEraSuggestion`, `advisor.test.ts` |
 | Auto-fire | Select a ranged unit in your city which is not already on Auto-fire; ring Auto-fire from city | `advisorDiscovery.ts` |
 | Siege equipment | Select a unit with an available, affordable Siege offer and spare required supply; ring Siege in Improve | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx` |
 | Project conversion | Open an idle city with no available economic build and a Gold project; ring Run Gold project, explain it continues until replaced | `advisorDiscovery.test.ts`; actual per-turn yield remains on the project control |
