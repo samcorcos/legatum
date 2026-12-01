@@ -81,6 +81,7 @@ for (const viewport of VIEWPORTS) {
       await page.addInitScript((game) => localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game })), coreFixture(explorationFixture()));
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
+      await page.waitForFunction(() => (window as unknown as { legatum?: { getState(): any } }).legatum?.getState().views?.length);
       await assertNotes('Settler');
     });
 

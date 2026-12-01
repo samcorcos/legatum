@@ -54,6 +54,8 @@ async function open(page: Page, save: string) {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await page.waitForFunction(() => (window as unknown as Win).legatum?.getState().views?.length);
+  // The game screen loads as its own chunk after the save opens: wait for the map to mount its test hook.
+  await page.waitForFunction(() => !!(window as unknown as Win).legatumMap);
   await page.evaluate(() => {
     const g = (window as unknown as Win).legatum;
     g.setState({ reportOpen: false, techOpen: false });
@@ -264,11 +266,12 @@ test('a pointer moving as a wheel zoom settles leaves the whole map at one zoom 
 });
 
 // Sprites that arrive over half a minute (a slow machine; the box under a full verify) repaint the chunks that hold a town, once each.
+// The website build serves the bundled PNG art as WebP (vite-plugin-webp.ts), so the route matches either.
 test('late city art repaints the chunks that hold a town once each: p892-sea-rect-t141 at 1440x900', async ({ page }: { page: Page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   let asked = 0, served = 0;
-  await page.route(/\/assets\/(?:[a-z]+-(?:hamlet|town|city|metropolis|walls)|(?:hamlet|town|city|metropolis)-mark)[^/]*\.png$/, async (route) => {
+  await page.route(/\/assets\/(?:[a-z]+-(?:hamlet|town|city|metropolis|walls)|(?:hamlet|town|city|metropolis)-mark)[^/]*\.(?:png|webp)$/, async (route) => {
     await new Promise((done) => setTimeout(done, 3000 + 2500 * asked++));
     await route.continue();
     served++;

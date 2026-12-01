@@ -28,11 +28,13 @@ for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
     await loadFixture(page, coreFixture(f), 2);
     await selectThing(page, 'city', mine[3].id); // Geneva, idle
     await park(page);
-    await expect(page.getByRole('combobox', { name: /^Automate / })).toBeVisible();
+    const toggle = page.getByRole('button', { name: /^Automate / });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await shot(page, size, '01-city-panel-automation-off');
-    await page.getByRole('combobox', { name: /^Automate / }).selectOption('Science');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await park(page);
-    await shot(page, size, '02-city-panel-automation-science');
+    await shot(page, size, '02-city-panel-automation-on');
     await selectThing(page, 'city', mine[0].id); // Bern, building a Market
     await page.locator('[data-game-map]').focus();
     await page.keyboard.press('i');
@@ -46,7 +48,6 @@ for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
     await shot(page, size, '04-cities-overview-automation');
     await sheet.getByRole('checkbox', { name: /^Select (Basel|Lugano)$/ }).first().check();
     await sheet.getByRole('checkbox', { name: 'Select Lugano' }).check();
-    await sheet.getByRole('combobox', { name: 'Building focus for selected cities' }).selectOption('Gold');
     await park(page);
     await shot(page, size, '05-cities-overview-two-selected');
     await sheet.getByRole('button', { name: 'Automate', exact: true }).click();

@@ -828,6 +828,14 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
 
   /** Idle with nothing queued: the control sits on the "Choose what ... builds" line, so it never scrolls out of view above the cards and costs no extra row. */
   const idleChoice = city.owner === view.me && !producing && queue.length === 0;
+  // An automated idle city is not asking for a choice: the heading names its next pick, and the reason is one hover away,
+  // so the production choices keep their room at 1000x600.
+  const automating = !!buildFocus && idleChoice && productionWarning !== AUTOMATION_NO_CHOICE;
+  const autoHeading = !automating ? null : autoPick ? `Automate: ${itemName(autoPick, owner?.faction)} next` : 'Automate picks at Ready';
+  const autoPickReason = !automating || !autoPick ? null : autoPick.kind === 'Project' && autoPick.project === 'Gold'
+    ? 'Earns Gold while further investment would not pay back soon enough. Automate picks again at Ready.'
+    : autoPick.kind === 'Project' ? 'Grows sooner to work another tile. Automate picks again at Ready.'
+      : 'Invests in income and useful growth. Automate picks again at Ready.';
   const autoSelect = <button type="button" className="btn" id={`city-automation-${city.id}`} data-advisor="automate"
     aria-label={`Automate ${city.name}`} aria-pressed={!!buildFocus} title="Chooses economic buildings and tile improvements. Your queue goes first."
     disabled={view.finished} onClick={() => editOrders((list) => setCityAutomation(list, city.id, buildFocus ? null : 'Economy'))}>
@@ -1064,7 +1072,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
-        <Tip as="div" className="cp-choose-title" content={owner?.faction === 'Egypt' ? EGYPT_BUILD_RULE : BUILD_RULE}>{buildFocus && idleChoice && productionWarning !== AUTOMATION_NO_CHOICE ? 'Chooses economic investments at Ready' : tombStopped ? 'Queue for after the tomb' : `Choose what ${city.name} builds`}</Tip>
+        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? (owner?.faction === 'Egypt' ? EGYPT_BUILD_RULE : BUILD_RULE)}>{autoHeading ?? (tombStopped ? 'Queue for after the tomb' : `Choose what ${city.name} builds`)}</Tip>
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
       <div className="cp-buyline">
@@ -1076,14 +1084,6 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </div>}
       </div>
       {idleChoice && buyTile('row')}
-      {idleChoice && autoPick && <div className="cp-block cp-auto-note">
-        {itemName(autoPick, owner?.faction)}: {autoPick.kind === 'Project' && autoPick.project === 'Gold'
-          ? 'earn Gold while further investment would not pay back soon enough.'
-          : autoPick.kind === 'Project' ? 'grow sooner to work another tile.'
-            : 'invest in income and useful growth, allowing for build time.'}
-      </div>}
-
-
       {growOption && <><div className="cp-sub">Growth</div><div className="prod-list">{renderOption(growOption)}</div></>}
       <div className="cp-sub"><span>Units</span>{idleChoice && buyTile('inline')}</div>
       <div className={`prod-list ${producing ? '' : 'choosing'}`}>

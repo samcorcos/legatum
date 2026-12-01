@@ -32,6 +32,19 @@ HEADER = re.compile(r"Legatum review: (claude|chatgpt|gemini|human) at ([0-9a-f]
 VERDICT = re.compile(r"([a-z-]+): (PASS|FAIL)\Z")
 MERGE_GROUP_REF = re.compile(r"refs/heads/gh-readonly-queue/master/[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 MERGE_GROUP_PR = re.compile(r"/pr-([1-9][0-9]{0,9})(?:-|\Z)")
+# An outside pull request may be peer-merged by any agent family, except when it touches these paths:
+# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs,
+# build scripts, dependencies and toolchains, hosted headers, and network or upload code.
+# Those always need explicit maintainer approval, however confident the review.
+OUTSIDE_FENCE = re.compile(
+    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|app/hosted/"
+    r"|app/src/net/|app/src/platform/"
+    r"|(SECURITY|CLAUDE|AGENTS|GEMINI)\.md$|\.git(attributes|modules|ignore)$|rust-toolchain(\.toml)?$)"
+    r"|(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|\.npmrc|build\.rs|Makefile|[^/]*\.sh"
+    r"|vite[^/]*\.ts|playwright[^/]*\.ts|wrangler\.toml|requirements[^/]*\.txt|pyproject\.toml)$"
+    r"|(^|/)[^/]*([Rr]elay|[Ss]ocket|[Uu]pload|[Tt]elemetry)[^/]*$")
+DESIGN = "legatum-design-reviewer"
+OUTSIDE = frozenset()  # identity() result for an outside PR: no agent family authored it
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -110,14 +123,14 @@ def parse_comment(comment):
 
 
 def identity(pr, repository):
-    """Return agent authors, or None when explicit maintainer approval is required."""
+    """Return agent authors, OUTSIDE for an outside PR, or None when maintainer approval is required."""
     if pr["base"]["repo"]["full_name"] != repository or pr["base"]["ref"] != "master":
         raise ValueError("Only pull requests targeting this repository's master are supported")
     if not SHA.fullmatch(pr["head"]["sha"]) or not SHA.fullmatch(pr["base"]["sha"]):
         raise ValueError("Invalid commit SHA")
     if ((pr["head"].get("repo") or {}).get("full_name") != repository
             or pr["user"]["login"] not in TRUSTED_USERS):
-        return None
+        return OUTSIDE
     labels = {x["name"] for x in pr["labels"]}
     authors = {label.removeprefix("author:") for label in labels if label.startswith("author:")}
     prefix, separator, suffix = pr["head"]["ref"].partition("/")
@@ -168,7 +181,8 @@ def strict_git(repo, *args, binary=False):
     return result.stdout if binary else result.stdout.decode("utf-8", "strict")
 
 
-def required_roles(pr, number, repo="."):
+def review_diff(pr, number, repo="."):
+    """Fetch the PR head as data and return (merge_base, head, changed files)."""
     # The workflow checks out trusted master. GitHub's PR base SHA may lag behind it.
     base = strict_git(repo, "rev-parse", "HEAD").strip()
     head = pr["head"]["sha"]
@@ -185,6 +199,16 @@ def required_roles(pr, number, repo="."):
     files = strict_git(repo, "diff", "--name-only", "--no-renames", "-z", merge_base, head).split("\0")[:-1]
     if any(not f.isprintable() or '"' in f or "\\" in f for f in files):
         raise ValueError("Unsupported filename in review diff")
+    return merge_base, head, files
+
+
+def outside_fence(pr, number, repo="."):
+    """Changed paths that keep an outside PR maintainer-only."""
+    return sorted(f for f in review_diff(pr, number, repo)[2] if OUTSIDE_FENCE.search(f))
+
+
+def required_roles(pr, number, repo="."):
+    merge_base, head, files = review_diff(pr, number, repo)
     # common.git normally turns errors into empty diffs. In this security gate, errors must raise.
     previous = common.git
     common.git = strict_git
@@ -274,7 +298,7 @@ def merge_group_prs(api, merge_group, repo="."):
     return list(resolved.items())
 
 
-def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None):
+def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None, fence=outside_fence):
     """Evaluate a single PR's approval requirements; returns (reasons, closed)."""
     if pr is None:
         pr = api.request("GET", f"/pulls/{number}")
@@ -294,8 +318,15 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         reasons = ["changes-requested must be resolved before approval"]
     else:
         required = classify(pr, number)
+        if authors is OUTSIDE:
+            required = set(required) | {DESIGN}  # an outside PR always gets a design verdict
+        fenced = fence(pr, number) if authors is OUTSIDE else []
+        if fenced:
+            authors = None
         comments = api.comments(number)
         reasons = evaluate(comments, sha, authors, required)
+        if reasons and fenced:
+            reasons.append("Outside PR changes maintainer-only paths: " + ", ".join(fenced[:20]))
     # Recheck even when waiting for reviews, so a concurrent close never stamps a failure.
     refreshed = api.request("GET", f"/pulls/{number}")
     closed = refreshed["state"] != "open"
@@ -306,7 +337,7 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
     return reasons, closed
 
 
-def run(api, number, classify=required_roles):
+def run(api, number, classify=required_roles, fence=outside_fence):
     pr = api.request("GET", f"/pulls/{number}")
     if pr["state"] != "open":
         print("Closed pull request; no check published.")
@@ -320,7 +351,7 @@ def run(api, number, classify=required_roles):
     operational_error = None
     closed = False
     try:
-        reasons, closed = evaluate_pr(api, number, classify=classify, pr=pr)
+        reasons, closed = evaluate_pr(api, number, classify=classify, pr=pr, fence=fence)
     except Exception as error:
         operational_error = error
         reasons = [f"Review evaluation failed: {type(error).__name__}: {error}"]
@@ -338,7 +369,7 @@ def run(api, number, classify=required_roles):
     return success
 
 
-def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=required_roles):
+def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=required_roles, fence=outside_fence):
     if not isinstance(merge_group, dict):
         raise ValueError("Invalid merge_group payload")
     head_sha = merge_group.get("head_sha")
@@ -360,7 +391,7 @@ def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=requ
                 raise ValueError(f"Invalid constituent PR number: {number!r}")
             if not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha):
                 raise ValueError(f"Invalid expected SHA for PR #{number}")
-            pr_reasons, closed = evaluate_pr(api, number, classify=classify, expected_sha=expected_sha)
+            pr_reasons, closed = evaluate_pr(api, number, classify=classify, expected_sha=expected_sha, fence=fence)
             checked.append(f"#{number}")
             if closed:
                 reasons.append(f"PR #{number}: Pull request is not open")

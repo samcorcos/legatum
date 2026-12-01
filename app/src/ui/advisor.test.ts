@@ -231,6 +231,41 @@ describe('one decision at a time', () => {
     unit.occupation_lock = null;
     expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('garrisonLock');
   });
+  it('teaches once that barbarian guns fire over terrain, near a camp after half the empires know Steel', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 150;
+    const seen = ['welcome', 'report', 'howToWin'];
+    const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+    const camp = { q: unit.pos.q + 4, r: unit.pos.r };
+    view.barbarian_camps = [{ pos: camp, visible: false }];
+    const steel = view.research.catalog.find((t) => t.tech === 'Steel')!;
+    const alive = view.players.filter((p) => p.alive).length;
+    // Below half: camps cannot field guns yet.
+    steel.known_by = Math.ceil(alive / 2) - 1;
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
+    // Your own Steel makes half.
+    view.research.known = [...view.research.known, 'Steel'];
+    const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
+    expect(advisorSuggestion(ctx(), seen, [])).toEqual({
+      id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
+      why: 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
+      steps: [{ instruction: `Keep your ${name} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: camp } }],
+      current: 0, acknowledge: true,
+    });
+    expect(advisorSuggestion(ctx(), [...seen, 'barbarianGuns'], [])?.id).not.toBe('barbarianGuns');
+    expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('barbarianGuns');
+    expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), seen, [])?.id).not.toBe('barbarianGuns');
+    // Out of reach: a camp's roam (3) plus a Howitzer's range (2).
+    view.barbarian_camps = [{ pos: { q: unit.pos.q + 6, r: unit.pos.r }, visible: true }];
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
+    // A seen barbarian Howitzer away from any known camp counts by its own move and range.
+    const gun = { ...unit, id: 9999, owner: 255, kind: 'Howitzer' as const, pos: { q: unit.pos.q, r: unit.pos.r + 4 } };
+    view.units = [...view.units, gun];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0].target).toEqual({ kind: 'tile', hex: gun.pos });
+    // Barbarians never attack the Celts.
+    view.players.find((p) => p.id === view.me)!.faction = 'Celts';
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
+  });
   it('welcomes once, then follows turn-one city, unit, research order', async () => {
     const { city, unit, plan, ctx } = await opening();
     expect(advisorSuggestion(ctx(), [], [])?.id).toBe('welcome');

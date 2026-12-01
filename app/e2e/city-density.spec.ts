@@ -81,7 +81,7 @@ for (const size of SIZES) test.describe(`city panel density ${size.width}x${size
     if (!busy) expect(first.complete).toBeGreaterThanOrEqual(size.width === 1280 ? 3 : need);
   });
 
-  test('a wealthy idle city keeps the spend and Science project controls on one row', async ({ page }) => {
+  test('a wealthy idle city keeps the spend and Automate controls on one row', async ({ page }) => {
     const panel = await openCity(page, size, false, { wealthy: true });
     const economy = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
@@ -90,8 +90,8 @@ for (const size of SIZES) test.describe(`city panel density ${size.width}x${size
     });
     expect(economy.gold).toBe(12_345);
     expect(economy.income).toBeGreaterThanOrEqual(10);
-    await panel.getByRole('combobox', { name: /^Automate / }).selectOption({ label: 'Science project' });
-    await expect(panel.locator('.cp-choose-title')).toHaveText('Chooses at Ready · Science project');
+    await panel.getByRole('button', { name: /^Automate / }).click();
+    await expect(panel.locator('.cp-choose-title')).toHaveText(/^Automate: .+ next$|^Automate picks at Ready$/);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await showPicker(panel);
     const sameRow = await panel.locator('.cp-buyline').evaluate((row) => {

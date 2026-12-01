@@ -354,6 +354,23 @@ it('the headline follows the whole fight at a city, never the walls alone (T187 
   expect(forecastModel(f, false, view, attacker, target, []).assault).toBeNull();
 });
 
+it('the Walls pool with the other attacks queued on the city, as its health does', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  view.cities.push({ ...city, id: city.id + 200, owner: 1, name: 'Berea', pos: target, hp: 12 });
+  // Cases share the view, so another city may already stand on this tile: the check is on the Walls number, not the name.
+  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 17, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 28, expected_damage_to_defender: 16,
+    attacker_hp: 100, defender_hp: 12, ranged: false,
+    walls: { tier: 1, covered: 0, percent: 50, hp: 100, max_hp: 100, expected_damage: 16, break_chance: 0 } };
+  const pooled = { attacks: 2, city_hp: 12, city_hp_after: 12, walls_hp: 100, walls_hp_after: 68, capture_chance: 0, can_capture: true };
+  const alone = forecastModel(f, false, view, attacker, target, [], { ...pooled, attacks: 1, walls_hp_after: 84 });
+  expect(alone.wallsLoss).toBe(16);
+  const both = forecastModel(f, false, view, attacker, target, [], pooled);
+  expect(both.wallsLoss).toBe(32);
+  expect(both.headline.detail).toMatch(/loses about 32 Walls/);
+});
+
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
   const a = { attacks: 2, city_hp: 40, city_hp_after: 0, capture_chance: 0, can_capture: true,
     garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 61, destroyed_chance: 0 } };

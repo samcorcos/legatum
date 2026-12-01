@@ -130,13 +130,14 @@ export async function createWasmClient(): Promise<GameClient> {
 
 /** Every call into the client counts as engine work in the frame telemetry (what filled a long task). */
 function timedClient(client: WasmClient): GameClient {
-  const wrapped = new Map<PropertyKey, unknown>();
+  // Keyed by the function itself, not its name: a method replaced on the client (a test stub) gets its own wrapper.
+  const wrapped = new WeakMap<object, unknown>();
   return new Proxy(client, {
     get(target, key) {
       const value = Reflect.get(target, key, target);
       if (typeof value !== 'function') return value;
-      let fn = wrapped.get(key);
-      if (!fn) wrapped.set(key, fn = (...args: unknown[]) => engineWork(() => Reflect.apply(value, target, args)));
+      let fn = wrapped.get(value);
+      if (!fn) wrapped.set(value, fn = (...args: unknown[]) => engineWork(() => Reflect.apply(value, target, args)));
       return fn;
     },
     set: (target, key, value) => Reflect.set(target, key, value, target),

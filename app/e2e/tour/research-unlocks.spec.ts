@@ -280,7 +280,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(card).toContainText('Stealth Bomber');
     // The units carry their own reach, guard, intercept and supply; the upgrade path is on each unit's row, with no separate upgrade or stats rule.
     await expect(card).toContainText('Strikes 7 tiles, guards 5 · uses Silicon');
-    await expect(card).toContainText('Strikes 10 tiles; only Stealth Fighters stop it · uses Silicon');
+    await expect(card).toContainText('Strikes and scouts anywhere on the map; only Stealth Fighters stop it · uses Silicon');
     // Stealth aircraft upgrade from the Jet line since jets joined the air tree.
     await expect(card).toContainText('From Jet Fighter');
     await expect(card).toContainText('From Jet Bomber');

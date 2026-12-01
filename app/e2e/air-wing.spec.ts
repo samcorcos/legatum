@@ -88,6 +88,26 @@ async function shot(page: Page, size: string, name: string, park = true) {
 
 const openCity = (page: Page, id: number) => page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), id);
 const plane = (page: Page, id: number) => page.locator(`[data-plane="${id}"]`);
+
+/**
+ * The rival's Peace offer, refused as a player does: an incoming offer opens full-screen peace talks once, and
+ * afterwards the call to action ("Respond to offer") brings it back. Return cycles the whole decision list, so it
+ * may reach a unit first. True when an offer was refused.
+ */
+async function refuseOffer(page: Page) {
+  const talks = page.getByTestId('peace-talks');
+  if (!await talks.isVisible()) {
+    const cta = page.locator('.seatbar .cta').first();
+    if (!(await cta.innerText()).includes('Respond to offer')) return false;
+    await cta.click();
+  }
+  // The call to action opens the talks or the Diplomacy inbox, where the same choice is "Decline".
+  const refuse = talks.getByRole('button', { name: 'Refuse, fight on' }).or(page.getByRole('button', { name: /^Decline/ })).first();
+  await refuse.click();
+  await expect(talks).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  return true;
+}
 const openPlane = (page: Page, id: number) => page.evaluate((planeId) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id: planeId }, true), id);
 const noSideways = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
 
@@ -119,11 +139,7 @@ for (const size of SIZES) {
       // The rival Byzantium AI opens with a Peace offer (it can no longer buy peace), and a decision to respond comes first: answer it through the panel, as a player does.
       await page.keyboard.press('Escape');
       for (let i = 0; i < 8 && (await store(page, (s) => s.selection?.kind)) !== 'air'; i++) {
-        if ((await page.locator('.seatbar .cta').first().innerText()).includes('Respond to offer')) {
-          await page.keyboard.press('Enter');
-          await page.getByRole('button', { name: /^Decline/ }).first().click();
-          await page.keyboard.press('Escape');
-        } else await page.keyboard.press('Enter');
+        if (!await refuseOffer(page)) await page.keyboard.press('Enter');
         await page.waitForTimeout(150);
       }
       // The Bomber's city opens with its card; there is nothing to pick, so no picker.
@@ -136,12 +152,12 @@ for (const size of SIZES) {
       await shot(page, size.name, 'queue-idle-bomber');
       await bomber.locator('button[aria-keyshortcuts="Space"]').click();
       await expect(bomber).toContainText('Holding this turn');
-      // Return goes on to the Fighter: it can stay on guard or wait for a target.
+      // Return goes on to the Fighter: it can scout, stay on guard or wait for a target.
       for (let i = 0; i < 8 && (await store(page, (s) => s.selection?.id)) !== 901; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(150); }
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter).toContainText('Needs orders · on guard over 4 tiles around Waypost Seven');
-      await expect(fighter.getByRole('button')).toHaveText(['Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(fighter.getByRole('button')).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's strike 5 and guard 4, widest first, each labelled.
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter strikes 5 tiles'], [4, 'Fighter guards 4 tiles']]);
@@ -197,11 +213,7 @@ for (const size of SIZES) {
       // The rival Byzantium AI opens with a Peace offer (it can no longer buy peace), and a decision to respond comes first: answer it through the panel, as a player does.
       await page.keyboard.press('Escape');
       for (let i = 0; i < 8 && (await store(page, (s) => s.air.plane)) === null; i++) {
-        if ((await page.locator('.seatbar .cta').first().innerText()).includes('Respond to offer')) {
-          await page.keyboard.press('Enter');
-          await page.getByRole('button', { name: /^Decline/ }).first().click();
-          await page.keyboard.press('Escape');
-        } else await page.keyboard.press('Enter');
+        if (!await refuseOffer(page)) await page.keyboard.press('Enter');
         await page.waitForTimeout(150);
       }
       const bomber = plane(page, 900);
@@ -224,11 +236,7 @@ for (const size of SIZES) {
       // The rival Byzantium AI opens with a Peace offer (it can no longer buy peace), and a decision to respond comes first: answer it through the panel, as a player does.
       await page.keyboard.press('Escape');
       for (let i = 0; i < 8 && (await store(page, (s) => s.air.plane)) === null; i++) {
-        if ((await page.locator('.seatbar .cta').first().innerText()).includes('Respond to offer')) {
-          await page.keyboard.press('Enter');
-          await page.getByRole('button', { name: /^Decline/ }).first().click();
-          await page.keyboard.press('Escape');
-        } else await page.keyboard.press('Enter');
+        if (!await refuseOffer(page)) await page.keyboard.press('Enter');
         await page.waitForTimeout(150);
       }
       expect(await store(page, (s) => [s.selection?.kind, s.air.plane, s.air.what])).toEqual(['air', 900, 'strike']);
@@ -351,11 +359,7 @@ for (const size of SIZES) {
       // The rival Byzantium AI opens with a Peace offer (it can no longer buy peace), and a decision to respond comes first: answer it through the panel, as a player does.
       await page.keyboard.press('Escape');
       for (let i = 0; i < 8 && (await store(page, (s) => s.air.plane)) === null; i++) {
-        if ((await page.locator('.seatbar .cta').first().innerText()).includes('Respond to offer')) {
-          await page.keyboard.press('Enter');
-          await page.getByRole('button', { name: /^Decline/ }).first().click();
-          await page.keyboard.press('Escape');
-        } else await page.keyboard.press('Enter');
+        if (!await refuseOffer(page)) await page.keyboard.press('Enter');
         await page.waitForTimeout(150);
       }
       const fighterId = await store(page, (s) => s.views![s.seat].aircraft?.[0]?.id ?? null);

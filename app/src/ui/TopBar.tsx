@@ -23,6 +23,7 @@ import { TrainingLine, TrainingTip } from './Training';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
+import './eraChip.css';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
