@@ -51,6 +51,10 @@ describe('one decision at a time', () => {
       why: `You can now build Walls in ${city.name}. Research ${TECH_NAME[tech]} for Spearman.`,
       steps: [{ instruction: `Click ${city.name} to build Walls.`, target: { kind: 'tile', hex: city.pos } }],
       current: 0, acknowledge: true });
+    // Once the player has set that city's production, the card stops naming the build and points at Research.
+    const built = advisorSuggestion({ ...next, orders: [plan[0]] }, seen, []);
+    expect(built?.id).toBe(card!.id);
+    expect(built?.steps[0].target).toEqual({ kind: 'control', name: 'research' });
     expect(advisorSuggestion(next, [...seen, card!.id], [])?.id).not.toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: undefined }, seen, [])?.id).not.toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: { era: 1, hash: 'first' } }, seen, [])?.id).not.toMatch(/^era:/);
