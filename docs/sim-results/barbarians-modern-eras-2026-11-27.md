@@ -1,5 +1,27 @@
 # Barbarian Modern era comparison
 
+## Rules 78 on master at rules 77 (2026-12-01)
+
+Paired seeds 8700001–8701000, eight empires, Hard, Standard speed, barbarians on, 1,000 games per arm, `legatum-sim --games 1000 --seed 8700001 --difficulty hard --barbarians true`. Control is master at rules 77 (`9da88266`); the candidate is the rules-78 branch. Both arms finished with zero panics and no city lost to barbarians.
+
+| Measure | Master (rules 77) | Modern roster (rules 78) |
+| --- | ---: | ---: |
+| Empire units killed by barbarians/game | 7.009 | 13.534 |
+| Settlers captured/game | 0.728 | 0.818 |
+| Camps spawned / cleared / dispersed per game | 14.15 / 7.51 / 0.78 | 12.90 / 5.77 / 0.78 |
+| Barbarian units killed/game | 106.2 | 105.2 |
+| Mean / median game length, turns | 229.7 / 226 | 229.8 / 226 |
+| Wins by VP / by capitals | 970 / 30 | 965 / 35 |
+| VP holds broken / started | 433 / 1506 (28.8%) | 299 / 1352 (22.1%) |
+| Comebacks (winner broke an earlier hold) | 152 | 123 |
+| Best / worst faction win share | Celts 15.5% / India 7.4% (2.09×) | Athens 16.7% / Sparta 7.2% (2.32×) |
+
+Rules-78 empire unit losses by world era (units and captured Settlers per game; master does not record eras): 0: 0.21, 1: 1.33, 2: 1.28, 3: 2.21, 4: 2.09, 5: 2.54, 6: 2.31, 7: 1.75, 8: 0.64.
+
+Across eight empires the extra losses are under one unit per empire per game, spread over the Renaissance to Modern eras, with no city losses and no change in game length. The faction ratio moved within sampling noise (each faction's share has a standard error near 1.1 points at this sample). The same seed produced the same winner in 565 of 1,000 pairs, the usual divergence of any rule change. The lasting signals are fewer cleared camps and fewer broken VP holds (28.8% to 22.1%), which points at armies spending more of the late game on camps. The design review weighs that against pillar 11.
+
+## Earlier run on rules 66 (2026-11-27)
+
 Paired seeds 8700001–8702000, eight empires, Hard, Standard speed, barbarians on, 2,000 games per arm on the AWS build box. Public master and the Modern roster used identical read-only event counters. Both arms finished with zero panics. World era is the highest era reached by at least half the living empires. Unit losses include battle deaths against barbarians and Settlers they capture; camp clearings exclude border dispersals. The source reports are in the supervisor's run artifacts (`barb-control-results` and `barb-modern-results`).
 
 | World era | Empire units lost to barbarians/game, master | Modern roster | Barbarian city losses/game, both |
