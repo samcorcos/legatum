@@ -50,14 +50,15 @@
 //!
 //! Traces (stderr): `HILL_TRACE=<salt>:<arm>:<city name>` prints that city each turn (holder, HP, build, units
 //! within 3 tiles, its holder's city and purchase orders) and every purchase with the planning pass that ordered
-//! it; `HILL_ONLY_SALT=<s>` plays only that salt.
+//! it; `HILL_ONLY_SALT=<s>` plays only that salt. `--science-trace <salt>:<arm>:<observer seat>` prints
+//! that AI seat's public research evidence and shipped threat read each turn. Training cells only.
 use legatum_ai::{AiParams, Brain, OpponentMemory, ScriptedBrain};
 use legatum_core::economy::player_income;
 use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
-    AiDifficulty, Event, GameState, Hex, Order, PlayerId, TechId, UnitId, UnitKind, player_view,
-    resolve_turn, validate_orders,
+    AiDifficulty, BuildingKind, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
+    TechId, UnitId, UnitKind, data, player_view, resolve_turn, validate_orders,
 };
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
@@ -82,6 +83,7 @@ struct Args {
     hybrid_defend: bool,
     /// Read older recorded states through the upgrade (`--accept-rules 49`, `50`, `51`, `52`, `53` or `54`).
     accept: Option<u32>,
+    science_trace: Option<(u64, String, PlayerId)>,
 }
 
 fn parse_args() -> Args {
@@ -101,6 +103,7 @@ fn parse_args() -> Args {
         arms: vec![("control".into(), None)],
         hybrid_defend: true,
         accept: None,
+        science_trace: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -119,6 +122,17 @@ fn parse_args() -> Args {
             "--storm" => a.storm = v.parse().unwrap(),
             "--report" => a.report = Some(v.parse().unwrap()),
             "--hybrid-defend" => a.hybrid_defend = v == "on",
+            "--science-trace" => {
+                let fields: Vec<_> = v.split(':').collect();
+                let [salt, arm, observer] = fields.as_slice() else {
+                    panic!("--science-trace takes <salt>:<arm>:<observer seat>");
+                };
+                a.science_trace = Some((
+                    salt.parse().expect("science trace salt"),
+                    arm.to_string(),
+                    PlayerId(observer.parse().expect("science trace observer seat")),
+                ));
+            }
             "--accept-rules" => {
                 assert!(
                     v == "49" || v == "50" || v == "51" || v == "52" || v == "53" || v == "54",
@@ -159,6 +173,17 @@ fn parse_args() -> Args {
     );
     if a.mode == "storm" {
         assert!(a.victim.is_some(), "--mode storm needs --victim");
+    }
+    if let Some((salt, arm, observer)) = &a.science_trace {
+        assert!(*salt < a.salts, "science trace salt exceeds run count");
+        assert!(
+            a.arms.iter().any(|(name, _)| name == arm),
+            "unknown science trace arm"
+        );
+        assert!(
+            *observer != a.seat || a.mode != "tape",
+            "the taped seat has no AI brain in tape mode"
+        );
     }
     a
 }
@@ -395,6 +420,55 @@ fn report_line(state: &GameState, founded: &[u32]) -> Value {
         "founded": founded,
         "science": state.players.iter().map(|p| if p.alive { player_income(state, p.id).science.total } else { 0 }).collect::<Vec<_>>(),
         "vp": state.players.iter().map(|p| legatum_core::scoring::vp_total(state, p.id)).collect::<Vec<_>>(),
+    })
+}
+
+/// Keep realized Science and the size of the city base side by side. The nominal Lyceum edge
+/// includes slots that may already be contributing to realized Science and cannot be added to it.
+fn science_trace_line(view: &PlayerView, memory: &OpponentMemory, orders: &[Order]) -> Value {
+    let off = view.rule_experiments.faction_rules_off;
+    let library = data::building_stats(BuildingKind::Library);
+    let lyceum = data::building_stats_for_rules(off, Faction::Athens, BuildingKind::Library);
+    let lyceum_edge = i64::from(lyceum.yields.science - library.yields.science);
+    let rivals: Vec<_> = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.team != view.team)
+        .map(|p| {
+            let assessment = memory.assessments.rivals.get(&p.id);
+            json!({
+                "player": p.id,
+                "faction": p.faction,
+                "team": p.team,
+                "science": p.science,
+                "advancement": p.advancement,
+                "cities": p.cities,
+                "economy": p.economy,
+                "vp": p.vp,
+                "power_lead_percent": p.lead_percent,
+                "nominal_lyceum_city_base_edge": if p.faction == Faction::Athens {
+                    lyceum_edge * i64::from(p.cities)
+                } else { 0 },
+                "public_army": p.army,
+                "known_land_distance": assessment.and_then(|a| a.nearest_distance),
+                "assessed_turn": assessment.map(|a| a.assessed_turn),
+                "shipped_threat": memory.assessments.threats.scores.get(&p.id),
+                "at_war": view.teams_at_war(view.team, p.team),
+            })
+        })
+        .collect();
+    let declarations: Vec<_> = orders
+        .iter()
+        .filter(|o| matches!(o, Order::DeclareWar { .. }))
+        .collect();
+    json!({
+        "turn": view.turn,
+        "observer": view.me,
+        "observer_science": view.economy.science_per_turn.total,
+        "lyceum_production_cost": lyceum.cost,
+        "rivals": rivals,
+        "plan": memory.campaigns.plan.active,
+        "planned_declarations": declarations,
     })
 }
 
@@ -1090,6 +1164,16 @@ fn play(
     let mut seat_orders = 0u32;
     let mut report: Option<Value> = None;
     let mut wars: Vec<Value> = Vec::new();
+    let science_observer = args
+        .science_trace
+        .as_ref()
+        .and_then(|(s, name, observer)| (*s == salt && *name == arm.0).then_some(*observer));
+    if let Some(observer) = science_observer {
+        assert!(
+            brains.contains_key(&observer),
+            "science trace observer has no living AI brain at branch"
+        );
+    }
     while !state.finished && state.turn <= args.end {
         let turn = state.turn;
         if args.report == Some(turn) {
@@ -1131,7 +1215,12 @@ fn play(
             if !state.player(*id).alive {
                 continue;
             }
-            let mut o = b.orders(&player_view(&state, *id));
+            let view = player_view(&state, *id);
+            let mut o = b.orders(&view);
+            if science_observer == Some(*id) {
+                let memory = b.opponent_memory().expect("scripted brain memory");
+                eprintln!("HILL_SCIENCE {}", science_trace_line(&view, &memory, &o));
+            }
             if *id == seat && args.mode == "quiet" {
                 o.retain(|x| !matches!(x, Order::DeclareWar { .. }));
             }
@@ -1300,6 +1389,90 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use legatum_ai::threat::RivalThreat;
+    use legatum_core::{GameSetup, experiments::FactionRule};
+
+    fn science_view() -> PlayerView {
+        let mut setup = GameSetup::all_ai(4);
+        setup.players.truncate(3);
+        setup.players[1].faction = Faction::Athens;
+        setup.players[2].faction = Faction::Sparta;
+        player_view(&legatum_core::new_game(&setup), PlayerId(0))
+    }
+
+    #[test]
+    fn science_trace_keeps_realized_income_and_city_capacity_separate() {
+        let mut view = science_view();
+        let memory = OpponentMemory::default();
+        view.players[1].cities = 7;
+        view.players[1].science = 16;
+        let wide = science_trace_line(&view, &memory, &[]);
+        assert_eq!(
+            wide["observer_science"],
+            view.economy.science_per_turn.total
+        );
+        assert_eq!(wide["rivals"][0]["vp"], 0);
+        assert_eq!(wide["rivals"][0]["science"], 16);
+        assert_eq!(wide["rivals"][0]["nominal_lyceum_city_base_edge"], 21);
+        assert!(wide["rivals"][0]["known_land_distance"].is_null());
+
+        view.players[1].cities = 2;
+        view.players[1].science = 65;
+        let tall = science_trace_line(&view, &memory, &[]);
+        assert_eq!(tall["rivals"][0]["science"], 65);
+        assert_eq!(tall["rivals"][0]["nominal_lyceum_city_base_edge"], 6);
+
+        view.players[1].cities = 1;
+        view.players[1].science = 2;
+        let weak = science_trace_line(&view, &memory, &[]);
+        assert_eq!(weak["rivals"][0]["science"], 2);
+        assert_eq!(weak["rivals"][0]["nominal_lyceum_city_base_edge"], 3);
+
+        view.rule_experiments
+            .faction_rules_off
+            .insert(FactionRule::AthensLyceum);
+        let ablated = science_trace_line(&view, &memory, &[]);
+        assert_eq!(ablated["rivals"][0]["science"], 2);
+        assert_eq!(ablated["rivals"][0]["nominal_lyceum_city_base_edge"], 0);
+    }
+
+    #[test]
+    fn science_trace_reports_existing_military_danger_without_reclassifying_athens() {
+        let mut view = science_view();
+        view.players[1].science = 70;
+        view.players[1].cities = 6;
+        let mut memory = OpponentMemory::default();
+        memory.assessments.threats.scores.insert(
+            PlayerId(2),
+            RivalThreat {
+                rival: PlayerId(2),
+                score: 81,
+                eliminations: 0,
+                recent_captures: 0,
+                captures: 0,
+                wars_declared: 1,
+                cities: 1,
+                city_growth: 0,
+                near_army: 64,
+                near_army_trend: 20,
+                proximity: 100,
+                busy_elsewhere: false,
+                race: 0,
+            },
+        );
+        let row = science_trace_line(&view, &memory, &[]);
+        assert!(row["rivals"][0]["shipped_threat"].is_null());
+        assert_eq!(row["rivals"][1]["nominal_lyceum_city_base_edge"], 0);
+        assert_eq!(row["rivals"][1]["shipped_threat"]["near_army"], 64);
+        assert_eq!(row["rivals"][1]["shipped_threat"]["wars_declared"], 1);
+        assert_eq!(row["planned_declarations"], json!([]));
+
+        // The same public record does not turn into a route or target when no rival map
+        // observations are supplied. The only spatial read is the existing brain assessment.
+        view.cities.retain(|c| c.owner == view.me);
+        view.units.retain(|u| u.owner == view.me);
+        assert_eq!(science_trace_line(&view, &memory, &[]), row);
+    }
 
     #[test]
     fn recorded_state_drops_only_retired_extra_supply() {

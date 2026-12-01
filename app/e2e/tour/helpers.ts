@@ -191,16 +191,6 @@ export async function aim(page: Page, hex: Hex, card: Locator) {
     notes.set(page, [...notes.get(page) ?? [], { kind: 'overlap', where: `target hex ${hex.q},${hex.r}`, detail: `centre covered by ${cover}` }]);
     const below = await hexPoint(page, { q: hex.q, r: hex.r + 1 });
     p = { x: Math.round(p.x + (below.x - p.x) * 0.4), y: Math.round(p.y + (below.y - p.y) * 0.4) };
-  } else {
-    // A city banner (drawn on the canvas, above units) over the hex's centre: its token is raised to the banner's
-    // top edge (render.ts::bannerLift), so aim at the token's head just above the banner, as a player would.
-    const banner = await page.evaluate(({ x, y }) => {
-      const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-      const hits = (window as unknown as { legatumMap: { banners?: { cover: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[]; far: boolean }[] } }).legatumMap.banners ?? [];
-      const hit = hits.findLast((h) => !h.far && h.parts.some((r) => x - b.left >= r.x && x - b.left <= r.x + r.w && y - b.top >= r.y && y - b.top <= r.y + r.h));
-      return hit ? Math.round(hit.cover.y + b.top) : null;
-    }, p);
-    if (banner !== null) p = { x: p.x, y: banner - 4 };
   }
   // A hover can land before the map has taken the new selection: wiggle until the card shows.
   await expect.poll(async () => {

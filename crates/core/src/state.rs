@@ -320,11 +320,16 @@ impl Map {
     /// Movement cost for a land unit entering `h`, or `None` if impassable or off-map. A road
     /// tile costs 1 whatever its terrain (`crate::roads`).
     pub fn move_cost(&self, h: Hex) -> Option<i32> {
-        self.get(h).and_then(|t| {
-            t.terrain
-                .move_cost()
-                .map(|c| if t.is_road() { 1 } else { c })
-        })
+        self.index(h).and_then(|i| self.move_cost_at(i))
+    }
+
+    /// Movement cost for a land unit entering tile `index`, or `None` if impassable.
+    #[inline]
+    pub fn move_cost_at(&self, index: usize) -> Option<i32> {
+        let t = &self.tiles[index];
+        t.terrain
+            .move_cost()
+            .map(|c| if t.is_road() { 1 } else { c })
     }
 
     /// Whether any tile carries a road.
@@ -493,6 +498,10 @@ pub struct City {
     /// completed Walls build restores it, and a bar that reaches 0 destroys the Walls.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub walls_damage: i32,
+    /// Empire that breached this city's Walls during the current war (`Event::WallsBreached`).
+    /// Cleared on capture, on rebuilding Walls, or when peace is established with the breacher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub hp: i32,
     /// Tiles gained after founding and still held through population growth.
     pub tiles_claimed: i32,
@@ -676,6 +685,10 @@ pub struct CityMemory {
     /// shows it, as it shows Walls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_air_defence: bool,
+    /// Last observed wall breacher (`City::walls_breached_by`), projected per-team in `CityView`
+    /// so third-party breaches and unseen rebuilds in fog are never revealed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_breached_by: Option<PlayerId>,
     pub is_capital: bool,
 }
 
@@ -706,6 +719,7 @@ impl From<&City> for CityMemory {
                 .iter()
                 .any(|building| crate::data::is_workshop_line_building(*building)),
             has_air_defence: crate::data::has_building(&city.buildings, BuildingKind::AirDefence),
+            walls_breached_by: city.walls_breached_by,
             is_capital: city.is_capital,
         }
     }
@@ -731,8 +745,12 @@ impl CityMemory {
                 star_fort: false,
                 has_workshop: false,
                 has_air_defence: false,
+                walls_breached_by: None,
                 is_capital: false,
             });
+        if memory.owner != current.owner {
+            memory.walls_breached_by = None;
+        }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);
         memory
@@ -931,6 +949,11 @@ pub struct GameState {
     /// Set when the game ends; `finished` with no winner is a draw.
     pub winner: Option<TeamId>,
     pub finished: bool,
+    /// Set when a single-player game is resumed after victory ("One more turn", rules 75).
+    /// Preserves `winner`, clears `finished`, and suppresses further victory / turn-limit ends.
+    /// Omitted when false, so saves, tapes and state hashes for normal games are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued_after_victory: bool,
     /// Victory by VP is won by holding the target for `data::VP_HOLD_TURNS` turn ends: a team is listed
     /// here from the end of the turn it reaches its VP target (count 1), with the number of
     /// consecutive turn ends it has been at or above that target. It leaves the map the moment it drops below the target (or
@@ -962,6 +985,47 @@ impl GameState {
     /// Dice and stochastic turn resolution use this stream; map and objectives use setup.seed.
     pub fn dice_seed(&self) -> u64 {
         self.dice_seed.unwrap_or(self.setup.seed)
+    }
+
+    /// Whether this game can resume after victory ("One more turn"): a finished single-player
+    /// game won by its living human seat that has not already continued.
+    pub fn can_continue_after_victory(&self) -> bool {
+        if !self.finished || self.continued_after_victory {
+            return false;
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return false;
+        };
+        if humans.next().is_some() {
+            return false;
+        }
+        human.alive && self.winner == Some(human.team)
+    }
+
+    /// Resume a won single-player game after victory ("One more turn"). Preserves `winner`,
+    /// sets `continued_after_victory = true`, and clears `finished` so normal turns resume
+    /// without re-triggering victory or turn-limit termination.
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        if self.continued_after_victory {
+            return Err("the game is already continuing after victory".into());
+        }
+        if !self.finished {
+            return Err("the game is not finished".into());
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return Err("only single-player games can continue after victory".into());
+        };
+        if humans.next().is_some() {
+            return Err("only single-player games can continue after victory".into());
+        }
+        if !human.alive || self.winner != Some(human.team) {
+            return Err("only a living victor can continue after victory".into());
+        }
+        self.continued_after_victory = true;
+        self.finished = false;
+        Ok(())
     }
 }
 

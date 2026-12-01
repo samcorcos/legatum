@@ -36,6 +36,6 @@ seat-timing = []
 [build-dependencies]
 sha2 = "0.11"
 
-# wasm-pack's custom-profile default is -O; the replayed turn benchmark favors -O3.
+# wasm-pack's custom-profile default is -O; keep -O3 for late-game turn speed and strip non-runtime sections.
 [package.metadata.wasm-pack.profile.custom]
-wasm-opt = ["-O3"]
+wasm-opt = ["-O3", "--strip-debug", "--strip-producers"]

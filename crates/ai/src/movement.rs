@@ -4,12 +4,152 @@
 use crate::scripted::Planner;
 #[cfg(test)]
 use legatum_core::Terrain;
-use legatum_core::path::{border_step, find_path, hop, route_around_friends};
+use legatum_core::path::{find_path, hop, route_around_friends_indexed};
 use legatum_core::rules::movement::can_step;
 use legatum_core::state::Map;
-use legatum_core::{Hex, Order, UnitId};
+use legatum_core::{Hex, Order, PlayerId, UnitId};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+
+const H_ANY: u8 = 1 << 0;
+const H_MILITARY: u8 = 1 << 1;
+const H_CITY: u8 = 1 << 2;
+const H_NEUTRAL_BLOCKED: u8 = 1 << 3;
+
+const R_PASSABLE: u8 = 1 << 0;
+const R_LEAVING: u8 = 1 << 1;
+const R_WAITING: u8 = 1 << 2;
+
+/// Turn-invariant tables and reusable scratch buffers for `Planner::movement_conflict`.
+struct ConflictCtx<'a> {
+    friendly: BTreeMap<UnitId, &'a legatum_core::view::UnitView>,
+    hostile_flags: Vec<u8>,
+    declared: BTreeSet<legatum_core::TeamId>,
+    open_by_owner: BTreeMap<PlayerId, Vec<bool>>,
+    settler_blocked_by_owner: BTreeMap<PlayerId, Vec<bool>>,
+    exits_by_owner: BTreeMap<PlayerId, Vec<i32>>,
+    round_flags: [Vec<u8>; 2],
+    rounds: i32,
+}
+
+impl<'a> ConflictCtx<'a> {
+    fn new(planner: &'a Planner<'a>, map: &Map) -> Self {
+        let view = planner.view();
+        let friendly: BTreeMap<_, _> = view
+            .units
+            .iter()
+            .filter(|u| {
+                view.players
+                    .iter()
+                    .any(|p| p.id == u.owner && p.team == view.team)
+                    || view.allied(view.me, u.owner)
+            })
+            .map(|u| (u.id, u))
+            .collect();
+        let mut hostile_flags = vec![0u8; map.len()];
+        for u in &planner.ctx.enemy_units {
+            if let Some(i) = map.index(u.pos) {
+                hostile_flags[i] |= H_ANY;
+                if u.military {
+                    hostile_flags[i] |= H_MILITARY;
+                }
+            }
+        }
+        for c in &planner.ctx.enemy_cities {
+            if let Some(i) = map.index(c.pos) {
+                hostile_flags[i] |= H_CITY;
+            }
+        }
+        let declared: BTreeSet<legatum_core::TeamId> = planner
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::DeclareWar {
+                    against,
+                    breach: false,
+                } => Some(*against),
+                _ => None,
+            })
+            .collect();
+        // A surprise war declared in this submission makes that team's units hostile before
+        // movement (G20): a snipe steps onto its Settler.
+        let mut declared_at = vec![false; map.len()];
+        if !declared.is_empty() {
+            for u in view
+                .units
+                .iter()
+                .filter(|u| declared.contains(&view.team_of(u.owner)))
+            {
+                if let Some(i) = map.index(u.pos) {
+                    declared_at[i] = true;
+                    hostile_flags[i] |= H_ANY;
+                    if u.military {
+                        hostile_flags[i] |= H_MILITARY;
+                    }
+                }
+            }
+        }
+        for (i, (&neutral, &decl)) in planner
+            .ctx
+            .neutral_at
+            .iter()
+            .zip(declared_at.iter())
+            .enumerate()
+        {
+            if neutral && !decl {
+                hostile_flags[i] |= H_NEUTRAL_BLOCKED;
+            }
+        }
+        let rounds = friendly.values().map(|u| u.max_moves).max().unwrap_or(0);
+        Self {
+            friendly,
+            hostile_flags,
+            declared,
+            open_by_owner: BTreeMap::new(),
+            settler_blocked_by_owner: BTreeMap::new(),
+            exits_by_owner: BTreeMap::new(),
+            round_flags: [vec![0u8; map.len()], vec![0u8; map.len()]],
+            rounds,
+        }
+    }
+
+    fn ensure_open(&mut self, view: &legatum_core::view::PlayerView, owner: PlayerId) {
+        self.open_by_owner.entry(owner).or_insert_with(|| {
+            let declared = &self.declared;
+            view.tiles
+                .iter()
+                .map(|t| {
+                    view.passage_allowed(owner, legatum_core::UnitKind::Scout, t.owner)
+                        || t.owner.is_some_and(|o| declared.contains(&view.team_of(o)))
+                })
+                .collect()
+        });
+    }
+
+    fn ensure_exits(&mut self, view: &legatum_core::view::PlayerView, map: &Map, owner: PlayerId) {
+        if !self.exits_by_owner.contains_key(&owner) {
+            let open_at = &self.open_by_owner[&owner];
+            let exits = view.exit_distances(map, |h| view.index(h).is_some_and(|i| open_at[i]));
+            self.exits_by_owner.insert(owner, exits);
+        }
+    }
+
+    fn ensure_settler_blocked(&mut self, view: &legatum_core::view::PlayerView, owner: PlayerId) {
+        self.settler_blocked_by_owner
+            .entry(owner)
+            .or_insert_with(|| {
+                let declared = &self.declared;
+                view.tiles
+                    .iter()
+                    .map(|t| {
+                        t.owner.is_some_and(|o| {
+                            view.at_war(owner, o) || declared.contains(&view.team_of(o))
+                        })
+                    })
+                    .collect()
+            });
+    }
+}
 
 impl Planner<'_> {
     /// Find the participant that would invalidate a proposed siege before committing
@@ -60,7 +200,9 @@ impl Planner<'_> {
             }
         });
         self.assault_groups.push(group);
-        let conflict = self.movement_conflict(self.movement_map(), &movers, &paths, &priority);
+        let map = self.movement_map();
+        let mut conflict_ctx = ConflictCtx::new(self, map);
+        let conflict = self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
         self.assault_groups.pop();
         self.assault_attacks = attacks;
         conflict
@@ -111,19 +253,11 @@ impl Planner<'_> {
         let priority: Vec<_> = priority.into_iter().map(|u| u.id).collect();
         let view = self.view();
         let map = self.movement_map();
-        let declared: BTreeSet<_> = self
-            .orders
-            .iter()
-            .filter_map(|order| match order {
-                Order::DeclareWar {
-                    against,
-                    breach: false,
-                } => Some(*against),
-                _ => None,
-            })
-            .collect();
+        let mut conflict_ctx = ConflictCtx::new(self, map);
         let mut tried: BTreeSet<_> = movers.iter().map(|(&id, &to)| (id, to)).collect();
-        while let Some(id) = self.movement_conflict(map, &movers, &paths, &priority) {
+        while let Some(id) =
+            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority)
+        {
             let u = self.ctx.own_units.iter().find(|u| u.id == id).unwrap();
             // A yield can close the chosen route. Try other known, safer arrivals before
             // parking an escape. Every attempt is new, and every other failure removes a
@@ -152,6 +286,7 @@ impl Planner<'_> {
             if let Some(&to) = alternatives.first() {
                 tried.insert((id, to));
                 if u.kind == legatum_core::UnitKind::Settler {
+                    let declared = &conflict_ctx.declared;
                     let route = find_path(map, u.pos, to, |h| {
                         map.move_cost(h).filter(|_| {
                             view.index(h).is_some_and(|i| {
@@ -223,6 +358,7 @@ impl Planner<'_> {
     fn movement_conflict(
         &self,
         map: &Map,
+        ctx: &mut ConflictCtx<'_>,
         movers: &BTreeMap<UnitId, Hex>,
         paths: &BTreeMap<UnitId, Vec<Hex>>,
         priority: &[UnitId],
@@ -233,229 +369,164 @@ impl Planner<'_> {
             .enumerate()
             .map(|(i, &id)| (id, i))
             .collect();
-        let friendly: BTreeMap<_, _> = view
-            .units
+        let mut positions: BTreeMap<_, _> =
+            ctx.friendly.iter().map(|(&id, u)| (id, u.pos)).collect();
+        let mut budgets: BTreeMap<_, _> = ctx
+            .friendly
             .iter()
-            .filter(|u| {
-                view.players
-                    .iter()
-                    .any(|p| p.id == u.owner && p.team == view.team)
-                    || view.allied(view.me, u.owner)
-            })
-            .map(|u| (u.id, u))
+            .map(|(&id, u)| (id, u.max_moves))
             .collect();
-        let mut positions: BTreeMap<_, _> = friendly.iter().map(|(&id, u)| (id, u.pos)).collect();
-        let mut budgets: BTreeMap<_, _> =
-            friendly.iter().map(|(&id, u)| (id, u.max_moves)).collect();
-        let mut hostile_any: BTreeSet<_> = self.ctx.enemy_units.iter().map(|u| u.pos).collect();
-        let mut hostile_military: BTreeSet<_> = self
-            .ctx
-            .enemy_units
-            .iter()
-            .filter(|u| u.military)
-            .map(|u| u.pos)
-            .collect();
-        let hostile_city: BTreeSet<_> = self.ctx.enemy_cities.iter().map(|c| c.pos).collect();
-        let declared: BTreeSet<legatum_core::TeamId> = self
-            .orders
-            .iter()
-            .filter_map(|o| match o {
-                Order::DeclareWar {
-                    against,
-                    breach: false,
-                } => Some(*against),
-                _ => None,
-            })
-            .collect();
-        // A surprise war declared in this submission makes that team's units hostile before
-        // movement (G20): a snipe steps onto its Settler.
-        let declared_at: BTreeSet<Hex> = view
-            .units
-            .iter()
-            .filter(|u| declared.contains(&view.team_of(u.owner)))
-            .map(|u| u.pos)
-            .collect();
-        for u in view
-            .units
-            .iter()
-            .filter(|u| declared.contains(&view.team_of(u.owner)))
-        {
-            hostile_any.insert(u.pos);
-            if u.military {
-                hostile_military.insert(u.pos);
-            }
-        }
-        // Bitmaps (by map index) for the sets the per-step route costs read: same answers,
-        // without a tree lookup per edge.
-        let bits = |set: &BTreeSet<Hex>| -> Vec<bool> {
-            let mut b = vec![false; map.len()];
-            for h in set {
-                if let Some(i) = map.index(*h) {
-                    b[i] = true;
-                }
-            }
-            b
-        };
-        let on = |b: &[bool], h: Hex| map.index(h).is_some_and(|i| b[i]);
-        let hostile_any_at = bits(&hostile_any);
-        let hostile_military_at = bits(&hostile_military);
-        let hostile_city_at = bits(&hostile_city);
-        let declared_at_bits = bits(&declared_at);
-        let mut open_by_owner: BTreeMap<
-            (legatum_core::PlayerId, legatum_core::UnitKind),
-            Vec<bool>,
-        > = BTreeMap::new();
-        let rounds = friendly.values().map(|u| u.max_moves).max().unwrap_or(0);
+        let rounds = ctx.rounds;
         let mut attacked = BTreeSet::new();
         // A round in which a mover waited its turn (below) adds a round: the waiter still has
         // its moves, and the resolver goes on while anyone advances.
         let mut waits = 0;
+        let mut active: Vec<UnitId> = Vec::new();
         for round in 0..rounds * 2 {
             if round >= rounds + waits {
                 break;
             }
-            let active: BTreeSet<_> = movers
-                .iter()
-                .filter(|(id, to)| positions[id] != **to && budgets[id] > 0)
-                .map(|(&id, _)| id)
-                .collect();
+            active.clear();
+            for (&id, &to) in movers {
+                if positions[&id] != to && budgets[&id] > 0 {
+                    active.push(id);
+                }
+            }
             if active.is_empty() {
                 break;
             }
-            let parked: BTreeSet<_> = friendly
-                .iter()
-                .filter(|(id, _)| !active.contains(id))
-                .map(|(id, u)| (u.military, positions[id]))
-                .collect();
-            // The resolver's `attacking_in_place`: a mover aimed at an adjacent enemy stays.
-            let staying: BTreeSet<_> = active
-                .iter()
-                .filter(|id| {
-                    let (pos, goto) = (positions[*id], movers[*id]);
-                    pos.distance(goto) == 1
-                        && (hostile_city.contains(&goto)
-                            || hostile_military.contains(&goto)
-                            || (!friendly[*id].military && hostile_any.contains(&goto)))
-                })
-                .map(|id| (friendly[id].military, positions[id]))
-                .collect();
-            let leaving: BTreeSet<_> = active
-                .iter()
-                .map(|id| (friendly[id].military, positions[id]))
-                .filter(|k| !staying.contains(k))
-                .collect();
-            // Parked friends that still have a destination and clear on a later turn: out of
-            // moves for now (`path::route_around_friends`: waited for, not circled).
-            let waiting: BTreeSet<_> = friendly
-                .iter()
-                .filter(|(id, _)| {
-                    !active.contains(id)
-                        && movers.get(id).is_some_and(|goto| *goto != positions[id])
-                })
-                .map(|(id, u)| (u.military, positions[id]))
-                .collect();
-            let split = |set: &BTreeSet<(bool, Hex)>| -> [Vec<bool>; 2] {
-                let mut b = [vec![false; map.len()], vec![false; map.len()]];
-                for (military, h) in set {
-                    if let Some(i) = map.index(*h) {
-                        b[usize::from(*military)][i] = true;
+            ctx.round_flags[0].fill(0);
+            ctx.round_flags[1].fill(0);
+            // Classify every friendly unit into packed per-class tile bitflags for this round.
+            for (&id, u) in &ctx.friendly {
+                let pos = positions[&id];
+                let Some(pi) = map.index(pos) else {
+                    continue;
+                };
+                let m = usize::from(u.military);
+                let is_active = movers.get(&id).is_some_and(|&to| pos != to) && budgets[&id] > 0;
+                if !is_active {
+                    ctx.round_flags[m][pi] |= R_PASSABLE;
+                    if movers.get(&id).is_some_and(|&goto| goto != pos) {
+                        ctx.round_flags[m][pi] |= R_WAITING;
+                    }
+                } else {
+                    let goto = movers[&id];
+                    let staying = pos.distance(goto) == 1
+                        && map.index(goto).is_some_and(|gi| {
+                            let hf = ctx.hostile_flags[gi];
+                            (hf & (H_CITY | H_MILITARY)) != 0 || (!u.military && (hf & H_ANY) != 0)
+                        });
+                    if staying {
+                        ctx.round_flags[m][pi] |= R_PASSABLE;
+                    } else {
+                        ctx.round_flags[m][pi] |= R_LEAVING;
                     }
                 }
-                b
-            };
-            let (parked_at, staying_at, leaving_at, waiting_at) = (
-                split(&parked),
-                split(&staying),
-                split(&leaving),
-                split(&waiting),
-            );
+            }
             let mut next = positions.clone();
             let budgets_before = budgets.clone();
-            let mut reservations: BTreeMap<(legatum_core::PlayerId, bool), BTreeMap<Hex, bool>> =
-                BTreeMap::new();
+            let mut reservations: BTreeMap<(PlayerId, bool), BTreeMap<Hex, bool>> = BTreeMap::new();
             // The resolver declares claims in unit-id order. Tactical priority only decides
             // which order to drop if a conflict cannot be reconciled.
             for &id in &active {
-                let u = friendly[&id];
+                let u = ctx.friendly[&id];
+                let pos = positions[&id];
+                let Some(pos_idx) = map.index(pos) else {
+                    return Some(id);
+                };
                 let goto = movers[&id];
                 let m = usize::from(u.military);
+                let is_settler = u.kind == legatum_core::UnitKind::Settler;
+                ctx.ensure_open(view, u.owner);
+                let in_closed = !ctx.open_by_owner[&u.owner][pos_idx];
+                if in_closed {
+                    ctx.ensure_exits(view, map, u.owner);
+                }
+                if is_settler {
+                    ctx.ensure_settler_blocked(view, u.owner);
+                }
+                let open_at = ctx.open_by_owner[&u.owner].as_slice();
+                let exits_ref = in_closed.then(|| ctx.exits_by_owner[&u.owner].as_slice());
+                let settler_blocked =
+                    is_settler.then(|| ctx.settler_blocked_by_owner[&u.owner].as_slice());
+                let hostile_flags = ctx.hostile_flags.as_slice();
+                let round_flags = ctx.round_flags[m].as_slice();
+
+                // Extract 6-neighbor reservations once per unit so A* never touches BTreeMap.
+                let mut hard_buf = [usize::MAX; 6];
+                let mut hard_len = 0usize;
+                let mut soft_buf = [usize::MAX; 6];
+                let mut soft_len = 0usize;
+                if let Some(steps) = reservations.get(&(u.owner, u.military)) {
+                    for nb in pos.neighbors() {
+                        if let Some(&pass_through) = steps.get(&nb)
+                            && let Some(ni) = map.index(nb)
+                        {
+                            if pass_through {
+                                soft_buf[soft_len] = ni;
+                                soft_len += 1;
+                            } else {
+                                hard_buf[hard_len] = ni;
+                                hard_len += 1;
+                            }
+                        }
+                    }
+                }
+                let reserved_hard = &hard_buf[..hard_len];
+                let reserved_soft = &soft_buf[..soft_len];
+
+                let avoid_mask = if u.military {
+                    H_CITY | H_MILITARY
+                } else {
+                    H_CITY | H_MILITARY | H_ANY
+                };
                 // Answers for the goal too: a crossing cannot land on a hostile goal. The
                 // route searches exempt the goal themselves.
-                let avoid = |h: Hex| {
-                    on(&hostile_city_at, h)
-                        || on(&hostile_military_at, h)
-                        || (!u.military && on(&hostile_any_at, h))
-                        || (positions[&id].distance(h) == 1
-                            && reservations
-                                .get(&(u.owner, u.military))
-                                .and_then(|steps| steps.get(&h))
-                                == Some(&false))
-                };
+                let avoid =
+                    |i: usize| (hostile_flags[i] & avoid_mask) != 0 || reserved_hard.contains(&i);
                 // Friends that stay this round are crossed, never ended on (`path::hop`).
-                let passable = |h: Hex| on(&parked_at[m], h) || on(&staying_at[m], h);
-                let waiting = |h: Hex| on(&waiting_at[m], h);
-                let risky = |h: Hex| h != positions[&id] && on(&leaving_at[m], h);
-                let reserved = |h: Hex| {
-                    positions[&id].distance(h) == 1
-                        && reservations
-                            .get(&(u.owner, u.military))
-                            .and_then(|steps| steps.get(&h))
-                            == Some(&true)
-                };
-                // Every simulated round obeys the same closed-border egress rule as
-                // the real mover. Occupancy fallback cannot enter a neutral unit's tile.
-                // A surprise war declared in this submission opens its borders before
-                // movement resolves.
-                let open_at = open_by_owner.entry((u.owner, u.kind)).or_insert_with(|| {
-                    view.tiles
-                        .iter()
-                        .map(|t| {
-                            view.passage_allowed(u.owner, u.kind, t.owner)
-                                || t.owner.is_some_and(|o| declared.contains(&view.team_of(o)))
-                        })
-                        .collect()
-                });
-                let open_at: &[bool] = open_at;
-                let open = |h| view.index(h).is_some_and(|i| open_at[i]);
-                let exits = (!open(positions[&id])).then(|| view.exit_distances(map, open));
-                let cost = |a, b| {
-                    map.move_cost(b).filter(|_| {
-                        border_step(map, a, b, open, exits.as_deref())
-                            && (u.kind != legatum_core::UnitKind::Settler
-                                || !view.tile(b).is_some_and(|tile| {
-                                    tile.owner.is_some_and(|owner| {
-                                        view.at_war(u.owner, owner)
-                                            || declared.contains(&view.team_of(owner))
-                                    })
-                                }))
-                            && (!self.ctx.neutral_at[view.index(b).expect("on map")]
-                                || on(&declared_at_bits, b))
-                    })
+                let passable = |i: usize| (round_flags[i] & R_PASSABLE) != 0;
+                let waiting = |i: usize| (round_flags[i] & R_WAITING) != 0;
+                let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
+                let reserved = |i: usize| reserved_soft.contains(&i);
+                let cost = |ai: usize, bi: usize| -> Option<i32> {
+                    if (hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
+                        return None;
+                    }
+                    if settler_blocked.is_some_and(|sb| sb[bi]) {
+                        return None;
+                    }
+                    let border_ok =
+                        open_at[bi] || (!open_at[ai] && exits_ref.is_some_and(|d| d[bi] < d[ai]));
+                    if !border_ok {
+                        return None;
+                    }
+                    map.move_cost_at(bi)
                 };
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
                     // resolver's cursor, including a mover that waited a round.
-                    let pos = positions[&id];
                     let cursor = path.iter().position(|h| *h == pos).map_or(0, |i| i + 1);
                     let rest = &path[cursor.min(path.len())..];
-                    let step = rest
-                        .first()
-                        .copied()
-                        .filter(|h| pos.distance(*h) == 1 && cost(pos, *h).is_some());
+                    let step = rest.first().copied().filter(|h| {
+                        pos.distance(*h) == 1
+                            && map.index(*h).is_some_and(|hi| cost(pos_idx, hi).is_some())
+                    });
                     // A confirmed step into a friend that stays crosses it when the rest of
                     // the route lands (the resolver's `next_step`).
-                    step.map(|_| {
-                        if rest.len() > 1 && passable(rest[0]) && rest[0] != goto {
+                    step.map(|s| {
+                        if rest.len() > 1 && s != goto && map.index(s).is_some_and(passable) {
                             rest.to_vec()
                         } else {
-                            vec![rest[0]]
+                            vec![s]
                         }
                     })
                 } else {
                     // The resolver's costing (`rules::movement::next_step`).
-                    route_around_friends(
+                    route_around_friends_indexed(
                         map,
-                        positions[&id],
+                        pos,
                         goto,
                         cost,
                         avoid,
@@ -470,44 +541,52 @@ impl Planner<'_> {
                     return Some(id);
                 };
                 let mut step = route[0];
-                let mut cost = map.move_cost(step).expect("path is passable");
+                let mut step_cost = map.move_cost(step).expect("path is passable");
                 // The resolver's hop across friends that stay: it lands beyond them when it
                 // can pay for the crossing, waits a turn when it cannot, and otherwise steps
                 // into the friend (a conflict below).
                 if step != goto
                     && route.len() > 1
-                    && let Some((landing, total)) =
-                        hop(&route, positions[&id], |_, h| map.move_cost(h), passable)
+                    && let Some((landing, total)) = hop(
+                        &route,
+                        pos,
+                        |_, h| map.move_cost(h),
+                        |h| map.index(h).is_some_and(passable),
+                    )
                 {
-                    let foe = hostile_any.contains(&landing)
-                        || hostile_city.contains(&landing)
-                        || self.ctx.neutral_at[view.index(landing).expect("on map")];
+                    let li = view.index(landing).expect("on map");
+                    let foe =
+                        (hostile_flags[li] & (H_ANY | H_CITY)) != 0 || self.ctx.neutral_at[li];
                     if !foe && total <= budgets[&id] {
                         step = landing;
-                        cost = total;
+                        step_cost = total;
                     } else if !foe && total <= u.max_moves {
                         budgets.insert(id, 0);
                         continue;
                     }
                 }
-                if !can_step(budgets[&id], u.max_moves, cost) {
+                if !can_step(budgets[&id], u.max_moves, step_cost) {
                     budgets.insert(id, 0);
                     continue;
                 }
                 let attacks_from_next = step.distance(goto) == 1
-                    && (hostile_city.contains(&goto)
-                        || hostile_military.contains(&goto)
-                        || !u.military && hostile_any.contains(&goto));
+                    && map.index(goto).is_some_and(|gi| {
+                        let hf = hostile_flags[gi];
+                        (hf & (H_CITY | H_MILITARY)) != 0 || (!u.military && (hf & H_ANY) != 0)
+                    });
                 reservations
                     .entry((u.owner, u.military))
                     .or_default()
                     .entry(step)
-                    .or_insert(step != goto && budgets_before[&id] > cost && !attacks_from_next);
-                if hostile_any.contains(&step) || hostile_city.contains(&step) {
+                    .or_insert(
+                        step != goto && budgets_before[&id] > step_cost && !attacks_from_next,
+                    );
+                let step_hf = map.index(step).map_or(0, |si| hostile_flags[si]);
+                if (step_hf & (H_ANY | H_CITY)) != 0 {
                     // Do not invent combat outcomes. A favorable attack may be coordinated
                     // with other attackers, but followers cannot rely on the attacker leaving.
                     if !u.military
-                        || ((hostile_military.contains(&step) || hostile_city.contains(&step))
+                        || ((step_hf & (H_MILITARY | H_CITY)) != 0
                             && self.too_risky(u, step)
                             && !self.assault_attacks.contains(&id))
                     {
@@ -520,7 +599,7 @@ impl Planner<'_> {
                     continue;
                 }
                 next.insert(id, step);
-                budgets.insert(id, (budgets[&id] - cost).max(0));
+                budgets.insert(id, (budgets[&id] - step_cost).max(0));
             }
             // Holds, exhausted movers and combatants occupy their tile before any incoming
             // claims. Friendly chains and swaps remain possible when every link can leave.
@@ -532,7 +611,8 @@ impl Planner<'_> {
             // `movement_wait`; at 0 the lower-priority mover loses its whole turn).
             let mut waiting_now: BTreeSet<UnitId> = BTreeSet::new();
             loop {
-                let mut claimed: BTreeMap<_, _> = friendly
+                let mut claimed: BTreeMap<_, _> = ctx
+                    .friendly
                     .iter()
                     .filter(|(id, _)| positions[id] == next[id])
                     .map(|(&id, u)| ((u.military, next[&id]), id))
@@ -540,7 +620,8 @@ impl Planner<'_> {
                 let mut clash = None;
                 for &id in priority {
                     if positions[&id] != next[&id]
-                        && let Some(other) = claimed.insert((friendly[&id].military, next[&id]), id)
+                        && let Some(other) =
+                            claimed.insert((ctx.friendly[&id].military, next[&id]), id)
                     {
                         clash = Some((id, other));
                         break;
@@ -579,8 +660,8 @@ impl Planner<'_> {
         priority.iter().copied().find(|id| {
             movers.contains_key(id)
                 && ((self.retreats.contains(id)
-                    && self.unit_exposure_key(friendly[id], positions[id])
-                        >= self.unit_exposure_key(friendly[id], friendly[id].pos))
+                    && self.unit_exposure_key(ctx.friendly[id], positions[id])
+                        >= self.unit_exposure_key(ctx.friendly[id], ctx.friendly[id].pos))
                     || (self.assault_groups.iter().any(|group| group.contains(id))
                         && positions[id] != movers[id]
                         && !attacked.contains(id)))
@@ -643,9 +724,12 @@ mod tests {
             1,
         );
         let movers = BTreeMap::from([(UnitId(1), off(9, 4)), (UnitId(2), off(8, 4))]);
+        let map = planner.movement_map();
+        let mut conflict_ctx = ConflictCtx::new(&planner, map);
         assert_eq!(
             planner.movement_conflict(
-                planner.movement_map(),
+                map,
+                &mut conflict_ctx,
                 &movers,
                 &BTreeMap::new(),
                 &[UnitId(1), UnitId(2)]

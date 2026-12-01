@@ -94,16 +94,15 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
         expect.soft(differing(empty.get(c)!, await pixels(page, await above(page, banner, unit.pos))), `${c}: the token's head shows above the banner`).toBeGreaterThan(0.25);
       }
       if (c !== 'ne' || !unit) continue;
-      // The banner stays clickable where it overhangs the hex above, and hovering it shows its card.
+      // City banners are full pass-through: hovering or clicking where a banner overhangs the hex above
+      // acts on the hex/unit behind the city, never hijacking to the city or showing a banner tooltip.
       const map = (await page.locator('[data-game-map]').boundingBox())!;
       const unitAt = await hexPoint(page, unit.pos);
       const over = { x: Math.round(Math.max(banner.rect.x + 4, unitAt.x - map.x)), y: Math.round(banner.rect.y + banner.rect.h / 2) };
       await page.mouse.move(map.x + over.x, map.y + over.y, { steps: 3 });
-      await expect(page.getByTestId('banner-tooltip')).toBeVisible();
       await page.mouse.click(map.x + over.x, map.y + over.y);
       const picked = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
-      // One click on the banner opens the city, even though a garrison stands in it (issue #280).
-      expect(await picked(), 'a click on the banner opens the city, never the unit behind it or the garrison').toEqual({ kind: 'city', id: city.id });
+      await expect.poll(picked, { message: 'a click on an overhanging banner selects the unit behind it, not the city' }).toEqual({ kind: 'unit', id: unit.id });
       // The token's top, clear of the banner, still selects the unit.
       const top = { x: unitAt.x, y: Math.round(map.y + banner.cover.y) - 4 };
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));

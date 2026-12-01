@@ -110,7 +110,10 @@ export function TopBar() {
     <div className="bd-note">{FORECAST_ASSUMPTIONS}</div>
   </> : null;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
-  const turnTip = `${Math.max(0, lastTurn - view.turn)} turns until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+  const continued = !!view.continued_after_victory;
+  const turnTip = continued
+    ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
+    : `${Math.max(0, lastTurn - view.turn)} turns until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">
@@ -192,7 +195,8 @@ export function TopBar() {
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
           <span className="turn-label">Turn</span>
           <b data-testid="turn-number">{view.turn}</b>
-          {lastTurn - view.turn <= FINAL_TURNS && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
+          {!continued && lastTurn - view.turn <= FINAL_TURNS && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
+          {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
           <span className="turn-year" data-testid="turn-year">· {calendarLabel(view.turn)}</span>
           <TrainingLine />
         </Tip>

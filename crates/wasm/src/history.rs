@@ -354,6 +354,9 @@ impl Recording {
         state: &GameState,
         hash: u64,
     ) {
+        if state.continued_after_victory {
+            return;
+        }
         self.tape.turns.push(TapeTurn {
             turn,
             orders: orders.clone(),
@@ -1071,6 +1074,61 @@ mod tests {
         assert_eq!(
             other_history.anonymized_resuming(&mut diverged).unwrap(),
             public
+        );
+    }
+
+    #[test]
+    fn continue_after_victory_freezes_archive_and_round_trips_save() {
+        let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
+        setup.players.truncate(2);
+        setup.players[0].is_human = true;
+        setup.players[1].is_human = false;
+        setup.players[1].team = TeamId(1);
+        setup.turn_limit = Some(1);
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        // Guarantee seat 0 wins cleanly at the turn limit with a valid state.
+        session.state.players[0].faction_goal_done = true;
+        session.step(&OrderMap::new());
+        assert!(session.state.finished);
+        assert_eq!(session.state.winner, Some(TeamId(0)));
+        let archive_at_victory = session.history.as_ref().unwrap().clone();
+        assert_eq!(archive_at_victory.metadata.turn_count, 1);
+        assert_eq!(archive_at_victory.metadata.winner, Some(0));
+        assert!(archive_at_victory.metadata.finished_at.is_some());
+
+        session.continue_after_victory().unwrap();
+        assert!(!session.state.finished);
+        assert!(session.state.continued_after_victory);
+
+        // Save and reload: stays in continued mode and does not re-finish.
+        let saved = session.save_json();
+        let mut reloaded = Session::from_save_json(&saved, |_| BrainKind::Scripted).unwrap();
+        assert!(reloaded.state.continued_after_victory);
+        assert!(!reloaded.state.finished);
+        assert_eq!(reloaded.state.winner, Some(TeamId(0)));
+
+        // Advance two turns: turn advances, game stays unfinished, archive stays frozen at victory.
+        reloaded.step(&OrderMap::new());
+        reloaded.step(&OrderMap::new());
+        assert_eq!(reloaded.state.turn, 4);
+        assert!(!reloaded.state.finished);
+        assert_eq!(reloaded.state.winner, Some(TeamId(0)));
+        let archive_after = reloaded.history.as_ref().unwrap();
+        assert_eq!(
+            archive_after.metadata.turn_count,
+            archive_at_victory.metadata.turn_count
+        );
+        assert_eq!(
+            archive_after.metadata.outcome,
+            archive_at_victory.metadata.outcome
+        );
+        assert_eq!(
+            archive_after.metadata.winner,
+            archive_at_victory.metadata.winner
+        );
+        assert_eq!(
+            archive_after.tape.turns.len(),
+            archive_at_victory.tape.turns.len()
         );
     }
 }

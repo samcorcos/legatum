@@ -48,8 +48,6 @@ h3.sidebar-section-link { margin: 0 0 5px; }
 .sidebar-next .eo-lines.compact .eo-line { background: none; padding: 2px 0 6px; }
 .sidebar-next .eo-lines.compact .eo-bar { top: auto; bottom: 0; height: 2px; background: var(--rule-2); }
 .sidebar-next .eo-lines.compact .eo-bar i { background: var(--gilt); }
-:root .game .right-sidebar .vp-row.mine { position: static; }
-.right-sidebar .vp-row { min-width: 0; grid-template-columns: auto minmax(0, 1fr) auto; }
 .right-sidebar .vp-foot { padding: 5px 12px; display: flex; justify-content: space-between; }
 .right-sidebar .vp-foot .link { font-size: 12px; }
 .right-sidebar .turn-details { display: contents; }

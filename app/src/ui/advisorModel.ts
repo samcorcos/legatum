@@ -33,6 +33,8 @@ export interface AdvisorContext {
   remote?: boolean;
   /** True only when the live transport and a human teammate support map pings. */
   canPing?: boolean;
+  /** True when the active client supports "What would it take?" AI deal Gold quotes. */
+  canSuggestDeal?: boolean;
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
@@ -252,7 +254,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click.", steps: [], current: 0, acknowledge: true };
   if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report')) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
-  if (v.turn >= 3 && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
+  if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
   const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
   const orders = validOrders(ctx);
   const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
@@ -298,7 +300,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = ownerName(v, garrison.occupation_lock!);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} holds ${city}`,
-      why: `Your military units in ${city} stay as its garrison until Peace with ${people} or their elimination. ${city} builds nothing until then.`,
+      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }

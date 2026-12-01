@@ -57,6 +57,8 @@ export function GameOver() {
   });
   const eliminationTurn = useGame((s) => s.views ? s.eliminationTurns[s.views[s.seat].me] : undefined);
   const resolveToEnd = useGame((s) => s.resolveToEnd);
+  const continueAfterVictory = useGame((s) => s.continueAfterVictory);
+  const client = useGame((s) => s.client);
   const disconnected = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
   const net = useGame((s) => s.client?.kind === 'remote' ? s.net : null);
   const set = useGame((s) => s.set);
@@ -114,6 +116,14 @@ export function GameOver() {
   const winner = tracks.find((t) => t.team === view.winner);
   const won = !observerActive && !defeated && view.winner === view.team;
   const draw = !defeated && view.finished && view.winner === null;
+  const canContinue = !observerActive
+    && client?.kind === 'wasm'
+    && typeof client.continueAfterVictory === 'function'
+    && view.finished
+    && !view.continued_after_victory
+    && won
+    && !isEliminated(view)
+    && view.players.filter((p) => p.is_human).length === 1;
   const mine = tracks.find((t) => t.isMine);
   const chronicleWon = pg && view.history?.chronicle?.find((c) => c.kind === 'Won');
   const gameWon = reportWon ?? (chronicleWon && chronicleWon.kind === 'Won' ? chronicleWon.reason : undefined);
@@ -167,7 +177,7 @@ export function GameOver() {
       }}>
       {film ? <Cinematic src={film} title={title} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
-          onTitle={toTitle} onMap={dismiss} onReplay={replay} />
+          onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (
         <GameReveal key={revealKey} tracks={tracks} winner={winner ?? null} hero={hero} titleId={titleId} title={title} ribbon={ribbon}
           reason={reason} finish={finish} kicker={kicker} tone={tone} settled={settled} onSettle={() => setSettled(true)}
@@ -183,10 +193,12 @@ export function GameOver() {
             { label: 'Return to title', onClick: toTitle },
           ] : pg ? [
             { label: 'See the game report', primary: true, onClick: openReport },
+            ...(canContinue ? [{ label: 'One more turn', onClick: continueAfterVictory }] : []),
             { label: 'Keep looking at the map', onClick: dismiss },
             { label: 'Return to title', onClick: toTitle },
           ] : [
             { label: 'View the map', primary: true, onClick: dismiss },
+            ...(canContinue ? [{ label: 'One more turn', onClick: continueAfterVictory }] : []),
             { label: 'Back to title', onClick: toTitle },
           ]} />
       )}

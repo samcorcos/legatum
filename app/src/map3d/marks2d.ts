@@ -42,16 +42,7 @@ export interface Marks2dInput {
   far: boolean;
 }
 
-/** A city banner as drawn this frame, in screen pixels: the banner and its meters, for clicks on the banner. */
-export interface BannerHit3d { city: number; parts: { x: number; y: number; w: number; h: number }[] }
-
-/** Banner hit areas drawn last win: the topmost banner under a point, or null. */
-export function bannerCityAt3d(hits: readonly BannerHit3d[], x: number, y: number): number | null {
-  return hits.findLast((b) => b.parts.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h))?.city ?? null;
-}
-
-export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, inp: Marks2dInput): BannerHit3d[] {
-  const hits: BannerHit3d[] = [];
+export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, inp: Marks2dInput): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const { view } = inp;
@@ -108,8 +99,6 @@ export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number,
     const fs = inp.far ? 11 : Math.round(Math.max(11, Math.min(15, p.radius * 0.4)) * 2) / 2;
     const meters = !inp.far && c.owner === view.me && c.visible ? bannerMeters(c, faction, inp.focusOf(c), inp.builds.get(c.id) ?? null, myTomb) : [];
     const r = drawBanner(ctx, LOOK, spec, p.x, p.y, fs, dpr, c.visible ? 1 : 0.85);
-    const parts = [r];
-    hits.push({ city: c.id, parts });
     // Byzantium buying the city: the same public countdown coin as the 2D banner, on the banner's end (the siege badge takes the other).
     const offer = offerOn(view, c.id);
     if (offer) drawOfferCoin(ctx, LOOK, inp.siege.get(c.id) ? r.x : r.x + r.w, r.y + r.h / 2, offer.turns_left, offerTone(view, offer));
@@ -118,12 +107,12 @@ export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number,
     if (level) {
       const barY = r.y + r.h + SIEGE_BAR_GAP;
       drawSiegeBar(ctx, p.x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[LOOK].sans, true, bar.walls);
-      if (meters.length) parts.push(drawBannerMeters(ctx, LOOK, meters, p.x, barY + 16, dpr));
+      if (meters.length) drawBannerMeters(ctx, LOOK, meters, p.x, barY + 16, dpr);
       drawSiegeBadge(ctx, r.x + r.w, r.y, 11, dpr);
       continue;
     }
     const hurt = c.visible && bar.value < bar.max;
-    if (meters.length) parts.push(drawBannerMeters(ctx, LOOK, meters, p.x, r.y + r.h + (hurt ? 6 : 1), dpr));
+    if (meters.length) drawBannerMeters(ctx, LOOK, meters, p.x, r.y + r.h + (hurt ? 6 : 1), dpr);
     if (hurt) {
       const f = Math.max(0, bar.value / bar.max);
       const bw = Math.min(r.w - 16, 72), bx = p.x - bw / 2, by = r.y + r.h + 1;
@@ -136,7 +125,6 @@ export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number,
       }
     }
   }
-  return hits;
 }
 
 /** The selected unit's planned route, as on the 2D map: a dashed ink line rounded through the tile centres, stopping short of

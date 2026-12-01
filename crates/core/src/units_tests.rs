@@ -535,19 +535,12 @@ fn faction_rules_follow_the_class_through_the_lineage() {
         data::unit_stats_for(Faction::Mongols, UnitKind::Horseman).moves,
         MOUNTED_MOVES + 1
     );
-    // The Mongols build no Walls in any era (rules 57; before, from the Medieval era) and buy
-    // no Siege before the Medieval era.
+    // The Mongols build no Walls in any era (rules 57).
     let walls = ProductionItem::Building {
         building: BuildingKind::Walls,
     };
     assert!(!data::available_to_player(Faction::Mongols, 1, walls));
     assert!(!data::available_to_player(Faction::Mongols, 8, walls));
-    assert!(!data::siege_available(Faction::Mongols, 1));
-    assert!(data::siege_available(
-        Faction::Mongols,
-        data::MONGOL_SIEGE_ERA
-    ));
-    assert!(data::siege_available(Faction::Switzerland, 0));
     assert_eq!(
         data::player_unavailable_reason(walls, Faction::Mongols, 1).as_deref(),
         Some(data::MONGOL_WALLS_REASON)
@@ -805,15 +798,34 @@ fn germany_uses_ordinary_movement_from_turn_one() {
 }
 
 #[test]
-fn old_save_with_siege_absorbed_still_loads_without_unlocking_siege() {
+fn old_save_with_siege_absorbed_still_loads() {
     let mut s = game(&[0, 1]);
     s.player_mut(PlayerId(0)).faction = Faction::Mongols;
     let mut saved = serde_json::to_value(&s).unwrap();
     saved["players"][0]["siege_absorbed"] = serde_json::json!(true);
     let loaded: GameState = serde_json::from_value(saved).unwrap();
     assert_eq!(loaded.player(PlayerId(0)).faction, Faction::Mongols);
-    assert!(!data::siege_available(
-        Faction::Mongols,
-        loaded.era_of(PlayerId(0))
-    ));
+}
+
+#[test]
+fn mongols_can_buy_siege_in_ancient_era_like_every_other_empire() {
+    let mut s = game(&[0, 1]);
+    s.player_mut(PlayerId(0)).faction = Faction::Mongols;
+    let c = city(&mut s, 0, hex(3, 3), 2);
+    let pos = s.cities[&c].pos;
+    // Give Mongols Mathematics + IronWorking (pre-Medieval, era < 2), Iron supply, and Gold.
+    s.player_mut(PlayerId(0)).techs.insert(TechId::Mathematics);
+    s.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
+    s.player_mut(PlayerId(0)).gold = 500;
+    let iron_tile = hex(4, 3);
+    s.map.get_mut(iron_tile).unwrap().owner = Some(PlayerId(0));
+    s.map.get_mut(iron_tile).unwrap().resource = Some(Resource::Iron);
+    s.map.get_mut(iron_tile).unwrap().improved = true;
+    let u = unit(&mut s, 0, UnitKind::Horseman, pos);
+    assert!(s.era_of(PlayerId(0)) < 2, "still before Medieval era");
+    let check = crate::rules::siege::check(&s, PlayerId(0), u, 500, 0);
+    assert!(
+        check.is_ok(),
+        "Mongols can buy Siege before Medieval era: {check:?}"
+    );
 }

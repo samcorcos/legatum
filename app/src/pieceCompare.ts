@@ -5,7 +5,7 @@
 // hovercard, the Guide) renders this one comparison, so they never disagree. Legatum-ui: a unique piece always
 // says how it differs from what it replaces, and never restates what the replaced item also does.
 import {
-  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, RULES, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor,
+  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor,
 } from './data';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './ui/yieldKeys';
 import type { BuildingKind, Faction, ProductionItem, UnitKind } from './types';
@@ -97,7 +97,7 @@ interface Numbers { cost: number; moves?: number; strength?: number; ranged?: nu
 function numbersOf(item: ProductionItem, faction: Faction, own: boolean): Numbers {
   if (item.kind === 'Unit') {
     const s = own ? unitStatsFor(faction, item.unit) : standardUnitStatsFor(faction, item.unit);
-    return { cost: s.cost, moves: s.moves, strength: s.strength, ranged: s.ranged, range: s.range, yields: {} };
+    return { cost: own ? effectiveUnitCost(faction, item.unit) : s.cost, moves: s.moves, strength: s.strength, ranged: s.ranged, range: s.range, yields: {} };
   }
   if (item.kind !== 'Building') return { cost: 0, yields: {} };
   const b = own ? buildingStatsFor(faction, item.building) : standardBuildingStatsFor(faction, item.building);

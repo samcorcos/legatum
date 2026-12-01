@@ -274,11 +274,21 @@ pub fn supplied_upgrade_plan(
     unit: &crate::state::Unit,
     earlier: impl Fn(crate::resources::Resource) -> i32,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    supplied_upgrade_plan_with_supply(state, player, unit, earlier, None)
+}
+
+pub(crate) fn supplied_upgrade_plan_with_supply(
+    state: &GameState,
+    player: PlayerId,
+    unit: &crate::state::Unit,
+    earlier: impl Fn(crate::resources::Resource) -> i32,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
         let supplied = crate::resources::unit_upgrade_need_to(unit, to).is_none_or(|need| {
-            crate::resources::upgrade_blocker(state, player, unit, to, earlier(need)).is_none()
+            crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
         });
         if supplied {
             if k == steps.len() {
@@ -299,13 +309,25 @@ pub fn upgrade_held_back(
     player: PlayerId,
     unit: &crate::state::Unit,
 ) -> Option<(UnitKind, crate::resources::Resource, String)> {
+    let plan = supplied_upgrade_plan_with_supply(state, player, unit, |_| 0, None);
+    upgrade_held_back_with_supply(state, player, unit, plan.as_ref().map(|p| p.0), None)
+}
+
+pub(crate) fn upgrade_held_back_with_supply(
+    state: &GameState,
+    player: PlayerId,
+    unit: &crate::state::Unit,
+    planned_to: Option<UnitKind>,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Option<(UnitKind, crate::resources::Resource, String)> {
+    let to = planned_to?;
     let (newest, _, _) = upgrade_plan(state, player, unit.kind)?;
-    let (to, _, _) = supplied_upgrade_plan(state, player, unit, |_| 0)?;
     if to == newest {
         return None;
     }
     let need = crate::resources::unit_upgrade_need_to(unit, newest)?;
-    let reason = crate::resources::upgrade_blocker(state, player, unit, newest, 0)?;
+    let reason =
+        crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
     Some((newest, need, supply_headline(&reason)))
 }
 
@@ -382,19 +404,24 @@ pub fn check_heal(state: &GameState, u: &crate::state::Unit) -> Result<(), Strin
     Ok(())
 }
 
-/// Occupation lock: the refusal when `order` would take a locked unit out of its city, or
-/// disband it to dodge the lock (`rules::occupation`). Staying put, fortifying, healing and
-/// shooting are never refused.
+/// Occupation lock: the refusal when `order` would take a locked unit out of its city, disband it
+/// to dodge the lock, or shoot / enable auto-fire while holding the city (`rules::occupation`).
+/// Staying put, fortifying, and healing are never refused.
 fn occupation_refusal(state: &GameState, u: &crate::state::Unit, order: &Order) -> Option<String> {
-    let leaves = match order {
-        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => *to != u.pos,
-        Order::SetAutomation { automation, .. } => automation.is_some(),
-        Order::DisbandUnit { .. } => true,
-        _ => false,
-    };
-    leaves
-        .then(|| super::occupation::refusal(state, u))
-        .flatten()
+    match order {
+        Order::RangedAttack { .. } | Order::SetAutoFire { enabled: true, .. } => {
+            super::occupation::ranged_refusal(state, u)
+        }
+        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos => {
+            super::occupation::refusal(state, u)
+        }
+        Order::SetAutomation {
+            automation: Some(_),
+            ..
+        }
+        | Order::DisbandUnit { .. } => super::occupation::refusal(state, u),
+        _ => None,
+    }
 }
 
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
@@ -1005,7 +1032,15 @@ pub fn apply_unit_orders(
                         reason: "Disbanded by order".into(),
                     });
                 }
-                Order::RangedAttack { target, .. } => plan.ranged.push((player, id, *target)),
+                Order::RangedAttack { target, .. } => {
+                    let u = state.units.get_mut(&id).expect("unit");
+                    u.goto = None;
+                    u.path.clear();
+                    u.path_stop_on_block = false;
+                    u.blocked_turns = 0;
+                    u.needs_orders = false;
+                    plan.ranged.push((player, id, *target));
+                }
                 Order::UpgradeSiege { .. } => {
                     let gold = state.player(player).gold;
                     match super::siege::check(state, player, id, gold, 0) {
@@ -2819,6 +2854,45 @@ mod tests {
             ),
         );
         assert_eq!(s4.units[&u].fortify, 0);
+    }
+
+    #[test]
+    fn ranged_attack_clears_saved_goto_and_path() {
+        let mut s = game(&[0, 1]);
+        let enemy_city_pos = hex(4, 2);
+        city(&mut s, 1, enemy_city_pos, 1);
+        let archer_pos = hex(2, 2);
+        let archer = unit(&mut s, 0, UnitKind::Archer, archer_pos);
+        {
+            let u = s.units.get_mut(&archer).unwrap();
+            u.goto = Some(enemy_city_pos);
+            u.path = vec![hex(3, 2), enemy_city_pos];
+            u.path_stop_on_block = true;
+            u.blocked_turns = 2;
+        }
+        let (s1, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![Order::RangedAttack {
+                    unit: archer,
+                    target: enemy_city_pos,
+                }],
+            ),
+        );
+        assert!(
+            events.iter().any(|e| matches!(e, Event::Battle { .. })),
+            "archer should fire at the enemy city"
+        );
+        let u1 = &s1.units[&archer];
+        assert_eq!(u1.pos, archer_pos);
+        assert_eq!(u1.goto, None);
+        assert!(u1.path.is_empty());
+        assert!(!u1.path_stop_on_block);
+        assert_eq!(u1.blocked_turns, 0);
+        // Next turn with no orders: archer stays put instead of walking toward the city.
+        let (s2, _) = resolve_units(&s1, &no_orders());
+        assert_eq!(s2.units[&archer].pos, archer_pos);
     }
 }
 

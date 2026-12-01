@@ -7,6 +7,8 @@ export function refsIn(text, ext) {
   if (ext === '.js' || ext === '.mjs') {
     add(/new URL\(\s*(["'`])([^"'`$]+)\1\s*,\s*import\.meta\.url\s*\)/g, 2);
     add(/\bimport\(\s*(["'`])(\.{1,2}\/[^"'`$]+)\1\s*\)/g, 2);
+    // Side-effect imports are dependency edges too (Vite emits import"./chunk.js").
+    add(/\bimport\s*(["'])(\.{1,2}\/[^"']+)\1/g, 2);
     add(/\bfrom\s*(["'])(\.{1,2}\/[^"']+)\1/g, 2);
     // Vite's preload list (__vite__mapDeps) names chunks and styles from the site root: "assets/x.css".
     add(/(["'`])(assets\/[A-Za-z0-9_.-]+\.[a-z0-9]+)\1/g, 2);

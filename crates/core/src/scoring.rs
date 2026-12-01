@@ -332,7 +332,9 @@ pub fn update_with_capture_snapshot(
         check_great_work(state, id, events);
     }
     check_capitals(state, &vp.capitals, events);
-    check_victory(state, events);
+    if !state.continued_after_victory {
+        check_victory(state, events);
+    }
 }
 
 fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>) {
@@ -947,5 +949,136 @@ mod held_capital_tests {
         assert!(events.iter().any(|e| matches!(e,
             Event::CapitalLost { player: PlayerId(0), capital, .. } if *capital == rome)));
         assert!(capitals_held(&s, PlayerId(0)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod continue_after_victory_tests {
+    use super::*;
+    use crate::rules::resolve_turn;
+    use crate::rules::test_support::{city, game, hex, no_orders};
+
+    fn single_player_game() -> GameState {
+        let mut s = game(&[0, 1]);
+        s.players[0].is_human = true;
+        s.setup.players[0].is_human = true;
+        s.players[1].is_human = false;
+        s.setup.players[1].is_human = false;
+        city(&mut s, 0, hex(2, 5), 3);
+        city(&mut s, 1, hex(8, 5), 3);
+        s
+    }
+
+    #[test]
+    fn continue_after_victory_resumes_play_and_suppresses_further_victory() {
+        let mut s = single_player_game();
+        // Win via turn limit.
+        s.setup.turn_limit = Some(5);
+        s.turn = 5;
+        s.players[0].faction = Faction::Sparta;
+        s.setup.players[0].faction = Faction::Sparta;
+        s.players[0].faction_goal_done = true;
+        let (mut won, events) = resolve_turn(&s, &no_orders());
+        assert!(won.finished);
+        assert_eq!(won.winner, Some(TeamId(0)));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::GameWon {
+                team: TeamId(0),
+                ..
+            }
+        )));
+        assert!(won.can_continue_after_victory());
+
+        // Normal finished saves omit continued_after_victory when false.
+        let before_json = serde_json::to_string(&won).unwrap();
+        assert!(!before_json.contains("continued_after_victory"));
+
+        won.continue_after_victory().unwrap();
+        assert!(!won.finished);
+        assert!(won.continued_after_victory);
+        assert_eq!(won.winner, Some(TeamId(0)));
+        assert!(!won.can_continue_after_victory());
+        assert!(won.continue_after_victory().is_err());
+
+        // View exposes continued_after_victory and keeps fog-of-war (history hidden).
+        let view = crate::view::player_view(&won, PlayerId(0));
+        assert!(view.continued_after_victory);
+        assert!(!view.finished);
+        assert_eq!(view.winner, Some(TeamId(0)));
+        assert!(view.history.is_none());
+
+        // Serde round-trip preserves continued_after_victory.
+        let saved = serde_json::to_string(&won).unwrap();
+        assert!(saved.contains("\"continued_after_victory\":true"));
+        let loaded: GameState = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded, won);
+
+        // Next turns resolve past the turn limit and even with rival eliminated, without re-triggering victory.
+        let turn_before = won.turn;
+        let (next, next_events) = resolve_turn(&won, &no_orders());
+        assert_eq!(next.turn, turn_before + 1);
+        assert!(!next.finished);
+        assert!(next.continued_after_victory);
+        assert_eq!(next.winner, Some(TeamId(0)));
+        assert!(!next_events.iter().any(|e| matches!(
+            e,
+            Event::GameWon { .. }
+                | Event::GameDrawn { .. }
+                | Event::VictoryHoldStarted { .. }
+                | Event::VictoryHoldBroken { .. }
+        )));
+
+        // Eliminating the rival during continued play does not panic or re-finish the game.
+        let mut solo = next;
+        solo.cities.retain(|_, c| c.owner == PlayerId(0));
+        solo.players[1].alive = false;
+        let (after_elim, elim_events) = resolve_turn(&solo, &no_orders());
+        assert_eq!(after_elim.turn, solo.turn + 1);
+        assert!(!after_elim.finished);
+        assert_eq!(after_elim.winner, Some(TeamId(0)));
+        assert!(
+            !elim_events
+                .iter()
+                .any(|e| matches!(e, Event::GameWon { .. } | Event::GameDrawn { .. }))
+        );
+    }
+
+    #[test]
+    fn continue_after_victory_rejects_invalid_states() {
+        // Unfinished game.
+        let mut s = single_player_game();
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
+
+        // Rival won.
+        s.finished = true;
+        s.winner = Some(TeamId(1));
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
+
+        // Draw.
+        s.winner = None;
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
+
+        // Multiplayer (two human seats).
+        s.winner = Some(TeamId(0));
+        s.players[1].is_human = true;
+        s.setup.players[1].is_human = true;
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
+
+        // All-AI (zero human seats).
+        s.players[0].is_human = false;
+        s.players[1].is_human = false;
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
+
+        // Eliminated human.
+        s.players[0].is_human = true;
+        s.players[0].alive = false;
+        assert!(!s.can_continue_after_victory());
+        assert!(s.continue_after_victory().is_err());
     }
 }

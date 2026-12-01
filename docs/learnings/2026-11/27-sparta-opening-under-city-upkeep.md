@@ -1,6 +1,6 @@
 # Hard Sparta's conquest opening still pays under city upkeep, at a smaller gain
 
-2026-11-27. The follow-up `26-sparta-conquest-opening.md` asked for: its numbers were measured on rules 62, before city upkeep (rules 63). Same runner and arms, one Sparta seat against five built-in Hard AIs, the opening genes off and on, paired seed for seed:
+2026-11-27. The follow-up `26-sparta-conquest-opening.md` asked for: its numbers were measured on rules 62, before city upkeep (rules 63). Same runner (`offense_ladder`, retired after `d85c40ab`) and arms, one Sparta seat against five built-in Hard AIs, the opening genes off and on, paired seed for seed:
 
 ```sh
 cargo build --release -p legatum-sim --example offense_ladder

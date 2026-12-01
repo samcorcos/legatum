@@ -276,7 +276,10 @@ impl Planner<'_> {
         u: &UnitView,
         f: &legatum_core::BattleForecast,
     ) -> i64 {
-        if self.faction != legatum_core::Faction::Sparta {
+        if self.faction != legatum_core::Faction::Sparta
+            || !self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
+            || data::unit_class(u.kind) != Some(legatum_core::UnitClass::Melee)
+        {
             return 0;
         }
         i64::from(f.win_chance.min(100)) * 20 * i64::from((data::UNIT_HP - u.hp).clamp(0, 100))
