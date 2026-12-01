@@ -189,9 +189,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         None if carries_rules_49_fields(&v) => upgrade_value_from_49(v),
         None | Some(50) | Some(51) | Some(52) | Some(53) | Some(54) | Some(55) | Some(56)
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
-        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72) => {
-            upgrade_value_from_50(v)
-        }
+        | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
+        | Some(73) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -414,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_73_saves_round_trip_and_a_version_72_save_is_refused() {
+    fn rules_74_saves_round_trip_and_a_version_73_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -470,7 +469,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":73"));
+        assert!(save.contains("\"save_version\":74"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -481,12 +480,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(72);
+        old["save_version"] = Value::from(73);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(72), current {}",
+                    "incompatible rules version: saved Some(73), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
