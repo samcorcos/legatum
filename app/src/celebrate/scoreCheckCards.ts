@@ -140,7 +140,7 @@ function ageLine(view: PlayerView, era: number): SheetLine {
   }
   const fresh = open.find((a) => a.era === newest);
   const older = open.filter((a) => a.era !== newest);
-  const progress = (a: (typeof open)[number]) => a.current >= a.target ? ' · met: scores at turn end' : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
+  const progress = (a: (typeof open)[number]) => a.current >= a.target ? ' · met, scores at turn end' : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
   const how = fresh ? `New card: ${fresh.card}${progress(fresh)}` : atOnce ? `New card: ${atOnce} · scored at once` : older[0] ? `${older[0].name} card: ${older[0].card}${progress(older[0])}` : 'Every Age so far is scored';
   const rest = fresh ? older : older.slice(1);
   const detail = rest.length
