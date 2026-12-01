@@ -3141,6 +3141,9 @@ dialog.settings-modal {
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-odds { padding: 3px 16px; }
   /* With a pooled counterattack line too it was still 1-2 px over at 1000x600, cutting off its last line: the feet give up 2 px each. */
   .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)):has(.forecast-assault) .forecast-foot { padding-bottom: 2px; }
+  /* A capture card at a city without Walls also drops the "cannot fire back" foot: no city-fire line shows, and the CI runner's
+     fonts set the card about 12 px taller than a desktop's, which cut its last line off at 1000x600. */
+  .forecast:has([data-testid='forecast-occupation-lock']) [data-testid='forecast-no-city-fire'] { display: none; }
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
