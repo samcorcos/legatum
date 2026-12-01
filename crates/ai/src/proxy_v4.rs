@@ -884,6 +884,7 @@ impl Diplomat<'_> {
                 to: team,
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             };
             let order = if target == Some(team) {
                 Order::DeclareWar {
@@ -895,6 +896,7 @@ impl Diplomat<'_> {
                     to: team,
                     kind: TreatyKind::Peace,
                     gold: 0,
+                    gold_per_turn: 0,
                 }
             } else if leave_target == Some(team) {
                 leave(team)

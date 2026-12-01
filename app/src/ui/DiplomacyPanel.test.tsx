@@ -386,3 +386,42 @@ it('shows an empire on the map from its known location', () => {
   expect(useGame.getState().focus?.hex).toEqual({ q: mine.pos.q + 6, r: mine.pos.r });
   expect(useGame.getState().diplomacyOpen).toBe(false);
 });
+
+it('renders a red spend chip for paid GPT, a green chip for asked GPT, and wires aria-describedby on GPT-only offers', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.diplomacy.deals = true;
+  view.diplomacy.proposals = [];
+  view.economy = { ...view.economy, gold: 120, gold_per_turn: { total: 10, parts: [['Cities', 10]] } };
+  view.diplomacy.actions = [
+    ...view.diplomacy.actions.filter((a) => !(a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'OpenBorders')),
+    { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, cost: 0, upkeep: 0, effective_turn: view.turn + 1, blocked_reason: null },
+  ];
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+
+  const gptGroup = container.querySelector('[data-testid=deal-gpt]')!;
+  const gptBtn = (text: string) => [...gptGroup.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
+
+  // "You pay" with no lump Gold (GPT-only offer): red spend chip + aria-describedby wired.
+  act(() => gptBtn('You pay').click());
+  const payOffer = labelled('Offer Open Borders')!;
+  const costChip = payOffer.querySelector<HTMLElement>('[data-gpt-cost-chip]')!;
+  expect(costChip).toBeTruthy();
+  expect(costChip.classList.contains('cost-chip')).toBe(true);
+  expect(costChip.classList.contains('cost-lead-chip')).toBe(false);
+  expect(costChip.textContent).toBe('−5 Gold a turn, 10 turns if accepted');
+  expect(payOffer.getAttribute('aria-describedby')?.split(/\s+/)).toContain(costChip.id);
+  expect(document.getElementById(costChip.id)).toBe(costChip);
+
+  // "You ask" with no lump Gold: green gain chip + aria-describedby wired.
+  act(() => gptBtn('You ask').click());
+  const askOffer = labelled('Offer Open Borders')!;
+  const gainChip = askOffer.querySelector<HTMLElement>('[data-gpt-gain-chip]')!;
+  expect(gainChip).toBeTruthy();
+  expect(gainChip.classList.contains('cost-lead-chip')).toBe(true);
+  expect(gainChip.classList.contains('gain-chip')).toBe(true);
+  expect(gainChip.textContent).toBe('+5 Gold a turn, 10 turns if accepted');
+  expect(askOffer.getAttribute('aria-describedby')?.split(/\s+/)).toContain(gainChip.id);
+  expect(document.getElementById(gainChip.id)).toBe(gainChip);
+});
+

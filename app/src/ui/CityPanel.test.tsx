@@ -725,7 +725,7 @@ it('collapses unavailable wonders by default and reveals their blockers when exp
   expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
 });
 
-it('tucks rival-completed wonders behind the disclosure while keeping buildable wonders inline', async () => {
+it('hides a wonder another empire completed, while keeping buildable wonders inline', async () => {
   const { client, city } = await greatWorkCity('India');
   const baseView = client.view(0);
   const rival = baseView.players.find((p) => p.id !== 0)!;
@@ -748,12 +748,14 @@ it('tucks rival-completed wonders behind the disclosure while keeping buildable 
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelectorAll('.production-choice.wonder-site').length).toBeGreaterThan(0);
   expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
-  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  act(() => toggle.click());
-  expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain(`Pyramids was completed by ${rival.faction}`);
+  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle');
+  if (toggle) act(() => toggle.click());
+  // It can never be built, so it is not listed at all, not even behind the disclosure.
+  expect(section.querySelector('[data-wonder="Pyramids"]')).toBeNull();
+  expect(section.textContent).not.toContain('Pyramids');
 });
 
-it('summarizes when another city is building a wonder or when the empire reached its wonder limit', async () => {
+it('summarizes when another city is building a wonder, and hides every wonder once the empire built its one', async () => {
   const { client, city } = await greatWorkCity('India');
   const baseView = client.view(0);
   const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
@@ -785,7 +787,7 @@ it('summarizes when another city is building a wonder or when the empire reached
   act(() => toggle.click());
   expect(section.querySelector('[data-wonder="Pyramids"] .prod-unavailable')?.textContent).toContain('Athens');
 
-  // Once the empire completes its world wonder, the disclosure states the limit reached.
+  // Once the empire completes its world wonder, no other wonder is listed: one line says why.
   const completedView: PlayerView = {
     ...baseView,
     cities: [cityWithoutWonders],
@@ -795,9 +797,10 @@ it('summarizes when another city is building a wonder or when the empire reached
   act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
 
   const completedSection = container.querySelector('.cp-great-works')!;
-  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(7);
-  const completedToggle = completedSection.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(completedToggle.textContent).toBe('Unavailable wonders (7) · Wonder limit reached');
+  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
+  expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
+  expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
+    .toBe("You built your world wonder: Pyramids. Capture a wonder's city to hold more.");
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {

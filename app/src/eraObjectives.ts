@@ -9,7 +9,7 @@ import type { Faction, ObjectiveFamily, PlayerView } from './types';
 export interface ObjectiveLine {
   slot: number;
   family: ObjectiveFamily;
-  /** The core's rule text, "Patrons: add a Library to 4 more cities". */
+  /** The core's rule text, such as "Patrons: have a Library in 4 cities". */
   text: string;
   current: number;
   target: number;
@@ -24,10 +24,6 @@ export interface ObjectiveLine {
   /** The rule behind the text, as the engine serializes it (a World Age card's price lives here). */
   objective?: { kind: string; [field: string]: unknown };
   scoredBy: number[];
-  countBaseline?: number | null;
-  countTotal?: number | null;
-  countingSinceTurn?: number | null;
-  restartEras: number[];
 }
 
 /** `open`: begun, unscored. `scored`: you took its VP. `preview`: no Age has begun yet. */
@@ -77,7 +73,6 @@ export function eraObjectivesFor(view: PlayerView, era: number): EraObjectives |
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const lines: ObjectiveLine[] = ev.objectives.map((o) => {
     const p = progress.find((x) => x.era === era && x.slot === o.slot);
-    const accounting = view.objective_accounting?.find(x => x.era === era && x.slot === o.slot);
     const target = p?.target ?? o.target;
     const current = p?.current ?? 0;
     return {
@@ -86,10 +81,6 @@ export function eraObjectivesFor(view: PlayerView, era: number): EraObjectives |
       kind: o.objective.kind,
       objective: o.objective,
       scoredBy: ev.scored_by.filter((s) => s.slot === o.slot).map((s) => s.player),
-      countBaseline: accounting?.baseline,
-      countTotal: accounting?.total,
-      countingSinceTurn: accounting?.counting_since_turn,
-      restartEras: accounting?.restart_eras ?? [],
     };
   });
   // An Age is open to every empire from the turn it begins.

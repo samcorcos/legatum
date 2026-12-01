@@ -36,23 +36,20 @@ async function fitLedger(page: Page, height: number) {
 for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  for (const aboutToScore of [false, true]) test(`objective accounting ${aboutToScore ? 'about to score' : 'midway'}`, async ({ page }) => {
+  for (const aboutToScore of [false, true]) test(`holding total ${aboutToScore ? 'about to score' : 'midway'}`, async ({ page }) => {
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
     const era = aboutToScore ? 3 : 2;
     const view = withV2(base, { era, scored: [], progress: aboutToScore ? { '3:1': [40, 40] } : { '2:1': [2, 4] } });
-    view.objective_accounting = [{ era, slot: 1, baseline: 9, total: aboutToScore ? 49 : 11,
-      counting_since_turn: 112, restart_eras: aboutToScore ? [2] : [] }];
     if (aboutToScore) view.objective_progress.find(p => p.era === 3 && p.slot === 1)!.ready = true;
     await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
     const sheet = await openLedger(page);
     const detail = sheet.locator(`#sl-detail-era-${era}`);
     const row = sheet.locator(`.sl-row[data-row="era-${era}"] button`);
     if (await row.getAttribute('aria-expanded') === 'false') await row.click();
-    await expect(detail.getByTestId('era-count-account')).toContainText(aboutToScore ? 'You had 9 population on turn 112; now 49.' : 'You had 9 cities on turn 112; now 11.');
-    if (aboutToScore) await expect(detail.getByTestId('era-count-restart')).toContainText('your Classical progress goes back to zero');
-    await detail.getByTestId(aboutToScore ? 'era-count-restart' : 'era-count-account').scrollIntoViewIfNeeded();
-    await expect(detail.getByTestId(aboutToScore ? 'era-count-restart' : 'era-count-account')).toBeInViewport();
+    const meter = detail.getByText(aboutToScore ? 'Population: 40 of 40 · met, scores at turn end' : 'Cities: 2 of 4', { exact: true });
+    await meter.scrollIntoViewIfNeeded();
+    await expect(meter).toBeInViewport();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, aboutToScore ? '80j-objectives-count-about-to-score' : '80i-objectives-count-midway');
   });
