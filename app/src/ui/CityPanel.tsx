@@ -943,8 +943,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       : baseItemName({ kind: 'Building', building: place.building! }, faction);
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {name}</p>
-      <p className="city-placement-instruction">Choose a tile for {name}: click a lit tile near {city.name}</p>
-      <p className="city-placement-note">{place.improvement ? 'Hover a lit tile to see its yield bonus.' : 'Hover a highlighted tile to see what it gives up.'}</p>
+      <p className="city-placement-instruction">Choose a tile for {name}: click a highlighted tile near {city.name}</p>
+      <p className="city-placement-note">{place.improvement ? 'Hover a highlighted tile to see its yield bonus.' : 'Hover a highlighted tile to see what it gives up.'}</p>
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;
   }
