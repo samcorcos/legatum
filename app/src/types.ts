@@ -722,14 +722,11 @@ export interface ObjectiveProgress {
   ready?: boolean | null;
 }
 
-/** Own gain-count totals and the other open eras affected by scoring. */
+/** Own holding total for a World Age card. */
 export interface ObjectiveAccounting {
   era: number;
   slot: number;
-  baseline: number;
   total: number;
-  counting_since_turn: number;
-  restart_eras: number[];
 }
 
 /** A team that has reached its VP target wins once it has held it this many consecutive turns (10 turns); dropping below resets the count. Public. */

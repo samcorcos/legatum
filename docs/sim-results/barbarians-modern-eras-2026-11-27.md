@@ -1,6 +1,6 @@
 # Barbarian Modern era comparison
 
-## Modern roster on master at rules 77 (2026-12-01; the branch measured as rules 78, landed as 79)
+## Modern roster on master at rules 77 (2026-12-01; the branch measured as rules 78, landed as 80)
 
 Paired seeds 8700001–8701000, eight empires, Hard, Standard speed, barbarians on, 1,000 games per arm, `legatum-sim --games 1000 --seed 8700001 --difficulty hard --barbarians true`. Control is master at rules 77 (`9da88266`); the candidate is the Modern-roster branch. Both arms finished with zero panics and no city lost to barbarians.
 

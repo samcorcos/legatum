@@ -258,7 +258,7 @@ fn cards_do_not_expire() {
 }
 
 #[test]
-fn only_what_is_done_after_the_reveal_counts() {
+fn fight_deeds_start_at_reveal_while_holdings_count_now() {
     let mut s = age_game(age_setup(2, |_| true));
     // Banked before the reveal: a hard capture, a walled capture, a city.
     found(&mut s, P1, at(3, 3));
@@ -267,15 +267,12 @@ fn only_what_is_done_after_the_reveal_counts() {
     f.walled = 2;
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
-    for card in [
-        Objective::HumbleTheMighty,
-        Objective::Breach,
-        Objective::Cities { n: 1 },
-    ] {
+    for card in [Objective::HumbleTheMighty, Objective::Breach] {
         assert_eq!(card.progress(&s, P1, 2), 0, "{}", card.text());
     }
-    found(&mut s, P1, at(9, 3));
     assert_eq!(Objective::Cities { n: 1 }.progress(&s, P1, 2), 1);
+    found(&mut s, P1, at(9, 3));
+    assert_eq!(Objective::Cities { n: 1 }.progress(&s, P1, 2), 2);
     s.player_mut(P1).fight.walled += 1;
     assert_eq!(Objective::Breach.progress(&s, P1, 2), 1);
 }
@@ -607,7 +604,8 @@ fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
     // Not entered yet: nothing is recorded.
     run(&mut s);
     assert_eq!(s.player(P0).eras.len(), 0);
-    // Entering era 2 (finishing the Ancient era) scores nothing: it counts only what comes after.
+    // Entering era 2 (finishing the Ancient era) scores nothing here: current holdings
+    // are still below this card's target.
     let last = TechId::Writing;
     s.player_mut(P0)
         .techs
@@ -629,9 +627,9 @@ fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
     assert!(
         !ev.iter()
             .any(|e| matches!(e, Event::EraObjectiveScored { .. })),
-        "an era is never scored by what the empire already held when it entered"
+        "the holdings are still short of the target"
     );
-    // Gaining what the Expand objective asks for after entering scores it.
+    // Holding what the Expand objective asks for scores it.
     gain_expand(&mut s, 2);
     let ev = run(&mut s);
     assert!(ev.iter().any(
@@ -649,17 +647,18 @@ fn an_age_is_scored_once_by_meeting_its_card_and_stays_open_otherwise() {
 }
 
 #[test]
-fn what_an_empire_held_when_an_age_began_does_not_count_for_it() {
+fn holdings_can_score_when_an_age_begins() {
     let mut s = age_game(age_setup(2, expand_card));
     gain_expand(&mut s, 2);
     know_eras_before(&mut s, P0, 1);
     let ev = run(&mut s);
     assert!(
-        !ev.iter()
-            .any(|e| matches!(e, Event::EraObjectiveScored { .. }))
+        ev.iter().any(
+            |e| matches!(e, Event::EraObjectiveScored { player, era: 2, .. } if *player == P0)
+        )
     );
     for o in era_objectives(&s.setup, 2) {
-        assert_eq!(o.progress(&s, P0, 2), 0, "{}", o.text());
+        assert!(o.progress(&s, P0, 2) >= o.target(), "{}", o.text());
     }
     // Before an Age begins, nothing counts for it either.
     for o in era_objectives(&s.setup, 3) {
@@ -668,7 +667,7 @@ fn what_an_empire_held_when_an_age_began_does_not_count_for_it() {
 }
 
 #[test]
-fn the_view_reports_the_count_baseline_total_turn_and_other_open_ages() {
+fn the_view_reports_current_holdings_without_resetting_other_ages() {
     let mut s = age_game(setup_where(|s| {
         expand_card(&era_objectives(s, 3)) && fight_card(&era_objectives(s, 2))
     }));
@@ -677,24 +676,18 @@ fn the_view_reports_the_count_baseline_total_turn_and_other_open_ages() {
     s.turn = 112;
     run(&mut s);
     let o = era_objectives(&s.setup, 3)[0];
-    let (base, total) = o
-        .count_accounting(&s, P0, 3)
-        .expect("Expand is a gain count");
+    let total = o.progress(&s, P0, 3);
     let accounting = crate::player_view(&s, P0).objective_accounting;
     let line = accounting
         .iter()
         .find(|p| p.era == 3 && p.slot == 0)
         .unwrap();
-    assert_eq!(
-        (line.baseline, line.total, line.counting_since_turn),
-        (base, total, 112)
-    );
-    assert_eq!(line.restart_eras, vec![2]);
+    assert_eq!(line.total, total);
     s.turn = 113;
     win_fights(&mut s, P0);
     run(&mut s);
     assert!(s.player(P0).eras[&2].scored.is_some());
-    assert_eq!(s.player(P0).eras[&3].counting_since, 113);
+    assert_eq!(o.progress(&s, P0, 3), total);
 }
 
 /// Pile up enough fights to meet any fight card.
@@ -710,7 +703,7 @@ fn fight_card(cards: &[Objective]) -> bool {
 }
 
 #[test]
-fn one_event_scores_one_age_and_an_older_open_age_needs_fresh_work() {
+fn one_event_scores_one_age_and_fight_progress_survives_another_score() {
     let mut s = age_game(setup_where(|s| {
         fight_card(&era_objectives(s, 2)) && fight_card(&era_objectives(s, 3))
     }));
@@ -729,17 +722,10 @@ fn one_event_scores_one_age_and_an_older_open_age_needs_fresh_work() {
         .collect();
     assert_eq!(scored, vec![2], "R2: one era a turn, the oldest first");
     assert!(s.player(P0).eras[&3].scored.is_none());
-    // R1: the fights that scored era 2 start nothing for era 3.
+    // The same deeds still count for era 3; R2 awards it on the next turn.
     for o in era_objectives(&s.setup, 3) {
-        assert_eq!(o.progress(&s, P0, 3), 0, "{}", o.text());
+        assert!(o.progress(&s, P0, 3) >= o.target(), "{}", o.text());
     }
-    assert!(
-        run(&mut s)
-            .iter()
-            .all(|e| !matches!(e, Event::EraObjectiveScored { .. }))
-    );
-    // Fresh fights score it.
-    win_fights(&mut s, P0);
     let ev = run(&mut s);
     assert!(
         ev.iter().any(
@@ -749,7 +735,7 @@ fn one_event_scores_one_age_and_an_older_open_age_needs_fresh_work() {
 }
 
 #[test]
-fn gains_count_from_the_last_age_score_for_cities_population_and_territory() {
+fn holdings_count_current_cities_population_and_territory_after_another_score() {
     let mut s = age_game(age_setup(2, fight_card));
     know_eras_before(&mut s, P0, 2);
     run(&mut s);
@@ -761,22 +747,23 @@ fn gains_count_from_the_last_age_score_for_cities_population_and_territory() {
     assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 2), 2);
     assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
     assert_eq!(Objective::Population { n: 24 }.progress(&s, P0, 3), 24);
-    // Scoring era 2 restarts the count for era 3, and losing a city is not a gain.
+    // Scoring era 2 leaves the era 3 holding totals alone.
     win_fights(&mut s, P0);
     run(&mut s);
     assert!(s.player(P0).eras[&2].scored.is_some());
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 0);
-    assert_eq!(Objective::Population { n: 24 }.progress(&s, P0, 3), 0);
-    assert_eq!(Objective::Territory { n: 1 }.progress(&s, P0, 3), 0);
+    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
+    assert_eq!(Objective::Population { n: 24 }.progress(&s, P0, 3), 24);
+    let territory = Objective::Territory { n: 1 }.progress(&s, P0, 3);
     found(&mut s, P0, at(3, 12));
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 1);
+    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 3);
     let gone = *s.cities.keys().next().unwrap();
     s.cities.remove(&gone);
-    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 0);
+    assert_eq!(Objective::Cities { n: 2 }.progress(&s, P0, 3), 2);
+    assert!(Objective::Territory { n: 1 }.progress(&s, P0, 3) >= territory);
 }
 
 #[test]
-fn a_buildings_objective_counts_cities_that_gained_the_building() {
+fn a_buildings_objective_counts_every_city_holding_the_building() {
     let mut s = two_players();
     let a = found(&mut s, P0, at(3, 3));
     found(&mut s, P0, at(9, 3));
@@ -791,18 +778,14 @@ fn a_buildings_objective_counts_cities_that_gained_the_building() {
         building: BuildingKind::Market,
         cities: 2,
     };
-    assert_eq!(
-        o.progress(&s, P0, 2),
-        0,
-        "the Market held at entry is not new"
-    );
+    assert_eq!(o.progress(&s, P0, 2), 1, "the Market held at entry counts");
     let b = *s.cities.keys().find(|c| **c != a).unwrap();
     s.cities
         .get_mut(&b)
         .unwrap()
         .buildings
         .insert(BuildingKind::Market);
-    assert_eq!(o.progress(&s, P0, 2), 1);
+    assert_eq!(o.progress(&s, P0, 2), 2);
 }
 
 fn give_era_points(state: &mut GameState, player: PlayerId, points: u8) {

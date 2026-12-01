@@ -90,7 +90,7 @@ The Hunter-Killer, Stealth Fighter and Stealth Bomber each have the full set (`-
 
 ## Barbarians
 
-Barbarian camps field the melee and ranged lines through the Modern era as half the living empires learn each unit's technology, plus the camp's Scout (`crates/core/src/rules/barbarians.rs::unit_kinds`). The six kinds below have their own painted raider; the later-era kinds (Arquebusier, Rifleman, Field Cannon, Trench Infantry, Howitzer, Infantry, Artillery, Mechanised Infantry, Rocket Artillery) draw their ordinary figure on the barbarian base until their raiders land (2026-11-01; roster extended in rules 79):
+Barbarian camps field the melee and ranged lines through the Modern era as half the living empires learn each unit's technology, plus the camp's Scout (`crates/core/src/rules/barbarians.rs::unit_kinds`). The six kinds below have their own painted raider; the later-era kinds (Arquebusier, Rifleman, Field Cannon, Trench Infantry, Howitzer, Infantry, Artillery, Mechanised Infantry, Rocket Artillery) draw their ordinary figure on the barbarian base until their raiders land (2026-11-01; roster extended in rules 80):
 
 | Slug | Subject |
 | --- | --- |
