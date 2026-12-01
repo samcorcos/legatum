@@ -48,15 +48,36 @@ The existing `scaled_for` lobby adjustment still multiplies these eight-empire
 targets by 12% per missing empire. Fight cards retain their since-reveal
 accounting and targets.
 
-## Integrated branch check
+## Integrated branch check and the last two Patrons cards
 
-A second run used 512 eight-empire Hard games, seeds 9,280,001–9,280,512,
-on `5ac4534e6` (rules 68, including the current public master at the time).
-All 512 games finished without a panic; the median game length was 199 turns.
-Of empires with an Age 9 sample 25 turns after entry, none of 579 held a
-Research Lab. Across the whole game, 4% of empires that drew the Age 9
-Research Lab card eventually scored it; 14% scored the Age 8 one-Lab card.
-The two-Lab target is therefore possible but rarely achieved and remains a
-balance concern. The current run supports keeping the first target study as a
-starting calibration, not treating it as a final balance result. Its full
-report is retained outside the repository at
+A second Codex run (512 games on rules 68) found the Age 9 two-Lab card scored by
+4% of empires that drew it. The branch was then moved onto rules 78 and measured
+again in the cloud: 512 eight-empire Hard games, seeds 9,280,001–9,280,512, median
+game length 191 turns. "Met" counts every Age entrant whose holdings ever reached
+the card, drawn or not; "scored" counts entrants that scored the card when it was
+the drawn one (so the AI was pursuing it).
+
+| Age | Card | Met (all entrants) | Scored when drawn |
+|---:|---|---:|---:|
+| 8 | Research Lab in 1 city | 1.6% | 5.1% (156 draws) |
+| 9 | Research Lab in 2 cities | 1.1% | 4.3% (23 draws) |
+
+The Lab cards were dead options. A Research Lab needs Electronics, a city of
+size 8 and Oil or Coal supply (an idle Lab does not count), and only 0.5% of
+empires held one when Age 8 opened. The other cards of those Ages were met by
+12–41% (Age 8) and 4–33% (Age 9) of entrants.
+
+Both cards now ask for Universities, which a Research Lab also satisfies. At
+Age 8 entry, 10.8% of empires already held a University in 3 cities and 16.6%
+did 25 turns later; at Age 9 entry, 9.0% held one in 4 cities. Re-run on the
+same seeds:
+
+| Age | Card | Met (all entrants) | Scored when drawn |
+|---:|---|---:|---:|
+| 8 | University in 3 cities | 17.1% | 19.9% (156 draws) |
+| 9 | University in 4 cities | 13.2% | 13.0% (23 draws) |
+
+Both now sit inside the range of their Age's other cards. The pair keeps the
+rule that the later Age asks for more of the same building, and asks for more
+than the Age 5 card (University in 2 cities). Age 9 draws are few, so its rate
+is a rough figure. Ages 2–7 are unchanged by this retune.

@@ -266,8 +266,11 @@ fn cities_held(era: u8) -> u16 {
 
 /// The peaceful cards of an Age (era 2..9): Patrons (a building that every faction can raise:
 /// the Library line, or the Bank in the Machine Age and World War), Prosperity (population) and
-/// Frontier (territory), so an empire at peace always has a card it can work towards. The current
-/// counts are calibrated against holdings 25 turns after the Age opens in eight-empire games.
+/// Frontier (territory), so an empire at peace always has a card it can work towards. The counts
+/// are calibrated against holdings 25 turns after the Age opens in eight-empire games. The last
+/// two Ages ask for more Universities rather than Research Labs: a Lab needs Electronics, size 8
+/// and Oil or Coal supply, and almost no empire holds one by then
+/// (`docs/sim-results/era-objectives/totals.md`).
 fn peaceful_cards(era: u8) -> [Objective; 3] {
     let (building, cities, population, tiles) = match era {
         2 => (BuildingKind::Library, 1, 10, 28),
@@ -276,8 +279,8 @@ fn peaceful_cards(era: u8) -> [Objective; 3] {
         5 => (BuildingKind::University, 2, 43, 86),
         6 => (BuildingKind::Bank, 1, 54, 103),
         7 => (BuildingKind::Bank, 2, 59, 109),
-        8 => (BuildingKind::ResearchLab, 1, 64, 114),
-        _ => (BuildingKind::ResearchLab, 2, 71, 126),
+        8 => (BuildingKind::University, 3, 64, 114),
+        _ => (BuildingKind::University, 4, 71, 126),
     };
     [
         O::Buildings { building, cities },
