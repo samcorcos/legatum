@@ -23,7 +23,6 @@ export type Tier = 'minor' | 'notable' | 'major' | 'legendary';
 export type Counter = 'gold' | 'science' | 'population' | 'vp';
 export const TIER_ORDER: Record<Tier, number> = { minor: 0, notable: 1, major: 2, legendary: 3 };
 export const DURATION: Record<Tier, number> = { minor: 1000, notable: 3500, major: 5000, legendary: 6000 };
-export const OWN_HEIR_BIRTH_TITLE = 'The Heir lives';
 export const RAIDER_SACK_KICKER = 'A city sacked';
 /**
  * The engraved emblem a reward kind wears on its card (`assets/rewards/`). A faction goal wears its goal mark
@@ -246,7 +245,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       deltas: owner === viewer ? value.deltas : [],
     });
   };
-  // A card every empire sees about another empire (a rival's Heir, Colonia or Royal Tomb): it wears that empire's crest.
+  // A card every empire sees about another empire (a rival's Colonia, Royal Tomb or Walls of Constantinople): it wears that empire's crest.
   const publicCard = (index: number, owner: PlayerId, value: Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'>) => {
     const player = after.players.find((p) => p.id === owner);
     if (player) out.push({ ...value, id: `${after.turn}:${index}:${owner}`, eventIndex: index, owner, faction: player.faction, partner: false, ...(unknown(owner) ? { unknown: true } : {}) });
@@ -289,18 +288,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           gains: [{ icon: e.gold ? 'yield-gold' : 'yield-science', text: reward }],
           art: wonderArt(e.wonder, 'a'),
         }); break;
-      }
-      // A rival's Heir is born: every other empire is told which city, and where he stands (his position is public). One card, once.
-      case 'HeirBorn': {
-        if (team.has(e.owner)) break; // Byzantium's own team has the Heir card.
-        const player = after.players.find((p) => p.id === e.owner);
-        if (!player) break;
-        const vp = factionGoalVp('Byzantium');
-        out.push({ id: `${after.turn}:${i}:${e.owner}`, eventIndex: i, tier: 'major', owner: e.owner, faction: player.faction, partner: false, at: e.at,
-          ...(unknown(e.owner) ? { unknown: true } : {}), title: 'Heir born', kicker: unknown(e.owner) ? 'An unknown empire’s Heir' : 'Byzantium’s Heir',
-          effect: `Born in ${e.city_name} · be at War, then capture him to score ${vp} VP`, lore: 'An imperial claim walks the land. Whoever holds him scores.',
-          details: ['His position is public every turn, on the map and the minimap. Move a military unit onto his tile to capture him: you must be at War with his holder.'],
-          deltas: [], unit: { kind: 'HeirToTheThrone', faction: 'Byzantium' } }); break;
       }
       case 'RuinExplored': {
         const text = ruinText(e.reward, cityName, faction(e.owner));
@@ -431,8 +418,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           details: [e.objective] }); break;
       }
       // A Live goal regained is a normal report line, not the legendary first completion.
-      // The Byzantium's held goal changes hands: capturing the Heir is a big moment for the captor, losing him a sober card
-      // for the loser (the premium tier of a captured city); a plain retake by the Byzantium is a major card too.
       case 'FactionGoalCompleted': {
         const goalKind = goalCityKindOf(e.faction);
         if (goalKind) {
@@ -470,25 +455,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           }
           break;
         }
-        if (e.faction === 'Byzantium') {
-          const from = events.find((x): x is Extract<Event, { type: 'FactionGoalLost' }> => x.type === 'FactionGoalLost' && x.faction === 'Byzantium')?.player ?? null;
-          if (faction(e.player) !== 'Byzantium') {
-            push(i, e.player, { tier: 'major', at: capital(e.player), title: 'The Heir is taken', kicker: from === null ? 'The Heir is freed' : 'A rival’s heir, captured',
-              effect: `+${e.vp} VP · you hold the Heir`, lore: 'An imperial claim now travels under a new banner.',
-              details: ['Whoever holds the Heir scores Byzantium’s goal. A rival that captures him takes the points.'], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'captured' });
-          } else if (e.again || from !== null) {
-            push(i, e.player, { tier: 'major', at: capital(e.player), title: 'The Heir is retaken', effect: `+${e.vp} VP · the Heir is yours again`,
-              lore: 'The imperial heir has returned.', details: [], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'captured' });
-          } else {
-            // His birth is announced to every empire and his position is public from now on: this is the one card for it (the HeirBorn event adds the city).
-            const born = events.find((x): x is Extract<Event, { type: 'HeirBorn' }> => x.type === 'HeirBorn' && x.owner === e.player);
-            push(i, e.player, { tier: 'legendary', at: born?.at ?? capital(e.player), title: OWN_HEIR_BIRTH_TITLE, kicker: born ? `Your Heir is born in ${born.city_name}` : undefined, effect: `+${e.vp} VP while you hold him`,
-              lore: 'The promise has a face. Keep him.',
-              details: born ? ['Every empire was told where he was born, and his position is public every turn: keep him safe.', 'A rival that captures him scores the points instead.'] : ['A rival that captures him scores the points instead.'],
-              deltas: [{ counter: 'vp', amount: e.vp }], unit: { kind: 'HeirToTheThrone', faction: 'Byzantium' } });
-          }
-          break;
-        }
         if (e.faction === 'Mongols') {
           const from = events.find((x): x is Extract<Event, { type: 'FactionGoalLost' }> => x.type === 'FactionGoalLost' && x.faction === 'Mongols')?.player ?? null;
           const hall = after.courier_halls?.find((h) => h.holder === e.player);
@@ -514,6 +480,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           break;
         }
         if (e.again) break;
+        if (e.faction === 'Byzantium') {
+          push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The Walls of Constantinople', kicker: 'They stand',
+            effect: `+${e.vp} VP while they stand`, lore: 'A moat, two lines of walls and a hundred towers: for centuries they held the city.',
+            details: ['Their Walls bar grows with each era and mends itself after 2 turns without an attack.', 'If the city is captured, they are destroyed.'],
+            deltas: [{ counter: 'vp', amount: e.vp }], building: 'WallsOfConstantinople' });
+          break;
+        }
         if (e.faction === 'Sparta') {
           push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The veterans are honoured', effect: `Honour the Veterans complete · +${e.vp} VP, kept for good`,
             lore: 'Those who earned their rest were given it. The living inherit what they won.', details: ['Three veterans retired in the Agoge’s keeping.'], deltas: [{ counter: 'vp', amount: e.vp }], building: 'Agoge' });
@@ -578,11 +551,9 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'hall', building: 'YamRelayStation' }); break;
         }
         if (e.faction !== 'Byzantium') break;
-        const to = events.find((x): x is Extract<Event, { type: 'FactionGoalCompleted' }> => x.type === 'FactionGoalCompleted' && x.faction === 'Byzantium')?.player ?? null;
-        push(i, e.player, { tier: 'major', at: capital(e.player), title: to === null ? 'The Heir is lost' : 'The Heir is taken from you', kicker: 'A loss',
-          effect: `−${e.vp} VP · ${to === null ? 'the Heir is lost' : `the Heir is held by ${empire(to)}`}`, lore: 'What was yours walks under another banner.',
-          details: to === null ? ['Nobody scores Byzantium’s goal until the Heir is held again.'] : ['A military unit entering his tile retakes him, and the points return with him.'],
-          deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'captured' }); break;
+        push(i, e.player, { tier: 'major', at: capital(e.player), title: 'The Walls of Constantinople are destroyed', kicker: 'A loss',
+          effect: `−${e.vp} VP · they fell with the city`, lore: 'The walls that held for centuries are rubble.',
+          details: ['Retake the city and build them again to score again.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, building: 'WallsOfConstantinople' }); break;
       }
       // Byzantium's Buy a city (core `buy_city`): a sale is never just a report line, for the buyer or the seller.
       case 'CityOfferEnded': {

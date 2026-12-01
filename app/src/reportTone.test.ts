@@ -57,10 +57,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CallLapsed: [
     ['no answer', ev({ type: 'CallLapsed', effective_turn: 7, reason: 'No answer: the Alliance and the Peace stand', call: { id: 9, team: 0, ally: 2, target: 3, created_turn: 5, respond_by: 6, alliance_version: 1, war_version: 1 } }), 'neutral'],
   ],
-  HeirBorn: [
-    ['your Heir', ev({ type: 'HeirBorn', city: 1, owner: 0, city_name: 'Constantinople', at: { q: 3, r: 3 } }), 'good'],
-    ['a rival\'s Heir', ev({ type: 'HeirBorn', city: 1, owner: 2, city_name: 'Pella', at: { q: 3, r: 3 } }), 'neutral'],
-  ],
   CityOfferMade: [
     ['you are buying', ev({ type: 'CityOfferMade', city: 1, buyer: 0, seller: 2, escrow: 400, ends_turn: 15 }), 'good'],
     ['a rival buys your city', ev({ type: 'CityOfferMade', city: 1, buyer: 2, seller: 0, escrow: 400, ends_turn: 15 }), 'bad'],
@@ -76,10 +72,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CapitalFell: [
     ['you took it all', ev({ type: 'CapitalFell', player: 2, captor: 0, capital: 1, cities: [4, 5] }), 'good'],
     ['you lost it all', ev({ type: 'CapitalFell', player: 0, captor: 2, capital: 1, cities: [4] }), 'bad'],
-  ],
-  HeirRefuge: [
-    ['your Heir saved the empire', ev({ type: 'HeirRefuge', player: 0, captor: 2, capital: 1, refuge: 4 }), 'good'],
-    ['a rival\'s Heir saved it', ev({ type: 'HeirRefuge', player: 2, captor: 0, capital: 1, refuge: 4 }), 'neutral'],
   ],
   TreatyActivated: [['alliance', ev({ type: 'TreatyActivated', relation: relation({ state: 'Alliance', guarantee_until: 0, security: { id: 3, started_turn: 12, protected_until: 22 } }) }), 'neutral']],
   BordersOpened: [['open borders', ev({ type: 'BordersOpened', a: 0, b: 2, effective_turn: 12 }), 'neutral']],

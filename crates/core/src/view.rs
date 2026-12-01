@@ -394,9 +394,6 @@ pub struct UnitView {
     pub siege_offer: Option<SiegeOffer>,
     pub sight: Option<i32>,
     pub resting_heal: Option<Breakdown>,
-    /// An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heir_of: Option<PlayerId>,
     /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pillage: Option<PillagePreview>,
@@ -815,6 +812,14 @@ pub struct CityView {
     /// The city is building Walls. Public at the city, including through fog, like a wonder site.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_building: bool,
+    /// The Walls of Constantinople stand here (public, like Great Works): the Walls bar is
+    /// `combat::CONSTANTINOPLE_WALLS_HP` at its level and recovers on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub constantinople_walls: bool,
+    /// The Walls of Constantinople under construction here (public through fog, like a wonder
+    /// site): 1 footings, 2 half built, 3 nearly done; 0 when they are not being built.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub constantinople_walls_stage: u8,
     /// Currently in sight (otherwise only identity and ownership are current).
     pub visible: bool,
     pub detail: Option<Shared<CityDetail>>,
@@ -867,8 +872,12 @@ impl CityView {
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
-            walls_hp: combat::walls_hp(city.walls_level, city.walls_damage),
-            walls_max_hp: combat::walls_max_hp(city.walls_level),
+            walls_hp: combat::walls_hp_with(
+                city.walls_level,
+                city.walls_damage,
+                city.constantinople_walls,
+            ),
+            walls_max_hp: combat::walls_max_hp_with(city.walls_level, city.constantinople_walls),
             citadel: city.citadel,
             star_fort: city.star_fort,
             has_workshop: city.has_workshop,
@@ -877,9 +886,29 @@ impl CityView {
             great_works: Vec::new(),
             construction: None,
             walls_building: false,
+            constantinople_walls: city.constantinople_walls,
+            constantinople_walls_stage: 0,
             visible,
             detail: detail.map(Shared::from),
         }
+    }
+}
+
+/// The Walls of Constantinople's public construction stage in `c` (`CityView`): 0 when they are
+/// not being built, else 1 footings, 2 half built (40% of the cost), 3 nearly done (75%).
+fn constantinople_walls_stage(state: &GameState, c: &crate::state::City) -> u8 {
+    let item = ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    };
+    if c.producing != Some(item) {
+        return 0;
+    }
+    let cost = economy::city_production_cost(state, c, item).max(1);
+    let progress = c.production_stored.max(0) as i64 * 1000 / cost as i64;
+    match progress {
+        p if p >= 750 => 3,
+        p if p >= 400 => 2,
+        _ => 1,
     }
 }
 
@@ -2045,8 +2074,6 @@ pub fn player_view_cached(
             state.team_of(u.owner) == team
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
-                // The Heir's position is public to every empire, in fog too (user, 2026-10-22).
-                || u.kind == UnitKind::HeirToTheThrone
         })
         .map(|u| unit_view(state, me, u, supply.as_ref()))
         .collect();
@@ -2139,6 +2166,8 @@ pub fn player_view_cached(
                     building: BuildingKind::Walls | BuildingKind::UpgradeWalls
                 })
             );
+            observed.constantinople_walls = c.has_constantinople_walls();
+            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
             if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
                 let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
                 let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
@@ -2519,6 +2548,8 @@ pub fn observer_view(state: &GameState) -> PlayerView {
                     building: BuildingKind::Walls | BuildingKind::UpgradeWalls
                 })
             );
+            observed.constantinople_walls = c.has_constantinople_walls();
+            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
             if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
                 let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
                 let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
@@ -2642,7 +2673,6 @@ fn unit_view(
                 )
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
-        heir_of: u.heir_of,
         pillage: own
             .then(|| crate::rules::units::pillage_preview(state, me, u))
             .flatten(),
@@ -4094,14 +4124,7 @@ pub(crate) mod tests {
     fn standings_sum_teams() {
         let mut s = test_state(24, 16);
         s.players[1].faction_goal_done = true;
-        // The Remnant's goal is held by whoever holds its Heir: here the Remnant itself.
-        let heir = crate::game::spawn_unit(
-            &mut s,
-            P1,
-            UnitKind::HeirToTheThrone,
-            Hex::from_offset(3, 3),
-        );
-        s.units.get_mut(&heir).unwrap().heir_of = Some(P1);
+        // The Remnant's goal (a live goal) scores while its flag stands.
         s.turn = 42;
         let v = player_view(&s, P0);
         assert_eq!(v.standings.len(), 7);

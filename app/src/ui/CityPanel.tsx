@@ -266,8 +266,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>
       </div>)}
       {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{TOMB_CITY_NOTE}</span></div>}
-      {/* The fall of Constantinople: a Byzantine capital (or the Heir's refuge) says what taking it does, to everyone. */}
-      {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="unit-heirtothethrone" size={16} /><span>{fallLine}</span></div>}
+      {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
+      {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
       {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">

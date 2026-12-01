@@ -180,9 +180,12 @@ pub const CITY_UPKEEP_FREE: i32 = 6;
 pub const CITY_UPKEEP_RATE_CAP: i32 = 4;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
-/// The Heir's Production cost (provisional, to calibrate): expensive on purpose, and the Byzantium
-/// can keep only one (`goals`).
+/// The retired Heir's old Production cost; it stays only so records from before rules 81 load
+/// (`UnitKind::HeirToTheThrone`). No empire can train it.
 pub const HEIR_COST: i32 = 800;
+/// The Walls of Constantinople's Production cost (rules 81, #487; provisional, like the Yam Relay
+/// Station's): one per Byzantium, only in its original capital, never bought.
+pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 /// The Yam Relay Station's Production cost (provisional, to calibrate): pricey, one per Mongols
 /// empire, and it opens the holder's whole land to every empire.
 pub const YAM_RELAY_STATION_COST: i32 = 600;
@@ -858,7 +861,7 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         StarFort => (320, Yields::new(0, 0, 0, 0), 5, Some(TechId::Machinery)),
         // Adds +50 to the Walls bar (`combat::WALLS_HP_PER_LEVEL`), not strength.
         UpgradeWalls => (240, Yields::ZERO, 0, None),
-        // World wonders (the roster approved in #499, rules 81): one per era, each worth the same
+        // World wonders (the roster approved in #499, rules 82): one per era, each worth the same
         // 2 held VP, so prices follow one era curve (rules 50, about x1.13 an era; the slots kept
         // their prices, and the two new eras sit between the Machine Age's 720 and the Future's 900
         // so a later wonder is never cheaper). Each adds one yield that fits what it let its people
@@ -890,6 +893,14 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         Fab18 => (900, Yields::new(0, 4, 0, 0), 0, Some(TechId::Robotics)),
         YamRelayStation => (YAM_RELAY_STATION_COST, Yields::ZERO, 0, None),
         ImperialDiwan => (IMPERIAL_DIWAN_COST, Yields::ZERO, 0, Some(TechId::Currency)),
+        // The Walls of Constantinople: no yields or strength of their own; they keep the city's
+        // Walls at the era's level with a larger bar (`combat::walls_max_hp_with`).
+        WallsOfConstantinople => (
+            CONSTANTINOPLE_WALLS_COST,
+            Yields::ZERO,
+            0,
+            Some(TechId::Engineering),
+        ),
         Roadworks => (
             ROADWORKS_COST,
             Yields::new(0, 0, 1, 0),
@@ -1409,9 +1420,16 @@ pub fn faction_excluded_building(faction: Faction, building: BuildingKind) -> Op
         (f, BuildingKind::ImperialDiwan) if f != Faction::India => {
             Some("Only India can build the Imperial Diwan")
         }
+        (f, BuildingKind::WallsOfConstantinople) if f != Faction::Byzantium => {
+            Some(CONSTANTINOPLE_WALLS_REASON)
+        }
         _ => None,
     }
 }
+
+/// The reason another people cannot build the Walls of Constantinople.
+pub const CONSTANTINOPLE_WALLS_REASON: &str =
+    "Only Byzantium can build the Walls of Constantinople";
 
 /// The reason the Mongols cannot raise the Walls line (rules 57: never).
 pub const MONGOL_WALLS_REASON: &str = "The Mongols never build Walls";
@@ -1462,9 +1480,10 @@ pub fn available_to_faction_rules(
         } => faction != Faction::Egypt || off.contains(FactionRule::EgyptNile),
         // Every empire can run a Gold or Science project (Sam, 2026-11-22); Germany's rate is better.
         ProductionItem::Project { .. } => true,
+        // Retired (rules 81): no empire trains the Heir.
         ProductionItem::Unit {
             unit: UnitKind::HeirToTheThrone,
-        } => faction == Faction::Byzantium,
+        } => false,
         ProductionItem::Unit { unit } => {
             (faction != Faction::Rome
                 || unit != UnitKind::Settler
@@ -1492,6 +1511,7 @@ pub fn available_to_faction_rules(
                 || building == BuildingKind::Agoge
                 || building == BuildingKind::YamRelayStation
                 || building == BuildingKind::ImperialDiwan
+                || building == BuildingKind::WallsOfConstantinople
                 || building == BuildingKind::AirDefence
                 || building == BuildingKind::UpgradeWalls
                 || building_stats_for_rules(off, faction, building).city_strength > 0
@@ -1625,6 +1645,7 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::StockExchange => "Stock Exchange",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
+        BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
     }
 }
 
@@ -1943,9 +1964,12 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             building: BuildingKind::YamRelayStation,
             ..
         } => "Only Mongols can build the Yam Relay Station".into(),
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        } => CONSTANTINOPLE_WALLS_REASON.into(),
         ProductionItem::Unit {
             unit: UnitKind::HeirToTheThrone,
-        } => "Only Byzantium can train a Heir to the Throne".into(),
+        } => "No people trains the Heir to the Throne".into(),
         _ => format!("Does nothing for {}", faction_name(faction)),
     })
 }

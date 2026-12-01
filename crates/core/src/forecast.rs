@@ -399,7 +399,6 @@ pub fn forecast_air_strike(
         siege_offer: None,
         sight: None,
         resting_heal: None,
-        heir_of: None,
         pillage: None,
     };
     let mut with_plane = view.clone();

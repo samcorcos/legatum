@@ -203,8 +203,10 @@ pub enum UnitKind {
     Crossbowman,
     #[serde(alias = "AssaultTrooper")]
     Musketman,
-    /// The Byzantium's Heir: an expensive, unbuyable civilian whose holder scores Byzantium's
-    /// goal (`goals`). Only the Byzantium can train him.
+    /// Retired (rules 81, #487): Byzantium's former Heir. No empire can train it and no rule reads
+    /// it; the variant (and its place in `ALL`, whose indices are pinned) stays only so records
+    /// written before rules 81 still load (an old Heir is an ordinary 2-move civilian). The
+    /// concept is archived in `docs/archive/byzantine-heir.md`.
     #[serde(alias = "Heir")]
     HeirToTheThrone,
     /// Mounted line (era overhaul phase A2): Horseman, Cataphract, Knight, Cuirassier, Cavalry, Tank,
@@ -335,9 +337,9 @@ pub enum BuildingKind {
     Walls,
     /// Repeatable production choice; completed levels live on the city, not in `buildings`.
     UpgradeWalls,
-    // World wonders (the roster approved in #499, rules 81). A replaced wonder's old name loads as
+    // World wonders (the roster approved in #499, rules 82). A replaced wonder's old name loads as
     // its era's new wonder (`Pyramids` as the Marib Dam, ...), so archived states and tapes from
-    // before rules 81 still decode for analysis tooling; the game itself refuses old saves.
+    // before rules 82 still decode for analysis tooling; the game itself refuses old saves.
     /// Library of Alexandria (Classical). Kept as `GreatLibrary`, the key its art and film use.
     #[serde(alias = "RelayUplink")]
     GreatLibrary,
@@ -399,6 +401,11 @@ pub enum BuildingKind {
     /// Air Defence (Guided Missiles, Modern): intercepts air strikes on its own city like a
     /// Fighter on guard there, without using a hangar slot.
     AirDefence,
+    /// Byzantium's Walls of Constantinople (rules 81, #487): buildable only in its original
+    /// capital. They keep that city's Walls at Byzantium's era level with a much larger bar that
+    /// recovers after two turns without attack; a breach knocks the Walls down but not these,
+    /// and a capture destroys them. While they stand Byzantium holds its goal (`goals`).
+    WallsOfConstantinople,
     /// Bletchley Park (World War): a world wonder.
     BletchleyPark,
     /// Kennedy Space Center (Modern): a world wonder.
@@ -406,7 +413,7 @@ pub enum BuildingKind {
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 29] = [
+    pub const ALL: [BuildingKind; 30] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -434,6 +441,7 @@ impl BuildingKind {
         BuildingKind::StockExchange,
         BuildingKind::Supermarket,
         BuildingKind::AirDefence,
+        BuildingKind::WallsOfConstantinople,
         BuildingKind::BletchleyPark,
         BuildingKind::KennedySpaceCenter,
     ];

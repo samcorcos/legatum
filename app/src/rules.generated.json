@@ -37,6 +37,7 @@
     "UpgradeWalls": "Upgrade Walls",
     "VenetianArsenal": "Venetian Arsenal",
     "Walls": "Walls",
+    "WallsOfConstantinople": "Walls of Constantinople",
     "Workshop": "Workshop",
     "YamRelayStation": "Yam Relay Station"
   },
@@ -358,6 +359,18 @@
       "cost": 100,
       "requires": "Masonry",
       "warBuilding": true,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      }
+    },
+    "WallsOfConstantinople": {
+      "cityStrength": 0,
+      "cost": 600,
+      "requires": "Engineering",
+      "warBuilding": false,
       "yields": {
         "food": 0,
         "gold": 0,
@@ -1427,6 +1440,19 @@
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 3,
+  "constantinopleWallsHp": [
+    300,
+    350,
+    450,
+    550,
+    900,
+    1250,
+    1750,
+    2300,
+    2800
+  ],
+  "constantinopleWallsQuietTurns": 2,
+  "constantinopleWallsRecoveryPercent": 10,
   "decadence": {
     "powerWindowTurns": 50
   },
@@ -1805,6 +1831,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -2148,6 +2186,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -2505,6 +2555,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -2855,6 +2917,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -3198,6 +3272,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -3555,6 +3641,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -3898,6 +3996,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -4255,6 +4365,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -4605,6 +4727,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -4948,6 +5082,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -5305,6 +5451,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -5347,9 +5505,9 @@
       "vp": 2
     },
     "Byzantium": {
-      "kind": "Held",
-      "label": "Heir to the Throne held",
-      "rule": "Heir",
+      "kind": "Live",
+      "label": "Walls of Constantinople standing",
+      "rule": "Walls",
       "target": 1,
       "vp": 2
     },
@@ -5602,16 +5760,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -5974,16 +6122,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -6347,16 +6485,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -6718,16 +6846,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -7091,16 +7209,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -7462,16 +7570,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -7835,16 +7933,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -8206,16 +8294,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -8579,16 +8657,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -8951,16 +9019,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -9322,16 +9380,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -9737,7 +9785,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9776,7 +9823,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9815,7 +9861,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9854,7 +9899,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9893,7 +9937,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9932,7 +9975,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9971,7 +10013,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10010,7 +10051,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10049,7 +10089,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10088,7 +10127,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10127,7 +10165,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10694,6 +10731,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -11037,6 +11086,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -11394,6 +11455,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -11737,6 +11810,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -12094,6 +12179,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -12444,6 +12541,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -12787,6 +12896,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -13144,6 +13265,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -13487,6 +13620,18 @@
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -13844,6 +13989,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -14194,6 +14351,18 @@
           "science": 0
         }
       },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Workshop": {
         "cityStrength": 0,
         "cost": 60,
@@ -14371,16 +14540,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -14744,16 +14903,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -15115,16 +15264,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -15488,16 +15627,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -15859,16 +15988,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -16232,16 +16351,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -16603,16 +16712,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -16976,16 +17075,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -17347,16 +17436,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -17720,16 +17799,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -18091,16 +18160,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -20768,7 +20827,6 @@
     "EarlyTank": "Early Tank",
     "FieldCannon": "Field Cannon",
     "Fighter": "Fighter",
-    "HeirToTheThrone": "Heir to the Throne",
     "Horseman": "Horseman",
     "Howitzer": "Howitzer",
     "HunterKiller": "Hunter-Killer",
@@ -20799,7 +20857,6 @@
     "Pikeman",
     "Crossbowman",
     "Musketman",
-    "HeirToTheThrone",
     "Horseman",
     "Knight",
     "Cavalry",
@@ -21055,21 +21112,6 @@
       "siegeBonus": 0,
       "strength": 103,
       "upgradesTo": "JetFighter"
-    },
-    "HeirToTheThrone": {
-      "class": null,
-      "cost": 800,
-      "designRanged": 0,
-      "designStrength": 0,
-      "eraTier": 0,
-      "military": false,
-      "moves": 2,
-      "range": 0,
-      "ranged": 0,
-      "requires": null,
-      "siegeBonus": 0,
-      "strength": 0,
-      "upgradesTo": null
     },
     "Horseman": {
       "class": "Mounted",

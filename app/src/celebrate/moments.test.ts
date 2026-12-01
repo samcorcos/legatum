@@ -444,26 +444,15 @@ describe('reward emblems and gain lists', () => {
     });
   });
 
-  describe('Byzantium’s held goal (the Heir)', () => {
+  describe('Byzantium’s live goal (the Walls of Constantinople)', () => {
     const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'Byzantium', vp: 2 });
     const got = (player: number, again?: boolean): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Byzantium', vp: 2, ...(again ? { again } : {}) });
-    it('capturing him is a major card with +2 VP; the loser’s card is a sober loss', () => {
-      const mine = map([got(0), lost(2)]);
-      expect(mine).toHaveLength(1);
-      expect(mine[0]).toMatchObject({ tier: 'major', title: 'The Heir is taken', deltas: [{ counter: 'vp', amount: 2 }] });
-      const theirs = map([got(2), lost(1)]);
-      expect(theirs).toHaveLength(1);
-      expect(theirs[0]).toMatchObject({ tier: 'major', loss: true, partner: true, owner: 1 });
-      expect(theirs[0].effect).toContain('−2 VP');
+    it('building them is the legendary moment; a rebuild is a report line; losing them is a sober card', () => {
+      expect(map([got(1)])[0]).toMatchObject({ tier: 'legendary', title: 'Bo · The Walls of Constantinople', building: 'WallsOfConstantinople' });
+      expect(map([got(1, true)])).toEqual([]);
+      expect(map([lost(1)])[0]).toMatchObject({ tier: 'major', title: 'Bo · The Walls of Constantinople are destroyed', loss: true });
     });
-    it('training him is the legendary moment; retaking him is a major card; losing him alone says nobody scores', () => {
-      expect(map([got(1)])[0]).toMatchObject({ tier: 'legendary', title: 'Bo · The Heir lives' });
-      expect(map([got(1, true), lost(2)])[0]).toMatchObject({ tier: 'major', title: 'Bo · The Heir is retaken' });
-      const alone = map([lost(1)])[0];
-      expect(alone).toMatchObject({ title: 'Bo · The Heir is lost', loss: true });
-      expect(alone.details.join(' ')).toContain('Nobody scores');
-    });
-    it('a rival holding him with no stake of ours shows no card', () => {
+    it('a rival’s Walls are no moment of ours', () => {
       expect(map([got(2), lost(3)])).toEqual([]);
     });
   });

@@ -39,8 +39,6 @@ export interface MiniUnit {
   mine: boolean;
   /** Scouts and units on Explore: drawn so the player can find them at a glance. */
   scout: boolean;
-  /** Byzantium's Heir: public wherever he stands, so he is always on the minimap, ringed in gilt. */
-  heir: boolean;
 }
 
 /** Explored tiles only. Unexplored tiles are left out entirely. */
@@ -68,17 +66,16 @@ export function minimapCities(view: PlayerView): MiniCity[] {
     });
 }
 
-/** The viewer's own units, plus other empires' units standing on tiles in sight this turn, plus every Heir (his position is public). */
+/** The viewer's own units, plus other empires' units standing on tiles in sight this turn. */
 export function minimapUnits(view: PlayerView): MiniUnit[] {
   return view.units
-    .filter((u) => u.owner === view.me || u.heir_of != null || !!tileOf(view, u.pos)?.visible)
+    .filter((u) => u.owner === view.me || !!tileOf(view, u.pos)?.visible)
     .map((u) => ({
       hex: u.pos,
       owner: u.owner,
       kind: u.kind,
       mine: u.owner === view.me,
       scout: u.owner === view.me && (u.kind === 'Scout' || u.automation === 'Explore'),
-      heir: u.heir_of != null,
     }));
 }
 
@@ -237,8 +234,6 @@ export function drawMinimapOverlay(
   // Foreign units first, then own units, then cities on top, then your scouts above all.
   for (const u of units) if (!u.mine) { const p = at(u.hex); dot(p.x, p.y, 2.2, color(u.owner), ink.dark, 1); }
   for (const u of units) if (u.mine && !u.scout) { const p = at(u.hex); dot(p.x, p.y, 2.8, color(u.owner), ink.light, 1.3); }
-  // The Heir: whoever holds him, wherever he is (fog included), a gilt ring round the holder's dot.
-  for (const u of units) if (u.heir) { const p = at(u.hex); dot(p.x, p.y, 5.4, 'rgba(0,0,0,0)', ink.dark, 3.4); dot(p.x, p.y, 5.4, 'rgba(0,0,0,0)', CAPITAL_GILT, 1.8); dot(p.x, p.y, 2.6, color(u.owner), ink.dark, 1); }
   for (const c of minimapCities(view)) {
     const p = at(c.hex);
     const size = c.capital ? 4.6 : 3.6;
@@ -279,7 +274,7 @@ export function drawMinimapOverlay(
       ctx.setLineDash([]);
     }
   }
-  // Rome's Colonia and Egypt's tomb: public wherever they stand (fog and unexplored land included), a gilt ring like the Heir's
+  // Rome's Colonia and Egypt's tomb: public wherever they stand (fog and unexplored land included), a gilt ring
   // round the holder's square.
   const known = new Set(minimapCities(view).map((c) => c.id));
   for (const g of goalCities(view)) {

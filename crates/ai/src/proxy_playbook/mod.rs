@@ -1508,7 +1508,8 @@ impl Plan<'_> {
                     | YamRelayStation
                     | ImperialDiwan
                     | Roadworks
-                    | AirDefence => -200,
+                    | AirDefence
+                    | WallsOfConstantinople => -200,
                     ResearchLab => 520,
                     Factory => 440,
                     Agoge => {

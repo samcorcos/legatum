@@ -235,9 +235,11 @@ mod tests {
             assert!(stop.is_none(), "{kind:?}");
             assert_eq!(path.len(), v.units[0].max_moves as usize, "{kind:?}");
         }
-        for kind in [UnitKind::Settler, UnitKind::HeirToTheThrone] {
-            assert_eq!(explore_step(&build(kind), UnitId(1)), None, "{kind:?}");
-        }
+        assert_eq!(
+            explore_step(&build(UnitKind::Settler), UnitId(1)),
+            None,
+            "Settler"
+        );
         // A damaged soldier still rests instead of walking, as a Scout does.
         let hurt = ViewBuilder::new(16, 10)
             .unexplored_from_col(13)
