@@ -185,10 +185,11 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   const queuedTerms = queuedOrder?.type === 'ProposeTreaty' ? sentOfferGold(queuedOrder) : null;
   // "You ask": the Gold we would get shows as a green chip, as "You pay" shows its red one.
   const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
+  const gptChip = !queued && !action.blocked_reason && !short ? dealGpt : 0;
   const cancel = () => useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order)));
   // Offering Peace and declaring War open their full-screen plates (PeaceTalks.tsx), which show any refusal in place.
   const opensPlate = action.order.type === 'DeclareWar' || (action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace');
-  const button = <button className={`btn${spends.length || asks ? ' spends' : ''}`}
+  const button = <button className={`btn${spends.length || asks || gptChip !== 0 ? ' spends' : ''}`}
     aria-label={label} aria-describedby={spends.length ? chipId : undefined} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
     onClick={() => action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace'
       ? useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: action.order.to } })
@@ -198,6 +199,8 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
     <span>{label}</span>
     {asks > 0 && <GainChip amount={asks} when="if accepted" />}
     <CostChip id={chipId} spends={spends} when={offer ? 'if accepted' : undefined} />
+    {gptChip > 0 && <span className="cost-lead-chip" data-gpt-cost-chip>−{gptChip} Gold a turn, {GPT_DEAL_TURNS} turns</span>}
+    {gptChip < 0 && <span className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns</span>}
   </button>;
   const queuedLine = queued && <QueuedDiplomacyLine name={offerKind ? `${treatyLabel(offerKind)} offer` : label} onCancel={cancel} testId="diplomacy-queued" focus={justQueued}>
     <Amounts text={`${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />
@@ -311,11 +314,11 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
       ? <p className="order-error deal-forecast" role="alert" data-testid="deal-forecast"><Amounts text={forecast.error} /></p>
       : <p className={`deal-forecast ${forecast.tone}`} data-testid="deal-forecast"><Amounts text={forecast.text} /></p>)}
     {onGptChange && <div className="deal-gpt" role="group" aria-labelledby={gptGroupId} data-testid="deal-gpt">
-      <span className="deal-gold-label" id={gptGroupId}>Gold/turn ({GPT_DEAL_TURNS} turns)</span>
+      <span className="deal-gold-label" id={gptGroupId}>Gold a turn, for {GPT_DEAL_TURNS} turns</span>
       <div className="deal-gold-modes">
-        {([['none', 'No GPT'], ['pay', 'You pay/turn'], ['ask', 'You ask/turn']] as const).map(([m, text]) =>
-          <button key={m} type="button" className={`deal-mode${gptMode === m ? ' on' : ''}`} aria-pressed={gptMode === m} onClick={() => pickGpt(m)}>{text}</button>)}
-        {gptMode !== 'none' && <GoldStepper value={String(gptAmount)} onChange={setGpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} label={gptMode === 'pay' ? 'Gold/turn you pay' : 'Gold/turn you ask for'} />}
+        {([['none', 'None', 'No Gold a turn'], ['pay', 'You pay', 'You pay Gold a turn'], ['ask', 'You ask', 'You ask Gold a turn']] as const).map(([m, text, aria]) =>
+          <button key={m} type="button" className={`deal-mode${gptMode === m ? ' on' : ''}`} aria-label={aria} aria-pressed={gptMode === m} onClick={() => pickGpt(m)}>{text}</button>)}
+        {gptMode !== 'none' && <GoldStepper value={String(gptAmount)} onChange={setGpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} label={gptMode === 'pay' ? 'Gold a turn you pay' : 'Gold a turn you ask for'} />}
       </div>
       {gptForecast && (gptForecast.error
         ? <p className="order-error deal-forecast" role="alert" data-testid="deal-gpt-forecast"><Amounts text={gptForecast.error} /></p>
@@ -459,8 +462,8 @@ export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
   const out: ForYou[] = [];
   if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
   else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
-  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold/turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
-  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold/turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
   return out;
 }
 
@@ -1041,9 +1044,11 @@ export function DiplomacyPanel() {
               {activeGptDealsWith(view, team).map((g, idx) => {
                 const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
                 const text = paying
-                  ? `Paying ${g.gold_per_turn} Gold/turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`
-                  : `Receiving ${g.gold_per_turn} Gold/turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`;
-                return <p key={`gpt-${g.from}-${g.to}-${idx}`} className="diplomacy-gpt-deal" data-testid="active-gpt-deal"><Amounts text={text} /></p>;
+                  ? `Paying ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`
+                  : `Receiving ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`;
+                return <p key={`gpt-${g.from}-${g.to}-${idx}`} className={`diplomacy-gpt-deal ${paying ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
+                  <span className="for-you-mark" aria-hidden="true">{paying ? '−' : '+'}</span>{' '}<Amounts text={text} />
+                </p>;
               })}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, empireTitle(view, team))}</p>}

@@ -509,6 +509,10 @@ dialog.diplomacy-takeover::backdrop {
 .deal-forecast.gain { color: var(--ink); }
 .deal-suggest { margin-left: auto; }
 .deal-suggest + .deal-suggest { margin-left: 0; }
+.deal-gpt { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule-2); }
+.diplomacy-gpt-deal { margin: 4px 0 0; font-size: 13px; }
+.diplomacy-gpt-deal.cost .for-you-mark { color: var(--danger); font-weight: 700; }
+.diplomacy-gpt-deal.gain .for-you-mark { color: var(--good); font-weight: 700; }
 .deal-suggestion { font-weight: 600; color: var(--ink); }
 .deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .deal-gift-title { margin: 0; font-size: 13px; }

@@ -528,7 +528,7 @@ fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
     // Exceeding net GPT (6 > 5) is rejected.
     let errs = errors(&s, 0, &[propose_gpt(1, TreatyKind::OpenBorders, 0, 6)]);
     assert!(
-        !errs.is_empty() && errs[0].contains("Gold/turn"),
+        !errs.is_empty() && errs[0].contains("Gold a turn"),
         "{errs:?}"
     );
 
@@ -552,7 +552,7 @@ fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
     let id = proposal_id(&s);
     let errs = errors(&s, 1, &[accept(id)]);
     assert!(
-        !errs.is_empty() && errs[0].contains("Gold/turn"),
+        !errs.is_empty() && errs[0].contains("Gold a turn"),
         "{errs:?}"
     );
 }

@@ -131,11 +131,20 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
   const gpt = clampDealGpt(goldPerTurn);
   if (gpt === 0) return null;
   const cap = freeGpt(view, orders);
+  const spare = cap === 0
+    ? 'You have no spare Gold income to promise.'
+    : `You have ${cap} Gold a turn to spare.`;
   if (gpt > 0) return {
-    tone: 'cost', text: `You pay ${gpt} Gold/turn for ${GPT_DEAL_TURNS} turns (${gpt * GPT_DEAL_TURNS} total). Net income: ${cap} Gold/turn.`,
-    ...(gpt > cap ? { error: `Your net income is ${cap} Gold/turn, so offer at most ${cap} Gold/turn.` } : {}),
+    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${gpt * GPT_DEAL_TURNS} total). ${spare}`,
+    ...(gpt > cap
+      ? {
+          error: cap === 0
+            ? 'You have no spare Gold income to promise.'
+            : `You have ${cap} Gold a turn to spare, so offer at most ${cap}.`,
+        }
+      : {}),
   };
-  return { tone: 'gain', text: `They pay you ${-gpt} Gold/turn for ${GPT_DEAL_TURNS} turns (${-gpt * GPT_DEAL_TURNS} total).` };
+  return { tone: 'gain', text: `They pay you ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${-gpt * GPT_DEAL_TURNS} total).` };
 }
 
 /** An offer's Gold from the viewer's side: positive the viewer receives it, negative the viewer pays. 0 when none. */
@@ -150,17 +159,17 @@ export function gptForViewer(view: Pick<PlayerView, 'team'>, p: Pick<PeacePropos
   return p.from === view.team ? -g : g;
 }
 
-/** Format a non-zero lump-sum Gold and/or GPT amount as a short phrase, e.g. "50 Gold and 10 Gold/turn". */
+/** Format a non-zero lump-sum Gold and/or GPT amount as a short phrase, e.g. "50 Gold and 10 Gold a turn for 10 turns". */
 function formatTerms(lump: number, gpt: number): string {
   const parts: string[] = [];
   if (lump > 0) parts.push(`${lump} Gold`);
-  if (gpt > 0) parts.push(`${gpt} Gold/turn (${GPT_DEAL_TURNS}t)`);
+  if (gpt > 0) parts.push(`${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns`);
   return parts.join(' and ');
 }
 
 /**
  * An incoming offer's headline with its Gold and/or GPT: "Sparta offers Peace and 40 Gold.",
- * "Sparta asks 10 Gold/turn (10t) for Peace.", or "Sparta offers Peace." without Gold.
+ * "Sparta asks 10 Gold a turn for 10 turns for Peace.", or "Sparta offers Peace." without Gold.
  */
 export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);

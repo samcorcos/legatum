@@ -2564,9 +2564,11 @@ pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
 fn afford_gpt(state: &GameState, player: PlayerId, gpt: i32, what: &str) -> Result<(), String> {
     let available = available_gpt(state, player);
     if available < gpt {
-        return Err(format!(
-            "{what} commits {gpt} Gold/turn; your net income is {available} Gold/turn"
-        ));
+        return Err(if available == 0 {
+            format!("{what} commits {gpt} Gold a turn; you have no spare Gold income to promise.")
+        } else {
+            format!("{what} commits {gpt} Gold a turn; you have {available} Gold a turn to spare.")
+        });
     }
     Ok(())
 }

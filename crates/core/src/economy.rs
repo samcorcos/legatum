@@ -1279,10 +1279,15 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
             if paid <= 0 {
                 continue;
             }
+            let turns = if deal.turns_left == 1 {
+                "turn"
+            } else {
+                "turns"
+            };
             if deal.from == p {
                 income.gold.add(
                     format!(
-                        "Deal to {} ({}t)",
+                        "Deal to {} ({} {turns} left)",
                         data::faction_name(state.player(deal.to).faction),
                         deal.turns_left
                     ),
@@ -1291,7 +1296,7 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
             } else if deal.to == p {
                 income.gold.add(
                     format!(
-                        "Deal from {} ({}t)",
+                        "Deal from {} ({} {turns} left)",
                         data::faction_name(state.player(deal.from).faction),
                         deal.turns_left
                     ),

@@ -58,10 +58,10 @@ it('renders GPT mode buttons, updates GPT via stepper, and enforces solvency cap
   const btn = (label: string) =>
     [...gptGroup.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === label)!;
 
-  act(() => btn('You pay/turn').click());
+  act(() => btn('You pay').click());
   expect(captured.at(-1)).toBe(5);
   expect(container.querySelector('[data-testid=deal-gpt-forecast]')!.textContent).toContain(
-    'You pay 5 Gold/turn for 10 turns (50 total). Net income: 12 Gold/turn.',
+    'You pay 5 Gold a turn for 10 turns (50 total). You have 12 Gold a turn to spare.',
   );
 
   // Step up twice (+5 each -> 15 GPT) to exceed net GPT cap of 12.
@@ -71,13 +71,13 @@ it('renders GPT mode buttons, updates GPT via stepper, and enforces solvency cap
   expect(captured.at(-1)).toBe(15);
   const forecast = container.querySelector('[data-testid=deal-gpt-forecast]')!;
   expect(forecast.getAttribute('role')).toBe('alert');
-  expect(forecast.textContent).toContain('Your net income is 12 Gold/turn, so offer at most 12 Gold/turn.');
+  expect(forecast.textContent).toContain('You have 12 Gold a turn to spare, so offer at most 12.');
 
-  // Switching to "You ask/turn" flips sign to -15 without error.
-  act(() => btn('You ask/turn').click());
+  // Switching to "You ask" flips sign to -15 without error.
+  act(() => btn('You ask').click());
   expect(captured.at(-1)).toBe(-15);
   expect(container.querySelector('[data-testid=deal-gpt-forecast]')!.textContent).toContain(
-    'They pay you 15 Gold/turn for 10 turns (150 total).',
+    'They pay you 15 Gold a turn for 10 turns (150 total).',
   );
 });
 
@@ -97,6 +97,6 @@ it('goldTerm formats both lump-sum Gold and 10-turn GPT from the viewer perspect
   };
   expect(goldTerm(p, v)).toEqual([
     { tone: 'gain', text: 'You get 50 Gold.', icon: 'yield-gold' },
-    { tone: 'cost', text: 'You pay 8 Gold/turn for 10 turns.', icon: 'yield-gold' },
+    { tone: 'cost', text: 'You pay 8 Gold a turn for 10 turns.', icon: 'yield-gold' },
   ]);
 });
