@@ -64,7 +64,7 @@ it.each([false, true])('targets real tree queue buttons and the later-era confir
   const laterTech = later!.dataset.tech!;
   fireEvent.click(pick(laterTech)!);
   expect(onQueue).not.toHaveBeenCalled();
-  expect(screen.getByTestId('tree-ask').textContent).toContain('Finish');
+  expect(screen.getByTestId('tree-ask').textContent).toContain('needs');
   expect(pick(laterTech)).toBe(screen.getByTestId('tree-ask-queue'));
   fireEvent.click(pick(laterTech)!);
   expect(onQueue).toHaveBeenCalledWith(laterTech);
