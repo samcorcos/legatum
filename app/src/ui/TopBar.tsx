@@ -112,7 +112,7 @@ export function TopBar() {
   const lastTurn = effectiveTurnLimit(view.turn_limit);
   const continued = !!view.continued_after_victory;
   const turnTip = continued
-    ? `Continuing after victory. No further victory or turn limit will end this game. ${CALENDAR_NOTE}`
+    ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
     : `${Math.max(0, lastTurn - view.turn)} turns until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
