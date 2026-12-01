@@ -11,7 +11,7 @@ describe('World Age cards', () => {
   it('words the Veterans meter, never a count above the target', () => {
     expect(cardMeter({ kind: 'Veterans', n: 4 }, 2, 4)?.label).toBe('Promotions earned since the Age began: 2 of 4');
     expect(cardMeter({ kind: 'Veterans', n: 4 }, 6, 4)?.label).toBe('Promotions earned since the Age began: 4 of 4');
-    expect(cardHint('Veterans')).toContain('levels your units gain in battle');
+    expect(cardHint('Veterans')).toContain('promotions your units earn in battle');
   });
 
   it('words the meters of the capture kinds', () => {

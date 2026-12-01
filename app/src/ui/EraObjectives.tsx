@@ -16,8 +16,8 @@ import type { PlayerView } from '../types';
 import type { VpModel } from '../vpModel';
 import './eraObjectives.css';
 
-/** Holding cards count current totals; Fight cards count deeds since the Age began. */
-const COUNT_NOTE = 'Holdings count what you have now. Fight cards count deeds since this Age began.';
+/** Peaceful cards count current totals; war cards count what you do after the Age begins. */
+const COUNT_NOTE = 'Peaceful cards count what you have now. War cards count what you do after this Age begins.';
 
 /** "2/6" with a bar. An Age not begun shows nothing yet. */
 function Count({ l, preview }: { l: ObjectiveLine; preview: boolean }) {
