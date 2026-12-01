@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LANDMARK_REF_ZOOM, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
+import { LANDMARK_REF_ZOOM, markRects, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
 import { UNPAINTED_WONDERS, itemArtUrl } from '../unlockArt';
 import { GREAT_WORKS } from '../data';
 import { CITY_WORLD } from './terrain';
@@ -126,6 +126,26 @@ describe('constructed wonder landmarks', () => {
     const b = landmarkBoxes([{ tile: 1, hex: site }], (p) => ({ x: p.x * LANDMARK_REF_ZOOM, y: p.y * LANDMARK_REF_ZOOM }), refPx, [town]).get(1)!;
     const core = landmarkCore(b);
     expect(Math.max(0, Math.min(core.x + core.w, town.x + town.w) - Math.max(core.x, town.x))).toBe(0);
+  });
+});
+
+describe('the mark of a built wonder still owed its painting', () => {
+  it('keeps its ring off a city banner over its hex, and off the unit counter at the hex centre', () => {
+    const hex = { q: 5, r: 4 };
+    const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+    const world = hexToPixel(hex, HEX_SIZE), ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    // A banner over the middle and lower half of the hex and well past both sides, as over a hex just north of a city.
+    const banner = { x: ref.x - refPx * 2.5, y: ref.y - refPx * 0.3, w: refPx * 5, h: refPx * 1.2 };
+    const b = landmarkBoxes([{ tile: 3, hex }], (p) => ({ x: p.x * LANDMARK_REF_ZOOM, y: p.y * LANDMARK_REF_ZOOM }), refPx, [banner]).get(3)!;
+    const m = markRects(ref, refPx, b.mark!.spot, b.mark!.label ?? -1);
+    const clear = (a: { x: number; y: number; w: number; h: number }, r: { x: number; y: number; w: number; h: number }) =>
+      a.x + a.w <= r.x || r.x + r.w <= a.x || a.y + a.h <= r.y || r.y + r.h <= a.y;
+    expect(clear(m.ring, banner)).toBe(true);
+    // The unit counter: about ±0.45 hex across and −0.58 to +0.6 down from the centre (its badge and tag reach a little further).
+    expect(clear(m.ring, { x: ref.x - refPx * 0.45, y: ref.y - refPx * 0.58, w: refPx * 0.9, h: refPx * 1.18 })).toBe(true);
+    // With nothing in the way it takes the right-hand strip.
+    const open = landmarkBoxes([{ tile: 3, hex }], (p) => ({ x: p.x * LANDMARK_REF_ZOOM, y: p.y * LANDMARK_REF_ZOOM }), refPx, []).get(3)!;
+    expect(open.mark).toEqual({ spot: 0, label: -1 });
   });
 });
 

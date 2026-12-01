@@ -76,6 +76,54 @@ type Rect = { x: number; y: number; w: number; h: number };
 /** Where a wonder may stand on its tile, as offsets from the centred footprint in hex radii (the first is the centred one). */
 // The last two step a little further aside: they clear a walled town's full ring beside the wonder's tile.
 const SPOTS: readonly (readonly [number, number])[] = [[0, 0], [-0.7, 0], [-0.7, 0.55], [0.7, 0], [0.7, 0.55], [0, 0.8], [-0.75, 0], [0.75, 0]];
+
+/**
+ * Where an unpainted work's mark sits in its own hex, in hex radii from the centre, and how its label lines up. A unit's
+ * counter fills the middle of the hex (about ±0.55 across, −0.6 to +0.6 down, its badge at the upper left and its
+ * strength tag at the bottom), so the mark takes a side strip or the right of a tip;
+ * a city banner over the hex pushes it to the next spot. The label sits under the mark, kept inside the hex.
+ */
+const MARK_SPOTS: readonly { at: readonly [number, number]; align: CanvasTextAlign; below: boolean }[] = [
+  { at: [0.66, 0.08], align: 'right', below: true },
+  { at: [-0.66, 0.08], align: 'left', below: true },
+  { at: [0.28, -0.8], align: 'center', below: false },
+  { at: [0.28, 0.82], align: 'center', below: true },
+];
+export const MARK_RADIUS = 0.2;
+const MARK_LABEL_W = 1.6, MARK_LABEL_H = 0.34;
+
+/** The mark's ring and its label as rectangles, for a hex centre `c` on screen. */
+const LABEL_FALLBACKS: readonly { align: CanvasTextAlign; below: boolean }[] = [{ align: 'center', below: true }, { align: 'center', below: false }];
+
+export function markRects(c: { x: number; y: number }, hexPx: number, spot: number, labelAt = -1) {
+  const m = labelAt < 0 ? MARK_SPOTS[spot] : { ...MARK_SPOTS[spot], ...LABEL_FALLBACKS[labelAt] };
+  const r = hexPx * MARK_RADIUS, x = c.x + m.at[0] * hexPx, y = c.y + m.at[1] * hexPx;
+  const lw = hexPx * MARK_LABEL_W, lh = hexPx * MARK_LABEL_H;
+  const lx = m.align === 'right' ? x + r - lw : m.align === 'left' ? x - r : x - lw / 2;
+  const ly = m.below ? y + r : y - r - lh;
+  return { ring: { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, label: { x: lx, y: ly, w: lw, h: lh }, cx: x, cy: y, r, align: m.align, below: m.below };
+}
+
+/**
+ * The first mark spot whose ring keeps clear of `covers` (city banners and towns, with a margin for a banner's drawn rows),
+ * else the least covered; and where its label is clear (null: every place is covered, so the tile card names it).
+ */
+function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[]): { spot: number; label: number | null } {
+  const overlap = (a: Rect, r: Rect) =>
+    Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
+  const pad = hexPx * 0.15;
+  const padded = covers.map((r) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }));
+  const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlap(rect, r), 0);
+  let best = 0, least = Infinity;
+  for (let i = 0; i < MARK_SPOTS.length; i++) {
+    const n = hit(markRects(c, hexPx, i).ring);
+    if (n === 0) { best = i; least = 0; break; }
+    if (n < least) { best = i; least = n; }
+  }
+  // The label's own place first, then centred under or over the ring; none when all three are covered.
+  for (const at of [-1, ...LABEL_FALLBACKS.keys()]) if (hit(markRects(c, hexPx, best, at).label) === 0) return { spot: best, label: at };
+  return { spot: best, label: null };
+}
 /** The zoom the footprint is chosen at (the opening zoom), so zooming and panning never move a wonder. */
 export const LANDMARK_REF_ZOOM = 0.9;
 
@@ -102,7 +150,7 @@ function landmarkSpot(c: { x: number; y: number }, hexPx: number, covers: readon
 }
 
 /** Each world wonder fills at least the city's painted footprint on its own wonder tile. */
-export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = []) {
+export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = []): { x: number; y: number; s: number; mark?: { spot: number; label: number | null } } {
   return boxAt(c, hexPx, landmarkSpot(c, hexPx, covers));
 }
 
@@ -123,7 +171,8 @@ export function landmarkBoxes(sites: readonly { tile: number; hex: Hex }[], toSc
     const ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const spot = landmarkSpot(ref, refPx, covers);
     covers.push(landmarkCore(boxAt(ref, refPx, spot)));
-    boxes.set(site.tile, boxAt(toScreen(world), hexPx, spot));
+    // An unpainted work's mark picks its own spot against the banners alone, at the same reference zoom.
+    boxes.set(site.tile, { ...boxAt(toScreen(world), hexPx, spot), mark: markSpot(ref, refPx, refCovers) });
   }
   return boxes;
 }
@@ -155,6 +204,8 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+  // Hexes with a unit on them: an unpainted work's label would sit under its counter, so it is left to the tile card.
+  const occupied = new Set(view.units.map((u) => tileIndex(u.pos, view.width, view.height)));
   for (const l of list) {
     if (skip?.(l)) continue;
     const c = toScreen(hexToPixel(l.hex, HEX_SIZE));
@@ -170,19 +221,29 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
       const unpainted = !landmarkArtUrl(l.building, faction);
       if (!img && !unpainted) continue;
-      // An unpainted work: a small ink-and-gilt mark in the top of its own hex, its label in the bottom, so the
-      // unit counter at the centre and the neighbouring hexes stay clear.
-      const mark = unpainted && !img ? { x: c.x, y: c.y - hexPx * .42, r: Math.max(7, hexPx * .36) } : null;
+      // An unpainted work: a small ink-and-gilt mark beside the unit counter's place, clear of any city banner
+      // (`markSpot`); its label only while no unit stands on the hex, kept inside the hex.
+      const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, b.mark?.label ?? -1) : null;
       if (labels !== true) {
         if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
-        else if (mark) drawMark(ctx, l, mark.x, mark.y, mark.r, dpr);
+        else if (mark) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);
       }
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
-      const size = mark ? Math.max(8, Math.min(11, hexPx * .2)) : Math.max(9, Math.min(13, hexPx * .24));
+      if (mark) {
+        if (occupied.has(l.tile) || b.mark?.label === null) continue;
+        const size = Math.max(7, Math.min(10, hexPx * .19));
+        ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = mark.align; ctx.textBaseline = 'alphabetic';
+        const tx = mark.align === 'right' ? mark.cx + mark.r : mark.align === 'left' ? mark.cx - mark.r : mark.cx;
+        const ty = mark.below ? mark.cy + mark.r + size * 1.1 : mark.cy - mark.r - size * .35;
+        ctx.lineWidth = 2.5; ctx.strokeStyle = ATLAS.tone.vellum; ctx.lineJoin = 'round'; ctx.strokeText(label, tx, ty);
+        ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, tx, ty);
+        continue;
+      }
+      const size = Math.max(9, Math.min(13, hexPx * .24));
       ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      const x = mark ? c.x : b.x + b.s / 2, y = mark ? c.y + hexPx * .78 : b.y + b.s * .98;
-      const half = Math.min(mark ? hexPx * .8 : b.s * .4, ctx.measureText(label).width * .55);
+      const x = b.x + b.s / 2, y = b.y + b.s * .98;
+      const half = Math.min(b.s * .4, ctx.measureText(label).width * .55);
       ctx.strokeStyle = ATLAS.tone.gold; ctx.lineWidth = .8;
       ctx.beginPath(); ctx.moveTo(x - half, y - size * 1.3); ctx.lineTo(x + half, y - size * 1.3); ctx.stroke();
       ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, x, y);
