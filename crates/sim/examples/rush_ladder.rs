@@ -21,7 +21,8 @@
 //! `--report-from N` sets the first turn whose assaults are reported (default 120).
 //! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
 //! operations got towards the safe target capture of gene `operation_assembly_capture`, and
-//! every empire's final cities, VP and survival (docs/sim-results/ai-quality/operation-assembly-capture/).
+//! every empire's faction and final cities, VP and survival, and the captures and final owner of
+//! every city a waiting operation found at 0 HP (docs/sim-results/ai-quality/operation-assembly-capture/).
 //! Decision traces are optional separate JSONL files (inclusive window) with the measured
 //! planning view/orders and separately labeled omniscient post-hoc events. Use fresh output
 //! and trace paths: resumed result rows are skipped, not replayed to create missing traces.
