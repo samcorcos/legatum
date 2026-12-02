@@ -97,9 +97,9 @@ const GALLERY = `
     <button class="cta" disabled><span class="cta-label">End turn</span><span class="cta-sub">Waiting</span></button>
     <button class="cta waiting"><span class="cta-label">Waiting for Bo</span><span class="cta-sub">You are ready</span></button></div>
   <div style="position:relative;width:640px;height:140px">
-    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b></span><span class="tn-benefit">Workshop</span><span class="tn-foot">12 turns · Available now</span></button>
-    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b></span><span class="tn-foot">Researched</span></button>
-    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b></span><span class="tn-badge">1</span><span class="tn-foot">Researching · 12 turns</span></button>
+    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b><span class="tn-meta">12 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Workshop</span></span></span></button>
+    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
   </div>`;
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.

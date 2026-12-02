@@ -260,7 +260,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await page.locator('.topbar .research-chip').click();
   await expect(dialog.locator('.tree-node.known[data-tech="BronzeWorking"]')).toBeVisible();
   await expect(dialog.locator('.tree-node[data-tech="Writing"] [role="progressbar"]')).toBeVisible();
-  await expect(dialog.locator('.tree-node[data-tech="Writing"] .tn-meta')).toContainText('Researching');
+  await expect(dialog.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'researching');
   await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Close research', exact: true }).click();
   while (turn < 65 && JSON.parse((await autosave(page)).game).players[0].researching !== null) {

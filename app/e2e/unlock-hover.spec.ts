@@ -151,7 +151,10 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
 
   test('keyboard: Tab to a row shows the card, Enter pins it, Escape closes it and leaves the research screen open', async ({ page }) => {
     const d = await load(page);
+    // A click on the card queues it; what follows must not change the research order again.
     await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const order = () => d.locator('[data-testid="tree-order-badge"]').allTextContents();
+    const before = await order();
     const row = d.locator('.tree-inspector .era-unlock.unit', { hasText: 'Phalangite' });
     for (let i = 0; i < 60 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     expect(await row.evaluate((el) => el === document.activeElement), 'Tab reaches the row').toBe(true);
@@ -163,8 +166,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
     await page.keyboard.press('Escape');
     await expect(hover).toHaveCount(0);
     await expect(d).toBeVisible();
-    // Enter on the row never closed the screen or researched the tech.
-    await expect(d.locator('.tree-node[data-tech="Mathematics"]')).not.toHaveAttribute('data-state', 'researching');
+    // Enter on the row never closed the screen or changed the research order.
+    expect(await order()).toEqual(before);
   });
 });
 
