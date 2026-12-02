@@ -91,11 +91,14 @@ export function improvementBounds(x: number, y: number, size: number): Rect {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
+/** Minimum fraction of full improvement size allowed when scaling into a banner-clear pocket (never shrinks to a speck). */
+export const MIN_IMPROVEMENT_SCALE = 0.5;
+
 /**
- * Choose a position and drawn size for an improvement inside its hex so its opaque bounds stay completely clear
- * of neighbouring city banners and painted town covers (for example, a ring-1 tile north-east or north-west of a
- * city whose banner spans the middle and upper half of the hex). Falls back to scaling into the largest clear
- * pocket inside the hex when full size cannot fit without overlapping a banner.
+ * Choose a position and drawn size for an improvement inside its hex so its opaque bounds stay clear of
+ * neighbouring city banners and painted town covers when a readable pocket (`>= MIN_IMPROVEMENT_SCALE * full`)
+ * exists. When a banner spans so much of a ring-1 hex that no readable clear pocket fits, keeps a readable size
+ * nudged away from the banner rather than shrinking to an unreadable speck.
  */
 export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } {
   const full = improvementSize(r);
@@ -110,7 +113,7 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
   const hexTop = y - r * 0.92, hexBot = y + r * 0.94;
   const hexBox: Rect = { x: x - r, y: hexTop, w: r * 2, h: hexBot - hexTop };
   const near = covers.filter((c) => rectsOverlap(hexBox, c, gap));
-  const minSize = r * 0.28;
+  const minSize = full * MIN_IMPROVEMENT_SCALE;
 
   let best: { x: number; y: number; size: number } | null = null;
   const consider = (cx: number, cy: number, size: number) => {
@@ -132,8 +135,6 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
     const cy = (y0 + y1) / 2;
     const hw = Math.max(r * 0.35, hexHalfWidthAt(cy - y, r));
     const h = y1 - y0;
-    // Start with the full horizontal chord of the hex at `cy`, then clip against any cover
-    // overlapping this vertical band (e.g. lower-right pocket on NE).
     let xSpans: [number, number][] = [[x - hw, x + hw]];
     for (const c of near) {
       if (y1 + gap <= c.y || y0 - gap >= c.y + c.h) continue;
@@ -157,7 +158,18 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
     }
   }
 
-  return best ?? { x, y, size: full };
+  if (best) return best;
+
+  // No clear pocket of readable size exists: keep a readable painting (`0.85 * full`) rather than a speck,
+  // nudged gently toward the open outer/vertical side away from the blocking cover.
+  const fallbackSize = full * 0.85;
+  const fullBox = improvementBounds(x, y, full);
+  const blocking = near.filter((c) => rectsOverlap(fullBox, c, gap));
+  if (!blocking.length) return { x, y, size: fallbackSize };
+  const b = blocking[0];
+  const dx = x >= b.x + b.w / 2 ? r * 0.14 : -r * 0.14;
+  const dy = y <= b.y + b.h / 2 ? -r * 0.12 : r * 0.12;
+  return { x: x + dx, y: y + dy, size: fallbackSize };
 }
 
 /** Unit miniatures need a quiet patch of ground so their class and owner stay legible. */

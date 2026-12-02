@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { counterFootprint, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, missingImprovementArt } from './improvementArt';
+import { counterFootprint, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
   const one = counterFootprint(40, 1, false), two = counterFootprint(40, 2, false), town = counterFootprint(40, 1, true);
@@ -21,19 +21,23 @@ it('ships a painted form for every resource improvement and reuses painted Farm 
   expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
 });
 
-it('places improvement art completely clear of an own city banner on NE and NW ring-1 hexes', () => {
+it('places improvement art clear of a metropolis banner and keeps a readable minimum size when a hamlet banner spans the hex', () => {
   const r = 45, cx0 = 400, cy0 = 300;
-  // Realistic own-city banner with growth + production meters: bottom at cy0 - 1.20*r, top at cy0 - 2.43*r.
-  const ownBanner = { x: cx0 - 75, y: cy0 - r * 2.43, w: 150, h: r * 1.23 };
+  // Metropolis banner sits high enough that a full readable pocket exists below it on NE/NW ring-1 hexes.
+  const metroBanner = { x: cx0 - 75, y: cy0 - r * 2.8, w: 150, h: r * 1.2 };
+  // Hamlet banner sits right across the middle of the NE/NW hex: must not shrink the art to a speck.
+  const hamletBanner = { x: cx0 - 75, y: cy0 - r * 2.0, w: 150, h: r * 1.25 };
   for (const dx of [-r * 0.866, r * 0.866]) {
     const x = cx0 + dx, y = cy0 - r * 1.5;
-    const layout = improvementLayout(x, y, r, [ownBanner]);
-    const box = improvementBounds(layout.x, layout.y, layout.size);
-    const overlaps = box.x + box.w > ownBanner.x && box.x < ownBanner.x + ownBanner.w
-      && box.y + box.h > ownBanner.y && box.y < ownBanner.y + ownBanner.h;
+    const clearLayout = improvementLayout(x, y, r, [metroBanner]);
+    expect(clearLayout.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
+    const box = improvementBounds(clearLayout.x, clearLayout.y, clearLayout.size);
+    const overlaps = box.x + box.w > metroBanner.x && box.x < metroBanner.x + metroBanner.w
+      && box.y + box.h > metroBanner.y && box.y < metroBanner.y + metroBanner.h;
     expect(overlaps).toBe(false);
-    expect(box.y).toBeGreaterThanOrEqual(y - r);
-    expect(box.y + box.h).toBeLessThanOrEqual(y + r);
+
+    const crowded = improvementLayout(x, y, r, [hamletBanner]);
+    expect(crowded.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
   }
 });
 

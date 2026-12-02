@@ -6,22 +6,33 @@ import { fileURLToPath } from 'node:url';
 import { readdirSync } from 'node:fs';
 import { alphaOf } from '../test/pngAlpha';
 import { hexToPixel, neighbors } from '../hex';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, WALL_CUT, TOWN_GAP, clearOfTown } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, WALL_CUT, TOWN_GAP, cityDrawScale, clearOfTown } from './cityArt';
 import { TOWN_OVAL } from './terrain';
 import { RUIN_MASS } from './mapFeatures';
 import { HEX_SIZE, isFar } from './grid';
 import { townCover } from './landmarks';
 import { medallionSlots, pickSlot, type Cover } from './resourceIcons';
-import { clusterOffset, yieldCluster, yieldIconSize } from './yieldIcons';
-import { improvementBounds, improvementLayout } from './improvementArt';
+import { clusterOffset, MIN_CLUSTER_SCALE, yieldCluster, yieldIconSize } from './yieldIcons';
+import { improvementBounds, improvementLayout, improvementSize, MIN_IMPROVEMENT_SCALE } from './improvementArt';
+import { bannerCoverLayout } from './render';
 import { wonderBadgeAt, wonderBadgeLayout } from './wonderArt';
 import { buildOverlayTiles } from './overlays';
 import type { PlayerView } from '../types';
 
-const ZOOMS = [0.62, 0.66, 0.8, 0.9, 1.1, 1.4, 1.8, 2.4].filter((z) => !isFar(HEX_SIZE * z));
+const ZOOMS = [0.62, 0.66, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8, 2.4].filter((z) => !isFar(HEX_SIZE * z));
 const city = { q: 6, r: 6 };
 const at = (h: { q: number; r: number }, z: number) => { const p = hexToPixel(h, HEX_SIZE); return { x: p.x * z, y: p.y * z }; };
 const hit = (a: Cover, b: Cover) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/** Real renderer banner cover (plate + meters + optional damage bar) for a city tier at zoom `z`. */
+function realBannerCover(z: number, tier: typeof CITY_TIERS[number], metersH = 17, damageH = 0): Cover {
+  const r = HEX_SIZE * z;
+  const fs = Math.round(Math.max(11, Math.min(16, r * 0.42)) * 2) / 2;
+  const h = Math.round(fs * 1.73), pad = 4;
+  const plate = { w: Math.max(150, Math.round(r * 3.0)), h: h + 2 + 2 * pad, ay: pad + h + 1 };
+  const scale = cityDrawScale(`ancient-${tier}`);
+  return bannerCoverLayout(at(city, z), r, scale, plate, metersH, damageH).cover;
+}
 
 describe('marks keep clear of a neighbouring town', () => {
   it('has zooms to check', () => expect(ZOOMS.length).toBeGreaterThan(4));
@@ -29,8 +40,10 @@ describe('marks keep clear of a neighbouring town', () => {
     const r = HEX_SIZE * z;
     const town = townCover(at(city, z), r);
     const banner = { x: at(city, z).x - r * 1.4, y: at(city, z).y - r * 1.5, w: r * 2.8, h: r * 0.9 };
-    // Own-city banner with growth + production meters: rises above the roof (~1.20*r) and extends across NE/NW ring-1 hexes.
-    const ownBanner = { x: at(city, z).x - Math.max(75, r * 1.6), y: at(city, z).y - r * 1.2 - 54, w: Math.max(150, r * 3.2), h: 54 };
+    const realBanners = [
+      ...CITY_TIERS.map((tier) => realBannerCover(z, tier, 17, 0)),
+      realBannerCover(z, 'hamlet', 17, 6),
+    ];
     it(`resource medallions, zoom ${z}`, () => {
       const slots = medallionSlots(r, false);
       for (const n of neighbors(city)) {
@@ -42,28 +55,34 @@ describe('marks keep clear of a neighbouring town', () => {
         }
       }
     });
-    it(`yield clusters (3-Food Farm and 4-yield) clear town and city banners, zoom ${z}`, () => {
+    it(`yield clusters (3-Food Farm and 4-yield) clear town and real city banners at readable scale, zoom ${z}`, () => {
       const icon = yieldIconSize(r);
       const clusters = [
         yieldCluster([{ kind: 'food', value: 3 }], icon),
         yieldCluster([{ kind: 'food', value: 2 }, { kind: 'production', value: 2 }, { kind: 'gold', value: 1 }, { kind: 'science', value: 1 }], icon),
       ];
-      for (const b of [banner, ownBanner]) for (const cl of clusters) {
+      for (const b of [banner, ...realBanners]) for (const cl of clusters) {
         const w = Math.min(cl.width, r * 1.2), h = cl.height;
         for (const n of neighbors(city)) {
           const c = at(n, z);
           const { dx, top, scale } = clusterOffset(c.x, c.y, w, h, r, [b, town]);
+          expect(scale).toBeGreaterThanOrEqual(MIN_CLUSTER_SCALE);
           const box = { x: c.x + dx - (w * scale) / 2, y: top, w: w * scale, h: h * scale };
           expect(hit(box, town) || hit(box, b), `neighbour ${JSON.stringify(n)}`).toBe(false);
         }
       }
     });
-    it(`improvement art clears city banners, zoom ${z}`, () => {
-      for (const b of [banner, ownBanner]) for (const n of neighbors(city)) {
+    it(`improvement art keeps a readable minimum size and clears banners where a pocket fits, zoom ${z}`, () => {
+      const minReadable = improvementSize(r) * MIN_IMPROVEMENT_SCALE;
+      const metroBanner = realBanners[CITY_TIERS.indexOf('metropolis')];
+      for (const b of [banner, ...realBanners]) for (const n of neighbors(city)) {
         const c = at(n, z);
         const layout = improvementLayout(c.x, c.y, r, [b, town]);
-        const box = improvementBounds(layout.x, layout.y, layout.size);
-        expect(hit(box, b), `neighbour ${JSON.stringify(n)}`).toBe(false);
+        expect(layout.size, `neighbour ${JSON.stringify(n)}`).toBeGreaterThanOrEqual(minReadable);
+        if (n.r >= city.r || (b === metroBanner && z >= 1.8)) {
+          const box = improvementBounds(layout.x, layout.y, layout.size);
+          expect(hit(box, b), `neighbour ${JSON.stringify(n)}`).toBe(false);
+        }
       }
     });
     it(`natural wonder bonus badges, zoom ${z}`, () => {

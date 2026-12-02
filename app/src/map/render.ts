@@ -1541,10 +1541,31 @@ function barHurt(c: CityView, hpNow: number): boolean {
 }
 
 /** A named banner's block (plate, meters, siege or damage bar) for a city centred at `p`, in screen px. */
+/** Exact banner + meters + damage cover geometry used by `bannerBlock` (exported so clearance tests share one source of truth). */
+export function bannerCoverLayout(
+  p: { x: number; y: number },
+  hexPx: number,
+  townScale: number,
+  plate: { w: number; h: number; ay: number },
+  metersH: number,
+  damageH: number,
+): { y: number; cover: Rect } {
+  // The complete banner block moves above the roof; the town footprint stays on its hex.
+  const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
+  return {
+    y,
+    cover: {
+      x: Math.round(p.x - plate.w / 2),
+      y: Math.round(y - plate.ay),
+      w: plate.w,
+      h: plate.h + damageH + metersH,
+    },
+  };
+}
+
 function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>, townScale: number) {
   const metersH = meters.length ? bannerMetersSize(look, meters, dpr).h + 1 : 0;
   const damageH = siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0;
-  // The complete banner block moves above the roof; the town footprint stays on its hex.
   const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
   const rect = bannerRect(look, spec, p.x, y, fs, dpr);
   return { y, cover: { ...rect, h: rect.h + damageH + metersH } };
