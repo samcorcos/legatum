@@ -857,7 +857,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
       <p>Improve resources for their tile bonuses. Strategic deposits provide supply inside your borders and give {supplyPerMine(faction)} more supply when improved.</p>
-      {terrainPlaceCards.length > 0 && <p>Terrain improvements automatically pick the nearest eligible tile (inner ring first); hover a card to preview it on the map.</p>}
+      {terrainPlaceCards.length > 0 && <p>Each card builds on the nearest free tile. Hover a card to see it on the map.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>
       Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>
