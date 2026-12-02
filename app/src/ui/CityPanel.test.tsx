@@ -710,7 +710,7 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
   // Re-rendering with the first Farm queued lets + Queue pick the next unclaimed eligible tile.
   act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
   act(() => root.render(<CityPanel city={c} view={view} />));
-  const queueBtn = container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] button.prod-q')!;
+  const queueBtn = container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] button.queue-add')!;
   expect(queueBtn).not.toBeNull();
   act(() => queueBtn.click());
   const queued = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue' && o.city === city.id);
