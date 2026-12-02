@@ -2,7 +2,7 @@
 // resource yields its bonus only once improved, and the improvement upgrades with technology by
 // itself. Display helpers shared with the UI; the core (`improvements.rs`) is
 // authoritative, and `rules.generated.json` carries its numbers.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME } from './data';
+import { IMPROVEMENT_INFO, RULES } from './data';
 import { bearing } from './empires';
 import { distance } from './hex';
 import { RESOURCE_INFO } from './resources';
@@ -83,8 +83,3 @@ export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improveme
 /** The Nile: Egypt has no Production, so it isn't offered the Quarry (core `view.rs::city_detail`). */
 export const offersImprovement = (faction: string | undefined, kind: ImprovementKind): boolean => !(faction === 'Egypt' && kind === 'Quarry');
 
-/** The technology note for an improvement: "Irrigated Farm with Intensive Cultivation", or empty when none. */
-export const improvementUpgradeNote = (kind: ImprovementKind): string => {
-  const tech = IMPROVEMENT_INFO[kind].upgradeTech;
-  return tech ? `${IMPROVEMENT_INFO[kind].upgradedName} with ${TECH_NAME[tech]}` : '';
-};

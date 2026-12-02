@@ -521,13 +521,6 @@ export const uniquePieceBare = (faction: Faction): string => {
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
 };
-/** The unique piece's name and what it replaces, for the faction sheet's heading. */
-export const uniquePieceHead = (faction: Faction): { name: string; replaces: string | null } => ({ name: UNIQUE_PIECE[faction]?.name ?? '', replaces: UNIQUE_PIECE[faction]?.replaces ?? null });
-/** The unique piece's rule sentences for its card: the numbers are icon pairs there, so only the technology it needs and its rules; empty when it is pure stats. */
-export const uniquePieceRules = (faction: Faction): string => {
-  const piece = UNIQUE_PIECE[faction];
-  return piece ? [...requiresSentence(piece), ...piece.rules].join(' ') : '';
-};
 /** What the unique piece does besides its price, as one run for an unlock card (no closing full stop, like the other unlock sentences): its numbers, then its rules. */
 export const uniquePieceGain = (faction: Faction): string => {
   const piece = UNIQUE_PIECE[faction];

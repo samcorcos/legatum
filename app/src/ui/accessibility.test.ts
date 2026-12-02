@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SHOW_DELAY, Tip, placeBubble } from './Tip';
 import { BreakdownTable } from './bits';
 import { FactionPicker } from './FactionPicker';
-import { FACTIONS, FACTION_INFO, uniquePieceRules } from '../data';
+import { FACTIONS, FACTION_INFO } from '../data';
 import { SeatBar } from './SeatBar';
 import { CityList } from './CityList';
 import { TurnReport } from './TurnReport';
@@ -26,13 +26,6 @@ beforeEach(() => {
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
   localStorage.setItem('legatum.research-view.v1', 'era');
-});
-
-it('keeps the piece card text to rule sentences, never leftovers of a stat line', () => {
-  expect(uniquePieceRules('Celts')).toBe('');
-  expect(uniquePieceRules('Mongols')).toBe('');
-  expect(uniquePieceRules('Switzerland')).toBe('Needs Masonry.');
-  expect(uniquePieceRules('Byzantium')).toBe(`Needs Feudalism. Phalangite upgrade costs ${84} Gold.`);
 });
 
 it('gives Random a complete ornamental sheet with every possible faction', () => {
