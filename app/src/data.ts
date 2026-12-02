@@ -176,8 +176,6 @@ const landMilitary = (kind: UnitKind): boolean => UNIT_STATS[kind].military && k
 export const canAutoExplore = (kind: UnitKind): boolean => kind === 'Scout' || landMilitary(kind);
 /** Core `data::built_in_siege`: an Industrial or later land military unit ignores every Walls tier without buying Siege (designer, 2026-10-28). */
 export const builtInSiege = (kind: UnitKind): boolean => landMilitary(kind) && unitEraTier(kind) >= BUILT_IN_SIEGE_ERA;
-/** Core `data::can_have_siege`: land military units except Scouts, before the Industrial era (later ones have it built in). */
-export const canHaveSiege = (kind: UnitKind): boolean => landMilitary(kind) && !builtInSiege(kind);
 
 /** Harrying on a card or tip: pre-Modern mounted melee charges overtake fleeing enemies. */
 export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overtakes it if it flees.';
@@ -1052,10 +1050,6 @@ export function buildingFamily(building: BuildingKind): BuildingKind {
   const previous = BUILDING_STATS[building].predecessor;
   return previous ? buildingFamily(previous) : building;
 }
-/** Core `data::is_workshop_line_building`. */
-export const isWorkshopLineBuilding = (building: BuildingKind): boolean =>
-  buildingSatisfies(building, 'Workshop');
-
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];

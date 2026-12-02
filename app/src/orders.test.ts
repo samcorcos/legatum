@@ -4,7 +4,6 @@ import {
   clearUnitOrder,
   describeOrder,
   errorsWhere,
-  hasBuy,
   nextUnitNeedingOrders,
   pendingProduction,
   pendingUnitOrder,
@@ -83,10 +82,9 @@ describe('city orders', () => {
 
   it('buy toggles and is at most one per city', () => {
     let o = toggleBuy([], 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(true);
+    expect(o).toEqual([{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }]);
     o = toggleBuy(o, 4, { kind: 'Unit', unit: 'Spearman' });
     o = toggleBuy(o, 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(false);
     expect(o).toEqual([{ type: 'BuyItem', city: 4, item: { kind: 'Unit', unit: 'Spearman' } }]);
   });
 
@@ -95,7 +93,6 @@ describe('city orders', () => {
     const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
     let o = toggleBuyTile([], 3, tile);
     expect(o).toEqual([{ type: 'BuyTile', city: 3, tile }]);
-    expect(hasBuy(o, 3)).toBe(true);
     expect(pendingTile(o, 3)).toEqual({ type: 'BuyTile', city: 3, tile });
     // Another tile replaces it; an item replaces the tile; the tile replaces an item and a hire.
     o = toggleBuyTile(o, 3, { q: 4, r: 2 });
