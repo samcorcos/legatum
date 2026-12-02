@@ -1,5 +1,6 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
+import { vowelSound } from '../plural';
 import type { Faction, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 
 /**
@@ -123,7 +124,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
   }
   const tier = /^Requires (.+)$/.exec(u.reason);
   const short = tier ? `Build ${tier[1]} here first` : u.reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${/^[AEIOU]/.test(tier[1]) ? 'an' : 'a'} ${tier[1]} here first` : short}.` };
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier[1]) ? 'an' : 'a'} ${tier[1]} here first` : short}.` };
 }
 
 /**

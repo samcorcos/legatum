@@ -127,6 +127,7 @@ describe('plain reasons', () => {
   it.each([
     ['Build in a city with Library', 'Needs a Library first'],
     ['Requires Market', 'Needs a Market first'],
+    ['Requires University', 'Needs a University first'],
     ['Requires population 5 (currently 3)', 'Needs population 5 (has 3)'],
     ['Requires 2 owned Bank buildings (currently 1)', 'Needs 2 Bank buildings (you have 1)'],
     ['Resisting occupation', 'Resisting occupation'],
