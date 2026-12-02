@@ -104,7 +104,7 @@ These clips are recorded from the running game.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
 - **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one random card per Age, 1 VP each, kept for good), rival original capitals while you hold them, world wonders and faction goals. A team also wins when it is the only one still holding an original capital of its own.
 - **Solo or together.** Single Player is you against one to seven AI empires (five by default). Multiplayer is online: Host Game lists your game for others and Join Game shows publicly listed hosted games, including full and locked games. The co-op setup puts two humans on one team against six AI empires.
-- **Art and sound.** The art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
+- **Art and sound.** The painted art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
 - **A post-game report.** The victory race over time, empires over time, an event timeline and a statistics table.
 
 ## Play it
@@ -179,7 +179,7 @@ The crate map, the turn pipeline and the determinism rules are in [ARCHITECTURE.
 
 ## How it was made
 
-Legatum is built largely with AI coding agents, and all of its art is AI-generated. Most of the art comes from OpenAI's image models through ChatGPT; the icons and heraldry are SVG drawn by scripts in this repository. The working files are public so that other people can learn from them:
+Legatum is built largely with AI coding agents, and all of its painted art is AI-generated. Most of the art comes from OpenAI's image models through ChatGPT; the icons and heraldry are SVG drawn by scripts in this repository. The working files are public so that other people can learn from them:
 
 - [CLAUDE.md](CLAUDE.md) is the standing brief the agents work under: the design pillars, where each kind of knowledge lives, and the review gates.
 - [.claude/skills/](.claude/skills/) holds what an agent loads before a task: the code-checked rules reference, and the design, faction, UI, art and workflow notes with the decisions behind them.

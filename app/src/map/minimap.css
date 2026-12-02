@@ -41,7 +41,7 @@
   padding: 0;
   opacity: 0.88;
 }
-.minimap[data-collapsed='true'] { display: flex; gap: 4px; }
+.minimap[data-collapsed='true'] { display: flex; }
 .minimap-toggle svg { width: 16px; height: 16px; flex: none; }
 .minimap[data-collapsed='true'] { padding: 0; }
 @media (hover: hover) {
