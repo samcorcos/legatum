@@ -5,7 +5,7 @@
 // hovercard, the Guide) renders this one comparison, so they never disagree. Legatum-ui: a unique piece always
 // says how it differs from what it replaces, and never restates what the replaced item also does.
 import {
-  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor,
+  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, theName,
 } from './data';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './ui/yieldKeys';
 import type { BuildingKind, Faction, ProductionItem, UnitKind } from './types';
@@ -192,7 +192,7 @@ export function deltaText(d: PieceDiff): string {
 }
 
 /** "the Archer", but plural names (Walls) read without an article. */
-export const the = (name: string): string => (name === 'Walls' ? name : `the ${name}`);
+export const the = theName;
 /** What to say about a piece that differs in nothing. */
 export const sameText = (c: PieceComparison): string => `Same numbers as ${the(c.against)}.`;
 /** What to say about a piece that stands beside the item rather than replacing it. */

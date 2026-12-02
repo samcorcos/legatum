@@ -6,18 +6,16 @@ import { isCalmRouteNote } from '../path';
 import { empireOfPlayer, placeName } from '../empires';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { terrainYields } from '../settlement';
-import { RESOURCE_INFO, bonusYieldName, empireHolds, isStrategic, lackedResources, resourceBenefitLines, tileYields } from '../resources';
+import { RESOURCE_INFO, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
-import { productionProgress } from '../cityProgress';
+import { productionProgress, yieldsText } from '../cityProgress';
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { useGame } from '../store';
 import { buildingIconName, factionGoalVp, sameItem, wonderTileText } from '../data';
-import { heirLines } from './HeirNote';
-import { heirHoverLine, heirTag, isHeir } from '../heir';
 import { atWar } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
@@ -33,6 +31,14 @@ import { cityBuyTileLines } from '../buyCity';
 const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
 export const tileDefenceText = (bonus: number) => `+${bonus} defence`;
 
+/** The Walls of Constantinople on a city's tile: whose goal they are, and what a capture does. */
+export function constantinopleWallsLine(view: PlayerView, city: { owner: number }): string {
+  const vp = factionGoalVp('Byzantium');
+  return city.owner === view.me
+    ? `Walls of Constantinople: ${vp} VP while they stand. Lose the city and they are destroyed`
+    : `Walls of Constantinople: ${vp} VP to ${empireOfPlayer(view, city.owner)}. Take the city and they are destroyed`;
+}
+
 /** Delayed hover card describing a tile. */
 /** A stable empty list: a fresh `[]` from the store selector re-renders forever. */
 const NO_ORDERS: Order[] = [];
@@ -47,26 +53,19 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       <div className="tilecard-head"><b>{BUILDING_NAME[t.landmark.building]}</b><span className="muted">{placeName(view, hex)}</span></div>
       <div className="tilecard-row">This wonder occupies its tile. Its two points belong to whoever holds the tile.</div>
     </div>;
-    // Byzantium's Heir is public wherever he stands: an unexplored tile that holds him still answers the hover, with only what is known.
-    const lone = view.units.find((u) => isHeir(u) && hexEq(u.pos, hex));
-    // Rome's Colonia and Egypt's tomb are public too: their tile answers the hover with whose goal it is and who scores.
+    // Rome's Colonia and Egypt's tomb are public: their tile answers the hover with whose goal it is and who scores.
     const goalHere = goalCities(view).filter((g) => hexEq(g.at, hex));
-    if (!lone && goalHere.length) return <div className="tilecard" ref={placed.ref} style={placed.style}>
+    if (goalHere.length) return <div className="tilecard" ref={placed.ref} style={placed.style}>
       <div className="tilecard-head"><b>{goalHere[0].name}</b><span className="muted">{placeName(view, hex)}</span></div>
       {goalHere.map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(view, g)} /></div>)}
       <div className="tilecard-row muted">Unexplored: its place is public, the land around it is not.</div>
     </div>;
-    if (!lone) return null;
-    return <div className="tilecard" ref={placed.ref} style={placed.style}>
-      <div className="tilecard-head"><b>{heirTag(view, lone) ?? 'Heir'}</b><span className="muted">{placeName(view, hex)}</span></div>
-      <div className="tilecard-row" data-testid="heir-tile"><Amounts text={heirHoverLine(view, lone, factionGoalVp('Byzantium')) ?? ''} /></div>
-      <div className="tilecard-row muted">Unexplored: his position is public, the land around him is not.</div>
-    </div>;
+    return null;
   }
   // The same faction-adjusted yields the map's yield icons count; the base terrain is the breakdown.
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const base = TERRAIN_YIELDS[t.terrain];
-  // Worked-tile yields include the resource the viewer knows (the view hides unrevealed ones).
+  // Worked-tile yields include the resource or terrain improvement (the view hides unrevealed resources).
   const y0 = faction ? tileYields(faction, t) : base;
   const terrainOnly = faction ? terrainYields(faction, t.terrain) : base;
   const adjusted = YIELD_KEYS.some((k) => terrainOnly[k] !== base[k]);
@@ -80,16 +79,13 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const camp = campAt(view, hex);
   // A barbarian camp or unit on an owned tile: it yields nothing to its owner (Civ 6).
   const barbarianHeld = !!owner && !city && (!!camp || units.some((u) => isBarbarian(u.owner)));
-  // A rival-held Heir under your selected military unit: moving onto his tile captures him.
-  const heir = units.find((u) => u.kind === 'HeirToTheThrone');
   const mover = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id && u.owner === view.me && u.military) : undefined;
-  const team = (id: number) => view.players.find((p) => p.id === id)?.team === view.team;
-  const capturable = !!heir && !!mover && !team(heir.owner) && !isBarbarian(heir.owner) && atWar(view, heir.owner);
   const productionWarning = city?.visible ? cityProductionWarning(city, orders, faction, view) : null;
   const lockWarning = occupationLockWarning(view, mover, city);
   const fire = city?.visible ? cityFireStatus(view, city) : null;
   // One status line, from the same check as the map's faded medallion and the picker's count.
   const kind = resource ? improvementKindFor(resource) : null;
+  const hasResourceWorks = !!resource && !!kind && t.improvement?.kind === kind;
   // Which of your cities builds it: the one whose territory holds the tile, else the nearest.
   const holds = (c: (typeof view.cities)[number]) => !!c.detail?.territory.some((h) => hexEq(h, hex));
   const owningCity = t.owner === view.me ? view.cities.find((c) => c.owner === view.me && holds(c)) : undefined;
@@ -107,12 +103,22 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'another empire';
   const resourceStatus = !resource || !kind ? null
-    : t.improvement?.pillaged
+    : hasResourceWorks && t.improvement?.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
-    : t.improvement ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: the resource is yielding its bonus`
+    : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
     : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0]])} this deposit.${lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
     : dormantNote;
+  const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
+    ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
+    : null;
+  const terrainBonusText = terrainBonus && YIELD_KEYS.some((k) => terrainBonus[k] > 0) ? yieldsText(terrainBonus) : null;
+  const terrainImprovementStatus = hasResourceWorks || !t.improvement || t.wonder || t.landmark ? null
+    : t.improvement.pillaged
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no bonus until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
+    : terrainBonusText
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: ${terrainBonusText}`
+    : `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: improved`;
   const enemyHeld = !barbarianHeld && (!!t.blocked || (!!owner && !city && units.some((u) => u.military && !isBarbarian(u.owner) && owner.id === view.me && atWar(view, u.owner))));
   return (
     <div className="tilecard" ref={placed.ref} style={placed.style}>
@@ -139,6 +145,9 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>
+      )}
+      {terrainImprovementStatus && (
+        <div className={`tilecard-status ${t.improvement?.pillaged ? 'bad' : ''}`} data-testid="tile-terrain-improvement"><Amounts text={terrainImprovementStatus} /></div>
       )}
       {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'tilecard-warn route-note' : 'tilecard-warn'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
       {blockedReason && <div className="tilecard-row blocked" role="status" data-testid="tile-blocked-reason"><Amounts text={blockedReason} /></div>}
@@ -217,9 +226,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {lockWarning && <div className="tilecard-warn" role="alert" data-testid="occupation-lock-warning">{lockWarning}</div>}
       {productionWarning && <div className="tilecard-row production-warning"><Amounts text={productionWarning} /></div>}
-      {heir && <div className={`tilecard-row${capturable ? ' good' : ''}`} data-testid={capturable ? 'heir-capture' : 'heir-tile'}>
-        {capturable ? <Amounts text={`Capture the Heir (+${factionGoalVp('Byzantium')} VP)`} /> : <Amounts text={heirHoverLine(view, heir, factionGoalVp('Byzantium')) ?? heirLines(heir, view)[0].text} />}
-      </div>}
+      {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(view, city)} /></div>}
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
           {(() => {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TechId, TechOption } from '../types';
-import { queueThrough, legalQueue, removeFromQueue, queueGap } from './eraResearch';
+import { queueThrough, legalQueue, removeFromQueue } from './eraResearch';
 const t = (tech: TechId, era: number, prerequisites: TechId[] = [], missing_foundations: TechId[] = []): TechOption => ({ tech, era, prerequisites, missing_foundations, known_by: 0, cost: { total: 10, parts: [] }, turns: 1, researchable: prerequisites.length === 0 });
 const roots: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing'];
 const catalog = [...roots.map(id => t(id, 0)), t('Mathematics', 1, ['Writing', 'Irrigation']), t('Philosophy', 1, ['Writing']), t('Engineering', 1, ['Masonry', 'Mathematics']), t('Education', 2, ['Philosophy', 'Mathematics'], roots)];
@@ -10,10 +10,10 @@ it('can rush a Classical path without queueing every Ancient technology', () => 
 });
 it('uses core-exported foundations before Medieval, without filling all Classical technologies', () => {
   const q = queueThrough(r, [], 'Education');
-  expect(q).toEqual([...roots, 'Philosophy', 'Mathematics', 'Education']);
+  expect(q).toEqual([...roots, 'Mathematics', 'Philosophy', 'Education']);
   expect(q).not.toContain('Engineering');
   expect(legalQueue(r, q)).toEqual(q);
-  expect(queueGap(r, ['Writing', 'Philosophy', 'Irrigation', 'Mathematics', 'Education'], 4)).toBe(0);
+  expect(legalQueue(r, ['Writing', 'Philosophy', 'Irrigation', 'Mathematics', 'Education'])).not.toContain('Education');
 });
 it('preserves unsent queue edits and never reintroduces an unrelated removed saved-prefix item', () => {
   const initial = queueThrough(r, ['Currency'], 'Philosophy');

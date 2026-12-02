@@ -68,6 +68,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const [first, second, third] = [cards.nth(0), cards.nth(1), cards.nth(2)];
     const firstItem = (await first.getAttribute('data-item'))!, secondItem = (await second.getAttribute('data-item'))!;
     await expect(panel.getByTestId('production-queue')).toContainText('add from the list below');
+    // Measure a settled panel: a picture or font that finishes loading after the first measurement shifts the cards on a
+    // slower machine (the CI runner), which read as the click moving them.
+    await panel.evaluate((el) => Promise.all([document.fonts.ready, ...[...el.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined))]).then(() => undefined));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // The panel now opens with growth and progress above the picker, so at 1000x600 the second card starts below the fold:
     // put the first card just under the sticky city head so all three are in view and a click never has to scroll (a scroll is not a layout shift).
     await panel.evaluate((el, id) => {

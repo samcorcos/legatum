@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { finishMomentFilm, resetMomentFilms } from '../celebrate/momentFilms';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -17,6 +18,7 @@ let opener: HTMLButtonElement;
 let finishedSave: SaveFile;
 let unfinishedSave: SaveFile;
 beforeEach(async () => {
+  finishMomentFilm('victory'); finishMomentFilm('defeat');
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
@@ -50,9 +52,12 @@ it('opens a labelled native modal, contains keyboard focus and shortcuts, and re
   const dialog = host.querySelector('dialog')!;
   expect(dialog.open).toBe(true);
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Victory');
-  const [map, title] = dialog.querySelectorAll<HTMLButtonElement>('button');
+  const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button')];
+  const map = buttons[0];
+  const title = buttons.at(-1)!;
   expect(document.activeElement).toBe(map);
   expect(map.textContent).toBe('View the map');
+  expect(buttons.map((b) => b.textContent)).toEqual(['View the map', 'One more turn', 'Back to title']);
   key(map, 'Tab', true);
   expect(document.activeElement).toBe(title);
   key(title, 'Tab');
@@ -234,7 +239,7 @@ it('with a recorded history, the reveal leads to the game report, whose primary 
   const dialog = host.querySelector('dialog')!;
   expect(dialog.dataset.stage).toBe('reveal');
   expect(document.activeElement?.textContent).toBe('See the game report');
-  expect([...dialog.querySelectorAll('.gr-actions button')].map((b) => b.textContent)).toEqual(['See the game report', 'Keep looking at the map', 'Return to title']);
+  expect([...dialog.querySelectorAll('.gr-actions button')].map((b) => b.textContent)).toEqual(['See the game report', 'One more turn', 'Keep looking at the map', 'Return to title']);
   act(() => button('See the game report')!.click());
   expect(dialog.dataset.stage).toBe('report');
   expect(host.querySelector('[data-testid="postgame-report"]')).not.toBeNull();
@@ -282,4 +287,148 @@ it('settles a running victory reveal when Map animations is switched Off', () =>
   act(() => useCombatFx.getState().update({ enabled: false }));
   expect(host.querySelector('[data-testid="game-reveal"]')?.getAttribute('data-settled')).toBe('true');
   expect(host.querySelector('.go-row b')?.getAttribute('aria-label')).toMatch(/^\d+ of \d+ VP$/);
+});
+
+
+it('plays victory once and skips to the result without dismissing it', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  act(() => root.render(<StrictMode><GameOver /></StrictMode>));
+  expect(host.querySelector('[data-testid="victory-cinematic"]')).not.toBeNull();
+  const dialog = host.querySelector('dialog')!;
+  key(dialog, 'Escape');
+  expect(host.querySelector('video')).toBeNull();
+  expect(dialog.open).toBe(true);
+  key(dialog, 'Escape');
+  expect(dialog.open).toBe(true);
+  now.mockReturnValue(1700);
+  key(dialog, 'Escape');
+  expect(host.querySelector('dialog')).toBeNull();
+  act(() => useGame.setState({ outcomeDismissed: false }));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.open).toBe(true);
+});
+
+it('bypasses the result film with Map animations off', () => {
+  resetMomentFilms();
+  act(() => useCombatFx.getState().update({ enabled: false }));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
+});
+
+it('never shows a personal victory or defeat film in observer mode', () => {
+  resetMomentFilms();
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.textContent).toContain('wins');
+});
+
+it('honours reduced motion for result films', () => {
+  resetMomentFilms();
+  act(() => root.unmount()); root = createRoot(host);
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  act(() => root.render(<GameOver />));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
+});
+
+it('plays the defeat film for a rival victory and restores the result primary after media failure', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, winner: 1 })) })));
+  const film = host.querySelector('[data-testid="defeat-cinematic"]');
+  expect(film).not.toBeNull();
+  act(() => film!.querySelector('video')!.dispatchEvent(new Event('error')));
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('dialog')!.dataset.stage).toBe('reveal');
+  expect(document.activeElement).toBe(host.querySelector('[data-go-primary]'));
+});
+
+it('offers One more turn on single-player local victory (reveal and report) and resumes play when clicked', () => {
+  const baseView = structuredClone(useGame.getState().views![0]);
+  baseView.finished = true;
+  baseView.winner = baseView.team;
+  baseView.players = baseView.players.map((p, i) => ({ ...p, is_human: i === 0, alive: true }));
+  let continued = false;
+  const mockClient = {
+    ...useGame.getState().client!,
+    kind: 'wasm' as const,
+    continueAfterVictory: () => { continued = true; },
+    view: () => ({ ...baseView, finished: !continued, continued_after_victory: continued, history: undefined }),
+    save: () => '{}',
+    hash: () => 'continued-hash',
+  };
+  act(() => useGame.setState({
+    client: mockClient,
+    humans: [0],
+    seat: 0,
+    outcomeDismissed: false,
+    outcomeStage: 'reveal',
+    views: [{
+      ...baseView,
+      history: {
+        first_turn: 1,
+        empires: baseView.players.map((p) => ({ vp: [0, 1, 2 + p.id], cities: [1, 1, 2], population: [1, 2, 3], science: [1, 2, 3], gold: [10, 20, 30], army: [5, 6, 7], techs: [0, 1, 1], era: [1, 1, 2] })),
+        chronicle: [{ kind: 'Won', turn: 3, team: baseView.team, reason: 'Ada held 10 of 10 VP for 10 turns' }],
+      },
+    }],
+  }));
+  // Present on victory reveal
+  expect(button('One more turn')).toBeTruthy();
+  // Also present on post-game report
+  act(() => button('See the game report')!.click());
+  expect(button('One more turn')).toBeTruthy();
+  // Clicking resumes play, hides modal, and sets continued_after_victory
+  act(() => button('One more turn')!.click());
+  expect(continued).toBe(true);
+  expect(host.querySelector('dialog')).toBeNull();
+  const nextView = useGame.getState().views![0];
+  expect(nextView.finished).toBe(false);
+  expect(nextView.continued_after_victory).toBe(true);
+  expect(nextView.winner).toBe(baseView.team);
+});
+
+it('hides One more turn in multiplayer, remote, observer, and defeat', () => {
+  const baseView = structuredClone(useGame.getState().views![0]);
+  baseView.finished = true;
+  baseView.winner = baseView.team;
+  const wasmLike = { ...useGame.getState().client!, kind: 'wasm' as const, continueAfterVictory: () => {} };
+
+  // Two-human multiplayer
+  act(() => useGame.setState({
+    client: wasmLike,
+    humans: [0, 1],
+    outcomeDismissed: false,
+    views: [{ ...baseView, players: baseView.players.map((p, i) => ({ ...p, is_human: i < 2, alive: true })) }],
+  }));
+  expect(button('One more turn')).toBeUndefined();
+
+  // Remote multiplayer
+  act(() => useGame.setState({
+    client: { ...wasmLike, kind: 'remote' as const },
+    humans: [0],
+    outcomeDismissed: false,
+    views: [{ ...baseView, players: baseView.players.map((p, i) => ({ ...p, is_human: i === 0, alive: true })) }],
+  }));
+  expect(button('One more turn')).toBeUndefined();
+
+  // Rival victory (defeat)
+  act(() => useGame.setState({
+    client: wasmLike,
+    humans: [0],
+    outcomeDismissed: false,
+    views: [{ ...baseView, winner: baseView.team + 1, players: baseView.players.map((p, i) => ({ ...p, is_human: i === 0, alive: true })) }],
+  }));
+  expect(button('One more turn')).toBeUndefined();
+
+  // Observer mode
+  act(() => useGame.setState({
+    client: wasmLike,
+    humans: [0],
+    outcomeDismissed: false,
+    observer: { ...useGame.getState().observer, active: true },
+    views: [{ ...baseView, players: baseView.players.map((p, i) => ({ ...p, is_human: i === 0, alive: true })) }],
+  }));
+  expect(button('One more turn')).toBeUndefined();
 });

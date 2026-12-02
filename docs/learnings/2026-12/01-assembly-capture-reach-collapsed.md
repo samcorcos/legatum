@@ -1,0 +1,7 @@
+## 2026-12-01: Re-measure a candidate's reach on current rules before sizing its acceptance run
+
+- `operation_assembly_capture` (#472) was offered in 4.9% of six-seat all-Hard games on rules 69 (#531, 59 of 1,200). On rules 77 (master `9da88266`) it was offered in 0.9% (9 of 1,000, 95% CI 0.5% to 1.7%; 4 of 500 public, 5 of 500 held out). The intervals do not overlap. Waiting operation seat-turns also fell, from about 29 a game to about 19.
+- Turning it on for every seat changed 8 of 1,000 pairs and one winner. Of 9 capture orders, 6 took the city that turn; in each of those the same seat took the same city 1 to 7 turns later with the gene off (five of six within 2 turns). Game length, the offered seat's cities, VP and wins, and every faction's win share did not move (Germany -1, Switzerland +1). The gene stays 0.
+- How: a cheap two-phase paired run. The gene acts only where the gene-off game offers the capture, so after a fully paired first block (202 unoffered pairs, 0 differed in outcome or trace) the gene-on game was played only for offered seeds. That nearly halves the cost of any paired run for a gene whose branch the trace can count.
+- At 0.9% reach a 96-pair hill-climb cell offers the capture about once, so neither a census nor the designer-seat gate can value this gene; only a position built where it fires can.
+- Data, scripts and limits: `docs/sim-results/ai-quality/operation-assembly-capture/acceptance/README.md`.

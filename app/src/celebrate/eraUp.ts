@@ -24,7 +24,7 @@ export interface EraUpCard {
   eraName: string;
   numeral: string;
   first: boolean;
-  /** The era's technologies, as the strict gate now offers them (known ones are listed too, marked). */
+  /** The era's technologies (known ones are listed too, marked). */
   techs: { tech: TechId; name: string; cost: number; known: boolean }[];
   /** Units, buildings and improvements the era's technologies open for this empire. */
   brings: EraBring[];

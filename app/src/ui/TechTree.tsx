@@ -19,7 +19,7 @@ export function treeColumns(catalog: readonly TechOption[]): TechId[][] {
   return techTreeLayout(catalog).bands.map(b => b.techs);
 }
 
-/** What reaching a goal takes: the unknown technologies of every era before it, then the goal. */
+/** What reaching a goal takes: the missing prerequisites and older foundations, then the goal. */
 export function goalForecast(view: PlayerView, goal: TechId, _columns?: TechId[][]): { before: number; turns: number | null; arrival: number | null } {
   const r = view.research;
   const path = queueThrough(r, [], goal);

@@ -1140,6 +1140,9 @@ pub fn ranged_target(
         .get(&unit)
         .filter(|u| u.owner == player)
         .ok_or_else(|| "That unit is not yours".to_string())?;
+    if let Some(reason) = super::occupation::ranged_refusal(state, u) {
+        return Err(reason);
+    }
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
@@ -1148,7 +1151,7 @@ pub fn ranged_target(
         return Err(format!("{} has no ranged attack", data::unit_name(u.kind)));
     }
     let dist = u.pos.distance(target);
-    if dist < 1 || dist > stats.range {
+    if dist < 1 || (!data::has_unlimited_air_range(u.kind) && dist > stats.range) {
         return Err(format!(
             "target is out of range: {dist} tiles away, range {}",
             stats.range
@@ -1157,7 +1160,11 @@ pub fn ranged_target(
     check_visible(state, player, target, vision)?;
     if !los::ranged_clear_with_tech(
         u.kind,
-        state.player(u.owner).techs.contains(&crate::TechId::Steel),
+        if u.owner.is_barbarian() {
+            super::barbarians::knows_tech(state, crate::TechId::Steel)
+        } else {
+            state.player(u.owner).techs.contains(&crate::TechId::Steel)
+        },
         state
             .cities
             .values()
@@ -1467,8 +1474,7 @@ fn end_orders_into_city(state: &mut GameState, city_pos: Hex, captor: PlayerId) 
 
 /// A melee attacker took the city: it changes hands and hostile military units are destroyed.
 /// Civilians remain for movement's capture pass. Taking a Byzantium's capital takes every other
-/// city of that empire too, unless its Heir shelters in one (`buy_city::capital_fall`, the fall of
-/// Constantinople).
+/// city of that empire too (`buy_city::capital_fall`, the fall of Constantinople).
 pub fn capture_city(
     state: &mut GameState,
     city: CityId,
@@ -1485,22 +1491,7 @@ pub fn capture_city(
     capture_one(state, city, captor, events);
     match fall {
         None => {}
-        Some(crate::buy_city::CapitalFall::Refuge {
-            byz,
-            capital,
-            refuge,
-        }) => {
-            if let Some(c) = state.cities.get_mut(&refuge).filter(|c| c.owner == byz) {
-                c.is_capital = true;
-            }
-            events.push(Event::HeirRefuge {
-                player: byz,
-                captor,
-                capital,
-                refuge,
-            });
-        }
-        Some(crate::buy_city::CapitalFall::Collapse {
+        Some(crate::buy_city::CapitalFall {
             byz,
             capital,
             cities,
@@ -1580,6 +1571,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
                 t.city = None;
                 t.owner = None;
                 t.improved = false;
+                t.terrain_improvement = None;
                 t.pillaged = false;
                 t.landmark = None;
             }
@@ -1674,7 +1666,9 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     for (building, _) in &plundered {
         c.buildings.remove(building);
     }
-    if slight_walls {
+    // A capture destroys the Walls of Constantinople and the Walls they kept (rules 81, #487):
+    // no captor inherits them or their goal, and a retaken city must build them again.
+    if slight_walls || c.buildings.remove(&BuildingKind::WallsOfConstantinople) {
         destroy_walls(c);
     }
     c.walls_breached_by = None;

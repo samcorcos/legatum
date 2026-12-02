@@ -203,6 +203,7 @@ impl ViewBuilder {
                     actions: vec![],
                     deals: false,
                     open_borders: Default::default(),
+                    gpt_deals: Vec::new(),
                 }
                 .into(),
                 turn: 20,
@@ -278,6 +279,7 @@ impl ViewBuilder {
                 standings: Default::default(),
                 winner: None,
                 finished: false,
+                continued_after_victory: false,
                 history: None,
             },
         };
@@ -285,7 +287,7 @@ impl ViewBuilder {
         b
     }
 
-    /// `available` is the strict gate: unknown technologies of the current era.
+    /// `available` follows core's prerequisite + rolling two-era foundation legality.
     fn refresh_research(&mut self) {
         let known: std::collections::BTreeSet<TechId> =
             self.view.research.known.iter().copied().collect();
@@ -303,7 +305,11 @@ impl ViewBuilder {
                 },
                 turns: Some(5),
                 era: def.era,
-                researchable: !known.contains(&t) && def.era == era,
+                prerequisites: def.prerequisites.to_vec(),
+                missing_prerequisites: legatum_core::eras::missing_prerequisites(&known, t),
+                foundation_era: legatum_core::eras::foundation_era(t),
+                missing_foundations: legatum_core::eras::missing_foundations(&known, t),
+                researchable: legatum_core::eras::researchable_with(&known, t),
             }
         };
         self.view.research.era = era;
@@ -454,7 +460,6 @@ impl ViewBuilder {
             xp_next: None,
             occupation_lock: None,
             upgrade_cost: None,
-            heir_of: None,
             pillage: None,
         });
         self
@@ -515,6 +520,8 @@ impl ViewBuilder {
             occupation_lock: None,
             construction: None,
             walls_building: false,
+            constantinople_walls: false,
+            constantinople_walls_stage: 0,
             great_works: detail
                 .as_ref()
                 .map(|d| {
@@ -567,13 +574,16 @@ impl ViewBuilder {
                 .map(|project| ProductionItem::Project { project }),
             )
             .filter(|i| data::item_requires(*i).is_none_or(|t| known.contains(&t)))
-            // The Rice Storehouse, Yam Relay Station and Heir belong to one faction each, as in core.
+            // The Rice Storehouse, Yam Relay Station and Walls of Constantinople belong to one
+            // faction each, as in core.
             .filter(|i| {
                 data::available_to_faction(self.view.faction_of(ME), *i)
                     || !matches!(
                         i,
                         ProductionItem::Building {
-                            building: BuildingKind::RiceStorehouse | BuildingKind::YamRelayStation
+                            building: BuildingKind::RiceStorehouse
+                                | BuildingKind::YamRelayStation
+                                | BuildingKind::WallsOfConstantinople
                         } | ProductionItem::Unit {
                             unit: UnitKind::HeirToTheThrone
                         }

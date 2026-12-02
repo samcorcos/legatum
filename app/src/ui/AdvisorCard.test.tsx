@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, targetElement } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -33,6 +33,36 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
 
+it('places a tile card beyond one hex radius on the side away from the tile', () => {
+  const lower = tileCardBlocker(500, 450, 40);
+  expect([lower.left, lower.top, lower.right, lower.bottom]).toEqual([420, 370, 580, 530]);
+  expect(tileCardTops(lower, 140, 600)).toEqual([218, 542]);
+  const upper = tileCardBlocker(500, 150, 40);
+  expect(tileCardTops(upper, 140, 600)).toEqual([242, -82]);
+});
+
+it('uses the clear edge when a tile left of centre leaves no vertical slot at 1000x600', () => {
+  const leftTile = tileCardBlocker(400, 300, 40);
+  const cardWidth = 480, cardHeight = 300, home = 76;
+  expect([home, ...tileCardTops(leftTile, cardHeight, 600)].filter((top) => top >= 64 && top <= 600 - cardHeight - 8)
+    .every((top) => top + cardHeight + 8 > leftTile.top && top < leftTile.bottom + 8)).toBe(true);
+  expect(cardEdgePosition([leftTile], cardWidth, cardHeight, 1000, home)).toBe(744);
+  const rightTile = tileCardBlocker(600, 300, 40);
+  expect(cardEdgePosition([rightTile], cardWidth, cardHeight, 1000, home)).toBe(256);
+});
+
+it('protects a held city while the garrison card points at Diplomacy', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  unit.pos = city.pos;
+  unit.occupation_lock = city.occupation_lock;
+  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
+  expect(garrisonCardCity('other', view)).toBeNull();
+  unit.occupation_lock = null;
+  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+});
+
 it.each([false, true])('guides selection then the actual research or path action (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
   const onQueue = vi.fn(), onResearch = vi.fn();
@@ -58,6 +88,9 @@ it('finds real unit action buttons on mounted panels', () => {
   const mounted = render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
   expect(control('fortify')?.textContent).toContain('Fortify');
   expect(control('ranged')?.textContent).toContain('Ranged Attack');
+  mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, hp: 39, resting_heal: { total: 20, parts: [] } }} view={view} /></div>);
+  const heal = screen.getByRole('button', { name: /^Heal/i });
+  expect(targetElement({ kind: 'control', name: 'heal' })).toBe(heal);
   mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, kind: 'Settler', military: false, ranged: 0 }} view={view} /></div>);
   expect(control('found')?.textContent).toContain('Found City');
   expect(control('fortify')?.textContent).toContain('Wait');
@@ -161,7 +194,9 @@ it('targets desktop Diplomacy and leaves the phone lesson without a ring', () =>
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
   render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
-  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('garrisonLock');
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('garrisonLock');
+  expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBeNull();
   expect(screen.queryByTestId('advisor-ring')).toBeNull();
 });
@@ -287,3 +322,110 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   expect(card.textContent).not.toContain('Step 1 of 2');
   mounted.unmount();
 });
+
+it('drops the old ring when the next target is a tile it cannot find on screen', () => {
+  const mounted = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy' }} still /></div>);
+  const button = screen.getByText('Diplomacy');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 200, 50));
+  vi.stubGlobal('innerHeight', 600);
+  vi.stubGlobal('innerWidth', 1000);
+  document.elementFromPoint = () => button;
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy', value: 'again' }} still /></div>);
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+  // A camp under the sidebar: no map point for the tile, so no ring at all, not the Diplomacy one left behind.
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'tile', hex: { q: 34, r: 8 } }} still /></div>);
+  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+});
+
+it('rings terrain-improvement and wonder Build/Queue cards even when the AI picks a non-first tile', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const firstMill = { q: city.pos.q + 1, r: city.pos.r };
+  const secondMill = { q: city.pos.q + 2, r: city.pos.r };
+  const ironMine = { q: city.pos.q, r: city.pos.r + 1 };
+  const firstBareMine = { q: city.pos.q - 1, r: city.pos.r };
+  const secondBareMine = { q: city.pos.q - 2, r: city.pos.r };
+  const firstWonder = { q: city.pos.q, r: city.pos.r - 1 };
+  const secondWonder = { q: city.pos.q + 1, r: city.pos.r - 1 };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      options: [
+        ...city.detail!.options,
+        { ...base, item: { kind: 'Improvement' as const, tile: firstMill, improvement: 'LumberMill' as const }, improvement: { tile: firstMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondMill, improvement: 'LumberMill' as const }, improvement: { tile: secondMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: ironMine, improvement: 'Mine' as const }, improvement: { tile: ironMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: firstBareMine, improvement: 'Mine' as const }, improvement: { tile: firstBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondBareMine, improvement: 'Mine' as const }, improvement: { tile: secondBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Wonder' as const, tile: firstWonder, building: 'GreatLibrary' as const }, wonder: { tile: firstWonder, lost: zeroYields } },
+        { ...base, item: { kind: 'Wonder' as const, tile: secondWonder, building: 'GreatLibrary' as const }, wonder: { tile: secondWonder, lost: zeroYields } },
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  render(<CityPanel city={patchedCity} view={patchedView} />);
+  const millKey = itemKey({ kind: 'Improvement', tile: secondMill, improvement: 'LumberMill' });
+  const millBuild = control('build', millKey);
+  expect(millBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(millBuild?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  const millQueue = targetElement({ kind: 'control', name: 'queueBuild', value: millKey });
+  expect(millQueue).toBeInstanceOf(HTMLButtonElement);
+  expect(millQueue?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  // Bare-hill Mine target lands on the terrain-place Mine card, not the direct Iron Mine card.
+  const bareMineKey = itemKey({ kind: 'Improvement', tile: secondBareMine, improvement: 'Mine' });
+  expect(control('build', bareMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('Mine');
+  // Direct resource Mine target still hits its exact card.
+  const ironMineKey = itemKey({ kind: 'Improvement', tile: ironMine, improvement: 'Mine' });
+  expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  // World wonder target for a non-first site tile lands on the Great Library card.
+  const wonderKey = itemKey({ kind: 'Wonder', tile: secondWonder, building: 'GreatLibrary' });
+  const wonderBuild = control('build', wonderKey);
+  expect(wonderBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(wonderBuild?.closest<HTMLElement>('.production-choice')?.classList.contains('wonder-site')).toBe(true);
+  expect(targetElement({ kind: 'control', name: 'queueBuild', value: wonderKey })).toBeInstanceOf(HTMLButtonElement);
+});
+
+it('stays visible during matching terrain-improvement placement and hides for unrelated placement', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const millTile = { q: city.pos.q + 1, r: city.pos.r };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      producing: null,
+      options: [
+        { ...base, item: { kind: 'Improvement' as const, tile: millTile, improvement: 'LumberMill' as const }, turns: 3, resource_blocker: null, improvement: { tile: millTile, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        ...city.detail!.options,
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, turn: 5, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  act(() => {
+    useGame.setState({
+      views: [patchedView],
+      selection: { kind: 'city', id: city.id },
+      place: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build', pick: null },
+    });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+  });
+  render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('tileImprovements');
+  expect(card.classList.contains('in-placement')).toBe(true);
+  expect(card.textContent).toContain('Step 2 of 2');
+  expect(card.textContent).toContain('Click the marked tile.');
+  expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
+  // Unrelated placement hides the advisor cleanly.
+  act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build', pick: null } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+});
+

@@ -56,7 +56,6 @@ The `*-source.png` files are not in the repository. `tools/art/sources-manifest.
 | `scout` | Ancient explorer, one foot on a rock, shading his eyes, forked staff slanted out. |
 | `spartan-hoplite` | 5th-century BCE Spartan hoplite with bronze helmet, aspis shield and spear. |
 | `keshig` | The Mongol Keshig (the Mongols' Classical mounted unit, in the Cataphract's slot, a mounted unit that can also shoot): a galloping steppe pony, the rider turned back drawing a recurved bow (the Parthian shot). The Mongol Scout is the ordinary `scout`. |
-| `byzantine-heir` | Young adult 11th-century Byzantine imperial heir in court mantle and small diadem. |
 | `tagmatic-soldier` | Byzantine skoutatos (the Tagmatic Soldier, Byzantium's Pikeman) behind a tall red almond shield, spear raised overhand. |
 | `phalangite` | Classical Macedonian phalanx block of three: the front sarissa lowered, the rear two raised at 45 and 70 degrees (a tall fan of pikes). |
 | `composite-archer` | Classical Scythian archer kneeling, tall pointed hood, red coat, drawing a short recurved bow. |
@@ -72,7 +71,7 @@ The prompt files use this common direction: “Refined hand-painted miniature, p
 
 Roundels are class symbols (distinctness pass, 2026-10-11; `tools/art/distinctness.py` found the ranged and melee figures indistinguishable at 16 px, because every roundel shared one body): the melee line (Spearman through Humanoid Robot) is a round shield with a spear, the ranged class (Archer, Crossbowman, Composite Archer, Arquebusier) is a bow with a drawn arrow, the mounted class is a horse and rider, and civilians stay the unarmed figure. Units of one class share a roundel on purpose (owner colour says whose, the shape says which class); `tools/art/distinctness.json` lists those class groups, and any two roundels of different classes must stay distinct. Roundels keep class legibility in monochrome through their object silhouette: pikes and foot weapons, drawn bow/crossbow, horse and rider, tracked hull, siege frame or gun, fixed-wing aircraft, drone rotors, or an unarmed civilian figure. Owner identity is a second cue: a tinted disc and a stronger rim. A player colour-vision playtest is still appropriate before wiring the assets into live maps.
 
-Faction-specific pieces: the Spartan Hoplite (replaces the Spearman), the Mongol Keshig (`keshig`, replaces the Cataphract), the Tagmatic Soldier (`tagmatic-soldier`, Byzantium's Pikeman) and the Byzantine Heir. Unused drafts (a Prussian Legionary, a Celtic Cairn Singer, a spare reconnaissance drone) were removed on 2026-10-11; git history keeps them.
+Faction-specific pieces: the Spartan Hoplite (replaces the Spearman), the Mongol Keshig (`keshig`, replaces the Cataphract), the Tagmatic Soldier (`tagmatic-soldier`, Byzantium's Pikeman). Unused drafts (a Prussian Legionary, a Celtic Cairn Singer, a spare reconnaissance drone) were removed on 2026-10-11; git history keeps them.
 
 ## Classical and Renaissance unit lineage
 
@@ -90,7 +89,7 @@ The Hunter-Killer, Stealth Fighter and Stealth Bomber each have the full set (`-
 
 ## Barbarians
 
-Barbarian camps field six kinds (`crates/core/src/rules/barbarians.rs`: Spearman, then Pikeman, then Musketman as half the living empires learn Feudalism and Gunpowder; Archer, then Crossbowman with Machinery; and the camp's Scout). Each has its own painted raider, so a barbarian never draws as a glyph counter beside the painted empires (2026-11-01):
+Barbarian camps field the melee and ranged lines through the Modern era as half the living empires learn each unit's technology, plus the camp's Scout (`crates/core/src/rules/barbarians.rs::unit_kinds`). The six kinds below have their own painted raider; the later-era kinds (Arquebusier, Rifleman, Field Cannon, Trench Infantry, Howitzer, Infantry, Artillery, Mechanised Infantry, Rocket Artillery) draw their ordinary figure on the barbarian base until their raiders land (2026-11-01; roster extended in rules 80):
 
 | Slug | Subject |
 | --- | --- |
@@ -101,7 +100,7 @@ Barbarian camps field six kinds (`crates/core/src/rules/barbarians.rs`: Spearman
 | `barbarian-crossbowman` | Medieval forest outlaw, hooded, foot in the stirrup spanning a heavy crossbow. |
 | `barbarian-scout` | Iron Age outrider crouched on one knee, shading his eyes, ox-horn war horn on his back. |
 
-Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). Only the `-256` master and the `-source` are shipped: barbarians appear on the map only, never in the unit panel or build cards. They were painted by Codex image generation on a flat magenta field with `pikeman-source.png` and `archer-source.png` as style references, keyed to alpha, eroded 2 px and despilled at the edge; prompts are in `prompts/barbarian-*.prompt.txt`.
+Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). The six painted raiders ship `-256`, `-64`, `-48`, `-card` and `-panel` derivatives; their source rasters stay outside git. They were painted by Codex image generation on a flat magenta field with `pikeman-source.png` and `archer-source.png` as style references, keyed to alpha, eroded 2 px and despilled at the edge; prompts are in `prompts/barbarian-*.prompt.txt`.
 
 ## Air-strike plan views (2026-11-02, `claude/painted-aircraft`)
 

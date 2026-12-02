@@ -31,9 +31,6 @@ struct Target {
     their: i32,
     /// A lone civilian: capture it with one melee unit.
     civilian: bool,
-    /// A visible Heir held by someone else: capturing him swings Byzantium's goal VP, so he
-    /// is struck first and on thinner margins than any other civilian.
-    heir: bool,
 }
 
 #[cfg(test)]
@@ -153,8 +150,6 @@ impl Planner<'_> {
         self.secure_capital(&army);
         self.pass("gather_veterans");
         self.gather_veterans();
-        self.pass("protect_heirs");
-        self.protect_heirs();
         self.pass("plan_primitive_escorts");
         let primitive_escorts = if self.settler_safety() || self.rome_opening_active() {
             false
@@ -3126,7 +3121,6 @@ impl Planner<'_> {
                 pos: e.pos,
                 their: own + support(e.pos),
                 civilian,
-                heir: civilian && self.heir_capture_value(e) > 0,
             });
         }
         for c in &ctx.enemy_cities {
@@ -3140,7 +3134,6 @@ impl Planner<'_> {
                 pos: c.pos,
                 their: self.city_defence_weight(c),
                 civilian: false,
-                heir: false,
             });
         }
         out
@@ -3273,8 +3266,8 @@ impl Planner<'_> {
                 continue;
             }
             let ratio = mine * 100 / t.their.max(1);
-            if ratio >= if t.heir { threshold / 2 } else { threshold } {
-                candidates.push((ratio + if t.heir { 10_000 } else { 0 }, t));
+            if ratio >= threshold {
+                candidates.push((ratio, t));
             }
         }
         // A target that denies a team counting down to victory comes first (`hold.rs`).
@@ -3320,9 +3313,7 @@ impl Planner<'_> {
                 continue;
             }
             let mine: i32 = self.attack_force(&near) + self.committed_fire_support(army, t.pos);
-            if mine == 0
-                || mine * 100 / t.their.max(1) < if t.heir { threshold / 2 } else { threshold }
-            {
+            if mine == 0 || mine * 100 / t.their.max(1) < threshold {
                 continue;
             }
             if t.civilian {
@@ -3582,28 +3573,32 @@ impl Planner<'_> {
         Some(self.queued_split_forecast(u, target, after))
     }
 
-    /// Orders already aimed at this defender share its one counterattack. Approximate a common
-    /// movement stage for tactical scoring; the resolver remains the authority on arrival rounds.
-    fn queued_split_forecast(
+    pub(crate) fn queued_melee_attackers(
         &self,
-        u: &UnitView,
         target: Hex,
-        mut f: legatum_core::BattleForecast,
-    ) -> legatum_core::BattleForecast {
-        let others = self
-            .orders
+        exclude: Option<legatum_core::UnitId>,
+    ) -> usize {
+        self.orders
             .iter()
             .filter(|order| match order {
                 Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                    *unit != u.id && *to == target
+                    exclude != Some(*unit) && *to == target
                 }
                 _ => false,
             })
-            .count();
-        if others == 0 {
+            .count()
+    }
+
+    /// Recompute `expected_damage_to_attacker` and `loss_chance` when `attackers` melee units
+    /// share the defender's single counterattack.
+    pub(crate) fn split_counterattack_forecast(
+        mut f: legatum_core::BattleForecast,
+        attackers: usize,
+    ) -> legatum_core::BattleForecast {
+        if attackers <= 1 {
             return f;
         }
-        let count = (others + 1) as i32;
+        let count = attackers as i32;
         f.expected_damage_to_attacker /= count;
         let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
             .filter(|&roll| {
@@ -3620,6 +3615,18 @@ impl Planner<'_> {
         f.loss_chance = losses * 100
             / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1) as u32;
         f
+    }
+
+    /// Orders already aimed at this defender share its one counterattack. Approximate a common
+    /// movement stage for tactical scoring; the resolver remains the authority on arrival rounds.
+    fn queued_split_forecast(
+        &self,
+        u: &UnitView,
+        target: Hex,
+        f: legatum_core::BattleForecast,
+    ) -> legatum_core::BattleForecast {
+        let others = self.queued_melee_attackers(target, Some(u.id));
+        Self::split_counterattack_forecast(f, others + 1)
     }
 
     /// Whether this unit attacking `target` alone would likely just die (exact forecast).
@@ -4310,10 +4317,10 @@ impl Planner<'_> {
                         })
                         .count() as i32;
                 // A containment march: the VP the capture takes from the target, before a hold
-                // starts too (the Heir it shelters).
+                // starts too (the Walls of Constantinople it destroys).
                 let priority = priority
                     + if contain {
-                        self.heir_in_city_value(city)
+                        self.constantinople_walls_denial(city)
                             + if self.decisions.vp_denial > 0 {
                                 (self.hall_in_city_value(city)
                                     + self.goal_city_in_city_value(city)
@@ -4940,6 +4947,7 @@ mod pillage_ai_tests {
         view.tiles[idx].improvement = Some(TileImprovement {
             kind: ImprovementKind::Farm,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -4970,6 +4978,7 @@ mod pillage_ai_tests {
         view.tiles[idx1].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -4985,6 +4994,7 @@ mod pillage_ai_tests {
         view.tiles[idx2].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
 
@@ -5025,7 +5035,7 @@ mod pillage_ai_tests {
         opt.turns = 2;
         opt.improvement = Some(ImprovementPreview {
             tile,
-            resource: Resource::Iron,
+            resource: Some(Resource::Iron),
             gain: Yields::new(0, 2, 0, 0),
             repair: true,
             upgrade: None,

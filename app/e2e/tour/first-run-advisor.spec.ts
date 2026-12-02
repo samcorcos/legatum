@@ -90,7 +90,8 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
 
     // Choosing a build moves the game to its next decision; on this seed that opens Research, and the advisor follows.
     const tech = page.locator('dialog.tech-modal[open]');
-    if (!(await tech.isVisible())) {
+    // The panel opens a moment after the click: give it that moment before taking the ring-on-Research branch.
+    if (!(await tech.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false))) {
       await expect(card).toHaveAttribute('data-advisor-id', 'research');
       await expect(ring).toBeVisible();
       await capture('04-research-ring');
@@ -115,7 +116,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await action.click();
     // The queue lesson comes first and rings another technology in the open panel.
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
-    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue path.');
+    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue path.');
     await expect(ring).toBeVisible();
     await card.getByRole('button', { name: 'Got it' }).click();
     // Complete the remaining two technologies in the advisor's three-choice plan.
@@ -180,7 +181,8 @@ test.describe('locked garrison lesson 1000x600', () => {
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     for (let i = 0; i < 8; i++) {
-      if (await page.locator('.moment-card').isVisible()) await page.keyboard.press('Escape');
+      // Switzerland's peace offer opens as its own takeover: Decide later (Esc) leaves the War, and the lock, in place.
+      if (await page.locator('.moment-card').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
       else if (await page.getByRole('button', { name: 'Close report' }).isVisible()) {
         await page.getByRole('button', { name: 'Close report' }).click();
         break;
@@ -189,8 +191,17 @@ test.describe('locked garrison lesson 1000x600', () => {
     }
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const card = page.locator('[data-testid="advisor"][data-advisor-id="garrisonLock"]');
+    // Decisions waiting for an answer (the peace offer, the city under attack) come first; Not now sets each aside.
+    const advisor = page.getByTestId('advisor');
+    for (let i = 0; i < 6; i++) {
+      await expect(advisor).toBeVisible();
+      if (!/^answer:/.test((await advisor.getAttribute('data-advisor-id')) ?? '')) break;
+      const id = await advisor.getAttribute('data-advisor-id');
+      await advisor.getByRole('button', { name: 'Not now' }).click();
+      await expect(advisor).not.toHaveAttribute('data-advisor-id', id!);
+    }
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Your military units in Vestige stay as its garrison until Peace with Switzerland or their elimination. Vestige builds nothing until then.');
+    await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
     const diplomacy = page.locator('.game .panel.vp .rivals-foot button');
     const ring = page.getByTestId('advisor-ring');

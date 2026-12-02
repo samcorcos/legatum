@@ -150,6 +150,38 @@ it('rings the exact rival row named in the Diplomatic Deals lesson', () => {
   expect(ringed?.textContent).toContain(namedRival);
 });
 
+it('rings the Diplomacy control for the Quick Trade comparison lesson', () => {
+  const [r1, r2] = view.players.filter((p) => p.team !== view.team && p.alive);
+  view.turn = 10;
+  view.diplomacy.deals = true;
+  view.diplomacy.met = [view.team, r1.team, r2.team];
+  view.diplomacy.actions = [
+    { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+  ];
+  const advice = discoverySuggestion(
+    { view, orders: [], selection: null, humans: 1, touch: false, canSuggestDeal: true, plan: [] },
+    ['welcome', 'report', 'howToWin', 'diplomacy', 'deals'],
+    [],
+    {},
+  );
+  expect(advice?.id).toBe('quickTrade');
+
+  const model = buildVpModel(view);
+  render(
+    <div className="game">
+      <section className="panel vp">
+        <RivalsTable view={view} model={model} relationOf={() => ({ kind: 'peace', text: 'Peace', title: 'At Peace' })} onOpen={() => {}} />
+        <footer className="rivals-foot"><button>Diplomacy</button></footer>
+      </section>
+    </div>,
+  );
+  const target = advice!.steps[0].target;
+  expect(target?.kind).toBe('control');
+  const ringed = target?.kind === 'control' ? targetElement(target) : null;
+  expect(ringed?.textContent?.trim()).toBe('Diplomacy');
+});
+
 it('rings the Grow instead control on an Egyptian building CityPanel (and falls back to Project:Grow)', () => {
   const me = view.players.find((p) => p.id === view.me)!;
   me.faction = 'Egypt';

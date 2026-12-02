@@ -68,6 +68,17 @@ const GERMAN_SPEARMAN: UnitId = UnitId(18);
 /// T14 south-west to (11,27) with the Spearman beside the Settler.
 #[test]
 fn the_fixtures_reproduce_the_recorded_trip_with_the_genes_off() {
+    // Recorded before rules 78 (#441) raised `FOUNDATION_VALUE` (100 -> 175) so Writing stays
+    // ahead of Classical Iron Working; compare the non-research orders so the Settler trip
+    // remains pinned without coupling to tech-queue ordering.
+    let strip_research = |list: serde_json::Value| -> Vec<serde_json::Value> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .filter(|o| o["type"] != "SetResearchQueue")
+            .cloned()
+            .collect()
+    };
     for f in [
         fixture!("T12-p5"),
         fixture!("T13-p5"),
@@ -78,8 +89,8 @@ fn the_fixtures_reproduce_the_recorded_trip_with_the_genes_off() {
         genes_off(&mut brain);
         let orders = brain.orders(&view);
         assert_eq!(
-            serde_json::to_value(&orders).unwrap(),
-            recorded["shadow"],
+            strip_research(serde_json::to_value(&orders).unwrap()),
+            strip_research(recorded["shadow"].clone()),
             "T{}",
             view.turn
         );

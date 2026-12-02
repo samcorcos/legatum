@@ -1218,6 +1218,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) colonia_aside: Vec<Hex>,
     /// Gold not yet committed this turn.
     pub gold_left: i32,
+    /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
+    pub gpt_committed: i32,
     /// A funded objective may save toward its next purchase after emergency defense.
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -1412,6 +1414,7 @@ impl<'a> Planner<'a> {
             colonia_founder: None,
             colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
+            gpt_committed: 0,
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,
@@ -1644,6 +1647,7 @@ impl<'a> Planner<'a> {
         } else {
             0
         };
+        let deficit = self.deficit_reserve();
         if goal
             && self.faction == Faction::Switzerland
             && self.saving_for_goal()
@@ -1656,30 +1660,26 @@ impl<'a> Planner<'a> {
             // turn's income will draw down) is spendable on routine buys.
             let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
             return defender.max(if self.hoard_held() {
-                hoard + (-self.view().economy.gold_per_turn.total).max(0)
+                hoard + (-self.planned_net_gold(0)).max(0)
             } else {
                 hoard
             });
         }
         if self.faction == Faction::Switzerland {
             let defense = 100;
-            let deficit = self.decisions.reserve_deficit_turns
-                * (-self.view().economy.gold_per_turn.total).max(0);
             return defense.max(deficit).max(defender);
         }
         if let Some(o) = self.opening.filter(|_| !self.rushing()) {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         if let Some(reserve) = self.primitive_gold_reserve() {
-            return reserve.max(defender);
+            return reserve.max(deficit).max(defender);
         }
         if let Some(o) = self.opening {
-            return o.policy.numbers.gold_save.max(defender);
+            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.
-        let deficit = self.decisions.reserve_deficit_turns
-            * (-self.view().economy.gold_per_turn.total).max(0);
         deficit.max(defender)
     }
 

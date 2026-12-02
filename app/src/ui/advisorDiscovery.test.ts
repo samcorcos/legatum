@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
+import { distance, hexAt, neighbors, tileIndex } from '../hex';
 import type { Order } from '../types';
 
 async function fixture() {
@@ -12,6 +13,8 @@ async function fixture() {
   const scout = view.units.find((u) => u.owner === view.me)!;
   scout.kind = 'Scout'; scout.hp = 100; scout.goto = null; scout.standing_order = null; scout.automation = null;
   city.population = 6; city.detail!.resistance = 0; city.detail!.build_automation = null;
+  // Feed the grown city so the starving-city tip stays out of these lessons.
+  city.detail!.yields.total.food = 2 * city.population;
   view.turn = 100; view.research.era = 4;
   const ctx: AdvisorContext = { view, orders: [], selection: null, humans: 1, touch: false, plan: [] };
   return { view, city, scout, ctx };
@@ -91,7 +94,32 @@ describe('feature discovery', () => {
     const item = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Farm' as const };
     d.options.push({ ...d.options[0], item, turns: 3, resource_blocker: null });
     d.producing = null;
-    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'tileImprovements', steps: [{ target: { name: 'build' } }] });
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
+      id: 'tileImprovements',
+      title: 'Improve your tiles',
+      why: 'Improving a tile raises its yields. Improvements upgrade with technology.',
+      steps: [{ target: { name: 'build' } }],
+    });
+    // Terrain improvements teach both the Build click and the map-placement tile click.
+    const terrainTile = { q: city.pos.q + 1, r: city.pos.r };
+    const terrainItem = { kind: 'Improvement' as const, tile: terrainTile, improvement: 'LumberMill' as const };
+    d.options[d.options.length - 1] = {
+      ...d.options[0],
+      item: terrainItem,
+      turns: 3,
+      resource_blocker: null,
+      improvement: { tile: terrainTile, resource: null, gain: { food: 0, production: 1, gold: 0, science: 0 }, repair: false },
+    };
+    const before = discoverySuggestion(ctx, seen, [], {});
+    expect(before).toMatchObject({
+      id: 'tileImprovements',
+      current: 0,
+      steps: [{ target: { kind: 'control', name: 'build' } }, { instruction: 'Click the marked tile.', target: { kind: 'tile', hex: terrainTile } }],
+    });
+    const placing = discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, [], {});
+    expect(placing).toMatchObject({ id: 'tileImprovements', current: 1 });
+    // Unrelated build placement suppresses discovery lessons.
+    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, [], {})).toBeNull();
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
     d.producing = { kind: 'Project', project: 'Gold' };
@@ -146,9 +174,21 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).toBe('mapYields');
     ctx.selection = null; view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
-    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 80, parts: [['Siege', 80]] }, blocker: null };
-    view.economy.gold = 1000; view.supply = [{ resource: 'Iron', spare: 2 } as NonNullable<typeof view.supply>[number]];
-    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).toBe('siege');
+    ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
+    expect(siegeTip?.id).toBe('siege');
+    expect(siegeTip?.why).toContain('1 Iron supply');
+    expect(siegeTip?.why).toContain('rests the unit this turn');
+    // Suppressed when no spare Iron remains.
+    view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Suppressed when the last spare Iron is already reserved by another queued Siege order.
+    view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
+    view.units.push({ ...scout, id: 999, kind: 'Spearman', siege_offer: { price: { total: 0, parts: [] }, blocker: null } });
+    ctx.orders = [{ type: 'UpgradeSiege', unit: 999 }];
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    ctx.orders = [];
     scout.siege_offer.blocker = 'Unavailable';
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
   });
@@ -243,7 +283,7 @@ describe('feature discovery', () => {
     // advisorWhy explains wounded Farm pillage heal/denial tradeoff instead of generic fallback.
     const farmWhy = advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout);
     expect(farmWhy).toContain('heal 40 health');
-    expect(farmWhy).toContain('resource bonus');
+    expect(farmWhy).toContain('tile bonus');
     expect(farmWhy).not.toBe('This is your best move right now.');
 
     // advisorWhy explains Mine pillage Gold payout.
@@ -404,7 +444,7 @@ describe('feature discovery', () => {
     for (const ineligible of [
       { ...baseCity, is_capital: true },
       { ...baseCity, original_capital: true },
-      { ...baseCity, great_works: ['Pyramids' as const] },
+      { ...baseCity, great_works: ['MaribDam' as const] },
       { ...baseCity, walls_breached: false },
       { ...baseCity, walls: true },
       { ...baseCity, visible: false },
@@ -441,7 +481,7 @@ describe('feature discovery', () => {
       ],
     });
     expect(advice!.why).toContain('Open Borders');
-    expect(advice!.why).toContain('Gold');
+    expect(advice!.why).toContain('10-turn Gold per turn');
     expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
     expect(advice!.steps[0].instruction).toContain('What would it take?');
@@ -514,10 +554,74 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...afterDiplomacy, 'deals'], [], {})?.id).not.toBe('deals');
     expect(discoverySuggestion(ctx, afterDiplomacy, ['deals'], {})?.id).not.toBe('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }])).not.toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 0 }])).not.toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold: 30 }])).toContain('deals');
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold: -20 }])).toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 5 }])).toContain('deals');
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold_per_turn: -3 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 4 }] }, afterDiplomacy, [], {})).toBeNull();
+  });
+
+  it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
+    const { ctx, view } = await fixture();
+    view.turn = 10; view.research.era = 0;
+    const rivals = view.players.filter((p) => p.team !== view.team && p.alive);
+    const [r1, r2] = rivals;
+    view.diplomacy.deals = true;
+    view.diplomacy.met = [view.team, r1.team, r2.team];
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+    const afterDeals = [...seen, 'diplomacy', 'deals'];
+
+    // Fires once diplomacy and deals are learned and quote support is available.
+    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
+    expect(advice).toMatchObject({
+      id: 'quickTrade',
+      title: 'Compare deals in Trade',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
+    });
+    expect(advice!.why).toContain('Trade tab');
+    expect(advice!.steps[0].instruction).toContain('Trade tab');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap the Trade tab');
+
+    // Guard: requires quote support and deals enabled.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = false;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.deals = true;
+
+    // Guard: requires at least two met living AI rivals with unblocked treaty offers.
+    const oneHumanView = {
+      ...view,
+      players: view.players.map((p) => (p.team === r2.team ? { ...p, is_human: true } : p)),
+    };
+    expect(discoverySuggestion({ ...ctx, view: oneHumanView, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: 'Already open' },
+    ];
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.diplomacy.actions = [
+      { order: { type: 'ProposeTreaty', to: r1.team, kind: 'OpenBorders' }, effective_turn: 11, cost: 0, blocked_reason: null },
+      { order: { type: 'ProposeTreaty', to: r2.team, kind: 'Alliance' }, effective_turn: 11, cost: 0, blocked_reason: null },
+    ];
+
+    // Priority: mandatory decisions still override quickTrade discovery.
+    const previousActions = view.actions;
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [])?.id).toBe('answer:freeTechs:');
+    view.actions = previousActions;
+
+    // Suppression: seen or skipped prevents re-firing.
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, [...afterDeals, 'quickTrade'], [], {})?.id).not.toBe('quickTrade');
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, ['quickTrade'], {})?.id).not.toBe('quickTrade');
   });
 
   it('teaches Egypt Nile Grow for a peaceful building Pop 1-2 city, and guards faction, attack, tomb, and learned state', async () => {
@@ -586,5 +690,77 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } }])).toContain('egyptGrow');
     expect(discoveriesUsed([{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Project', project: 'Grow' }] }])).toContain('egyptGrow');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } }] }, seen, [], {})).toBeNull();
+  });
+
+  it('teaches Harrying for a selected horse-mounted unit with a reachable hostile target, and excludes armour and unreachable foes', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 12; view.research.era = 1;
+    // Place our Horseman on a clear land tile with a visible, reachable hostile Archer adjacent to it.
+    const horse = scout;
+    horse.kind = 'Horseman'; horse.max_moves = 3; horse.moves_left = 3; horse.military = true;
+    const neighborPos = neighbors(horse.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    const neighborIdx = tileIndex(neighborPos, view.width, view.height);
+    view.tiles[neighborIdx] = { ...view.tiles[neighborIdx], explored: true, visible: true, terrain: 'Plains', owner: null };
+    view.cities = view.cities.filter((c) => !(c.pos.q === neighborPos.q && c.pos.r === neighborPos.r));
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const foe = { ...horse, id: 999, owner: rival.id, kind: 'Archer' as const, pos: neighborPos, hp: 100, max_moves: 2, moves_left: 2 };
+    view.units.push(foe);
+    const makeRelation = (state: 'War' | 'Peace') => ({
+      a: view.team,
+      b: rival.team,
+      state,
+      effective_turn: 10,
+      guarantee_until: 0,
+      version: 1,
+      war_id: state === 'War' ? 1 : null,
+      declarers: state === 'War' ? [view.team] : [],
+    });
+    view.diplomacy = {
+      ...(view.diplomacy ?? { met: [], relations: [], proposals: [], actions: [], deals: false }),
+      met: [rival.team],
+      relations: [makeRelation('War')],
+    };
+
+    ctx.selection = { kind: 'unit', id: horse.id };
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({
+      id: 'harrying',
+      current: 0,
+      acknowledge: true,
+      steps: [{ target: { kind: 'tile', hex: foe.pos } }],
+    });
+    expect(advice!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
+    expect(advice!.steps[0].instruction).toContain('Right-click the Archer to charge.');
+
+    // Mongol Keshig (Cataphract) also triggers Harrying.
+    horse.kind = 'Cataphract';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
+
+    // Early Tank, Tank, and foot infantry never trigger Harrying.
+    for (const kind of ['EarlyTank', 'Tank', 'Spearman'] as const) {
+      horse.kind = kind;
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    }
+    horse.kind = 'Horseman';
+
+    // Unreachable target (out of movement range) does not trigger Harrying.
+    const farIdx = view.tiles.findIndex((_, idx) => distance(horse.pos, hexAt(idx, view.width)) >= 8);
+    view.tiles[farIdx] = { ...view.tiles[farIdx], explored: true, visible: true, terrain: 'Plains', owner: null };
+    foe.pos = hexAt(farIdx, view.width);
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    foe.pos = neighborPos;
+
+    // Peaceful rival is not a hostile charge target.
+    view.diplomacy.relations = [makeRelation('Peace')];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    view.diplomacy.relations = [makeRelation('War')];
+
+    // Occupation-locked, already ordered, seen, or skipped suppresses Harrying.
+    horse.occupation_lock = rival.id;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    horse.occupation_lock = null;
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MoveUnit', unit: horse.id, to: foe.pos }] }, seen, [], {})).toBeNull();
+    expect(discoverySuggestion(ctx, [...seen, 'harrying'], [], {})?.id).not.toBe('harrying');
+    expect(discoverySuggestion(ctx, seen, ['harrying'], {})?.id).not.toBe('harrying');
   });
 });

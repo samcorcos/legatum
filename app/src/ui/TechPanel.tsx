@@ -9,7 +9,7 @@ import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
-import { queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
+import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
 import './research.css';
 
 export function TechPanel() {
@@ -73,7 +73,7 @@ export function TechPanel() {
   const schedule = queueSchedule(r, queue, science, view.turn);
   const researchNow = (tech: TechId) => {
     if (locked || queue[0] === tech) return;
-    editQueue(view, researchFirst(queue, tech));
+    editQueue(view, legalQueue(r, researchFirst(queue, tech)));
   };
   const remove = (tech: TechId) => { if (!locked) editQueue(view, removeFromQueue(r, queue, tech)); };
   // The tree's Queue: a later technology goes in behind every technology it waits for.

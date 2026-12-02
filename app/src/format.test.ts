@@ -40,6 +40,7 @@ it('reports the Athenian capture reward as a public technology gain', () => {
   const report = formatEvent({ type: 'AthensCityCaptured', city: 1, from: 2, to: 0 },
     { ...ctx, cityName: () => 'Delphi' });
   expect(report).toMatchObject({ category: 'science', tone: 'good', text: 'Captured Delphi from Athens: you gain one free technology. Choose it.' });
+  expect(report.details.join(' ')).toContain('The captor chooses any technology whose prerequisites it has met.');
 });
 
 it('reports a same-empire handoff as one city line with the tile count', () => {
@@ -294,6 +295,12 @@ describe('event formatting', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 9, owner: 3, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${OUTMATCHED_PREFIX}your Spearman is stronger (28 against 20) and moved in` }, ctx);
     expect(l.details[0]).not.toContain('new route');
+  });
+
+  it('negative strengths in outmatched reasons use a true minus sign', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
+      reason: `${OUTMATCHED_PREFIX}Saint Veyra's Hoplite is stronger (22 against -3) and moved in` }, ctx);
+    expect(l.text).toBe("Your Spearman couldn't enter this tile: Saint Veyra's Hoplite is stronger (22 against −3) and moved in");
   });
 
   it('G2: attack pursuit outcomes say plainly what happened', () => {
@@ -765,26 +772,19 @@ describe('upkeepText', () => {
   });
 });
 
-describe('Byzantium’s Heir to the Throne in the report', () => {
-  // Players: 0 You (India), 1 Ben (your Byzantium partner), 2 Hollow Crown (rival), 3 Saint Veyra (rival).
-  const faction = (id: number) => (id === 1 ? 'Byzantium' : 'India') as Faction;
+describe('Byzantium’s Walls of Constantinople in the report', () => {
+  // Players: 0 You (India), 1 Ben (your Byzantium partner), 2 Hollow Crown (a rival Byzantium).
+  const faction = (id: number) => (id === 1 || id === 2 ? 'Byzantium' : 'India') as Faction;
   const c: ReportContext = { ...ctx, playerFaction: faction };
   const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'Byzantium', vp: 2 });
   const got = (player: number, again?: boolean): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Byzantium', vp: 2, ...(again ? { again } : {}) });
   const lines = (events: Event[], context = c) => formatEvents(events, context).map((l) => [l.text, l.tone]);
 
-  it('says in the viewer’s words who captured him, as one line per hand-over', () => {
-    expect(lines([lost(2), got(0)])).toEqual([['You captured Byzantium\'s Heir from Hollow Crown (+2 VP)', 'good']]);
-    expect(lines([lost(1), got(2)])).toEqual([['Hollow Crown captured Byzantium\'s Heir from Ben (−2 VP)', 'bad']]);
-    expect(lines([lost(0), got(2)], { ...c, playerFaction: (id) => (id === 0 ? 'Byzantium' : 'India') })).toEqual([['Hollow Crown captured your Heir (−2 VP)', 'bad']]);
-    expect(lines([lost(2), got(3)])).toEqual([['Byzantium\'s Heir changed hands: Saint Veyra now holds him', 'neutral']]);
-  });
-
-  it('words training, a retake, freeing him and losing him with nobody to take him', () => {
-    expect(lines([got(1)])).toEqual([['Ben trained the Heir (+2 VP)', 'good']]);
-    expect(lines([lost(2), got(1, true)])).toEqual([['Ben retook its Heir from Hollow Crown (+2 VP)', 'good']]);
-    expect(lines([got(0)])).toEqual([['You freed Byzantium\'s Heir (+2 VP)', 'good']]);
-    expect(lines([lost(1)])).toEqual([['Ben lost the Heir: nobody scores until he is held again (−2 VP)', 'bad']]);
+  it('words building, rebuilding and losing them with their city', () => {
+    expect(lines([got(1)])).toEqual([['Ben built the Walls of Constantinople (+2 VP while they stand)', 'good']]);
+    expect(lines([got(1, true)])).toEqual([['Ben rebuilt the Walls of Constantinople (+2 VP while they stand)', 'good']]);
+    expect(lines([lost(1)])).toEqual([['Ben lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell. Retake it and rebuild them to score again', 'bad']]);
+    expect(lines([lost(2)])).toEqual([['Hollow Crown lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell', 'good']]);
   });
 });
 
@@ -877,7 +877,7 @@ describe('objectiveCloseLines', () => {
     const lines = objectiveCloseLines(before, after);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ category: 'victory', tone: 'good', weight: 2, players: [after.me] });
-    expect(lines[0].text).toBe('Close to the Classical Age’s VP: Dominion, gain 4 cities (3 of 4, 1 to go)');
+    expect(lines[0].text).toBe('Close to the Classical Age’s VP: Dominion, hold 4 cities (3 of 4, 1 to go)');
     expect(lines[0].details[0]).toContain('Meet the Classical Age’s card to score its 1 VP');
     // The next turn it is still one away: the line does not repeat.
     expect(objectiveCloseLines(after, after)).toEqual([]);

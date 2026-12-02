@@ -131,9 +131,7 @@ pub fn visible_events(
             }
             let visible = match event {
                 Event::WarDeclared { .. }
-                | Event::HeirBorn { .. }
                 | Event::CapitalFell { .. }
-                | Event::HeirRefuge { .. }
                 | Event::WarJoined { .. }
                 | Event::PeaceEstablished { .. }
                 | Event::TreatyActivated { .. }
@@ -208,12 +206,14 @@ pub fn visible_events(
                         crate::ProductionItem::Building {
                             building:
                                 crate::BuildingKind::GreatLibrary
-                                | crate::BuildingKind::RoyalArsenal
-                                | crate::BuildingKind::GrandBazaar
-                                | crate::BuildingKind::Pyramids
-                                | crate::BuildingKind::HagiaSophia
-                                | crate::BuildingKind::EiffelTower
-                                | crate::BuildingKind::IterFusionReactor,
+                                | crate::BuildingKind::SuezCanal
+                                | crate::BuildingKind::VenetianArsenal
+                                | crate::BuildingKind::MaribDam
+                                | crate::BuildingKind::GrandCanal
+                                | crate::BuildingKind::HighlandParkFordPlant
+                                | crate::BuildingKind::BletchleyPark
+                                | crate::BuildingKind::KennedySpaceCenter
+                                | crate::BuildingKind::Fab18,
                         },
                     ..
                 }
@@ -749,6 +749,7 @@ mod tests {
             owner: tile_owner,
             ruin: false,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             city: Some(crate::state::CityMemory::from(&city)),
         });
@@ -804,7 +805,7 @@ mod tests {
             city: city.id,
             owner: PlayerId(2),
             winner: PlayerId(0),
-            building: BuildingKind::Pyramids,
+            building: BuildingKind::MaribDam,
             production: 140,
             gold: 70,
             active: true,

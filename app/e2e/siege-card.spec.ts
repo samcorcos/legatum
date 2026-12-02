@@ -1,5 +1,5 @@
-// The Siege upgrade on the unit card (user decision 2026-10-22): a spearman without Siege offers it with its Gold price and the Iron it
-// uses, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
+// The Siege upgrade on the unit card (user decision 2026-10-22; Iron only, no Gold, since rules 75): a spearman without Siege offers it
+// with the Iron it uses, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
 // SIEGE_SHOTS=<dir> picks where the shots go.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
@@ -49,7 +49,7 @@ const shot = (page: Page, size: { width: number }, name: string) => page.screens
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`${size.width}x${size.height}`, () => {
-    test('a unit without Siege offers it with its price and Iron, blocked until Iron is revealed and spare', async ({ page }) => {
+    test('a unit without Siege offers it for 1 Iron and no Gold, blocked until Iron is revealed and spare', async ({ page }) => {
       test.setTimeout(120_000);
       await boot(page, size);
       // The spearman without Siege stands in your own land, beside the capital.
@@ -67,7 +67,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       const siege = page.getByRole('button', { name: /^Siege/ });
       await expect(siege).toBeVisible();
       const siegeRow = page.locator('.improve-row').filter({ has: siege });
-      await expect(siegeRow.locator('.improve-cost')).toContainText('160');
+      // Siege costs no Gold: its price is the Iron it uses.
+      await expect(siegeRow.locator('.improve-cost')).toHaveAttribute('aria-label', 'Uses 1 Iron');
+      await expect(siegeRow.locator('.improve-cost')).not.toContainText('Gold');
       await expect(siegeRow.locator('.improve-supply')).toContainText('Uses 1 Iron');
       await expect(siege).toBeDisabled();
       await expect(page.locator('.act-reason').first()).toContainText('Iron');
@@ -91,7 +93,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await expect(siege).toBeEnabled();
       await shot(page, size, '02-siege-buyable');
       await siege.click();
-      await expect(page.locator('.up-status')).toContainText('Buy Siege');
+      await expect(page.locator('.up-status')).toContainText('Equip Siege');
       await shot(page, size, '03-siege-ordered');
     });
   });

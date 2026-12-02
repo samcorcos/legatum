@@ -34,7 +34,7 @@ impl Planner<'_> {
     /// Part 1: a Celtic city that needs no standing garrison. Barbarians never attack the Celts,
     /// so only an empire can take it, and none can come soon: no threat on it, no city of an
     /// empire at War within 8 reachable hexes, and no foreign military unit seen within 6. The
-    /// capital (a capture is a VP), a Wonder, Hall or Heir city keep theirs. A garrison here
+    /// capital (a capture is a VP), a Wonder, Hall or goal city keep theirs. A garrison here
     /// would guard against nothing until an army comes into view, and then door defense and the
     /// emergency buys answer it, as the designer's purchases did.
     pub(crate) fn sheltered_city(&self, c: &CityView) -> bool {
@@ -44,7 +44,6 @@ impl Planner<'_> {
             || self.wonder_guard_city(c)
             || self.hall_guard_city(c)
             || self.goal_city_guard(c)
-            || self.heir_unguarded(c)
         {
             return false;
         }

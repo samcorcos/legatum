@@ -1966,7 +1966,7 @@ exports[`one-time actions core behavior > validates and spends the free technolo
 [
   {
     "index": 0,
-    "message": "Mathematics is not in your era: free technologies come from the Ancient era",
+    "message": "Mathematics requires Writing, Irrigation",
   },
 ]
 `;
@@ -2037,6 +2037,7 @@ exports[`one-time actions core behavior > validates and spends the free technolo
       "Masonry",
       "Currency",
       "Writing",
+      "IronWorking",
     ],
     "from": 0,
     "pending": 1,

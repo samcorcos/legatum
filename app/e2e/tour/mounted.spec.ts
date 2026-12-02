@@ -155,7 +155,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await selectThing(p, 'city', city.id);
         const panel = p.locator('.city-panel');
         await expect(panel).toBeVisible();
-        const card = panel.locator(`.production-choice[data-item="u:${unit}"]`).first();
+        // Short of Iron, the newer mounted unit is one line under the one the city can build ("Cataphract needs Iron"), not a card.
+        const card = panel.locator(`.production-choice[data-item="u:${unit}"], .unit-better[data-better="u:${unit}"]`).first();
         await card.scrollIntoViewIfNeeded();
         await expect(card).toBeVisible();
         texts.push(`${label}: ${await card.innerText()}`);

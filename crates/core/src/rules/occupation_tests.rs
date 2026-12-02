@@ -59,7 +59,7 @@ fn disband_is_refused_so_it_cannot_dodge_the_lock() {
 }
 
 #[test]
-fn fortify_heal_and_shoot_are_allowed() {
+fn fortify_and_heal_are_allowed_but_ranged_attack_and_autofire_are_refused() {
     let (mut s, _, spearman) = occupied();
     let archer = unit(&mut s, 0, UnitKind::Archer, hex(AT.0, AT.1));
     s.units.get_mut(&spearman).unwrap().hp = 60;
@@ -74,22 +74,69 @@ fn fortify_heal_and_shoot_are_allowed() {
         unit: spearman,
         to: hex(AT.0, AT.1)
     }]));
-    assert!(ok(vec![Order::RangedAttack {
+
+    // Ranged attack from an occupied city is refused at validation and resolution.
+    let shot = vec![Order::RangedAttack {
         unit: archer,
-        target: hex(AT.0 + 2, AT.1)
-    }]));
-    let (next, events) = resolve_units(
-        &s,
-        &orders(
-            0,
-            vec![Order::RangedAttack {
-                unit: archer,
-                target: hex(AT.0 + 2, AT.1),
-            }],
-        ),
+        target: hex(AT.0 + 2, AT.1),
+    }];
+    let shot_errors = validate_orders(&s, PlayerId(0), &shot);
+    assert_eq!(shot_errors.len(), 1, "{shot_errors:?}");
+    assert_eq!(
+        shot_errors[0].message,
+        "Archer is holding City 1 down and cannot shoot until Peace with Switzerland or their elimination"
     );
-    assert!(next.units[&enemy].hp < s.units[&enemy].hp, "{events:?}");
+    assert!(
+        super::battle::ranged_target(&s, PlayerId(0), archer, hex(AT.0 + 2, AT.1), &mut None,)
+            .is_err()
+    );
+    let (next, events) = resolve_units(&s, &orders(0, shot));
+    assert_eq!(next.units[&enemy].hp, s.units[&enemy].hp, "{events:?}");
     assert_eq!(next.units[&archer].pos, hex(AT.0, AT.1));
+
+    // SetAutoFire { enabled: true } is refused too.
+    let autofire = vec![Order::SetAutoFire {
+        unit: archer,
+        enabled: true,
+        target: None,
+    }];
+    let af_errors = validate_orders(&s, PlayerId(0), &autofire);
+    assert_eq!(af_errors.len(), 1, "{af_errors:?}");
+    assert_eq!(
+        af_errors[0].message,
+        "Archer is holding City 1 down and cannot shoot until Peace with Switzerland or their elimination"
+    );
+    let (next, _) = resolve_units(&s, &orders(0, autofire));
+    assert_ne!(
+        next.units[&archer].standing_order,
+        Some(StandingOrder::AutoFire)
+    );
+}
+
+#[test]
+fn non_occupied_city_autofire_and_ranged_attack_still_work() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(AT.0, AT.1), 3);
+    let archer = unit(&mut s, 0, UnitKind::Archer, hex(AT.0, AT.1));
+    let enemy = unit(&mut s, 1, UnitKind::Spearman, hex(AT.0 + 2, AT.1));
+    let autofire = vec![Order::SetAutoFire {
+        unit: archer,
+        enabled: true,
+        target: None,
+    }];
+    assert!(validate_orders(&s, PlayerId(0), &autofire).is_empty());
+    let (next, _) = resolve_units(&s, &orders(0, autofire));
+    assert_eq!(
+        next.units[&archer].standing_order,
+        Some(StandingOrder::AutoFire)
+    );
+    let shot = vec![Order::RangedAttack {
+        unit: archer,
+        target: hex(AT.0 + 2, AT.1),
+    }];
+    assert!(validate_orders(&s, PlayerId(0), &shot).is_empty());
+    let (next, events) = resolve_units(&s, &orders(0, shot));
+    assert!(next.units[&enemy].hp < s.units[&enemy].hp, "{events:?}");
 }
 
 #[test]
@@ -317,8 +364,10 @@ fn a_locked_unit_is_held_by_the_turn_and_never_asks_for_orders() {
     s.player_mut(PlayerId(0)).gold = 500;
     city(&mut s, 1, hex(AT.0 + 8, AT.1 + 8), 3);
     let archer = unit(&mut s, 0, UnitKind::CompositeArcher, hex(AT.0, AT.1));
+    let autofire_archer = unit(&mut s, 0, UnitKind::Archer, hex(AT.0, AT.1));
+    s.units.get_mut(&autofire_archer).unwrap().standing_order = Some(StandingOrder::AutoFire);
     let far = unit(&mut s, 0, UnitKind::Spearman, hex(AT.0 + 3, AT.1));
-    for id in [spearman, archer] {
+    for id in [spearman, archer, autofire_archer] {
         let u = s.units.get_mut(&id).unwrap();
         u.needs_orders = true;
         u.goto = Some(hex(AT.0 + 2, AT.1));
@@ -327,12 +376,17 @@ fn a_locked_unit_is_held_by_the_turn_and_never_asks_for_orders() {
     let held = &next.units[&spearman];
     assert_eq!(held.standing_order, Some(StandingOrder::Sleep));
     assert_eq!((held.needs_orders, held.goto), (false, None));
-    // A ranged unit takes auto-fire so the lock never costs a shot.
+    // Locked ranged units also fortify (Sleep) — never AutoFire — and any prior AutoFire is downgraded.
     assert_eq!(
         next.units[&archer].standing_order,
-        Some(StandingOrder::AutoFire)
+        Some(StandingOrder::Sleep)
     );
     assert!(!next.units[&archer].needs_orders);
+    assert_eq!(
+        next.units[&autofire_archer].standing_order,
+        Some(StandingOrder::Sleep)
+    );
+    assert!(!next.units[&autofire_archer].needs_orders);
     // A unit outside the city is untouched.
     assert_eq!(next.units[&far].standing_order, None);
 }

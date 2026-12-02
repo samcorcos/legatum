@@ -23,6 +23,8 @@ for (const viewport of [{ width: 1024, height: 1366 }]) {
     test('logs one queue and ready from direct research intent', async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
+      // Research opens on the tech tree by default; this taps an era card's Research now, so open the era view.
+      await page.addInitScript(() => localStorage.setItem('legatum.research-view.v1', 'era'));
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Single Player/ }).click();
       await page.getByRole('button', { name: /^Start game/ }).click();

@@ -91,7 +91,7 @@ impl Planner<'_> {
         let v = self.view();
         // A held German goal can fall when a captured city holds one of its five Foundries.
         let forge = self.forge_denial_value(city)
-            + self.heir_in_city_value(city)
+            + self.constantinople_walls_denial(city)
             + self.hall_in_city_value(city)
             + self.goal_city_in_city_value(city)
             + self.work_in_city_value(city);
@@ -228,15 +228,10 @@ impl Planner<'_> {
         let (taken, removed) = self.goal_city_swing(city);
         own += taken;
         denied += removed;
-        if v.units.iter().any(|u| {
-            u.kind == UnitKind::HeirToTheThrone && u.pos == city.pos && u.owner == city.owner
-        }) {
+        // The Walls of Constantinople fall with their city: Byzantium loses the goal's VP and
+        // the captor gains none of them.
+        if city.constantinople_walls && v.team_of(city.owner) != v.team {
             denied += goal_vp(Faction::Byzantium);
-            own += if self.sacks_city(city) {
-                0
-            } else {
-                goal_vp(Faction::Byzantium)
-            };
         }
         let works = v
             .tiles
@@ -363,7 +358,8 @@ impl Planner<'_> {
     }
 
     /// VP the owner of `city` loses when we sack it, from public information only: the held
-    /// faction goal the city props up (the Swiss hoard, Germany's Forges, the Heir, the Station).
+    /// faction goal the city props up (the Swiss hoard, Germany's Forges, the Walls of
+    /// Constantinople, the Station).
     /// Era objectives already scored are permanent, and the
     /// progress a sack sets back on an unscored one is private to its owner, so neither counts.
     pub(crate) fn sack_vp_denied(&self, city: &legatum_core::view::CityView) -> i32 {
@@ -375,7 +371,7 @@ impl Planner<'_> {
             return self.capture_goal_swing(city).1;
         }
         let goals = self.forge_denial_value(city) / 50
-            + self.heir_in_city_value(city) / 100
+            + self.constantinople_walls_denial(city) / 100
             + self.hall_in_city_value(city) / 50
             + self.goal_city_in_city_value(city) / 50
             + self.work_in_city_value(city) / 50;

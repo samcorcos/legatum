@@ -88,19 +88,19 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
     expect(line.boxes).toHaveLength(1);
     expect(line.boxes[0]).toMatchObject({ state: 'open', span: 2 });
     expect(line.open).toBe(2);
-    expect(line.how).toBe('Build the Pyramids or Great Library');
+    expect(line.how).toBe('Build the Marib Dam or Library of Alexandria');
     expect(line.detail).toContain('one world wonder');
   });
 
   it('shows a single open box for the wonder currently under construction', () => {
     const line = wonderLineOf(makeView({
       known: ['Masonry', 'Philosophy'],
-      greatWorks: [{ player: 0, completed: null, building: 'Pyramids', city: 1, progress: 120, cost: 360, production_per_turn: 48, turns: 5, blocker: null }],
+      greatWorks: [{ player: 0, completed: null, building: 'MaribDam', city: 1, progress: 120, cost: 360, production_per_turn: 48, turns: 5, blocker: null }],
     }));
     expect(line.boxes).toHaveLength(1);
     expect(line.boxes[0]).toMatchObject({ state: 'open', span: 2 });
     expect(line.open).toBe(2);
-    expect(line.how).toBe('Building the Pyramids: 5 turns left');
+    expect(line.how).toBe('Building the Marib Dam: 5 turns left');
   });
 
   it('shows no open buildable wonders once the empire has completed its world wonder', () => {
@@ -113,7 +113,7 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
     expect(line.boxes[0]).toMatchObject({ state: 'held', span: 2 });
     expect(line.open).toBe(0);
     expect(line.how).toBe('Capture a rival’s wonder');
-    expect(line.detail).toContain('Great Library');
+    expect(line.detail).toContain('Library of Alexandria');
     expect(line.detail).toContain('only one');
   });
 
@@ -132,21 +132,21 @@ describe('scoreCheckFor wonderLine (one built world wonder per empire)', () => {
   it('still allows building one world wonder when holding only a captured rival wonder', () => {
     const capturedTile = {
       owner: 0,
-      landmark: { building: 'Pyramids' as BuildingKind, of: 1 },
+      landmark: { building: 'MaribDam' as BuildingKind, of: 1 },
     } as unknown as TileView;
     const line = wonderLineOf(makeView({
       known: ['Masonry', 'Philosophy'],
       vpSources: [[{ kind: 'GreatWork', of: 1 }, 2]],
       greatWorks: [
         { player: 0, completed: null, building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null },
-        { player: 1, completed: 'Pyramids', building: null, city: null, progress: 0, cost: 360, production_per_turn: 0, turns: null, blocker: null },
+        { player: 1, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 360, production_per_turn: 0, turns: null, blocker: null },
       ],
       tiles: [capturedTile],
     }));
     expect(line.boxes.map((b) => b.state)).toEqual(['held', 'open']);
     expect(line.open).toBe(2);
-    expect(line.how).toBe('Build the Great Library');
-    expect(line.detail).toContain('Pyramids');
+    expect(line.how).toBe('Build the Library of Alexandria');
+    expect(line.detail).toContain('Marib Dam');
     expect(line.detail).toContain('still build one world wonder');
   });
 });

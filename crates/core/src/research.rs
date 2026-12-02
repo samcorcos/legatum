@@ -89,9 +89,9 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
         })
     {
         result.add(
-            "Previously trained Settlers",
+            "Additional cities and Settlers",
             state.setup.rule_experiments.settler_cost_step()
-                * state.player(player).settlers_trained,
+                * economy::settler_scale_count(state, player),
         );
     }
     if economy::sparta_nonmilitary_premium(state, player, item) {
@@ -182,6 +182,12 @@ pub(crate) fn tech_unlocks_for(
                     unlock.city_strength = stats.city_strength;
                     unlock.predecessor = data::building_predecessor(building);
                     unlock.min_population = data::building_min_population(building);
+                    // A world wonder this empire can never build says so in place of its price and forecasts.
+                    if full && data::is_great_work(building) {
+                        unlock.locked_note =
+                            economy::great_work_closed::<String>(state, player, building)
+                                .map(|why| format!("{why}."));
+                    }
                 }
                 ProductionItem::Unit { unit } => {
                     let stats = state.setup.rule_experiments.unit_stats_for(p.faction, unit);

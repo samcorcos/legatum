@@ -220,29 +220,30 @@ it('a received broadcast: the prompt comes back each turn, the picker lights eli
   seat(freeTechsState());
   render(<><FreeTechsPrompt /><FreeTechPicker /></>);
   const prompt = host.querySelector('[data-testid="free-techs-prompt"]')!;
-  expect(prompt.textContent).toContain('Choose 2 technologies');
+  expect(prompt.textContent).toContain('Choose 3 technologies');
   // Dismissed for the turn: it stays out of the way until the next turn, and the decision remains.
   act(() => useGame.getState().set({ freeTechsPrompted: { 0: useGame.getState().views![0].turn } }));
   expect(host.querySelector('[data-testid="free-techs-prompt"]')).toBeNull();
   act(() => useGame.getState().set({ freeTechsOpen: true }));
   const picker = host.querySelector('[data-testid="free-tech-picker"]')!;
   expect(picker.hasAttribute('open')).toBe(true);
-  const take = [...picker.querySelectorAll('footer button')].find((b) => b.textContent?.startsWith('Take 2')) as HTMLButtonElement;
+  const take = [...picker.querySelectorAll('footer button')].find((b) => b.textContent?.startsWith('Take 3')) as HTMLButtonElement;
   expect(take.disabled).toBe(true);
-  expect(picker.querySelector('.ftp-why')!.textContent).toBe('Choose 2 more');
+  expect(picker.querySelector('.ftp-why')!.textContent).toBe('Choose 3 more');
   const open = () => [...picker.querySelectorAll<HTMLButtonElement>('.ftp-tech.open')];
-  // Free picks come only from the current era: two of its five are unknown, and the later eras are not listed.
-  expect(picker.querySelectorAll('.ftp-era')).toHaveLength(1);
-  expect(open()).toHaveLength(2);
+  // Free picks include any technology whose prerequisites are met, spanning Ancient and unlocked Classical branches.
+  expect(picker.querySelectorAll('.ftp-era').length).toBeGreaterThanOrEqual(2);
+  expect(open().length).toBeGreaterThanOrEqual(3);
   press(open()[0]);
   press(open()[0]);
-  expect(picker.querySelectorAll('.ftp-tech.chosen')).toHaveLength(2);
+  press(open()[0]);
+  expect(picker.querySelectorAll('.ftp-tech.chosen')).toHaveLength(3);
   expect(take.disabled).toBe(false);
   press(take);
   const orders = useGame.getState().orders[0];
   expect(orders).toHaveLength(1);
   expect(orders[0]).toMatchObject({ type: 'Action', action: { action: 'ChooseFreeTechs' } });
-  expect(orders[0].type === 'Action' && orders[0].action.action === 'ChooseFreeTechs' && orders[0].action.techs).toHaveLength(2);
+  expect(orders[0].type === 'Action' && orders[0].action.action === 'ChooseFreeTechs' && orders[0].action.techs).toHaveLength(3);
   expect(useGame.getState().freeTechsOpen).toBe(false);
 });
 

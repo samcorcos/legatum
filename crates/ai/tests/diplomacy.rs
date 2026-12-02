@@ -231,6 +231,7 @@ fn peace_acceptance_is_deterministic_from_public_strength_and_own_city_danger() 
                 to: TeamId(0),
                 kind: TreatyKind::Peace,
                 gold: 0,
+                gold_per_turn: 0,
             }],
         )]),
     );
@@ -505,6 +506,7 @@ fn peace_uses_eight_turn_age_ratio_gate_and_five_turn_kind_cooldown() {
         to: TeamId(2),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     };
     s.turn = 8;
     assert!(!choices(&view(&s)).contains(&offer));
@@ -541,7 +543,8 @@ fn peace_ratio_is_assessed_separately_for_each_opponent() {
         vec![Order::ProposeTreaty {
             to: TeamId(2),
             kind: TreatyKind::Peace,
-            gold: 0
+            gold: 0,
+            gold_per_turn: 0
         }]
     );
 }
@@ -556,6 +559,7 @@ fn healthy_active_siege_does_not_sign_a_timed_truce() {
         to: TeamId(1),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     };
     assert!(!choices(&v).contains(&offer)); // A dominant army does not qualify for the 130% peace gate.
     v.cities
@@ -677,6 +681,7 @@ fn alliance_view() -> PlayerView {
                 to: TeamId(0),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             }],
         )]),
     );
@@ -892,6 +897,7 @@ fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target()
                 to: TeamId(0),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             }],
         )]),
     );
@@ -966,6 +972,7 @@ fn an_alliance_into_a_war_nobody_wants_is_refused() {
                 to: TeamId(0),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             }],
         )]),
     );
@@ -1000,6 +1007,7 @@ fn an_alliance_offer_to_a_peaceful_empire_says_it_would_join_our_war() {
         to: TeamId(2),
         kind: TreatyKind::Alliance,
         gold: 0,
+        gold_per_turn: 0,
     };
     let action = v
         .diplomacy

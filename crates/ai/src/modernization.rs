@@ -469,7 +469,8 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
-                || (wave.is_some() && self.gold_left < total)
+                || (wave.is_some()
+                    && (self.gold_left < total || !self.affordable_beyond_runway(total)))
                 || (byz_cap && self.gold_left < immediate)
                 || (wave.is_none()
                     && !byz_cap

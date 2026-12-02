@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, sameDiplomaticAction } from '../diplomacy';
-import { bordersOpen, canGiftTo, clampDealGold, DEAL_GOLD_STEP, dealsOn, freeGold, giftRecipient, goldForViewer, incomingOfferHeadline, MAX_DEAL_GOLD, offerGoldForecast, sentOfferGold, withDealGold } from '../deals';
+import { activeGptDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, DEAL_GOLD_STEP, DEAL_GPT_STEP, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, MAX_DEAL_GOLD, MAX_DEAL_GPT, offerGoldForecast, offerGptForecast, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
@@ -28,6 +28,8 @@ import { aiLevel } from '../aiLevel';
 import { publicRelationsModel } from '../relations';
 import { peaceScope, peaceScopeForAction } from '../peaceScope';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
+import { aiDealTarget } from '../quickTrade';
+import { QuickTradeView } from './QuickTradeView';
 
 const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
 /** A Peace offer (a missing kind is Peace): the only kind with a pairwise war scope. */
@@ -164,40 +166,46 @@ function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
  * themselves. `gold` (deals) is the Gold an offer carries, from our side: positive we pay it,
  * negative we ask for it (`DealGold`).
  */
-function Action({ action, view, orders, compact = false, gold = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number }) {
+function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number; goldPerTurn?: number }) {
   const queuedOrder = orders.find((o) => sameDiplomaticAction(o, action.order));
   const queued = !!queuedOrder;
   const justQueued = useJustQueued(queued);
   const label = actionLabel(action, view);
   const chipId = useId();
+  const gptChipId = useId();
   const offer = action.order.type === 'ProposeTreaty';
   const offerKind = action.order.type === 'ProposeTreaty' ? action.order.kind : null;
   const deal = offer ? clampDealGold(gold) : 0;
-  // Gold we would pay that we don't have: the offer can't be sent (core `afford`).
-  const short = deal > 0 && deal > freeGold(view, orders);
+  const dealGpt = offer ? clampDealGpt(goldPerTurn) : 0;
+  // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent.
+  const short = (deal > 0 && deal > freeGold(view, orders)) || (dealGpt > 0 && dealGpt > freeGpt(view, orders));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
   const spends = queued || action.blocked_reason || short ? []
     : [...(allianceOffer ? [] : diplomacySpends(action, view)), ...(deal > 0 ? [{ unit: 'Gold' as const, amount: deal }] : [])];
-  const queuedGold = queuedOrder?.type === 'ProposeTreaty' ? queuedOrder.gold ?? 0 : 0;
+  const queuedTerms = queuedOrder?.type === 'ProposeTreaty' ? sentOfferGold(queuedOrder) : null;
   // "You ask": the Gold we would get shows as a green chip, as "You pay" shows its red one.
   const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
+  const gptChip = !queued && !action.blocked_reason && !short ? dealGpt : 0;
+  const describedBy = [spends.length ? chipId : null, gptChip !== 0 ? gptChipId : null].filter(Boolean).join(' ') || undefined;
   const cancel = () => useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order)));
   // Offering Peace and declaring War open their full-screen plates (PeaceTalks.tsx), which show any refusal in place.
   const opensPlate = action.order.type === 'DeclareWar' || (action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace');
-  const button = <button className={`btn${spends.length || asks ? ' spends' : ''}`}
-    aria-label={label} aria-describedby={spends.length ? chipId : undefined} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
+  const button = <button className={`btn${spends.length || asks || gptChip !== 0 ? ' spends' : ''}`}
+    aria-label={label} aria-describedby={describedBy} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
     onClick={() => action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace'
       ? useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: action.order.to } })
       : action.order.type === 'DeclareWar'
         ? useGame.getState().set({ diplomacyTakeover: { mode: 'war', team: action.order.against } })
-        : useGame.getState().editOrders((orders) => queueDiplomacy(orders, withDealGold(action.order, deal), view))}>
+        : useGame.getState().editOrders((orders) => queueDiplomacy(orders, withDealTerms(action.order, deal, dealGpt), view))}>
     <span>{label}</span>
     {asks > 0 && <GainChip amount={asks} when="if accepted" />}
     <CostChip id={chipId} spends={spends} when={offer ? 'if accepted' : undefined} />
+    {gptChip > 0 && <span id={gptChipId} className="cost-chip" data-gpt-cost-chip>−{gptChip} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
+    {gptChip < 0 && <span id={gptChipId} className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
   </button>;
   const queuedLine = queued && <QueuedDiplomacyLine name={offerKind ? `${treatyLabel(offerKind)} offer` : label} onCancel={cancel} testId="diplomacy-queued" focus={justQueued}>
-    <Amounts text={`${offer ? 'sent' : 'happens'} when you end the turn.${queuedGold > 0 ? ` You pay ${queuedGold} Gold if they accept.` : queuedGold < 0 ? ` You ask ${-queuedGold} Gold.` : ''}`} />
+    <Amounts text={`${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />
   </QueuedDiplomacyLine>;
   if (compact) return queuedLine || button;
   const lines = action.blocked_reason ? [] : actionLines(action, view);
@@ -211,7 +219,7 @@ function Action({ action, view, orders, compact = false, gold = 0 }: { action: D
     {replaces && <p className="diplomacy-replaces" data-testid="diplomacy-replaces"><Icon name="ui-alert" size={12} className="ui-mark" /> {replaces}</p>}
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
-    {!action.blocked_reason && !queued && <span>{spends.length || deal !== 0 || short || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
+    {!action.blocked_reason && !queued && <span>{spends.length || deal !== 0 || dealGpt !== 0 || short || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
       : action.order.type === 'ProposeTreaty' ? `If they accept, it starts on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
     {lines.length > 0 && <Terms items={lines} className="diplomacy-action-lines" />}
   </div>;
@@ -220,15 +228,17 @@ function Action({ action, view, orders, compact = false, gold = 0 }: { action: D
 type DealMode = 'none' | 'pay' | 'ask';
 
 /**
- * Deals: the Gold an offer carries, set once for this empire's offers (one offer per pair at a
- * time). No Gold, You pay or You ask, an amount with a stepper, and the forecast under it
- * (pillar 5): "You pay 40 Gold when they accept. You have 120."
+ * Deals: the Gold and optional 10-turn Gold/turn an offer carries, set once for this empire's
+ * offers (one offer per pair at a time). No Gold, You pay or You ask, an amount with a stepper,
+ * and the forecast under each (pillar 5).
  */
-export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
+export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptChange, team, kinds = [] }: {
   view: PlayerView;
   orders: Order[];
   gold: number;
   onChange: (gold: number, quotedKind?: TreatyKind | null) => void;
+  goldPerTurn?: number;
+  onGptChange?: (gpt: number) => void;
   team?: TeamId;
   kinds?: TreatyKind[];
 }) {
@@ -241,11 +251,11 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   const sign = mode === 'ask' ? -1 : 1;
   const set = (text: string) => { const a = Math.max(1, Math.min(MAX_DEAL_GOLD, Math.trunc(Number(text)) || 1)); setLast(a); setNote(null); onChange(sign * a); };
   const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
-  const livingMembers = team !== undefined ? empireMembers(view, team).filter((p) => p.alive) : [];
-  const aiTarget = livingMembers.length > 0 && livingMembers.every((p) => !p.is_human) ? livingMembers[0] : undefined;
+  const aiTarget = team !== undefined ? aiDealTarget(view, team) : undefined;
   const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
   const ask = (kind: TreatyKind) => {
     if (!aiTarget || !client?.suggestDealGold) return;
+    onGptChange?.(0);
     const res = client.suggestDealGold(view.me, aiTarget.id, kind);
     const treaty = treatyLabel(kind);
     if (res.no_answer) {
@@ -274,6 +284,21 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
   };
   const forecast = offerGoldForecast(view, gold, orders);
   const groupId = useId();
+
+  const gptMode: DealMode = goldPerTurn > 0 ? 'pay' : goldPerTurn < 0 ? 'ask' : 'none';
+  const [lastGpt, setLastGpt] = useState(5);
+  const gptAmount = Math.abs(goldPerTurn);
+  const gptSign = gptMode === 'ask' ? -1 : 1;
+  const setGpt = (text: string) => {
+    if (!onGptChange) return;
+    const a = Math.max(1, Math.min(MAX_DEAL_GPT, Math.trunc(Number(text)) || 1));
+    setLastGpt(a);
+    onGptChange(gptSign * a);
+  };
+  const pickGpt = (m: DealMode) => onGptChange?.(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (gptAmount || lastGpt));
+  const gptForecast = onGptChange ? offerGptForecast(view, goldPerTurn, orders) : null;
+  const gptGroupId = useId();
+
   return <div className="deal-gold" role="group" aria-labelledby={groupId} data-testid="deal-gold">
     <span className="deal-gold-label" id={groupId}>Gold with your offer</span>
     <div className="deal-gold-modes">
@@ -290,6 +315,17 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
     {forecast && (forecast.error
       ? <p className="order-error deal-forecast" role="alert" data-testid="deal-forecast"><Amounts text={forecast.error} /></p>
       : <p className={`deal-forecast ${forecast.tone}`} data-testid="deal-forecast"><Amounts text={forecast.text} /></p>)}
+    {onGptChange && <div className="deal-gpt" role="group" aria-labelledby={gptGroupId} data-testid="deal-gpt">
+      <span className="deal-gold-label" id={gptGroupId}>Gold a turn, for {GPT_DEAL_TURNS} turns</span>
+      <div className="deal-gold-modes">
+        {([['none', 'None', 'No Gold a turn'], ['pay', 'You pay', 'You pay Gold a turn'], ['ask', 'You ask', 'You ask Gold a turn']] as const).map(([m, text, aria]) =>
+          <button key={m} type="button" className={`deal-mode${gptMode === m ? ' on' : ''}`} aria-label={aria} aria-pressed={gptMode === m} onClick={() => pickGpt(m)}>{text}</button>)}
+        {gptMode !== 'none' && <GoldStepper value={String(gptAmount)} onChange={setGpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} label={gptMode === 'pay' ? 'Gold a turn you pay' : 'Gold a turn you ask for'} />}
+      </div>
+      {gptForecast && (gptForecast.error
+        ? <p className="order-error deal-forecast" role="alert" data-testid="deal-gpt-forecast"><Amounts text={gptForecast.error} /></p>
+        : <p className={`deal-forecast ${gptForecast.tone}`} data-testid="deal-gpt-forecast"><Amounts text={gptForecast.text} /></p>)}
+    </div>}
   </div>;
 }
 
@@ -298,9 +334,10 @@ export function DealGold({ view, orders, gold, onChange, team, kinds = [] }: {
  * of PR 184): the Gold field, the offers it applies to, Give Gold, then ending a treaty (Close
  * borders, Leave the Alliance), then Declare War below a rule.
  */
-function EmpireActions({ actions, view, forecastView, orders, team }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId }) {
-  const [gold, setGold] = useState(0);
-  const [quotedKind, setQuotedKind] = useState<TreatyKind | null>(null);
+function EmpireActions({ actions, view, forecastView, orders, team, prefill }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId; prefill?: { kind: TreatyKind; gold: number; seq: number } | null }) {
+  const [gold, setGold] = useState(() => (prefill ? clampDealGold(prefill.gold) : 0));
+  const [goldPerTurn, setGoldPerTurn] = useState(0);
+  const [quotedKind, setQuotedKind] = useState<TreatyKind | null>(() => (prefill ? prefill.kind : null));
   const deals = dealsOn(view);
   const offerKinds: TreatyKind[] = deals
     ? actions
@@ -311,12 +348,14 @@ function EmpireActions({ actions, view, forecastView, orders, team }: { actions:
     : [];
   const offerKindsKey = offerKinds.join(',');
   useEffect(() => {
-    setGold(0);
-    setQuotedKind(null);
-  }, [team, view.turn]);
+    setGold(prefill && offerKinds.includes(prefill.kind) ? clampDealGold(prefill.gold) : 0);
+    setGoldPerTurn(0);
+    setQuotedKind(prefill && offerKinds.includes(prefill.kind) ? prefill.kind : null);
+  }, [team, view.turn, prefill?.seq]);
   useEffect(() => {
     if (quotedKind !== null && !offerKinds.includes(quotedKind)) {
       setGold(0);
+      setGoldPerTurn(0);
       setQuotedKind(null);
     }
   }, [quotedKind, offerKindsKey]);
@@ -331,13 +370,18 @@ function EmpireActions({ actions, view, forecastView, orders, team }: { actions:
       && (quotedKind === null || quotedKind === a.order.kind)
       ? gold
       : 0;
-  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={goldFor(a)} />;
+  const gptFor = (a: DiplomaticAction) =>
+    a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace'
+      && (quotedKind === null || quotedKind === a.order.kind)
+      ? goldPerTurn
+      : 0;
+  const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} gold={goldFor(a)} goldPerTurn={gptFor(a)} />;
   if (!deals) return <>{actions.map(one)}</>;
   const proposals = actions.filter((a) => a.order.type === 'ProposeTreaty');
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const hostile = actions.filter((a) => a.order.type !== 'ProposeTreaty' && a.order.type !== 'BreakTreaty');
   return <>
-    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={handleGoldChange} team={team} kinds={offerKinds} />}
+    {offers && <DealGold view={view} orders={orders} gold={gold} onChange={handleGoldChange} goldPerTurn={goldPerTurn} onGptChange={setGoldPerTurn} team={team} kinds={offerKinds} />}
     {proposals.map(one)}
     <RivalGift view={view} team={team} orders={orders} />
     {endings.map(one)}
@@ -413,11 +457,16 @@ function offerMeaning(p: PeaceProposal): ReactNode {
   return p.kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(p.kind ?? 'Peace')!;
 }
 
-/** Deals: an offer's Gold as a term for the viewer, or nothing. */
+/** Deals: an offer's Gold and Gold/turn as terms for the viewer, or nothing. */
 export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
   const g = goldForViewer(view, p);
-  return g > 0 ? [{ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' }]
-    : g < 0 ? [{ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' }] : [];
+  const gpt = gptForViewer(view, p);
+  const out: ForYou[] = [];
+  if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
+  else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
+  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  return out;
 }
 
 /**
@@ -792,9 +841,12 @@ export function DiplomacyPanel() {
   const relationRef = useRef<HTMLHeadingElement>(null);
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
-  const [tab, setTab] = useState<'inbox' | 'relations'>('inbox');
+  const [tab, setTab] = useState<'inbox' | 'trade' | 'relations'>('inbox');
+  const [prefill, setPrefill] = useState<{ team: TeamId; kind: TreatyKind; gold: number; seq: number } | null>(null);
+  const prefillSeq = useRef(0);
   const visible = open && !!view;
   useEffect(() => { if (open && selected !== null) setTab('inbox'); }, [open, selected]);
+  useEffect(() => { setPrefill(null); }, [view?.turn]);
   useEffect(() => {
     if (!visible) return;
     window.addEventListener('keydown', answerKey, true);
@@ -861,6 +913,17 @@ export function DiplomacyPanel() {
   const outgoing = d.proposals.filter((p) => !incoming.includes(p));
   const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)) : [];
   const unmet = teamActions.find(blockedByContact);
+  const showTrade = !d.legacy && dealsOn(view);
+  const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;
+  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null) => {
+    if (kind === 'Peace') {
+      useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: targetTeam, ...(gold !== null ? { gold } : {}) } });
+      return;
+    }
+    setPrefill(gold !== null ? { team: targetTeam, kind, gold, seq: ++prefillSeq.current } : null);
+    useGame.getState().set({ diplomacyTeam: targetTeam });
+    setTab('inbox');
+  };
   return <dialog ref={dialog} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover"
     onCancel={(e) => { e.preventDefault(); close(); }}
     onClose={(e) => { if (!closing.current && !e.currentTarget.open) close(); }}
@@ -884,13 +947,14 @@ export function DiplomacyPanel() {
         <h2>Diplomacy</h2>
       </div>
       <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${view.turn}`}>
-        <button role="tab" aria-selected={tab === 'inbox'} onClick={() => setTab('inbox')}>Inbox</button>
-        <button role="tab" aria-selected={tab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
+        <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Inbox</button>
+        {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Trade</button>}
+        <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
       </div>
       <button ref={closeButton} className="btn quiet diplo-close" aria-label="Close diplomacy" onClick={close}>Close <Kbd>Esc</Kbd></button>
     </header>
     <div className="report-body diplo-body">
-      {tab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className="diplo-grid">
+      {activeTab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : activeTab === 'trade' ? <div className="diplo-trade-wrap"><QuickTradeView view={view} forecastView={forecastView} orders={orders} unmetCount={unmetCount} onOpenDeal={openDeal} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className="diplo-grid">
         <aside className="diplo-sidebar" aria-label="Living empires">
           <h4 ref={relationRef} className="diplomacy-section">Empires</h4>
           <ul className="empire-list" aria-label="Empires">
@@ -979,13 +1043,22 @@ export function DiplomacyPanel() {
               {/* A Peace or an Alliance row's own lines state its terms in one sentence; only a War keeps its definition (how a Peace ends it). */}
               {relation.state === 'War' && treatyDefinition(relation.state) && <p className="treaty-definition"><strong>{relation.state}:</strong> {treatyDefinition(relation.state)}</p>}
               {relationText(relation, view).map((line) => <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
+              {activeGptDealsWith(view, team).map((g, idx) => {
+                const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
+                const text = paying
+                  ? `Paying ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`
+                  : `Receiving ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`;
+                return <p key={`gpt-${g.from}-${g.to}-${idx}`} className={`diplomacy-gpt-deal ${paying ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
+                  <span className="for-you-mark" aria-hidden="true">{paying ? '−' : '+'}</span>{' '}<Amounts text={text} />
+                </p>;
+              })}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, empireTitle(view, team))}</p>}
             </div>
             <div className="diplo-actions-ledger">
               {/* Offers that can't be made now say why where they would stand: first, before Give Gold and War. */}
               <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty' && a.order.kind !== 'Peace')} view={view} team={team} />
-              <EmpireActions key={team} team={team} actions={teamActions.filter((a) => !a.blocked_reason || blockedByContact(a) || a.order.type === 'DeclareWar' || (a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace'))} view={view} forecastView={forecastView} orders={orders} />
+              <EmpireActions key={team} team={team} prefill={prefill?.team === team ? prefill : null} actions={teamActions.filter((a) => !a.blocked_reason || blockedByContact(a) || a.order.type === 'DeclareWar' || (a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace'))} view={view} forecastView={forecastView} orders={orders} />
               <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type !== 'ProposeTreaty' && a.order.type !== 'DeclareWar')} view={view} team={team} />
             </div>
           </section> : teams.length === 0 && <div className="diplo-empty-stage">

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { finishMomentFilm, resetMomentFilms } from './momentFilms';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FACTION_GOAL, FACTION_INFO, FACTIONS } from '../data';
@@ -8,6 +9,7 @@ import { introEnabled, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView } from '../types';
 import { PeopleIntro } from './PeopleIntro';
+import { useCombatFx } from '../feel';
 
 let view: PlayerView;
 beforeAll(async () => {
@@ -18,12 +20,14 @@ beforeAll(async () => {
 
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
+  finishMomentFilm('opening');
+  useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); useGame.setState({ views: null, introSeats: [] }); localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); useGame.setState({ views: null, introSeats: [] }); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const as = (faction: (typeof FACTIONS)[number], turn = 1): PlayerView => ({ ...view, turn, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) });
 const show = (v: PlayerView, intro = true) => act(() => { useGame.setState({ views: [v], seat: 0, introSeats: intro ? [0] : [] }); root.render(<PeopleIntro />); });
@@ -83,4 +87,68 @@ describe('the people introduction', () => {
     localStorage.setItem('legatum.intro.v1', 'off');
     expect(introEnabled()).toBe(false);
   });
+});
+
+
+it('plays founding before the introduction and protects the card from a second skip key', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  show(as('Rome'));
+  expect(host.querySelector('[data-testid="opening-cinematic"]')).not.toBeNull();
+  expect(plate()).toBeNull();
+  const press = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+  press();
+  expect(plate()).not.toBeNull();
+  press();
+  expect(plate()).not.toBeNull();
+  now.mockReturnValue(1700);
+  press();
+  expect(plate()).toBeNull();
+  now.mockRestore();
+});
+
+it('bypasses the opening film with Map animations off', () => {
+  resetMomentFilms();
+  useCombatFx.getState().update({ enabled: false });
+  show(as('Rome'));
+  expect(plate()).not.toBeNull();
+  expect(host.querySelector('video')).toBeNull();
+});
+
+it('honours reduced motion and keeps the introduction available', () => {
+  resetMomentFilms();
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  show(as('Rome'));
+  expect(host.querySelector('video')).toBeNull();
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
+});
+
+it('does not replay the completed opening after remount', () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  show(as('Rome'));
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
+  act(() => root.unmount()); root = createRoot(host);
+  show(as('Rome'));
+  expect(host.querySelector('video')).toBeNull();
+  expect(plate()).not.toBeNull();
+});
+
+it('preserves a new game opening through StrictMode effect replay', async () => {
+  resetMomentFilms();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  await act(async () => {
+    useGame.setState({ views: [as('Rome')], seat: 0, introSeats: [0] });
+    root.render(<StrictMode><PeopleIntro /></StrictMode>);
+  });
+  expect(useGame.getState().introSeats).toEqual([0]);
+  expect(host.querySelector('[data-testid="opening-cinematic"]')).not.toBeNull();
+  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  expect(plate()).not.toBeNull();
+  expect(document.activeElement).toBe(plate()!.querySelector('[data-primary-action]'));
 });

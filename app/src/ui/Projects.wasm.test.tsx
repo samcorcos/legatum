@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
-import { BUILDING_NAME, BUILDING_STATS, GREAT_WORKS, TECHS, greatWorkRequirement } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, GREAT_WORKS, TECHS, greatWorkRequirement, theName } from '../data';
 import type { BuildingKind, CityId } from '../types';
 import { CityPanel } from './CityPanel';
 import { VpTrack } from './VpTrack';
@@ -63,7 +63,7 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
       // Build opens the placement; a lit tile clicked on the map makes it the order.
       act(() => button.click());
       expect(useGame.getState().place).toMatchObject({ city: city.id, building, intent: 'build' });
-      expect(container.querySelector('[data-testid="city-placement"]')?.textContent).toContain(`Choose a tile for ${BUILDING_NAME[building]}: click a highlighted tile near ${city.name}`);
+      expect(container.querySelector('[data-testid="city-placement"]')?.textContent).toContain(`Choose a tile for ${theName(BUILDING_NAME[building])}: click a highlighted tile near ${city.name}`);
       expect(container.querySelector('.cp-great-works')).toBeNull();
       act(() => useGame.getState().set({ place: { ...useGame.getState().place!, pick: (item as Extract<typeof item, { kind: 'Wonder' }>).tile } }));
       expect(container.querySelector('[data-testid="city-placement"]')).toBeNull();

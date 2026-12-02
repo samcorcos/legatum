@@ -27,7 +27,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
     .replace(/^Siege covers Walls up to level (\w+)$/, 'Siege: Walls $1')
-    .replace(/^Units can buy Siege: it covers Walls level I$/, 'Buy Siege: Walls I')
+    .replace(/^Units can (?:buy|equip) Siege: it covers Walls level I$/, 'Equip Siege: Walls I')
     .replace(/^Units that start a turn on a road get \+2 moves$/, 'Road start: +2 moves')
     // The full line stays in the hover; the card keeps each rule to two lines.
     .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
@@ -36,7 +36,8 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Factories and Research Labs need no Coal or Oil$/, 'Factories and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
-    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%');
+    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
+    .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {

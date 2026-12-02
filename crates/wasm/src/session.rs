@@ -108,6 +108,8 @@ pub struct Session {
     view_caches: BTreeMap<PlayerId, legatum_core::ViewCache>,
     /// The hash of the current state, filled by a recorded step or on demand by Game::hash.
     cached_hash: Cell<Option<u64>>,
+    /// The orders the last `step` resolved (`last_orders`).
+    last_orders: OrderMap,
     /// Each AI seat's planning time in ms (view plus brain) in the last `ai_orders`, and whether
     /// it ran a search. Filled only with the `seat-timing` feature (measurement builds).
     pub last_seat_ms: Vec<(PlayerId, f64, bool)>,
@@ -159,6 +161,7 @@ impl Session {
             history: Some(history),
             view_caches: BTreeMap::new(),
             cached_hash: Cell::new(Some(initial_hash)),
+            last_orders: OrderMap::new(),
             last_seat_ms: Vec::new(),
             pending: None,
             planned: None,
@@ -461,11 +464,12 @@ impl Session {
                     continue;
                 }
                 let u = &self.state.units[&id];
-                if !self
-                    .state
-                    .cities
-                    .values()
-                    .any(|c| c.owner == player.id && c.pos == u.pos)
+                if legatum_core::rules::occupation::lock(&self.state, u).is_some()
+                    || !self
+                        .state
+                        .cities
+                        .values()
+                        .any(|c| c.owner == player.id && c.pos == u.pos)
                 {
                     os.push(Order::SetAutoFire {
                         unit: id,
@@ -497,7 +501,23 @@ impl Session {
             self.cached_hash.set(Some(hash));
             history.observe_with_hash(turn, &effective, &self.state, hash);
         }
+        self.last_orders = effective;
         events
+    }
+
+    /// The orders the last `step` resolved: the given orders plus the shot of each unit on
+    /// `AutoFire`. A recording of the game must hold these to replay.
+    pub fn last_orders(&self) -> &OrderMap {
+        &self.last_orders
+    }
+
+    /// Resume a won single-player game after victory ("One more turn").
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        self.state.continue_after_victory()?;
+        self.invalidate_state_hash();
+        self.pending = None;
+        self.planned = None;
+        Ok(())
     }
 
     pub fn save_json(&self) -> String {
@@ -560,7 +580,12 @@ impl Session {
                 .last()
                 .map(|t| t.hash.clone())
                 .unwrap_or_else(|| history.tape.initial_hash.to_string());
-            if hash != session.state.hash().to_string() || history.tape.setup != session.state.setup
+            // A post-victory continued game freezes its archive at the victory turn, so later
+            // continued turns advance the state hash past the finalized archive's last turn.
+            let frozen_at_victory =
+                session.state.continued_after_victory && history.metadata.finished_at.is_some();
+            if (!frozen_at_victory && hash != session.state.hash().to_string())
+                || history.tape.setup != session.state.setup
             {
                 return Err("saved archive does not match game state".into());
             }
@@ -630,9 +655,23 @@ mod tests {
             .find(|r| (r.a == mine && r.b == theirs) || (r.a == theirs && r.b == mine))
             .unwrap()
             .state = legatum_core::diplomacy::RelationState::War;
+        let before = state.clone();
         let mut session = Session::from_state(state, |_| BrainKind::Scripted);
         let events = session.step(&OrderMap::new());
         assert!(events.iter().any(|e| matches!(e, Event::Battle { attacker, ranged: true, .. } if attacker.unit() == Some(bow))));
+        assert!(
+            session.last_orders()[&me]
+                .iter()
+                .any(|o| matches!(o, Order::RangedAttack { unit, .. } if *unit == bow))
+        );
+        assert_eq!(
+            resolve_turn(&before, session.last_orders()).0.hash(),
+            session.state.hash()
+        );
+        assert_ne!(
+            resolve_turn(&before, &OrderMap::new()).0.hash(),
+            session.state.hash()
+        );
         assert_eq!(session.state.units[&bow].pos, city_pos);
         assert_eq!(
             session.state.units[&bow].standing_order,
@@ -674,6 +713,9 @@ mod tests {
             p.difficulty = AiDifficulty::Hard;
         }
         setup.players[1].search = search;
+        // Without camps the two empires meet and fight by T171; with Modern-era raiders
+        // (rules 80) this seed's only war no longer happens within 400 turns.
+        setup.barbarians = false;
         setup
     }
 
