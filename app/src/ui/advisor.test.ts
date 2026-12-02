@@ -399,7 +399,7 @@ describe('one decision at a time', () => {
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
   });
 
-  it('guides the tile click during terrain-improvement and wonder placement', async () => {
+  it('guides the tile click during wonder placement while keeping terrain improvements two-step', async () => {
     const { view, city, ctx } = await opening();
     const base = city.detail!.options[0];
     const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
@@ -415,24 +415,19 @@ describe('one decision at a time', () => {
       { ...base, item: wonderItem, wonder: { tile: wonderHex, lost: zeroYields } },
     );
     const seen = ['welcome', 'tileImprovements'];
+    // Terrain improvements auto-select their tile on click, so both bare and resource improvements stay 2-step.
     const millOrder: Order = { type: 'SetProduction', city: city.id, item: millItem };
-    const beforePlace = advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, []);
-    expect(beforePlace).toMatchObject({ id: `city:${city.id}`, current: 1 });
-    expect(beforePlace?.steps).toHaveLength(3);
-    expect(beforePlace?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: millHex } });
-    const duringMill = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
-    expect(duringMill).toMatchObject({ id: `city:${city.id}`, current: 2 });
-    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), touch: true, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
-    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
-    // Direct resource improvements keep the 2-step flow (no placement click).
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, [])?.steps).toHaveLength(2);
     const ironOrder: Order = { type: 'SetProduction', city: city.id, item: ironItem };
     expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [ironOrder]), seen, [])?.steps).toHaveLength(2);
-    // World wonders also add the 3rd tile-click step and advance during wonder placement.
+    // World wonders add the 3rd tile-click step and advance during wonder placement.
     const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
-    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, []);
+    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
     expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
-    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', improvement: null, intent: 'build' } }, seen, []);
+    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
   });

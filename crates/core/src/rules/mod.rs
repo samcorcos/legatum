@@ -392,8 +392,9 @@ pub fn resolve_turn(
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
     }
-    // Byzantium's city offers are paid after the purchases and before any gift.
-    crate::buy_city::apply_orders(&mut s, &orders, &mut events);
+    // Reserve Gold for city purchases before gifts and upkeep so a validated purchase forecast
+    // holds even under negative net income; transfer and seller payout settle after diplomacy.
+    let reserved_city_buys = crate::buy_city::reserve_orders(state, &mut s, &orders, &mut events);
     // Gifts between teammates move after every purchase, so a teammate spends them next turn.
     gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
@@ -463,8 +464,9 @@ pub fn resolve_turn(
     // 11. Scoring, then the next turn.
     scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, &mut events);
-    // City offers settle after diplomacy, so a War declared this turn calls them off.
-    crate::buy_city::process_offers(&mut s, &mut events);
+    // City purchases settle after diplomacy, so a War declared this turn prevents the sale
+    // (refunding the Gold reserved in step 1 in full).
+    crate::buy_city::settle_orders(&mut s, reserved_city_buys, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.

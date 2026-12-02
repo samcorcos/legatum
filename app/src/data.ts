@@ -538,24 +538,22 @@ export const uniquePieceGain = (faction: Faction): string => {
   return piece ? [piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
 };
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
-/** Byzantium's rule break, Buy a city (core `buy_city`, rules 66): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
-export const BYZANTIUM_BUY_CITY = `Buy a rival’s city with Gold. The owner gets the Gold and ${RULES.buyCity.offerTurns} turns’ warning.`;
+/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
+export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
 /** Its price, the fall of Constantinople (core `buy_city::capital_fall`). */
 export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city.';
 /** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
 export const byzantiumBuyCityDetail = (): string => {
   const b = RULES.buyCity;
   return [
-    'Make an offer for a rival’s city that touches your land, while you are at Peace or allied with its owner.',
+    'Buy a rival’s city that touches your land while you are at Peace or allied with its owner.',
     'Capitals and original capitals are never for sale, nor is a city still resisting its capture.',
     `The price is ${b.base} Gold, plus ${b.perPopulation} per population and ${b.buildingPercent}% of the Gold price of its buildings.`,
     `Each Walls level adds ${b.wallsPercent}%, and each military unit of the owner’s team in or next to the city adds ${b.guardPercent}%.`,
     'A city that holds a goal’s VP costs double.',
-    `The Gold is held for ${b.offerTurns} turns. Then the city is yours with its population, buildings and land, and its owner gets the Gold.`,
-    'War between you calls the offer off and the Gold comes back.',
-    `You may offer more than the price, up to ${b.maxBidPercent}% of it. The owner gets all of it, and it takes more units or Walls to stop.`,
-    `If the owner raises the price above your offer, it fails and you lose ${b.failFeePercent}% of the Gold.`,
-    'You can make one offer at a time.',
+    `Each city you have already bought raises future prices by ${b.priorPurchasePercent}%.`,
+    'The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold.',
+    'You can buy one city per turn.',
   ].join(' ');
 };
 export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';

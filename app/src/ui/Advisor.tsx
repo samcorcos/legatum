@@ -247,7 +247,7 @@ export function Advisor() {
   }, []);
   const place = useGame((s) => s.place);
   const placingTile = place?.intent === 'tile' ? place.city : null;
-  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, improvement: place.improvement ?? null, intent: place.intent } : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -276,7 +276,7 @@ export function Advisor() {
   const suggestion = placingTile !== null
     ? (advice?.tip && advice.current === 2 ? advice : null)
     : placingBuild !== null
-      ? (advice && (advice.id === `city:${placingBuild.city}` || advice.id === 'tileImprovements') && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
       : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
@@ -341,8 +341,7 @@ export function Advisor() {
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
-        // A city under offer also wears its countdown coin on the banner, so it is kept clear too, whoever owns it.
-        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me || view?.city_offers?.some((o) => o.city === c.id)).map((c) => tileOnScreen(c.pos))
+        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
         const blockers = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);

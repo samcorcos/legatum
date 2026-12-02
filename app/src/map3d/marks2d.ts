@@ -9,8 +9,7 @@ import { siegePropFor, siegePropImage } from '../siegeProps';
 import { isColoniaFounder } from '../goalCities';
 import { isBarbarian } from '../barbarians';
 import type { UnitKind } from '../types';
-import { drawBadge, drawBanner, drawBannerMeters, drawOfferCoin, drawPromotion, drawTokenHealth, FONTS, TOKEN_INK } from '../map/sprites';
-import { offerOn, offerTone } from '../buyCity';
+import { drawBadge, drawBanner, drawBannerMeters, drawPromotion, drawTokenHealth, FONTS, TOKEN_INK } from '../map/sprites';
 import { drawSiegeBadge, drawSiegeBar, SIEGE_BAR_GAP, WALLS_STONE, WALLS_TRACK } from '../map/siegeMark';
 import type { SiegeLevel } from '../siege';
 import { tombStatus } from '../goalCities';
@@ -94,9 +93,6 @@ export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number,
     const fs = inp.far ? 11 : Math.round(Math.max(11, Math.min(15, p.radius * 0.4)) * 2) / 2;
     const meters = !inp.far && c.owner === view.me && c.visible ? bannerMeters(c, faction, inp.focusOf(c), inp.builds.get(c.id) ?? null, myTomb) : [];
     const r = drawBanner(ctx, LOOK, spec, p.x, p.y, fs, dpr, c.visible ? 1 : 0.85);
-    // Byzantium buying the city: the same public countdown coin as the 2D banner, on the banner's end (the siege badge takes the other).
-    const offer = offerOn(view, c.id);
-    if (offer) drawOfferCoin(ctx, LOOK, inp.siege.get(c.id) ? r.x : r.x + r.w, r.y + r.h / 2, offer.turns_left, offerTone(view, offer));
     const level = inp.siege.get(c.id);
     const bar = bannerBarOf(c, c.hp);
     if (level) {

@@ -556,9 +556,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           details: ['Retake the city and build them again to score again.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, building: 'WallsOfConstantinople' }); break;
       }
       // Byzantium's Buy a city (core `buy_city`): a sale is never just a report line, for the buyer or the seller.
-      case 'CityOfferEnded': {
-        if (e.outcome !== 'Sold') break;
-        const paid = e.paid ?? 0;
+      case 'CityBought': {
+        const paid = e.paid;
         const city = after.cities.find((c) => c.id === e.city) ?? cities.get(e.city);
         const d = city?.detail;
         if (team.has(e.buyer) && !team.has(e.seller)) {

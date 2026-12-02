@@ -292,27 +292,10 @@ impl Collector {
             } => {
                 *self.celts_razes.entry(by.0).or_default() += 1;
             }
-            Event::CityOfferMade { buyer, .. } => {
-                self.byzantium.entry(buyer.0).or_default().offers += 1;
-            }
-            Event::CityOfferEnded {
-                buyer,
-                outcome,
-                reason,
-                ..
-            } => {
+            Event::CityBought { buyer, .. } => {
                 let b = self.byzantium.entry(buyer.0).or_default();
-                match outcome {
-                    legatum_core::buy_city::OfferOutcome::Sold => {
-                        b.purchases += 1;
-                        b.first_purchase_turn.get_or_insert(resolved_turn);
-                    }
-                    legatum_core::buy_city::OfferOutcome::Failed => b.failed += 1,
-                    legatum_core::buy_city::OfferOutcome::Cancelled => {
-                        b.cancelled += 1;
-                        *b.cancel_reasons.entry(cancel_kind(reason)).or_default() += 1;
-                    }
-                }
+                b.purchases += 1;
+                b.first_purchase_turn.get_or_insert(resolved_turn);
             }
             Event::CapitalFell { player, cities, .. } => {
                 let b = self.byzantium.entry(player.0).or_default();
@@ -1187,45 +1170,18 @@ pub struct SwissTreasury {
     pub cities: u32,
 }
 
-/// One Byzantium seat's city offers and capital falls (`Collector::observe_event`).
+/// One Byzantium seat's city purchases and capital falls (`Collector::observe_event`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByzantiumTelemetry {
-    pub offers: u32,
     pub purchases: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_purchase_turn: Option<u32>,
-    /// The owner raised the price above the escrow.
-    pub failed: u32,
-    pub cancelled: u32,
-    /// Cancellations by kind (`cancel_kind`): war, changed_hands, eliminated, team, gone, other.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub cancel_reasons: BTreeMap<String, u32>,
     /// Its capital was taken and every other city with it.
     pub collapses: u32,
     pub cities_lost_to_collapse: u32,
     /// The resolved turn its Walls of Constantinople were first completed (rules 81).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls_built_turn: Option<u32>,
-}
-
-/// A cancellation reason (core `buy_city`'s public line, "Offer for X called off: <why>. ...")
-/// as a short key.
-fn cancel_kind(reason: &str) -> String {
-    let reason = reason.split_once("called off: ").map_or(reason, |(_, r)| r);
-    let kind = if reason.starts_with("War ") {
-        "war"
-    } else if reason.contains("changed hands") {
-        "changed_hands"
-    } else if reason.contains("eliminated") {
-        "eliminated"
-    } else if reason.contains("team") {
-        "team"
-    } else if reason.contains("gone") {
-        "gone"
-    } else {
-        "other"
-    };
-    kind.into()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2388,43 +2344,18 @@ mod tests {
 
     #[test]
     fn byzantium_offers_and_collapses_are_counted_per_buyer() {
-        use legatum_core::buy_city::OfferOutcome;
         use legatum_core::{CityId, PlayerId};
         let mut c = Collector::default();
         let (byz, seller) = (PlayerId(1), PlayerId(2));
-        let ended = |outcome, reason: &str| Event::CityOfferEnded {
-            city: CityId(5),
-            buyer: byz,
-            seller,
-            outcome,
-            paid: 0,
-            refund: 0,
-            fee: 0,
-            reason: reason.into(),
-        };
-        for turn in [10, 20] {
-            c.observe_event(
-                turn,
-                &Event::CityOfferMade {
-                    city: CityId(5),
-                    buyer: byz,
-                    seller,
-                    escrow: 300,
-                    price: 300,
-                    guards_to_stop: 1,
-                    ends_turn: turn + 3,
-                },
-            );
-        }
-        c.observe_event(13, &ended(OfferOutcome::Failed, "price rose"));
         c.observe_event(
-            21,
-            &ended(
-                OfferOutcome::Cancelled,
-                "Offer for C5 called off: War between A and B. The Gold went back.",
-            ),
+            30,
+            &Event::CityBought {
+                city: CityId(5),
+                buyer: byz,
+                seller,
+                paid: 300,
+            },
         );
-        c.observe_event(30, &ended(OfferOutcome::Sold, "sold"));
         c.observe_event(
             40,
             &Event::CapitalFell {
@@ -2435,9 +2366,8 @@ mod tests {
             },
         );
         let b = &c.byzantium[&1];
-        assert_eq!((b.offers, b.purchases, b.failed, b.cancelled), (2, 1, 1, 1));
+        assert_eq!(b.purchases, 1);
         assert_eq!(b.first_purchase_turn, Some(30));
-        assert_eq!(b.cancel_reasons.get("war"), Some(&1));
         assert_eq!((b.collapses, b.cities_lost_to_collapse), (1, 2));
     }
 }

@@ -100,7 +100,7 @@ describe('feature discovery', () => {
       why: 'Improving a tile raises its yields. Improvements upgrade with technology.',
       steps: [{ target: { name: 'build' } }],
     });
-    // Terrain improvements teach both the Build click and the map-placement tile click.
+    // Terrain improvements auto-select their tile on click, so the lesson is a single Build step.
     const terrainTile = { q: city.pos.q + 1, r: city.pos.r };
     const terrainItem = { kind: 'Improvement' as const, tile: terrainTile, improvement: 'LumberMill' as const };
     d.options[d.options.length - 1] = {
@@ -114,12 +114,10 @@ describe('feature discovery', () => {
     expect(before).toMatchObject({
       id: 'tileImprovements',
       current: 0,
-      steps: [{ target: { kind: 'control', name: 'build' } }, { instruction: 'Click the marked tile.', target: { kind: 'tile', hex: terrainTile } }],
+      steps: [{ target: { kind: 'control', name: 'build' } }],
     });
-    const placing = discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, [], {});
-    expect(placing).toMatchObject({ id: 'tileImprovements', current: 1 });
-    // Unrelated build placement suppresses discovery lessons.
-    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, [], {})).toBeNull();
+    // Active wonder placement suppresses discovery lessons.
+    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, [], {})).toBeNull();
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
     d.producing = { kind: 'Project', project: 'Gold' };
