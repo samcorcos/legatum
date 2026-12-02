@@ -102,7 +102,7 @@ Barbarian camps field the melee and ranged lines through the Modern era as half 
 | `barbarian-arquebusier` | Renaissance brigand crouching on one knee with a matchlock arquebus braced steeply upward on a wooden forked rest, frayed cloak and broad leather hat. |
 | `barbarian-rifleman` | Nineteenth-century irregular with captured rifle, cartridge bandolier and mixed civilian clothes. |
 | `barbarian-field-cannon` | Bandit hauling a stolen small field gun on a rough wooden carriage. |
-| `barbarian-trench-infantry` | First World War-era irregular partisan mid-throw with a wooden stick grenade, slung bolt-action rifle, patched brown sheepskin coat, cloth flat cap and blood-red neckerchief. |
+| `barbarian-trench-infantry` | First World War-era irregular partisan in a low horizontal lunging sprint with a wooden stick grenade swept back, bolt-action rifle held low forward, patched brown sheepskin coat, cloth flat cap and blood-red neckerchief. |
 | `barbarian-howitzer` | Irregular mortar team around a short, steep tube and baseplate, with no wheels. |
 | `barbarian-infantry` | Second World War-era partisan guerrilla lying flat prone aiming a submachine gun, dark scavenged coat, blood-red neckerchief and soft field cap. |
 | `barbarian-artillery` | Irregular light gun crew with a makeshift carriage and mismatched wheels. |
