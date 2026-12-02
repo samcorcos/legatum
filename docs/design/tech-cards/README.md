@@ -6,7 +6,7 @@ The shared `techCardUnlocks` model folds an upgrade permission into the unit unl
 
 ## Current research screen (2026-11-29)
 
-Research now uses one full-screen tree. Each era spreads its technologies across columns determined by prerequisite depth; nodes show a named benefit and yield, with the complete benefit ledger in a persistent inspector. Selecting only inspects. Research or Add to queue commits an order; future-era selections explain the path before Queue path commits it. Blue circles number the effective queue, including pending orders, from 1. The current research has a progress bar. Lines show the core-exported prerequisites for the selected technology.
+Research now uses one full-screen tree. Each era spreads its technologies across columns determined by prerequisite depth; nodes show a named benefit and yield, with the complete benefit ledger in a persistent inspector. A click on a card queues it with its missing prerequisites ahead of it (one era ahead allowed; two eras ahead is refused with the reason); the inspector's Research now moves a queued technology first. Cards fit the window height and list every benefit. Blue circles number the effective queue, including pending orders, from 1. The current research has a progress bar. Lines show the core-exported prerequisites for the selected technology.
 
 The inspector retains full unlock hovercards, research-cost breakdowns and build forecasts. The Science conversion choice remains available after research is complete. Large strategic screens use the viewport; confirmations remain compact. See #441 and draft #550.
 
