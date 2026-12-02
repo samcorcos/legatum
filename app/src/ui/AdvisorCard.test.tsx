@@ -401,7 +401,7 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
   expect(targetElement({ kind: 'control', name: 'queueBuild', value: wonderKey })).toBeInstanceOf(HTMLButtonElement);
 });
 
-it('stays visible during matching terrain-improvement placement and hides for unrelated placement', () => {
+it('hides discovery lessons during unrelated wonder placement', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const base = city.detail!.options[0];
   const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
@@ -422,20 +422,16 @@ it('stays visible during matching terrain-improvement placement and hides for un
     useGame.setState({
       views: [patchedView],
       selection: { kind: 'city', id: city.id },
-      place: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build', pick: null },
+      place: null,
     });
     useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
   });
   render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('tileImprovements');
-  expect(card.classList.contains('in-placement')).toBe(true);
-  expect(card.textContent).toContain('Step 2 of 2');
-  expect(card.textContent).toContain('Click the marked tile.');
-  expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
-  // Unrelated placement hides the advisor cleanly.
-  act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build', pick: null } }));
+  expect(card.textContent).not.toContain('Step 2 of 2');
+  // Active wonder placement hides unrelated discovery lessons cleanly.
+  act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', intent: 'build', pick: null } }));
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
 

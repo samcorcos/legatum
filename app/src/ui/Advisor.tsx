@@ -247,7 +247,7 @@ export function Advisor() {
   }, []);
   const place = useGame((s) => s.place);
   const placingTile = place?.intent === 'tile' ? place.city : null;
-  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, improvement: place.improvement ?? null, intent: place.intent } : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -276,7 +276,7 @@ export function Advisor() {
   const suggestion = placingTile !== null
     ? (advice?.tip && advice.current === 2 ? advice : null)
     : placingBuild !== null
-      ? (advice && (advice.id === `city:${placingBuild.city}` || advice.id === 'tileImprovements') && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
       : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);

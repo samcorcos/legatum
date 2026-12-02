@@ -149,19 +149,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
-    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement') {
+    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement' && !ctx.placingBuild) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
-      const needsPlace = !!(improvement.improvement && !improvement.improvement.resource && !improvement.improvement.repair);
-      const placingThis = needsPlace && ctx.placingBuild?.city === city.id && ctx.placingBuild.improvement === improvement.item.improvement;
-      if (!ctx.placingBuild || placingThis) {
-        const steps: AdvisorStep[] = [
-          { instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) },
-          ...(needsPlace ? [{ instruction: `${click} the marked tile.`, target: { kind: 'tile' as const, hex: improvement.item.tile } }] : []),
-        ];
-        return lesson('tileImprovements', 'Improve your tiles',
-          'Improving a tile raises its yields. Improvements upgrade with technology.',
-          steps, placingThis ? 1 : 0);
-      }
+      return lesson('tileImprovements', 'Improve your tiles',
+        'Improving a tile raises its yields. Improvements upgrade with technology.',
+        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }],
+        0);
     }
     if (ctx.placingBuild) return null;
     const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
