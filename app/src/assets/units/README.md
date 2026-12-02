@@ -104,10 +104,10 @@ Barbarian camps field the melee and ranged lines through the Modern era as half 
 | `barbarian-field-cannon` | Bandit hauling a stolen small field gun on a rough wooden carriage. |
 | `barbarian-trench-infantry` | First World War-era partisan crouching with a bolt-action rifle, scavenged greatcoat and helmet. |
 | `barbarian-howitzer` | Irregular mortar team around a short, steep tube and baseplate, with no wheels. |
-| `barbarian-infantry` | Second World War-era partisan guerrilla kneeling low on one knee aiming a submachine gun, dark scavenged coat, blood-red neckerchief and soft field cap. |
+| `barbarian-infantry` | Second World War-era partisan guerrilla lying flat prone aiming a submachine gun, dark scavenged coat, blood-red neckerchief and soft field cap. |
 | `barbarian-artillery` | Irregular light gun crew with a makeshift carriage and mismatched wheels. |
 | `barbarian-mechanised-infantry` | Civilian pickup technical with opaque dusty glass, plain slatted grille, standing gunner and mounted machine gun. |
-| `barbarian-rocket-artillery` | Civilian pickup with a raised six-tube rocket rack and no gunner. |
+| `barbarian-rocket-artillery` | Armored half-track with a towering steep multi-rail rocket launcher, outrigger brace, armored cab slits and no gunner. |
 
 Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). All fifteen painted raiders ship `-256`, `-64`, `-48`, `-card` and `-panel` derivatives from `tools/art/unit-art.py --edge-key`; their source rasters stay outside git and their prompts live in `prompts/barbarian-*.prompt.txt`.
 
