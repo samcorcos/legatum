@@ -58,7 +58,6 @@ test('arrows pan and Return selects decisions after mouse clicks, with the turn 
   // Click a tech, close research with Escape: Return cycles instead of re-opening research.
   await page.locator('.topbar .research-chip').click();
   await page.locator('.tree-node.available').first().click();
-  await page.getByTestId('research-now').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
   // Escape closes the report first, then Return selects the next decision.

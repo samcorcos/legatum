@@ -464,8 +464,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas { position: relative; isolation: isolate; }
 .tree-era { position: absolute; top: 0; border-right: 1px solid var(--rule); pointer-events: none; }
 .tree-era.current { background: rgba(190, 160, 90, .07); }
-.tree-era-head { position: sticky; top: 0; z-index: 2; padding: 10px 24px; background: var(--panel); height: 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; }
-.tree-era-head b { font: 600 23px/1 var(--display); }
+.tree-era-head { position: sticky; top: 0; z-index: 2; padding: 6px 24px; background: var(--panel); height: 44px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
+.tree-era-head b { font: 600 20px/1 var(--display); }
 .tree-era-head span { font: 11px/1.3 var(--sans); color: var(--ink-2); }
 .tree-era.current .tree-era-head { border-bottom: 2px solid var(--gold, #a98b43); }
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
@@ -562,3 +562,52 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-path-preview li { padding: 3px 0; }
 
 .tree-links.tracing path:not(.selected-path) { opacity: .18; }
+
+/* Cards fit the window: five rows always fit the tree's height (techTreeLayout::treeMetrics), and every
+   benefit is on its card. A card whose list overflows steps down to denser type (data-density). */
+.tree-node { gap: 3px; padding: 6px 10px; overflow: visible; }
+.tree-node.selected, .tree-node.researching { padding: 5px 9px; }
+.tn-head { align-items: baseline; flex: none; }
+.tn-head b { font: 600 19px/1.05 var(--display); }
+.tn-meta { display: inline-flex; align-items: center; gap: 3px; flex: none; font: 600 11px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; }
+.tree-node.queued .tn-meta, .tree-node.researching .tn-meta { margin-right: 16px; }
+.tn-benefits { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px 10px; flex: 1; min-height: 0; overflow: hidden; font: 12px/1.25 var(--sans); }
+.tn-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.tn-chip img { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
+.tree-node.known .tn-chip img { opacity: .6; }
+.tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
+.tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
+.tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
+.tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+.tn-badge { top: -9px; right: -9px; width: 26px; height: 26px; font-size: 13px; z-index: 1; }
+/* Too far ahead: still opens its details, but reads as out of reach before it is clicked. */
+.tree-node.far { background: var(--panel); color: var(--ink-2); border-style: dotted; cursor: not-allowed; opacity: .72; }
+.tree-node.far .tn-chip img { opacity: .55; }
+.tree-node.refused-0 { animation: tn-refuse-a .32s ease-out; border-color: var(--accent); }
+.tree-node.refused-1 { animation: tn-refuse-b .32s ease-out; border-color: var(--accent); }
+@keyframes tn-refuse-a { 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+@keyframes tn-refuse-b { 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { .tree-node.refused-0, .tree-node.refused-1 { animation: none; } }
+.tree-refusal { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel); color: var(--ink); font: 13px/1.4 var(--sans); }
+.tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
+.tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 6px 12px; }
+.tree-canvas[data-size='roomy'] .tn-chip img { width: 32px; height: 32px; }
+.tree-canvas[data-size='roomy'] .tree-node { padding: 9px 12px; gap: 6px; }
+.tree-canvas[data-size='roomy'] .tree-node.selected, .tree-canvas[data-size='roomy'] .tree-node.researching { padding: 8px 11px; }
+.tree-canvas .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
+.tree-canvas .tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
+.tree-canvas .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
+.tree-canvas .tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+/* The tree gets the height: a slimmer toolbar and footer line. */
+.tree-toolbar { min-height: 32px; }
+.tree-toolbar .btn { min-height: 26px; padding: 3px 10px; }
+.tree-note { padding: 3px 24px; }
+.tree-canvas .tree-node[data-density='tight'] { padding-block: 4px; gap: 1px; }
+.tree-canvas .tree-node[data-density='tight'] .tn-head b { font-size: 17px; }
+/* Short windows: the cards need the height more than the key line (the status line says what a click does). */
+@media (max-height: 700px) and (min-width: 701px) { .tree-note { display: none; } }
+/* The last step, for the densest cards on the smallest windows: text only, still every benefit. */
+.tree-canvas .tree-node[data-density='packed'] { padding-block: 3px; gap: 1px; }
+.tree-canvas .tree-node[data-density='packed'] .tn-head b { font-size: 16px; }
+.tree-canvas .tree-node[data-density='packed'] .tn-benefits { font-size: 10.5px; line-height: 1.12; gap: 0 8px; }
+.tree-canvas .tree-node[data-density='packed'] .tn-chip img { display: none; }

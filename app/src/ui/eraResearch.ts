@@ -1,4 +1,4 @@
-import { ERA_NAMES, RULES } from '../data';
+import { ERA_NAMES, RULES, TECH_NAME } from '../data';
 import type { ResearchView, TechId, TechOption } from '../types';
 
 // Prerequisite branches and rolling two-era foundation, as the research screens see them (core `eras`):
@@ -137,6 +137,27 @@ export function missingBefore(r: Pick<ResearchView, 'catalog' | 'known'>, queue:
 export function queueThrough(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
   if (queue.includes(tech) || r.known.includes(tech)) return [...queue];
   return [...queue, ...missingBefore(r, queue, tech), tech];
+}
+
+/** The tree plans one era ahead, never two: the technologies of `tech`'s foundation eras (E - 2 and
+ * earlier) that are neither known nor already queued. Empty when a click may queue its path. */
+export function tooFarBlockers(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
+  const opt = r.catalog.find((t) => t.tech === tech);
+  if (!opt || r.known.includes(tech) || queue.includes(tech)) return [];
+  const fEra = opt.foundation_era !== undefined ? opt.foundation_era : techFoundationEra(opt.era);
+  if (fEra === null) return [];
+  const have = new Set<TechId>([...r.known, ...queue]);
+  return r.catalog.filter((c) => c.era <= fEra && !have.has(c.tech)).map((c) => c.tech);
+}
+
+/** Why a click on `tech` queues nothing, in one short line; null when it can be queued. */
+export function tooFarReason(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): string | null {
+  const left = tooFarBlockers(r, queue, tech);
+  if (!left.length) return null;
+  const era = Math.max(...left.map((t) => r.catalog.find((c) => c.tech === t)!.era));
+  const names = left.map((t) => TECH_NAME[t]);
+  const list = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return `Too far ahead: you can plan one era ahead. Finish the ${eraName(era)} era first (${list} left).`;
 }
 
 /** Take `tech` out of the queue, and any queued technology that depended on it. */

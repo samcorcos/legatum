@@ -66,32 +66,41 @@ for (const size of SIZES) {
     await expect(tree.locator('.tree-node')).toHaveCount(45);
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
-    // Readable branch cards keep their size; the tree scrolls vertically on a short laptop window.
+    // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
+    const scroller = page.locator('.tree-scroll');
+    // A phone stacks the details under the tree, so only there may rows hit their readable floor and scroll.
+    if (size.width >= 1000) expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    await expect(tree).not.toContainText('more benefit');
+    await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
+    for (const card of await tree.locator('.tree-node').all()) {
+      expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
+    }
     await shot(page, size, '01-choose');
+    // A click queues at once, numbered in order.
     await node('Masonry').click();
-    expect((await plan(page)).queue).toEqual([]);
-    await expect(page.getByRole('button', { name: 'Research Masonry', exact: true })).toBeInViewport();
-    await page.getByRole('button', { name: 'Research Masonry', exact: true }).click();
     await node('Writing').click();
-    await page.getByTestId('tree-queue').click();
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     await expect(node('Masonry').getByTestId('tree-order-badge')).toHaveText('1');
     await expect(node('Writing').getByTestId('tree-order-badge')).toHaveText('2');
     await expect(node('Masonry').locator('[role="progressbar"]')).toBeVisible();
     await shot(page, size, '02-queue');
-    await node('Gunpowder').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('not queued yet');
+    // Two eras ahead: nothing is queued and the side panel says why.
+    await node('Feudalism').click();
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
-    await expect(node('Gunpowder').getByTestId('tree-order-badge')).toHaveCount(0);
-    await shot(page, size, '03-preview');
-    await page.getByTestId('tree-ask-queue').click();
+    await expect(page.getByTestId('tree-refusal')).toContainText('Too far ahead');
+    await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveCount(0);
+    await shot(page, size, '03-too-far');
+    // One era ahead: the whole path is queued in one click.
+    await node('Engineering').click();
     const queued = (await plan(page)).queue;
-    expect(queued.at(-1)).toBe('Gunpowder');
+    expect(queued.at(-1)).toBe('Engineering');
+    expect(queued.length).toBeGreaterThan(3);
     for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
     await shot(page, size, '04-path-queued');
     await node('Writing').click();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    expect((await plan(page)).queue).not.toContain('Gunpowder');
+    expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(page.locator('[data-game-map]')).toBeFocused();

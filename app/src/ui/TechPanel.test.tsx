@@ -43,40 +43,58 @@ it('always opens one full-screen tree, even with an old era-view preference', as
   expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
   expect(container.querySelector('.tree-inspector .benefit-ledger')).not.toBeNull();
 });
-it('browsing changes the explanation without changing orders; the action starts research', async () => {
+it('a click queues the technology at once, Civ-style, and numbers it', async () => {
   const v = await game(); render(createElement(TechPanel));
   const t = v.research.available[1].tech; select(t);
-  expect(queue()).toEqual([]);
-  expect(node(t).getAttribute('aria-pressed')).toBe('true');
-  click(button('research-now'));
   expect(queue()).toEqual([t]);
+  expect(node(t).getAttribute('aria-pressed')).toBe('true');
   expect(node(t).dataset.state).toBe('researching');
   expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('1');
   expect(node(t).querySelector('[role="progressbar"]')).not.toBeNull();
+  // gate-allow: negative assertion proves the separate Queue button is gone.
+  expect(container.querySelector('[data-testid="tree-queue"]')).toBeNull();
 });
-it('numbers the committed order, renumbers after removal, and can move a current-era choice first', async () => {
+it('lists every benefit on the card, with no "+n more" summary', async () => {
+  const v = await game(); render(createElement(TechPanel));
+  for (const t of v.research.catalog) {
+    const card = node(t.tech);
+    expect(card.textContent).not.toMatch(/more benefit/);
+  }
+  expect(node('Masonry').textContent).toContain('Walls');
+});
+it('numbers the committed order, renumbers after removal, and can move a choice first', async () => {
   const v = await game(); const [a,b,c] = v.research.available.map((t) => t.tech); render(createElement(TechPanel));
-  select(a); click(button('research-now'));
-  select(b); click(button('tree-queue'));
-  select(c); click(button('tree-queue'));
+  select(a); select(b); select(c);
   expect(queue()).toEqual([a,b,c]);
   expect(node(c).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('3');
+  select(c); expect(queue()).toEqual([a,b,c]);
   click(button('research-now')); expect(queue()).toEqual([c,a,b]);
   select(a); click(container.querySelector('[aria-label^="Remove"]')!);
   expect(queue()).toEqual([c,b]);
   expect(node(b).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
 });
-it('keeps a future path separate until committed and removes dependent future steps with a prerequisite', async () => {
+it('a click one era ahead queues the whole path; removing a prerequisite removes the steps after it', async () => {
   const v = await game(); render(createElement(TechPanel));
-  const future = v.research.catalog.find((t) => t.era === v.research.era + 1)!.tech;
+  const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
   select(future);
-  expect(button('tree-ask').textContent).toContain('not queued yet');
-  expect(queue()).toEqual([]);
-  expect(node(future).querySelector('[data-testid="tree-order-badge"]')).toBeNull();
-  click(button('tree-ask-queue'));
   expect(queue().at(-1)).toBe(future);
+  expect(queue().length).toBeGreaterThan(1);
+  for (const [i, t] of queue().entries()) expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe(String(i + 1));
   const first = queue()[0]; select(first); click(container.querySelector('[aria-label^="Remove"]')!);
   expect(queue()).not.toContain(future);
+});
+it('a click two eras ahead queues nothing and says why', async () => {
+  const v = await game(); render(createElement(TechPanel));
+  const far = v.research.catalog.find((t) => t.era === v.research.era + 2)!.tech;
+  expect(node(far).dataset.state).toBe('far');
+  select(far);
+  expect(queue()).toEqual([]);
+  expect(button('tree-refusal').textContent).toMatch(/^Too far ahead/);
+  expect(node(far).className).toContain('refused');
+  // Once the whole era before is queued, the same click works.
+  for (const t of v.research.catalog.filter((t) => t.era === v.research.era)) select(t.tech);
+  select(far);
+  expect(queue().at(-1)).toBe(far);
 });
 it.each(['god', 0] as const)('allows inspecting but no mutations when observing %s', async (perspective) => {
   const v = await game();

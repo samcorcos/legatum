@@ -63,7 +63,7 @@ it('protects a held city while the garrison card points at Diplomacy', () => {
   expect(garrisonCardCity('garrisonLock', view)).toBeNull();
 });
 
-it.each([false, true])('guides selection then the actual research or path action (touch: %s)', (touch) => {
+it.each([false, true])('rings the card itself: a click on it queues the technology or its path (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
   const onQueue = vi.fn(), onResearch = vi.fn();
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[]} schedule={[]} goal={null} locked={false}
@@ -72,24 +72,21 @@ it.each([false, true])('guides selection then the actual research or path action
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
   expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
+  expect(onQueue).toHaveBeenCalledWith(tech);
   expect(onResearch).not.toHaveBeenCalled();
-  expect(pick(tech)?.getAttribute('data-testid')).toBe('research-now');
-  fireEvent.click(pick(tech)!); expect(onResearch).toHaveBeenCalledWith(tech);
   const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
-  fireEvent.click(pick(later.dataset.tech!)!);
-  expect(onQueue).not.toHaveBeenCalled();
-  expect(pick(later.dataset.tech!)).toBe(screen.getByTestId('tree-ask-queue'));
-  fireEvent.click(pick(later.dataset.tech!)!); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
+  expect(pick(later.dataset.tech!)).toBe(later);
+  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
-it('rings Add to queue rather than Research now when both inspector actions exist', () => {
+it('rings Research now for a research step whose card is already queued behind another', () => {
   const [first, second] = view.research.available;
-  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech]} schedule={[]} goal={null} locked={false}
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech, second.tech]} schedule={[]} goal={null} locked={false}
     onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  const target = { kind: 'control' as const, name: 'queueTech' as const, value: second.tech };
+  const target = { kind: 'control' as const, name: 'tech' as const, value: second.tech };
   fireEvent.click(targetElement(target)!);
-  expect(screen.getByTestId('research-now')).toBeTruthy();
-  expect(targetElement(target)).toBe(screen.getByTestId('tree-queue'));
+  expect(targetElement(target)).toBe(screen.getByTestId('research-now'));
+  expect(targetElement({ kind: 'control', name: 'queueTech', value: second.tech })?.classList.contains('tree-node')).toBe(true);
 });
 
 it('finds real unit action buttons on mounted panels', () => {

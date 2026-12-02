@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, requiresEra, researchFirst } from './eraResearch';
+import { queueSchedule, requiresEra, researchFirst, tooFarBlockers, tooFarReason } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -64,5 +64,14 @@ describe('queue edits', () => {
   it('research-now puts a tech first and keeps the rest', () => {
     expect(researchFirst(['Engineering', 'IronWorking'], 'IronWorking')).toEqual(['IronWorking', 'Engineering']);
     expect(researchFirst(['Engineering'], 'Philosophy')).toEqual(['Philosophy', 'Engineering']);
+  });
+
+  it('plans one era ahead, never two: a click past that is refused with the technologies left', () => {
+    const r = research({ known: ['Irrigation'], era: 0 });
+    expect(tooFarBlockers(r, [], 'Engineering')).toEqual([]);
+    expect(tooFarBlockers(r, [], 'Machinery')).toEqual(['BronzeWorking']);
+    expect(tooFarReason(r, [], 'Machinery')).toBe('Too far ahead: you can plan one era ahead. Finish the Ancient era first (Bronze Working left).');
+    // Queued counts: once the era is planned, the click goes through.
+    expect(tooFarReason(r, ['BronzeWorking'], 'Machinery')).toBeNull();
   });
 });

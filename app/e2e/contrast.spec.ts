@@ -189,7 +189,6 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await page.getByRole('button', { name: /^Research/ }).click();
   readings.push(...await auditContrast(page, 'research'));
   await page.locator('.tree-node[data-tech="Irrigation"]').click();
-  await page.getByTestId('research-now').click();
   await expect(page.locator('.tree-node[data-tech="Irrigation"][data-state="researching"]')).toHaveCount(1);
   readings.push(...await auditContrast(page, 'research chosen'));
   await page.getByRole('button', { name: 'Close research', exact: true }).click();

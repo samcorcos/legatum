@@ -90,9 +90,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
-      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
-      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
-      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
+      // A click on the card queues it. Only a 'tech' step whose card is already queued behind
+      // something else points at Research now, which moves it to the front.
+      if (!node || target.name === 'queueTech' || node.dataset.state !== 'queued' || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
+      return modal?.querySelector<HTMLElement>('[data-testid="research-now"]') ?? node;
     }
   }
 }

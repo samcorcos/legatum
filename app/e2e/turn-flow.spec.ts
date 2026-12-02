@@ -95,7 +95,6 @@ test('Return ends the turn when all decisions are handled, and focused controls 
   await expect(page.locator('.city-panel')).toHaveCount(0);
   await expect(research).toBeVisible();
   await research.locator('.tree-node.available').first().click();
-  await page.getByTestId('research-now').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.seatbar .cta.ready')).toBeVisible();
   await page.locator('[data-game-map]').focus();

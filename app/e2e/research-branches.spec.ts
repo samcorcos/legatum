@@ -45,25 +45,23 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     }, deps);
     const node = (id: string) => page.locator(`.tree-node[data-tech="${id}"]`);
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
+    // A click queues the technology behind what it needs (Writing), never an unrelated sibling.
     await node('Philosophy').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('Writing');
-    await expect(page.getByTestId('tree-ask')).not.toContainText('Currency');
-    await page.getByTestId('tree-ask-queue').click();
     const plan = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); const q = s.orders[s.seat].find(o => o.type === 'SetResearchQueue'); return q?.type === 'SetResearchQueue' ? q.techs : []; });
     expect(await plan()).toEqual(['Writing', 'Philosophy']);
     await expect(node('Philosophy').getByTestId('tree-order-badge')).toHaveText('2');
     await mkdir(`${out}${size.width}`, { recursive: true });
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${out}${size.width}/classical-rush.png` });
+    // Two eras ahead: refused, with the Ancient technologies still to plan named.
+    await expect(node('Education')).toHaveAttribute('data-state', 'far');
     await node('Education').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('Masonry');
-    await expect(page.getByTestId('tree-ask')).not.toContainText('Engineering');
     expect(await plan()).toEqual(['Writing', 'Philosophy']);
-    await expect(page.getByTestId('tree-ask-queue')).toBeEnabled();
-    // Let the enabled-button color transition finish after switching from a queued selection.
-    await expect(page.getByTestId('tree-ask-queue')).toHaveCSS('background-color', 'rgb(43, 36, 25)');
+    await expect(page.getByTestId('tree-refusal')).toContainText('Finish the Ancient era first');
+    await expect(page.getByTestId('tree-refusal')).toContainText('Irrigation');
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
-    await page.getByTestId('tree-ask-queue').click();
+    for (const t of ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']) await node(t).click();
+    await node('Education').click();
     expect(await plan()).toEqual(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Mathematics', 'Education']);
     await node('Writing').click(); await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect(await plan()).toEqual(['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']);

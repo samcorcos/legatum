@@ -93,9 +93,8 @@ it('names every scoring category and the current-era research queue controls', (
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
-  expect(controls).toContain('Choose Research to start it now');
-  expect(controls).toContain('Add to queue to research it later');
-  expect(controls).toContain('Queue path to add its missing prerequisites first');
+  expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
+  expect(controls).toContain('Choose Research now to move a queued technology to the front');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {
