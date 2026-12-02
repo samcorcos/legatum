@@ -146,7 +146,6 @@ function makeView(
     air_sightings: [],
     air_contacts: [],
     city_buys: [],
-    city_offers: [],
     byzantine_capitals: [],
     great_works: [],
     standings: [

@@ -2,11 +2,12 @@
 // faction replacement, wonder, tile improvement and technology effect as a hand-painted tabletop
 // miniature, the same family as the city and unit art. Units reuse their own miniatures
 // (`unitArt.ts`). One lookup for every surface that shows an unlock: research cards and their
-// hovercards, the production list, the city panel, the era-up takeover and the Guide. All seven world
-// wonders (Pyramids to ITER Fusion Reactor) are painted, with the same three sizes as every other piece.
+// hovercards, the production list, the city panel, the era-up takeover and the Guide. All nine world
+// wonders (the roster approved in #499) are painted; `UNPAINTED_WONDERS` lists any wonder whose painting
+// is still owed (none now).
 import type { BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, UnitKind } from './types';
 import { KESHIG_KIND, UNIT_NAME, pluralUnit } from './data';
-import { unitMiniatureUrl, unitThumbUrl } from './unitArt';
+import { unitMidUrl, unitMiniatureUrl, unitThumbUrl } from './unitArt';
 
 export type UnlockArtSize = 64 | 128 | 256;
 
@@ -25,6 +26,11 @@ export function thumbArtUrls(): string[] {
   return [...bySlug.values()].flatMap((e) => (e[64] ? [e[64]] : []));
 }
 
+/** Every unlock's 128 px painting, warmed on dense screens (`artWarm.ts`): the tech tree's 2x files. */
+export function midArtUrls(): string[] {
+  return [...bySlug.values()].flatMap((e) => (e[128] ? [e[128]] : []));
+}
+
 /** The file for `slug` at `size`, else the nearest larger, else the nearest smaller; null if unpainted. */
 export function slugUrl(slug: string, size: UnlockArtSize): string | null {
   const entry = bySlug.get(slug);
@@ -33,6 +39,10 @@ export function slugUrl(slug: string, size: UnlockArtSize): string | null {
   for (const s of order) if (entry[s]) return entry[s]!;
   return null;
 }
+
+/** World wonders still waiting for their paintings (roster approved in #499; tracked in #687): every surface shows the wonder's icon,
+ * and the map its far-tier badge, until the painting lands. Remove a wonder from this list when it is painted. */
+export const UNPAINTED_WONDERS: readonly BuildingKind[] = [];
 
 /** Faction buildings painted as their own piece (core `data::building_name_for`). */
 const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>> = {
@@ -50,14 +60,14 @@ export function buildingArtSlug(building: BuildingKind, faction?: Faction): stri
   return faction && REPLACEMENTS[faction]?.[building] ? `${base}-${faction.toLowerCase()}` : base;
 }
 
-const UPGRADED: Record<ImprovementKind, string> = { Farm: 'irrigated-farm', Pasture: 'ranch', Quarry: 'deep-quarry', Mine: 'deep-mine', SaltpetreWorks: 'saltpetre-works', OilWell: 'oil-well', QuartzMine: 'quartz-mine' };
-const LATER = new Set<ImprovementKind>(['SaltpetreWorks', 'OilWell', 'QuartzMine']);
+const UPGRADED: Record<ImprovementKind, string> = { Farm: 'irrigated-farm', Pasture: 'ranch', Quarry: 'deep-quarry', Mine: 'deep-mine', LumberMill: 'lumber-mill', Aquaculture: 'aquaculture', SaltpetreWorks: 'saltpetre-works', OilWell: 'oil-well', QuartzMine: 'quartz-mine' };
+const LATER = new Set<ImprovementKind>(['LumberMill', 'Aquaculture', 'SaltpetreWorks', 'OilWell', 'QuartzMine']);
 export function improvementArtSlug(improvement: ImprovementKind, upgraded = false): string {
   return `improvement-${upgraded || LATER.has(improvement) ? UPGRADED[improvement] : improvement.toLowerCase()}`;
 }
 
 function unitUrl(unit: UnitKind, faction: Faction | undefined, size: UnlockArtSize): string | null {
-  return size === 64 ? unitThumbUrl(unit, faction) : unitMiniatureUrl(unit, faction);
+  return size === 64 ? unitThumbUrl(unit, faction) : size === 128 ? unitMidUrl(unit, faction) ?? unitMiniatureUrl(unit, faction) : unitMiniatureUrl(unit, faction);
 }
 
 /** A production item's painting, or null if not yet painted. A project's is `project-<name>` (Gold, Science, Egypt's Grow). */
@@ -99,6 +109,10 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
     return hit ? { unit: hit[1] } : null;
   }
   if (/^Farms and Pastures upgrade/.test(label)) return { slug: improvementArtSlug('Farm', true) };
+  if (/^Can build Farms\b/.test(label)) return { slug: improvementArtSlug('Farm') };
+  if (/^Can build Mines\b/.test(label)) return { slug: improvementArtSlug('Mine') };
+  if (/^Can build Lumber Mills\b/.test(label)) return { slug: improvementArtSlug('LumberMill') };
+  if (/^Can build Aquaculture\b/.test(label)) return { slug: improvementArtSlug('Aquaculture') };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
   // One painting per rule: a row names its own building or improvement, so two rows of a card never share an image.

@@ -1,5 +1,5 @@
 // Situational advisor tips (ui/advisorTips.ts, PR 162): Spend your Gold, Buy the Iron tile (both steps, then placement),
-// Found a city near the Iron and Build up your army. A tip with a ring is dismissed by Not now; one without, by Got it.
+// Found a city near the Iron, Build up your army and the one-time Barbarian guns card. A tip with a ring is dismissed by Not now; one without, by Got it.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
@@ -138,6 +138,37 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     expect(ring.x <= table.x && ring.y <= table.y && ring.x + ring.width >= table.x + table.width && ring.y + ring.height >= table.y + table.height).toBe(true);
     await park(page, size.height);
     await shot(page, size, '09-how-to-win');
+    await card.getByRole('button', { name: 'Got it' }).click();
+    await expect(card).toHaveCount(0);
+  });
+
+  test('barbarian guns fire over hills: once, near a camp after half the empires know Steel', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    const camp = await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState();
+      const v: PlayerView = structuredClone(s.views![s.seat]);
+      v.turn = 150;
+      const unit = v.units.find((u) => u.owner === v.me && u.military)!;
+      const w = v.width;
+      const at = (i: number) => { const r = Math.floor(i / w), q = i % w; return { q: q - Math.floor(r / 2), r }; };
+      const dist = (a: { q: number; r: number }, b: { q: number; r: number }) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+      // West of the unit, so the camp stays on the map beside the sidebar at 1000x600.
+      const west = (p: { q: number; r: number }) => p.q + p.r / 2 < unit.pos.q + unit.pos.r / 2 - 2;
+      const pos = at(v.tiles.findIndex((t, i) => t.explored && t.owner === null && dist(at(i), unit.pos) >= 3 && dist(at(i), unit.pos) <= 5 && west(at(i))));
+      v.barbarian_camps = [{ pos, visible: true }];
+      v.research.catalog = v.research.catalog.map((t) => (t.tech === 'Steel' ? { ...t, known_by: v.players.length } : t));
+      g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+      s.select(null);
+      return pos;
+    });
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="barbarianGuns"]');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Half the empires know Steel, so barbarian guns now fire over hills and forests.');
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    expect(camp).toBeTruthy();
+    await park(page, size.height);
+    await shot(page, size, '10-barbarian-guns');
     await card.getByRole('button', { name: 'Got it' }).click();
     await expect(card).toHaveCount(0);
   });

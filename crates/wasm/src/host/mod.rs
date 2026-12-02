@@ -71,12 +71,50 @@ const MAX_WRONG_CODES: u8 = 5;
 /// Longest join code a guest may send, and the limits of a code the host may set.
 const MAX_CODE_SENT: usize = 32;
 const CODE_LEN: std::ops::RangeInclusive<usize> = 4..=12;
+/// Wrong join codes the whole game accepts per [`CODE_WINDOW_MS`], from every connection
+/// together. A guest who is closed after five wrong codes can simply connect again, so the
+/// per-connection limit alone lets a stranger try codes without end; this one bounds the rate.
+const MAX_CODE_STRIKES: usize = 10;
+const CODE_WINDOW_MS: f64 = 60_000.0;
+
+/// The game-wide record of recent wrong join codes, and the transport's clock.
+#[derive(Default)]
+struct CodeGuard {
+    now: f64,
+    strikes: std::collections::VecDeque<f64>,
+}
+
+impl CodeGuard {
+    fn set_clock(&mut self, now: f64) {
+        if now.is_finite() && now >= self.now {
+            self.now = now;
+        }
+    }
+
+    /// Too many wrong codes lately: no code is checked until the window passes.
+    fn busy(&mut self) -> bool {
+        while self
+            .strikes
+            .front()
+            .is_some_and(|t| self.now - t >= CODE_WINDOW_MS)
+        {
+            self.strikes.pop_front();
+        }
+        self.strikes.len() >= MAX_CODE_STRIKES
+    }
+
+    fn strike(&mut self) {
+        self.strikes.push_back(self.now);
+    }
+}
 
 /// What a claim on a seat of a locked game gets.
 enum Gate {
     Open,
     NeedCode,
     Wrong,
+    /// The game has had too many wrong codes lately; this one was not checked.
+    Busy,
     /// The fifth wrong code: refuse and close the connection.
     Lockout,
 }
@@ -84,7 +122,12 @@ enum Gate {
 impl Gate {
     /// Checks the code a connection presents. A game with no code, or the host's own
     /// connection, needs none. Compared in time that depends only on length.
-    fn check(join_code: &Option<String>, conn: &mut Connection, presented: Option<&str>) -> Self {
+    fn check(
+        join_code: &Option<String>,
+        guard: &mut CodeGuard,
+        conn: &mut Connection,
+        presented: Option<&str>,
+    ) -> Self {
         let Some(code) = join_code else {
             return Self::Open;
         };
@@ -94,13 +137,22 @@ impl Gate {
         let Some(presented) = presented.filter(|p| !p.is_empty()) else {
             return Self::NeedCode;
         };
+        conn.wrong_codes = conn.wrong_codes.saturating_add(1);
+        if guard.busy() {
+            return if conn.wrong_codes >= MAX_WRONG_CODES {
+                Self::Lockout
+            } else {
+                Self::Busy
+            };
+        }
         let normal = presented.to_ascii_uppercase();
         if presented.chars().count() <= MAX_CODE_SENT
             && credentials::matches(Some(code), Some(&normal))
         {
+            conn.wrong_codes -= 1;
             return Self::Open;
         }
-        conn.wrong_codes += 1;
+        guard.strike();
         if conn.wrong_codes >= MAX_WRONG_CODES {
             Self::Lockout
         } else {
@@ -113,6 +165,10 @@ impl Gate {
             Self::Open => return None,
             Self::NeedCode => ("join_code_needed", "This game needs a private code."),
             Self::Wrong | Self::Lockout => ("wrong_join_code", "That private code is not right."),
+            Self::Busy => (
+                "join_code_busy",
+                "Too many wrong private codes were tried in this game. Wait a minute, then try again.",
+            ),
         };
         Some(ServerMessage::Error {
             code: Some(code),
@@ -278,6 +334,8 @@ pub(crate) struct Host {
     /// The host's join code, upper-cased. Lives only here: never in a status, summary, view, save,
     /// history or message, and never sent to the relay.
     join_code: Option<String>,
+    /// Wrong join codes from every connection, to bound how fast codes can be guessed.
+    code_guard: CodeGuard,
 }
 
 impl Host {
@@ -315,9 +373,15 @@ impl Host {
             save: None,
             recordings: Vec::new(),
             join_code: None,
+            code_guard: CodeGuard::default(),
         };
         host.checkpoint();
         Ok(host)
+    }
+
+    /// The transport's clock (`performance.now()` in ms), for the join-code rate limit.
+    pub(crate) fn set_clock(&mut self, now: f64) {
+        self.code_guard.set_clock(now);
     }
 
     /// Sets or clears (`None` or empty) the join code: 4 to 12 letters or digits, not case sensitive.
@@ -694,7 +758,8 @@ impl Host {
                     .connections
                     .get_mut(&connection)
                     .expect("live connection");
-                let gate = Gate::check(&self.join_code, conn, code.as_deref());
+                let gate =
+                    Gate::check(&self.join_code, &mut self.code_guard, conn, code.as_deref());
                 if let Some(error) = gate.error() {
                     self.send(connection, &error);
                     if matches!(gate, Gate::Lockout) {
@@ -1230,7 +1295,12 @@ impl Host {
                     let gate = if room.owns(seat, token.as_deref()) {
                         Gate::Open
                     } else {
-                        Gate::check(&self.join_code, client, code.as_deref())
+                        Gate::check(
+                            &self.join_code,
+                            &mut self.code_guard,
+                            client,
+                            code.as_deref(),
+                        )
                     };
                     if let Some(error) = gate.error() {
                         let lockout = matches!(gate, Gate::Lockout);
@@ -2482,6 +2552,37 @@ mod tests {
         assert!(!host.connections.contains_key(&c));
         assert!(rc.drain().closed);
         assert!(host.room.as_ref().unwrap().occupants[1].is_none());
+    }
+
+    #[test]
+    fn reconnecting_does_not_reset_the_games_limit_on_wrong_codes() {
+        let mut host = open_game(2);
+        host.set_join_code(Some("Wolf42")).unwrap();
+        host.set_clock(1_000.0);
+        // Two fresh connections use up the game's budget of wrong codes for the minute.
+        for _ in 0..2 {
+            let (a, _ra) = guest(&mut host);
+            for _ in 0..5 {
+                host.message(a, take(1, Some("WRONG1"))).unwrap();
+            }
+            assert!(!host.connections.contains_key(&a));
+        }
+        // Now even the right code is not checked from a new connection until the minute passes.
+        let (b, rb) = guest(&mut host);
+        host.message(b, take(1, Some("Wolf42"))).unwrap();
+        assert_eq!(error_code(&drain(&rb)).as_deref(), Some("join_code_busy"));
+        assert!(host.game.as_ref().unwrap().seats[1].token.is_none());
+        host.set_clock(1_000.0 + CODE_WINDOW_MS);
+        host.message(b, take(1, Some("Wolf42"))).unwrap();
+        assert!(
+            error_code(&drain(&rb)).is_none(),
+            "the right code works after the wait"
+        );
+        assert!(host.game.as_ref().unwrap().seats[1].token.is_some());
+        // The clock never runs backwards.
+        host.set_clock(f64::NAN);
+        host.set_clock(0.0);
+        assert_eq!(host.code_guard.now, 1_000.0 + CODE_WINDOW_MS);
     }
 
     #[test]

@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-venetianarsenal-256.png, docs/design/unlock-art/masters/building-venetianarsenal.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-venetianarsenal-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of the Venetian Arsenal: red-brick fortified shipyard basin with twin entrance towers, covered terracotta-roofed drydock sheds, and a wooden galley hull under construction. Shallow organic ground patch, no maker badge, no text, on pure white background.

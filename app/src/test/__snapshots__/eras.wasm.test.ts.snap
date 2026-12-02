@@ -225,21 +225,21 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
       "food": 0,
       "gold": 0,
       "production": 0,
-      "science": 0,
+      "science": 1,
     },
     0,
   ],
   [
     "Masonry",
     {
-      "building": "Pyramids",
+      "building": "MaribDam",
       "kind": "Building",
     },
     360,
     {
-      "food": 0,
+      "food": 1,
       "gold": 0,
-      "production": 1,
+      "production": 0,
       "science": 0,
     },
     0,
@@ -247,45 +247,45 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
   [
     "Machinery",
     {
-      "building": "HagiaSophia",
+      "building": "GrandCanal",
       "kind": "Building",
     },
     400,
     {
       "food": 0,
-      "gold": 0,
-      "production": 0,
-      "science": 2,
-    },
-    0,
-  ],
-  [
-    "Steel",
-    {
-      "building": "EiffelTower",
-      "kind": "Building",
-    },
-    720,
-    {
-      "food": 0,
-      "gold": 3,
+      "gold": 2,
       "production": 0,
       "science": 0,
     },
     0,
   ],
   [
-    "FusionPower",
+    "ReplaceableParts",
     {
-      "building": "IterFusionReactor",
+      "building": "HighlandParkFordPlant",
+      "kind": "Building",
+    },
+    720,
+    {
+      "food": 0,
+      "gold": 0,
+      "production": 3,
+      "science": 0,
+    },
+    0,
+  ],
+  [
+    "Robotics",
+    {
+      "building": "Fab18",
       "kind": "Building",
     },
     900,
     {
       "food": 0,
       "gold": 0,
-      "production": 0,
-      "science": 4,
+      "production": 4,
+      "science": 0,
     },
     0,
   ],
@@ -365,31 +365,31 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
     0,
   ],
   [
-    "Cannonry",
+    "Railways",
     {
-      "building": "RoyalArsenal",
+      "building": "SuezCanal",
       "kind": "Building",
     },
     600,
     {
       "food": 0,
-      "gold": 0,
+      "gold": 2,
       "production": 0,
       "science": 0,
     },
     0,
   ],
   [
-    "Banking",
+    "MilitaryEngineering",
     {
-      "building": "GrandBazaar",
+      "building": "VenetianArsenal",
       "kind": "Building",
     },
     600,
     {
       "food": 0,
       "gold": 0,
-      "production": 0,
+      "production": 2,
       "science": 0,
     },
     0,
@@ -466,6 +466,36 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
       "gold": 0,
       "production": 0,
       "science": 0,
+    },
+    0,
+  ],
+  [
+    "Electronics",
+    {
+      "building": "BletchleyPark",
+      "kind": "Building",
+    },
+    780,
+    {
+      "food": 0,
+      "gold": 0,
+      "production": 0,
+      "science": 3,
+    },
+    0,
+  ],
+  [
+    "GuidedMissiles",
+    {
+      "building": "KennedySpaceCenter",
+      "kind": "Building",
+    },
+    840,
+    {
+      "food": 0,
+      "gold": 0,
+      "production": 0,
+      "science": 3,
     },
     0,
   ],
@@ -941,7 +971,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
 [
   {
     "index": 0,
-    "message": "Mathematics is not in your era: free technologies come from the Ancient era",
+    "message": "Mathematics requires Writing",
   },
 ]
 `;
@@ -950,7 +980,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
 [
   {
     "index": 0,
-    "message": "Mathematics is not in your era: free technologies come from the Ancient era",
+    "message": "Mathematics requires Writing",
   },
 ]
 `;
@@ -961,6 +991,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
 {
   "choices": [
     "Writing",
+    "IronWorking",
   ],
   "from": 0,
   "pending": 3,
@@ -989,7 +1020,6 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
   "free_techs": {
     "choices": [
       "Mathematics",
-      "Engineering",
       "IronWorking",
       "CodeOfLaws",
       "Philosophy",
@@ -1742,7 +1772,7 @@ exports[`eras: core behavior > refuses and accepts research orders with the same
 [
   {
     "index": 0,
-    "message": "Mathematics is in the Classical era: finish the Ancient era first",
+    "message": "Mathematics requires Writing",
   },
 ]
 `;
@@ -1762,7 +1792,7 @@ exports[`eras: core behavior > refuses and accepts research orders with the same
 [
   {
     "index": 0,
-    "message": "Engineering is in the Classical era: queue the rest of the Ancient era before it",
+    "message": "Engineering requires Masonry, Mathematics queued before it",
   },
 ]
 `;
@@ -1955,7 +1985,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     },
     "era": 1,
     "known_by": 0,
-    "researchable": false,
+    "researchable": true,
     "tech": "IronWorking",
     "turns": 4,
   },
@@ -2559,6 +2589,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 3`]
   "Masonry",
   "Currency",
   "Writing",
+  "IronWorking",
 ]
 `;
 
@@ -2728,7 +2759,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
     },
     "era": 1,
     "known_by": 0,
-    "researchable": false,
+    "researchable": true,
     "tech": "IronWorking",
     "turns": 19,
   },
@@ -3331,6 +3362,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 7`]
 [
   "Masonry",
   "Writing",
+  "IronWorking",
 ]
 `;
 

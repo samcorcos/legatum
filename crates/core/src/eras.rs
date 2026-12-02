@@ -1,18 +1,24 @@
-//! Eras and the technology table (era overhaul, phase A1).
+//! Eras and the technology table (era overhaul, phase A1; prerequisite branches, #441).
 //!
 //! The rules in one place:
 //! - Nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War,
 //!   Modern, Future (the Machine Age added 2026-11-14 between Industrial and the era then called
 //!   Modern, which became World War when the new Modern, 1950 to 2010, was added after it). Each
-//!   empire is in the first era that still has a technology it does not know (`current_era`).
-//! - The strict gate (user, 2026-10-10): an empire researches only technologies of its current
-//!   era, with no prerequisites inside an era, and enters the next era the turn it finishes the
-//!   era's last technology (`rules::cities::process_research` emits `Event::EraEntered`).
+//!   empire is in the first era that still has a technology it does not know (`current_era`), and
+//!   enters the next era the turn it finishes the previous era's last technology (`learn` emits
+//!   `Event::EraEntered`).
+//! - Prerequisite branches and rolling two-era foundation (user, 2026-11-29, #441): researching
+//!   an era-`E` technology requires every direct prerequisite in `TechDef::prerequisites` plus
+//!   every technology from era `E - 2` and earlier (`foundation_era`); era `E - 1` may remain
+//!   incomplete (so Classical can begin while Ancient is unfinished, while Medieval requires all
+//!   Ancient technologies). Faction-skipped technologies start known and count as fulfilled.
 //! - No boosts (user, 2026-10-17): a technology's cost depends only on the table, tech diffusion
 //!   and the game's rule experiments (`economy::tech_cost`), never on what the empire has done.
 //!
 //! Stable API for other systems (victory points, AI, UI): `ERA_COUNT`, `era_name`, `current_era`,
-//! `era_of` (a player in a game) and `GameState::era_of`.
+//! `era_of` (a player in a game), `GameState::era_of`, `prerequisites`, `foundation_era`,
+//! `missing_prerequisites`, `missing_foundations`, `researchable`, `researchable_with`,
+//! `research_blocker`, `queue_blocker`, and `research_path`.
 //!
 //! ## Updating the Future era (a living data set)
 //! The Future era mirrors technology that is still unfolding, so it is meant to change. To add
@@ -54,79 +60,89 @@ pub struct TechDef {
     pub name: &'static str,
     pub era: u8,
     pub cost: i32,
+    /// Direct prerequisite technologies required before researching this technology.
+    pub prerequisites: &'static [TechId],
 }
 
-const fn t(id: TechId, name: &'static str, era: u8, cost: i32) -> TechDef {
+const fn t(
+    id: TechId,
+    name: &'static str,
+    era: u8,
+    cost: i32,
+    prerequisites: &'static [TechId],
+) -> TechDef {
     TechDef {
         id,
         name,
         era,
         cost,
+        prerequisites,
     }
 }
 
 /// Every technology in `TechId` order (`TECHS[tech as usize]`). Five per era today; the Future
 /// rows at the bottom are the living part (see the module note on updating them).
+#[rustfmt::skip]
 pub static TECHS: [TechDef; TechId::ALL.len()] = {
     use TechId::*;
     [
         // Ancient
-        t(Irrigation, "Irrigation", 0, 24),
-        t(BronzeWorking, "Bronze Working", 0, 26),
-        t(Masonry, "Masonry", 0, 30),
-        t(Currency, "Currency", 0, 32),
-        t(Writing, "Writing", 0, 38),
+        t(Irrigation, "Irrigation", 0, 24, &[]),
+        t(BronzeWorking, "Bronze Working", 0, 26, &[]),
+        t(Masonry, "Masonry", 0, 30, &[]),
+        t(Currency, "Currency", 0, 32, &[]),
+        t(Writing, "Writing", 0, 38, &[]),
         // Classical
-        t(Mathematics, "Mathematics", 1, 48),
-        t(Engineering, "Engineering", 1, 48),
-        t(IronWorking, "Iron Working", 1, 56),
-        t(CodeOfLaws, "Code of Laws", 1, 62),
-        t(Philosophy, "Philosophy", 1, 68),
+        t(Mathematics, "Mathematics", 1, 48, &[Writing, Irrigation]),
+        t(Engineering, "Engineering", 1, 48, &[Masonry, Mathematics]),
+        t(IronWorking, "Iron Working", 1, 56, &[BronzeWorking]),
+        t(CodeOfLaws, "Code of Laws", 1, 62, &[Writing, Currency]),
+        t(Philosophy, "Philosophy", 1, 68, &[Writing]),
         // Medieval
-        t(Feudalism, "Feudalism", 2, 120),
-        t(Machinery, "Machinery", 2, 126),
-        t(Chivalry, "Chivalry", 2, 132),
-        t(Education, "Education", 2, 136),
-        t(CropRotation, "Crop Rotation", 2, 140),
+        t(Feudalism, "Feudalism", 2, 120, &[CodeOfLaws, Mathematics]),
+        t(Machinery, "Machinery", 2, 126, &[Engineering, IronWorking]),
+        t(Chivalry, "Chivalry", 2, 132, &[IronWorking, Feudalism]),
+        t(Education, "Education", 2, 136, &[Philosophy, Mathematics]),
+        t(CropRotation, "Crop Rotation", 2, 140, &[Irrigation, Feudalism]),
         // Renaissance
-        t(Gunpowder, "Gunpowder", 3, 216),
-        t(Metallurgy, "Metallurgy", 3, 224),
-        t(MilitaryEngineering, "Military Engineering", 3, 230),
-        t(Banking, "Banking", 3, 238),
-        t(PrintingPress, "Printing Press", 3, 248),
+        t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking]),
+        t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery]),
+        t(MilitaryEngineering, "Military Engineering", 3, 230, &[Engineering, Gunpowder]),
+        t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws]),
+        t(PrintingPress, "Printing Press", 3, 248, &[Writing, Machinery, Education]),
         // Industrial
-        t(Rifling, "Rifling", 4, 344),
-        t(MilitaryScience, "Military Science", 4, 352),
-        t(Cannonry, "Ballistics", 4, 356),
-        t(Industrialization, "Industrialization", 4, 368),
-        t(Railways, "Railways", 4, 376),
+        t(Rifling, "Rifling", 4, 344, &[Gunpowder, Metallurgy]),
+        t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry]),
+        t(Cannonry, "Ballistics", 4, 356, &[Gunpowder, Mathematics, MilitaryEngineering]),
+        t(Industrialization, "Industrialization", 4, 368, &[Machinery, Metallurgy, Banking]),
+        t(Railways, "Railways", 4, 376, &[Industrialization, MilitaryEngineering]),
         // Machine Age (user, 2026-11-14): the five technologies moved down from Modern, at their
         // costs before rules 31 (the +30% came back off when this era took over its job).
-        t(ReplaceableParts, "Replaceable Parts", 5, 388),
-        t(Combustion, "Combustion", 5, 394),
-        t(Steel, "Steel", 5, 402),
-        t(Flight, "Flight", 5, 414),
-        t(Electricity, "Electricity", 5, 422),
+        t(ReplaceableParts, "Replaceable Parts", 5, 388, &[Industrialization, Rifling]),
+        t(Combustion, "Combustion", 5, 394, &[Steel, Industrialization]),
+        t(Steel, "Steel", 5, 402, &[Metallurgy, Industrialization]),
+        t(Flight, "Flight", 5, 414, &[Combustion, Engineering]),
+        t(Electricity, "Electricity", 5, 422, &[Industrialization, Education]),
         // World War (the era first called Modern): each cost is the geometric midpoint of the
         // Machine Age and Modern technology in the same slot (sqrt(388 * 654) = 504, ...).
-        t(MassMobilisation, "Mass Mobilisation", 6, 504),
-        t(Rocketry, "Rocketry", 6, 514),
-        t(ArmouredWarfare, "Armoured Warfare", 6, 525),
-        t(AirPower, "Air Power", 6, 539),
-        t(Electronics, "Electronics", 6, 551),
+        t(MassMobilisation, "Mass Mobilisation", 6, 504, &[ReplaceableParts, MilitaryScience]),
+        t(Rocketry, "Rocketry", 6, 514, &[Combustion, Cannonry]),
+        t(ArmouredWarfare, "Armoured Warfare", 6, 525, &[Combustion, Steel]),
+        t(AirPower, "Air Power", 6, 539, &[Flight]),
+        t(Electronics, "Electronics", 6, 551, &[Electricity]),
         // Modern (user, 2026-11-14, 1950 to 2010): the costs the Future had before it, 650 to 720.
-        t(MechanisedWarfare, "Mechanised Warfare", 7, 654),
-        t(CompositeArmour, "Composite Armour", 7, 670),
-        t(GuidedMissiles, "Guided Missiles", 7, 686),
-        t(JetEngines, "Jet Engines", 7, 702),
-        t(GreenRevolution, "Green Revolution", 7, 720),
+        t(MechanisedWarfare, "Mechanised Warfare", 7, 654, &[ArmouredWarfare, MassMobilisation]),
+        t(CompositeArmour, "Composite Armour", 7, 670, &[Steel, ArmouredWarfare]),
+        t(GuidedMissiles, "Guided Missiles", 7, 686, &[Rocketry, Electronics]),
+        t(JetEngines, "Jet Engines", 7, 702, &[Flight, Rocketry]),
+        t(GreenRevolution, "Green Revolution", 7, 720, &[CropRotation, Combustion, Education]),
         // Future: the living era. Update here (see the module note). One step up the same cost
         // curve (about +30% per era) from where it stood before the Modern era was added.
-        t(AutonomousSystems, "Autonomous Systems", 8, 840),
-        t(Robotics, "Robotics", 8, 862),
-        t(FusionPower, "Fusion Power", 8, 884),
-        t(StealthTechnology, "Stealth Technology", 8, 906),
-        t(RecursiveAi, "Recursive AI", 8, 930),
+        t(AutonomousSystems, "Autonomous Systems", 8, 840, &[MechanisedWarfare, Robotics]),
+        t(Robotics, "Robotics", 8, 862, &[Electronics, GuidedMissiles]),
+        t(FusionPower, "Fusion Power", 8, 884, &[Electricity, Electronics]),
+        t(StealthTechnology, "Stealth Technology", 8, 906, &[JetEngines, CompositeArmour, Electronics]),
+        t(RecursiveAi, "Recursive AI", 8, 930, &[Robotics, Electronics]),
     ]
 };
 
@@ -237,21 +253,159 @@ pub fn draw_same_turn_firsts(state: &mut GameState, events: &mut [crate::events:
     }
 }
 
-/// Whether the empire may research `tech` now: unknown and in its current era.
-pub fn researchable(p: &Player, tech: TechId) -> bool {
-    !p.techs.contains(&tech) && era_of_tech(tech) == current_era(&p.techs)
+/// Direct prerequisite technologies for `tech`, from the single-source-of-truth `TECHS` table.
+pub fn prerequisites(tech: TechId) -> &'static [TechId] {
+    tech_def(tech).prerequisites
 }
 
-/// The era a queued technology must wait behind, if the queue breaks the gate there: a later-era
-/// technology may be queued only after every unknown technology of the eras before it (a queue
-/// is researched in order, so the gate still holds when it comes up). `None` when `queue[index]`
-/// is legal at its place.
-pub fn queue_gap(known: &BTreeSet<TechId>, queue: &[TechId], index: usize) -> Option<u8> {
+/// Zero-based era `E - 2` whose technologies (along with all earlier eras) must be complete
+/// before researching `tech`. `None` for Ancient (0) and Classical (1).
+pub fn foundation_era(tech: TechId) -> Option<u8> {
+    era_of_tech(tech).checked_sub(2)
+}
+
+/// Direct prerequisites of `tech` that are not yet in `known`, in declaration order.
+pub fn missing_prerequisites(known: &BTreeSet<TechId>, tech: TechId) -> Vec<TechId> {
+    prerequisites(tech)
+        .iter()
+        .copied()
+        .filter(|p| !known.contains(p))
+        .collect()
+}
+
+/// Unknown technologies at or below `foundation_era(tech)` (rolling two-era foundation), in
+/// `TECHS` table order. Faction-skipped technologies start in `known` and are therefore excluded.
+pub fn missing_foundations(known: &BTreeSet<TechId>, tech: TechId) -> Vec<TechId> {
+    let Some(max_era) = foundation_era(tech) else {
+        return Vec::new();
+    };
+    TECHS
+        .iter()
+        .take_while(|d| d.era <= max_era)
+        .filter(|d| !known.contains(&d.id))
+        .map(|d| d.id)
+        .collect()
+}
+
+/// Whether the rolling two-era foundation (`E - 2` and earlier) is satisfied for `tech`.
+pub fn foundation_met(known: &BTreeSet<TechId>, tech: TechId) -> bool {
+    let Some(max_era) = foundation_era(tech) else {
+        return true;
+    };
+    TECHS
+        .iter()
+        .take_while(|d| d.era <= max_era)
+        .all(|d| known.contains(&d.id))
+}
+
+/// Why an unknown `tech` cannot be researched given `known`, or `None` when it is legal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResearchBlocker {
+    /// One or more direct prerequisites are not yet researched (or queued ahead of it).
+    MissingPrerequisites(Vec<TechId>),
+    /// All technologies of `foundation_era` and earlier must be complete first; `missing_era` is
+    /// the earliest era at or below `foundation_era` that still has an unknown technology.
+    MissingFoundation { foundation_era: u8, missing_era: u8 },
+}
+
+/// Reason an unknown `tech` cannot be researched given `known`, or `None` when all direct
+/// prerequisites and the rolling two-era foundation are met.
+pub fn research_blocker(known: &BTreeSet<TechId>, tech: TechId) -> Option<ResearchBlocker> {
+    let missing_prereqs = missing_prerequisites(known, tech);
+    if !missing_prereqs.is_empty() {
+        return Some(ResearchBlocker::MissingPrerequisites(missing_prereqs));
+    }
+    if let Some(foundation_era) = foundation_era(tech)
+        && let Some(first_missing) = TECHS
+            .iter()
+            .take_while(|d| d.era <= foundation_era)
+            .find(|d| !known.contains(&d.id))
+    {
+        return Some(ResearchBlocker::MissingFoundation {
+            foundation_era,
+            missing_era: first_missing.era,
+        });
+    }
+    None
+}
+
+/// Whether an empire knowing `known` may research `tech` now: unknown, all direct prerequisites
+/// known, and the rolling two-era foundation (`E - 2` and earlier) complete.
+pub fn researchable_with(known: &BTreeSet<TechId>, tech: TechId) -> bool {
+    !known.contains(&tech)
+        && prerequisites(tech).iter().all(|p| known.contains(p))
+        && foundation_met(known, tech)
+}
+
+/// Whether the empire may research `tech` now under the common prerequisite + rolling-foundation
+/// rule.
+pub fn researchable(p: &Player, tech: TechId) -> bool {
+    researchable_with(&p.techs, tech)
+}
+
+/// Reason `queue[index]` is illegal at its place in `queue` (given `known` plus provisionally
+/// learning `queue[..index]`), or `None` when it is legal.
+pub fn queue_blocker(
+    known: &BTreeSet<TechId>,
+    queue: &[TechId],
+    index: usize,
+) -> Option<ResearchBlocker> {
     let tech = queue[index];
     let mut ahead = known.clone();
     ahead.extend(queue[..index].iter().copied());
-    let open = current_era(&ahead);
-    (era_of_tech(tech) > open).then_some(open)
+    research_blocker(&ahead, tech)
+}
+
+/// Deterministic topological path of unknown technologies required to research `target`
+/// (including `target` itself at the end): visits missing older-era foundations in table order,
+/// then direct prerequisites in declaration order, never repeating a technology. Empty when
+/// `target` is already known.
+pub fn research_path(known: &BTreeSet<TechId>, target: TechId) -> Vec<TechId> {
+    let mut have = known.clone();
+    let mut path = Vec::new();
+    fn visit(tech: TechId, have: &mut BTreeSet<TechId>, path: &mut Vec<TechId>) {
+        if have.contains(&tech) {
+            return;
+        }
+        if let Some(max_era) = foundation_era(tech) {
+            for def in TECHS.iter().take_while(|d| d.era <= max_era) {
+                visit(def.id, have, path);
+            }
+        }
+        for &prereq in prerequisites(tech) {
+            visit(prereq, have, path);
+        }
+        have.insert(tech);
+        path.push(tech);
+    }
+    visit(target, &mut have, &mut path);
+    path
+}
+
+/// Human-readable error explaining why `tech` cannot be researched (or queued at its position).
+pub fn blocker_message(tech: TechId, blocker: &ResearchBlocker, queued: bool) -> String {
+    let name = crate::data::tech_name(tech);
+    match blocker {
+        ResearchBlocker::MissingPrerequisites(missing) => {
+            let names: Vec<&str> = missing.iter().map(|t| crate::data::tech_name(*t)).collect();
+            if queued {
+                format!("{name} requires {} queued before it", names.join(", "))
+            } else {
+                format!("{name} requires {}", names.join(", "))
+            }
+        }
+        ResearchBlocker::MissingFoundation { missing_era, .. } => {
+            let tech_era = era_name(era_of_tech(tech));
+            let need_era = era_name(*missing_era);
+            if queued {
+                format!(
+                    "{name} is in the {tech_era} era: queue the rest of the {need_era} era before it"
+                )
+            } else {
+                format!("{name} is in the {tech_era} era: finish the {need_era} era first")
+            }
+        }
+    }
 }
 
 /// Gives `player` a technology: records it, emits `TechResearched`, and emits `EraEntered` for

@@ -16,6 +16,23 @@ import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type A
 import { useCoarsePointer } from './useCoarsePointer';
 import './Advisor.css';
 
+function productionCard(value?: string): HTMLElement | null {
+  if (!value) return null;
+  const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
+  const exact = cards.find((e) => e.dataset.item === value);
+  if (exact) return exact;
+  const available = cards.filter((e) => !e.dataset.unavailable);
+  if (value.startsWith('i:')) {
+    const kind = value.split(':')[1];
+    if (kind) return available.find((e) => e.dataset.terrainPlace === kind) ?? available.find((e) => e.dataset.item?.startsWith(`i:${kind}:`)) ?? null;
+  }
+  if (value.startsWith('w:')) {
+    const building = value.split(':')[1];
+    if (building) return available.find((e) => e.dataset.item?.startsWith(`w:${building}:`)) ?? null;
+  }
+  return null;
+}
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
@@ -53,13 +70,13 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'queueBuild': {
-      const card = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')].find((e) => e.dataset.item === target.value);
+      const card = productionCard(target.value);
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? null;
     }
     case 'ranged': return action(/^Ranged attack/i);
     case 'build': {
-      const card = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')].find((e) => e.dataset.item === target.value);
+      const card = productionCard(target.value);
       // An older unit folded under "Also: ..." is reached by opening that list first.
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
@@ -67,24 +84,16 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
-    case 'researchQueue': return first('dialog.tech-modal[open] .research-queue')
-      ?? first('dialog.tech-modal[open] .tree-node.available')
+    case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
       ?? first('dialog.tech-modal[open] .tree-node.researching');
-    case 'queueTech': {
+    case 'queueTech':
+    case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
-      const visible = (el: HTMLElement) => !!el.getClientRects().length && !el.closest('[hidden]');
-      const card = [...(modal?.querySelectorAll<HTMLElement>('.era-card') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      const cardButton = card && [...card.querySelectorAll<HTMLElement>('button')].find((el) => el.dataset.testid === 'queue-add' || el.textContent?.trim().startsWith('+ Queue'));
-      if (cardButton) return cardButton;
-      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      if (node?.classList.contains('asked')) return first('dialog.tech-modal[open] [data-testid="tree-ask-queue"]');
-      return [...(modal?.querySelectorAll<HTMLButtonElement>('[data-testid="tree-queue"]') ?? [])]
-        .find((el) => el.dataset.tech === target.value && visible(el) && !el.disabled && !el.classList.contains('on')) ?? null;
+      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
+      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
+      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
+      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
     }
-    // The tech tree's node for it, or on the This era view its card's Research now.
-    case 'tech': return [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .tree-node')].find((e) => e.dataset.tech === target.value)
-      ?? [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .era-card')]
-        .find((e) => e.dataset.tech === target.value)?.querySelector<HTMLElement>('button[data-testid="research-now"]') ?? null;
   }
 }
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
@@ -132,11 +141,12 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
   return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
 }
 
-function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean }) {
+export function AdvisorRing({ target, still, placed }: { target: AdvisorTarget; still: boolean; placed?: boolean }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   useEffect(() => {
     if (!target) { setRect(null); return; }
-    let frame = 0, last = '';
+    // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
+    let frame = 0, last: string | null = null;
     const measure = () => {
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
@@ -157,9 +167,12 @@ function AdvisorRing({ target, still }: { target: AdvisorTarget; still: boolean 
     return () => { cancelAnimationFrame(frame); window.clearTimeout(scroll); };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
-      {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none"><polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="none" stroke="currentColor" strokeWidth="5" /></svg>}
+      {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
+        {placed && <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="rgba(255, 250, 232, 0.24)" stroke="rgba(24, 18, 8, 0.85)" strokeWidth="11" />}
+        <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="none" stroke="currentColor" strokeWidth={placed ? 6 : 5} />
+      </svg>}
     </div>;
 }
 
@@ -221,7 +234,7 @@ export function Advisor() {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
-  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] || (!!s.place && s.place.intent !== 'tile') ||
+  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
@@ -232,7 +245,9 @@ export function Advisor() {
     const unsubscribe = useGame.subscribe(check);
     return () => { observer.disconnect(); unsubscribe(); };
   }, []);
-  const placingTile = useGame((s) => (s.place?.intent === 'tile' ? s.place.city : null));
+  const place = useGame((s) => s.place);
+  const placingTile = place?.intent === 'tile' ? place.city : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -251,24 +266,39 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
     forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
-  // While a tile is being placed, only the tip that asked for that tile keeps guiding (its last step rings the tile).
-  const suggestion = placingTile !== null && !(advice?.tip && advice.current === 2) ? null : advice;
+  // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
+  const suggestion = placingTile !== null
+    ? (advice?.tip && advice.current === 2 ? advice : null)
+    : placingBuild !== null
+      ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
-  useEffect(() => { setModal(techOpen ? document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]') : null); }, [techOpen]);
+  useEffect(() => {
+    if (!techOpen) { setModal(null); return; }
+    // Research loads lazily: techOpen can change before its dialog exists. Follow the actual
+    // top-layer element so guidance never remains behind the full-screen takeover.
+    const sync = () => setModal(document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [techOpen]);
   // The card's top edge in pixels when the usual slot would cover the step's target or the selected tile; null keeps the CSS slot.
   const [cardTop, setCardTop] = useState<number | null>(null);
   // When no height clears a city's banner, the card's centre moves to the left edge of the map instead (null: the CSS slot).
   const [cardLeft, setCardLeft] = useState<number | null>(null);
   const [dialogRect, setDialogRect] = useState<DOMRect | null>(null);
-  useEffect(() => { setCardTop(null); setCardLeft(null); }, [suggestion?.id, suggestion?.current]);
+  const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const inPlacement = !!placingBuild && !modal;
+  useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
   useLayoutEffect(() => {
     if (hidden || !suggestion) return;
     let frame = 0, previous = '';
@@ -277,6 +307,18 @@ export function Advisor() {
       if (modal) {
         const r = modal.getBoundingClientRect(), key = `${r.x},${r.y},${r.width},${r.height}`;
         if (key !== previous) { previous = key; setDialogRect(r); }
+      } else if (inPlacement) {
+        const placePanel = document.querySelector<HTMLElement>('[data-testid="city-placement"]');
+        const r = placePanel?.getBoundingClientRect();
+        if (r && r.width > 0) {
+          const h = el?.getBoundingClientRect().height || 42;
+          const top = r.bottom + 8 + h <= innerHeight ? Math.round(r.bottom + 8) : Math.max(8, Math.round(r.top - h - 8));
+          const key = `${r.left},${top},${r.width}`;
+          if (key !== previous) { previous = key; setPlaceRect({ left: r.left, top, width: r.width }); }
+        } else if (previous !== 'none') {
+          previous = 'none';
+          setPlaceRect(null);
+        }
       } else if (el) {
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
@@ -299,8 +341,7 @@ export function Advisor() {
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
-        // A city under offer also wears its countdown coin on the banner, so it is kept clear too, whoever owns it.
-        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me || view?.city_offers?.some((o) => o.city === c.id)).map((c) => tileOnScreen(c.pos))
+        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
         const blockers = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
@@ -337,7 +378,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [hidden, suggestion?.id, suggestion?.current, modal, selection, view, cardTop, cardLeft]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, selection, view, cardTop, cardLeft]);
   useLayoutEffect(() => {
     const el = card.current, game = document.querySelector<HTMLElement>('.game');
     if (!el || !game) return;
@@ -346,20 +387,27 @@ export function Advisor() {
     const resize = new ResizeObserver(measure);
     resize.observe(el);
     return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
-  }, [hidden, suggestion?.id, suggestion?.current, modal]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement]);
   if (hidden || !suggestion) return null;
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
   // The player's own seal names the speaker; no eyebrow word.
   const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
+  const cardStyle = modal && dialogRect
+    ? { left: dialogRect.left, bottom: innerHeight - dialogRect.bottom, width: dialogRect.width }
+    : inPlacement && placeRect
+      ? { left: placeRect.left, top: placeRect.top, bottom: 'auto', width: placeRect.width }
+      : cardTop !== null || cardLeft !== null
+        ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) }
+        : undefined;
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}`}
-      style={modal && dialogRect ? { left: dialogRect.left, bottom: innerHeight - dialogRect.bottom, width: dialogRect.width } : cardTop !== null || cardLeft !== null ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) } : undefined}
+    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(targetElement(step.target))) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} />
+    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
+      style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
-      {modal && seal}
+      {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
@@ -373,7 +421,7 @@ export function Advisor() {
               // A ring is the call to action; dismissing it stays a quiet link.
               ? <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
-            : lesson ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
+            : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
         <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>
       </div>

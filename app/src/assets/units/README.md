@@ -7,7 +7,7 @@ This is the finished unit art set in the user-selected direction A: AI-generated
 For every slug below:
 
 - `<slug>-256.png` is the transparent PNG master used at normal map zoom.
-- `<slug>-64.png` and `<slug>-48.png` are downsampled derivatives (the 64 is the unit panel's head badge).
+- `<slug>-64.png` and `<slug>-48.png` are downsampled derivatives (the 64 is the unit panel's head badge). `<slug>-128.png` is the 256 scaled down (`tools/art/unit-derivatives.py --mid`), the 2x file of the tech tree's 48 px node art.
 - `<slug>-card.png` is the 64 px build-card thumbnail, cropped to the figure's upper body so a tall figure fills the 30 px card slot (`tools/art/unit-derivatives.py --card`; `--panel` rebuilds the panel portrait from the source).
 - `<slug>-panel.png` is a 512 px transparent full-figure portrait crop for the unit panel.
 - `<slug>-roundel.svg` is the high-contrast far-zoom mark. Its disc fill and rim use `currentColor` for the owner colour; the class silhouette remains ink coloured. The outer plate is parchment. The silhouette is ink only and clipped inside the rim (scaled 0.86, clip radius 18.3), so no weapon crosses the owner ring.

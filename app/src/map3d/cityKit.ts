@@ -311,6 +311,34 @@ function pitGeometry(): THREE.BufferGeometry {
   p.box(0,0.088,-0.045,0.11,0.009,0.012,'#6e5339');
   return p.geometry();
 }
+function plainFarmGeometry(): THREE.BufferGeometry {
+  const p=new Painter();
+  // Subtle ground-level plowed furrows without ornate barns/silos, so Wheat Farms stand out.
+  p.box(0,0,0,0.34,0.003,0.28,'#9d8353');
+  for (let r=-2;r<=2;r++) p.box(0,0.003,r*0.052,0.31,0.003,0.02,'#7c6138');
+  return p.geometry();
+}
+function lumberMillGeometry(): THREE.BufferGeometry {
+  const p=new Painter();
+  // Small timber sawmill shed + stacked log pile.
+  p.box(0,0,0,0.28,0.004,0.24,'#8b7450');
+  p.box(-0.05,0.004,0,0.11,0.048,0.09,'#8e653f');
+  p.roof(0.125,0.105,0.052,0.026,'#624228',true);
+  for (let k=0;k<3;k++) p.box(0.065,0.01+k*0.012,0.03-k*0.025,0.08,0.012,0.014,'#6e4d2e');
+  return p.geometry();
+}
+function aquacultureGeometry(): THREE.BufferGeometry {
+  const p=new Painter();
+  // Subtle floating timber-framed fish pens/nets on Coast water.
+  for (const [ox,oz] of [[-0.08,-0.04],[0.07,0.05]]) {
+    p.box(ox,0.002,oz,0.11,0.003,0.09,'#2e6e8a');
+    for (const s of [-1,1]) {
+      p.box(ox+s*0.055,0.005,oz,0.01,0.006,0.1,'#b59262');
+      p.box(ox,0.005,oz+s*0.045,0.12,0.006,0.01,'#b59262');
+    }
+  }
+  return p.geometry();
+}
 function pillagedMarkGeometry(): THREE.BufferGeometry {
   const p=new Painter();
   // Charred ash patch, broken darkened timbers and smoldering embers so pillaged tiles read clearly at map zoom.
@@ -383,29 +411,36 @@ export function districtTiles(view: PlayerView, wd: World, city: PlayerView['cit
   return candidates.slice(0, count);
 }
 
-/** Returns globally instanced improvement meshes (farms, pastures, mines, pillage marks). */
+/** Returns globally instanced improvement meshes (farms, pastures, mines, lumber mills, aquaculture, pillage marks). */
 export function buildImprovementKit(view: PlayerView, wd: World, height: (x:number,z:number)=>number): THREE.Object3D[] {
-  const farms:P[]=[], pastures:P[]=[], pits:P[]=[], pillagedMarks:P[]=[];
+  const farms:P[]=[], plainFarms:P[]=[], pastures:P[]=[], pits:P[]=[], lumberMills:P[]=[], aquaculture:P[]=[], pillagedMarks:P[]=[];
   let memorySource = -1;
   const pos=(x:number,z:number,yaw=0,sx=1,sy=1,sz=1,fog=2,tint=1):P=>({x,y:Math.max(0,height(x,z))+0.003,z,yaw,sx,sy,sz,fog,tint,tile:memorySource});
   for (let i=0;i<wd.w*wd.h;i++) {
     memorySource = i;
     if (!wd.fog[i]) continue;
-    const imp=view.tiles[i]?.improvement;
+    const tile=view.tiles[i];
+    const imp=tile?.improvement;
     if (!imp) continue;
     const kind=imp.kind;
     const x=tileX(i,wd.w), z=tileZ(i,wd.w), yaw=rnd(i,83)*Math.PI*2;
     const tint=imp.pillaged ? 0.45 : 0.94+rnd(i,88)*0.12;
     const p=pos(x,z,yaw,1,1,1,wd.fog[i],tint);
-    if (kind==='Farm') farms.push(p);
+    if (kind==='Farm') (tile.resource ? farms : plainFarms).push(p);
     else if (kind==='Pasture') pastures.push(p);
+    else if (kind==='LumberMill') lumberMills.push(p);
+    else if (kind==='Aquaculture') aquaculture.push(p);
+    else if (kind==='Mine' && !tile.resource) pits.push(pos(x,z,yaw,0.78,0.8,0.78,wd.fog[i],tint));
     else pits.push(p);
     if (imp.pillaged) pillagedMarks.push(pos(x,z,yaw,1,1,1,wd.fog[i],1));
   }
   const out:THREE.Object3D[]=[];
   if (farms.length) instance(kitGeometry('farm-v2', patchGeometry),farms,out,false);
+  if (plainFarms.length) instance(kitGeometry('plain-farm-v1', plainFarmGeometry),plainFarms,out,false);
   if (pastures.length) instance(kitGeometry('pasture-v2', pastureGeometry),pastures,out);
   if (pits.length) instance(kitGeometry('pit-v2', pitGeometry),pits,out);
+  if (lumberMills.length) instance(kitGeometry('lumber-mill-v1', lumberMillGeometry),lumberMills,out);
+  if (aquaculture.length) instance(kitGeometry('aquaculture-v1', aquacultureGeometry),aquaculture,out,false);
   if (pillagedMarks.length) {
     instance(kitGeometry('pillaged-mark-v1', pillagedMarkGeometry),pillagedMarks,out,false);
     out[out.length - 1].name = 'pillaged-mark';

@@ -824,6 +824,7 @@ export const useGame = create<State>((set, get) => {
       humans,
       observer,
       views,
+      introSeats: [],
       goalDecisionSeen: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
       defeatDismissed: [],
@@ -1306,9 +1307,9 @@ export const useGame = create<State>((set, get) => {
           if (!active()) set({ screen: 'join' });
         }
         if (code === 'join_code_needed' || code === 'wrong_join_code') setNet({ locked: true });
-        if (code === 'wrong_join_code' || code === 'too_many_codes') {
+        if (code === 'wrong_join_code' || code === 'too_many_codes' || code === 'join_code_busy') {
           // The code box says so beside the typed code; no second notice above the seats.
-          set({ joinCodeRejected: get().joinCodeText, joinCodeLockout: code === 'too_many_codes' ? message : null, error: null, busy: null });
+          set({ joinCodeRejected: get().joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null, busy: null });
           return;
         }
         if (code === 'removed') {
@@ -1720,7 +1721,7 @@ export const useGame = create<State>((set, get) => {
         endHosting();
         endRelaySession();
       }
-      set({ screen });
+      set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
     },
     openSetup: (setupMode) => set({ screen: 'setup', setupMode, error: null }),
 
@@ -1912,7 +1913,7 @@ export const useGame = create<State>((set, get) => {
       endRelaySession();
       get().client?.dispose?.();
 
-      set({ client: null, views: null, screen: 'title', busy: null });
+      set({ client: null, views: null, screen: 'title', busy: null, introSeats: [] });
     },
 
     openGameReport: () => set({ outcomeDismissed: false, outcomeStage: 'report', reportOpen: false, techOpen: false, selection: null }),
@@ -1978,8 +1979,8 @@ export const useGame = create<State>((set, get) => {
         })),
         error: (message, code) => set((s) => ({
           // A wrong code is shown in the code box, not as a second notice.
-          ...(code === 'wrong_join_code' || code === 'too_many_codes'
-            ? { joinCodeRejected: s.joinCodeText, joinCodeLockout: code === 'too_many_codes' ? message : null, error: null }
+          ...(code === 'wrong_join_code' || code === 'too_many_codes' || code === 'join_code_busy'
+            ? { joinCodeRejected: s.joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null }
             : { error: message }),
           stagingSeat: staging?.seat ?? null,
           net: s.net && (code === 'join_code_needed' || code === 'wrong_join_code') ? { ...s.net, locked: true } : s.net,

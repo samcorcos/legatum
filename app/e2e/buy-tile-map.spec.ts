@@ -93,7 +93,7 @@ for (const size of SIZES) {
       await shot(page, size.name, '01-buy-a-tile-button');
       expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders.flat().length)).toBe(0);
       await button.click();
-      await expect(page.getByTestId('city-placement')).toContainText('Click a lit tile to buy it for');
+      await expect(page.getByTestId('city-placement')).toContainText('Click a highlighted tile to buy it for');
       expect(await placing(page)).toMatchObject({ intent: 'tile' });
       await hexPoint(page, target.tile);
       await shot(page, size.name, '02-choose-a-tile');
@@ -103,7 +103,7 @@ for (const size of SIZES) {
       expect(await queued(page)).toBe(0);
     });
 
-    test('select the city, Buy a tile, click a lit tile, press Ready: the city owns the tile and the Gold is spent', async ({ page }) => {
+    test('select the city, Buy a tile, click a highlighted tile, press Ready: the city owns the tile and the Gold is spent', async ({ page }) => {
       await load(page);
       const before = await selectCity(page);
       const panel = page.locator('.city-panel');
@@ -146,7 +146,7 @@ for (const size of SIZES) {
       await shot(page, size.name, '04-busy-city-button');
     });
 
-    test('a click on a lit tile the treasury cannot pay keeps the mode open and says why on the tile card', async ({ page }) => {
+    test('a click on a highlighted tile the treasury cannot pay keeps the mode open and says why on the tile card', async ({ page }) => {
       await load(page, { gold: 50 });
       await selectCity(page);
       const dear = await page.evaluate(() => {

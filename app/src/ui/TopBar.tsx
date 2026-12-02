@@ -23,6 +23,8 @@ import { TrainingLine, TrainingTip } from './Training';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
+import './eraChip.css';
+import { counted } from '../plural';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
@@ -113,7 +115,7 @@ export function TopBar() {
   const continued = !!view.continued_after_victory;
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : `${Math.max(0, lastTurn - view.turn)} turns until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+    : `${counted(Math.max(0, lastTurn - view.turn), 'turn')} until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">
@@ -159,7 +161,7 @@ export function TopBar() {
         <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b>{view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)}</b><CounterDelta counter="population" /></span></Tip>
         {!phone && <Tip content={<>
           <div className="bd-title">{eraName(r.era)} era</div>
-          <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Only this era's technologies can be researched; finishing them all enters the next era.</div>
+          <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Finishing all technologies in this era enters the next era.</div>
         </>} summary={`${eraName(r.era)} era: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
           <span className="era-chip" data-testid="era-chip" aria-label={`${eraName(r.era)} era, ${r.era_known} of ${r.era_total} technologies known`}>
             <span className="era-chip-numeral" aria-hidden="true">{eraNumeral(r.era)}</span>

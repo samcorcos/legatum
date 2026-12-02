@@ -77,13 +77,13 @@ for (const size of SIZES) test.describe(`yield icons ${size.width}x${size.height
   test('the era card and its detail show unlock amounts as icons', async ({ page }) => {
     await start(page, (f) => { f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Writing'); });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: true }));
-    const node = page.locator('.era-card[data-tech="Writing"]');
+    await page.locator('.tree-node[data-tech="Writing"]').click();
+    const node = page.locator('.tree-inspector');
     await expect(node).toBeVisible();
-    await node.locator('.era-details-chevron').click();
+    await node.getByText('Build and upgrade forecasts', { exact: true }).click();
     const dialog = page.locator('dialog.tech-panel, dialog').filter({ has: node }).first();
     if (!before) {
       await expect(node.locator('.era-unlock-gain .amt[data-amount="Science"]')).toHaveCount(1);
-      await expect(node.locator('.era-cost-main .amt[data-amount="Science"]')).toHaveCount(1);
       await expect(page.locator('.research-unlock .amt[data-amount="Production"]').first()).toBeVisible();
       expect(await bareAmounts(page, '.era-unlock-label, .era-cost, .research-unlock p, .research-detail p')).toEqual([]);
     }

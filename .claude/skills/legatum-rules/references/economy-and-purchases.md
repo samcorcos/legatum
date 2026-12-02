@@ -32,7 +32,7 @@ Scout bankrupted a 0 Gold treasury on turn 6; Civ 6 Scouts are free too)**
 which is absent for a Scout so its card reads "No upkeep"). The scripted
 AI counts only `pays_upkeep` units in its upkeep, runway and disband maths (`ai/production.rs::upkeep_unit_count`).
 Each active Alliance adds 1 Gold/turn per owned city (minimum 1) in a game under the calls-to-arms rules (§5; `economy.rs::treaty_upkeep`, a "Treaty upkeep: Alliance with X" line in the Gold breakdown), except on a turn the Alliance is at War with a team close to winning (below, §5 "Alliance upkeep waiver"). No technology discounts military upkeep any more (Strategic Logistics was removed; Military Engineering halves unit upgrade Gold instead). A negative treasury can force a disband
-(`crates/core/src/data.rs::paid_military_upkeep`, `economy.rs::upkeep_breakdown`,
+(`crates/core/src/data.rs::paid_military_upkeep_rules`, `economy.rs::upkeep_breakdown`,
 `rules/cities.rs::pay_gold`). The bankruptcy forecast includes upkeep (`economy.rs::player_income`,
 `forecast/cities.rs`).
 

@@ -31,6 +31,12 @@ const ctx: ReportContext = {
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
 };
 
+it('gives a people named in the plural a plural verb when it is eliminated', () => {
+  const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated');
+});
+
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
   expect(report.details.join(' ')).toContain('resist for 6 turns');
@@ -40,6 +46,7 @@ it('reports the Athenian capture reward as a public technology gain', () => {
   const report = formatEvent({ type: 'AthensCityCaptured', city: 1, from: 2, to: 0 },
     { ...ctx, cityName: () => 'Delphi' });
   expect(report).toMatchObject({ category: 'science', tone: 'good', text: 'Captured Delphi from Athens: you gain one free technology. Choose it.' });
+  expect(report.details.join(' ')).toContain('The captor chooses any technology whose prerequisites it has met.');
 });
 
 it('reports a same-empire handoff as one city line with the tile count', () => {

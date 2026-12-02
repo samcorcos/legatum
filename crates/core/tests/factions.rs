@@ -546,7 +546,7 @@ fn egypt_food_rule_applies_only_to_ordinary_buildings() {
             tile: at(4, 5),
         },
         ProductionItem::Wonder {
-            building: BuildingKind::Pyramids,
+            building: BuildingKind::MaribDam,
             tile: at(4, 5),
         },
         ProductionItem::Project {

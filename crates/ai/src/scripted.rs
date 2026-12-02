@@ -223,14 +223,6 @@ impl ScriptedBrain {
         self
     }
 
-    /// A copy for one rollout: the same knobs and memory, no search, no logs kept.
-    /// Benchmarks only: this brain plays rollout policy level `level` (never a real seat).
-    #[doc(hidden)]
-    pub fn with_rollout_policy(mut self, level: u8) -> Self {
-        self.fast = level;
-        self
-    }
-
     /// A rollout copy playing rollout policy level `fast` (`SearchConfig::rollout_policy`).
     pub(crate) fn rollout_copy_with(&self, fast: u8) -> Self {
         let mut b = self.rollout_copy();
@@ -375,7 +367,6 @@ impl ScriptedBrain {
         p.pass("execute_hold");
         p.execute_hold();
         p.pass("cities");
-        p.defend_city_offers();
         p.plan_city_purchase();
         p.operation_buys();
         p.plan_siege_buys();

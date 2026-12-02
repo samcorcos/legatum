@@ -35,8 +35,8 @@ export function cacheLimit(pinned: number, base = MAX_CHUNKS): number {
 
 /**
  * Keys to drop to bring the cache within both `maxLevels` distinct zoom levels and `limit` total chunks:
- * oldest zoom levels beyond `maxLevels` are dropped first, then oldest individual chunks among those that
- * are not pinned. The kept level (the stand-in layer) and pinned chunks are never dropped.
+ * the sparsest (then oldest) zoom levels beyond `maxLevels` are dropped first, then oldest individual chunks among
+ * those that are not pinned. The kept level (the stand-in layer) and pinned chunks are never dropped.
  */
 export function evictionPlan(
   entries: readonly CacheEntry[],
@@ -46,20 +46,25 @@ export function evictionPlan(
 ): string[] {
   const dropped = new Set<string>();
 
-  // 1. Cap distinct non-stand-in zoom levels: drop unpinned chunks from the least recently used levels.
+  // 1. Cap distinct non-stand-in zoom levels: drop unpinned chunks from the sparsest, then least recently used, levels.
   if (maxLevels > 0) {
     const levelLastUsed = new Map<number, number>();
+    const levelSize = new Map<number, number>();
     const pinnedLevels = new Set<number>();
     for (const e of entries) {
       if (e.level === keepLevel) continue;
       if (e.pinned) pinnedLevels.add(e.level);
+      levelSize.set(e.level, (levelSize.get(e.level) ?? 0) + 1);
       const prev = levelLastUsed.get(e.level);
       if (prev === undefined || e.used > prev) levelLastUsed.set(e.level, e.used);
     }
     if (levelLastUsed.size > maxLevels) {
+      // The levels holding fewest chunks go first, then the oldest. A slow machine's zoom paints a chunk or two of a
+      // level it passes through, and those are the newest levels: dropping by age alone threw out the complete levels
+      // the zoom had started from (issue #685), the very ones that stand in once it rests.
       const evictableLevels = [...levelLastUsed.entries()]
         .filter(([lv]) => !pinnedLevels.has(lv))
-        .sort((a, b) => a[1] - b[1]);
+        .sort((a, b) => levelSize.get(a[0])! - levelSize.get(b[0])! || a[1] - b[1]);
       let excess = levelLastUsed.size - maxLevels;
       const dropLevels = new Set<number>();
       for (const [lv] of evictableLevels) {

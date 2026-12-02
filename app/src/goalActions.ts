@@ -133,17 +133,17 @@ export function sakokuDiffusion(view: PlayerView): { techs: number; science: num
   return { techs, science };
 }
 
-/** How many technologies the picker asks for: the pending grant, or what is left to learn in the current era (free picks come only from it). */
+/** How many technologies the picker asks for: the pending grant, or how many technologies are currently researchable. */
 export function freeTechTarget(view: PlayerView): number {
   const free = view.actions?.free_techs;
   if (!free) return 0;
-  const unknown = view.research.era_total - view.research.era_known;
-  return Math.min(free.pending, unknown);
+  const open = view.research.catalog?.filter((o) => o.researchable).length ?? (view.research.era_total - view.research.era_known);
+  return Math.min(free.pending, open);
 }
 
 export type PickState = 'known' | 'chosen' | 'open' | 'blocked';
 
-/** A technology in the picker: already known, chosen, pickable now (unknown and in the current era), or still locked in a later era. */
+/** A technology in the picker: already known, chosen, pickable now (researchable), or still locked. */
 export function pickState(research: ResearchView, chosen: readonly TechId[], tech: TechId): PickState {
   if (research.known.includes(tech)) return 'known';
   if (chosen.includes(tech)) return 'chosen';

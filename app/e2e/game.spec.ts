@@ -70,8 +70,9 @@ test('Single Player: choose capital production and play six turns with VP visibl
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
 
   await page.getByRole('button', { name: /^Research/ }).click();
-  await page.locator('.era-card[data-tech="Irrigation"]').getByTestId('research-now').click();
-  await expect(page.locator('.research-queue li[data-tech="Irrigation"]')).toHaveCount(1);
+  await page.locator('.tree-node[data-tech="Irrigation"]').click();
+  await page.getByTestId('research-now').click();
+  await expect(page.locator('.tree-node[data-tech="Irrigation"][data-state="researching"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
   const city = page.locator('.city-list-items button').first();
   await revealSidebar(page, 'turn-more');
@@ -222,7 +223,7 @@ test('Online: host in one browser, a guest joins from the game list, both Ready 
 });
 
 
-test('Research: a queue of current-era technologies advances through saved turns', async ({ page }, testInfo) => {
+test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await startSolo(page, '737373');
   await chooseCapitalProduction(page);
@@ -230,18 +231,22 @@ test('Research: a queue of current-era technologies advances through saved turns
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
   await page.locator('.topbar .research-chip').click();
   const dialog = page.getByRole('dialog', { name: 'Research', exact: true });
-  await dialog.locator('.era-card[data-tech="BronzeWorking"]').getByTestId('research-now').click();
-  await dialog.locator('.era-card[data-tech="Writing"]').getByTestId('queue-add').click();
-  await expect(dialog.locator('.era-card[data-tech="BronzeWorking"] [data-testid="era-researching"]')).toBeVisible();
-  await expect(dialog.locator('.era-card[data-tech="Writing"] [data-testid="research-order-badge"]')).toHaveText('Queued #2');
-  await expect(dialog.getByLabel('Research queue', { exact: true })).toContainText('Writing');
+  await dialog.locator('.tree-node[data-tech="BronzeWorking"]').click();
+  await page.getByTestId('research-now').click();
+  await dialog.locator('.tree-node[data-tech="Writing"]').click();
+  await page.getByTestId('tree-queue').click();
+  await expect(dialog.locator('.tree-node[data-tech="BronzeWorking"] [role="progressbar"]')).toBeVisible();
+  await expect(dialog.locator('.tree-node[data-tech="Writing"] [data-testid="tree-order-badge"]')).toHaveText('2');
+  await dialog.locator('.tree-plan summary').click();
+  await expect(dialog.locator('.tree-plan')).toContainText('Writing');
   // A third tech queued, then dropped again from its card.
-  await dialog.locator('.era-card[data-tech="Irrigation"]').getByTestId('queue-add').click();
-  await expect(dialog.locator('.era-card[data-tech="Irrigation"] [data-testid="research-order-badge"]')).toHaveText('Queued #3');
-  await dialog.locator('.research-queue li[data-tech="Irrigation"]').getByRole('button', { name: 'Remove Irrigation from the queue' }).click();
-  await expect(dialog.getByTestId('research-order-badge')).toHaveCount(1);
+  await dialog.locator('.tree-node[data-tech="Irrigation"]').click();
+  await page.getByTestId('tree-queue').click();
+  await expect(dialog.locator('.tree-node[data-tech="Irrigation"] [data-testid="tree-order-badge"]')).toHaveText('3');
+  await dialog.getByRole('button', { name: 'Remove Irrigation from the queue' }).click();
+  await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(2);
   // The population-1 capital already produces +2 Science, so the queue has a finite ETA.
-  await expect(dialog.locator('.research-queue li[data-tech="Writing"] [data-testid="queue-arrival"]')).toHaveText(/^Turn \d+ · in \d+ turns?$/);
+  await expect(dialog.locator('.tree-node[data-tech="Writing"] .tn-foot')).toContainText(/Turn \d+/);
   await page.screenshot({ path: testInfo.outputPath('research-queue.png') });
   await dialog.getByRole('button', { name: 'Close research', exact: true }).click();
   await expect(page.locator('.research-slot')).toContainText('Writing');
@@ -257,10 +262,10 @@ test('Research: a queue of current-era technologies advances through saved turns
   }
   expect(JSON.parse((await autosave(page)).game).players[0].researching).toBe('Writing');
   await page.locator('.topbar .research-chip').click();
-  await expect(dialog.locator('.era-card.known[data-tech="BronzeWorking"]')).toBeVisible();
-  await expect(dialog.locator('.era-card[data-tech="Writing"] [data-testid="era-researching"]')).toBeVisible();
-  await expect(dialog.locator('.era-card[data-tech="Writing"] [data-testid="era-when"]')).toContainText('Turn');
-  await expect(dialog.getByTestId('research-order-badge')).toHaveCount(0);
+  await expect(dialog.locator('.tree-node.known[data-tech="BronzeWorking"]')).toBeVisible();
+  await expect(dialog.locator('.tree-node[data-tech="Writing"] [role="progressbar"]')).toBeVisible();
+  await expect(dialog.locator('.tree-node[data-tech="Writing"] .tn-foot')).toContainText('Researching');
+  await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Close research', exact: true }).click();
   while (turn < 65 && JSON.parse((await autosave(page)).game).players[0].researching !== null) {
     await endTurn(page, ++turn);

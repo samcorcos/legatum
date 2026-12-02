@@ -2,6 +2,7 @@
 // call to action, wounded warning or danger mark, while a non-Celtic city still alarms; the Celtic Auto-fire tooltip and
 // How to Play's Celts paragraph; the Single Player lobby's default of 6 empires and its size switches.
 // Run alone: `npx playwright test e2e/tour/celts-barb-peace`.
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -35,6 +36,15 @@ function barbarianGate(faction: Faction, { rival = false } = {}) {
   if (rival) rivalId = spawnUnit(f, 1, 'Spearman', free(neighbors(own.pos))[0], false).id;
   refreshVision(f);
   return { ...setup, archer: archer.id, wounded: wounded.id, rival: rivalId };
+}
+
+/** A rival's Peace offer opens full-screen peace talks at the turn's start: put it off ("Decide later" changes nothing) so the shots show the turn. */
+async function deferPeaceTalks(page: Page) {
+  const talks = page.getByTestId('peace-talks');
+  if (await talks.isVisible()) {
+    await talks.getByRole('button', { name: 'Decide later' }).click();
+    await expect(talks).toHaveCount(0);
+  }
 }
 
 for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, () => {
@@ -107,6 +117,7 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
       await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 60_000 });
       await dismissCelebrations(page);
       await page.waitForTimeout(3500);
+      await deferPeaceTalks(page);
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, `cb-${label}-06-next-turn`);
       const report = await openReport(page).catch(() => null);
@@ -116,6 +127,7 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
         await report.locator('.report-group[data-category="combat"]').first().scrollIntoViewIfNeeded().catch(() => undefined);
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, `cb-${label}-08-report-combat`);
+        await deferPeaceTalks(page);
         await closeReportIfOpen(page);
       }
     });

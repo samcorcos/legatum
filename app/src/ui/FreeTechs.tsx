@@ -1,15 +1,15 @@
 // A rival's Share the Learning left this empire free technologies to choose. Two pieces: the prompt,
 // Civ 6's leader screen with the broadcasting leader's portrait (the alarm pattern of a war
 // declaration, as it is good news), which comes back every turn until the choice is made; and the
-// picker, where the current era's technologies are lit (free picks come only from it) and the choice is
-// confirmed. Nothing is chosen for a human. Rules: core `rules::actions`; the order is
+// picker, where every currently researchable technology is lit (free picks use `tech_available`) and the
+// choice is confirmed. Nothing is chosen for a human. Rules: core `rules::actions`; the order is
 // `Action::ChooseFreeTechs`, which resolves when the turn ends.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';
 import { FACTION_INFO, TECH_NAME } from '../data';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../empires';
 import { freeTechTarget, pickState, togglePick } from '../goalActions';
-import { currentEraTechs, eraName, eraNumeral } from './eraResearch';
+import { eraName, eraNumeral, researchCatalog } from './eraResearch';
 import { answerDecision } from '../notice';
 import { pendingAlarms, useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
@@ -104,7 +104,7 @@ export function FreeTechsPrompt() {
       <div className="alarm-body">
         <ul className="alarm-facts free-techs-facts">
           <li className="alarm-fact good strong"><Icon name="ui-trend-up" size={12} className="ui-mark" /> They are free: no Science is spent, and they take effect when this turn ends.</li>
-          <li className="alarm-fact neutral">Pick from your current era's technologies. Nothing is chosen for you.</li>
+          <li className="alarm-fact neutral">Pick any technology whose prerequisites you have met. Nothing is chosen for you.</li>
           <li className="alarm-fact neutral">The offer stays until you choose: it is listed under "Next" every turn.</li>
         </ul>
       </div>
@@ -112,7 +112,7 @@ export function FreeTechsPrompt() {
   </div>;
 }
 
-/** The picker: every technology by era, the ones you can take lit, your picks numbered. */
+/** The picker: every technology you can take now, grouped by era, your picks numbered. */
 export function FreeTechPicker() {
   const { view, free } = useFreeTechs();
   const observerActive = useGame((s) => s.observer.active);
@@ -150,6 +150,8 @@ export function FreeTechPicker() {
     answerDecision(`${techs.length} free ${techs.length === 1 ? 'technology' : 'technologies'} ordered: ${techs.map((t) => TECH_NAME[t]).join(', ')}`,
       (orders) => [...orders.filter((o) => !(o.type === 'Action' && o.action.action === 'ChooseFreeTechs')), { type: 'Action', action: { action: 'ChooseFreeTechs', techs } }], undefined, 'queue');
   };
+  const visibleCatalog = researchCatalog(research);
+  const eras = [...new Set([research.era, ...visibleCatalog.filter((o) => o.researchable).map((o) => o.era)])].sort((a, b) => a - b);
   return <dialog ref={dialog} className="modal free-tech-picker" aria-labelledby={title} data-testid="free-tech-picker"
     onCancel={(e) => { e.preventDefault(); close(); }}
     onKeyDown={(e) => { if (e.key === 'Enter' && left === 0 && !(e.target as HTMLElement).closest('.ftp-tech')) { e.preventDefault(); take(); } }}>
@@ -157,7 +159,7 @@ export function FreeTechPicker() {
       {from && !hidden && <PortraitRoundel faction={from.faction} size={44} color={playerColor(from.id)} />}
       <div>
         <h2 id={title}>Choose {target} free {target === 1 ? 'technology' : 'technologies'}</h2>
-        <p>{free.captured != null ? 'Spoils of a captured Athenian city. ' : from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Free technologies come from your current era only; later eras open as you finish it.</p>
+        <p>{free.captured != null ? 'Spoils of a captured Athenian city. ' : from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Choose from any technology whose prerequisites you have met.</p>
       </div>
       <div className="ftp-count" role="status" aria-live="polite">
         <span className="ftp-pips" aria-hidden="true">{Array.from({ length: target }, (_, i) => <i key={i} className={i < chosen.length ? 'on' : ''} />)}</span>
@@ -165,30 +167,34 @@ export function FreeTechPicker() {
       </div>
     </header>
     <div className="ftp-body">
-      <section className="ftp-era" aria-label={`${eraName(research.era)} era`}>
-        <h3>{eraName(research.era)} era <span className="muted">· {research.era_known} of {research.era_total} known</span></h3>
-        <div className="ftp-list">
-          {currentEraTechs(research).map(({ tech: t }) => {
-            const state = pickState(research, chosen, t);
-            const full = state === 'open' && chosen.length >= target;
-            const price = cost(t);
-            return <button key={t} className={`ftp-tech ${state}${full ? ' full' : ''}`} aria-pressed={state === 'chosen'} aria-disabled={state === 'known' || state === 'blocked' || full}
-              data-tech={t} data-state={state}
-              title={state === 'known' ? 'Already known' : full ? `You have chosen ${target}: unchoose one first` : undefined}
-              onClick={() => { if (state !== 'known' && state !== 'blocked') setChosen((c) => togglePick(research, c, t, target)); }}>
-              <span className="ftp-mark" aria-hidden="true">
-                {state === 'chosen' ? <b>{chosen.indexOf(t) + 1}</b> : state === 'known' ? <Icon name="ui-check" size={12} /> : <b>{eraNumeral(research.era)}</b>}
-              </span>
-              <span className="ftp-name">{TECH_NAME[t]}</span>
-              <span className="ftp-note">
-                {state === 'known' ? 'Known'
-                  : state === 'blocked' ? 'Learn its earlier technologies first'
-                  : <>{price !== null && <s><Amount n={price} unit="Science" /></s>} free</>}
-              </span>
-            </button>;
-          })}
-        </div>
-      </section>
+      {eras.map((era) => {
+        const eraTechs = visibleCatalog.filter((o) => o.era === era && (era === research.era || o.researchable));
+        const knownInEra = eraTechs.filter((o) => research.known.includes(o.tech)).length;
+        return <section key={era} className="ftp-era" aria-label={`${eraName(era)} era`}>
+          <h3>{eraName(era)} era <span className="muted">· {era === research.era ? `${research.era_known} of ${research.era_total} known` : `${knownInEra} known · open by branch`}</span></h3>
+          <div className="ftp-list">
+            {eraTechs.map(({ tech: t }) => {
+              const state = pickState(research, chosen, t);
+              const full = state === 'open' && chosen.length >= target;
+              const price = cost(t);
+              return <button key={t} className={`ftp-tech ${state}${full ? ' full' : ''}`} aria-pressed={state === 'chosen'} aria-disabled={state === 'known' || state === 'blocked' || full}
+                data-tech={t} data-state={state}
+                title={state === 'known' ? 'Already known' : full ? `You have chosen ${target}: unchoose one first` : undefined}
+                onClick={() => { if (state !== 'known' && state !== 'blocked') setChosen((c) => togglePick(research, c, t, target)); }}>
+                <span className="ftp-mark" aria-hidden="true">
+                  {state === 'chosen' ? <b>{chosen.indexOf(t) + 1}</b> : state === 'known' ? <Icon name="ui-check" size={12} /> : <b>{eraNumeral(era)}</b>}
+                </span>
+                <span className="ftp-name">{TECH_NAME[t]}</span>
+                <span className="ftp-note">
+                  {state === 'known' ? 'Known'
+                    : state === 'blocked' ? 'Learn its earlier technologies first'
+                    : <>{price !== null && <s><Amount n={price} unit="Science" /></s>} free</>}
+                </span>
+              </button>;
+            })}
+          </div>
+        </section>;
+      })}
     </div>
     <footer className="ftp-foot">
       <button ref={confirm} className="btn primary" disabled={left !== 0} onClick={take}>

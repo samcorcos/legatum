@@ -1,5 +1,5 @@
-// Review shots for the painted world wonders (claude/wonder-art-1103): all seven on the map beside a city at both window sizes,
-// each close up, the unlock cards that show them and How to Play's seven-wonder row. Run alone:
+// Review shots for the painted world wonders (claude/wonder-art-1103): all nine on the map beside a city at both window sizes,
+// each close up, the unlock cards that show them and How to Play's nine-wonder row. Run alone:
 // `npx playwright test e2e/tour/wonder-art-1103`. Shots land in test-results/screen-tour/<size>/wonder-art-1103/.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -13,14 +13,15 @@ import type { BuildingKind, TechId } from '../../src/types';
 import { SIZES, frameHall, loadFixture, shot, type GameWindow } from './helpers';
 
 const WORKS: [BuildingKind, string][] = [
-  ['Pyramids', 'pyramids'], ['GreatLibrary', 'great-library'], ['HagiaSophia', 'hagia-sophia'], ['GrandBazaar', 'grand-bazaar'],
-  ['RoyalArsenal', 'royal-arsenal'], ['EiffelTower', 'eiffel-tower'], ['IterFusionReactor', 'iter-reactor'],
+  ['MaribDam', 'marib-dam'], ['GreatLibrary', 'great-library'], ['GrandCanal', 'grand-canal'], ['SuezCanal', 'suez-canal'],
+  ['HighlandParkFordPlant', 'highland-park'], ['KennedySpaceCenter', 'kennedy-space-center'], ['Fab18', 'fab-18'],
+  ['VenetianArsenal', 'venetian-arsenal'], ['BletchleyPark', 'bletchley-park'],
 ];
 
 for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  test('the seven wonders beside a city in two groups, then each close up', async ({ page }) => {
+  test('the nine wonders beside a city in two groups, then each close up', async ({ page }) => {
     test.setTimeout(240_000);
     const s = improvementCity({ techs: ['IronWorking', 'Masonry'] });
     const city = s.cities[0];
@@ -41,8 +42,8 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
       game.setState({ views, techOpen: false });
     }, { indices: sites.map((h) => tileIndex(h, s.width, s.height)), cityId: city.id, works });
     const groups: BuildingKind[][] = [
-      ['Pyramids', 'GreatLibrary', 'HagiaSophia', 'GrandBazaar', 'RoyalArsenal', 'EiffelTower'],
-      ['IterFusionReactor', 'RoyalArsenal', 'Pyramids', 'EiffelTower', 'GreatLibrary', 'HagiaSophia'],
+      ['MaribDam', 'GreatLibrary', 'GrandCanal', 'SuezCanal', 'HighlandParkFordPlant', 'KennedySpaceCenter'],
+      ['Fab18', 'VenetianArsenal', 'BletchleyPark', 'KennedySpaceCenter', 'GreatLibrary', 'GrandCanal'],
     ];
     for (const [g, works] of groups.entries()) {
       await place(works);
@@ -53,7 +54,7 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
         await frameHall(page, city.pos, 0.4);
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, 'a2-wonders-far');
-        // The Pyramids with a unit standing on its tile: the painting moves clear of the counter.
+        // The Marib Dam with a unit standing on its tile: the painting moves clear of the counter.
         await page.evaluate(({ at }) => {
           const game = (window as unknown as GameWindow).legatum;
           const state = game.getState();
@@ -64,11 +65,11 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
         }, { at: sites[0] });
         await frameHall(page, sites[0], 0.9);
         await page.mouse.move(5, size.height / 2);
-        await shot(page, size, 'a3-pyramids-with-unit');
+        await shot(page, size, 'a3-marib-dam-with-unit');
       }
       for (const [i, building] of works.entries()) {
         const name = WORKS.find(([b]) => b === building)![1];
-        if (g === 1 && building !== 'IterFusionReactor') continue;
+        if (g === 1 && !['Fab18', 'VenetianArsenal', 'BletchleyPark'].includes(building)) continue;
         await frameHall(page, sites[i], 1.15);
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, `b-close-${name}`);
@@ -82,7 +83,7 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
     const city = s.cities[0];
     await loadFixture(page, coreFixture(s), 12);
     const site = ring(city.pos, 2)[4];
-    for (const [building, name] of [['Pyramids', 'pyramids'], ['HagiaSophia', 'hagia-sophia'], ['EiffelTower', 'eiffel-tower'], ['IterFusionReactor', 'iter-reactor'], ['GreatLibrary', 'great-library']] as const) {
+    for (const [building, name] of [['MaribDam', 'marib-dam'], ['GrandCanal', 'grand-canal'], ['KennedySpaceCenter', 'kennedy-space-center'], ['Fab18', 'fab-18'], ['GreatLibrary', 'great-library']] as const) {
       for (const [stage, progress] of [[1, 200], [2, 550], [3, 850], [4, 1000]] as const) {
         await page.evaluate(({ cityId, building, tile, hex, progress, stage }) => {
           const game = (window as unknown as GameWindow).legatum;
@@ -115,7 +116,7 @@ for (const size of SIZES) test.describe(`wonder art ${size.name}`, () => {
       const report = { turn: v.turn - 1, hash: '', events: [events], moments: [momentsForTurn(events, v.me, null, v)], alarms: [[]], lines: [formatEvents(events, contextFromViews(v, v))] };
       await p.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [] }), report);
     };
-    for (const [tech, name] of [['Masonry', 'masonry'], ['Education', 'education'], ['Steel', 'steel'], ['FusionPower', 'fusion']] as const) {
+    for (const [tech, name] of [['Masonry', 'masonry'], ['Philosophy', 'philosophy'], ['Machinery', 'machinery'], ['MilitaryEngineering', 'military-engineering'], ['Railways', 'railways'], ['ReplaceableParts', 'replaceable-parts'], ['Electronics', 'electronics'], ['GuidedMissiles', 'guided-missiles'], ['Robotics', 'robotics']] as const) {
       await unlockReport(page, tech);
       await expect(page.locator('.moment-card.unlock')).toBeVisible();
       await page.mouse.move(5, size.height / 2);

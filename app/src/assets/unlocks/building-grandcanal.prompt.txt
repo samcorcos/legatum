@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-grandcanal-256.png, docs/design/unlock-art/masters/building-grandcanal.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-grandcanal-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of the Grand Canal of China: wide stone-banked waterway with a timber sluice lock gate, arched stone bridge, curved-eave granary pavilions, and wooden grain barges. Shallow organic ground patch, no maker badge, no text, on pure white background.

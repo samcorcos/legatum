@@ -60,6 +60,8 @@ fn ui_rules_match_core() {
                     "upgradedName": legatum_core::improvements::name(kind, true),
                     "cost": legatum_core::improvements::base_cost(kind),
                     "upgradeTech": legatum_core::improvements::upgrade_tech(kind),
+                    "terrainBaseYields": legatum_core::improvements::terrain_base_yields(kind),
+                    "terrainUpgradeYields": legatum_core::improvements::terrain_upgrade_yields(kind),
                 }),
             )
         })
@@ -72,6 +74,7 @@ fn ui_rules_match_core() {
                 json!({
                     "kind": legatum_core::improvements::kind_for(r),
                     "upgradeYields": legatum_core::improvements::upgrade_yields(r),
+                    "railwaysBonus": legatum_core::improvements::railways_boosts_resource(r),
                 }),
             )
         })
@@ -141,6 +144,7 @@ fn ui_rules_match_core() {
                     "name": def.name,
                     "era": def.era,
                     "cost": def.cost,
+                    "prerequisites": def.prerequisites,
                 }),
             )
         })
@@ -342,9 +346,7 @@ fn ui_rules_match_core() {
             "wallsPercent": legatum_core::buy_city::WALLS_PERCENT,
             "guardPercent": legatum_core::buy_city::GUARD_PERCENT,
             "goalMultiplier": legatum_core::buy_city::GOAL_MULTIPLIER,
-            "offerTurns": legatum_core::buy_city::OFFER_TURNS,
-            "failFeePercent": legatum_core::buy_city::FAIL_FEE_PERCENT,
-            "maxBidPercent": legatum_core::buy_city::MAX_BID_PERCENT,
+            "priorPurchasePercent": legatum_core::buy_city::PRIOR_PURCHASE_PERCENT,
         },
         "firstGrowth": data::FIRST_GROWTH,
         "growthBase": data::GROWTH_BASE,

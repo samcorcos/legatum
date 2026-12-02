@@ -773,15 +773,6 @@ pub fn attacks_in_melee(kind: UnitKind) -> bool {
     unit_stats(kind).ranged == 0 || unit_class(kind) == Some(UnitClass::Mounted)
 }
 
-pub fn class_name(class: UnitClass) -> &'static str {
-    match class {
-        UnitClass::Melee => "Melee line",
-        UnitClass::Ranged => "Ranged",
-        UnitClass::Mounted => "Mounted",
-        UnitClass::Air => "Air",
-    }
-}
-
 /// The era (0-based, `crate::eras`) a unit belongs to: the era of the technology that unlocks it,
 /// or Ancient for units available from the start.
 pub fn unit_era_tier(kind: UnitKind) -> u8 {
@@ -861,19 +852,36 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         StarFort => (320, Yields::new(0, 0, 0, 0), 5, Some(TechId::Machinery)),
         // Adds +50 to the Walls bar (`combat::WALLS_HP_PER_LEVEL`), not strength.
         UpgradeWalls => (240, Yields::ZERO, 0, None),
-        // World wonders: each is worth the same 2 held VP, so prices follow one era curve (rules 50,
-        // a first pass the owner may veto: Pyramids 240 -> 360 and Great Library 600 -> 400 were
-        // the two outliers more than 25% off it; the rest are within it).
-        // Great Library
-        GreatLibrary => (400, Yields::ZERO, 0, Some(TechId::Philosophy)),
-        Pyramids => (360, Yields::new(0, 1, 0, 0), 0, Some(TechId::Masonry)),
-        HagiaSophia => (400, Yields::new(0, 0, 0, 2), 0, Some(TechId::Machinery)),
-        EiffelTower => (720, Yields::new(0, 0, 3, 0), 0, Some(TechId::Steel)),
-        IterFusionReactor => (900, Yields::new(0, 0, 0, 4), 0, Some(TechId::FusionPower)),
-        // Royal Arsenal
-        RoyalArsenal => (600, Yields::ZERO, 0, Some(TechId::Cannonry)),
-        // Grand Bazaar
-        GrandBazaar => (600, Yields::ZERO, 0, Some(TechId::Banking)),
+        // World wonders (the roster approved in #499, rules 83): one per era, each worth the same
+        // 2 held VP, so prices follow one era curve (rules 50, about x1.13 an era; the slots kept
+        // their prices, and the two new eras sit between the Machine Age's 720 and the Future's 900
+        // so a later wonder is never cheaper). Each adds one yield that fits what it let its people
+        // do, sized by era: 1 (Ancient, Classical), 2 (Medieval to Industrial), 3 (Machine Age to
+        // Modern), 4 (Future).
+        MaribDam => (360, Yields::new(1, 0, 0, 0), 0, Some(TechId::Masonry)),
+        GreatLibrary => (400, Yields::new(0, 0, 0, 1), 0, Some(TechId::Philosophy)),
+        GrandCanal => (400, Yields::new(0, 0, 2, 0), 0, Some(TechId::Machinery)),
+        VenetianArsenal => (
+            600,
+            Yields::new(0, 2, 0, 0),
+            0,
+            Some(TechId::MilitaryEngineering),
+        ),
+        SuezCanal => (600, Yields::new(0, 0, 2, 0), 0, Some(TechId::Railways)),
+        HighlandParkFordPlant => (
+            720,
+            Yields::new(0, 3, 0, 0),
+            0,
+            Some(TechId::ReplaceableParts),
+        ),
+        BletchleyPark => (780, Yields::new(0, 0, 0, 3), 0, Some(TechId::Electronics)),
+        KennedySpaceCenter => (
+            840,
+            Yields::new(0, 0, 0, 3),
+            0,
+            Some(TechId::GuidedMissiles),
+        ),
+        Fab18 => (900, Yields::new(0, 4, 0, 0), 0, Some(TechId::Robotics)),
         YamRelayStation => (YAM_RELAY_STATION_COST, Yields::ZERO, 0, None),
         ImperialDiwan => (IMPERIAL_DIWAN_COST, Yields::ZERO, 0, Some(TechId::Currency)),
         // The Walls of Constantinople: no yields or strength of their own; they keep the city's
@@ -933,7 +941,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
     use CardEffect::*;
     use TechId::*;
     match tech {
-        Irrigation => &[("+1 Food in every city", Other)],
+        Irrigation => &[
+            ("+1 Food in every city", Other),
+            ("Can build Farms on Grassland and Plains (+1 Food)", Other),
+        ],
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
@@ -952,6 +963,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Composite Archers can upgrade to Crossbowmen", Other),
             ("Siege covers Walls up to level II", Siege),
             ("+1 Production per Workshop family", Production),
+            (
+                "Can build Lumber Mills on Forest (+1 Production)",
+                Production,
+            ),
         ],
         CropRotation => &[
             (
@@ -984,6 +999,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
             ("Mines +1 Production", Production),
+            (
+                "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)",
+                Production,
+            ),
         ],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),
@@ -1038,8 +1057,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Masonry => &[("Quarries upgrade: Deep Quarry (+1 Production)", Production)],
         Philosophy => &[("+1 Science in every city", CityScience)],
-        BronzeWorking | Currency | Writing | Education | Banking | Industrialization | Flight
-        | Electricity | Electronics | GreenRevolution => &[],
+        BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
+        GreenRevolution => &[("Can build Aquaculture on Coast (+2 Food)", Other)],
+        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
+        | Electronics => &[],
     }
 }
 
@@ -1268,13 +1289,8 @@ pub fn siege_gold(kind: UnitKind) -> i32 {
 /// stack). Only the Spearman kind is a Hoplite: an upgraded unit is a Phalangite and loses it.
 pub const HOPLITE_PHALANX_STRENGTH: i32 = 5;
 
-/// Whether this faction's unit of this kind is a Spartan Hoplite.
-pub fn is_hoplite(faction: Faction, kind: UnitKind) -> bool {
-    is_hoplite_rules(FactionRuleSet::EMPTY, faction, kind)
-}
-
-/// `is_hoplite` with the faction rules in `off` switched off: without the phalanx rule the Spartan
-/// Spearman is an ordinary Spearman (ablation).
+/// Whether this faction's unit of this kind is a Spartan Hoplite, with the faction rules in `off`
+/// switched off: without the phalanx rule the Spartan Spearman is an ordinary Spearman (ablation).
 pub fn is_hoplite_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
     faction == Faction::Sparta
         && kind == UnitKind::Spearman
@@ -1604,13 +1620,15 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::Library => "Library",
         BuildingKind::Walls => "Walls",
         BuildingKind::UpgradeWalls => "Upgrade Walls",
-        BuildingKind::GreatLibrary => "Great Library",
-        BuildingKind::Pyramids => "Pyramids",
-        BuildingKind::HagiaSophia => "Hagia Sophia",
-        BuildingKind::EiffelTower => "Eiffel Tower",
-        BuildingKind::IterFusionReactor => "ITER Fusion Reactor",
-        BuildingKind::RoyalArsenal => "Royal Arsenal",
-        BuildingKind::GrandBazaar => "Grand Bazaar",
+        BuildingKind::MaribDam => "Marib Dam",
+        BuildingKind::GreatLibrary => "Library of Alexandria",
+        BuildingKind::GrandCanal => "Grand Canal",
+        BuildingKind::VenetianArsenal => "Venetian Arsenal",
+        BuildingKind::SuezCanal => "Suez Canal",
+        BuildingKind::HighlandParkFordPlant => "Highland Park Ford Plant",
+        BuildingKind::BletchleyPark => "Bletchley Park",
+        BuildingKind::KennedySpaceCenter => "Kennedy Space Center",
+        BuildingKind::Fab18 => "Fab 18",
         BuildingKind::Mill => "Mill",
         BuildingKind::Forge => "Forge",
         BuildingKind::Agoge => "Agoge",
@@ -1819,12 +1837,8 @@ pub fn military_upkeep_rules(off: FactionRuleSet, faction: Faction) -> i32 {
     }
 }
 
-/// Total upkeep before technology discounts, after the empire's free unit allowance.
-pub fn paid_military_upkeep(faction: Faction, paid: i32) -> i32 {
-    paid_military_upkeep_rules(FactionRuleSet::EMPTY, faction, paid)
-}
-
-/// `paid_military_upkeep` with the faction rules in `off` switched off (ablation).
+/// Total upkeep before technology discounts, after the empire's free unit allowance, with the
+/// faction rules in `off` switched off (ablation).
 pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i32) -> i32 {
     paid * military_upkeep_rules(off, faction)
 }
@@ -2130,16 +2144,18 @@ pub fn siege_city_bonus(kind: UnitKind) -> i32 {
     era_scaled(design, unit_era_tier(kind))
 }
 
-/// The seven world wonders, at most one unlocked per era (the World War and Modern eras
-/// have none); each empire may complete at most one.
-pub const GREAT_WORKS: [BuildingKind; 7] = [
-    BuildingKind::Pyramids,
+/// The nine world wonders, one unlocked in each era, in era order (the roster approved in #499);
+/// each empire may complete at most one.
+pub const GREAT_WORKS: [BuildingKind; 9] = [
+    BuildingKind::MaribDam,
     BuildingKind::GreatLibrary,
-    BuildingKind::HagiaSophia,
-    BuildingKind::GrandBazaar,
-    BuildingKind::RoyalArsenal,
-    BuildingKind::EiffelTower,
-    BuildingKind::IterFusionReactor,
+    BuildingKind::GrandCanal,
+    BuildingKind::VenetianArsenal,
+    BuildingKind::SuezCanal,
+    BuildingKind::HighlandParkFordPlant,
+    BuildingKind::BletchleyPark,
+    BuildingKind::KennedySpaceCenter,
+    BuildingKind::Fab18,
 ];
 
 /// Shared construction slots. These limits are per empire, never per team or world.
@@ -2170,9 +2186,9 @@ pub fn is_great_work_item(item: ProductionItem) -> bool {
 }
 pub fn great_work_requirement(building: BuildingKind) -> Option<(BuildingKind, usize)> {
     match building {
-        BuildingKind::RoyalArsenal => Some((BuildingKind::Factory, 1)),
-        BuildingKind::GrandBazaar => Some((BuildingKind::Bank, 2)),
         BuildingKind::GreatLibrary => Some((BuildingKind::Library, 1)),
+        BuildingKind::SuezCanal => Some((BuildingKind::Bank, 2)),
+        BuildingKind::HighlandParkFordPlant => Some((BuildingKind::Factory, 1)),
         _ => None,
     }
 }

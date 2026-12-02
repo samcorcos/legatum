@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LANDMARK_REF_ZOOM, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
-import { itemArtUrl } from '../unlockArt';
+import { LANDMARK_REF_ZOOM, markLabelSize, markRects, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
+import { UNPAINTED_WONDERS, itemArtUrl } from '../unlockArt';
 import { GREAT_WORKS } from '../data';
 import { CITY_WORLD } from './terrain';
-import { HEX_SIZE } from './grid';
+import { HEX_SIZE, tokenHalf } from './grid';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Hex, PlayerView } from '../types';
 
@@ -53,18 +53,27 @@ describe('constructed wonder landmarks', () => {
     expect(landmarksOf(v)).toMatchObject([{ city: 3, owner: 1, building: 'GreatLibrary', hex: tile }]);
   });
 
-  it('has painted art for every world wonder and the Yam Relay Station, so no stand-in is drawn', () => {
-    for (const building of [...GREAT_WORKS, 'YamRelayStation'] as const) {
+  it('has painted art for every world wonder not listed as unpainted, and the Yam Relay Station', () => {
+    for (const building of [...GREAT_WORKS.filter((b) => !UNPAINTED_WONDERS.includes(b)), 'YamRelayStation'] as const) {
       for (const size of [64, 128, 256] as const) {
         expect(String(itemArtUrl({ kind: 'Building', building }, undefined, size)), `${building} ${size}`).toContain(`building-${building.toLowerCase()}-${size}`);
       }
     }
   });
 
+  it('lists only wonders that really have no painting yet, so the map draws their badge (placeholder)', () => {
+    for (const building of UNPAINTED_WONDERS) {
+      expect(GREAT_WORKS as readonly BuildingKind[]).toContain(building);
+      expect(landmarkArtUrl(building, undefined), building).toBeNull();
+    }
+  });
+
   it('shortens a long wonder label so it stays on its tile', () => {
-    expect(shortLabel('ITER Fusion Reactor')).toBe('ITER Reactor');
-    expect(shortLabel('Great Library')).toBe('Great Library');
-    expect(shortLabel('Hagia Sophia')).toBe('Hagia Sophia');
+    expect(shortLabel('Yam Relay Station')).toBe('Yam Station');
+    expect(shortLabel('Library of Alexandria')).toBe('Alexandria Library');
+    expect(shortLabel('Kennedy Space Center')).toBe('Space Center');
+    expect(shortLabel('Highland Park Ford Plant')).toBe('Highland Park');
+    expect(shortLabel('Grand Canal')).toBe('Grand Canal');
   });
 
   it('keeps a site at the same footprint across consecutive frames as a unit passes beside it', () => {
@@ -120,10 +129,82 @@ describe('constructed wonder landmarks', () => {
   });
 });
 
+const toRef = (p: { x: number; y: number }) => ({ x: p.x * LANDMARK_REF_ZOOM, y: p.y * LANDMARK_REF_ZOOM });
+
+describe('the mark of a built wonder still owed its painting', () => {
+  it('keeps its ring off a city banner over its hex, and off the unit counter at the hex centre', () => {
+    const hex = { q: 5, r: 4 };
+    const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+    const world = hexToPixel(hex, HEX_SIZE), ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    // A banner over the middle and lower half of the hex and well past both sides, as over a hex just north of a city.
+    const banner = { x: ref.x - refPx * 2.5, y: ref.y - refPx * 0.3, w: refPx * 5, h: refPx * 1.2 };
+    const b = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [banner], { covers: [], labels: new Map([[3, 'MARIB DAM']]) }).get(3)!;
+    const m = markRects(ref, refPx, b.mark!.spot);
+    const clear = (a: { x: number; y: number; w: number; h: number }, r: { x: number; y: number; w: number; h: number }) =>
+      a.x + a.w <= r.x || r.x + r.w <= a.x || a.y + a.h <= r.y || r.y + r.h <= a.y;
+    expect(clear(m.ring, banner)).toBe(true);
+    // The unit counter: about ±0.45 hex across and −0.58 to +0.6 down from the centre (its badge and tag reach a little further).
+    expect(clear(m.ring, { x: ref.x - refPx * 0.45, y: ref.y - refPx * 0.58, w: refPx * 0.9, h: refPx * 1.18 })).toBe(true);
+    // With nothing in the way it takes the right-hand side, its label under it.
+    const open = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [], { covers: [], labels: new Map([[3, 'MARIB DAM']]) }).get(3)!;
+    expect(open.mark).toEqual({ spot: 0, label: 0, lift: 0 });
+  });
+
+  it('is a seal of at least 10 px radius (an icon of 16 px or more) that never touches the counter or its owner roundel', () => {
+    for (const hexPx of [22, 27, 32.4, 36, 45, 60]) {
+      const c = { x: 0, y: 0 }, t = tokenHalf(hexPx);
+      for (let spot = 0; spot < 7; spot++) {
+        const m = markRects(c, hexPx, spot);
+        expect(m.r).toBeGreaterThanOrEqual(Math.max(10, hexPx * 0.27));
+        // The owner roundel: radius 7.5 (and its 2.2 px pen) at (−0.9, −0.85) token half-widths (sprites.ts).
+        expect(Math.hypot(m.cx + 0.9 * t, m.cy + 0.85 * t), `roundel, ${hexPx}px spot ${spot}`).toBeGreaterThanOrEqual(m.r + 8.6);
+        const counter = { x: -Math.max(t, hexPx * 0.45), y: -Math.max(t, hexPx * 0.58), w: 2 * Math.max(t, hexPx * 0.45), h: Math.max(t, hexPx * 0.58) + Math.max(t, hexPx * 0.6) };
+        const r = m.ring;
+        expect(r.x + r.w <= counter.x || counter.x + counter.w <= r.x || r.y + r.h <= counter.y || counter.y + counter.h <= r.y, `counter, ${hexPx}px spot ${spot}`).toBe(true);
+      }
+    }
+  });
+
+  it('in a crowd, leans over farms and medallions rather than slide under a city banner', () => {
+    const hex = { q: 5, r: 4 };
+    const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+    const world = hexToPixel(hex, HEX_SIZE), ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    // Farms everywhere (every place is covered) and a banner over the hex's lower half and its right.
+    const farms = { x: ref.x - refPx * 4, y: ref.y - refPx * 4, w: refPx * 8, h: refPx * 8 };
+    const banner = { x: ref.x - refPx * 0.6, y: ref.y - refPx * 0.1, w: refPx * 4, h: refPx * 1.2 };
+    const b = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [banner], { covers: [farms], labels: new Map([[3, 'MARIB DAM']]) }).get(3)!;
+    const r = markRects(ref, refPx, b.mark!.spot, 0, 0, b.mark!.lift).ring;
+    expect(r.x + r.w <= banner.x || banner.x + banner.w <= r.x || r.y + r.h <= banner.y || banner.y + banner.h <= r.y).toBe(true);
+    expect(b.mark!.label).toBeNull();
+  });
+
+  it('keeps its ring and label off a resource medallion beside it, and drops the label when nowhere is clear', () => {
+    const hex = { q: 5, r: 4 };
+    const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
+    const world = hexToPixel(hex, HEX_SIZE), ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
+    const labels = new Map([[3, 'MARIB DAM']]);
+    const first = markRects(ref, refPx, 0);
+    // A medallion right where the first spot's seal and label would go (the neighbour's, south-east).
+    const medallion = { x: first.cx - 4, y: first.cy + 4, w: 18, h: 18 };
+    const b = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [], { covers: [medallion], labels }).get(3)!;
+    expect(b.mark!.spot).not.toBe(0);
+    expect(b.mark!.label).not.toBeNull();
+    const m = markRects(ref, refPx, b.mark!.spot, b.mark!.label!, 9 * markLabelSize(refPx) * 0.7 + 3);
+    const clear = (a: { x: number; y: number; w: number; h: number }, r: { x: number; y: number; w: number; h: number }) =>
+      a.x + a.w <= r.x || r.x + r.w <= a.x || a.y + a.h <= r.y || r.y + r.h <= a.y;
+    expect(clear(m.ring, medallion)).toBe(true);
+    expect(clear(m.label, medallion)).toBe(true);
+    // Furniture all round: the seal still stands, its label is left to the tile card.
+    const crowd = { x: ref.x - refPx * 4, y: ref.y - refPx * 4, w: refPx * 8, h: refPx * 8 };
+    const hidden = landmarkBoxes([{ tile: 3, hex }], toRef, refPx, [], { covers: [crowd], labels }).get(3)!;
+    expect(hidden.mark!.label).toBeNull();
+  });
+});
+
 describe('landmark map art and card art', () => {
   // The map keeps the palette-graded painting; cards use the ungraded copy (tools/art/card-grade.py, 2026-11-22).
   it('the map draws the graded copy, the cards the unlock copy', () => {
-    for (const building of ['Pyramids', 'HagiaSophia', 'EiffelTower', 'IterFusionReactor', 'GreatLibrary', 'GrandBazaar', 'RoyalArsenal'] as BuildingKind[]) {
+    for (const building of ['GreatLibrary'] as BuildingKind[]) {
       const map = landmarkArtUrl(building, undefined);
       const card = itemArtUrl({ kind: 'Building', building }, undefined, 256);
       expect(map, building).toMatch(/assets\/landmarks\//);

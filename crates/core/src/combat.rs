@@ -237,11 +237,6 @@ pub fn mounted_city_penalty_rules(
     data::unit_stats_for_rules(off, faction, kind).strength * MOUNTED_CITY_PENALTY_PERCENT / 100
 }
 
-/// `add_mounted_city_penalty` with every faction rule on.
-pub fn add_mounted_city_penalty(b: &mut Breakdown, faction: Faction, kind: UnitKind, shot: bool) {
-    add_mounted_city_penalty_rules(b, FactionRuleSet::EMPTY, faction, kind, shot)
-}
-
 /// Add the mounted penalty against a city to an attacker's breakdown (nothing when it has none).
 pub fn add_mounted_city_penalty_rules(
     b: &mut Breakdown,

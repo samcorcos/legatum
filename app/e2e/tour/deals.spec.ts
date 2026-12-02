@@ -67,7 +67,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await shot(page, size, 'd1d-you-ask');
     await panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true })).toHaveCount(0);
-    await expect(panel.getByTestId('diplomacy-queued')).toHaveText('Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel');
+    await expect(panel.getByTestId('diplomacy-queued')).toHaveText('Open Borders offer: sent when you end the turn. You ask them for 40 Gold. Cancel');
     const errors = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat], errors: s.errors[s.seat] }; });
     expect(errors.orders).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: -40 }]);
     expect.soft(errors.errors, 'the offer validates').toEqual([]);

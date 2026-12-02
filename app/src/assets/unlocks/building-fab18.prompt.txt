@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-fab18-256.png, docs/design/unlock-art/masters/building-fab18.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-fab18-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of a modern semiconductor megafab (TSMC Fab 18 style): massive rectangular near-windowless light-grey and white industrial cleanroom halls, dense rows of rooftop air scrubbers, silver exhaust stacks and chiller ducts, enclosed elevated sky bridges connecting two main fab buildings, and a neat industrial gas tank farm beside plain concrete service aprons. Shallow organic ground patch tapering gently to pure solid white background #FFFFFF, no cut-away earth slab sides, plain minimal landscaping, no pools, no terraced gardens, no glass resort atrium, no logo, no lettering, no text, no frame, no border.
