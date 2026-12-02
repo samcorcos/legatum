@@ -99,10 +99,10 @@ Barbarian camps field the melee and ranged lines through the Modern era as half 
 | `barbarian-archer` | Iron Age raider archer under a wolf-fur hood, long self bow drawn high. |
 | `barbarian-crossbowman` | Medieval forest outlaw, hooded, foot in the stirrup spanning a heavy crossbow. |
 | `barbarian-scout` | Iron Age outrider crouched on one knee, shading his eyes, ox-horn war horn on his back. |
-| `barbarian-arquebusier` | Renaissance brigand stepping sideways with a matchlock arquebus, frayed cloak and soft cap. |
+| `barbarian-arquebusier` | Renaissance brigand crouching on one knee with a matchlock arquebus braced steeply upward on a wooden forked rest, frayed cloak and broad leather hat. |
 | `barbarian-rifleman` | Nineteenth-century irregular with captured rifle, cartridge bandolier and mixed civilian clothes. |
 | `barbarian-field-cannon` | Bandit hauling a stolen small field gun on a rough wooden carriage. |
-| `barbarian-trench-infantry` | First World War-era partisan crouching with a bolt-action rifle, scavenged greatcoat and helmet. |
+| `barbarian-trench-infantry` | First World War-era partisan mid-throw with a wooden stick grenade, slung bolt-action rifle, ragged greatcoat and helmet. |
 | `barbarian-howitzer` | Irregular mortar team around a short, steep tube and baseplate, with no wheels. |
 | `barbarian-infantry` | Second World War-era partisan guerrilla lying flat prone aiming a submachine gun, dark scavenged coat, blood-red neckerchief and soft field cap. |
 | `barbarian-artillery` | Irregular light gun crew with a makeshift carriage and mismatched wheels. |
