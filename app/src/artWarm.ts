@@ -5,7 +5,7 @@
 import { resourceThumbUrls } from './icons';
 import { smallUnitArtUrls } from './unitArt';
 import { thumbArtUrls } from './unlockArt';
-import { leaderPortraitUrl } from './brand/ornaments';
+import { leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { eraArt } from './celebrate/eraArt';
 import type { PlayerView } from './types';
 
@@ -59,7 +59,10 @@ export function warmDiplomacyArt(view: PlayerView): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   const era = eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1);
   const met = new Set(view.diplomacy.met ?? view.players.map((p) => p.team));
-  const urls = [era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).map((p) => leaderPortraitUrl(p.faction))]
+  // The painting fills the screen (`sizes="100vw"`): warm the file the browser will pick, the 1920 px one when the
+  // screen is wider than 1280 device pixels, or the plate fetches it (840 KB) as it opens.
+  const wide = (globalThis.innerWidth ?? 0) * (globalThis.devicePixelRatio ?? 1) > 1280;
+  const urls = [wide ? era?.large : era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
     .filter((url): url is string => !!url && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
   if (urls.length) void warmImages(urls);

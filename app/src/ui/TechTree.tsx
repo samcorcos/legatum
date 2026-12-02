@@ -103,7 +103,9 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
             const benefits = techCardUnlocks(r, t, faction);
             const first = benefits[0];
-            const art = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 128) : null;
+            // The 64 px files: `artWarm.ts` fetches them in the background, so the tree's first open loads no pictures
+            // (a unit has no 128 px file, and its 256 px miniature is 2.7 times the 48 px box on a 2x screen).
+            const art = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 64) : null;
             const progress = Math.min(r.progress, opt.cost.total);
             return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t} aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : state}. View benefits`} onClick={() => select(t)} onKeyDown={(e) => {
               const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
