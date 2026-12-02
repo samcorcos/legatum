@@ -377,14 +377,22 @@ impl Planner<'_> {
 
     /// Whether this own city absorbs every attack on its garrison this turn (`CityShield`).
     pub(crate) fn city_shield(&self, pos: Hex) -> CityShield {
-        let Some(city) = self
+        match self.worst_city_damage(pos) {
+            None => CityShield::None,
+            Some((worst, hp)) if worst < hp => CityShield::Full,
+            Some(_) => CityShield::MeleeOnly,
+        }
+    }
+
+    /// The worst-case (maximum roll) damage that the visible fire and melee able to reach the
+    /// own city at `pos` this turn deal to it, and the city's HP. None unless it is an own city
+    /// with HP.
+    pub(crate) fn worst_city_damage(&self, pos: Hex) -> Option<(i32, i32)> {
+        let city = self
             .ctx
             .own_cities
             .iter()
-            .find(|c| c.pos == pos && c.hp > 0)
-        else {
-            return CityShield::None;
-        };
+            .find(|c| c.pos == pos && c.hp > 0)?;
         let mut worst = 0;
         for e in self.ctx.threat_units.iter().filter(|e| e.military) {
             let faction = self.view().faction_of(e.owner);
@@ -411,11 +419,7 @@ impl Planner<'_> {
             };
             worst += self.enemy_city_damage(e, city, attack, combat::ROLL_MAX);
         }
-        if worst < city.hp {
-            CityShield::Full
-        } else {
-            CityShield::MeleeOnly
-        }
+        Some((worst, city.hp))
     }
 
     /// Shared by retreat and routine defense assignments. A unit already garrisoning a
@@ -1162,12 +1166,31 @@ impl Planner<'_> {
             {
                 // A wounded garrison still holds its city (and heals there). Leave it
                 // free so it can still fire or sortie; later phases keep it in place.
+            } else if self.holds_wounded_screen(u) {
+                self.hold_or_upgrade(u);
             } else if let Some(to) = self.safer_tile(u) {
                 self.go_to(u, to);
                 self.retreats.insert(u.id);
             }
             // If trapped, retain the option to fire or finish a favorable melee attack.
         }
+    }
+
+    /// Gene `wounded_screen_hold` (#482): a wounded unit beside an own city is the body between
+    /// the attackers and the walls. Stepping back frees its tile for one more attacker on the
+    /// city and forfeits this turn's heal and fortification. It holds when the visible fire and
+    /// melee that can reach that city this turn could, at their worst roll, break it within the
+    /// gene's number of turns; against a lighter threat it still recovers out of reach.
+    pub(crate) fn holds_wounded_screen(&self, u: &UnitView) -> bool {
+        let turns = self.decisions.wounded_screen_hold;
+        turns > 0
+            && u.military
+            && self.ctx.own_cities.iter().any(|c| {
+                c.pos.distance(u.pos) == 1
+                    && self
+                        .worst_city_damage(c.pos)
+                        .is_some_and(|(worst, hp)| worst > 0 && worst * turns >= hp)
+            })
     }
 
     /// Healthy melee defenders must get this choice before a garrison can reserve them.

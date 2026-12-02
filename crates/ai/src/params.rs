@@ -148,6 +148,7 @@ decision_params! {
     capture_vp_accounting: 1, 0, 1, "Price city captures using the captor Germany Foundry goal (0: legacy projection)";
     declare_and_strike: 1, 0, 1, "Attack on the same turn as a valid surprise War declaration (0: wait until the next turn, for A/B comparison)";
     recover_hp: 60, 25, 90, "Recover field troops below this HP";
+    wounded_screen_hold: 2, 0, 4, "A wounded unit beside an own city holds its tile instead of retreating when the visible attackers that can reach the city could break it, at their worst roll, within this many turns (#482; 0: retreat to the least-exposed tile)";
     ranged_survival_weight: 200, 0, 400, "Production-equivalent HP value of retreating or resting a shooter before committing fire (0: legacy fire-first and overwrite held rests)";
     hold_exchange_percent: 100, 50, 175, "Incoming damage tolerated relative to retaliation when defending";
     garrison_doom_percent: 100, 50, 150, "Retreat when certain incoming damage reaches this percent of garrison HP";
