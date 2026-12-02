@@ -143,15 +143,6 @@ export function hasBuy(orders: Order[], city: CityId): boolean {
   return orders.some((o) => isPurchase(o, city));
 }
 
-export function setResearch(orders: Order[], tech: TechId, current: TechId | null): Order[] {
-  const rest = orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue');
-  return tech === current ? rest : [...rest, { type: 'SetResearch', tech }];
-}
-
-export function pendingResearch(orders: Order[]): TechId | null {
-  return pendingResearchQueue(orders)?.[0] ?? null;
-}
-
 /** null means no edit; [] is an explicit clear, never a fallback to current. */
 export function pendingResearchQueue(orders: Order[]): TechId[] | null {
   const o = orders.findLast((x) => x.type === 'SetResearch' || x.type === 'SetResearchQueue');
