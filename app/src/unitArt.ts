@@ -7,16 +7,18 @@ import { iconLoaded } from './icons';
 const miniatureUrls = import.meta.glob<string>('./assets/units/*-256.png', { eager: true, query: '?url', import: 'default' });
 const panelUrls = import.meta.glob<string>('./assets/units/*-panel.png', { eager: true, query: '?url', import: 'default' });
 const thumbUrls = import.meta.glob<string>('./assets/units/*-64.png', { eager: true, query: '?url', import: 'default' });
+const midUrls = import.meta.glob<string>('./assets/units/*-128.png', { eager: true, query: '?url', import: 'default' });
 const cardUrls = import.meta.glob<string>('./assets/units/*-card.png', { eager: true, query: '?url', import: 'default' });
 const roundelSources = import.meta.glob<string>('./assets/units/*-roundel.svg', { eager: true, query: '?raw', import: 'default' });
 
 const airPlanUrls = import.meta.glob<string>('./assets/units/air/*-plan.png', { eager: true, query: '?url', import: 'default' });
 
-const slugOf = (path: string) => path.split('/').pop()!.replace(/-(256|64|card|panel|roundel)\..*$/, '');
+const slugOf = (path: string) => path.split('/').pop()!.replace(/-(256|128|64|card|panel|roundel)\..*$/, '');
 const bySlug = <T,>(files: Record<string, T>) => new Map(Object.entries(files).map(([path, v]) => [slugOf(path), v]));
 const miniatures = bySlug(miniatureUrls);
 const panels = bySlug(panelUrls);
 const thumbs = bySlug(thumbUrls);
+const mids = bySlug(midUrls);
 const cards = bySlug(cardUrls);
 const roundels = bySlug(roundelSources);
 
@@ -54,6 +56,9 @@ export function unitArtSlug(kind: UnitKind, faction?: Faction): string {
 
 /** The 64 px miniature, for small badges (the unit panel's head, production cards). */
 export const unitThumbUrl = (kind: UnitKind, faction?: Faction): string | null => thumbs.get(unitArtSlug(kind, faction)) ?? null;
+
+/** The 128 px miniature (the 256 scaled down, `tools/art/unit-derivatives.py --mid`): the 2x file of a 48-64 px slot. */
+export const unitMidUrl = (kind: UnitKind, faction?: Faction): string | null => mids.get(unitArtSlug(kind, faction)) ?? null;
 
 /** The 256 px painted miniature (figure on its stone base), for unlock art on cards. */
 export const unitMiniatureUrl = (kind: UnitKind, faction?: Faction): string | null => miniatures.get(unitArtSlug(kind, faction)) ?? null;
@@ -144,4 +149,9 @@ export function warmAirArt(names: AirPlanName[]) {
 /** Every unit's 64 px card and thumb, for the background fetch (`artWarm.ts`). */
 export function smallUnitArtUrls(): string[] {
   return [...cards.values(), ...thumbs.values()];
+}
+
+/** Every unit's 128 px miniature, warmed on dense screens (`artWarm.ts`): the tech tree's 2x files. */
+export function midUnitArtUrls(): string[] {
+  return [...mids.values()];
 }
