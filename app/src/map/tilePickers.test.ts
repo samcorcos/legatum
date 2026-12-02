@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { improveOverlayFor } from './tilePickers';
+import { drawImproveHot } from './pickerDraw';
 import type { Hex, PlayerView } from '../types';
 
 function bareTerrainCityView(farmTile: Hex): PlayerView {
@@ -26,8 +27,8 @@ function bareTerrainCityView(farmTile: Hex): PlayerView {
   } as unknown as PlayerView;
 }
 
-describe('improveOverlayFor', () => {
-  it('keeps the overlay alive when hovering an auto-selected bare-terrain tile with no orders or resource candidates', () => {
+describe('improveOverlayFor + drawImproveHot', () => {
+  it('keeps the overlay alive and rings the hovered auto-selected bare-terrain tile with empty candidates', () => {
     const farmTile = { q: 3, r: 2 };
     const view = bareTerrainCityView(farmTile);
     const selection = { kind: 'city' as const, id: 1 };
@@ -44,6 +45,26 @@ describe('improveOverlayFor', () => {
       hover: farmTile,
       pick: null,
     });
+
+    // Draw-level check: drawImproveHot actually fills and strokes the hovered bare-terrain tile
+    // even though `candidates` is empty.
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      setLineDash: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    } as unknown as CanvasRenderingContext2D;
+    drawImproveHot(ctx, overlay!, '#c03020', 1);
+    expect(ctx.fill).toHaveBeenCalledTimes(1);
+    expect(ctx.stroke).toHaveBeenCalledTimes(1);
 
     // An unrelated hovered hex does not light up a bare-terrain-only city.
     expect(improveOverlayFor(view, selection, [], { hover: { q: 9, r: 9 }, pick: null })).toBeNull();
