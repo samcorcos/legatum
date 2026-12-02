@@ -673,6 +673,9 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
   const nearGrass = neighbors(city.pos)[0];
   const farGrass = { q: city.pos.q + 2, r: city.pos.r };
   state.resource = state.terrain.map(() => null);
+  for (const n of neighbors(city.pos)) {
+    state.terrain[tileIndex(n, state.width, state.height)] = 'Hills';
+  }
   state.terrain[tileIndex(nearGrass, state.width, state.height)] = 'Grassland';
   state.terrain[tileIndex(farGrass, state.width, state.height)] = 'Grassland';
   state.owner[tileIndex(farGrass, state.width, state.height)] = 0;
