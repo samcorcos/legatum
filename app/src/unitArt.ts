@@ -97,19 +97,6 @@ export function miniatureImage(kind: UnitKind, faction?: Faction): HTMLImageElem
  */
 export const barbarianArtSlug = (kind: UnitKind): string => miniatures.has(`barbarian-${UNIT_ART[kind]}`) ? `barbarian-${UNIT_ART[kind]}` : UNIT_ART[kind];
 
-/**
- * The miniature URL a map draws for a unit: a barbarian's own raider, else the art of its owner's faction. Every map renderer picks unit art through this, never
- * through a seat's colour faction (art review, PR 139).
- */
-export function mapUnitMiniatureUrl(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string | null {
-  return miniatures.get(mapUnitArtSlug(u, factionOf, barbarian)) ?? null;
-}
-
-/** The art slug behind mapUnitMiniatureUrl. */
-function mapUnitArtSlug(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string {
-  return barbarian ? barbarianArtSlug(u.kind) : unitArtSlug(u.kind, factionOf.get(u.owner));
-}
-
 /** A barbarian's painted miniature (256 px) once loaded. */
 export function barbarianMiniatureImage(kind: UnitKind): HTMLImageElement | null {
   const slug = barbarianArtSlug(kind);
