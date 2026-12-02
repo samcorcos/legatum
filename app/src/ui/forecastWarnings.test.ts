@@ -422,7 +422,7 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
     // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: if an enemy attacks it this turn, your .* stays on its tile, shares the damage and fights back\. Support lasts one turn\.$/);
+    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: your .* stays beside it, shares its damage and fights back\. Support lasts one turn\.$/);
     const far = { ...from, pos: { q: from.pos.q * 2 - city.pos.q, r: from.pos.r * 2 - city.pos.r } };
     expect(reinforcementNote(view, far, city.pos)).toBeNull();
     view.units = [unit];

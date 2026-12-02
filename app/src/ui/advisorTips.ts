@@ -181,8 +181,8 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const first = shownBefore(log, key, 'support', v.turn) < SUPPORT_EXPLAINED;
   return { key, kind: 'support', title: `Support ${city.name}`,
-    why: first ? `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support ${city.name} instead of attacking.`
-      : `${enemyCount(v, enemies)} near ${city.name}. It falls only when its garrison and every supporter are destroyed.`,
+    why: first ? `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it instead of attacking.`
+      : `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it again.`,
     detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.` : undefined,
     current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },

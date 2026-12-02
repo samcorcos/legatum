@@ -195,7 +195,7 @@ function decides what an attack on a hostile city's tile damages:
     (right-click, or Move or attack then tap on touch) into your own held city. With a melee unit
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
     support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
-    beside it" (`CITY_HELD`) and, on a quiet turn, "stood by beside <city>: nobody attacked it"; the
+    beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
     (`format.ts`). The advisor's support tip fires when the Hard plan for the seat moves a melee unit
     into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed; its

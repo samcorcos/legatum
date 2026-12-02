@@ -986,7 +986,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         }
         if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
           const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX);
-          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stood by beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
+          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
             details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
               : 'Support lasts one turn. The order ends after a second quiet turn.'],

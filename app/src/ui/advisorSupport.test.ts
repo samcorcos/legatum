@@ -36,7 +36,7 @@ describe('advisor: supporting a city', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip.id).toBe(`tip:support:${city.id}`);
     expect(tip.title).toBe(`Support ${city.name}`);
-    expect(tip.why).toMatch(new RegExp(`has 3 military units near ${city.name}\\. Your ${spearman} can support ${city.name} instead of attacking\\.$`));
+    expect(tip.why).toMatch(new RegExp(`has 3 military units near ${city.name}\\. Your ${spearman} can support it instead of attacking\\.$`));
     expect(tip.detail).toBe("Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.");
     expect(tip.steps).toEqual([
       { instruction: `Click your ${spearman}.`, target: { kind: 'tile', hex: supporter.pos } },
@@ -46,7 +46,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, { kind: 'unit', id: supporter.id }, [], null, {}, [], plan)!.current).toBe(1);
     // After the explained showings: the short rule, no detail. This turn's own showing doesn't count against it.
     const later = strategyTip(v, { '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!;
-    expect(later.why).toMatch(new RegExp(`near ${city.name}\\. It falls only when its garrison and every supporter are destroyed\\.$`));
+    expect(later.why).toMatch(new RegExp(`near ${city.name}\\. Your ${spearman} can support it again\\.$`));
     expect(later.detail).toBeUndefined();
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
   });
@@ -115,7 +115,7 @@ describe('advisor: supporting a city', () => {
     expect(supportedCity(v, supporter, city.pos)?.id).toBe(city.id);
     expect(practiceKind(order, v)).toBeNull();
     expect(advisorWhy(order, v, undefined, supporter)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back.`);
-    expect(reinforcementNote(v, supporter, city.pos)).toBe(`Support ${city.name}: if an enemy attacks it this turn, your ${spearman} stays on its tile, shares the damage and fights back. Support lasts one turn.`);
+    expect(reinforcementNote(v, supporter, city.pos)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back. Support lasts one turn.`);
     supporter.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((p) => distance(p, city.pos) === 2)!;
     expect(reinforcementNote(v, supporter, city.pos)).toBeNull();
     v.diplomacy.relations[0].state = 'Peace';
@@ -129,10 +129,10 @@ describe('advisor: supporting a city', () => {
     const ctx = contextFromViews(v, v);
     const blocked = (reason: string): Event => ({ type: 'MoveBlocked', unit: supporter.id, owner: v.me, at: supporter.pos, toward: city.pos, reason });
     expect(formatEvents([blocked(CITY_HELD_REASON)], ctx).map((l) => l.text)).toEqual([`Your ${spearman} supported ${city.name} from beside it`]);
-    expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move")], ctx).map((l) => l.text)).toEqual([`Your ${spearman} stood by beside ${city.name}: nobody attacked it`]);
+    expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move")], ctx).map((l) => l.text)).toEqual([`Your ${spearman} stayed beside ${city.name}: nobody attacked it`]);
     // The second quiet turn ends the order: one line, which asks for orders.
     const stop = blocked(`${MOVE_STOPPED_PREFIX}blocked by Ada's Spearman at 3,4`);
     expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move"), stop], ctx).map((l) => l.text))
-      .toEqual([`Your ${spearman} stood by beside ${city.name}: nobody attacked it. Needs orders`]);
+      .toEqual([`Your ${spearman} stayed beside ${city.name}: nobody attacked it. Needs orders`]);
   });
 });

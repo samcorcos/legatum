@@ -71,6 +71,11 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await expect(card).toContainText('Step 2 of 2');
     await park(page, size.height);
     await shot(page, size, '02-support-step-2');
+    // Hovering the city with the Spearman selected: the tile card says what support does.
+    const p = await page.evaluate((id) => { const g = window as unknown as GameWindow; const s = g.legatum.getState(); const c = s.views![s.seat].cities.find((x) => x.id === id)!; return g.legatumMap.toScreen(c.pos); }, city);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.getByText(/^Support .*: your .* stays beside it/).first()).toBeVisible();
+    await shot(page, size, '03-support-hover');
   });
 
   test('add a defender beside a city only its garrison holds', async ({ page }) => {
@@ -80,6 +85,6 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="tip:defender:${city}"]`);
     await expect(card).toBeVisible({ timeout: 20_000 });
     await park(page, size.height);
-    await shot(page, size, '03-defender-tip');
+    await shot(page, size, '04-defender-tip');
   });
 });

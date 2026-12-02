@@ -383,7 +383,7 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
     // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
     // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
     if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
-    return `Support ${city.name}: if an enemy attacks it this turn, your ${name} stays on its tile, shares the damage and fights back. Support lasts one turn.`;
+    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
   const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
   return distance(unit.pos, target) > 1
