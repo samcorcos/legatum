@@ -372,7 +372,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>G</dt><dd>Use your goal action when one is available for your empire.</dd></div>
         <div><dt>V</dt><dd>Turn Auto-fire on or off for a ranged unit in your city.</dd></div>
         <div><dt>T</dt><dd>Open Research.</dd></div>
-        <div className="mouse-only"><dt>M</dt><dd>Switch between the 2D map and the 3D map. You can also use the 3D / 2D button on the minimap. The 3D map is an early preview; it stays off until you turn it on. Phones and tablets use the 2D map for now.</dd></div>
         <div><dt>Y</dt><dd>Turn the Yields overlay on or off. It stays on over either map lens, Default or Settle, and is remembered on this computer. City tiles are not marked.</dd></div>
         <div><dt>C</dt><dd>Open the Cities overview: every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Click a heading to sort, click a city to go to it. World wonders and costly buildings say which city builds them fastest, wherever you choose them.</dd></div>
         <div><dt>L</dt><dd>Open or close the Turn report (also Turn report in This Turn). While it is open, <kbd>[</kbd> and <kbd>]</kbd> (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from.</dd></div>
@@ -425,7 +424,6 @@ function Credits() {
   return <>
     <h3>Artwork</h3>
     <p>Legatum’s original artwork is offered under CC BY 4.0 to the extent rights exist. The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
-    <p>The Spearman on the 3D map is “Hoplite Warrior” by Casey DeDore (<a href="https://sketchfab.com/3d-models/hoplite-warrior-62d5291dd0454cb28a29a37056a59013" target="_blank" rel="noreferrer">Sketchfab</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Its helmet is “PBR Corinthian Helmet” by timothyhsu (<a href="https://sketchfab.com/3d-models/793a3eb779454e8db5552ac934f20098" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY 4.0. It moves with the skeleton and animations of {wildfire}, adapted for Legatum. Our adapted model is under CC BY-SA 3.0.</p>
     <h3>Music</h3>
     <p>{title.attribution}. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. <a href={title.source} target="_blank" rel="noreferrer">Source</a></p>
     <p>The peoples’ music and the war drums are from {wildfire}, edited for Legatum.</p>

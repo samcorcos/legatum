@@ -4288,10 +4288,6 @@ dialog.gameover::backdrop {
 .game:has(.city-placement) .right-sidebar,
 .game:has(.city-placement) .topbar,
 .game:has(.city-placement) .map-lenses { opacity: 0.35; pointer-events: none; }
-/* The 3D map is busy behind a see-through panel: there the stepped-back HUD stays opaque and fades by colour instead. */
-.game:has(.city-placement):has(.map3d-wrap) .right-sidebar,
-.game:has(.city-placement):has(.map3d-wrap) .topbar,
-.game:has(.city-placement):has(.map3d-wrap) .map-lenses { opacity: 1; filter: grayscale(0.85) contrast(0.55) brightness(1.12); }
 .game:has(.city-placement) .map-wrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 115px, rgba(18, 22, 24, 0.12) 260px, rgba(18, 22, 24, 0.36) 540px); }
 /* Healing, fire and bounty sit under the sticky head and scroll away with the list, so the head stays a name and three numbers. */
 .city-panel > .cp-status { margin: 0; padding: 2px 14px; }

@@ -105,8 +105,8 @@ export function mapUnitMiniatureUrl(u: { kind: UnitKind; owner: number }, factio
   return miniatures.get(mapUnitArtSlug(u, factionOf, barbarian)) ?? null;
 }
 
-/** The art slug behind mapUnitMiniatureUrl; the 3D map also keys its unit models by it, so a model stands in only for its own painting. */
-export function mapUnitArtSlug(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string {
+/** The art slug behind mapUnitMiniatureUrl. */
+function mapUnitArtSlug(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string {
   return barbarian ? barbarianArtSlug(u.kind) : unitArtSlug(u.kind, factionOf.get(u.owner));
 }
 

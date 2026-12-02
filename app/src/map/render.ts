@@ -1744,7 +1744,7 @@ function drawLockMark(ctx: CanvasRenderingContext2D, look: LookId, x: number, y:
   drawBadge(ctx, look, x - w * 0.95, y - w * 0.85, w * 0.55, '', false, 'mark-lock');
 }
 
-/** Rome's Colonia Victrix founder: the laurel on a gilt-ringed seal centred at (cx, cy) (shared with the 3D map). */
+/** Rome's Colonia Victrix founder: the laurel on a gilt-ringed seal centred at (cx, cy). */
 export function drawColoniaSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, dpr: number) {
   const r = Math.max(8, w * 0.42);
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = TOKEN_INK.atlas.paper; ctx.fill();
@@ -1754,7 +1754,7 @@ export function drawColoniaSeal(ctx: CanvasRenderingContext2D, cx: number, cy: n
   if (ic) ctx.drawImage(ic, cx - s / 2, cy - s / 2, s, s);
 }
 
-/** A fortified unit's mark, 12 px, top-left at (x, y) (shared with the 3D map). */
+/** A fortified unit's mark, 12 px, top-left at (x, y). */
 export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number) {
   const ic = tintedIcon('fortify', TOKEN_INK.atlas.ink, 14 * dpr);
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
