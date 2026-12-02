@@ -94,7 +94,8 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.keyboard.press('Escape');
     await expect(card(page)).toHaveCount(0);
     await page.locator('.topbar .research-chip').click();
-    const node = page.locator('dialog.tech-modal .era-card[data-tech="Currency"]');
+    await page.locator('.tree-node[data-tech="Currency"]').click();
+    const node = page.locator('.tree-inspector');
     await expect(node).toContainText('Revenue Office');
     await expect(node.locator('.new-diamond, .era-new')).toHaveCount(0);
   });

@@ -1,0 +1,5 @@
+Tool: Antigravity generate_image (Gemini image generation)
+References: app/src/assets/unlocks/improvement-farm-256.png, app/src/assets/unlocks/improvement-mine-256.png
+Prompt:
+Isometric painted oil miniature of a medieval timber lumber mill with a wooden waterwheel, millrace flume, stacked logs, and cut planks on an irregular mossy forest clearing patch with pine trees. Organic irregular outline fading to pure solid white background #FFFFFF, matching warm painterly historical strategy game miniature style. No frame, no border, no text, no labels. Centered subject on pure flat white background.
+Post-processing: flood-fill white background to alpha, fringe de-halo, trim + 4% padding, Lanczos resize to 256/128/64 px.

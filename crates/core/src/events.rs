@@ -492,38 +492,14 @@ pub enum Event {
         item: ProductionItem,
         gold: i32,
     },
-    /// Byzantium made an offer for a rival's city (`Order::BuyCity`, `buy_city`): `escrow` Gold
-    /// (the bid) is held and the city changes hands at the end of turn `ends_turn` unless the
-    /// offer is stopped. `price` is the city's price then (the bid is that or more). Seen by both
-    /// empires' teams and everyone who knows the city.
-    CityOfferMade {
+    /// Byzantium bought a rival's city (`Order::BuyCity`, `buy_city`): `paid` Gold went to
+    /// `seller` and `city` transferred to `buyer`. Seen by both empires' teams and everyone who
+    /// knows the city.
+    CityBought {
         city: CityId,
         buyer: PlayerId,
         seller: PlayerId,
-        escrow: i32,
-        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
-        price: i32,
-        /// More armed units in or next to the city that would break the offer then
-        /// (`buy_city::guards_to_stop`).
-        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
-        guards_to_stop: i32,
-        ends_turn: u32,
-    },
-    /// An offer ended (`buy_city::process_offers`): sold (`paid` Gold to the seller), cancelled
-    /// (`refund` in full) or failed on a price rise (`refund` minus the lost `fee`). `reason` is
-    /// one public line. Seen like `CityOfferMade`.
-    CityOfferEnded {
-        city: CityId,
-        buyer: PlayerId,
-        seller: PlayerId,
-        outcome: crate::buy_city::OfferOutcome,
-        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         paid: i32,
-        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
-        refund: i32,
-        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
-        fee: i32,
-        reason: String,
     },
     /// Public: the fall of Constantinople. `captor` took Byzantium `player`'s capital and with it
     /// every city in `cities` (each also reported as its own capture or sack).

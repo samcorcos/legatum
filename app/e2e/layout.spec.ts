@@ -244,7 +244,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const d = (await dialog.boundingBox())!;
     expect(d.y).toBeGreaterThanOrEqual(0);
     expect(d.y + d.height).toBeLessThanOrEqual(size.height);
-    await expect(dialog.locator('.era-card')).toHaveCount(5);
+    await expect(dialog.locator('.tree-node.available, .tree-node.researching, .tree-node.queued')).toHaveCount(5);
     expect(blocking(await auditLayout(page, { minTarget: 24 })).filter((i) => /tech-modal|era-|research-/.test(i.where))).toEqual([]);
   });
 }

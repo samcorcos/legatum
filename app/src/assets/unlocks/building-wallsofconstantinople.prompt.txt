@@ -1,0 +1,4 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> trim + 4% padding -> Lanczos resize to 256/128/64 px.
+Prompt:
+Isometric painted oil miniature of a straight section of the historic Theodosian Land Walls of Constantinople in three-quarter view: a wide water moat with a low stone breastwork, a lower outer crenellated wall with small towers, and a taller inner wall with large square and octagonal towers built in alternating pale limestone and warm red-brick bands, with one arched city gate. Shallow organic ground patch tapering gently to pure solid white background #FFFFFF, no cut-away earth slab sides, no square courtyard castle, no figures, no flags, no banners, no emblem, no frame, no border, no text. Rich warm painterly historical strategy game miniature style. Centered subject on pure flat white background.

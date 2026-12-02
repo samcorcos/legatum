@@ -19,7 +19,7 @@ for (const size of SIZES) test.describe(`landmarks on the map ${size.name}`, () 
       const views = [...state.views!];
       const v = views[state.seat];
       const tiles = [...v.tiles];
-      for (const [i, building] of (['GreatLibrary', 'GrandBazaar', 'RoyalArsenal', 'YamRelayStation'] as const).entries()) {
+      for (const [i, building] of (['GreatLibrary', 'SuezCanal', 'HighlandParkFordPlant', 'YamRelayStation'] as const).entries()) {
         const n = indices[i];
         tiles[n] = { ...tiles[n], terrain: 'Plains', resource: null, landmark: { building, city: cityId, of: v.me } };
       }
@@ -33,7 +33,7 @@ for (const size of SIZES) test.describe(`landmarks on the map ${size.name}`, () 
     await expect(page.locator('[data-game-map]')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'great-works-on-map');
-    for (const [i, name] of ['great-library', 'grand-bazaar', 'royal-arsenal', 'courier-hall'].entries()) {
+    for (const [i, name] of ['library-of-alexandria', 'suez-canal', 'highland-park-ford-plant', 'yam-relay-station'].entries()) {
       await page.evaluate((h) => (window as unknown as GameWindow).legatum.getState().jumpTo(h), sites[i]);
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, name);

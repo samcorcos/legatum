@@ -1,7 +1,7 @@
 // Payoff-moment animation captures (docs/design/moments-fx/): a city founded, a building or wonder finished, a tech
 // and an era, a capture, units marching. Turns start from copies of the designer's 8.9.6 Swiss-game saves and resolve
 // live in the app. The original orders tape is unavailable for the construction clips, so their sparse orders.json
-// reconstructs the needed founding order and the staged Great Library build. Frames use Playwright's fake clock.
+// reconstructs the needed founding order and the staged Library of Alexandria build. Frames use Playwright's fake clock.
 //   MOMENT_SAVES: directory with T<turn>.json.gz, orders.json and <name>.legatum.gz copies (default e2e/media/moments-saves)
 //   MEDIA_OUT: where clips, stills and probes go; MEDIA_ONLY: comma list of test names.
 import { gunzipSync } from 'node:zlib';
@@ -241,7 +241,7 @@ for (const [label, from, turn, unit] of [['found63', 61, 63, 94], ['found155', 1
 const cityAt = (name: string) => `(s) => s.views[s.seat].cities.find((c) => c.name === ${JSON.stringify(name)}).pos`;
 
 /**
- * Moment 2: a Great Library. His game built none, so a copy of turn 112 starts a Bellinzona build at zero stored
+ * Moment 2: a Library of Alexandria. His game built none, so a copy of turn 112 starts a Bellinzona build at zero stored
  * Production on its chosen tile. The later turns are resolved live with the orders available in orders.json.
  */
 live('wonder151', async (page) => {

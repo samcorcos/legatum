@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { counterFootprint, improvementDetail, improvementSize, improvementStem, missingImprovementArt } from './improvementArt';
+import { counterFootprint, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
   const one = counterFootprint(40, 1, false), two = counterFootprint(40, 2, false), town = counterFootprint(40, 1, true);
@@ -10,11 +10,36 @@ it('leaves the counters\' footprint bare: wider for a stack, lower on a city til
   expect(one.w).toBeGreaterThan(2 * 17 * 0.9);
 });
 
-it('ships a painted form for every resource improvement and every visible upgrade', () => {
+it('ships a painted form for every resource improvement and reuses painted Farm and Mine art on bare terrain', () => {
   expect(missingImprovementArt()).toEqual([]);
   expect(['Farm', 'Pasture', 'Quarry', 'Mine'].map((kind) => improvementStem(kind as 'Farm' | 'Pasture' | 'Quarry' | 'Mine', false))).toEqual(['farm', 'pasture', 'quarry', 'mine']);
   expect(['Farm', 'Pasture', 'Quarry', 'Mine'].map((kind) => improvementStem(kind as 'Farm' | 'Pasture' | 'Quarry' | 'Mine', true))).toEqual(['irrigated-farm', 'ranch', 'deep-quarry', 'deep-mine']);
   expect(['SaltpetreWorks', 'OilWell', 'QuartzMine'].map((kind) => improvementStem(kind as 'SaltpetreWorks' | 'OilWell' | 'QuartzMine', false))).toEqual(['saltpetre-works', 'oil-well', 'quartz-mine']);
+  expect(hasPaintedImprovementArt('Farm', false)).toBe(true);
+  expect(hasPaintedImprovementArt('Farm', true)).toBe(true);
+  expect(hasPaintedImprovementArt('Mine', false)).toBe(true);
+  expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
+});
+
+it('places improvement art clear of a metropolis banner and omits it when a hamlet banner leaves no readable clear pocket', () => {
+  const r = 45, cx0 = 400, cy0 = 300;
+  // Metropolis banner sits high enough that a full readable pocket exists below it on NE/NW ring-1 hexes.
+  const metroBanner = { x: cx0 - 75, y: cy0 - r * 2.8, w: 150, h: r * 1.2 };
+  // Hamlet banner sits right across the middle of the NE/NW hex: omit rather than drawing hidden under the banner.
+  const hamletBanner = { x: cx0 - 75, y: cy0 - r * 2.0, w: 150, h: r * 1.25 };
+  for (const dx of [-r * 0.866, r * 0.866]) {
+    const x = cx0 + dx, y = cy0 - r * 1.5;
+    const clearLayout = improvementLayout(x, y, r, [metroBanner]);
+    expect(clearLayout).not.toBeNull();
+    expect(clearLayout!.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
+    const box = improvementBounds(clearLayout!.x, clearLayout!.y, clearLayout!.size);
+    const overlaps = box.x + box.w > metroBanner.x && box.x < metroBanner.x + metroBanner.w
+      && box.y + box.h > metroBanner.y && box.y < metroBanner.y + metroBanner.h;
+    expect(overlaps).toBe(false);
+
+    const crowded = improvementLayout(x, y, r, [hamletBanner]);
+    expect(crowded).toBeNull();
+  }
 });
 
 it('uses paintings at normal zoom and the existing badge tier farther out', () => {

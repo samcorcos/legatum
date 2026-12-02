@@ -63,7 +63,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
 
   test('a unit sells itself: art, class, history, matchup, the comparison with its predecessor and the upgrade price', async ({ page }) => {
     const d = await load(page);
-    const card = d.locator('.era-card[data-tech="Mathematics"]');
+    await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const card = d.locator('.tree-inspector');
     const row = card.locator('.era-unlock.unit', { hasText: 'Phalangite' });
     await row.hover();
     const hover = page.getByTestId('unlock-card');
@@ -91,7 +92,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
 
   test('a unit and a building each have their own card', async ({ page }) => {
     const d = await load(page);
-    const maths = d.locator('.era-card[data-tech="Mathematics"]');
+    await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const maths = d.locator('.tree-inspector');
     await maths.locator('.era-unlock.unit', { hasText: 'Phalangite' }).hover();
     const hover = page.getByTestId('unlock-card');
     await expect(hover).toBeVisible();
@@ -101,7 +103,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
     await page.mouse.move(size.width / 2, 8);
     await expect(hover).toHaveCount(0);
 
-    const phil = d.locator('.era-card[data-tech="Philosophy"]');
+    await d.locator('.tree-node[data-tech="Philosophy"]').click();
+    const phil = d.locator('.tree-inspector');
     const rowB = phil.locator('.era-unlock.building').first();
     await rowB.scrollIntoViewIfNeeded();
     await rowB.hover();
@@ -117,7 +120,8 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
 
   test('a unit unlock folds its upgrade path into one row and shows both miniatures in the hovercard', async ({ page }) => {
     const d = await load(page);
-    const card = d.locator('.era-card[data-tech="Mathematics"]');
+    await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const card = d.locator('.tree-inspector');
     const row = card.locator('.era-unlock.unit', { hasText: 'From Spearman' });
     await expect(row).toHaveCount(1);
     await expect(card).not.toContainText('can upgrade');
@@ -145,17 +149,10 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
     }
   });
 
-  test('Classical with nothing queued: the queue strip is one row high and the first card starts above the fold', async ({ page }) => {
-    const d = await load(page);
-    const strip = (await d.locator('.research-queue').boundingBox())!;
-    expect(strip.height, 'one row of slots').toBeLessThan(size.height === 600 ? 130 : 150);
-    expect((await d.locator('.era-card').first().boundingBox())!.y, 'cards start above the fold').toBeLessThan(size.height - 200);
-    await shot(page, size, '05-classical-idle');
-  });
-
   test('keyboard: Tab to a row shows the card, Enter pins it, Escape closes it and leaves the research screen open', async ({ page }) => {
     const d = await load(page);
-    const row = d.locator('.era-card[data-tech="Mathematics"] .era-unlock.unit', { hasText: 'Phalangite' });
+    await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const row = d.locator('.tree-inspector .era-unlock.unit', { hasText: 'Phalangite' });
     for (let i = 0; i < 60 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     expect(await row.evaluate((el) => el === document.activeElement), 'Tab reaches the row').toBe(true);
     const hover = page.getByTestId('unlock-card');
@@ -167,7 +164,7 @@ for (const size of SIZES) test.describe(`unlock hovercard ${size.width}x${size.h
     await expect(hover).toHaveCount(0);
     await expect(d).toBeVisible();
     // Enter on the row never closed the screen or researched the tech.
-    await expect(d.locator('.era-card[data-tech="Mathematics"]')).not.toHaveAttribute('data-state', 'researching');
+    await expect(d.locator('.tree-node[data-tech="Mathematics"]')).not.toHaveAttribute('data-state', 'researching');
   });
 });
 
@@ -175,7 +172,8 @@ test.describe('touch', () => {
   test.use({ viewport: SIZES[0], hasTouch: true });
   test('a tap pins the card with a Close button instead of researching the tech', async ({ page }) => {
     const d = await load(page);
-    const card = d.locator('.era-card[data-tech="Mathematics"]');
+    await d.locator('.tree-node[data-tech="Mathematics"]').click();
+    const card = d.locator('.tree-inspector');
     const row = card.locator('.era-unlock.unit', { hasText: 'Phalangite' });
     await row.tap();
     const hover = page.getByTestId('unlock-card');

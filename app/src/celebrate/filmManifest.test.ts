@@ -1,0 +1,47 @@
+// @vitest-environment node
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import manifest from '../assets/cinematics/manifest.json';
+import { filmUrl } from './filmManifest';
+import { eraCinematic } from './eraCinematic';
+import { finishMomentFilm, momentFilm, resetMomentFilms } from './momentFilms';
+
+const films = new URL('../assets/cinematics/', import.meta.url);
+it('pins immutable HTTPS films with provenance and delivery metadata', () => {
+  expect(manifest.version).toBe(1);
+  expect(manifest.baseUrl).toBe('https://cinematics.playlegatum.com');
+  for (const [id, film] of Object.entries(manifest.films)) {
+    expect(film.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(film.url).toBe(`${manifest.baseUrl}/${id}/${film.sha256}.mp4`);
+    expect(film.bytes).toBeGreaterThan(0);
+    expect(Number.isSafeInteger(film.bytes)).toBe(true);
+    expect(film.durationSeconds).toBeGreaterThan(0);
+    // Rome's verbatim historical prompt lives in the established period-art provenance directory.
+    const prompt = id === 'first-contact/rome' ? '../art/cinematic-first-contact-rome.prompt.txt' : `${id}.prompt.txt`;
+    expect(existsSync(new URL(prompt, films)), id).toBe(true);
+    expect(filmUrl(id)).toBe(film.url);
+  }
+});
+
+it('keeps cinematic binaries out of the source tree', () => {
+  expect(readdirSync(films, { recursive: true }).filter((name) => String(name).toLowerCase().endsWith('.mp4'))).toEqual([]);
+});
+
+it('uses the manifest for era and moment playback without inventing missing film URLs', () => {
+  expect(eraCinematic(1)).toBe(manifest.films.classical.url);
+  expect(eraCinematic(0)).toBeNull();
+  expect(filmUrl('missing')).toBeNull();
+  expect(filmUrl('toString')).toBeNull();
+  resetMomentFilms();
+  for (const kind of ['opening', 'victory', 'defeat'] as const) {
+    expect(momentFilm(kind)).toBe(manifest.films[kind].url);
+    finishMomentFilm(kind);
+    expect(momentFilm(kind)).toBeNull();
+  }
+  resetMomentFilms();
+});
+
+it('limits hosted media to local audio and the dedicated cinematic origin', () => {
+  const headers = readFileSync(new URL('../../hosted/_headers', import.meta.url), 'utf8');
+  expect(headers.match(/media-src ([^;]+);/)?.[1]).toBe("'self' https://cinematics.playlegatum.com");
+});

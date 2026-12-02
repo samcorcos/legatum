@@ -192,11 +192,12 @@ test('research', async ({ page }) => {
   await page.waitForTimeout(500);
   const rec = await startRecording(page, 'research');
   await page.waitForTimeout(1200);
-  const row = d.locator('.era-card[data-tech="Mathematics"] .era-unlock.unit', { hasText: 'Phalangite' });
+  await d.locator('.tree-node[data-tech="Mathematics"]').click();
+  const row = d.locator('.tree-inspector .era-unlock.unit', { hasText: 'Phalangite' });
   await glide(page, row);
   await expect(page.getByTestId('unlock-card')).toBeVisible();
   await page.waitForTimeout(2800);
-  await glide(page, d.locator('.era-card[data-tech="Mathematics"]'), true);
+  await glide(page, d.locator('.tree-node[data-tech="Mathematics"]'), true);
   await page.waitForTimeout(1600);
   console.log('clip', await rec.stop());
 });

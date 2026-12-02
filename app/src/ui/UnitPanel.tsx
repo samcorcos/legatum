@@ -265,10 +265,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
             const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
             const tip = p.gold
-              ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its resource bonus.`
+              ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its tile bonus.`
               : healGain > 0
-                ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its resource bonus.`
-                : `Spend this turn pillaging the ${imp}: stop its resource bonus until repaired.`;
+                ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its tile bonus.`
+                : `Spend this turn pillaging the ${imp}: stop its tile bonus until repaired.`;
             return (
               <Action label={label} hotkey="⇧P" active={pending?.type === 'Pillage'} onClick={pillageSelected}
                 tip={tip} />

@@ -79,10 +79,15 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
   await expect(advisor).toHaveCount(0);
   await page.getByRole('button', { name: 'How to Play (?)', exact: true }).click();
   await guide(page).getByRole('region').focus();
-  for (const key of ['Enter', 'b', 'f', 't', '1', 'Space']) await page.keyboard.press(key);
+  // Game keys pressed inside the guide stay there.
+  for (const key of ['b', 'f', 't', '1', 'Space']) await page.keyboard.press(key);
+  await expect(guide(page)).toBeVisible();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await expect(page.locator('.sidebar-turn-more > summary')).toContainText('0 orders');
-  await page.keyboard.press('Escape');
+  // Return, like Escape, closes the guide on top and does nothing else (the first Return peels the surface).
+  await page.keyboard.press('Enter');
+  await expect(guide(page)).not.toBeVisible();
+  await expect(page.locator('dialog.tech-modal[open]')).toHaveCount(0);
   await expect(advisor).toHaveAttribute('data-advisor-id', 'welcome');
   await page.keyboard.press('Enter');
   await expect(advisor).not.toHaveAttribute('data-advisor-id', 'welcome');

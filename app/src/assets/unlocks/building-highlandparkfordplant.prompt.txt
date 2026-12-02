@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-highlandparkfordplant-256.png, docs/design/unlock-art/masters/building-highlandparkfordplant.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-highlandparkfordplant-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of the Highland Park Ford Plant: early 20th-century red-brick and steel daylight factory hall with tall multipane industrial windows, sawtooth roof skylights, brick powerhouse chimneys, and early dark automobiles lined up outside. Shallow organic ground patch, no maker badge, no lettering, on pure white background.

@@ -257,22 +257,10 @@ describe('situational tips', () => {
     const buy = strategyTip(v, {});
     expect(buy).toMatchObject({ id: 'tip:buy', title: 'You can buy Pylos', steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyCity' } }] });
     expect(buy!.why).toContain('costs 400 Gold');
-    // A queued offer, or a refusal, ends it.
+    // A queued purchase, or a refusal, ends it.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyCity', city: 7002 }])?.id).not.toBe('tip:buy');
-    v.city_buys = [{ city: 7002, buyer: v.me, price: 400, breakdown, blocker: 'You are already buying Nicaea: one offer at a time' }];
+    v.city_buys = [{ city: 7002, buyer: v.me, price: 400, breakdown, blocker: 'One city purchase per turn' }];
     expect(strategyTip(v, {})?.id).not.toBe('tip:buy');
-
-    // The seller's side: its own city under offer, while the offer still holds.
-    v.city_buys = [];
-    v.economy.gold = 50;
-    v.city_offers = [{ city: city.id, buyer: r.id, seller: v.me, escrow: 500, ends_turn: 22, turns_left: 3, price_now: 450 }];
-    const keep = strategyTip(v, {});
-    expect(keep).toMatchObject({ id: `tip:offer:${city.id}:22`, title: `Keep ${city.name}?` });
-    expect(keep!.steps[0].instruction).toContain('Move military units in or next to it, or declare War');
-    v.city_offers = [{ ...v.city_offers[0], guards_to_stop: 2, walls_to_stop: 1 }];
-    expect(strategyTip(v, {})!.steps[0].instruction).toContain('Move 2 more military units in or next to it, or declare War');
-    v.city_offers = [{ ...v.city_offers[0], price_now: 600 }];
-    expect(strategyTip(v, {})?.id ?? '').not.toMatch(/^tip:offer/);
   });
 
   it('suggests a buy only when the Gold is free after the other queued orders', async () => {
@@ -284,14 +272,6 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.id).toBe('tip:buy');
     const gift: Order = { type: 'GiveGold', to: rival(v).id, amount: 100 } as unknown as Order;
     expect(strategyTip(v, {}, false, null, [gift])?.id).not.toBe('tip:buy');
-  });
-
-  it('shows the seller notice even right after another tip', async () => {
-    const v = await game();
-    const r = rival(v);
-    const city = mine(v);
-    v.city_offers = [{ city: city.id, buyer: r.id, seller: v.me, escrow: 500, ends_turn: 22, turns_left: 3, price_now: 450 }];
-    expect(strategyTip(v, { gold: v.turn - 1, '#gold': 1 })?.id).toBe(`tip:offer:${city.id}:22`);
   });
 
   it('stays quiet when nothing calls for advice, and in the first turns', async () => {

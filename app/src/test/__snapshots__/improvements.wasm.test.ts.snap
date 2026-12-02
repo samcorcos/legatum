@@ -4703,11 +4703,11 @@ exports[`WASM improvement behavior > validates the same refusals 4`] = `
   },
   {
     "index": 1,
-    "message": "A cannot produce Mine: There is no known resource on that tile",
+    "message": "A cannot produce Mine: That tile needs a Farm, not a Mine",
   },
   {
     "index": 2,
-    "message": "A cannot produce Farm: There is no known resource on that tile",
+    "message": "A cannot produce Farm: Requires Irrigation to build Farm",
   },
   {
     "index": 3,

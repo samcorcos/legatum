@@ -277,3 +277,7 @@ dialog.gameover.go-report {
   .pg-table { font-size: 12px; }
   .pg-table tbody th { font-size: 13.5px; }
 }
+
+/* Reuse the era film's full-screen player before the existing result card. */
+.modal.gameover.go-filming { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: #000; }
+.go-filming .et-cine { --et-paper: #f3ead6; }

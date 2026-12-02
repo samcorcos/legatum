@@ -209,10 +209,16 @@ pub struct Tile {
     /// A map resource (G11). Omitted when absent, so resource-free maps keep their hashes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
-    /// The resource on this tile has been improved by its owning city (`crate::improvements`).
-    /// Cleared whenever the tile changes hands. Omitted when false, so old hashes hold.
+    /// The tile has been improved by its owning city (`crate::improvements`).
+    /// Omitted when false, so old hashes hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// When `improved` is true because a non-resource terrain improvement was built (rather than a
+    /// resource improvement), records its kind so revealing a hidden strategic resource beneath it
+    /// or transferring ownership never silently turns a mismatched terrain improvement into a free
+    /// resource works. Omitted when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain_improvement: Option<ImprovementKind>,
     /// The improvement on this tile has been pillaged (`Order::Pillage`). While pillaged, it
     /// provides no resource yield bonus and no improved-deposit supply bonus until repaired.
     /// Omitted when false, so unpillaged maps keep their hashes.
@@ -236,6 +242,7 @@ impl Tile {
             city: None,
             resource: None,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             road: 0,
         }
@@ -779,9 +786,12 @@ impl CityMemory {
 pub struct TileMemory {
     pub owner: Option<PlayerId>,
     pub ruin: bool,
-    /// The remembered tile's resource was improved (`Tile::improved`).
+    /// The remembered tile was improved (`Tile::improved`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// The remembered non-resource terrain improvement kind (`Tile::terrain_improvement`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain_improvement: Option<ImprovementKind>,
     /// The remembered tile's improvement was pillaged (`Tile::pillaged`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pillaged: bool,
@@ -933,10 +943,10 @@ pub struct Player {
     /// each has used supply and whether it is idle (`resources::update_supply`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply: Vec<crate::resources::SupplyRecord>,
-    /// Byzantium's running offer for a rival's city (`buy_city`, `Order::BuyCity`): the Gold in
-    /// escrow and the turn the city changes hands. Public. Omitted when none, so older saves load.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub city_offer: Option<crate::buy_city::CityOffer>,
+    /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
+    /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub cities_bought: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1132,7 +1142,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     goal_rule: None,
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
-    city_offer: None,
+    cities_bought: 0,
 });
 
 impl GameState {

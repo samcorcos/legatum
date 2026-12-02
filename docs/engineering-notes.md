@@ -291,7 +291,7 @@ Lessons from the development of a deterministic Rust strategy game, selected fro
 
 ## 2026-10-06: New core view fields need the mock in the same change (parity break fixed)
 
-- AI speed pass 1 added `ProductionOption::buy_block` and `TechOption::known_by` and was gated on cargo only, so `app/src/test/diplomacy.wasm.test.ts` (2 parity tests) failed on the control version. The retired TypeScript parity client produced both through the same rule order as `economy::buy_block_with_reason` and `economy::tech_known_by`; `buy_block` is omitted when unset, like core's `skip_serializing_if`.
+- AI speed pass 1 added `ProductionOption::buy_block` and `TechOption::known_by` and was gated on cargo only, so `app/src/test/diplomacy.wasm.test.ts` (2 parity tests) failed on the control version. The retired TypeScript parity client produced both through the same rule order as `economy::buy_check` and `economy::tech_known_by`; `buy_block` is omitted when unset, like core's `skip_serializing_if`.
 - **Search step 2, skateboard (1v1, paired against base search k3 h20 d2 w on the post-tile-improvements game, 512 games each): none of the wider choices helped.** - Hold-city candidates (`g`): +1.7 [−0.8, +4.1]. - A target per front (`f`): +0.0.
 - **The tile-improvements merge changed the game:** the same base search on the same seeds changed 104 of 512 outcomes. Ledger rows before it are a different game version; the chart marks the break.
 

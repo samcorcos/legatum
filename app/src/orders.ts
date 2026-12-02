@@ -318,6 +318,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
       return `${unit(o.unit)}: equip Siege`;
+    case 'Raze':
+      return `Raze ${city(o.city)}`;
     case 'Pillage': {
       const subject = view.units.find((u) => u.id === o.unit);
       const p = subject?.pillage;
@@ -352,8 +354,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {
-      const gold = o.gold || view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
-      return `Make an offer for ${city(o.city)}${gold === undefined ? '' : ` · ${gold} Gold`} · starts when the turn ends`;
+      const gold = view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
+      return `Buy ${city(o.city)}${gold === undefined ? '' : ` · ${gold} Gold`} · when the turn ends`;
     }
     case 'Action':
       switch (o.action.action) {

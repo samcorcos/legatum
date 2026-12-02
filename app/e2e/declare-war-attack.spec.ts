@@ -129,7 +129,7 @@ test('G2 desktop: hover says At Peace; right-click asks to declare War; confirm 
   // The target's leader sits beside the decision, under a red ribbon.
   await expect(dialog.locator('.pt-people .pf > img')).toHaveCount(1);
   await expect(dialog.locator('.pt-banner')).toHaveText('Switzerland');
-  await expect(dialog).toContainText('War starts now. Your Spearman attacks this turn.');
+  await expect(dialog).toContainText('War starts now. Your Spearman attacks their Scout this turn.');
   await expect(dialog).toContainText('pursues it');
   await expect(dialog.locator('.btn.primary')).toHaveCount(1);
   await expect(dialog.locator('.btn.primary')).toHaveAccessibleName('Declare War and attack');

@@ -417,7 +417,7 @@ fn every_faction_builds_or_trains_its_unique_piece_when_useful() {
         // This check isolates each faction piece after that empire used its wonder slot.
         v.great_works.push(legatum_core::projects::GreatWorkView {
             player: ME,
-            completed: Some(BuildingKind::Pyramids),
+            completed: Some(BuildingKind::MaribDam),
             building: None,
             city: None,
             progress: 0,

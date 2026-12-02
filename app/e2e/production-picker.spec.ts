@@ -72,6 +72,7 @@ test('banked progress shows on its card and in the city, and switching says what
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
     s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id }, true);
   });
+  // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
   await expect(panel.getByTestId('production-switch')).toHaveText(/^.+ keeps the 12 Production already put into the Spearman; Settler resumes at 38\/\d+\.$/);
 });
 

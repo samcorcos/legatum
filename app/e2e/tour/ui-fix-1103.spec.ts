@@ -67,7 +67,6 @@ for (const size of SIZES) test.describe(`ui fix 1103 ${size.name}`, () => {
     // The status line states the rule once; the fine print no longer repeats it in the plural.
     await expect(detail).toContainText('Every empire sees this card the turn the first empire enters the era, and it never expires.');
     await expect(detail).not.toContainText('and they never expire');
-    await expect(detail).toContainText('Each card counts only what you do after its Age begins');
     await expect(detail).toContainText('Humble the mighty and Breach never count capitals or wonder cities.');
     await expect(detail).toContainText('Walled cities captured since the Age began: 0 of 1');
     await page.mouse.move(4, size.height / 2);

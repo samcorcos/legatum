@@ -174,7 +174,7 @@ it('a hoverable bubble near the viewport edge flips sides instead of covering (a
   expect(clear.top + bubbleSize.height <= endTurn.top || clear.left + bubbleSize.width <= endTurn.left).toBe(true);
 });
 
-it('research is a named native modal, focuses Close, traps both Tab directions, and hosts its dismissible tooltip', async () => {
+it('research is a named full-screen dialog, focuses Close and traps both Tab directions', async () => {
   await game();
   const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
   const opener = document.body.appendChild(document.createElement('button'));
@@ -189,26 +189,14 @@ it('research is a named native modal, focuses Close, traps both Tab directions, 
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Research');
   const close = dialog.querySelector<HTMLButtonElement>('[aria-label="Close research"]')!;
   expect(document.activeElement).toBe(close);
-  const tip = dialog.querySelector<HTMLElement>('.era-card .era-cost [tabindex="0"]')!;
-  const bubble = document.getElementById(tip.getAttribute('aria-describedby')!)!;
-  expect(bubble.parentElement).toBe(dialog);
-  expect(bubble.hidden).toBe(true);
-
-  // The first stop is the view switch (Tech tree / This era) in the head; Close has focus on open.
   const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), summary, [tabindex="0"]')].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY');
   const first = stops[0], last = stops.at(-1)!;
-  expect(first.dataset.testid).toBe('research-view-tree');
+  expect(first).toBe(close);
   first.focus();
   key(first, 'Tab', { shiftKey: true });
   expect(document.activeElement).toBe(last);
   key(last, 'Tab');
   expect(document.activeElement).toBe(first);
-  focus(tip);
-  expect(bubble.hidden).toBe(false);
-  // Escape dismisses the current tooltip first, without dismissing its dialog.
-  key(tip, 'Escape');
-  expect(bubble.hidden).toBe(true);
-  expect(dialog.open).toBe(true);
   focus(close);
   key(close, 'Escape');
   expect(useGame.getState().techOpen).toBe(false);

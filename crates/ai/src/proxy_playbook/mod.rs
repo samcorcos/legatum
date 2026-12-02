@@ -1497,12 +1497,14 @@ impl Plan<'_> {
                     }
                     StarFort
                     | GreatLibrary
-                    | Pyramids
-                    | HagiaSophia
-                    | EiffelTower
-                    | IterFusionReactor
-                    | RoyalArsenal
-                    | GrandBazaar
+                    | MaribDam
+                    | GrandCanal
+                    | HighlandParkFordPlant
+                    | Fab18
+                    | SuezCanal
+                    | VenetianArsenal
+                    | BletchleyPark
+                    | KennedySpaceCenter
                     | YamRelayStation
                     | ImperialDiwan
                     | Roadworks

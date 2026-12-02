@@ -220,7 +220,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     expect(await page.evaluate((hex) => (window as unknown as { legatumMap: { improve?: { sites: { q: number; r: number }[] } | null } }).legatumMap.improve?.sites.some((h) => h.q === hex.q && h.r === hex.r), pick)).toBe(true);
     for (const line of await yam.locator('.prod-where').all()) expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'a card line is whole').toBe(true);
     const title = await yam.locator('button.prod').getAttribute('title');
-    expect(title!.split('Only Mongols can build it').length - 1, 'the card copy appears once in the tooltip').toBe(1);
+    expect(title!.split('Each Mongol empire gets one').length - 1, `the card copy appears once in the tooltip: ${title}`).toBe(1);
     await yam.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95t3-hall-placed');
