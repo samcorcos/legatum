@@ -17,28 +17,14 @@ function settleColors(look: LookId): Record<SiteBand, { color: string; alpha: nu
   })) as Record<SiteBand, { color: string; alpha: number }>;
 }
 
-/** The Settle band's wash, shared by the 2D and 3D maps. */
-export function lensWash(tiles: readonly LensTile[], look: LookId): (tile: LensTile) => { color: string; alpha: number } | null {
-  const washes = tiles.some((t) => t.band) ? settleColors(look) : null;
-  const L = MAP_STYLES[look].lens;
-  return (tile) => {
-    if (!tile.band || !washes) return null;
-    const tier = washes[tile.band];
-    return { color: tier.color, alpha: tier.alpha * (tile.faded ? L.faded / L.wash : 1) };
-  };
-}
-
 /** The Yields overlay occupies the foot of each hex; Settle badges keep clear of its clusters. */
 export interface LensDrawOptions {
-  /** The 3D map: where each tile's centre is on screen (null when off camera) and the hex radius in px, instead of the 2D camera. */
-  at?: (index: number) => { x: number; y: number } | null;
-  hexPx?: number;
   yieldsOn?: boolean; /** The yield icon clusters in view: a recommendation badge keeps off them where it can. */ yieldRects?: readonly Rect[] }
 
 /** Settle tint below tokens, with ranked site badges above them. */
 export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, pass: 'tint' | 'labels' = 'tint', unitBottoms: ReadonlyMap<number, number> = new Map(), avoid: readonly Rect[] = [], medallionAbove: (index: number) => number = () => 0, opts: LensDrawOptions = {}) {
-  const r = opts.hexPx ?? HEX_SIZE * cam.zoom;
-  const at = opts.at ?? ((index: number) => ({ x: (centerX(index, mapWidth) - cam.x) * cam.zoom + width / 2, y: (centerY(index, mapWidth) - cam.y) * cam.zoom + height / 2 }));
+  const r = HEX_SIZE * cam.zoom;
+  const at = (index: number): { x: number; y: number } => ({ x: (centerX(index, mapWidth) - cam.x) * cam.zoom + width / 2, y: (centerY(index, mapWidth) - cam.y) * cam.zoom + height / 2 });
   const metrics = lensMetrics(r);
   ctx.save();
   // The house VP gilt (the capital seal's ring).
@@ -54,7 +40,6 @@ export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: 
     // Yield clusters are drawn separately.
     if (!tile.band) continue;
     const p = at(tile.index);
-    if (!p) continue;
     const x = p.x, center = p.y;
     const y = center;
     if (x < -r || x > width + r || y < -r || y > height + r) continue;

@@ -7,7 +7,7 @@
 // is still owed (none now).
 import type { BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, UnitKind } from './types';
 import { KESHIG_KIND, UNIT_NAME, pluralUnit } from './data';
-import { unitMiniatureUrl, unitThumbUrl } from './unitArt';
+import { unitMidUrl, unitMiniatureUrl, unitThumbUrl } from './unitArt';
 
 export type UnlockArtSize = 64 | 128 | 256;
 
@@ -24,6 +24,11 @@ for (const [path, url] of Object.entries(files)) {
 /** Every unlock's 64 px painting, for the background fetch (`artWarm.ts`). */
 export function thumbArtUrls(): string[] {
   return [...bySlug.values()].flatMap((e) => (e[64] ? [e[64]] : []));
+}
+
+/** Every unlock's 128 px painting, warmed on dense screens (`artWarm.ts`): the tech tree's 2x files. */
+export function midArtUrls(): string[] {
+  return [...bySlug.values()].flatMap((e) => (e[128] ? [e[128]] : []));
 }
 
 /** The file for `slug` at `size`, else the nearest larger, else the nearest smaller; null if unpainted. */
@@ -62,7 +67,7 @@ export function improvementArtSlug(improvement: ImprovementKind, upgraded = fals
 }
 
 function unitUrl(unit: UnitKind, faction: Faction | undefined, size: UnlockArtSize): string | null {
-  return size === 64 ? unitThumbUrl(unit, faction) : unitMiniatureUrl(unit, faction);
+  return size === 64 ? unitThumbUrl(unit, faction) : size === 128 ? unitMidUrl(unit, faction) ?? unitMiniatureUrl(unit, faction) : unitMiniatureUrl(unit, faction);
 }
 
 /** A production item's painting, or null if not yet painted. A project's is `project-<name>` (Gold, Science, Egypt's Grow). */

@@ -62,7 +62,7 @@ import { emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoomCamera, type
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { coord, setUnitOrder } from '../orders';
 import { SELECT_BURST_MS } from './selectionMark';
-import { notifyMapCamera, registerMapCamera, takeMapHandoff } from './camera';
+import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
@@ -141,7 +141,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
-  /** The last jump-to (focus.seq) this map has acted on: a 2D / 3D swap hands its centre over only if no newer jump is waiting. */
+  /** The last jump-to (focus.seq) this map has acted on. */
   const appliedSeq = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
@@ -425,7 +425,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A queued tile purchase keeps a mark on its tile, so the map stays clean otherwise.
   const tileBuys = useQueuedBuys(view, orders);
 
-  // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target (shared with the 3D map).
+  // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
   const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
@@ -685,7 +685,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...cam.current, w: size.current.w, h: size.current.h }),
-      focusSeq: () => appliedSeq.current,
       center: (x, y) => {
         cancelAnimationFrame(focusAnimation.current);
         cam.current.x = x;
@@ -693,9 +692,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         dirty.current = true;
       },
     });
-    // Swapped in from the 3D map: keep looking where it looked (this runs after the mount's focus snap).
-    const from = takeMapHandoff(useGame.getState().focus?.seq ?? 0);
-    if (from) { cancelAnimationFrame(focusAnimation.current); cam.current.x = from.x; cam.current.y = from.y; dirty.current = true; }
     return () => {
       setMapProjector(null);
       unregister();

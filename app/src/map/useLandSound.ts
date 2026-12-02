@@ -1,5 +1,5 @@
 // The land or sea under the middle of the view has a quiet sound of its own (birds, wind, waves); unexplored map is
-// silent. Shared by the 2D and the 3D map: it reads whichever map has registered its camera (map/camera.ts).
+// silent. It reads the map's registered camera (map/camera.ts).
 import { useEffect } from 'react';
 import { useGame } from '../store';
 import { mapViewport } from './camera';
@@ -26,7 +26,7 @@ export function useLandSound(): void {
         counts.set(a, (counts.get(a) ?? 0) + 1);
       }
       const now = [...counts].sort((x, y) => y[1] - x[1])[0][0];
-      // The first reading counts at once, so a swap between the 2D and 3D maps does not leave a silence.
+      // The first reading counts at once, so a new map does not start silent.
       if (seen === undefined || now === seen) setAmbience(now);
       seen = now;
     };

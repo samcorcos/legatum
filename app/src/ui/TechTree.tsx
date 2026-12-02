@@ -103,7 +103,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
             const benefits = techCardUnlocks(r, t, faction);
             const first = benefits[0];
-            const art = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 128) : null;
+            // By density: 64 px at 1x, 128 px at 2x, 256 px at 3x. `artWarm.ts` fetches the 1x and 2x sets in the
+            // background, so the tree's first open loads no pictures on a laptop.
+            const art = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 64) : null;
+            const art2 = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 128) : null;
+            const art3 = first ? unlockEntryArt(first.unlock?.item, first.label, first.tech, faction, 256) : null;
             const progress = Math.min(r.progress, opt.cost.total);
             return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t} aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : state}. View benefits`} onClick={() => select(t)} onKeyDown={(e) => {
               const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
@@ -116,7 +120,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             }}>
               {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
               <span className="tn-head"><b>{TECH_NAME[t]}</b>{done && <Icon name="ui-check" size={14} />}</span>
-              <span className="tn-benefit">{art && <img src={art} alt="" width={48} height={48} />}<span>{first ? <Amounts text={benefitLine(first)} /> : 'No new unlocks'}{first?.yields.length ? <small>{first.yields.map(([k, v]) => <Amount key={k} n={v} sign={v > 0 ? '+' : undefined} unit={YIELD_LABEL[k] as AmountUnit} />)}</small> : null}{benefits.length > 1 && <small>+{benefits.length - 1} more benefit{benefits.length > 2 ? 's' : ''}</small>}</span></span>
+              <span className="tn-benefit">{art && <img src={art} srcSet={`${art} 1x, ${art2 ?? art} 2x, ${art3 ?? art2 ?? art} 3x`} alt="" width={48} height={48} />}<span>{first ? <Amounts text={benefitLine(first)} /> : 'No new unlocks'}{first?.yields.length ? <small>{first.yields.map(([k, v]) => <Amount key={k} n={v} sign={v > 0 ? '+' : undefined} unit={YIELD_LABEL[k] as AmountUnit} />)}</small> : null}{benefits.length > 1 && <small>+{benefits.length - 1} more benefit{benefits.length > 2 ? 's' : ''}</small>}</span></span>
               <span className="tn-foot">{done ? 'Researched' : n === 0 ? `Researching · ${duration(schedule[0]?.turns ?? opt.turns)}` : n > 0 ? `Queued · ${schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science'}` : opt.researchable ? `${duration(opt.turns)} · Available now` : `${opt.cost.total} Science`}</span>
               {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}
             </button>;

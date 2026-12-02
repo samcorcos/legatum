@@ -76,11 +76,8 @@ pub fn level_for_rules(off: FactionRuleSet, faction: Faction, xp: u32) -> u8 {
         .unwrap_or(0)
 }
 
-pub fn next_level_xp_for(faction: Faction, xp: u32) -> Option<u32> {
-    next_level_xp_for_rules(FactionRuleSet::EMPTY, faction, xp)
-}
-
-/// `next_level_xp_for` with the faction rules in `off` switched off (ablation).
+/// XP at which this faction's unit reaches its next level, with the faction rules in `off` switched
+/// off (ablation); None at the top level.
 pub fn next_level_xp_for_rules(off: FactionRuleSet, faction: Faction, xp: u32) -> Option<u32> {
     threshold_for_rules(off, faction, level_for_rules(off, faction, xp) + 1)
 }

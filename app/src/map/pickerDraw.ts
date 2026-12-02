@@ -1,6 +1,5 @@
 // The tile pickers' marks (a city's improvable tiles, a placement or tile purchase, queued purchases and their prices),
-// drawn by the 2D map and, through a projecting context, by the 3D map. Paths are in 2D world px; `px` is screen px
-// per world px (1 on the 3D map's projecting context).
+// drawn by the map. Paths are in world px; `px` is screen px per world px.
 import type { Hex } from '../types';
 import { hexToPixel } from '../hex';
 import { rgba } from '../theme';

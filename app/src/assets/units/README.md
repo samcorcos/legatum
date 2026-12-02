@@ -7,7 +7,7 @@ This is the finished unit art set in the user-selected direction A: AI-generated
 For every slug below:
 
 - `<slug>-256.png` is the transparent PNG master used at normal map zoom.
-- `<slug>-64.png` and `<slug>-48.png` are downsampled derivatives (the 64 is the unit panel's head badge).
+- `<slug>-64.png` and `<slug>-48.png` are downsampled derivatives (the 64 is the unit panel's head badge). `<slug>-128.png` is the 256 scaled down (`tools/art/unit-derivatives.py --mid`), the 2x file of the tech tree's 48 px node art.
 - `<slug>-card.png` is the 64 px build-card thumbnail, cropped to the figure's upper body so a tall figure fills the 30 px card slot (`tools/art/unit-derivatives.py --card`; `--panel` rebuilds the panel portrait from the source).
 - `<slug>-panel.png` is a 512 px transparent full-figure portrait crop for the unit panel.
 - `<slug>-roundel.svg` is the high-contrast far-zoom mark. Its disc fill and rim use `currentColor` for the owner colour; the class silhouette remains ink coloured. The outer plate is parchment. The silhouette is ink only and clipped inside the rim (scaled 0.86, clip radius 18.3), so no weapon crosses the owner ring.
@@ -109,7 +109,7 @@ Barbarian camps field the melee and ranged lines through the Modern era as half 
 | `barbarian-mechanised-infantry` | Improvised 1930s riveted armoured lorry with narrow viewing slits, tall roof ring and irregular gunner behind a bolted iron gun shield with a blood-red neckerchief. |
 | `barbarian-rocket-artillery` | Scavenged two-wheeled timber-and-iron rocket carriage with six rusty launch tubes, scrap blast shields, finned rockets and a blood-red rag on the trail leg. |
 
-Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). All fifteen painted raiders ship `-256`, `-64`, `-48`, `-card` and `-panel` derivatives from `tools/art/unit-art.py --edge-key`; their source rasters stay outside git and their prompts live in `prompts/barbarian-*.prompt.txt`.
+Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). All fifteen painted raiders ship `-256`, `-128`, `-64`, `-48`, `-card` and `-panel` derivatives from `tools/art/unit-art.py --edge-key` (and `tools/art/unit-derivatives.py --mid`); their source rasters stay outside git and their prompts live in `prompts/barbarian-*.prompt.txt`.
 
 ## Air-strike plan views (2026-11-02, `claude/painted-aircraft`)
 

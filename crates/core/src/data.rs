@@ -1289,13 +1289,8 @@ pub fn siege_gold(kind: UnitKind) -> i32 {
 /// stack). Only the Spearman kind is a Hoplite: an upgraded unit is a Phalangite and loses it.
 pub const HOPLITE_PHALANX_STRENGTH: i32 = 5;
 
-/// Whether this faction's unit of this kind is a Spartan Hoplite.
-pub fn is_hoplite(faction: Faction, kind: UnitKind) -> bool {
-    is_hoplite_rules(FactionRuleSet::EMPTY, faction, kind)
-}
-
-/// `is_hoplite` with the faction rules in `off` switched off: without the phalanx rule the Spartan
-/// Spearman is an ordinary Spearman (ablation).
+/// Whether this faction's unit of this kind is a Spartan Hoplite, with the faction rules in `off`
+/// switched off: without the phalanx rule the Spartan Spearman is an ordinary Spearman (ablation).
 pub fn is_hoplite_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
     faction == Faction::Sparta
         && kind == UnitKind::Spearman
@@ -1842,12 +1837,8 @@ pub fn military_upkeep_rules(off: FactionRuleSet, faction: Faction) -> i32 {
     }
 }
 
-/// Total upkeep before technology discounts, after the empire's free unit allowance.
-pub fn paid_military_upkeep(faction: Faction, paid: i32) -> i32 {
-    paid_military_upkeep_rules(FactionRuleSet::EMPTY, faction, paid)
-}
-
-/// `paid_military_upkeep` with the faction rules in `off` switched off (ablation).
+/// Total upkeep before technology discounts, after the empire's free unit allowance, with the
+/// faction rules in `off` switched off (ablation).
 pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i32) -> i32 {
     paid * military_upkeep_rules(off, faction)
 }
