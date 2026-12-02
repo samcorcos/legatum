@@ -1,6 +1,7 @@
 // Painted land improvements at normal zoom. The strategic tier remains the resource marker's
 // solid improvement ring (`resourceIcons.ts`). Images are quiet, transparent ground scenes so
 // terrain shows through their edges; the map clips the scene to its own hex.
+import type { Rect } from './compass';
 import type { LookId } from '../brand/look';
 import type { ImprovementKind, PlayerView } from '../types';
 import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } from './grid';
@@ -38,6 +39,11 @@ export function onImprovementArtLoad(cb: () => void): () => void {
   return () => listeners.delete(cb);
 }
 
+/** True when a painted PNG exists for this improvement kind (both resource and bare-terrain tiles use it). */
+export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false): boolean {
+  return urls.has(improvementStem(kind, upgraded));
+}
+
 export function missingImprovementArt(): string[] {
   return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'saltpetre-works', 'oil-well', 'quartz-mine']
     .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-64`));
@@ -61,6 +67,40 @@ export function improvementSize(hexPixels: number): number {
   return hexPixels * 1.7;
 }
 
+/** Focal box half-extents of a painted or procedural improvement inside its hex. */
+export const IMPROVEMENT_CORE_HW = 0.42;
+export const IMPROVEMENT_CORE_HH = 0.34;
+
+/**
+ * Nudge an improvement's art clear of neighbouring city banners and painted town covers (for example,
+ * a ring-1 tile north-east or north-west of a city whose banner covers the lower half of the hex).
+ * The caller still clips to the tile's own hex so the art never bleeds into a neighbour.
+ */
+export function improvementOffset(x: number, y: number, r: number, covers: readonly Rect[]): { dx: number; dy: number } {
+  if (!covers.length) return { dx: 0, dy: 0 };
+  const gap = 2, hw = r * IMPROVEMENT_CORE_HW, hh = r * IMPROVEMENT_CORE_HH;
+  let dx = 0, dy = 0;
+  for (const c of covers) {
+    const left = x + dx - hw, right = x + dx + hw;
+    const top = y + dy - hh, bottom = y + dy + hh;
+    if (right + gap <= c.x || left - gap >= c.x + c.w || bottom + gap <= c.y || top - gap >= c.y + c.h) continue;
+    if (c.y + c.h / 2 >= y) {
+      dy += c.y - gap - bottom;
+    } else {
+      dy += c.y + c.h + gap - top;
+    }
+  }
+  dy = Math.max(-r * 0.38, Math.min(r * 0.28, dy));
+  for (const c of covers) {
+    const left = x + dx - hw, right = x + dx + hw;
+    const top = y + dy - hh, bottom = y + dy + hh;
+    if (right + gap <= c.x || left - gap >= c.x + c.w || bottom + gap <= c.y || top - gap >= c.y + c.h) continue;
+    dx += x < c.x + c.w / 2 ? c.x - gap - right : c.x + c.w + gap - left;
+  }
+  dx = Math.max(-r * 0.3, Math.min(r * 0.3, dx));
+  return { dx, dy };
+}
+
 /** Unit miniatures need a quiet patch of ground so their class and owner stay legible. */
 export function counterFootprint(hexPixels: number, units: number, city: boolean): { x: number; y: number; w: number; h: number; r: number } {
   const tw = tokenHalf(hexPixels), pad = 1.38;
@@ -80,10 +120,7 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
-/**
- * Understated procedural ground art for non-resource terrain improvements so resource deposits
- * remain visually dominant even when most of the map is improved.
- */
+/** Procedural fallback for terrain improvements that do not yet have painted PNG art (Lumber Mill, Aquaculture). */
 function drawTerrainImprovement(
   ctx: CanvasRenderingContext2D,
   kind: ImprovementKind,
@@ -94,64 +131,7 @@ function drawTerrainImprovement(
 ): void {
   ctx.save();
   ctx.translate(x, y);
-  if (kind === 'Farm') {
-    // Subtle ground-level plowed furrows (never the ornate Wheat Farm sprite).
-    ctx.rotate(-0.28);
-    const w = r * 0.64, h = r * 0.44;
-    ctx.fillStyle = upgraded ? 'rgba(138, 118, 66, 0.28)' : 'rgba(136, 108, 64, 0.24)';
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.strokeStyle = 'rgba(104, 78, 42, 0.48)';
-    ctx.lineWidth = Math.max(1, r * 0.032);
-    const rows = 5;
-    for (let k = 0; k < rows; k++) {
-      const ry = -h * 0.38 + (k / (rows - 1)) * h * 0.76;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.44, ry);
-      ctx.lineTo(w * 0.44, ry);
-      ctx.stroke();
-    }
-    if (upgraded) {
-      // Thin irrigation ditch along the edge of the furrows.
-      ctx.strokeStyle = 'rgba(72, 146, 178, 0.55)';
-      ctx.lineWidth = Math.max(1, r * 0.036);
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.48, h * 0.48);
-      ctx.lineTo(w * 0.48, h * 0.48);
-      ctx.stroke();
-    }
-  } else if (kind === 'Mine') {
-    // Subtle dark hillside adit arch + timber beam + small ore tailing crescent.
-    const s = r * 0.24;
-    ctx.fillStyle = 'rgba(92, 86, 76, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, s * 0.45, s * 1.15, s * 0.55, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(34, 30, 26, 0.68)';
-    ctx.beginPath();
-    ctx.arc(0, s * 0.2, s * 0.52, Math.PI, 0);
-    ctx.lineTo(s * 0.52, s * 0.45);
-    ctx.lineTo(-s * 0.52, s * 0.45);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(124, 90, 54, 0.78)';
-    ctx.lineWidth = Math.max(1.2, r * 0.04);
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.58, s * 0.45);
-    ctx.lineTo(-s * 0.58, -s * 0.36);
-    ctx.lineTo(s * 0.58, -s * 0.36);
-    ctx.lineTo(s * 0.58, s * 0.45);
-    ctx.stroke();
-    if (upgraded) {
-      ctx.strokeStyle = 'rgba(70, 76, 84, 0.7)';
-      ctx.lineWidth = Math.max(1, r * 0.03);
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.22, s * 0.42);
-      ctx.lineTo(-s * 0.28, s * 0.95);
-      ctx.moveTo(s * 0.22, s * 0.42);
-      ctx.lineTo(s * 0.28, s * 0.95);
-      ctx.stroke();
-    }
-  } else if (kind === 'LumberMill') {
+  if (kind === 'LumberMill') {
     // Small timber sawmill shed + stacked log pile nestled in a subtle forest clearing.
     const s = r * 0.24;
     ctx.fillStyle = 'rgba(128, 104, 68, 0.28)';
@@ -199,7 +179,7 @@ function drawTerrainImprovement(
 }
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. */
-export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId): void {
+export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): void {
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return;
   const W = view.width;
@@ -215,9 +195,12 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
-    const isTerrainOnly = !t.resource && (imp.kind === 'Farm' || imp.kind === 'Mine' || imp.kind === 'LumberMill' || imp.kind === 'Aquaculture');
-    const img = isTerrainOnly ? null : improvementImage(improvementStem(imp.kind, !!imp.upgraded), size * dpr);
-    if (!isTerrainOnly && !img) continue;
+    const stem = improvementStem(imp.kind, !!imp.upgraded);
+    const hasPainted = urls.has(stem);
+    const img = hasPainted ? improvementImage(stem, size * dpr) : null;
+    if (hasPainted && !img) continue;
+    const off = covers.length ? improvementOffset(x, y, r, covers) : { dx: 0, dy: 0 };
+    const ax = x + off.dx, ay = y + off.dy;
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
@@ -230,10 +213,10 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       else ctx.rect(x + f.x, y + f.y, f.w, f.h);
       ctx.clip('evenodd');
     }
-    if (isTerrainOnly) {
-      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, x, y, r);
-    } else if (img) {
-      ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+    if (img) {
+      ctx.drawImage(img, ax - size / 2, ay - size / 2, size, size);
+    } else {
+      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, ax, ay, r);
     }
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
@@ -244,10 +227,10 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       ctx.lineCap = 'round';
       const s = r * 0.28;
       ctx.beginPath();
-      ctx.moveTo(x - s, y - s);
-      ctx.lineTo(x + s, y + s);
-      ctx.moveTo(x + s, y - s);
-      ctx.lineTo(x - s, y + s);
+      ctx.moveTo(ax - s, ay - s);
+      ctx.lineTo(ax + s, ay + s);
+      ctx.moveTo(ax + s, ay - s);
+      ctx.lineTo(ax - s, ay + s);
       ctx.stroke();
     }
     ctx.restore();

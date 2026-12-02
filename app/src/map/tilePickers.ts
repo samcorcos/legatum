@@ -2,12 +2,12 @@
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useMemo } from 'react';
-import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types';
+import type { BattleForecast, Faction, Hex, Order, PlayerView, TileView, UnitView, Yields } from '../types';
 import type { GameClient } from '../client';
 import { useGame } from '../store';
-import { hexEq } from '../hex';
-import { IMPROVEMENT_INFO, itemName, theName, tileRingPercent } from '../data';
-import { yieldsText } from '../cityProgress';
+import { hexEq, tileIndex } from '../hex';
+import { IMPROVEMENT_INFO, itemName, terrainYieldsFor, theName, tileRingPercent } from '../data';
+import { yieldChangeText, yieldsText } from '../cityProgress';
 import { nileYields } from '../resources';
 import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
@@ -17,6 +17,31 @@ import { feel } from '../feel';
 import type { ImproveOverlay } from './render';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Hover note for placing a terrain improvement: shows the tile's yield before and after without repeating "here". */
+export function improvementPlaceNote(
+  name: string,
+  intent: 'build' | 'buy' | 'queue' | 'tile',
+  faction: Faction | undefined,
+  tile: Pick<TileView, 'terrain'> | undefined,
+  gain: Yields,
+): string {
+  const action = intent === 'buy' ? 'buy' : intent === 'queue' ? 'queue' : 'build';
+  if (faction && tile?.terrain) {
+    const rawBefore = terrainYieldsFor(faction, tile.terrain);
+    const before = nileYields(faction, rawBefore);
+    const after = nileYields(faction, {
+      food: rawBefore.food + gain.food,
+      production: rawBefore.production + gain.production,
+      gold: rawBefore.gold + gain.gold,
+      science: rawBefore.science + gain.science,
+    });
+    if (before.food !== after.food || before.production !== after.production || before.gold !== after.gold || before.science !== after.science) {
+      return `${name}: ${yieldChangeText(before, after)}. Click to ${action} it here.`;
+    }
+  }
+  return `${name}: ${yieldsText(nileYields(faction, gain))}. Click to ${action} it here.`;
+}
 
 type Selection = ReturnType<typeof useGame.getState>['selection'];
 type OrderErrors = ReturnType<typeof useGame.getState>['errors'][number];
@@ -82,6 +107,7 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
   }, [place, selection, view, orders, orderErrors]);
   const placeHover = placeSites && hover ? placeSites.sites.find((x) => hexEq(x.tile, hover)) ?? null : null;
+  const hoverTile = view && hover ? view.tiles[tileIndex(hover, view.width, view.height)] : undefined;
   const placeOverlay: PlaceOverlay | null = useMemo(() => placeSites ? placeSites.sites.some((x) => x.price > 0)
     ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: placeHover && !placeHover.reason ? placeHover.tile : null,
       prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })) }
@@ -95,7 +121,7 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a highlighted tile, or press Esc to cancel.'
     : placeSites.kind === 'improvement'
     ? placeHover
-      ? `${placeSites.name} here adds ${yieldsText(nileYields(placeSites.faction, placeHover.gain!))}. Click to ${placeSites.intent === 'buy' ? 'buy' : placeSites.intent === 'queue' ? 'queue' : 'build'} it here.`
+      ? improvementPlaceNote(placeSites.name, placeSites.intent, placeSites.faction, hoverTile, placeHover.gain!)
       : `Can't place ${placeSites.name} here. Click a highlighted tile, or press Esc to cancel.`
     : placeHover
     ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`

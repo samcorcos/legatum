@@ -494,10 +494,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     landmarkAt: (city, building) => { const l = landmarksOf(view).find((x) => x.city === city && x.building === building); return l ? hexToPixel(l.hex, HEX_SIZE) : null; },
     landmarkBoxes: fixedLandmarkBoxes,
   } : null;
+  // A neighbour's improvement art, medallion, yield cluster or wonder badge keeps clear of painted towns and city banners.
+  let townCovers: ReturnType<typeof cityArtCovers>;
+  const tcc = vc.townCovers;
+  if (tcc && tcc.camX === cam.x && tcc.camY === cam.y && tcc.zoom === z && tcc.w === w && tcc.h === h) {
+    townCovers = tcc.covers;
+  } else {
+    townCovers = cityArtCovers(view, toScreen, z, hexPx);
+    vc.townCovers = { camX: cam.x, camY: cam.y, zoom: z, w, h, covers: townCovers };
+  }
+  const mapCovers = [...bannerCovers, ...townCovers];
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => drawImprovements(ctx, v, cam, w, h, dpr, look));
-  else drawImprovements(ctx, view, cam, w, h, dpr, look);
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers));
+  else drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
@@ -524,15 +534,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
-  // A neighbour's medallion, yield cluster or wonder badge never sits on a town (or its walls): they keep clear of its footprint.
-  let townCovers: ReturnType<typeof cityArtCovers>;
-  const tcc = vc.townCovers;
-  if (tcc && tcc.camX === cam.x && tcc.camY === cam.y && tcc.zoom === z && tcc.w === w && tcc.h === h) {
-    townCovers = tcc.covers;
-  } else {
-    townCovers = cityArtCovers(view, toScreen, z, hexPx);
-    vc.townCovers = { camX: cam.x, camY: cam.y, zoom: z, w, h, covers: townCovers };
-  }
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
   const tokenCovers = isFar(hexPx) || !vc.wonderUnits.length ? [] : vc.wonderUnits.map((u) => {
     const p = toScreen(inp.unitPos.get(u.id) ?? hexToPixel(u.pos, HEX_SIZE)), t = tokenHalf(hexPx);
@@ -540,9 +541,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   });
   // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
   // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
-  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, townCovers, tokenCovers) : new Set<number>();
+  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, mapCovers, tokenCovers) : new Set<number>();
   const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
-  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', townCovers);
+  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', mapCovers);
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.
@@ -553,7 +554,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // An unpainted wonder's seal sits above the medallions and farms it may lean over in a crowd (landmarks.ts).
   drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
-  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, [...bannerCovers, ...townCovers], tokenCovers, folded);
+  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, mapCovers, tokenCovers, folded);
 
   // World transform for vector overlays.
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
@@ -1241,7 +1242,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const cityAt = vc.townTiles;
     const unitsAt = vc.unitsAtTile;
     drawLens(ctx, inp.lensTiles, cam, w, h, W, dpr, look, 'labels', unitBottoms, [...(inp.lensAvoid ?? []), ...bannerCovers],
-      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, townCovers) : [] });
+      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, mapCovers) : [] });
   }
 
   if (inp.reportArrow && inp.reportArrow.alpha > 0) {

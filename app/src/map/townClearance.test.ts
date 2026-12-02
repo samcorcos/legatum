@@ -12,7 +12,8 @@ import { RUIN_MASS } from './mapFeatures';
 import { HEX_SIZE, isFar } from './grid';
 import { townCover } from './landmarks';
 import { medallionSlots, pickSlot, type Cover } from './resourceIcons';
-import { clusterShift, yieldCluster, yieldIconSize } from './yieldIcons';
+import { clusterOffset, yieldCluster, yieldIconSize } from './yieldIcons';
+import { IMPROVEMENT_CORE_HH, IMPROVEMENT_CORE_HW, improvementOffset } from './improvementArt';
 import { wonderBadgeAt, wonderBadgeLayout } from './wonderArt';
 import { buildOverlayTiles } from './overlays';
 import type { PlayerView } from '../types';
@@ -27,6 +28,7 @@ describe('marks keep clear of a neighbouring town', () => {
   for (const z of ZOOMS) {
     const r = HEX_SIZE * z;
     const town = townCover(at(city, z), r);
+    const banner = { x: at(city, z).x - r * 1.4, y: at(city, z).y - r * 1.5, w: r * 2.8, h: r * 0.9 };
     it(`resource medallions, zoom ${z}`, () => {
       const slots = medallionSlots(r, false);
       for (const n of neighbors(city)) {
@@ -38,15 +40,24 @@ describe('marks keep clear of a neighbouring town', () => {
         }
       }
     });
-    it(`yield clusters (four kinds of yield), zoom ${z}`, () => {
+    it(`yield clusters (four kinds of yield) clear town and banner, zoom ${z}`, () => {
       const icon = yieldIconSize(r);
       const cl = yieldCluster([{ kind: 'food', value: 2 }, { kind: 'production', value: 2 }, { kind: 'gold', value: 1 }, { kind: 'science', value: 1 }], icon);
       const w = Math.min(cl.width, r * 1.2), h = cl.height;
       for (const n of neighbors(city)) {
         const c = at(n, z);
-        const top = c.y + r * 0.64 - h;
-        const dx = clusterShift(c.x, top, w, h, r, [town]);
-        expect(hit({ x: c.x + dx - w / 2, y: top, w, h }, town), `neighbour ${JSON.stringify(n)}`).toBe(false);
+        const { dx, top } = clusterOffset(c.x, c.y, w, h, r, [banner, town]);
+        const box = { x: c.x + dx - w / 2, y: top, w, h };
+        expect(hit(box, town) || hit(box, banner), `neighbour ${JSON.stringify(n)}`).toBe(false);
+      }
+    });
+    it(`improvement focal art clears city banner, zoom ${z}`, () => {
+      const hw = r * IMPROVEMENT_CORE_HW, hh = r * IMPROVEMENT_CORE_HH;
+      for (const n of neighbors(city)) {
+        const c = at(n, z);
+        const off = improvementOffset(c.x, c.y, r, [banner, town]);
+        const box = { x: c.x + off.dx - hw, y: c.y + off.dy - hh, w: hw * 2, h: hh * 2 };
+        expect(hit(box, banner), `neighbour ${JSON.stringify(n)}`).toBe(false);
       }
     });
     it(`natural wonder bonus badges, zoom ${z}`, () => {
@@ -54,8 +65,6 @@ describe('marks keep clear of a neighbouring town', () => {
       const L = wonderBadgeLayout(r, (text, font) => text.length * font * 0.75);
       for (const yieldsOn of [false, true]) for (const n of neighbors(city)) {
         const c = at(n, z);
-        // The city's banner sits over the top of its own hex: the badge must also keep clear of it.
-        const banner = { x: at(city, z).x - r * 1.4, y: at(city, z).y - r * 1.5, w: r * 2.8, h: r * 0.9 };
         const b = wonderBadgeAt(c.x, c.y, r, L, yieldsOn, [town, banner]);
         expect(b, `neighbour ${JSON.stringify(n)}, yields ${yieldsOn}`).toBeDefined();
         const box = { x: b!.x - L.width / 2, y: b!.y - L.height / 2, w: L.width, h: L.height };
