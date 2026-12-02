@@ -435,7 +435,7 @@ fn exact_gold_purchase_succeeds_under_negative_net_income() {
     let seller_before = s.player(SELLER).gold;
     let order = Order::BuyCity { city: target };
     assert!(
-        rules::validate_orders(s, BYZ, &[order.clone()]).is_empty(),
+        rules::validate_orders(s, BYZ, std::slice::from_ref(&order)).is_empty(),
         "validated at exact quoted price"
     );
     let (next, events) = step(s, &[(BYZ, vec![order])]);
