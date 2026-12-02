@@ -21,23 +21,24 @@ it('ships a painted form for every resource improvement and reuses painted Farm 
   expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
 });
 
-it('places improvement art clear of a metropolis banner and keeps a readable minimum size when a hamlet banner spans the hex', () => {
+it('places improvement art clear of a metropolis banner and omits it when a hamlet banner leaves no readable clear pocket', () => {
   const r = 45, cx0 = 400, cy0 = 300;
   // Metropolis banner sits high enough that a full readable pocket exists below it on NE/NW ring-1 hexes.
   const metroBanner = { x: cx0 - 75, y: cy0 - r * 2.8, w: 150, h: r * 1.2 };
-  // Hamlet banner sits right across the middle of the NE/NW hex: must not shrink the art to a speck.
+  // Hamlet banner sits right across the middle of the NE/NW hex: omit rather than drawing hidden under the banner.
   const hamletBanner = { x: cx0 - 75, y: cy0 - r * 2.0, w: 150, h: r * 1.25 };
   for (const dx of [-r * 0.866, r * 0.866]) {
     const x = cx0 + dx, y = cy0 - r * 1.5;
     const clearLayout = improvementLayout(x, y, r, [metroBanner]);
-    expect(clearLayout.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
-    const box = improvementBounds(clearLayout.x, clearLayout.y, clearLayout.size);
+    expect(clearLayout).not.toBeNull();
+    expect(clearLayout!.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
+    const box = improvementBounds(clearLayout!.x, clearLayout!.y, clearLayout!.size);
     const overlaps = box.x + box.w > metroBanner.x && box.x < metroBanner.x + metroBanner.w
       && box.y + box.h > metroBanner.y && box.y < metroBanner.y + metroBanner.h;
     expect(overlaps).toBe(false);
 
     const crowded = improvementLayout(x, y, r, [hamletBanner]);
-    expect(crowded.size).toBeGreaterThanOrEqual(improvementSize(r) * MIN_IMPROVEMENT_SCALE);
+    expect(crowded).toBeNull();
   }
 });
 

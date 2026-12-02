@@ -157,7 +157,7 @@ export function foldedBonuses(tiles: readonly LensTile[], cam: Camera, width: nu
  * away from the cover, by the overlap plus a small gap, at most a quarter of the hex radius `r` so it stays on its own tile.
  */
 export function clusterShift(x: number, top: number, w: number, h: number, r: number, covers: readonly Rect[]): number {
-  const gap = 2;
+  const gap = 4;
   let dx = 0;
   for (const t of covers) {
     if (top >= t.y + t.h || top + h <= t.y) continue;
@@ -172,16 +172,18 @@ const HEX_HALF_W = Math.sqrt(3) / 2;
 
 /** Minimum readable scale for a yield cluster displaced around a city banner. */
 export const MIN_CLUSTER_SCALE = 0.72;
+/** Minimum clearance (CSS px) between a yield cluster and a city banner so it never reads as a banner row. */
+export const CLUSTER_BANNER_GAP = 4;
 
 /**
  * Cluster placement (`dx`, `top` y, and optional `scale` in `[MIN_CLUSTER_SCALE, 1]`): starts at the bottom of the
  * hex and slides sideways off neighbouring towns; if a wide cover (such as a city banner across a north-east or
- * north-west ring-1 tile) still overlaps it, tries below, above, and to the outer side of the hex so every yield
- * icon remains unobstructed. When a banner fills the middle of the hex at normal zooms, rises to the top vertex
- * notch (like resource medallions) or sits flush below the meter row rather than falling back under the banner.
+ * north-west ring-1 tile) still overlaps it, places the cluster cleanly inside its own hex with at least
+ * `CLUSTER_BANNER_GAP` (4 px) clearance from every cover, preferring lower/mid-hex pockets over the top edge so
+ * it never joins the neighbouring row.
  */
 export function clusterOffset(x: number, cy: number, w: number, h: number, r: number, covers: readonly Rect[]): { dx: number; top: number; scale: number } {
-  const gap = 2;
+  const gap = CLUSTER_BANNER_GAP;
   const baseTop = cy + r * 0.64 - h;
   const baseDx = clusterShift(x, baseTop, w, h, r, covers);
   const overlaps = (cx: number, top: number, cw: number, ch: number) =>
@@ -190,7 +192,8 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
   const blocking = overlaps(x + baseDx, baseTop, w, h);
   if (!blocking.length) return { dx: baseDx, top: baseTop, scale: 1 };
 
-  const hexTop = cy - r * 0.98, hexBot = cy + r * 0.94;
+  // Keep the cluster inside its own hex body (never on the -1.0r top vertex joining the ring-2 row).
+  const hexTop = cy - r * 0.74, hexBot = cy + r * 0.92;
   const near = covers.filter((c) => x + r + gap > c.x && x - r - gap < c.x + c.w && hexBot + gap > c.y && hexTop - gap < c.y + c.h);
   const halfWAt = (yMid: number) => {
     const a = Math.abs(yMid - cy);
@@ -199,10 +202,10 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
     return a <= r * 0.5 ? full : Math.max(r * 0.35, full * ((r - a) / (r * 0.5)));
   };
 
-  const findClearInRow = (top: number, sw: number, sh: number): number | null => {
+  const findClearInRow = (top: number, sw: number, sh: number, fullWidth = false): number | null => {
     const shiftDx = clusterShift(x, top, sw, sh, r, covers);
     if (!overlaps(x + shiftDx, top, sw, sh).length) return shiftDx;
-    const hw = Math.max(sw / 2, halfWAt(top + sh / 2));
+    const hw = Math.max(sw / 2, fullWidth ? r * HEX_HALF_W * 0.96 : halfWAt(top + sh / 2));
     let xSpans: [number, number][] = [[x - hw, x + hw]];
     for (const c of covers) {
       if (top + sh + gap <= c.y || top - gap >= c.y + c.h) continue;
@@ -226,42 +229,53 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
     return bestCx !== null && !overlaps(bestCx, top, sw, sh).length ? bestCx - x : null;
   };
 
-  // Pass 1: strictly inside the hex (`[hexTop, hexBot]`), preferring full scale.
-  for (const scale of [1, 0.84, MIN_CLUSTER_SCALE]) {
-    const sw = w * scale, sh = h * scale;
-    const tryTops: number[] = [];
-    for (const b of near) {
-      const below = b.y + b.h + gap;
-      if (below >= hexTop && below + sh <= hexBot) tryTops.push(below);
-      const above = b.y - gap - sh;
-      if (above >= hexTop && above + sh <= hexBot) tryTops.push(above);
-    }
-    tryTops.push(cy + r * 0.64 - sh, cy - sh / 2);
-
-    for (const top of tryTops) {
-      if (top < hexTop || top + sh > hexBot) continue;
-      const dx = findClearInRow(top, sw, sh);
-      if (dx !== null) return { dx, top, scale };
+  // Pass 1: lower/mid-hex pockets first (below a banner or beside a cover), across readable scales,
+  // before trying upper-hex pockets so a ring-1 cluster stays visually anchored to its own hex.
+  const lowerTops = (sh: number) => [
+    ...near.map((b) => b.y + b.h + gap),
+    cy + r * 0.64 - sh,
+    cy - sh / 2,
+    hexBot - sh,
+    ...near.map((b) => b.y + (b.h - sh) / 2),
+  ];
+  const upperTops = (sh: number) => [
+    ...near.map((b) => b.y - gap - sh),
+    ...near.map((b) => b.y),
+    hexTop,
+  ];
+  for (const getTops of [lowerTops, upperTops]) {
+    for (const scale of [1, 0.84, MIN_CLUSTER_SCALE]) {
+      const sw = w * scale, sh = h * scale;
+      for (const top of getTops(sh)) {
+        if (top < hexTop || top + sh > hexBot) continue;
+        const dx = findClearInRow(top, sw, sh);
+        if (dx !== null) return { dx, top, scale };
+      }
     }
   }
 
-  // Pass 2: a wide banner spans the middle of a ring-1 hex at normal zoom so neither band fits strictly inside
-  // `[-0.98r, +0.94r]`. Place flush above the banner (into the top vertex notch, like resource medallions) or flush
-  // below its meter row — picking whichever sits closer to the hex centre — so the cluster is never hidden under it.
+  // Pass 2: if no pocket fits at `[hexTop, hexBot]` (e.g. a very wide banner + damaged bar at small zoom),
+  // try full-hex-width rows below/above/beside the blocking covers, keeping the top inside `cy - r * 0.80`
+  // so the cluster never climbs onto the top vertex or joins the ring-2 row.
   const scale = MIN_CLUSTER_SCALE;
   const sw = w * scale, sh = h * scale;
   const minY = Math.min(...blocking.map((c) => c.y));
   const maxY = Math.max(...blocking.map((c) => c.y + c.h));
-  const aboveTop = minY - gap - sh;
   const belowTop = maxY + gap;
-  const ordered = Math.abs(aboveTop + sh / 2 - cy) <= Math.abs(belowTop + sh / 2 - cy)
-    ? [aboveTop, belowTop]
-    : [belowTop, aboveTop];
-  for (const top of ordered) {
-    const dx = findClearInRow(top, sw, sh);
+  const aboveTop = Math.max(cy - r * 0.80, minY - gap - sh);
+  const pass2Tops = [
+    ...near.map((b) => b.y + b.h + gap),
+    belowTop,
+    aboveTop,
+    ...near.map((b) => Math.max(cy - r * 0.80, b.y - gap - sh)),
+    cy - sh / 2,
+    hexTop,
+  ];
+  for (const top of pass2Tops) {
+    const dx = findClearInRow(top, sw, sh, true);
     if (dx !== null) return { dx, top, scale };
   }
-  return { dx: baseDx, top: ordered[0], scale };
+  return { dx: baseDx, top: belowTop, scale };
 }
 
 /** Screen rects of the icon clusters in view (none zoomed out, where they are dots), so a callout can be placed clear of them. */

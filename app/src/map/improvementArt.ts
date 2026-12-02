@@ -97,10 +97,11 @@ export const MIN_IMPROVEMENT_SCALE = 0.5;
 /**
  * Choose a position and drawn size for an improvement inside its hex so its opaque bounds stay clear of
  * neighbouring city banners and painted town covers when a readable pocket (`>= MIN_IMPROVEMENT_SCALE * full`)
- * exists. When a banner spans so much of a ring-1 hex that no readable clear pocket fits, keeps a readable size
- * nudged away from the banner rather than shrinking to an unreadable speck.
+ * exists. Returns `null` when a banner spans so much of a ring-1 hex that no readable clear pocket fits
+ * (e.g. NE/NW tiles under an own-city banner at normal zoom 0.9–1.25): we omit the painting rather than
+ * drawing it hidden under the banner, while the tile's yield cluster and hover card still show the improvement.
  */
-export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } {
+export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } | null {
   const full = improvementSize(r);
   if (!covers.length) return { x, y, size: full };
   const gap = 2;
@@ -158,18 +159,7 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
     }
   }
 
-  if (best) return best;
-
-  // No clear pocket of readable size exists: keep a readable painting (`0.85 * full`) rather than a speck,
-  // nudged gently toward the open outer/vertical side away from the blocking cover.
-  const fallbackSize = full * 0.85;
-  const fullBox = improvementBounds(x, y, full);
-  const blocking = near.filter((c) => rectsOverlap(fullBox, c, gap));
-  if (!blocking.length) return { x, y, size: fallbackSize };
-  const b = blocking[0];
-  const dx = x >= b.x + b.w / 2 ? r * 0.14 : -r * 0.14;
-  const dy = y <= b.y + b.h / 2 ? -r * 0.12 : r * 0.12;
-  return { x: x + dx, y: y + dy, size: fallbackSize };
+  return best;
 }
 
 /** Unit miniatures need a quiet patch of ground so their class and owner stay legible. */
@@ -249,15 +239,16 @@ function drawTerrainImprovement(
   ctx.restore();
 }
 
-/** Draw after terrain, before resource medallions, unit miniatures and city banners. */
-export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): void {
+/** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
+export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
   const r = HEX_SIZE * cam.zoom;
-  if (improvementDetail(r) !== 'art') return;
+  if (improvementDetail(r) !== 'art') return [];
   const W = view.width;
   const units = new Map<number, number>();
   for (const u of view.units) { const k = tileIndex(u.pos, W, view.height); units.set(k, (units.get(k) ?? 0) + 1); }
   const cities = new Set(view.cities.map((c) => tileIndex(c.pos, W, view.height)));
   const size = improvementSize(r);
+  const displaced: Rect[] = [];
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
@@ -271,7 +262,9 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const img = hasPainted ? improvementImage(stem, size * dpr) : null;
     if (hasPainted && !img) continue;
     const layout = covers.length ? improvementLayout(x, y, r, covers) : { x, y, size };
+    if (!layout) continue;
     const ax = layout.x, ay = layout.y, drawSize = layout.size;
+    if (ax !== x || ay !== y || drawSize < size) displaced.push(improvementBounds(ax, ay, drawSize));
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
@@ -307,4 +300,5 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     ctx.restore();
   }
   ctx.restore();
+  return displaced;
 }

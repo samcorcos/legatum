@@ -506,8 +506,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const mapCovers = [...bannerCovers, ...townCovers];
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers));
-  else drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
+  let displacedImpCovers: Rect[] = [];
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers); });
+  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
@@ -541,9 +542,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   });
   // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
   // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
-  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, mapCovers, tokenCovers) : new Set<number>();
+  const yieldCovers = displacedImpCovers.length ? [...mapCovers, ...displacedImpCovers] : mapCovers;
+  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
   const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
-  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', mapCovers);
+  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.
@@ -1540,35 +1542,41 @@ function barHurt(c: CityView, hpNow: number): boolean {
   return bar.value < bar.max;
 }
 
-/** A named banner's block (plate, meters, siege or damage bar) for a city centred at `p`, in screen px. */
-/** Exact banner + meters + damage cover geometry used by `bannerBlock` (exported so clearance tests share one source of truth). */
+/** Exact union cover of a city's banner plate, damage/siege bar, and meters strip (shared by `bannerBlock` and clearance tests). */
 export function bannerCoverLayout(
   p: { x: number; y: number },
   hexPx: number,
   townScale: number,
-  plate: { w: number; h: number; ay: number },
-  metersH: number,
+  plate: { x: number; y: number; w: number; h: number } | { w: number; h: number; ay: number },
+  metersSize: { w: number; h: number },
   damageH: number,
 ): { y: number; cover: Rect } {
+  const metersH = metersSize.h > 0 ? metersSize.h + 1 : 0;
   // The complete banner block moves above the roof; the town footprint stays on its hex.
   const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
+  const px = 'x' in plate ? plate.x : Math.round(p.x - plate.w / 2);
+  const py = 'y' in plate ? plate.y : Math.round(y - plate.ay);
+  const metersLeft = metersSize.w > 0 ? Math.round(p.x - metersSize.w / 2) : px;
+  const left = Math.min(px, metersLeft);
+  const right = Math.max(px + plate.w, metersSize.w > 0 ? metersLeft + metersSize.w : px + plate.w);
   return {
     y,
     cover: {
-      x: Math.round(p.x - plate.w / 2),
-      y: Math.round(y - plate.ay),
-      w: plate.w,
+      x: left,
+      y: py,
+      w: right - left,
       h: plate.h + damageH + metersH,
     },
   };
 }
 
 function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>, townScale: number) {
-  const metersH = meters.length ? bannerMetersSize(look, meters, dpr).h + 1 : 0;
+  const metersSize = meters.length ? bannerMetersSize(look, meters, dpr) : { w: 0, h: 0 };
+  const metersH = metersSize.h > 0 ? metersSize.h + 1 : 0;
   const damageH = siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0;
   const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
   const rect = bannerRect(look, spec, p.x, y, fs, dpr);
-  return { y, cover: { ...rect, h: rect.h + damageH + metersH } };
+  return bannerCoverLayout(p, hexPx, townScale, rect, metersSize, damageH);
 }
 
 /**
