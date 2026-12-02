@@ -91,8 +91,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
       if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
-      const selector = target.name === 'queueTech' ? '[data-testid="tree-queue"], [data-testid="tree-ask-queue"], [data-testid="research-now"]' : '[data-testid="research-now"], [data-testid="tree-ask-queue"]';
-      return modal?.querySelector<HTMLElement>(selector) ?? node;
+      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
+      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
     }
   }
 }

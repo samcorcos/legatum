@@ -82,6 +82,16 @@ it.each([false, true])('guides selection then the actual research or path action
   fireEvent.click(pick(later.dataset.tech!)!); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
+it('rings Add to queue rather than Research now when both inspector actions exist', () => {
+  const [first, second] = view.research.available;
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech]} schedule={[]} goal={null} locked={false}
+    onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  const target = { kind: 'control' as const, name: 'queueTech' as const, value: second.tech };
+  fireEvent.click(targetElement(target)!);
+  expect(screen.getByTestId('research-now')).toBeTruthy();
+  expect(targetElement(target)).toBe(screen.getByTestId('tree-queue'));
+});
+
 it('finds real unit action buttons on mounted panels', () => {
   const original = view.units.find((u) => u.owner === view.me && u.military)!;
   const unit: UnitView = { ...original, kind: 'Spearman', military: true, ranged: 3, range: 2 };

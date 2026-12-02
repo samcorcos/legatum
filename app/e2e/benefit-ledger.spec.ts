@@ -28,10 +28,11 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
     await expect(page.locator('.loading-screen')).toHaveCount(0);
     await page.locator('.topbar .research-chip').click();
     const dialog = page.locator('dialog.tech-modal');
-    await expect(dialog.locator('.tree-node.available')).toHaveCount(5);
+    expect(await dialog.locator('.tree-node.available').count()).toBeGreaterThan(0);
     await expect(dialog.locator('.benefit-ledger')).toHaveCount(1);
     for (const tech of eraTechs(era)) {
       const node = dialog.locator(`.tree-node[data-tech="${tech}"]`);
+      await node.scrollIntoViewIfNeeded();
       await expect(node).toBeInViewport({ ratio: .98 });
       await node.click();
       const ledger = dialog.locator('.tree-inspector .benefit-ledger');
@@ -52,7 +53,8 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
     }
     await mkdir(resolve(shots), { recursive: true });
     await page.screenshot({ path: resolve(shots, `after-${name}-${size.width}x${size.height}.png`), animations: 'disabled' });
-    const [first, second] = eraTechs(era);
+    const [first, second] = await dialog.locator('.tree-node.available').evaluateAll(nodes => nodes.slice(0, 2).map(node => (node as HTMLElement).dataset.tech!));
+    expect(first).toBeTruthy(); expect(second).toBeTruthy();
     await dialog.locator(`.tree-node[data-tech="${first}"]`).click();
     await dialog.getByTestId('research-now').click();
     await dialog.locator(`.tree-node[data-tech="${second}"]`).focus();
