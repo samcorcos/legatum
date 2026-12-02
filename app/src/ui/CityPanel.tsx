@@ -45,7 +45,7 @@ import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { ProgressBar } from './ProgressBar';
-import { claimSummary, growthProgress, territoryCounts, yieldsText } from '../cityProgress';
+import { claimSummary, growthProgress, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -653,13 +653,15 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     // "+2 Production when built" (the number already includes a known upgrade), "+2 Production and +1 Iron supply when built" on the improvement of a strategic deposit,
     // or "+1 Food when built · Later: Irrigated Farm with Crop Rotation, +1 Food".
     const impGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
+    const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
+    const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource) ? `+${supplyPerMine(view.players.find((p) => p.id === view.me)?.faction)} ${RESOURCE_INFO[preview.resource].name} supply` : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
     const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(o.wonder.lost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
-      gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
+      terrainChange ? `This tile: ${terrainChange}` : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
     const against = owner ? pieceAgainst(owner.faction, o.item) : null;
@@ -673,7 +675,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const fullCopy = cardText === description ? description : `${cardText} ${description}`;
     const hallDetail = o.item.kind === 'Building' && o.item.building === 'YamRelayStation' ? hallCardText() : null;
     const detail = [fullCopy, effect, hallDetail, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
-    const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')} · one in the world${rivalBuilders.length ? `, also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
+    const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')} · one in the world${rivalBuilders.length ? `, also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase;
     const card = <>
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}

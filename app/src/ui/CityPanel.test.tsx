@@ -695,6 +695,7 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
   expect(farmCard).not.toBeNull();
   expect(farmCard.textContent).not.toContain('Choose its tile on the map');
   expect(farmCard.textContent).toMatch(/· \d+ to improve/);
+  expect(farmCard.textContent).toContain('Food 2 → 3');
   act(() => { farmCard.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
   expect(useGame.getState().improve.hover).toEqual(nearGrass);
 
