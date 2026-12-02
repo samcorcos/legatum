@@ -90,8 +90,7 @@ or spends Gold. A move, wait, skip or upgrade replaces it; a manual ranged shot 
 
 **UI**: click/drag to move; clicking an enemy at Peace opens the full-screen Declare War plate, never a silent
 attack; ranged click-to-target with range check; Sleep/Found/Disband/Upgrade/Skip
-each issue one order. Production/research queues (city-panel code, not inspected): Shift-click
-queues a technology (Guide, Controls: "Research: click / Shift+click", `app/src/ui/GuideContent.tsx`). **One purchase per city per
+each issue one order. In Research, select a technology and use the inspector's Research, Add to queue or Queue path action (`app/src/ui/TechTree.tsx`). **One purchase per city per
 turn**, an item (`economy.rs::buy_blocker`, `City::last_purchase_turn`).
 
 **Advisor UI** (`crates/wasm/src/lib.rs::advisor_orders_json`, `app/src/ui/advisorModel.ts::advisorSuggestion`): recommends Hard's plan from the seat's own fogged view, explains only, and shows one card and one gilt ring; it never submits orders. It is not computed while its card is hidden (a takeover, the Guide, a paused game; `ui/Advisor.tsx`). One-time lessons: Welcome (turn 1), Turn report (after it), then "How to win" on turn 3 (`advisorModel.ts::howToWin`: the team's VP target held for `HOLD_TURNS` turns, the most VP at the turn limit, the four ways to score; ring on the rivals table of the Victory race, `Advisor.tsx::targetElement` case `race`).

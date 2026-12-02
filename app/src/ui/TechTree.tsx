@@ -74,6 +74,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
   const missing = choice && index < 0 && !known ? missingBefore(r, queue, choice) : [];
+  const missingText = `${missing.length} earlier ${missing.length === 1 ? 'technology' : 'technologies'}`;
   const slot = schedule[index];
   const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, queue, choice), view.economy.science_per_turn.total, view.turn) : [];
   const arrival = pathSchedule.at(-1)?.arrivalTurn;
@@ -125,13 +126,13 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       {choice && option && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{known ? 'Researched' : index === 0 ? 'Researching now · 1' : index > 0 ? `Research order · ${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`}</span><h3>{TECH_NAME[choice]}</h3>
           {!known && <p>{option.cost.total} Science · {duration(slot?.turns ?? option.turns)}{!option.researchable && index < 0 ? ' once started' : ''}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : ''}</p>}
-        {!!missing.length && <p className="tree-path-notice">Requires {missing.length} earlier technologies. {arrival ? `Path completes about turn ${arrival}.` : 'Needs Science to finish.'} Preview only.</p>}
+          {!!missing.length && <p className="tree-path-notice">Requires {missingText}. {arrival ? `The path finishes around turn ${arrival}.` : 'The path needs Science to finish.'}</p>}
         </div>
         <div className="tree-detail-scroll">
           <h4>What you gain</h4><BenefitLedger entries={entries} faction={faction} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these discoveries</h4><p>{directMissing.map(t => TECH_NAME[t]).join(', ')}</p></section>}
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older discoveries</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
-          {!!missing.length && <div className="tree-path-preview" data-testid="tree-ask"><h4>Before you can research this</h4><p>Finish {missing.length} earlier technologies. This path is not queued yet.</p><ol start={queue.length + 1}>{[...missing, choice].map(t => <li key={t}>{TECH_NAME[t]}</li>)}</ol></div>}
+          {!!missing.length && <div className="tree-path-preview" data-testid="tree-ask"><h4>Before you can research this</h4><p>Finish {missingText}. This path is not queued yet.</p><ol start={queue.length + 1}>{[...missing, choice].map(t => <li key={t}>{TECH_NAME[t]}</li>)}</ol></div>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
           {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? option.turns : pathSchedule.at(-1)?.turns ?? null} /></details>}
           {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `T${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
