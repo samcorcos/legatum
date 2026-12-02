@@ -679,6 +679,7 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
   state.terrain[tileIndex(nearGrass, state.width, state.height)] = 'Grassland';
   state.terrain[tileIndex(farGrass, state.width, state.height)] = 'Grassland';
   state.owner[tileIndex(farGrass, state.width, state.height)] = 0;
+  state.tileCity[tileIndex(farGrass, state.width, state.height)] = city.id;
   state.players[0].techs = [...new Set([...state.players[0].techs, 'Irrigation' as const])];
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
