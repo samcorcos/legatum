@@ -126,7 +126,6 @@
    "bytes": 932681,
    "sha256": "47106fc167e7e68ffc9115594314529107ff20fb57ccf54bf95c63153af220c5"
   },
-
   {
    "path": "app/src/assets/units/cataphract-source.png",
    "bytes": 991406,
@@ -2431,6 +2430,51 @@
    "path": "docs/design/unit-art/samples/pikeman-64.png",
    "bytes": 3642,
    "sha256": "2626d1dfc95ac23e6f69c9292038f956386c43d9f7e578db568f869415b3ddeb"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-bletchleypark.png",
+   "bytes": 1862558,
+   "sha256": "befa5dbff787161a463ac525264690ee687ca655f661497f7ec67f02ddf7caa6"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-fab18.png",
+   "bytes": 1089244,
+   "sha256": "2cee84536225083a5fa5cb5ed81353faae9c2a3d7af4999f1b447f26a39600e1"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-grandcanal.png",
+   "bytes": 1996683,
+   "sha256": "48a9fa9086c44d65106f229bbfa652f2dbd802fca48e57e6c886fc9a07e8465e"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-highlandparkfordplant.png",
+   "bytes": 1958409,
+   "sha256": "dc4dd78937ffeff3979ff8c1edb69d9c17cd9455ca714450c1573b4aff176272"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-kennedyspacecenter.png",
+   "bytes": 1508243,
+   "sha256": "0936dc98c04eab347cde8bc669883aaaece0df4bad5e59ece17b63bcf2077343"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-maribdam.png",
+   "bytes": 1674922,
+   "sha256": "ceb5a30055563386432fb41701dbf61573542957f24411bf6deca37f020fe10e"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-suezcanal.png",
+   "bytes": 1755404,
+   "sha256": "ca4908c8d119f54905f781bc44faf7721dd6432e8c0390b2551f1bb1b7bdfff6"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/building-venetianarsenal.png",
+   "bytes": 1905342,
+   "sha256": "a589e5a659b1c5080ab9c553fd670beffd139756b867384e9b21356baf275ddb"
+  },
+  {
+   "path": "docs/design/unlock-art/masters/goal-royaltomb.png",
+   "bytes": 1691068,
+   "sha256": "512a81e72694f150a8dcefaa71a65b258499d8ead5a0be27482f0d9402c972d3"
   },
   {
    "path": "docs/design/unlock-art/samples/a-irrigation-128.png",

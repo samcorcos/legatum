@@ -4,7 +4,7 @@ Direction A, chosen by the user on 2026-10-11 (`docs/design/unlock-art/`): every
 
 ## Files
 
-Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transparent (RGBA, corners fully transparent). The 1024 px masters and the exact prompt for each painting are in `docs/design/unlock-art/masters/`. Contact sheets: `docs/design/unlock-art/buildings.png`, `buildings-2.png` and `tiles-effects.png`.
+Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transparent (RGBA, corners fully transparent). The exact prompt for each painting is in `docs/design/unlock-art/masters/`; the 1024 px PNG masters belong there too but live outside git (`tools/art/sources-manifest.json`): fetch them with `python3 tools/art/fetch-sources.py --all` before regrading. Contact sheets: `docs/design/unlock-art/buildings.png`, `buildings-2.png` and `tiles-effects.png`.
 
 | Slug | What |
 | --- | --- |
