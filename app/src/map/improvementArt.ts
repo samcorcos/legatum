@@ -264,7 +264,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const layout = covers.length ? improvementLayout(x, y, r, covers) : { x, y, size };
     if (!layout) continue;
     const ax = layout.x, ay = layout.y, drawSize = layout.size;
-    if (ax !== x || ay !== y || drawSize < size) displaced.push(improvementBounds(ax, ay, drawSize));
+    if (drawSize < size && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);

@@ -74,18 +74,25 @@ describe('marks keep clear of a neighbouring town', () => {
         for (const n of neighbors(city)) {
           const c = at(n, z);
           const imp = improvementLayout(c.x, c.y, r, [b, town]);
-          const displaced = imp && (imp.x !== c.x || imp.y !== c.y || imp.size < fullImp)
+          const displaced = imp && imp.size < fullImp && imp.y < c.y - r * 0.15
             ? [improvementBounds(imp.x, imp.y, imp.size)]
             : [];
           const covers = [b, town, ...displaced];
-          const { dx, top, scale } = clusterOffset(c.x, c.y, w, h, r, covers);
-          expect(scale).toBeGreaterThanOrEqual(MIN_CLUSTER_SCALE);
-          const box = { x: c.x + dx - (w * scale) / 2, y: top, w: w * scale, h: h * scale };
-          expect(hit(box, town), `town overlap on ${JSON.stringify(n)}`).toBe(false);
-          expect(hit(box, b, CLUSTER_BANNER_GAP - 0.1), `banner <4px gap on ${JSON.stringify(n)}`).toBe(false);
-          for (const d of displaced) expect(hit(box, d), `displaced painting overlap on ${JSON.stringify(n)}`).toBe(false);
-          // Stays inside its own hex body (never climbs onto the -1.0r top vertex joining the ring-2 row).
-          expect(top, `top vertex climb on ${JSON.stringify(n)}`).toBeGreaterThanOrEqual(c.y - r * 0.81);
+          const pos = clusterOffset(c.x, c.y, w, h, r, covers);
+          if (pos) {
+            const { dx, top, scale } = pos;
+            expect(scale).toBeGreaterThanOrEqual(MIN_CLUSTER_SCALE);
+            const box = { x: c.x + dx - (w * scale) / 2, y: top, w: w * scale, h: h * scale };
+            expect(hit(box, town), `town overlap on ${JSON.stringify(n)}`).toBe(false);
+            expect(hit(box, b, CLUSTER_BANNER_GAP - 0.1), `banner <4px gap on ${JSON.stringify(n)}`).toBe(false);
+            for (const d of displaced) expect(hit(box, d), `displaced painting overlap on ${JSON.stringify(n)}`).toBe(false);
+            // Strictly inside its own hex body (never on the -1.0r top vertex or spilling into the row below).
+            expect(top, `top vertex climb on ${JSON.stringify(n)}`).toBeGreaterThanOrEqual(c.y - r * 0.75);
+            expect(top + h * scale, `bottom spill on ${JSON.stringify(n)}`).toBeLessThanOrEqual(c.y + r * 0.95);
+          } else {
+            // Only northern ring-1 neighbours under a wide banner may omit the cluster; E/W/SE/SW always fit in-hex.
+            expect(n.r, `unexpected cluster omission on ${JSON.stringify(n)}`).toBeLessThan(city.r);
+          }
         }
       }
     });

@@ -128,7 +128,9 @@ function clusterRect(tile: LensTile, cam: Camera, width: number, height: number,
   const fit = fittedCluster(tile.yields ?? [], r, bonus);
   if (!fit) return undefined;
   const { cluster } = fit;
-  const { dx, top, scale } = clusterOffset(x, cy, cluster.width, cluster.height, r, covers);
+  const pos = clusterOffset(x, cy, cluster.width, cluster.height, r, covers);
+  if (!pos) return undefined;
+  const { dx, top, scale } = pos;
   const w = cluster.width * scale, h = cluster.height * scale;
   return { x: x + dx - w / 2, y: top, w, h };
 }
@@ -176,13 +178,15 @@ export const MIN_CLUSTER_SCALE = 0.72;
 export const CLUSTER_BANNER_GAP = 4;
 
 /**
- * Cluster placement (`dx`, `top` y, and optional `scale` in `[MIN_CLUSTER_SCALE, 1]`): starts at the bottom of the
+ * Cluster placement (`dx`, `top` y, and `scale` in `[MIN_CLUSTER_SCALE, 1]`): starts at the bottom of the
  * hex and slides sideways off neighbouring towns; if a wide cover (such as a city banner across a north-east or
- * north-west ring-1 tile) still overlaps it, places the cluster cleanly inside its own hex with at least
- * `CLUSTER_BANNER_GAP` (4 px) clearance from every cover, preferring lower/mid-hex pockets over the top edge so
- * it never joins the neighbouring row.
+ * north-west ring-1 tile) still overlaps it, places the cluster strictly inside its own hex body
+ * (`[cy - 0.74r, cy + 0.94r]`) with at least `CLUSTER_BANNER_GAP` (4 px) clearance from every cover, preferring
+ * lower/mid-hex pockets over the top edge. Returns `null` when no clear in-hex pocket fits (e.g. a north
+ * ring-1 tile spanned by an own-city banner at normal zoom 0.9–1.25): we omit the cluster rather than drawing
+ * it on a neighbouring tile, and the tile card still shows every yield.
  */
-export function clusterOffset(x: number, cy: number, w: number, h: number, r: number, covers: readonly Rect[]): { dx: number; top: number; scale: number } {
+export function clusterOffset(x: number, cy: number, w: number, h: number, r: number, covers: readonly Rect[]): { dx: number; top: number; scale: number } | null {
   const gap = CLUSTER_BANNER_GAP;
   const baseTop = cy + r * 0.64 - h;
   const baseDx = clusterShift(x, baseTop, w, h, r, covers);
@@ -192,8 +196,8 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
   const blocking = overlaps(x + baseDx, baseTop, w, h);
   if (!blocking.length) return { dx: baseDx, top: baseTop, scale: 1 };
 
-  // Keep the cluster inside its own hex body (never on the -1.0r top vertex joining the ring-2 row).
-  const hexTop = cy - r * 0.74, hexBot = cy + r * 0.92;
+  // Keep the cluster strictly inside its own hex body (never on the -1.0r top vertex or spilling into the row below).
+  const hexTop = cy - r * 0.74, hexBot = cy + r * 0.94;
   const near = covers.filter((c) => x + r + gap > c.x && x - r - gap < c.x + c.w && hexBot + gap > c.y && hexTop - gap < c.y + c.h);
   const halfWAt = (yMid: number) => {
     const a = Math.abs(yMid - cy);
@@ -229,7 +233,7 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
     return bestCx !== null && !overlaps(bestCx, top, sw, sh).length ? bestCx - x : null;
   };
 
-  // Pass 1: lower/mid-hex pockets first (below a banner or beside a cover), across readable scales,
+  // Lower/mid-hex pockets first (below a banner or beside a cover), across readable scales,
   // before trying upper-hex pockets so a ring-1 cluster stays visually anchored to its own hex.
   const lowerTops = (sh: number) => [
     ...near.map((b) => b.y + b.h + gap),
@@ -243,39 +247,20 @@ export function clusterOffset(x: number, cy: number, w: number, h: number, r: nu
     ...near.map((b) => b.y),
     hexTop,
   ];
-  for (const getTops of [lowerTops, upperTops]) {
-    for (const scale of [1, 0.84, MIN_CLUSTER_SCALE]) {
-      const sw = w * scale, sh = h * scale;
-      for (const top of getTops(sh)) {
-        if (top < hexTop || top + sh > hexBot) continue;
-        const dx = findClearInRow(top, sw, sh);
-        if (dx !== null) return { dx, top, scale };
+  for (const fullWidth of [false, true]) {
+    for (const getTops of [lowerTops, upperTops]) {
+      for (const scale of [1, 0.84, MIN_CLUSTER_SCALE]) {
+        const sw = w * scale, sh = h * scale;
+        for (const top of getTops(sh)) {
+          if (top < hexTop || top + sh > hexBot) continue;
+          const dx = findClearInRow(top, sw, sh, fullWidth);
+          if (dx !== null) return { dx, top, scale };
+        }
       }
     }
   }
 
-  // Pass 2: if no pocket fits at `[hexTop, hexBot]` (e.g. a very wide banner + damaged bar at small zoom),
-  // try full-hex-width rows below/above/beside the blocking covers, keeping the top inside `cy - r * 0.80`
-  // so the cluster never climbs onto the top vertex or joins the ring-2 row.
-  const scale = MIN_CLUSTER_SCALE;
-  const sw = w * scale, sh = h * scale;
-  const minY = Math.min(...blocking.map((c) => c.y));
-  const maxY = Math.max(...blocking.map((c) => c.y + c.h));
-  const belowTop = maxY + gap;
-  const aboveTop = Math.max(cy - r * 0.80, minY - gap - sh);
-  const pass2Tops = [
-    ...near.map((b) => b.y + b.h + gap),
-    belowTop,
-    aboveTop,
-    ...near.map((b) => Math.max(cy - r * 0.80, b.y - gap - sh)),
-    cy - sh / 2,
-    hexTop,
-  ];
-  for (const top of pass2Tops) {
-    const dx = findClearInRow(top, sw, sh, true);
-    if (dx !== null) return { dx, top, scale };
-  }
-  return { dx: baseDx, top: belowTop, scale };
+  return null;
 }
 
 /** Screen rects of the icon clusters in view (none zoomed out, where they are dots), so a callout can be placed clear of them. */
@@ -325,7 +310,9 @@ export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly Le
     // A bonus that cannot fold here is the wonder pill's to show (foldedBonuses): the icons draw without it.
     const fitted = fittedCluster(tile.yields ?? [], r, tile.bonus) ?? fittedCluster(tile.yields ?? [], r)!;
     // Bottom-centre of the hex (pointy-top), clear of the bottom vertex, slid aside off towns or moved clear of city banners.
-    const { dx, top, scale } = clusterOffset(cx, cy, fitted.cluster.width, fitted.cluster.height, r, covers);
+    const pos = clusterOffset(cx, cy, fitted.cluster.width, fitted.cluster.height, r, covers);
+    if (!pos) continue;
+    const { dx, top, scale } = pos;
     const size = fitted.size * scale;
     const cluster = scale < 1 ? yieldCluster(tile.yields ?? [], size, tile.bonus) : fitted.cluster;
     const oy = top + cluster.height / 2;
