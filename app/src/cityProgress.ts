@@ -76,6 +76,12 @@ export function yieldsText(y: Yields): string {
   return parts.length ? parts.join(', ') : 'no yield';
 }
 
+/** Changed yields as before → after (e.g. "Food 2 → 4"). */
+export function yieldChangeText(before: Yields, after: Yields): string {
+  const parts = YIELD_NAMES.filter(([k]) => after[k] !== before[k]).map(([k, name]) => `${name} ${before[k]} → ${after[k]}`);
+  return parts.length ? parts.join(', ') : 'no yield change';
+}
+
 /**
  * Population is territory: each growth claims the city's next tile (`next_claim` on CityDetail), so
  * the growth bar is the territory bar. Names the tile and its ring, and what it adds, or says it

@@ -120,7 +120,7 @@ function fittedCluster(yields: readonly LensYield[], r: number, bonus?: YieldKin
 }
 
 /** Where a tile's cluster sits on screen (its rect), or undefined when it is not drawn or (with `bonus`) cannot fold. */
-function clusterRect(tile: LensTile, cam: Camera, width: number, height: number, mapWidth: number, towns: readonly Rect[], bonus = tile.bonus): Rect | undefined {
+function clusterRect(tile: LensTile, cam: Camera, width: number, height: number, mapWidth: number, covers: readonly Rect[], bonus = tile.bonus): Rect | undefined {
   const r = HEX_SIZE * cam.zoom;
   const x = (centerX(tile.index, mapWidth) - cam.x) * cam.zoom + width / 2;
   const cy = (centerY(tile.index, mapWidth) - cam.y) * cam.zoom + height / 2;
@@ -128,8 +128,11 @@ function clusterRect(tile: LensTile, cam: Camera, width: number, height: number,
   const fit = fittedCluster(tile.yields ?? [], r, bonus);
   if (!fit) return undefined;
   const { cluster } = fit;
-  const top = cy + r * 0.64 - cluster.height, dx = clusterShift(x, top, cluster.width, cluster.height, r, towns);
-  return { x: x + dx - cluster.width / 2, y: top, w: cluster.width, h: cluster.height };
+  const pos = clusterOffset(x, cy, cluster.width, cluster.height, r, covers);
+  if (!pos) return undefined;
+  const { dx, top, scale } = pos;
+  const w = cluster.width * scale, h = cluster.height * scale;
+  return { x: x + dx - w / 2, y: top, w, h };
 }
 
 /**
@@ -137,13 +140,13 @@ function clusterRect(tile: LensTile, cam: Camera, width: number, height: number,
  * the hex, and no unit counter (`units`, screen rects) sits on the cluster. Every other wonder tile keeps its pill, which
  * steps clear of counters or draws above them, so the bonus is always readable and always shown exactly once.
  */
-export function foldedBonuses(tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, towns: readonly Rect[] = [], units: readonly Rect[] = []): Set<number> {
+export function foldedBonuses(tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, covers: readonly Rect[] = [], units: readonly Rect[] = []): Set<number> {
   const out = new Set<number>();
   if (yieldDetail(HEX_SIZE * cam.zoom) !== 'icons') return out;
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (const tile of tiles) {
     if (!tile.bonus) continue;
-    const rect = clusterRect(tile, cam, width, height, mapWidth, towns);
+    const rect = clusterRect(tile, cam, width, height, mapWidth, covers);
     // A counter's rank chip hangs below its square (half its height again), plus the clear gap the pill keeps (wonderBadgeAt).
     const pad = Math.max(4, HEX_SIZE * cam.zoom * 0.12);
     if (rect && !units.some((u) => hit({ x: u.x - pad, y: u.y - pad, w: u.w + pad * 2, h: u.h * 1.5 + pad * 2 }, rect))) out.add(tile.index);
@@ -152,13 +155,13 @@ export function foldedBonuses(tiles: readonly LensTile[], cam: Camera, width: nu
 }
 
 /**
- * How far a cluster at `x` (its centre) slides sideways to keep clear of a neighbouring town's art (`towns`, screen rects):
- * away from the town, by the overlap plus a small gap, at most a quarter of the hex radius `r` so it stays on its own tile.
+ * How far a cluster at `x` (its centre) slides sideways to keep clear of a neighbouring town's art (`covers`, screen rects):
+ * away from the cover, by the overlap plus a small gap, at most a quarter of the hex radius `r` so it stays on its own tile.
  */
-export function clusterShift(x: number, top: number, w: number, h: number, r: number, towns: readonly Rect[]): number {
-  const gap = 2;
+export function clusterShift(x: number, top: number, w: number, h: number, r: number, covers: readonly Rect[]): number {
+  const gap = 4;
   let dx = 0;
-  for (const t of towns) {
+  for (const t of covers) {
     if (top >= t.y + t.h || top + h <= t.y) continue;
     const left = x + dx - w / 2, right = x + dx + w / 2;
     if (right + gap <= t.x || left - gap >= t.x + t.w) continue;
@@ -167,21 +170,114 @@ export function clusterShift(x: number, top: number, w: number, h: number, r: nu
   return Math.max(-r * 0.25, Math.min(r * 0.25, dx));
 }
 
+const HEX_HALF_W = Math.sqrt(3) / 2;
+
+/** Minimum readable scale for a yield cluster displaced around a city banner. */
+export const MIN_CLUSTER_SCALE = 0.72;
+/** Minimum clearance (CSS px) between a yield cluster and a city banner so it never reads as a banner row. */
+export const CLUSTER_BANNER_GAP = 4;
+
+/**
+ * Cluster placement (`dx`, `top` y, and `scale` in `[MIN_CLUSTER_SCALE, 1]`): starts at the bottom of the
+ * hex and slides sideways off neighbouring towns; if a wide cover (such as a city banner across a north-east or
+ * north-west ring-1 tile) still overlaps it, places the cluster strictly inside its own hex body
+ * (`[cy - 0.74r, cy + 0.94r]`) with at least `CLUSTER_BANNER_GAP` (4 px) clearance from every cover, preferring
+ * lower/mid-hex pockets over the top edge. Returns `null` when no clear in-hex pocket fits (e.g. a north
+ * ring-1 tile spanned by an own-city banner at normal zoom 0.9–1.25): we omit the cluster rather than drawing
+ * it on a neighbouring tile, and the tile card still shows every yield.
+ */
+export function clusterOffset(x: number, cy: number, w: number, h: number, r: number, covers: readonly Rect[]): { dx: number; top: number; scale: number } | null {
+  const gap = CLUSTER_BANNER_GAP;
+  const baseTop = cy + r * 0.64 - h;
+  const baseDx = clusterShift(x, baseTop, w, h, r, covers);
+  const overlaps = (cx: number, top: number, cw: number, ch: number) =>
+    covers.filter((c) => cx + cw / 2 + gap > c.x && cx - cw / 2 - gap < c.x + c.w && top + ch + gap > c.y && top - gap < c.y + c.h);
+
+  const blocking = overlaps(x + baseDx, baseTop, w, h);
+  if (!blocking.length) return { dx: baseDx, top: baseTop, scale: 1 };
+
+  // Keep the cluster strictly inside its own hex body (never on the -1.0r top vertex or spilling into the row below).
+  const hexTop = cy - r * 0.74, hexBot = cy + r * 0.94;
+  const near = covers.filter((c) => x + r + gap > c.x && x - r - gap < c.x + c.w && hexBot + gap > c.y && hexTop - gap < c.y + c.h);
+  const halfWAt = (yMid: number) => {
+    const a = Math.abs(yMid - cy);
+    if (a >= r) return r * 0.35;
+    const full = r * HEX_HALF_W * 0.96;
+    return a <= r * 0.5 ? full : Math.max(r * 0.35, full * ((r - a) / (r * 0.5)));
+  };
+
+  const findClearInRow = (top: number, sw: number, sh: number, fullWidth = false): number | null => {
+    const shiftDx = clusterShift(x, top, sw, sh, r, covers);
+    if (!overlaps(x + shiftDx, top, sw, sh).length) return shiftDx;
+    const hw = Math.max(sw / 2, fullWidth ? r * HEX_HALF_W * 0.96 : halfWAt(top + sh / 2));
+    let xSpans: [number, number][] = [[x - hw, x + hw]];
+    for (const c of covers) {
+      if (top + sh + gap <= c.y || top - gap >= c.y + c.h) continue;
+      const next: [number, number][] = [];
+      for (const [lx, rx] of xSpans) {
+        if (rx + gap <= c.x || lx - gap >= c.x + c.w) { next.push([lx, rx]); continue; }
+        const rightStart = Math.max(lx, c.x + c.w + gap);
+        if (rx - rightStart >= sw) next.push([rightStart, rx]);
+        const leftEnd = Math.min(rx, c.x - gap);
+        if (leftEnd - lx >= sw) next.push([lx, leftEnd]);
+      }
+      xSpans = next;
+      if (!xSpans.length) break;
+    }
+    if (!xSpans.length) return null;
+    let bestCx: number | null = null;
+    for (const [lx, rx] of xSpans) {
+      const cx = Math.max(lx + sw / 2, Math.min(rx - sw / 2, x));
+      if (bestCx === null || Math.abs(cx - x) < Math.abs(bestCx - x)) bestCx = cx;
+    }
+    return bestCx !== null && !overlaps(bestCx, top, sw, sh).length ? bestCx - x : null;
+  };
+
+  // Lower/mid-hex pockets first (below a banner or beside a cover), across readable scales,
+  // before trying upper-hex pockets so a ring-1 cluster stays visually anchored to its own hex.
+  const lowerTops = (sh: number) => [
+    ...near.map((b) => b.y + b.h + gap),
+    cy + r * 0.64 - sh,
+    cy - sh / 2,
+    hexBot - sh,
+    ...near.map((b) => b.y + (b.h - sh) / 2),
+  ];
+  const upperTops = (sh: number) => [
+    ...near.map((b) => b.y - gap - sh),
+    ...near.map((b) => b.y),
+    hexTop,
+  ];
+  for (const fullWidth of [false, true]) {
+    for (const getTops of [lowerTops, upperTops]) {
+      for (const scale of [1, 0.84, MIN_CLUSTER_SCALE]) {
+        const sw = w * scale, sh = h * scale;
+        for (const top of getTops(sh)) {
+          if (top < hexTop || top + sh > hexBot) continue;
+          const dx = findClearInRow(top, sw, sh, fullWidth);
+          if (dx !== null) return { dx, top, scale };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 /** Screen rects of the icon clusters in view (none zoomed out, where they are dots), so a callout can be placed clear of them. */
-export function yieldClusterRects(tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, towns: readonly Rect[] = []): Rect[] {
+export function yieldClusterRects(tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, covers: readonly Rect[] = []): Rect[] {
   const r = HEX_SIZE * cam.zoom;
   if (yieldDetail(r) !== 'icons') return [];
   const rects: Rect[] = [];
   for (const tile of tiles) {
     if (!tile.yields?.length && !tile.bonus) continue;
-    const rect = clusterRect(tile, cam, width, height, mapWidth, towns) ?? clusterRect(tile, cam, width, height, mapWidth, towns, undefined);
+    const rect = clusterRect(tile, cam, width, height, mapWidth, covers) ?? clusterRect(tile, cam, width, height, mapWidth, covers, undefined);
     if (rect && rect.w > 0) rects.push(rect);
   }
   return rects;
 }
 
 /** Draw every yield tile's cluster. Runs before units, cities and routes so they stay on top. */
-export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, heavyRim = false, towns: readonly Rect[] = [],
+export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, heavyRim = false, covers: readonly Rect[] = [],
   /** The 3D map: each tile's centre on screen (null off camera) and the hex radius in px, instead of the 2D camera. */
   at?: (index: number) => { x: number; y: number } | null, hexPx?: number) {
   const r = hexPx ?? HEX_SIZE * cam.zoom;
@@ -212,10 +308,15 @@ export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly Le
       continue;
     }
     // A bonus that cannot fold here is the wonder pill's to show (foldedBonuses): the icons draw without it.
-    const { cluster, size } = fittedCluster(tile.yields ?? [], r, tile.bonus) ?? fittedCluster(tile.yields ?? [], r)!;
-    // Bottom-centre of the hex (pointy-top), clear of the bottom vertex, slid aside off a neighbouring town's walls.
-    const oy = cy + r * 0.64 - cluster.height / 2;
-    const x = cx + clusterShift(cx, oy - cluster.height / 2, cluster.width, cluster.height, r, towns);
+    const fitted = fittedCluster(tile.yields ?? [], r, tile.bonus) ?? fittedCluster(tile.yields ?? [], r)!;
+    // Bottom-centre of the hex (pointy-top), clear of the bottom vertex, slid aside off towns or moved clear of city banners.
+    const pos = clusterOffset(cx, cy, fitted.cluster.width, fitted.cluster.height, r, covers);
+    if (!pos) continue;
+    const { dx, top, scale } = pos;
+    const size = fitted.size * scale;
+    const cluster = scale < 1 ? yieldCluster(tile.yields ?? [], size, tile.bonus) : fitted.cluster;
+    const oy = top + cluster.height / 2;
+    const x = cx + dx;
     for (const m of cluster.marks) {
       if (m.tag !== undefined) {
         drawBonusTag(ctx, x + m.x, oy + m.y, m.kind, !!m.tagIcon, dpr, look);

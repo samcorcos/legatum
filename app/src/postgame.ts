@@ -5,6 +5,7 @@ import { ageName, ARMY_RULE, ERA_NAMES, FACTION_GOAL, itemName, theName } from '
 import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
+import { pluralPeople } from './plural';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
 export type Metric = 'vp' | 'cities' | 'population' | 'science' | 'gold' | 'army';
@@ -106,7 +107,6 @@ export interface PostGame {
   partial: boolean;
 }
 
-const pluralName = (name: string) => /^(Mongols|Celts)\b/.test(name);
 
 /** One series of one empire, cut short after it fell (a fallen empire's line ends where it died). */
 export function seriesOf(history: GameHistory, metric: Metric, id: PlayerId): number[] {
@@ -228,7 +228,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Eliminated': {
       const name = nameOf(c.player);
-      return { ...base, icon: 'ui-cross', text: name === 'You' ? 'Your empire fell' : `${name} ${pluralName(name) ? 'were' : 'was'} eliminated`, who: [c.player], tone: yoursP(c.player) ? 'against' : 'neutral', yours: yoursP(c.player) };
+      return { ...base, icon: 'ui-cross', text: name === 'You' ? 'Your empire fell' : `${name} ${pluralPeople(name) ? 'were' : 'was'} eliminated`, who: [c.player], tone: yoursP(c.player) ? 'against' : 'neutral', yours: yoursP(c.player) };
     }
     case 'HoldStarted': {
       const name = teamName(c.team);

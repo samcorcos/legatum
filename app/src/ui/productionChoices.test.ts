@@ -67,6 +67,8 @@ it('explains a population gate with the growth forecast, or what to do when not 
   expect(unavailableText(college, 'Hymnal', 2, { state: 'growing', turns: 3 }, 'University').line).toBe('Needs 5 population · Hymnal has 2; next growth in 3 turns');
   const hydro: UnavailableOption = { item: { kind: 'Building', building: 'Mill' }, cost: 100, reason: 'Requires Granary', production_banked: 0 };
   expect(unavailableText(hydro, 'Hymnal', 2, null, 'Mill')).toMatchObject({ line: 'Build Granary here first', growth: null });
+  const lab: UnavailableOption = { item: { kind: 'Building', building: 'ResearchLab' }, cost: 360, reason: 'Requires University', production_banked: 0 };
+  expect(unavailableText(lab, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: build a University here first.");
 });
 it('labels progress by whose it is', () => {
   expect(progressText(15, 0, 78, true)).toBe('15/78 so far');

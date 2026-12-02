@@ -30,6 +30,7 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { FAIL_FEE_PERCENT, keepPhrase, renameSeats } from './buyCity';
+import { pluralPeople } from './plural';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -1583,12 +1584,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.player, false),
       });
     }
-    case 'PlayerEliminated':
-      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${who(ctx, e.player)} has been eliminated`, {
+    case 'PlayerEliminated': {
+      const name = who(ctx, e.player);
+      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`, {
         players: [e.player],
         weight: 2,
         tone: toneFor(e.player, false),
       });
+    }
     case 'VictoryHoldStarted': {
       // Public to everyone, so no player filter hides it: good for the team itself, bad for its rivals, neutral for its allies.
       const own = e.team === ctx.teamId, ally = !own && !!ctx.allied?.(e.team);

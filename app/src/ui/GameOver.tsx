@@ -9,6 +9,7 @@ import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { postGame } from '../postgame';
 import { GameReveal, type RevealTone } from './GameReveal';
 import { PostGameReport } from './PostGameReport';
+import { pluralPeople } from '../plural';
 import './gameOver.css';
 import { Cinematic } from '../celebrate/Cinematic';
 import { momentFilm, finishMomentFilm, type MomentFilm } from '../celebrate/momentFilms';
@@ -21,11 +22,11 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   const you = winner.members.length > 1 ? 'Your team' : 'You';
   const name = !neutral && winner.isMine ? you : winner.label;
   if (tracks.every((t) => t === winner || !t.alive)) {
-    const plural = name === 'You' || name.includes(' & ') || /^(Mongols|Celts)(?:\b| ·)/.test(name);
+    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
     return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
   }
   if (gameWon !== undefined && /\bholds the last capital\b/.test(gameWon)) {
-    const plural = name === 'You' || name.includes(' & ') || /^(Mongols|Celts)(?:\b| ·)/.test(name);
+    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
     return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or razed.`;
   }
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
