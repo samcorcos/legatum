@@ -38,6 +38,7 @@
 .advisor-seal { display: inline-flex; flex: none; }
 
 .advisor-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.advisor-card p.advisor-detail { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--gilt); }
 .advisor-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .advisor-foot { display: flex; align-items: baseline; gap: 12px; margin-left: auto; font-size: 11px; color: var(--ink-2); }
 .advisor-count { font-variant-numeric: lining-nums tabular-nums; }

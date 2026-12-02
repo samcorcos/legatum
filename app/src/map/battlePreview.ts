@@ -1,5 +1,4 @@
-// The battle forecast for the selected unit at a target tile, shared by the 2D and the 3D map so both show the
-// same cards: the forecast, a city assault's pooled fight, and a mounted archer's shot beside its charge.
+// The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, and a mounted archer's shot beside its charge.
 import { useMemo } from 'react';
 import type { AlongsideAttack, BattleForecast, CityAssaultForecast, Hex, Order, PlayerView, UnitView } from '../types';
 import type { GameClient } from '../client';

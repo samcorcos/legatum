@@ -1,4 +1,4 @@
-// The map's tile pickers, shared by the 2D and the 3D map so both light the same tiles and say the same thing:
+// The map's tile pickers:
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useMemo } from 'react';

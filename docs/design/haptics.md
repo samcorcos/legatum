@@ -87,4 +87,4 @@ At most 10 battle sounds a turn, chosen by consequence in the order collapse, de
 
 Music follows the listener's era as well as its people: tracks marked `eras` in the manifest play only then (the 0 A.D. music in eras 1 to 3, the FreeCol and Unknown Horizons music in eras 4 and 5, the Battle for Wesnoth music in eras 6 and 7, the Warzone 2100 music in eras 8 and 9), except a people's opening track, which stays in rotation all game. A new era never cuts the track that is playing.
 
-The land and sea loop is one hook, `map/useLandSound.ts`, used by both the 2D and the 3D map. Battle sound is scheduled by the 2D map only, because the 3D map does not draw battles yet; when it does, it calls `playBattleSounds(battleSoundCues(plan), elapsed)` against its own animation clock.
+The land and sea loop is one hook, `map/useLandSound.ts`. Battle sound is scheduled by the map against its battle animation clock (`playBattleSounds(battleSoundCues(plan), elapsed)`).

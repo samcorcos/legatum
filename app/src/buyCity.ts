@@ -39,11 +39,6 @@ export const queuedBuy = (orders: readonly Order[]): Extract<Order, { type: 'Buy
 export const withBuy = (orders: readonly Order[], city: number): Order[] =>
   [...orders.filter((o) => o.type !== 'BuyCity'), { type: 'BuyCity', city }];
 
-/** The Gold a queued purchase spends. */
-export function offerGold(view: Pick<PlayerView, 'me'> & Partial<Pick<PlayerView, 'city_buys'>>, o: Extract<Order, { type: 'BuyCity' }>): number {
-  return myCityBuy(view, o.city)?.price ?? 0;
-}
-
 /** Drop the queued purchase. */
 export const withoutBuy = (orders: readonly Order[]): Order[] => orders.filter((o) => o.type !== 'BuyCity');
 

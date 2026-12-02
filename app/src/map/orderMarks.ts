@@ -1,4 +1,4 @@
-// What the map marks on units and city banners from the player's queued orders. Shared by the 2D and 3D maps.
+// What the map marks on units and city banners from the player's queued orders.
 import type { CityBuildFocus, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { UNIT_ACTIONS, orderUnit, pendingProduction } from '../orders';
