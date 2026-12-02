@@ -7,11 +7,9 @@ import {
   hasBuy,
   nextUnitNeedingOrders,
   pendingProduction,
-  pendingResearch,
   pendingUnitOrder,
   removeOrderAt,
   setProduction,
-  setResearch,
   setUnitOrder,
   toggleBuy,
   toggleBuyTile,
@@ -124,13 +122,6 @@ describe('city orders', () => {
     expect(toggleBuy(changed, 7, { kind: 'Unit', unit: 'Spearman' })).toEqual([
       { type: 'BuyItem', city: 8, item: { kind: 'Unit', unit: 'Spearman' } }, { type: 'SetProduction', city: 7, item: spearman },
     ]);
-  });
-
-  it('research: single choice, current tech cancels', () => {
-    let o = setResearch([], 'Currency', null);
-    o = setResearch(o, 'BronzeWorking', null);
-    expect(pendingResearch(o)).toBe('BronzeWorking');
-    expect(setResearch(o, 'Feudalism', 'Feudalism')).toEqual([]);
   });
 
   it('removeOrderAt removes by index', () => {

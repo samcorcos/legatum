@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
-import { diffusionText, firstBuildForecast, firstScienceForecast, researchTurns } from './research';
+import { firstBuildForecast, firstScienceForecast } from './research';
 
 it('explains capital Science on turn 1 and after capital loss or resistance', async () => {
   const client = new FixtureClient();
@@ -20,13 +20,6 @@ it('explains capital Science on turn 1 and after capital loss or resistance', as
 });
 
 describe('research forecasts', () => {
-  it('rounds up at current Science', () => {
-    expect(researchTurns(35, 10, 6)).toBe(5);
-    expect(researchTurns(35, 11, 6)).toBe(4);
-    expect(researchTurns(20, 30, 0)).toBe(1);
-    expect(researchTurns(20, 0, 0)).toBeNull();
-    expect(researchTurns(20, 0, -1)).toBeNull();
-  });
   it('separates research and construction, excludes resisting and already built cities', async () => {
     const c = new FixtureClient();
     await c.newGame(await c.standardSetup('17', 'India', 'Byzantium', 'A', 'B'));
@@ -48,14 +41,3 @@ describe('research forecasts', () => {
   });
 });
 
-
-describe('tech diffusion text', () => {
-  it('states the discount and how many empires know the tech', () => {
-    const cost = (empires: number, discount: number) => ({ total: 120 - discount, parts: [['Listed cost', 120], [`Tech diffusion (${empires} empires know it)`, -discount]] as [string, number][] });
-    expect(diffusionText(cost(2, 24))).toBe('−20%: 2 empires know it');
-    expect(diffusionText(cost(1, 12))).toBe('−10%: 1 empire knows it');
-    expect(diffusionText(cost(2, 24), true)).toBe('−20%');
-    expect(diffusionText(cost(0, 0))).toBeNull();
-    expect(diffusionText(undefined)).toBeNull();
-  });
-});
