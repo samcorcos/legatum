@@ -1,0 +1,5 @@
+Model: Gemini image generation (Antigravity generate_image), 2026-12-02
+Reference: barbarian-mechanised-infantry-panel.png (targeted edit: opaque dusty glass + plain slatted grille with no badge)
+Pipeline: tools/art/unit-art.py --edge-key
+
+Edit this exact hand-painted tabletop wargame miniature on a pale cream circular miniature base, isolated on a completely flat solid pure magenta (#FF00FF) studio background with zero drop shadow outside the base. Keep the exact same weathered sand-tan pickup truck technical, standing bearded raider gunner with blood-red waist sash and red cloth tied to the roll bar, mounted heavy machine gun, and circular base. Make ONLY two targeted fixes: (1) paint the truck's windshield and side cab windows as opaque dusty dark-slate tinted glass with subtle dust streaks and reflections — completely solid and opaque with zero pink or magenta showing through the glass; (2) replace the front radiator grille with a plain horizontal slatted dark-iron grille with NO logo, NO oval badge, and NO maker emblem of any kind. Crisp hand-painted miniature detail matching the reference.
