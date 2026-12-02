@@ -773,15 +773,6 @@ pub fn attacks_in_melee(kind: UnitKind) -> bool {
     unit_stats(kind).ranged == 0 || unit_class(kind) == Some(UnitClass::Mounted)
 }
 
-pub fn class_name(class: UnitClass) -> &'static str {
-    match class {
-        UnitClass::Melee => "Melee line",
-        UnitClass::Ranged => "Ranged",
-        UnitClass::Mounted => "Mounted",
-        UnitClass::Air => "Air",
-    }
-}
-
 /// The era (0-based, `crate::eras`) a unit belongs to: the era of the technology that unlocks it,
 /// or Ancient for units available from the start.
 pub fn unit_era_tier(kind: UnitKind) -> u8 {
