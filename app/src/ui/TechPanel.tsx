@@ -2,9 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
-import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { effectiveResearchQueue, pendingResearchQueue, setResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
-import { editQueue } from './ResearchQueue';
 import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
@@ -71,15 +70,16 @@ export function TechPanel() {
   const locked = view.finished || observerActive;
   const complete = knownCount === catalog.length;
   const schedule = queueSchedule(r, queue, science, view.turn);
+  const editQueue = (techs: TechId[]) => editOrders((o) => setResearchQueue(o, techs, r), 'queue');
   const researchNow = (tech: TechId) => {
     if (locked || queue[0] === tech) return;
-    editQueue(view, legalQueue(r, researchFirst(queue, tech)));
+    editQueue(legalQueue(r, researchFirst(queue, tech)));
   };
-  const remove = (tech: TechId) => { if (!locked) editQueue(view, removeFromQueue(r, queue, tech)); };
+  const remove = (tech: TechId) => { if (!locked) editQueue(removeFromQueue(r, queue, tech)); };
   // The tree's Queue: a later technology goes in behind every technology it waits for.
   const queueOnTree = (tech: TechId) => {
     if (locked || queue.includes(tech)) return;
-    editQueue(view, queueThrough(r, queue, tech));
+    editQueue(queueThrough(r, queue, tech));
   };
   const goalOrder = orders?.findLast((o) => o.type === 'SetResearchGoal');
   const goal = goalOrder?.type === 'SetResearchGoal' ? goalOrder.tech : r.goal ?? null;
@@ -116,7 +116,7 @@ export function TechPanel() {
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue(view, [])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

@@ -1,11 +1,11 @@
 // What a city is working toward, read from the core's forecasts (CityDetail). The city panel, the
 // map banners and the turn report all read these, so the numbers agree everywhere. Nothing here
 // forecasts on its own.
-import { sameItem, TERRAIN_NAME, WORK_RADIUS } from './data';
+import { sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
 import { bearing } from './empires';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
-import type { CityDetail, CityView, Hex, PlayerView, ProductionItem, ProductionStall, Yields } from './types';
+import type { CityDetail, CityView, Faction, Hex, PlayerView, ProductionItem, ProductionStall, Terrain, Yields } from './types';
 
 type GrowthState = 'growing' | 'starving' | 'stagnant' | 'shortage' | 'resisting';
 
@@ -80,6 +80,27 @@ export function yieldsText(y: Yields): string {
 export function yieldChangeText(before: Yields, after: Yields): string {
   const parts = YIELD_NAMES.filter(([k]) => after[k] !== before[k]).map(([k, name]) => `${name} ${before[k]} → ${after[k]}`);
   return parts.length ? parts.join(', ') : 'no yield change';
+}
+
+/** Before → after yield forecast for building a bare-terrain improvement on a tile (with Egypt Nile rounding). */
+export function terrainYieldChange(
+  faction: Faction | undefined,
+  terrain: Terrain | null | undefined,
+  gain: Yields,
+): string | null {
+  if (!faction || !terrain) return null;
+  const rawBefore = terrainYieldsFor(faction, terrain);
+  const before = nileYields(faction, rawBefore);
+  const after = nileYields(faction, {
+    food: rawBefore.food + gain.food,
+    production: rawBefore.production + gain.production,
+    gold: rawBefore.gold + gain.gold,
+    science: rawBefore.science + gain.science,
+  });
+  if (before.food === after.food && before.production === after.production && before.gold === after.gold && before.science === after.science) {
+    return null;
+  }
+  return yieldChangeText(before, after);
 }
 
 /**

@@ -4,7 +4,7 @@ Direction A, chosen by the user on 2026-10-11 (`docs/design/unlock-art/`): every
 
 ## Files
 
-Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transparent (RGBA, corners fully transparent). The 1024 px masters and the exact prompt for each painting are in `docs/design/unlock-art/masters/`. Contact sheets: `docs/design/unlock-art/buildings.png`, `buildings-2.png` and `tiles-effects.png`.
+Each slug has `<slug>-256.png`, `<slug>-128.png` and `<slug>-64.png`, all transparent (RGBA, corners fully transparent). The exact prompt for each painting is in `docs/design/unlock-art/masters/`; the nine 1254 px PNG masters (eight buildings and the Royal Tomb goal) belong there too but live outside git (`tools/art/sources-manifest.json`): before regrading, fetch one with `python3 tools/art/fetch-sources.py docs/design/unlock-art/masters/<stem>.png`. Unlike most `docs/design` files, these nine are in the public archive, so anyone can fetch them with `LEGATUM_ART_SOURCES_URL` set as in CONTRIBUTING ("Art masters"). Contact sheets: `docs/design/unlock-art/buildings.png`, `buildings-2.png` and `tiles-effects.png`.
 
 | Slug | What |
 | --- | --- |

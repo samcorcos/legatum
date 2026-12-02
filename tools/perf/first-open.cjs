@@ -6,6 +6,7 @@
 // that fetches a lot or settles slowly, so a slow first open is caught before a player sees it.
 //   node tools/perf/first-open.cjs --dist app/dist --save out/perf-save-40.json --turn 41 [--out first-open.json]
 //     [--mbps 10] [--latency 40] [--wait 6000] [--dpr 2] [--files: also list every file each screen fetched]
+//     [--screens research_tree,war_declaration: open only these]
 // A save: cargo run --release -q -p legatum-wasm --example turn_profile -- 45 7000001 csv out/o.jsonl 40:out/perf-save-40.json
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -38,22 +39,26 @@ function serve() {
 // Each screen: how to open it and what proves it is open. A screen that cannot be opened in this save is skipped and says so.
 const SCREENS = [
   { name: 'research_tree', open: (p) => p.locator('.topbar .research-chip').click(), ready: 'dialog.tech-modal .tech-tree' },
-  { name: 'research_cards', open: async (p) => { await p.locator('.topbar .research-chip').click(); await p.getByTestId('research-view-era').click(); }, ready: 'dialog.tech-modal .research-scroll' },
   { name: 'city', open: (p) => p.evaluate(() => { const s = window.legatum.getState(); const c = s.views[s.seat].cities.find((x) => x.owner === s.views[s.seat].me); s.select({ kind: 'city', id: c.id }); }), ready: '.city-panel' },
   { name: 'cities_list', open: (p) => p.getByTestId('cities-button').click(), ready: '[role="dialog"], dialog[open]' },
   { name: 'diplomacy', open: (p) => p.evaluate(() => window.legatum.setState({ diplomacyOpen: true })), ready: '.diplomacy-panel' },
+  // Peace talks: a save at turn 40 rarely has a War, let alone an offer, so the opener writes one into the seat's
+  // view (a War with a met empire and its Peace offer). Only pictures are measured; no order is sent.
   { name: 'peace_offer', open: (p) => p.evaluate(() => {
     const s = window.legatum.getState(), v = s.views[s.seat];
-    const offer = v.diplomacy.proposals.find((x) => (x.kind ?? 'Peace') === 'Peace' && (x.needs ?? []).includes(v.team));
-    if (!offer) throw Error('no incoming Peace offer in this save');
-    window.legatum.setState({ diplomacyTakeover: { mode: 'offer', id: offer.id } });
-  }), ready: '[data-testid="peace-talks"]' },
+    window.__probeViews ??= s.views;
+    const team = withWar(s, v);
+    const now = window.legatum.getState(), w = now.views[now.seat];
+    const id = 900001;
+    const proposals = [...w.diplomacy.proposals, { id, kind: 'Peace', from: team, to: w.team, proposer: w.players.find((x) => x.team === team).id,
+      created_turn: w.turn, respond_by: w.turn + 3, relation_version: 0, consents: [team], needs: [w.team] }];
+    window.legatum.setState({ views: now.views.map((x, i) => i === now.seat ? { ...w, diplomacy: { ...w.diplomacy, proposals } } : x) });
+    window.legatum.setState({ diplomacyTakeover: { mode: 'offer', id } });
+  }), ready: '[data-testid="peace-talks"]', restore: true },
   { name: 'peace_terms', open: (p) => p.evaluate(() => {
     const s = window.legatum.getState(), v = s.views[s.seat];
-    const war = v.diplomacy.relations.find((r) => r.state === 'War' && (r.a === v.team || r.b === v.team));
-    if (!war) throw Error('no War for Peace terms in this save');
-    window.legatum.setState({ diplomacyTakeover: { mode: 'terms', team: war.a === v.team ? war.b : war.a } });
-  }), ready: '[data-testid="peace-talks"]' },
+    window.legatum.setState({ diplomacyTakeover: { mode: 'terms', team: withWar(s, v) } });
+  }), ready: '[data-testid="peace-talks"]', restore: true },
   { name: 'war_declaration', open: (p) => p.evaluate(() => {
     const s = window.legatum.getState(), v = s.views[s.seat];
     const peace = v.diplomacy.relations.find((r) => r.state !== 'War' && (r.a === v.team || r.b === v.team));
@@ -79,6 +84,23 @@ const SCREENS = [
     localStorage.removeItem('legatum.research-view.v1');
   }, { game, turn });
 
+  // `withWar`: the team of a met empire this seat is at War with, writing that War into the view when the save has none.
+  await page.addInitScript(() => {
+    window.withWar = (s, v) => {
+      const mine = (r) => r.a === v.team || r.b === v.team;
+      const war = v.diplomacy.relations.find((r) => r.state === 'War' && mine(r));
+      if (war) return war.a === v.team ? war.b : war.a;
+      const peace = v.diplomacy.relations.find((r) => mine(r));
+      if (!peace) throw Error('no met empire in this save');
+      const team = peace.a === v.team ? peace.b : peace.a;
+      window.__probeViews ??= s.views;
+      const diplomacy = { ...v.diplomacy, relations: v.diplomacy.relations.map((r) => r === peace ? { ...r, state: 'War' } : r) };
+      window.__probeView = { ...v, diplomacy };
+      window.legatum.setState({ views: s.views.map((x, i) => i === s.seat ? window.__probeView : x) });
+      return team;
+    };
+  });
+
   let inflight = 0, log = [];
   page.on('request', (r) => { inflight++; log.push({ url: r.url(), type: r.resourceType(), bytes: 0 }); });
   const end = async (r, failed) => {
@@ -96,21 +118,28 @@ const SCREENS = [
   await page.waitForTimeout(wait);
 
   const result = { mbps, latency, wait_ms: wait, dpr, screens: {} };
-  for (const screen of SCREENS) {
+  const only = arg('screens')?.split(',');
+  for (const screen of SCREENS.filter((x) => !only || only.includes(x.name))) {
     log = [];
     const t0 = Date.now();
     try {
       await screen.open(page);
-      await page.locator(screen.ready).first().waitFor({ timeout: 8000 });
+      // Checked every frame in the page: Playwright's own wait backs off to half-second polls, which read a screen that
+      // opens in 300 ms as 800 ms.
+      await page.waitForFunction((sel) => [...document.querySelectorAll(sel)].some((el) => el.getClientRects().length), screen.ready, { polling: 'raf', timeout: 8000 });
     } catch (e) {
       result.screens[screen.name] = { skipped: String(e.message).split('\n')[0].slice(0, 120) };
       for (let i = 0; i < 4; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
       continue;
     }
     // Settled: every picture in the page has loaded and nothing has been in flight for half a second.
+    // The first moment with no picture loading is timed every frame in the page; the loop then waits for quiet.
+    const PENDING = () => [...document.images].filter((i) => i.isConnected && i.getClientRects().length && !i.complete).length;
+    const LOADED = () => ![...document.images].some((i) => i.isConnected && i.getClientRects().length && !i.complete);
     let quiet = 0, settled = null;
+    await page.waitForFunction(LOADED, null, { polling: 'raf', timeout: 30000 }).then(() => { settled = Date.now() - t0; }, () => {});
     while (Date.now() - t0 < 30000) {
-      const pending = await page.evaluate(() => [...document.images].filter((i) => i.isConnected && i.getClientRects().length && !i.complete).length);
+      const pending = await page.evaluate(PENDING);
       if (!pending && settled === null) settled = Date.now() - t0;
       if (pending) settled = null;
       quiet = !pending && inflight <= 0 ? quiet + 1 : 0;
@@ -129,6 +158,7 @@ const SCREENS = [
       oversize: oversize.length, oversize_examples: [...new Map(oversize.map((o) => [o.file, o])).values()].slice(0, 5),
     };
     for (let i = 0; i < 4; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+    if (screen.restore) await page.evaluate(() => { if (window.__probeViews) window.legatum.setState({ views: window.__probeViews, diplomacyTakeover: null }); window.__probeViews = window.__probeView = undefined; });
   }
   console.log(JSON.stringify(result, null, 1));
   if (out) fs.writeFileSync(out, JSON.stringify(result));

@@ -7,6 +7,7 @@ Three tiers of faction marks, one per use:
 | File | Size | Use |
 | --- | --- | --- |
 | `raster/crest-<faction>-512.png` | 512 px | Grand screens: faction select, victory, game setup. The seal struck in gold on navy, not tintable. |
+| `raster/crest-<faction>-128.png` | 128 px | The same crest scaled down, for small crests (a pin on a portrait on the peace and War plates). `Crest` offers both in `srcset`, so the browser takes this one wherever it is enough. Made by `src/render-crests.mjs` with the large one. |
 | `seal-<faction>.svg` | viewBox 512 | Player-colored in-game seal: victory race header, city banners, diplomacy, tooltips at 40 px and up. |
 | `glyph-<faction>.svg` | viewBox 24 | Inline mark at 16–24 px: VP track rows, lists, unit plates. Answers to the icon name `faction-<faction>`. |
 

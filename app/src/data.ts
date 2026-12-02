@@ -27,9 +27,6 @@ const factionUnitStats = RULES.factionUnitStats as Record<Faction, Record<UnitKi
 const standardUnitStats = RULES.standardUnitStats as Record<Faction, Record<UnitKind, UnitNumbers>>;
 const factionBuildingStats = RULES.factionBuildingStats as Record<Faction, Record<BuildingKind, BuildingNumbers>>;
 const standardBuildingStats = RULES.standardBuildingStats as Record<Faction, Record<BuildingKind, BuildingNumbers>>;
-/** What an aircraft's Recon order does, in the one wording every surface uses (core `Order::AirRecon`). */
-export const reconRule = (): string => `Recon scouts any tile within its range and uses the aircraft's order. You see the ${RULES.reconRadius} tiles around it next turn only, so you can order a strike on what it finds.`;
-
 /** What a Fighter on guard does, in the one wording every surface uses (build card, ready card, Air wing, Guide). */
 export const interceptRule = (kind: 'Fighter' | 'StealthFighter' = 'Fighter'): string => kind === 'StealthFighter'
   ? 'intercepts enemy air strikes within 5 tiles of its city, a Stealth Bomber\u2019s included: the strike fails and the two aircraft trade damage'
@@ -421,7 +418,6 @@ export const TECH_NAME: Record<TechId, string> = Object.fromEntries(TECHS.map((t
 
 /** The army-strength rule in plain words. One wording on every surface. */
 export const ARMY_RULE = 'Most army points: each military unit and hangar aircraft’s strength squared, divided by ' + RULES.armyStrengthReference + ', then scaled by health';
-export const ARMY_DETAIL = 'Use the higher of melee or ranged strength, including promotions and supply shortages. Scouts and aircraft count; civilians do not. Terrain, fortification and class counters depend on the battle.';
 
 /** Decadence is proportional to the lead: `L * c / 100` percent, `c` being the slope. The only place the app mirrors the core's default (`DEFAULT_DECADENCE_SLOPE`); the view's `rule_experiments` overrides it. */
 export const DEFAULT_DECADENCE_SLOPE = 0;

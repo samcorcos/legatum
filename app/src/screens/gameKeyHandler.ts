@@ -76,7 +76,6 @@ export function handleAircraftKey(e: KeyboardEvent) {
   }
 }
 
-import { canUse3d, useMapView } from '../map3d/mapPrefs';
 
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
@@ -224,11 +223,6 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'P':
       if (e.shiftKey) pillageSelected();
       else if (!e.ctrlKey && !e.metaKey && !e.altKey && s.canPing()) s.setPingMode(!s.pingMode);
-      break;
-    case 'm':
-    case 'M':
-      // Swap between the 3D map and the 2D map (the strategic view), where 3D is available.
-      if (canUse3d()) useMapView.getState().toggle();
       break;
   }
 }

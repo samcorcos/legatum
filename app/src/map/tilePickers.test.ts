@@ -1,21 +1,72 @@
-import { describe, expect, it } from 'vitest';
-import { improvementPlaceNote } from './tilePickers';
+import { describe, expect, it, vi } from 'vitest';
+import { improveOverlayFor } from './tilePickers';
+import { drawImproveHot } from './pickerDraw';
+import type { Hex, PlayerView } from '../types';
 
-const z = { food: 0, production: 0, gold: 0, science: 0 };
+function bareTerrainCityView(farmTile: Hex): PlayerView {
+  return {
+    me: 0,
+    finished: false,
+    cities: [
+      {
+        id: 1,
+        owner: 0,
+        pos: { q: 2, r: 2 },
+        detail: {
+          producing: null,
+          production_queue: [],
+          options: [
+            {
+              item: { kind: 'Improvement', tile: farmTile },
+              improvement: { kind: 'Farm', resource: null, repair: false, upgraded: false },
+            },
+          ],
+        },
+      },
+    ],
+  } as unknown as PlayerView;
+}
 
-describe('improvementPlaceNote', () => {
-  it('shows before → after yields without repeating "here"', () => {
-    expect(improvementPlaceNote('Farm', 'build', 'Rome', { terrain: 'Grassland' }, { ...z, food: 2 }))
-      .toBe('Farm: Food 2 → 4. Click to build it here.');
-    expect(improvementPlaceNote('Mine', 'buy', 'Rome', { terrain: 'Hills' }, { ...z, production: 1 }))
-      .toBe('Mine: Production 2 → 3. Click to buy it here.');
-    expect(improvementPlaceNote('Aquaculture', 'queue', 'Rome', { terrain: 'Coast' }, { ...z, food: 2 }))
-      .toBe('Aquaculture: Food 1 → 3. Click to queue it here.');
-  });
+describe('improveOverlayFor + drawImproveHot', () => {
+  it('keeps the overlay alive and rings the hovered auto-selected bare-terrain tile with empty candidates', () => {
+    const farmTile = { q: 3, r: 2 };
+    const view = bareTerrainCityView(farmTile);
+    const selection = { kind: 'city' as const, id: 1 };
 
-  it('applies Egypt Nile rounding to before and after totals', () => {
-    // Plains raw Food 1 -> Nile 1; +1 raw Food -> raw 2 -> Nile 3.
-    expect(improvementPlaceNote('Farm', 'build', 'Egypt', { terrain: 'Plains' }, { ...z, food: 1 }))
-      .toBe('Farm: Food 1 → 3. Click to build it here.');
+    // Idle without hover: no passive ring for bare terrain.
+    expect(improveOverlayFor(view, selection, [], { hover: null, pick: null })).toBeNull();
+
+    // Hovering the grouped Farm card highlights the auto-selected tile on the map even with empty orders.
+    const overlay = improveOverlayFor(view, selection, [], { hover: farmTile, pick: null });
+    expect(overlay).toEqual({
+      candidates: [],
+      building: [],
+      sites: [],
+      hover: farmTile,
+      pick: null,
+    });
+
+    // Draw-level check: drawImproveHot actually fills and strokes the hovered bare-terrain tile
+    // even though `candidates` is empty.
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      setLineDash: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    } as unknown as CanvasRenderingContext2D;
+    drawImproveHot(ctx, overlay!, '#c03020', 1);
+    expect(ctx.fill).toHaveBeenCalledTimes(1);
+    expect(ctx.stroke).toHaveBeenCalledTimes(1);
+
+    // An unrelated hovered hex does not light up a bare-terrain-only city.
+    expect(improveOverlayFor(view, selection, [], { hover: { q: 9, r: 9 }, pick: null })).toBeNull();
   });
 });
