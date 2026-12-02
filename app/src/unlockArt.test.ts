@@ -4,7 +4,7 @@ import type { BuildingKind, ImprovementKind, TechId } from './types';
 import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
 
 const BUILDINGS = Object.keys(RULES.buildingNames) as BuildingKind[];
-const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine'];
+const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'];
 const TECHS = RULES.techOrder as TechId[];
 
 /** Every painting the full set must have: each building, each faction replacement, each improvement
@@ -39,6 +39,8 @@ describe('unlock art lookup', () => {
     expect(buildingArtSlug('Forge', 'Germany')).toBe('building-forge-germany');
     expect(buildingArtSlug('Library', 'Byzantium')).toBe('building-library');
     expect(improvementArtSlug('Farm', true)).toBe('improvement-irrigated-farm');
+    expect(improvementArtSlug('LumberMill')).toBe('improvement-lumber-mill');
+    expect(improvementArtSlug('Aquaculture')).toBe('improvement-aquaculture');
     expect(improvementArtSlug('SaltpetreWorks')).toBe('improvement-saltpetre-works');
     expect(improvementArtSlug('OilWell')).toBe('improvement-oil-well');
     expect(improvementArtSlug('QuartzMine')).toBe('improvement-quartz-mine');
