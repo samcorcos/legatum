@@ -17,9 +17,10 @@ export class MapAtmosphere {
     for (let y = 0; y < 128; y++) {
       const t = THREE.MathUtils.smoothstep(y / 127, 0.04, 0.92);
       const c = horizon.clone().lerp(zenith, t * 0.88);
-      pixels[y * 4] = Math.round(THREE.ColorManagement.fromWorkingColorSpace(c.clone(), THREE.SRGBColorSpace).r * 255);
-      pixels[y * 4 + 1] = Math.round(THREE.ColorManagement.fromWorkingColorSpace(c.clone(), THREE.SRGBColorSpace).g * 255);
-      pixels[y * 4 + 2] = Math.round(THREE.ColorManagement.fromWorkingColorSpace(c, THREE.SRGBColorSpace).b * 255);
+      THREE.ColorManagement.workingToColorSpace(c, THREE.SRGBColorSpace);
+      pixels[y * 4] = Math.round(c.r * 255);
+      pixels[y * 4 + 1] = Math.round(c.g * 255);
+      pixels[y * 4 + 2] = Math.round(c.b * 255);
       pixels[y * 4 + 3] = 255;
     }
     this.sky = new THREE.DataTexture(pixels, 1, 128, THREE.RGBAFormat);
