@@ -2,7 +2,7 @@
 // A small strip of land: Byzantium's Constantinople and Nicaea in the west, Sparta's Pylos touching Nicaea's land, and
 // Sparta's capital in the east. Everyone has met and is at Peace.
 //  'buyer':  you are Byzantium (player 0) with Gold to spare; Pylos is for sale.
-//  'seller': you are Sparta (player 0); Byzantium (player 1) made an offer for Pylos last turn, so it is under offer now.
+//  'seller': you are Sparta (player 0); Byzantium (player 1) borders Pylos and can buy it for its public Gold price.
 // Injected fixture only; not imported by the app. No browser or store imports: Playwright specs load it in Node.
 import { fromOffset, within } from '../hex';
 import { idxOf, refreshVision } from './fixtureEngine';

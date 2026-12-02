@@ -408,3 +408,53 @@ fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_noth
     assert!(cities.iter().all(|c| a.cities[c].owner == SELLER), "{ea:?}");
     assert!(!a.player(BYZ).alive, "no city and no Settler left");
 }
+
+#[test]
+fn exact_gold_purchase_succeeds_under_negative_net_income() {
+    let mut w = world();
+    let (s, target) = (&mut w.s, w.target);
+    // Spawn enough units to push Byzantium into negative net Gold per turn.
+    let mut placed = 0;
+    for q in 0..10 {
+        for r in 0..10 {
+            if placed >= 24 {
+                break;
+            }
+            let pos = h(q, r);
+            if s.map.get(pos).is_some()
+                && s.city_at(pos).is_none()
+                && s.units_at(pos).next().is_none()
+            {
+                spawn_unit(s, BYZ, UnitKind::Spearman, pos);
+                placed += 1;
+            }
+        }
+    }
+    let cost = buy_city::price(s, BYZ, target);
+    s.player_mut(BYZ).gold = cost;
+    let seller_before = s.player(SELLER).gold;
+    let order = Order::BuyCity { city: target };
+    assert!(
+        rules::validate_orders(s, BYZ, &[order.clone()]).is_empty(),
+        "validated at exact quoted price"
+    );
+    let (next, events) = step(s, &[(BYZ, vec![order])]);
+    assert_eq!(next.cities[&target].owner, BYZ, "{events:?}");
+    assert_eq!(next.player(BYZ).cities_bought, 1);
+    assert!(
+        next.player(SELLER).gold >= seller_before + cost,
+        "seller received the full quoted price"
+    );
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::CityBought {
+                city,
+                buyer: BYZ,
+                seller: SELLER,
+                paid,
+            } if *city == target && *paid == cost
+        )),
+        "expected CityBought at {cost}: {events:?}"
+    );
+}

@@ -93,7 +93,6 @@ export function drawMarks2d(ctx: CanvasRenderingContext2D, w: number, h: number,
     const fs = inp.far ? 11 : Math.round(Math.max(11, Math.min(15, p.radius * 0.4)) * 2) / 2;
     const meters = !inp.far && c.owner === view.me && c.visible ? bannerMeters(c, faction, inp.focusOf(c), inp.builds.get(c.id) ?? null, myTomb) : [];
     const r = drawBanner(ctx, LOOK, spec, p.x, p.y, fs, dpr, c.visible ? 1 : 0.85);
-    // Byzantium buying the city: the same public countdown coin as the 2D banner, on the banner's end (the siege badge takes the other).
     const level = inp.siege.get(c.id);
     const bar = bannerBarOf(c, c.hp);
     if (level) {

@@ -233,10 +233,6 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
   </Plate>;
 }
 
-function offersCalledOff(_view: PlayerView, _team: TeamId): string[] {
-  return [];
-}
-
 export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', onConfirm, onClose }: {
   view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; onConfirm(): void; onClose(): void;
 }) {
@@ -261,7 +257,6 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     ...(action.cost === 0 ? ['Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
-    ...offersCalledOff(view, team),
   ] : [];
   const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy])]);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>

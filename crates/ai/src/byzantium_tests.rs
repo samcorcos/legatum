@@ -227,7 +227,6 @@ fn byzantium_builds_the_walls_of_constantinople_and_rivals_value_breaching_them(
     assert_eq!(planner(&r).constantinople_walls_denial(&r.cities[1]), 0);
 }
 
-/// A rival (me, Athens) whose city 5 a Byzantium (ENEMY) is buying for `escrow`.
 #[test]
 fn a_city_touching_byzantium_wants_a_defender_in_peace() {
     let mut v = ViewBuilder::new(40, 24)

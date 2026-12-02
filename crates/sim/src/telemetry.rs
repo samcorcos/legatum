@@ -294,7 +294,6 @@ impl Collector {
             }
             Event::CityBought { buyer, .. } => {
                 let b = self.byzantium.entry(buyer.0).or_default();
-                b.offers += 1;
                 b.purchases += 1;
                 b.first_purchase_turn.get_or_insert(resolved_turn);
             }
@@ -1171,19 +1170,12 @@ pub struct SwissTreasury {
     pub cities: u32,
 }
 
-/// One Byzantium seat's city offers and capital falls (`Collector::observe_event`).
+/// One Byzantium seat's city purchases and capital falls (`Collector::observe_event`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByzantiumTelemetry {
-    pub offers: u32,
     pub purchases: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_purchase_turn: Option<u32>,
-    /// The owner raised the price above the escrow.
-    pub failed: u32,
-    pub cancelled: u32,
-    /// Cancellations by kind (`cancel_kind`): war, changed_hands, eliminated, team, gone, other.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub cancel_reasons: BTreeMap<String, u32>,
     /// Its capital was taken and every other city with it.
     pub collapses: u32,
     pub cities_lost_to_collapse: u32,
@@ -1191,9 +1183,6 @@ pub struct ByzantiumTelemetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls_built_turn: Option<u32>,
 }
-
-/// A cancellation reason (core `buy_city`'s public line, "Offer for X called off: <why>. ...")
-/// as a short key.
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameTelemetry {
@@ -2377,7 +2366,7 @@ mod tests {
             },
         );
         let b = &c.byzantium[&1];
-        assert_eq!((b.offers, b.purchases, b.failed, b.cancelled), (1, 1, 0, 0));
+        assert_eq!(b.purchases, 1);
         assert_eq!(b.first_purchase_turn, Some(30));
         assert_eq!((b.collapses, b.cities_lost_to_collapse), (1, 2));
     }

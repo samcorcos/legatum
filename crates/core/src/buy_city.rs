@@ -414,20 +414,26 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     errors
 }
 
-/// Complete every legal city purchase at the end of the turn (after diplomacy resolves, so a
-/// same-turn War declaration prevents the sale), in player-id order. Charges the start-of-turn
-/// quoted price (`start`) so same-turn guard arrivals or city growth never silently raise the
-/// buyer's cost beyond what they agreed to. At most one purchase per player per turn; a refused
-/// order is an `OrderFailed`.
-pub fn apply_orders(
+/// A city purchase whose Gold was reserved in step 1 (after city orders and actions, before
+/// gifts and upkeep) so end-of-turn upkeep cannot silently break a validated purchase forecast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReservedBuy {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub cost: i32,
+}
+
+/// Reserve Gold for every legal city purchase in step 1 (after city orders and actions, before
+/// gifts and upkeep), in player-id order. Charges the start-of-turn quoted price (`start`) so
+/// same-turn guard arrivals or city growth never silently raise the buyer's cost beyond what they
+/// agreed to. At most one purchase per player per turn; a refused order is an `OrderFailed`.
+pub fn reserve_orders(
     start: &GameState,
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
-) {
-    if state.finished {
-        return;
-    }
+) -> Vec<ReservedBuy> {
+    let mut reserved = Vec::new();
     for (player, os) in orders {
         let mut bought_this_turn = false;
         for order in os.iter() {
@@ -458,27 +464,57 @@ pub fn apply_orders(
                 events.push(Event::OrderFailed {
                     player: *player,
                     reason: format!(
-                        "City not bought: Needs {cost} Gold: you have {}",
+                        "City not bought: needs {cost} Gold, you have {}.",
                         gold.max(0)
                     ),
                 });
                 continue;
             }
-            let seller = state.cities[city].owner;
-            let p = state.player_mut(*player);
-            p.gold -= cost;
-            p.cities_bought = p.cities_bought.saturating_add(1);
-            state.player_mut(seller).gold =
-                crate::validation::credit_gold(state.player(seller).gold, cost);
-            transfer_city(state, *city, *player, events);
-            events.push(Event::CityBought {
+            state.player_mut(*player).gold -= cost;
+            reserved.push(ReservedBuy {
+                player: *player,
                 city: *city,
-                buyer: *player,
-                seller,
-                paid: cost,
+                cost,
             });
             bought_this_turn = true;
         }
+    }
+    reserved
+}
+
+/// Complete every reserved city purchase at the end of the turn (after diplomacy resolves, so a
+/// same-turn War declaration prevents the sale). Refunds the reserved Gold in full if end-of-turn
+/// legality fails (War, owner/team change, resistance, or game already finished).
+pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: &mut Vec<Event>) {
+    if state.finished {
+        for r in reserved {
+            state.player_mut(r.player).gold =
+                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
+        }
+        return;
+    }
+    for r in reserved {
+        if let Some(reason) = city_blocker(state, r.player, r.city) {
+            state.player_mut(r.player).gold =
+                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
+            events.push(Event::OrderFailed {
+                player: r.player,
+                reason: format!("City not bought: {reason}"),
+            });
+            continue;
+        }
+        let seller = state.cities[&r.city].owner;
+        let p = state.player_mut(r.player);
+        p.cities_bought = p.cities_bought.saturating_add(1);
+        state.player_mut(seller).gold =
+            crate::validation::credit_gold(state.player(seller).gold, r.cost);
+        transfer_city(state, r.city, r.player, events);
+        events.push(Event::CityBought {
+            city: r.city,
+            buyer: r.player,
+            seller,
+            paid: r.cost,
+        });
     }
 }
 
