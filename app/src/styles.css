@@ -4072,8 +4072,9 @@ dialog.gameover::backdrop {
 .production-choice.picked .prod { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .production-choice .prod-name .prod-what { display: block; font-weight: 600; }
 .production-choice .prod-name .prod-where { display: block; font: 400 11px/1.3 var(--sans); color: var(--ink-2); white-space: nowrap; }
-/* A placement card's instruction wraps in a narrow nested section (world wonders at 1000x600), never truncates. */
-.production-choice .prod-name .prod-where.place-where { white-space: normal; }
+/* A placement card's instruction and terrain-improvement location/count wrap in narrow panels (1000x600), never colliding with Build ->. */
+.production-choice .prod-name .prod-where.place-where,
+.production-choice[data-terrain-place] .prod-name .prod-where { white-space: normal; }
 .cp-sub-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-3, var(--muted)); }
 .cp-buyline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 4px; margin: 3px 10px; border-block: 1px solid var(--rule); }
 .purchase-status { margin: 3px 14px; padding: 4px 0; border-block: 1px solid var(--rule); font-size: 11px; line-height: 1.35; color: var(--ink-2); }

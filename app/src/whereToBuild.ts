@@ -5,6 +5,7 @@
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { isGreatWork, itemName, sameItem } from './data';
 import { productionQueue } from './orders';
+import { vowelSound } from './plural';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
 /**
@@ -56,7 +57,7 @@ const sameBuild = (choice: ProductionItem | null, item: ProductionItem): boolean
   || ((item.kind === 'Wonder' || item.kind === 'Building') && oncePerEmpire(item)
     && (choice.kind === 'Wonder' || choice.kind === 'Building') && choice.building === item.building));
 
-const a = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
+const a = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
 
 /** The core's reason, in the words the build list uses ("Needs a Library first"). */
 export function plainReason(reason: string): string {

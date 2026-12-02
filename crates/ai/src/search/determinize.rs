@@ -174,6 +174,7 @@ pub(crate) fn determinize_with(
         let player = state.player_mut(me);
         player.gold = view.economy.gold;
         player.military_purchases = view.economy.military_purchases;
+        player.cities_bought = view.cities_bought;
         player.science_stored = view.research.progress;
         player.researching = view.research.current;
         player.research_queue = view.research.queue.clone();

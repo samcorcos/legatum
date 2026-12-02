@@ -2,9 +2,9 @@
 // faction replacement, wonder, tile improvement and technology effect as a hand-painted tabletop
 // miniature, the same family as the city and unit art. Units reuse their own miniatures
 // (`unitArt.ts`). One lookup for every surface that shows an unlock: research cards and their
-// hovercards, the production list, the city panel, the era-up takeover and the Guide. Of the nine world
-// wonders only the Library of Alexandria (`GreatLibrary`) is painted so far; the other eight (the roster approved
-// in #499) show their engraved icon until their paintings land (`UNPAINTED_WONDERS`).
+// hovercards, the production list, the city panel, the era-up takeover and the Guide. All nine world
+// wonders (the roster approved in #499) are painted; `UNPAINTED_WONDERS` lists any wonder whose painting
+// is still owed (none now).
 import type { BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, UnitKind } from './types';
 import { KESHIG_KIND, UNIT_NAME, pluralUnit } from './data';
 import { unitMiniatureUrl, unitThumbUrl } from './unitArt';
@@ -37,7 +37,7 @@ export function slugUrl(slug: string, size: UnlockArtSize): string | null {
 
 /** World wonders still waiting for their paintings (roster approved in #499; tracked in #687): every surface shows the wonder's icon,
  * and the map its far-tier badge, until the painting lands. Remove a wonder from this list when it is painted. */
-export const UNPAINTED_WONDERS: readonly BuildingKind[] = ['MaribDam', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'];
+export const UNPAINTED_WONDERS: readonly BuildingKind[] = [];
 
 /** Faction buildings painted as their own piece (core `data::building_name_for`). */
 const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>> = {

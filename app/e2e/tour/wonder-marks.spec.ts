@@ -1,6 +1,6 @@
-// Review shots for a built world wonder still owed its painting (UNPAINTED_WONDERS, #687): the Marib Dam on each of the
+// Review shots for built world wonders on the map (#708): the Marib Dam on each of the
 // six hexes around its city, alone and with a unit on its hex, and two wonders beside a city ringed by farms, so the city
-// banner and the unit counter never hide the mark or its label. Run alone: `npx playwright test e2e/tour/wonder-marks`. Shots land in test-results/screen-tour/<size>/.
+// banner and the unit counter never hide the landmark or its label. Run alone: `npx playwright test e2e/tour/wonder-marks`. Shots land in test-results/screen-tour/<size>/.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
@@ -9,7 +9,7 @@ import { SIZES, frameHall, loadFixture, shot, type GameWindow } from './helpers'
 
 const DIRS = ['a', 'b', 'c', 'd', 'e', 'f'];
 
-for (const size of SIZES) test.describe(`unpainted wonder mark ${size.name}`, () => {
+for (const size of SIZES) test.describe(`world wonder mark ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
   test('the Marib Dam on each hex beside its city, with and without a unit on it', async ({ page }) => {
@@ -47,7 +47,7 @@ for (const size of SIZES) test.describe(`unpainted wonder mark ${size.name}`, ()
 // A crowded city (art review, 2026-12-01): improved Wheat farms on every hex in its first two rings, the Marib Dam west of it
 // and the Grand Canal north-west, with and without units on them, at the opening zoom and zoomed out. Every place for a seal
 // is taken by a farm, so it must lean over a farm or medallion, never slide under the city banner.
-for (const size of SIZES) test.describe(`unpainted wonder marks in a crowd ${size.name}`, () => {
+for (const size of SIZES) test.describe(`world wonder marks in a crowd ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
   test('two wonders beside a city ringed by farms', async ({ page }) => {

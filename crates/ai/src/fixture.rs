@@ -273,7 +273,7 @@ impl ViewBuilder {
                 air_sightings: Vec::new(),
                 air_contacts: Vec::new(),
                 city_buys: Vec::new(),
-                city_offers: Vec::new(),
+                cities_bought: 0,
                 byzantine_capitals: Vec::new(),
                 great_works: Vec::new(),
                 standings: Default::default(),
@@ -756,16 +756,14 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
             Order::BuyTile { .. } => panic!("AI seats do not buy tiles"),
-            // Buy a city (rules 63): only an offer the view says is legal now.
-            Order::BuyCity { city, gold } => {
+            // Buy a city (rules 85): only a purchase the view says is legal now.
+            Order::BuyCity { city } => {
                 assert!(
                     view.city_buys.iter().any(|b| b.city == *city
                         && b.buyer == view.me
                         && b.blocker.is_none()
-                        && *gold >= b.price
-                        && *gold <= b.max_bid
-                        && *gold <= view.economy.gold),
-                    "city offer the view refuses: {city:?} for {gold}"
+                        && b.price <= view.economy.gold),
+                    "city purchase the view refuses: {city:?}"
                 );
             }
             // Deals (rules 61): Hard's coalition Gold, only with deals on.

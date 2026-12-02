@@ -64,6 +64,10 @@ fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 impl TileView {
     /// Movement cost to enter this known tile (`Map::move_cost`: a road tile costs 1); `None`
     /// when its terrain is unknown or impassable.
@@ -1321,12 +1325,10 @@ pub struct PlayerView {
     /// Byzantium's land. Empty with the rule off and in the map-only view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub city_buys: Vec<crate::buy_city::CityBuyView>,
-    /// Running city offers this viewer may know of: on a city it knows, or bought or sold by its
-    /// team (`buy_city::offer_views`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub city_offers: Vec<crate::buy_city::CityOfferView>,
-    /// The fall of Constantinople, public: each living Byzantium's capital and the city its Heir
-    /// shelters in now, if any (`buy_city::capital_views`). Empty with the rule off.
+    /// How many rival cities this viewer (`me`) has bought via Buy a city; drives the progressive surcharge.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub cities_bought: u32,
+    /// The fall of Constantinople, public: each living Byzantium's capital (`buy_city::capital_views`). Empty with the rule off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
     #[serde(default)]
@@ -2275,7 +2277,7 @@ pub fn player_view_cached(
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
-            city_offers: Vec::new(),
+            cities_bought: 0,
             byzantine_capitals: crate::buy_city::capital_views(state),
             great_works: Vec::new(),
             standings: Default::default(),
@@ -2397,9 +2399,8 @@ pub fn player_view_cached(
     };
 
     let known_cities: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
-    // The map-only view returned above; every other view carries the city prices and offers.
+    // The map-only view returned above; every other view carries the city prices.
     let city_buys = crate::buy_city::buy_views(state, me, &known_cities);
-    let city_offers = crate::buy_city::offer_views(state, me, &known_cities);
     PlayerView {
         added_city_upkeep: crate::economy::added_city_upkeep(state, me),
         rule_experiments: state.setup.rule_experiments,
@@ -2469,7 +2470,7 @@ pub fn player_view_cached(
             .collect(),
         air_contacts: state.air_contacts.get(&me).cloned().unwrap_or_default(),
         city_buys,
-        city_offers,
+        cities_bought: player.cities_bought,
         byzantine_capitals: crate::buy_city::capital_views(state),
         great_works: crate::projects::great_work_views(state, me),
         standings,

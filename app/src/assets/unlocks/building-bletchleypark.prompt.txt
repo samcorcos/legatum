@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-bletchleypark-256.png, docs/design/unlock-art/masters/building-bletchleypark.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-bletchleypark-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of Bletchley Park: Victorian red-brick and stone country mansion beside rows of wartime wooden codebreaking huts and a small radio mast on an English lawn. Shallow organic ground patch, no maker badge, no text, on pure white background.

@@ -664,45 +664,62 @@ it('lists the Improvements group by tile and lights the hovered tile on the map'
   expect(useGame.getState().improve.hover).toEqual(wheat);
 });
 
-it('uses the map tile-picker for non-resource terrain improvements and ignores bare terrain clicks when not placing', async () => {
+it('auto-selects the nearest unclaimed tile for non-resource terrain improvements in one click', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
   client.endTurn({});
   const state = client.debugState();
   const city = state.cities.find((c) => c.owner === 0)!;
-  const grass = neighbors(city.pos)[0];
+  const nearGrass = neighbors(city.pos)[0];
+  const farGrass = { q: city.pos.q + 2, r: city.pos.r };
   state.resource = state.terrain.map(() => null);
-  state.terrain[tileIndex(grass, state.width, state.height)] = 'Grassland';
+  for (const n of neighbors(city.pos)) {
+    state.terrain[tileIndex(n, state.width, state.height)] = 'Hills';
+  }
+  state.terrain[tileIndex(nearGrass, state.width, state.height)] = 'Grassland';
+  state.terrain[tileIndex(farGrass, state.width, state.height)] = 'Grassland';
+  state.owner[tileIndex(farGrass, state.width, state.height)] = 0;
+  state.tileCity[tileIndex(farGrass, state.width, state.height)] = city.id;
   state.players[0].techs = [...new Set([...state.players[0].techs, 'Irrigation' as const])];
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'city', id: city.id } });
   act(() => root.render(<CityPanel city={c} view={view} />));
 
-  // Not in placement mode: clicking the bare Grassland tile is NOT a dead improvement pick.
-  expect(pickerClick(grass)).toBe(false);
+  // Bare terrain clicks are ignored (no manual map-picker mode).
+  expect(pickerClick(nearGrass)).toBe(false);
   expect(useGame.getState().improve.pick).toBeNull();
 
-  // Clicking the Farm card opens map placement mode.
+  // Farm card auto-picks the nearest eligible tile without opening map placement.
   const farmCard = container.querySelector<HTMLElement>('[data-terrain-place="Farm"]')!;
   expect(farmCard).not.toBeNull();
-  expect(farmCard.textContent).toContain('Choose its tile on the map');
-  act(() => farmCard.querySelector<HTMLButtonElement>('button.prod')!.click());
-  expect(useGame.getState().place).toEqual({ city: city.id, building: null, improvement: 'Farm', intent: 'build', pick: null });
-  act(() => root.render(<CityPanel city={c} view={view} />));
-  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain('Choose a tile for a Farm');
+  expect(farmCard.textContent).not.toContain('Choose its tile on the map');
+  expect(farmCard.textContent).toMatch(/· \d+ to improve/);
+  expect(farmCard.textContent).toContain('Food 2 → 3');
+  act(() => { farmCard.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(useGame.getState().improve.hover).toEqual(nearGrass);
 
-  // Clicking the lit tile in placement mode picks it, queues the order, and advances away from the city.
-  expect(pickerClick(grass)).toBe(true);
-  expect(useGame.getState().place?.pick).toEqual(grass);
-  act(() => root.render(<CityPanel city={c} view={view} />));
+  // Clicking Build queues the nearest tile directly (place stays null).
+  act(() => farmCard.querySelector<HTMLButtonElement>('button.prod')!.click());
   expect(useGame.getState().place).toBeNull();
   expect(useGame.getState().orders[0]).toContainEqual({
     type: 'SetProductionQueue',
     city: city.id,
-    queue: [{ kind: 'Improvement', improvement: 'Farm', tile: grass }],
+    queue: [{ kind: 'Improvement', improvement: 'Farm', tile: nearGrass }],
   });
-  expect(useGame.getState().selection).not.toEqual({ kind: 'city', id: city.id });
+
+  // Re-rendering with the first Farm queued lets + Queue pick the next unclaimed eligible tile.
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const queueBtn = container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] button.queue-add')!;
+  expect(queueBtn).not.toBeNull();
+  act(() => queueBtn.click());
+  const queued = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue' && o.city === city.id);
+  expect(queued && queued.type === 'SetProductionQueue' ? queued.queue.length : 0).toBe(2);
+  if (queued && queued.type === 'SetProductionQueue') {
+    expect(queued.queue[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearGrass });
+    expect(queued.queue[1]).not.toEqual(queued.queue[0]);
+  }
 });
 
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {
@@ -718,7 +735,7 @@ it('keeps the city selected after placing a world wonder so Great Works stays vi
   const card = container.querySelector<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${building}:"]`)!;
   expect(card).not.toBeNull();
   act(() => card.querySelector<HTMLButtonElement>('button.prod')!.click());
-  expect(useGame.getState().place).toEqual({ city: city.id, building, improvement: null, intent: 'build', pick: null });
+  expect(useGame.getState().place).toEqual({ city: city.id, building, intent: 'build', pick: null });
   act(() => root.render(<CityPanel city={city} view={view} />));
 
   expect(pickerClick(tile)).toBe(true);

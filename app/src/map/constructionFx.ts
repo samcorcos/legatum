@@ -26,7 +26,7 @@ export function stageImage(stem: string, n: number, px: number): HTMLImageElemen
   return null;
 }
 
-/** Whether a building has painted construction stages; a world wonder not yet painted (`UNPAINTED_WONDERS`) has none. */
+/** Whether a building has painted construction stage files under `assets/construction/` (wonders without stage files show the site badge). */
 const staged = new Set([...byKey.keys()].map((k) => k.replace(/-stage\d.*$/, '')));
 export const hasStages = (building: string): boolean => staged.has(`building-${building.toLowerCase()}`);
 

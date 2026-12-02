@@ -57,17 +57,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CallLapsed: [
     ['no answer', ev({ type: 'CallLapsed', effective_turn: 7, reason: 'No answer: the Alliance and the Peace stand', call: { id: 9, team: 0, ally: 2, target: 3, created_turn: 5, respond_by: 6, alliance_version: 1, war_version: 1 } }), 'neutral'],
   ],
-  CityOfferMade: [
-    ['you are buying', ev({ type: 'CityOfferMade', city: 1, buyer: 0, seller: 2, escrow: 400, ends_turn: 15 }), 'good'],
-    ['a rival buys your city', ev({ type: 'CityOfferMade', city: 1, buyer: 2, seller: 0, escrow: 400, ends_turn: 15 }), 'bad'],
-    ['others', ev({ type: 'CityOfferMade', city: 1, buyer: 2, seller: 3, escrow: 400, ends_turn: 15 }), 'neutral'],
-  ],
-  CityOfferEnded: [
-    ['you bought', ev({ type: 'CityOfferEnded', city: 1, buyer: 0, seller: 2, outcome: 'Sold', paid: 400, reason: 'P0 bought Beacon from P2 for 400 Gold.' }), 'good'],
-    ['your city was bought', ev({ type: 'CityOfferEnded', city: 1, buyer: 2, seller: 0, outcome: 'Sold', paid: 400, reason: 'P2 bought Beacon from P0 for 400 Gold.' }), 'bad'],
-    ['your offer failed', ev({ type: 'CityOfferEnded', city: 1, buyer: 0, seller: 2, outcome: 'Failed', refund: 360, fee: 40, reason: 'Offer for Beacon failed: the price rose to 500 Gold. 40 Gold was lost.' }), 'bad'],
-    ['you broke the offer', ev({ type: 'CityOfferEnded', city: 1, buyer: 2, seller: 0, outcome: 'Failed', refund: 360, fee: 40, reason: 'Offer for Beacon failed: the price rose to 500 Gold. 40 Gold was lost.' }), 'good'],
-    ['called off', ev({ type: 'CityOfferEnded', city: 1, buyer: 0, seller: 2, outcome: 'Cancelled', refund: 400, reason: 'Offer for Beacon called off: War between P0 and P2. The Gold went back.' }), 'neutral'],
+  CityBought: [
+    ['you bought', ev({ type: 'CityBought', city: 1, buyer: 0, seller: 2, paid: 400 }), 'good'],
+    ['your city was bought', ev({ type: 'CityBought', city: 1, buyer: 2, seller: 0, paid: 400 }), 'bad'],
+    ['others', ev({ type: 'CityBought', city: 1, buyer: 2, seller: 3, paid: 400 }), 'neutral'],
   ],
   CapitalFell: [
     ['you took it all', ev({ type: 'CapitalFell', player: 2, captor: 0, capital: 1, cities: [4, 5] }), 'good'],
