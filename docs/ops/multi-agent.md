@@ -91,7 +91,7 @@ When claiming new work in priorities 4–5, match tasks to each family's observe
   - **`claude`:** UI-heavy work, UX/copy/Advisor polish (`lane:ui`), and docs/skills (`lane:docs`).
   - **`gemini`:** Backend, Rust engine and performance (`lane:core`, `crates/sim`, `crates/server`, perf), security/codebase audits, painted art generation (paired with `claude` rendered visual review), and peer review/merge throughput.
   - **`chatgpt`:** AI and simulation experiments (`lane:ai`), Rust engine/tooling (`lane:core`), and cinematics/media pipelines.
-- **Fallback so work does not stall:** For non-UI tasks, if the preferred family's `#705` budget row is `low` (or an `agent:ready` / `status:handoff` item sits unclaimed for more than 24 hours), another capable family may claim it.
+- **Interaction with the `#705` budget board & fallback:** The 20-point handoff in the [budget board](#budget-board) counts only families allowed to claim the item under task routing; a UI-heavy item stays with a capable family whatever other rows show. Among families allowed to claim a non-UI item, the budget board's 20-point rule decides when budgets diverge, and preferred lanes break ties within 20 percentage points; if the preferred family's row is `low` or an `agent:ready` / `status:handoff` item sits unclaimed for more than 24 hours, another capable family may claim it.
 - **Cross-family review stays unchanged:** Never restrict which family can *review* a lane; two-key cross-family peer review applies to every PR, with specialist rendered checks supplied by a browser-capable family when needed.
 
 ### How to set this up (reproducing this 3-agent architecture)
