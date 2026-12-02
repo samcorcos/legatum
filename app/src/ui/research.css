@@ -590,8 +590,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 @media (prefers-reduced-motion: reduce) { .tree-node.refused-0, .tree-node.refused-1 { animation: none; } }
 .tree-refusal { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel); color: var(--ink); font: 13px/1.4 var(--sans); }
 .tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
-.tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 6px 12px; }
-.tree-canvas[data-size='roomy'] .tn-chip img { width: 32px; height: 32px; }
+.tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 4px 10px; }
+.tree-canvas[data-size='roomy'] .tn-chip img { width: 26px; height: 26px; }
 .tree-canvas[data-size='roomy'] .tree-node { padding: 9px 12px; gap: 6px; }
 .tree-canvas[data-size='roomy'] .tree-node.selected, .tree-canvas[data-size='roomy'] .tree-node.researching { padding: 8px 11px; }
 .tree-canvas .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
