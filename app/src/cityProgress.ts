@@ -85,7 +85,7 @@ export function yieldChangeText(before: Yields, after: Yields): string {
 /** Before → after yield forecast for building a bare-terrain improvement on a tile (with Egypt Nile rounding). */
 export function terrainYieldChange(
   faction: Faction | undefined,
-  terrain: Terrain | undefined,
+  terrain: Terrain | null | undefined,
   gain: Yields,
 ): string | null {
   if (!faction || !terrain) return null;
