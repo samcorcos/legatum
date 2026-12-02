@@ -14,7 +14,6 @@ import { capitalStar } from '../capitalMark';
 import { hexToPixel, tileIndex } from '../hex';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
-import { offerOn, offerTone } from '../buyCity';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -34,7 +33,7 @@ import { miniatureImage } from '../unitArt';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawOfferCoin, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -1157,11 +1156,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   for (const { c, far } of banners) {
     if (far && focusOf(c)) drawTag(ctx, look, far.x, far.y - far.seal.ay - 15, 'Auto', 'neutral');
   }
-  // Byzantium buying a city: a public countdown chip, above its seal zoomed out and above its banner zoomed in (below).
-  for (const { c, far } of banners) {
-    const offer = far ? offerOn(view, c.id) : undefined;
-    if (far && offer) drawOfferCoin(ctx, look, far.x + sealRadius(hexPx) * 0.9, far.y + sealRadius(hexPx) * 0.5, offer.turns_left, offerTone(view, offer));
-  }
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
@@ -1179,8 +1173,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       if (drawAlpha <= 0.01) continue;
       if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
-      const offer = offerOn(view, c.id);
-      if (offer) drawOfferCoin(ctx, look, level ? r.x : r.x + r.w, r.y + r.h / 2, offer.turns_left, offerTone(view, offer), drawAlpha);
       if (level) {
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);

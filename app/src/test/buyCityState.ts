@@ -50,10 +50,6 @@ export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   spawnUnit(s, byzantium, 'Spearman', fromOffset(5, 7), false);
   const events: Event[] = [];
   if (viewer === 'seller') {
-    // Made at the end of turn 11: it ends at the end of turn 14, three planning turns from now.
-    s.players[byzantium].cityOffer = { city: pylos.id, seller: sparta, escrow: PYLOS_ESCROW, base: 480, started: 11, ends_turn: 14 };
-    s.players[byzantium].gold -= PYLOS_ESCROW;
-    events.push({ type: 'CityOfferMade', city: pylos.id, buyer: byzantium, seller: sparta, escrow: PYLOS_ESCROW, ends_turn: 14 });
     // A Spartan Scout in sight of Constantinople, so the seller knows the Byzantine capital.
     spawnUnit(s, sparta, 'Scout', fromOffset(4, 5), false);
   }

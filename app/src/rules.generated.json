@@ -406,12 +406,10 @@
   "buyCity": {
     "base": 75,
     "buildingPercent": 20,
-    "failFeePercent": 10,
     "goalMultiplier": 2,
     "guardPercent": 20,
-    "maxBidPercent": 300,
-    "offerTurns": 3,
     "perPopulation": 25,
+    "priorPurchasePercent": 50,
     "wallsPercent": 25
   },
   "calendarLabels": [
@@ -10483,7 +10481,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 84,
+  "saveVersion": 85,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

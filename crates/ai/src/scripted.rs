@@ -367,7 +367,6 @@ impl ScriptedBrain {
         p.pass("execute_hold");
         p.execute_hold();
         p.pass("cities");
-        p.defend_city_offers();
         p.plan_city_purchase();
         p.operation_buys();
         p.plan_siege_buys();

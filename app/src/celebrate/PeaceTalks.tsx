@@ -233,15 +233,8 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
   </Plate>;
 }
 
-/** Byzantium's Buy a city: War between buyer and seller calls a running offer off (core `buy_city::process_offers`). */
-function offersCalledOff(view: PlayerView, team: TeamId): string[] {
-  const teamOf = (id: number) => view.players.find((p) => p.id === id)?.team;
-  return (view.city_offers ?? []).flatMap((o) => {
-    const name = view.cities.find((c) => c.id === o.city)?.name ?? 'the city';
-    if (o.buyer === view.me && teamOf(o.seller) === team) return [`Your offer for ${name} is called off, and the Gold comes back.`];
-    if (o.seller === view.me && teamOf(o.buyer) === team) return [`${empireTitle(view, team)}'s offer for ${name} is called off.`];
-    return [];
-  });
+function offersCalledOff(_view: PlayerView, _team: TeamId): string[] {
+  return [];
 }
 
 export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', onConfirm, onClose }: {
