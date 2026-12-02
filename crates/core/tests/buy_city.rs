@@ -458,3 +458,46 @@ fn exact_gold_purchase_succeeds_under_negative_net_income() {
         "expected CityBought at {cost}: {events:?}"
     );
 }
+
+#[test]
+fn two_byzantium_seats_cannot_buy_the_same_city_twice() {
+    let mut w = world();
+    let (s, target) = (&mut w.s, w.target);
+    // Make THIRD (seat 2) a second Byzantium bordering the same target city.
+    s.player_mut(THIRD).faction = Faction::Byzantium;
+    let _third_cap = capital(s, THIRD, h(8, 5), 4);
+    let cost0 = buy_city::price(s, BYZ, target);
+    let cost2 = buy_city::price(s, THIRD, target);
+    s.player_mut(BYZ).gold = cost0;
+    s.player_mut(THIRD).gold = cost2;
+    let seller_before = s.player(SELLER).gold;
+    let third_before = s.player(THIRD).gold;
+
+    let order = Order::BuyCity { city: target };
+    let (next, events) = step(s, &[(BYZ, vec![order.clone()]), (THIRD, vec![order])]);
+
+    assert_eq!(next.cities[&target].owner, BYZ, "{events:?}");
+    assert_eq!(next.player(BYZ).cities_bought, 1);
+    assert_eq!(next.player(THIRD).cities_bought, 0);
+    assert!(
+        next.player(SELLER).gold >= seller_before + cost0,
+        "original seller received payment from seat 0"
+    );
+    assert!(
+        next.player(THIRD).gold >= third_before,
+        "second Byzantium was refunded in full"
+    );
+    let bought_count = events
+        .iter()
+        .filter(|e| matches!(e, Event::CityBought { city, .. } if *city == target))
+        .count();
+    assert_eq!(bought_count, 1, "city bought only once: {events:?}");
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::OrderFailed { player: THIRD, reason }
+            if reason.contains("changed hands this turn")
+        )),
+        "expected OrderFailed for seat 2: {events:?}"
+    );
+}

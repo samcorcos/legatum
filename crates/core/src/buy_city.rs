@@ -420,6 +420,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
 pub struct ReservedBuy {
     pub player: PlayerId,
     pub city: CityId,
+    pub seller: PlayerId,
     pub cost: i32,
 }
 
@@ -470,10 +471,12 @@ pub fn reserve_orders(
                 });
                 continue;
             }
+            let seller = state.cities[city].owner;
             state.player_mut(*player).gold -= cost;
             reserved.push(ReservedBuy {
                 player: *player,
                 city: *city,
+                seller,
                 cost,
             });
             bought_this_turn = true;
@@ -503,7 +506,18 @@ pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: 
             });
             continue;
         }
-        let seller = state.cities[&r.city].owner;
+        let city = &state.cities[&r.city];
+        if city.owner != r.seller {
+            let name = city.name.clone();
+            state.player_mut(r.player).gold =
+                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
+            events.push(Event::OrderFailed {
+                player: r.player,
+                reason: format!("City not bought: {name} changed hands this turn"),
+            });
+            continue;
+        }
+        let seller = r.seller;
         let p = state.player_mut(r.player);
         p.cities_bought = p.cities_bought.saturating_add(1);
         state.player_mut(seller).gold =
