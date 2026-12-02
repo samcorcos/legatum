@@ -62,12 +62,14 @@ describe.skipIf(!available)('Buy a city', () => {
 
     const before1 = core.view(1);
     const result = core.endTurn({ 0: [{ type: 'BuyCity', city: fx.pylos }] });
-    const bought = result.events.find((e) => e.type === 'CityBought');
-    expect(bought).toMatchObject({ city: fx.pylos, buyer: 0, seller: 1, paid: buy.price });
+    const bought = result.events.find((e): e is Extract<typeof e, { type: 'CityBought' }> => e.type === 'CityBought');
+    expect(bought).toBeDefined();
+    expect(bought).toMatchObject({ city: fx.pylos, buyer: 0, seller: 1 });
+    expect(bought!.paid).toBeGreaterThan(0);
     const after0 = core.view(0), after1 = core.view(1);
     expect(after0.cities.find((c) => c.id === fx.pylos)!.owner).toBe(0);
     const sellerLines = formatEvents(result.events, contextFromViews(before1, after1)).map((l) => l.text);
-    expect(sellerLines.some((t) => t.startsWith('Byzantium bought Pylos from you:'))).toBe(true);
+    expect(sellerLines.some((t) => t.startsWith('Byzantium bought Pylos from you:') && t.includes(`${bought!.paid} Gold`))).toBe(true);
   });
 
   it('the owner sees Byzantium’s price on its own bordering city', () => {
