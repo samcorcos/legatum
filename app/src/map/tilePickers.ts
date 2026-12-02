@@ -20,22 +20,37 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Selection = ReturnType<typeof useGame.getState>['selection'];
 type OrderErrors = ReturnType<typeof useGame.getState>['errors'][number];
 
-/** A city's direct-row improvable tiles (resources and pillaged repairs), tiles it is improving and placed wonders. */
+type ImproveState = ReturnType<typeof useGame.getState>['improve'];
+
+/** Pure overlay builder for `useImproveOverlay`: includes hovered auto-selected terrain tiles even when no resource/repair candidates or queued builds exist. */
+export function improveOverlayFor(
+  view: PlayerView | null,
+  selection: Selection,
+  orders: Order[] | undefined,
+  improve: ImproveState,
+): ImproveOverlay | null {
+  if (selection?.kind !== 'city' || !view || view.finished) return null;
+  const d = view.cities.find((c) => c.id === selection.id && c.owner === view.me)?.detail;
+  if (!d) return null;
+  // Resource improvements and pillaged repairs show passive rings; bare terrain tiles highlight on card hover or once queued.
+  const tiles = d.options.flatMap((o) => o.item.kind === 'Improvement' && (o.improvement?.resource || o.improvement?.repair) ? [o.item.tile] : []);
+  // Tiles it is improving, and the tile a placed Yam Relay Station or Great Work will stand on (queued in the orders too).
+  const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
+  const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
+  const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
+  const hover = improve.hover && (
+    d.options.some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, improve.hover!))
+    || building.some((t) => hexEq(t, improve.hover!))
+    || sites.some((t) => hexEq(t, improve.hover!))
+  ) ? improve.hover : null;
+  if (!tiles.length && !building.length && !sites.length && !hover) return null;
+  return { candidates: tiles, building, sites, hover, pick: improve.pick };
+}
+
+/** A city's direct-row improvable tiles (resources and pillaged repairs), hovered auto-selected terrain tile, tiles it is improving and placed wonders. */
 export function useImproveOverlay(view: PlayerView | null, selection: Selection, orders: Order[] | undefined): ImproveOverlay | null {
   const improve = useGame((s) => s.improve);
-  return useMemo((): ImproveOverlay | null => {
-    if (selection?.kind !== 'city' || !view || view.finished) return null;
-    const d = view.cities.find((c) => c.id === selection.id && c.owner === view.me)?.detail;
-    if (!d) return null;
-    // Only resource improvements and pillaged repairs have per-tile rows; bare terrain tiles highlight only while placing.
-    const tiles = d.options.flatMap((o) => o.item.kind === 'Improvement' && (o.improvement?.resource || o.improvement?.repair) ? [o.item.tile] : []);
-    // Tiles it is improving, and the tile a placed Yam Relay Station or Great Work will stand on (queued in the orders too).
-    const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
-    const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
-    const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
-    if (!tiles.length && !building.length && !sites.length) return null;
-    return { candidates: tiles, building, sites, hover: improve.hover, pick: improve.pick };
-  }, [selection, view, improve, orders]);
+  return useMemo(() => improveOverlayFor(view, selection, orders, improve), [selection, view, improve, orders]);
 }
 
 export interface PlaceOverlay { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[] }

@@ -12,7 +12,7 @@ The advisor teaches useful optional controls as well as mandatory decisions. A f
 | Fortify/Wait, Skip, Auto-explore, End turn | Relevant plan action; routine steps stop after practice on three turns | `advisorModel.ts::practiceKind`, `advisor.test.ts` |
 | Auto-explore discovery | From turn 5, an unassigned healthy Scout with unexplored land and no visible nearby threat; Scout then Auto-explore | `advisorDiscovery.test.ts`; independent of Hard choosing the order |
 | City automation | At least three cities from turn 80, or era 4 onward; a population-4+ safe city without automation, resistance or a manual build order; city then Automate | `advisorDiscovery.test.ts`; opening remains manual |
-| Tile improvements | Open a peaceful idle city that can build an improvement; ring its Build control, then the marked tile during terrain-improvement placement | `advisorDiscovery.ts`, `advisorDiscovery.test.ts`, `AdvisorCard.test.tsx` |
+| Tile improvements | Open a peaceful idle city that can build an improvement; hover previews the auto-selected tile on the map, and the Advisor rings its single Build control | `advisorDiscovery.ts`, `advisorDiscovery.test.ts`, `AdvisorCard.test.tsx`, `tilePickers.test.ts` |
 | Production queue | Open a peaceful city already producing, with no follow-up queue and another available build; ring + Queue | `advisorDiscovery.ts`, `Advisor.tsx::targetElement` |
 | Heal | Select a damaged unit that can heal, outside visible nearby danger; ring Heal | `advisorDiscovery.ts` |
 | War warning (tip) | A `WarDeclared` event against your team, or a visible enemy military unit within 6 tiles of an ungarrisoned city of yours; city, then ring `build:<unit>` | `advisorTips.ts::warTip`, `advisorTips.test.ts` |
