@@ -70,7 +70,7 @@ describe('queue edits', () => {
     const r = research({ known: ['Irrigation'], era: 0 });
     expect(tooFarBlockers(r, [], 'Engineering')).toEqual([]);
     expect(tooFarBlockers(r, [], 'Machinery')).toEqual(['BronzeWorking']);
-    expect(tooFarReason(r, [], 'Machinery')).toBe('Too far ahead: you can plan one era ahead. Finish the Ancient era first (Bronze Working left).');
+    expect(tooFarReason(r, [], 'Machinery')).toBe('Too far ahead. Medieval technologies need every Ancient technology first: Bronze Working is left.');
     // Queued counts: once the era is planned, the click goes through.
     expect(tooFarReason(r, ['BronzeWorking'], 'Machinery')).toBeNull();
   });

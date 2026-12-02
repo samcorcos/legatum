@@ -57,7 +57,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     await expect(node('Education')).toHaveAttribute('data-state', 'far');
     await node('Education').click();
     expect(await plan()).toEqual(['Writing', 'Philosophy']);
-    await expect(page.getByTestId('tree-refusal')).toContainText('Finish the Ancient era first');
+    await expect(page.getByTestId('tree-refusal')).toContainText('Medieval technologies need every Ancient technology first');
     await expect(page.getByTestId('tree-refusal')).toContainText('Irrigation');
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
     for (const t of ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']) await node(t).click();

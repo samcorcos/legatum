@@ -6,7 +6,7 @@ export const TREE_COLUMN_STEP = 356;
 const PAD = 24;
 /** Era header (44 px) plus a gap: the first row starts below it. */
 export const TREE_TOP = 52;
-const ROWS_SHOWN = 5, ROW_GAP = 10, MIN_STEP = 72, MAX_STEP = 164;
+const ROWS_SHOWN = 5, ROW_GAP = 10, MIN_STEP = 72, MAX_STEP = 124;
 
 export interface TreeMetrics { top: number; rowStep: number; cardHeight: number }
 /** Rows sized so five fit the tree's visible height: the tree never scrolls vertically, it only gets

@@ -95,7 +95,12 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   useLayoutEffect(() => {
     if (!open) { select(null); refuse(null); return; }
     const frame = requestAnimationFrame(() => {
-      if (scroller.current) { scroller.current.scrollLeft = bands.find(b => b.era === r.era)?.x ?? 0; scroller.current.scrollTop = 0; }
+      const el = scroller.current;
+      if (!el) return;
+      el.scrollLeft = bands.find(b => b.era === r.era)?.x ?? 0; el.scrollTop = 0;
+      // The card the side panel describes is always in view, never behind the panel or past the edge.
+      const at = choice ? pos.get(choice) : undefined;
+      if (at && at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
     });
     return () => cancelAnimationFrame(frame);
   }, [open, r.era, layout]);
@@ -135,12 +140,12 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{queue.length ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to research it.'}</span>
+      <span data-testid="tree-status">{queue.length ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to queue it.'}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav>
     </div>
     <div className="tree-workspace">
       <div className="tree-scroll" ref={scroller} tabIndex={0} aria-label="Technology tree, scroll horizontally to browse eras">
-        <div className="tree-canvas" ref={canvas} data-size={H >= 120 ? 'roomy' : undefined} style={{ width, height: total }}>
+        <div className="tree-canvas" ref={canvas} data-size={H >= 110 ? 'roomy' : undefined} style={{ width, height: total }}>
           {bands.map(({ techs: col, era, x, width: eraWidth }) => <section key={era} className={`tree-era ${era === r.era ? 'current' : 'future'}`} data-era={era} style={{ left: x, width: eraWidth, height: total }}>
             <div className="tree-era-head"><b>{eraNumeral(era)} · {eraName(era)}</b><span>{col.filter(t => r.known.includes(t)).length}/{col.length} known{branching && era >= 2 ? ` · Needs all ${eraName(era - 2)} technologies` : branching ? ' · Follow the prerequisite lines' : era > r.era ? ` · After all ${eraName(era - 1)} technologies` : ''}</span></div>
           </section>)}
@@ -157,7 +162,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const shake = refused?.tech === t;
             return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${shake ? ` refused refused-${refused.count % 2}` : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
               title={far ?? undefined}
-              aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : far ? far : 'Click to queue'}.`} onClick={() => pick(t)} onKeyDown={(e) => {
+              aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : far ? far : 'Select to queue'}.`} onClick={() => pick(t)} onKeyDown={(e) => {
               const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
               if (!axis) return;
               e.preventDefault();
@@ -194,10 +199,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
               <button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
             </>
             : farReason ? <p className="tree-refusal" role="status" data-testid="tree-refusal">{farReason}</p>
-            : <p>Click {TECH_NAME[choice]} on the tree to queue it.</p>}
+            : <p>Select {TECH_NAME[choice]} on the tree to queue it.</p>}
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{branching ? 'Click a technology to queue it with everything it needs. You can plan one era ahead. Lines show prerequisites.' : 'Complete every technology in an era to advance.'}</div>
+    <div className="tree-note">{branching ? 'Click a technology to queue it with what it needs. Lines show prerequisites.' : 'Complete every technology in an era to advance.'}</div>
   </div>;
 }

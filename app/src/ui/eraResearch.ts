@@ -154,10 +154,14 @@ export function tooFarBlockers(r: Pick<ResearchView, 'catalog' | 'known'>, queue
 export function tooFarReason(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): string | null {
   const left = tooFarBlockers(r, queue, tech);
   if (!left.length) return null;
-  const era = Math.max(...left.map((t) => r.catalog.find((c) => c.tech === t)!.era));
+  const eraOf = (t: TechId) => r.catalog.find((c) => c.tech === t)!.era;
+  const target = eraName(eraOf(tech)), last = Math.max(...left.map(eraOf));
+  if (left.some((t) => eraOf(t) !== last)) {
+    return `Too far ahead. ${target} technologies need every technology through the ${eraName(last)} era first: ${left.length} are left.`;
+  }
   const names = left.map((t) => TECH_NAME[t]);
-  const list = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
-  return `Too far ahead: you can plan one era ahead. Finish the ${eraName(era)} era first (${list} left).`;
+  const list = names.length === 1 ? names[0] : names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  return `Too far ahead. ${target} technologies need every ${eraName(last)} technology first: ${list} ${names.length === 1 ? 'is' : 'are'} left.`;
 }
 
 /** Take `tech` out of the queue, and any queued technology that depended on it. */

@@ -79,14 +79,11 @@ it.each([false, true])('rings the card itself: a click on it queues the technolo
   fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
-it('rings Research now for a research step whose card is already queued behind another', () => {
+it('rings the card itself for a research step, even when it is already queued', () => {
   const [first, second] = view.research.available;
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech, second.tech]} schedule={[]} goal={null} locked={false}
     onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  const target = { kind: 'control' as const, name: 'tech' as const, value: second.tech };
-  fireEvent.click(targetElement(target)!);
-  expect(targetElement(target)).toBe(screen.getByTestId('research-now'));
-  expect(targetElement({ kind: 'control', name: 'queueTech', value: second.tech })?.classList.contains('tree-node')).toBe(true);
+  for (const name of ['tech', 'queueTech'] as const) expect(targetElement({ kind: 'control', name, value: second.tech })?.classList.contains('tree-node')).toBe(true);
 });
 
 it('finds real unit action buttons on mounted panels', () => {
