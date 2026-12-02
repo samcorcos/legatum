@@ -64,6 +64,10 @@ fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 impl TileView {
     /// Movement cost to enter this known tile (`Map::move_cost`: a road tile costs 1); `None`
     /// when its terrain is unknown or impassable.
@@ -1321,6 +1325,9 @@ pub struct PlayerView {
     /// Byzantium's land. Empty with the rule off and in the map-only view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub city_buys: Vec<crate::buy_city::CityBuyView>,
+    /// How many rival cities this viewer (`me`) has bought via Buy a city; drives the progressive surcharge.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub cities_bought: u32,
     /// The fall of Constantinople, public: each living Byzantium's capital (`buy_city::capital_views`). Empty with the rule off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
@@ -2270,6 +2277,7 @@ pub fn player_view_cached(
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
+            cities_bought: 0,
             byzantine_capitals: crate::buy_city::capital_views(state),
             great_works: Vec::new(),
             standings: Default::default(),
@@ -2462,6 +2470,7 @@ pub fn player_view_cached(
             .collect(),
         air_contacts: state.air_contacts.get(&me).cloned().unwrap_or_default(),
         city_buys,
+        cities_bought: player.cities_bought,
         byzantine_capitals: crate::buy_city::capital_views(state),
         great_works: crate::projects::great_work_views(state, me),
         standings,

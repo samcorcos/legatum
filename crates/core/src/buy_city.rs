@@ -415,9 +415,12 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
 }
 
 /// Complete every legal city purchase at the end of the turn (after diplomacy resolves, so a
-/// same-turn War declaration prevents the sale), in player-id order. At most one purchase per
-/// player per turn; a refused order is an `OrderFailed`.
+/// same-turn War declaration prevents the sale), in player-id order. Charges the start-of-turn
+/// quoted price (`start`) so same-turn guard arrivals or city growth never silently raise the
+/// buyer's cost beyond what they agreed to. At most one purchase per player per turn; a refused
+/// order is an `OrderFailed`.
 pub fn apply_orders(
+    start: &GameState,
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
@@ -438,16 +441,30 @@ pub fn apply_orders(
                 });
                 continue;
             }
-            if let Some(reason) = blocker(state, *player, *city) {
+            if let Some(reason) = city_blocker(state, *player, *city) {
                 events.push(Event::OrderFailed {
                     player: *player,
                     reason: format!("City not bought: {reason}"),
                 });
                 continue;
             }
-            let c = &state.cities[city];
-            let cost = price_breakdown(state, *player, c).total;
-            let seller = c.owner;
+            let cost = if start.cities.contains_key(city) {
+                price(start, *player, *city)
+            } else {
+                price(state, *player, *city)
+            };
+            let gold = state.player(*player).gold;
+            if gold < cost {
+                events.push(Event::OrderFailed {
+                    player: *player,
+                    reason: format!(
+                        "City not bought: Needs {cost} Gold: you have {}",
+                        gold.max(0)
+                    ),
+                });
+                continue;
+            }
+            let seller = state.cities[city].owner;
             let p = state.player_mut(*player);
             p.gold -= cost;
             p.cities_bought = p.cities_bought.saturating_add(1);

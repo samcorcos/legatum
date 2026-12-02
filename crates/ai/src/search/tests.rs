@@ -1216,3 +1216,41 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     assert!(det_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
     let _ = TreatyKind::OpenBorders;
 }
+
+#[test]
+fn determinize_preserves_byzantium_cities_bought_surcharge() {
+    let mut setup = GameSetup::all_ai(77);
+    setup.players.truncate(2);
+    setup.players[0].faction = legatum_core::Faction::Byzantium;
+    setup.players[1].faction = legatum_core::Faction::Sparta;
+    let mut state = legatum_core::new_game(&setup);
+    let me = PlayerId(0);
+    let rival = PlayerId(1);
+    let rival_city = state
+        .cities
+        .values()
+        .find(|c| c.owner == rival)
+        .expect("rival city")
+        .id;
+    // Reveal rival city to Byzantium and record one prior city purchase.
+    let pos = state.cities[&rival_city].pos;
+    let idx = state.map.index(pos).expect("city tile index");
+    state.player_mut(me).cities_bought = 1;
+    state.player_mut(me).explored.set(idx);
+    let view = player_view(&state, me);
+    assert_eq!(view.cities_bought, 1);
+
+    let prior = crate::search::determinize::prior_map(&view, 77);
+    let det = crate::search::determinize::determinize(&view, &prior, 77);
+    assert_eq!(det.player(me).cities_bought, 1);
+    let det_city = &det.cities[&rival_city];
+    let det_bd = legatum_core::buy_city::price_breakdown(&det, me, det_city);
+    assert!(
+        det_bd
+            .parts
+            .iter()
+            .any(|(label, amt)| label.contains("Previous city bought (1): +50%") && *amt > 0),
+        "determinized price breakdown must preserve progressive surcharge: {:?}",
+        det_bd.parts
+    );
+}

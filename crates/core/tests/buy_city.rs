@@ -247,6 +247,39 @@ fn same_turn_war_declaration_prevents_the_purchase() {
 }
 
 #[test]
+fn same_turn_guard_arrival_does_not_raise_quoted_price() {
+    let mut w = world();
+    let quoted = buy_city::price(&w.s, BYZ, w.target);
+    // A seller Spearman starts 2 hexes away (not yet guarding) and walks adjacent on the same turn.
+    let guard = spawn_unit(&mut w.s, SELLER, UnitKind::Spearman, h(8, 5));
+    assert_eq!(buy_city::price(&w.s, BYZ, w.target), quoted);
+    let (next, events) = step(
+        &w.s,
+        &[
+            (BYZ, vec![buy(w.target)]),
+            (
+                SELLER,
+                vec![Order::MoveUnit {
+                    unit: guard,
+                    to: h(7, 5),
+                }],
+            ),
+        ],
+    );
+    assert_eq!(next.cities[&w.target].owner, BYZ);
+    assert_eq!(next.player(BYZ).cities_bought, 1);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityBought {
+            city,
+            buyer: BYZ,
+            seller: SELLER,
+            paid,
+        } if *city == w.target && *paid == quoted
+    )));
+}
+
+#[test]
 fn blockers_enforce_capitals_borders_war_gold_one_per_turn_and_rule_toggle() {
     let mut w = world();
     assert!(!errors(&w.s, BYZ, &[buy(w.seller_capital)]).is_empty());

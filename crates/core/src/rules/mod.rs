@@ -461,8 +461,9 @@ pub fn resolve_turn(
     // 11. Scoring, then the next turn.
     scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, &mut events);
-    // City purchases settle after diplomacy, so a War declared this turn prevents the sale.
-    crate::buy_city::apply_orders(&mut s, &orders, &mut events);
+    // City purchases settle after diplomacy, so a War declared this turn prevents the sale,
+    // while charging the start-of-turn quoted price so mid-turn guard arrivals never raise it.
+    crate::buy_city::apply_orders(state, &mut s, &orders, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.

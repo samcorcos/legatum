@@ -1064,6 +1064,7 @@ export interface PlayerView {
   great_works?: GreatWorkView[];
   /** Byzantium's Buy a city (core `buy_city::buy_views`): a Byzantine viewer gets every known rival city with its own refusal; any other viewer gets the cities a met Byzantium could buy now, and its own cities that touch Byzantine land. Absent with the rule off. */
   city_buys?: CityBuyView[];
+  cities_bought?: number;
   /** Each living Byzantium's capital, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
   byzantine_capitals?: CapitalFallView[];
   standings: TeamStanding[];

@@ -24,9 +24,6 @@ function city(s: MState, owner: number, col: number, row: number, name: string, 
   return c;
 }
 
-/** Pylos at population 4 with a Granary and one Spartan Spearman beside it: the escrow the 'seller' offer holds. */
-export const PYLOS_ESCROW = 600;
-
 export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   const factions: Faction[] = viewer === 'buyer' ? ['Byzantium', 'Sparta', 'India'] : ['Sparta', 'Byzantium', 'India'];
   const byzantium = factions.indexOf('Byzantium'), sparta = factions.indexOf('Sparta');

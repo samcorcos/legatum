@@ -273,6 +273,7 @@ impl ViewBuilder {
                 air_sightings: Vec::new(),
                 air_contacts: Vec::new(),
                 city_buys: Vec::new(),
+                cities_bought: 0,
                 byzantine_capitals: Vec::new(),
                 great_works: Vec::new(),
                 standings: Default::default(),
