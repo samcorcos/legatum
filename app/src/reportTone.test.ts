@@ -187,7 +187,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ItemBought: [['routine', ev({ type: 'ItemBought', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' }, gold: 60 }), 'neutral']],
   ProductionCompleted: [['yours', ev({ type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' } }), 'good']],
   MegaprojectStarted: [['theirs', ev({ type: 'MegaprojectStarted', city: 5, owner: 2, building: 'GreatLibrary' }), 'neutral']],
-  WonderRaceLost: [['your refund', ev({ type: 'WonderRaceLost', city: 1, owner: 0, winner: 2, building: 'Pyramids', production: 140, gold: 70 }), 'bad']],
+  WonderRaceLost: [['your refund', ev({ type: 'WonderRaceLost', city: 1, owner: 0, winner: 2, building: 'MaribDam', production: 140, gold: 70 }), 'bad']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],
     ['theirs', ev({ type: 'EraEntered', player: 2, era: 2, first: false }), 'neutral'],

@@ -58,7 +58,7 @@ it('I toggles Economy building automation for the selected owned city', () => {
 describe('GameScreen keyboard scope', () => {
   it('keeps Return and other orders out of tile placement until Esc cancels', () => {
     const city = useGame.getState().views![0].cities.find((c) => c.owner === useGame.getState().views![0].me)!;
-    useGame.setState({ selection: { kind: 'city', id: city.id }, place: { city: city.id, building: 'Pyramids', intent: 'build', pick: null } });
+    useGame.setState({ selection: { kind: 'city', id: city.id }, place: { city: city.id, building: 'MaribDam', intent: 'build', pick: null } });
     press(map, 'Enter');
     press(map, ' ');
     expect(nextDecision).not.toHaveBeenCalled();

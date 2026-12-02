@@ -272,13 +272,10 @@ fn check_order(
         Order::SetResearch { tech } if !economy::tech_available(state, player, tech) => {
             return Err(if p.techs.contains(&tech) {
                 format!("{} is already researched", data::tech_name(tech))
+            } else if let Some(blocker) = crate::eras::research_blocker(&p.techs, tech) {
+                crate::eras::blocker_message(tech, &blocker, false)
             } else {
-                format!(
-                    "{} is in the {} era: finish the {} era first",
-                    data::tech_name(tech),
-                    crate::eras::era_name(crate::eras::era_of_tech(tech)),
-                    crate::eras::era_name(crate::eras::current_era(&p.techs))
-                )
+                format!("{} is not available to research", data::tech_name(tech))
             });
         }
         Order::SetResearchQueue { ref techs } => {
@@ -293,12 +290,8 @@ fn check_order(
                         "{name} appears more than once in the research queue"
                     ));
                 }
-                if let Some(open) = crate::eras::queue_gap(&p.techs, techs, i) {
-                    return Err(format!(
-                        "{name} is in the {} era: queue the rest of the {} era before it",
-                        crate::eras::era_name(crate::eras::era_of_tech(*tech)),
-                        crate::eras::era_name(open)
-                    ));
+                if let Some(blocker) = crate::eras::queue_blocker(&p.techs, techs, i) {
+                    return Err(crate::eras::blocker_message(*tech, &blocker, true));
                 }
             }
         }
@@ -2293,32 +2286,36 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
     }
 }
 
-/// Keeps a plan legal after a completed technology advances the era gate.
+/// Keeps a plan legal after a completed technology updates the known set.
 fn normalize_research(state: &mut GameState, id: PlayerId) {
     let player = state.player_mut(id);
     let techs = player.techs.clone();
-    let era = crate::eras::current_era(&techs);
-    let legal = |t: &TechId| !techs.contains(t) && crate::eras::era_of_tech(*t) == era;
     let mut seen = BTreeSet::new();
     player
         .research_queue
         .retain(|t| !techs.contains(t) && seen.insert(*t));
-    // A queue may run on into later eras (each behind every technology of the eras before it),
-    // so it survives an era-up; it ends at the first technology that breaks the gate.
-    if let Some(cut) = (0..player.research_queue.len())
-        .find(|&i| crate::eras::queue_gap(&techs, &player.research_queue, i).is_some())
+    // Keep every queued entry whose prerequisites and rolling foundation are satisfied by
+    // `techs` plus the legal entries ahead of it, dropping broken entries and their dependents.
+    let mut ahead = techs.clone();
+    player.research_queue.retain(|t| {
+        if crate::eras::researchable_with(&ahead, *t) {
+            ahead.insert(*t);
+            true
+        } else {
+            false
+        }
+    });
+    if player
+        .researching
+        .is_some_and(|t| !crate::eras::researchable_with(&techs, t))
     {
-        player.research_queue.truncate(cut);
-    }
-    if player.researching.is_some_and(|t| !legal(&t)) {
         player.researching = player.research_queue.first().copied();
     }
     follow_research_goal(state, id);
 }
 
-/// The research goal picks what comes next when the queue has run out: the goal first once its
-/// era is open, then the rest of the current era cheapest first (every one must be finished to
-/// enter the next era). A known goal is cleared. A non-empty queue is never touched.
+/// The research goal fills an empty queue with the deterministic prerequisite + rolling-foundation
+/// path to the goal. A known goal is cleared. A non-empty queue is never touched.
 pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     let Some(goal) = state.player(id).research_goal else {
         return;
@@ -2331,17 +2328,7 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     if !state.player(id).research_queue.is_empty() {
         return;
     }
-    let era = crate::eras::current_era(&techs);
-    let mut rest: Vec<(i32, TechId)> = crate::eras::era_techs(era)
-        .filter(|t| !techs.contains(t) && *t != goal)
-        .map(|t| (crate::economy::tech_cost(state, id, t).total, t))
-        .collect();
-    rest.sort();
-    let mut queue: Vec<TechId> = Vec::new();
-    if crate::eras::era_of_tech(goal) == era {
-        queue.push(goal);
-    }
-    queue.extend(rest.into_iter().map(|(_, t)| t));
+    let queue = crate::eras::research_path(&techs, goal);
     let player = state.player_mut(id);
     player.researching = queue.first().copied();
     player.research_queue = queue;

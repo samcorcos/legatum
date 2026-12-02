@@ -6,7 +6,7 @@ import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types'
 import type { GameClient } from '../client';
 import { useGame } from '../store';
 import { hexEq } from '../hex';
-import { IMPROVEMENT_INFO, itemName, tileRingPercent } from '../data';
+import { IMPROVEMENT_INFO, itemName, theName, tileRingPercent } from '../data';
 import { yieldsText } from '../cityProgress';
 import { nileYields } from '../resources';
 import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
@@ -15,6 +15,8 @@ import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
 import type { ImproveOverlay } from './render';
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 type Selection = ReturnType<typeof useGame.getState>['selection'];
 type OrderErrors = ReturnType<typeof useGame.getState>['errors'][number];
@@ -90,14 +92,14 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   const placeNote = !placeSites || !hover || placeRefusal ? undefined : placeHover && placeHover.price > 0
     ? placeHover.queued ? 'Queued for this turn. Click to cancel it.'
       : `Click to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
-    : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a lit tile, or press Esc to cancel.'
+    : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a highlighted tile, or press Esc to cancel.'
     : placeSites.kind === 'improvement'
     ? placeHover
       ? `${placeSites.name} here adds ${yieldsText(nileYields(placeSites.faction, placeHover.gain!))}. Click to ${placeSites.intent === 'buy' ? 'buy' : placeSites.intent === 'queue' ? 'queue' : 'build'} it here.`
-      : `Can't place ${placeSites.name} here. Click a lit tile, or press Esc to cancel.`
+      : `Can't place ${placeSites.name} here. Click a highlighted tile, or press Esc to cancel.`
     : placeHover
-    ? `${placeSites.name} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`
-    : `The ${placeSites.name} can't go here. Click a lit tile, or press Esc to cancel.`;
+    ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`
+    : `${capitalise(theName(placeSites.name))} can't go here. Click a highlighted tile, or press Esc to cancel.`;
   return { placeOverlay, placeNote, placeRefusal };
 }
 

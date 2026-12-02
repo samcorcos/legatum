@@ -1,9 +1,9 @@
 import { eraName, eraNumeral } from '../ui/eraResearch';
-import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
 import { addsText, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
-import type { CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
+import type { BuildingKind, CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
 
 /** One unlock on the card: an item you can now build, or a tech effect with no item behind it. */
 export interface UnlockTile {
@@ -67,6 +67,20 @@ export function unlockSentence(item: ProductionItem, faction: Faction): string {
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
 
+const WONDER_YIELDS = [['food', 'Food'], ['production', 'Production'], ['gold', 'Gold'], ['science', 'Science']] as const;
+
+/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP. Needs a Library in the same city." */
+export function wonderSentence(building: BuildingKind, faction: Faction): string {
+  const yields = BUILDING_STATS[building].yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
+  const gain = WONDER_YIELDS.filter(([k]) => (yields[k] ?? 0) > 0).map(([k, name]) => `+${yields[k]} ${name}`).join(', ');
+  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its holder scores +2 VP.`;
+  const req = greatWorkRequirement(building);
+  if (!req) return base;
+  const [needs, count] = req;
+  const name = itemName({ kind: 'Building', building: needs }, faction);
+  return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
+}
+
 function plainSentence(item: ProductionItem, faction: Faction): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction);
@@ -84,10 +98,7 @@ function plainSentence(item: ProductionItem, faction: Faction): string {
     return `Build ${withArticle(name)} in any city: ${gain}`;
   }
   if (item.kind === 'Unit') return `Train ${withArticle(name)} in any city: ${stripReplacement(firstSentence(description))}`;
-  if (isGreatWork(item.building)) {
-    const rest = description.replace(/^World wonder: [^.]*\.\s*/, '');
-    return `Build it on a chosen tile; its holder scores +2 VP.${rest && rest !== description ? ` ${rest.replace(/^Requires\b/, 'Needs').replace(/\bin this city\b/, 'in the same city')}` : ''}`;
-  }
+  if (isGreatWork(item.building)) return wonderSentence(item.building, faction);
   const stats = BUILDING_STATS[item.building];
   // An upgrade's description is built from its fields ("+3 Production. Upgrades your Workshop. Needs 4 population."), so its first sentence is the gain.
   const upgrade = stats.predecessor;

@@ -3,7 +3,7 @@ import { TECH_NAME } from '../data';
 import type { Faction, PlayerView, TechId, TechOption } from '../types';
 import { Amount } from './Amounts';
 import { BreakdownTable, Icon } from './bits';
-import { arrivalText, costParts, diffusionLine, eraNumeral, eraRows, eraFirst, turnsText, type EraRow, type QueueSlot } from './eraResearch';
+import { arrivalText, costParts, diffusionLine, eraName, eraNumeral, eraRows, eraFirst, turnsText, type EraRow, type QueueSlot } from './eraResearch';
 import { Tip } from './Tip';
 import { techCardUnlocks } from './techCardUnlocks';
 import { BenefitLedger } from './BenefitLedger';
@@ -26,7 +26,7 @@ interface CardProps {
   picked?: boolean;
 }
 
-/** One current-era technology: the only kind of card the strict gate lets you choose. */
+/** One researchable technology card in the research panel. */
 export function EraCard({ view, tech: option, faction, queueIndex, slot, stored, selected, noScience, onDetails, onResearchNow, onQueue, onRemove, picked }: CardProps) {
   const t = option.tech;
   const known = view.research.known.includes(t);
@@ -114,7 +114,7 @@ export function EraRows({ view }: { view: PlayerView }) {
         <button className="era-row-main" aria-expanded={isOpen} aria-controls={`era-peek-${row.era}`} onClick={() => setOpen(isOpen ? null : row.era)}>
           <span className="era-row-numeral" aria-hidden="true">{row.numeral}</span>
           <span className="era-row-name">{row.name}</span>
-          <span className="era-row-count">{row.state === 'past' ? <><Icon name="ui-check" size={11} className="ui-mark" /> {row.known} of {row.total} known</> : <>{row.total} technologies · locked until the era before is finished</>}</span>
+          <span className="era-row-count">{row.state === 'past' ? <><Icon name="ui-check" size={11} className="ui-mark" /> {row.known} of {row.total} known</> : <>{row.total} technologies · {row.era >= view.research.era + 2 ? `needs ${eraName(row.era - 2)} era first` : 'opens via prerequisites'}</>}</span>
           {note && <span className="era-row-first">{note}</span>}
           <span className="era-row-chevron" aria-hidden="true"><Icon name={isOpen ? 'ui-chevron-up' : 'ui-chevron-down'} size={11} className="ui-mark" /></span>
         </button>

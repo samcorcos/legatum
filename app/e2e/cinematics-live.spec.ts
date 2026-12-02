@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
+import { GREAT_WORKS } from '../src/data';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
 // Explicit opt-in: no network/media mocking, no silent skip when an expected film cannot play.
@@ -36,11 +37,11 @@ async function skipToCard(page: Page) {
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.getByTestId('unit-intro').getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
 }
-test('replacement-wonder media decode before their engine roster is integrated', async ({ page }) => {
+test('current wonder media decode independently of completion events', async ({ page }) => {
   test.setTimeout(120000);
   await page.goto('/');
   // Delivery/codec verification only. These subjects are not substituted into legacy gameplay IDs.
-  for (const id of ['MaribDam', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18']) {
+  for (const id of GREAT_WORKS) {
     const url = manifest.films[`wonders/${id}` as keyof typeof manifest.films].url;
     await page.evaluate(async src => {
       const video = document.createElement('video');
@@ -150,7 +151,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0);
       }
       // These are the current rules' seven identifiers, not the proposed replacement roster.
-      for (const wonder of ['Pyramids', 'GreatLibrary', 'HagiaSophia', 'GrandBazaar', 'RoyalArsenal', 'EiffelTower', 'IterFusionReactor']) {
+      for (const wonder of GREAT_WORKS) {
         await inject(page, { wonder }); await playing(page, `wonders/${wonder}`);
         await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0);
         await expect(page.locator('.moment-world-wonder .wonder-history')).toBeVisible();

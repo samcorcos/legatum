@@ -1094,7 +1094,20 @@ pub struct TechOption {
     pub turns: Option<i32>,
     /// The era (0-based) the technology belongs to.
     pub era: u8,
-    /// Whether the empire may research it now (unknown and in its current era).
+    /// Direct prerequisite technologies from the single-source-of-truth table (`eras::TECHS`).
+    #[serde(default)]
+    pub prerequisites: Vec<TechId>,
+    /// Direct prerequisites not yet known by this empire.
+    #[serde(default)]
+    pub missing_prerequisites: Vec<TechId>,
+    /// Zero-based era `E - 2` that (with all earlier eras) must be complete before researching
+    /// this technology; `None` for Ancient and Classical.
+    #[serde(default)]
+    pub foundation_era: Option<u8>,
+    /// Unknown technologies at or below `foundation_era` (faction-skipped techs count as known).
+    #[serde(default)]
+    pub missing_foundations: Vec<TechId>,
+    /// Engine-authoritative immediate legality, independent of the displayed era.
     pub researchable: bool,
     pub income_change: Vec<economy::YieldSource>,
     #[serde(default)]
@@ -1120,7 +1133,8 @@ pub struct ScheduleSlot {
 pub struct ResearchView {
     #[serde(default)]
     pub science_conversion: ScienceConversion,
-    /// The empire's current era (the strict gate: only this era's technologies can be researched).
+    /// The empire's current era (the first era with an unknown technology; finishing all of its
+    /// technologies enters the next era).
     #[serde(default)]
     pub era: u8,
     pub era_name: String,
@@ -2313,6 +2327,10 @@ pub fn player_view_cached(
             turns: turns_needed(cost.total - stored, science),
             cost,
             era: crate::eras::era_of_tech(tech),
+            prerequisites: crate::eras::prerequisites(tech).to_vec(),
+            missing_prerequisites: crate::eras::missing_prerequisites(&player.techs, tech),
+            foundation_era: crate::eras::foundation_era(tech),
+            missing_foundations: crate::eras::missing_foundations(&player.techs, tech),
             researchable: economy::tech_available(state, me, tech),
             income_change: if full {
                 crate::research::income_change(state, me, tech)
@@ -3601,14 +3619,14 @@ pub(crate) mod tests {
             .get_mut(&rival)
             .unwrap()
             .buildings
-            .insert(BuildingKind::GrandBazaar);
+            .insert(BuildingKind::VenetianArsenal);
         visibility::update_explored(&mut s);
         let v = player_view(&s, P0);
         let fogged = city(&v, rival).unwrap();
         assert!(!fogged.visible);
         assert_eq!(
             fogged.great_works,
-            vec![BuildingKind::GreatLibrary, BuildingKind::GrandBazaar]
+            vec![BuildingKind::GreatLibrary, BuildingKind::VenetianArsenal]
         );
         assert!(fogged.detail.is_none());
     }

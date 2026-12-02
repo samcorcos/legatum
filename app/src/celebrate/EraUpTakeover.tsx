@@ -117,7 +117,9 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
     </section>
     <footer className="et-foot">
       <p className="et-rule-line">{remaining > 0
-        ? <>Only this era’s technologies can be researched until you finish all {card.techs.length}: <b>{remaining} to go</b>.</>
+        ? card.techs.length === 1
+          ? <>Finish this technology to enter the next era: <b>1 to go</b>.</>
+          : <>Finish all {card.techs.length} to enter the next era: <b>{remaining} to go</b>.</>
         : 'Every technology of this era is already known.'}
         {card.primary === 'research' && <span data-testid="era-up-choose" className="sr-only"> No research is set.</span>}</p>
       <div className="et-buttons">

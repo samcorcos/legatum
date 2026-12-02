@@ -1,13 +1,13 @@
-// The tech tree (Civ style) over the strict era gate: every era a column of its technologies, linked by
-// the real upgrade lines (each unit class's line and each building line), your era open to research,
-// later eras visible but locked. Every unknown technology has its own Queue button. A later one queues
-// behind every technology of the eras before it (core `eras::queue_gap`): picking it first marks the ones
-// still missing in red and offers to queue them all in order. An old research goal (Player::research_goal)
-// still shows, with a button to clear it. Rules: legatum-rules research-and-eras.
+// The tech tree (Civ style): every era a column of its technologies, linked by direct prerequisites and
+// upgrade lines, with every researchable technology open to start and locked ones naming what they need.
+// Every unknown technology has its own Queue button. A locked one queues behind its missing direct
+// prerequisites and E - 2 foundation technologies (core `eras::research_path`): picking it first marks
+// the missing technologies in red and offers to queue them in order. An old research goal
+// (Player::research_goal) still shows, with a button to clear it. Rules: legatum-rules research-and-eras.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { BUILDING_STATS, TECH_NAME, UNIT_STATS, effectiveTurnLimit, unitClass } from '../data';
 import type { BuildingKind, Faction, PlayerView, TechId, TechOption, UnitKind } from '../types';
-import { eraName, eraNumeral, missingBefore, queueRemovalHint, turnsText, type QueueSlot } from './eraResearch';
+import { eraName, eraNumeral, missingBefore, queueRemovalHint, techLockReason, turnsText, type QueueSlot } from './eraResearch';
 import { techCardUnlocks, type TechCardUnlock } from './techCardUnlocks';
 import { unitCardUrl } from '../unitArt';
 import { itemArtUrl, unlockEntryArt } from '../unlockArt';
@@ -64,12 +64,10 @@ export function treeColumns(catalog: readonly TechOption[]): TechId[][] {
   return Array.from(cols, (c) => (c ?? []).sort((a, b) => rank(a) - rank(b)));
 }
 
-/** What reaching a goal takes: the unknown technologies of every era before it, then the goal. */
-export function goalForecast(view: PlayerView, goal: TechId, columns: TechId[][]): { before: number; turns: number | null; arrival: number | null } {
+/** What reaching a goal takes: its missing direct prerequisites and E - 2 foundations, then the goal. */
+export function goalForecast(view: PlayerView, goal: TechId, _columns?: TechId[][]): { before: number; turns: number | null; arrival: number | null } {
   const r = view.research;
-  const known = new Set(r.known);
-  const goalEra = r.catalog.find((t) => t.tech === goal)?.era ?? r.era;
-  const before = columns.flatMap((col, era) => (era < goalEra ? col : [])).filter((t) => !known.has(t));
+  const before = missingBefore(r, [], goal);
   const cost = [...before, goal].reduce((sum, t) => sum + (r.catalog.find((c) => c.tech === t)?.cost.total ?? 0), 0);
   const science = view.economy.science_per_turn.total;
   if (science <= 0) return { before: before.length, turns: null, arrival: null };
@@ -160,12 +158,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const skipped = new Set(r.skipped ?? []);
   const queuedPos = new Map(queue.map((t, i) => [t, i]));
   const forecast = goal && !known.has(goal) ? goalForecast(view, goal, columns) : null;
-  const goalEra = goal ? pos.get(goal)?.era ?? -1 : -1;
-  const onPath = (t: TechId) => !!forecast && !known.has(t) && (t === goal || (pos.get(t)?.era ?? 99) < goalEra);
+  const goalPath = useMemo(() => new Set(goal && !known.has(goal) ? missingBefore(r, [], goal) : []), [goal, r]);
+  const onPath = (t: TechId) => !!forecast && !known.has(t) && (t === goal || goalPath.has(t));
   const missing = ask && !known.has(ask) && !queue.includes(ask) ? missingBefore(r, queue, ask) : [];
   const asking = ask && missing.length ? ask : null;
   const needed = new Set(asking ? missing : []);
-  const missingEras = [...new Set(missing.map((t) => pos.get(t)?.era ?? 0))].sort((a, b) => a - b);
   const queueTech = (t: TechId) => {
     if (locked || known.has(t) || queue.includes(t)) return;
     if (missingBefore(r, queue, t).length) { setAsk(t); return; }
@@ -209,7 +206,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     <div className="tree-legend">
       <Tip className="tree-key-tip" content={<div className="tree-key-list">{keys}</div>}><span className="tree-key-button">Lines key</span></Tip>
       {asking ? <span className="tree-ask" role="alert" data-testid="tree-ask">
-        <span className="tree-ask-text"><b>{TECH_NAME[asking]}</b> is in the {eraName(pos.get(asking)?.era ?? 0)} era. Finish the {missingEras.map(eraName).join(' and ')} era{missingEras.length === 1 ? '' : 's'} first: {missing.length === 1 ? 'the technology' : `the ${missing.length} technologies`} in red.</span>
+        <span className="tree-ask-text"><b>{TECH_NAME[asking]}</b> needs {missing.length === 1 ? TECH_NAME[missing[0]] : `the ${missing.length} technologies in red`} first.</span>
         <button type="button" className="btn primary tree-ask-go" data-primary-action data-testid="tree-ask-queue" onClick={confirmAsk}>Queue all {missing.length + 1} in order</button>
         <button type="button" className="btn quiet tree-ask-cancel" onClick={() => setAsk(null)}>Cancel</button>
       </span>
@@ -218,7 +215,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         <button type="button" className="tree-goal-x" disabled={locked} onClick={() => onGoal(null)} aria-label={`Clear the goal ${TECH_NAME[goal]}`} title="Clear the goal"><Icon name="ui-cross" size={11} /></button>
       </span>
       : idle ? <span className="tree-status idle" data-testid="tree-status">
-        {touch ? 'Tap a highlighted technology in your era to begin researching.' : 'Click a highlighted technology in your era to begin researching.'}
+        {touch ? 'Tap a highlighted technology to begin researching.' : 'Click a highlighted technology to begin researching.'}
       </span>
       : <span className="tree-status active" data-testid="tree-status">
         <span className="tree-status-text">
@@ -241,7 +238,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             <div className="tree-era-head">
               <span className="tree-era-numeral">{state === 'past' ? <Icon name="ui-check" size={12} /> : eraNumeral(era)}</span>
               <span className="tree-era-name">{eraName(era)}</span>
-              <span className="tree-era-state">{state === 'past' ? `Done · ${eraKnown}/${col.length}` : state === 'current' ? `Your era · ${eraKnown}/${col.length}` : `After ${eraName(era - 1)}`}</span>
+              <span className="tree-era-state">{state === 'past' ? `Done · ${eraKnown}/${col.length}` : state === 'current' ? `Your era · ${eraKnown}/${col.length}` : era >= r.era + 2 ? `After ${eraName(era - 2)}` : `${eraKnown}/${col.length}`}</span>
               {state !== 'future' && <span className="tree-era-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
             </div>
           </div>;
@@ -279,10 +276,11 @@ function TreeNode({ t, view, faction, pos, w, h, compact, tight, queueIndex, slo
   const r = view.research;
   const isKnown = r.known.includes(t);
   const option = r.catalog.find((c) => c.tech === t);
-  const current = !isKnown && pos.era === r.era;
-  const later = !isKnown && pos.era > r.era;
+  const researchable = !isKnown && (option ? option.researchable : pos.era === r.era);
+  const lockedTech = !isKnown && !researchable;
+  const lockReason = lockedTech && option ? techLockReason(r, option) : null;
   const researching = queueIndex === 0 && !isKnown;
-  const state = isKnown ? 'known' : researching ? 'researching' : queueIndex > 0 ? 'queued' : current ? 'available' : 'locked';
+  const state = isKnown ? 'known' : researching ? 'researching' : queueIndex > 0 ? 'queued' : researchable ? 'available' : 'locked';
   const entries = techCardUnlocks(r, t, faction);
   const turns = slot?.turns ?? option?.turns ?? null;
   const cost = option?.cost.total ?? 0;
@@ -291,19 +289,19 @@ function TreeNode({ t, view, faction, pos, w, h, compact, tight, queueIndex, slo
   const queued = queueIndex >= 0 && !isKnown;
   const act = (shift: boolean) => {
     if (locked || isKnown) return;
-    if (current) { if (shift) onQueue(t); else onResearchNow(t); }
-    else if (later && !queued) onQueue(t);
+    if (researchable) { if (shift) onQueue(t); else onResearchNow(t); }
+    else if (!queued) onQueue(t);
   };
   const onClick = (e: MouseEvent<HTMLButtonElement>) => act(e.shiftKey);
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter') { e.preventDefault(); act(e.shiftKey); } };
-  const status = isKnown ? (skipped ? 'Not needed by your people' : 'Researched') : researching ? 'Researching #1' : queueIndex > 0 ? `Queued #${queueIndex + 1}` : current ? 'Available' : goal ? 'Your goal' : `Locked until the ${eraName(pos.era - 1)} era is done`;
+  const status = isKnown ? (skipped ? 'Not needed by your people' : 'Researched') : researching ? 'Researching #1' : queueIndex > 0 ? `Queued #${queueIndex + 1}` : researchable ? 'Available' : goal ? 'Your goal' : lockReason ?? 'Locked';
   const press = touch ? 'Tap' : 'Click';
-  const action = current && !researching ? `${press} to research now.` : later && !queued ? `${press} to queue it.` : '';
+  const action = researchable && !researching ? `${press} to research now.` : lockedTech && !queued ? `${press} to queue it.` : '';
   const qx = pos.x + w - 6, qy = pos.y + h - 5;
   return <>
   <button type="button" className={`tree-node ${state}${goal ? ' goal' : ''}${onPath ? ' on-path' : ''}${skipped ? ' skipped' : ''}${needed ? ' needed' : ''}${asked ? ' asked' : ''}${isKnown ? '' : ' has-q'}${fresh ? ' fresh' : ''}`}
     style={{ left: pos.x, top: pos.y, width: w, height: h }} data-tech={t} data-state={state}
-    aria-disabled={isKnown || locked || (later && queued) || undefined}
+    aria-disabled={isKnown || locked || (lockedTech && queued) || undefined}
     aria-label={`${TECH_NAME[t]}. ${status}. Unlocks ${entries.map((e) => e.label).join('; ') || 'nothing new'}.${action ? ` ${action}` : ''}`}
     onClick={onClick} onKeyDown={onKeyDown} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
     onMouseEnter={(e) => onPeek(e.currentTarget.getBoundingClientRect())} onMouseLeave={() => onPeek(null)}
@@ -323,7 +321,7 @@ function TreeNode({ t, view, faction, pos, w, h, compact, tight, queueIndex, slo
     <span className="tn-foot">{isKnown ? (skipped ? 'Not needed' : 'Researched')
       : researching ? <span className="tn-progress-text">{progress}/{cost} · {turns === null ? 'Needs Science' : turnsText(turns)}</span>
       : queueIndex > 0 ? (slot?.arrivalTurn ? `Turn ${slot.arrivalTurn}` : `${cost} Science`)
-      : current ? `${cost} Science · ${turns === null ? 'Needs Science' : turnsText(turns)}`
+      : researchable ? `${cost} Science · ${turns === null ? 'Needs Science' : turnsText(turns)}`
       : `${cost} Science`}</span>
   </button>
   {!isKnown && <button type="button" className={`tn-queue${queued ? ' on' : ''}`} data-testid="tree-queue" data-tech={t} disabled={locked}
@@ -341,6 +339,7 @@ function TreePeek({ t, rect, view, faction, queueIndex, slot }: { t: TechId; rec
   const r = view.research;
   const option = r.catalog.find((c) => c.tech === t);
   const isKnown = r.known.includes(t);
+  const lockReason = !isKnown && option && !option.researchable ? techLockReason(r, option) : null;
   const entries = techCardUnlocks(r, t, faction);
   const width = 320;
   const right = rect.right + 12 + width <= innerWidth - 8;
@@ -353,6 +352,7 @@ function TreePeek({ t, rect, view, faction, queueIndex, slot }: { t: TechId; rec
     : option ? `Era ${eraNumeral(option.era)} · ${eraName(option.era)} · ${cost} Science` : '';
   return <div className="tree-peek" role="tooltip" style={{ left, top, width }}>
     <div className="tree-peek-head"><b>{TECH_NAME[t]}</b>{statusLine && <span>{statusLine}</span>}</div>
+    {lockReason && <p className="muted">{lockReason}.</p>}
     {entries.length ? <BenefitLedger entries={entries} faction={faction} /> : <p className="muted">Nothing new for your people.</p>}
   </div>;
 }

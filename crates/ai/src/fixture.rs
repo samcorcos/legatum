@@ -287,7 +287,7 @@ impl ViewBuilder {
         b
     }
 
-    /// `available` is the strict gate: unknown technologies of the current era.
+    /// `available` follows core's prerequisite + rolling two-era foundation legality.
     fn refresh_research(&mut self) {
         let known: std::collections::BTreeSet<TechId> =
             self.view.research.known.iter().copied().collect();
@@ -305,7 +305,11 @@ impl ViewBuilder {
                 },
                 turns: Some(5),
                 era: def.era,
-                researchable: !known.contains(&t) && def.era == era,
+                prerequisites: def.prerequisites.to_vec(),
+                missing_prerequisites: legatum_core::eras::missing_prerequisites(&known, t),
+                foundation_era: legatum_core::eras::foundation_era(t),
+                missing_foundations: legatum_core::eras::missing_foundations(&known, t),
+                researchable: legatum_core::eras::researchable_with(&known, t),
             }
         };
         self.view.research.era = era;

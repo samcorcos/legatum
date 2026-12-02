@@ -21,6 +21,8 @@ pub mod barbarians;
 pub mod battle;
 pub mod cities;
 pub mod city_names;
+#[cfg(test)]
+mod foreign_orders_tests;
 pub mod gifts;
 pub mod movement;
 pub mod occupation;

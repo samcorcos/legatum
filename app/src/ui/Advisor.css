@@ -14,7 +14,7 @@
   box-shadow: 0 8px 28px rgba(24, 18, 8, 0.22);
 }
 .advisor-card.welcome { width: min(340px, calc(100vw - 32px)); }
-.advisor-card.in-dialog {
+.advisor-card.in-dialog, .advisor-card.in-placement {
   top: auto;
   transform: none;
   max-height: none;
@@ -26,13 +26,14 @@
   gap: 8px;
   box-sizing: border-box;
 }
-.advisor-card.in-dialog .advisor-copy { display: none; }
-.advisor-card.in-dialog .advisor-step { margin: 0; flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
-.advisor-card.in-dialog .advisor-step strong { font-size: 12px; font-weight: 500; }
+.advisor-card.in-dialog .advisor-copy, .advisor-card.in-placement .advisor-copy { display: none; }
+.advisor-card.in-dialog .advisor-step, .advisor-card.in-placement .advisor-step { margin: 0; flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.advisor-card.in-dialog .advisor-step strong, .advisor-card.in-placement .advisor-step strong { font-size: 12px; font-weight: 500; }
 .advisor-card.in-dialog .advisor-dialog-why { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.advisor-card.in-dialog .advisor-count, .advisor-card.in-dialog .advisor-step kbd { display: none; }
-.advisor-card.in-dialog .advisor-actions { margin: 0; padding: 0; border: 0; flex: none; gap: 12px; }
-.advisor-card.in-dialog .advisor-link { white-space: nowrap; }
+.advisor-card.in-dialog .advisor-count, .advisor-card.in-dialog .advisor-step kbd,
+.advisor-card.in-placement .advisor-count, .advisor-card.in-placement .advisor-step kbd { display: none; }
+.advisor-card.in-dialog .advisor-actions, .advisor-card.in-placement .advisor-actions { margin: 0; padding: 0; border: 0; flex: none; gap: 12px; }
+.advisor-card.in-dialog .advisor-link, .advisor-card.in-placement .advisor-link { white-space: nowrap; }
 .advisor-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: var(--display-weight) 21px/1.15 var(--display); }
 .advisor-seal { display: inline-flex; flex: none; }
 
@@ -80,6 +81,7 @@
 .advisor-step strong { font-size: 13px; line-height: 1.35; }
 .advisor-count { flex-basis: 100%; color: var(--ink-2); font-size: 10px; }
 .advisor-ring.map-target { border: 0; border-radius: 0; box-shadow: none; color: var(--gilt); }
+.advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-ring) .research-queue-cta .btn.primary { color: var(--ink); background: transparent; border-color: var(--rule-2); box-shadow: none; clip-path: none; }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }

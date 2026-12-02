@@ -144,6 +144,7 @@ fn ui_rules_match_core() {
                     "name": def.name,
                     "era": def.era,
                     "cost": def.cost,
+                    "prerequisites": def.prerequisites,
                 }),
             )
         })

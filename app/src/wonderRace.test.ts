@@ -7,7 +7,7 @@ import { momentsForTurn } from './celebrate/moments';
 import { empireOfPlayer } from './empires';
 import { itemName } from './data';
 
-// Thun, 8.9.26 T92: India finished the Hagia Sophia the turn Thun switched to it, with its Mill
+// Thun, 8.9.26 T92: India finished the Grand Canal the turn Thun switched to it, with its Mill
 // queued next. He saw "Mill can't start yet" and nothing that said he had lost the race.
 let view: PlayerView;
 let city: CityView;
@@ -30,14 +30,14 @@ describe('a lost wonder race', () => {
     city.detail!.production_queue = [mill];
     city.detail!.production_stored = 0;
     city.detail!.idle_production_waste = 0;
-    city.detail!.wonder_lost = { turn: view.turn - 1, winner: rival, building: 'HagiaSophia', production: 30, gold: 15 };
+    city.detail!.wonder_lost = { turn: view.turn - 1, winner: rival, building: 'GrandCanal', production: 30, gold: 15 };
   };
 
   it('makes the city a choose-production decision that names the rival, the wonder and the refund', () => {
     stop();
     const india = empireOfPlayer(view, rival);
     const warning = cityProductionWarning(city, [], 'Switzerland', view)!;
-    expect(warning).toBe(`${india} completed the Hagia Sophia first: ${city.name} stopped building it. `
+    expect(warning).toBe(`${india} completed the Grand Canal first: ${city.name} stopped building it. `
       + `You got 15 Gold back, half the 30 Production ${city.name} had put into it. Choose what ${city.name} builds next.`);
     expect(warning).not.toContain("can't start");
     expect(idleCitiesNeedingProduction(view, [])[0]).toBe(city);
@@ -47,17 +47,17 @@ describe('a lost wonder race', () => {
 
   it('says the same in the turn report and on a moment card', () => {
     stop();
-    const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'HagiaSophia', production: 30, gold: 15, active: true };
+    const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold: 15, active: true };
     const india = empireOfPlayer(view, rival);
     const [line] = formatEvents([event], contextFromViews(view, view));
-    expect(line.text).toBe(`${india} completed the Hagia Sophia first: ${city.name} stopped building it. You got 15 Gold back, half the 30 Production ${city.name} had put into it.`);
+    expect(line.text).toBe(`${india} completed the Grand Canal first: ${city.name} stopped building it. You got 15 Gold back, half the 30 Production ${city.name} had put into it.`);
     expect(line.tone).toBe('bad');
     // A city that only had it queued (listed first) is not the card's city, and its line says so.
     const queuedOnly: Event = { ...event, city: city.id + 1000, production: 0, gold: 0, active: false };
     expect(formatEvents([queuedOnly], contextFromViews(view, view))[0].text).toContain("so it was taken out of");
     const cards = momentsForTurn([queuedOnly, event], view.me, view, view);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Hagia Sophia', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true });
+    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Grand Canal', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true });
     expect(cards[0].details.join(' ')).toContain(`Choose what ${city.name} builds next.`);
   });
 
@@ -76,16 +76,16 @@ describe('a lost wonder race', () => {
 
 describe('a wonder race in progress', () => {
   it("warns with the fastest met rival's public pace", () => {
-    const item = { kind: 'Wonder', building: 'Pyramids', tile: { q: 0, r: 0 } } as const;
+    const item = { kind: 'Wonder', building: 'MaribDam', tile: { q: 0, r: 0 } } as const;
     city.detail!.producing = item;
     city.detail!.production_stall = null;
-    view.great_works = [{ player: rival, completed: null, building: 'Pyramids', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }];
+    view.great_works = [{ player: rival, completed: null, building: 'MaribDam', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }];
     const warning = cityProductionWarning(city, [], 'Switzerland', view)!;
-    expect(warning).toContain(`${empireOfPlayer(view, rival)} is also building the Pyramids and should finish in about 2 turns`);
+    expect(warning).toContain(`${empireOfPlayer(view, rival)} is also building the Marib Dam and should finish in about 2 turns`);
     expect(warning).toContain('gets half its Production on it back as Gold');
     // Ahead of the rival: say so first.
     city.detail!.options = [...city.detail!.options, { ...city.detail!.options[0], item: city.detail!.producing!, turns: 1 }];
-    expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(`${city.name} should finish the Pyramids first (1 turn; ${empireOfPlayer(view, rival)} about 2 turns).`);
+    expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(`${city.name} should finish the Marib Dam first (1 turn; ${empireOfPlayer(view, rival)} about 2 turns).`);
     city.detail!.options = city.detail!.options.slice(0, -1);
     // An unmet rival's pace is not public (a teammate's always is).
     if (view.players.find((p) => p.id === rival)!.team !== view.team) {

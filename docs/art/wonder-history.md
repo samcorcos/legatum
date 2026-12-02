@@ -7,15 +7,15 @@ claim its architecture is precisely known.
 
 ## Coverage and identifiers
 
-The current engine roster has seven wonders. Its `GreatLibrary` identifies the
-Library of Alexandria, and its `RoyalArsenal` identifies Woolwich. The latter must
-never be used as a Venice alias. Eight additional records prepare the approved
-replacement subjects from #499/#530; they do not add those subjects to the engine,
-assign costs or effects, change saves, or claim replacement-roster completion.
-Display current entries using the engine roster, not every key in this content file.
-Unknown identifiers return no history rather than an unrelated era substitute.
+The nine-wonder roster landed in #661. Its `GreatLibrary` key still identifies the
+Library of Alexandria, so its existing film and history are reused unchanged.
+The other eight subjects use their own matching history and film IDs. Retired
+history keys return no reading; immutable old films remain available for older
+builds. In particular, Royal Arsenal means Woolwich and is never a Venice alias.
+The core's archived-data serde aliases do not authorize substituting historical
+subjects in the UI. Unknown identifiers have no unrelated era substitute.
 
-## Research record — November 29, 2026
+## Research record — November 29, 2026 (including retired subjects)
 
 ChatGPT (OpenAI) checked the linked pages while preparing the original summaries:
 

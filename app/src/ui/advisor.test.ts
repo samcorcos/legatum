@@ -399,6 +399,44 @@ describe('one decision at a time', () => {
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
   });
 
+  it('guides the tile click during terrain-improvement and wonder placement', async () => {
+    const { view, city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+    const millHex = { q: city.pos.q + 1, r: city.pos.r };
+    const resourceHex = { q: city.pos.q, r: city.pos.r + 1 };
+    const wonderHex = { q: city.pos.q - 1, r: city.pos.r };
+    const millItem = { kind: 'Improvement' as const, tile: millHex, improvement: 'LumberMill' as const };
+    const ironItem = { kind: 'Improvement' as const, tile: resourceHex, improvement: 'Mine' as const };
+    const wonderItem = { kind: 'Wonder' as const, tile: wonderHex, building: 'GreatLibrary' as const };
+    city.detail!.options.push(
+      { ...base, item: millItem, improvement: { tile: millHex, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+      { ...base, item: ironItem, improvement: { tile: resourceHex, resource: 'Iron', gain: { ...zeroYields, production: 2 }, repair: false } },
+      { ...base, item: wonderItem, wonder: { tile: wonderHex, lost: zeroYields } },
+    );
+    const seen = ['welcome', 'tileImprovements'];
+    const millOrder: Order = { type: 'SetProduction', city: city.id, item: millItem };
+    const beforePlace = advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, []);
+    expect(beforePlace).toMatchObject({ id: `city:${city.id}`, current: 1 });
+    expect(beforePlace?.steps).toHaveLength(3);
+    expect(beforePlace?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: millHex } });
+    const duringMill = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
+    expect(duringMill).toMatchObject({ id: `city:${city.id}`, current: 2 });
+    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), touch: true, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
+    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    // Direct resource improvements keep the 2-step flow (no placement click).
+    const ironOrder: Order = { type: 'SetProduction', city: city.id, item: ironItem };
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [ironOrder]), seen, [])?.steps).toHaveLength(2);
+    // World wonders also add the 3rd tile-click step and advance during wonder placement.
+    const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
+    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, []);
+    expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
+    expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', improvement: null, intent: 'build' } }, seen, []);
+    expect(wrongWonder?.current).toBe(1);
+    expect(view.turn).toBeGreaterThan(0);
+  });
+
   it('skips one suggestion for the turn without changing orders', async () => {
     const { city, ctx } = await opening();
     expect(advisorSuggestion(ctx(), ['welcome'], [`city:${city.id}`])?.id).not.toBe(`city:${city.id}`);
@@ -499,7 +537,7 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue all in order.',
+      why: 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue all in order.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
         { instruction: `Click + Queue on ${nextName}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
@@ -519,6 +557,32 @@ describe('research queue advice', () => {
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], [])?.id).not.toBe('researchQueue');
     view.research.available = [];
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report'], [])?.id).not.toBe('researchQueue');
+  });
+
+  it('recommends a researchable later-era branch technology and skips prerequisite-locked ones', async () => {
+    const { view, ctx } = await opening();
+    const openClassical = {
+      ...view.research.catalog.find((o) => o.tech === 'Mathematics')!,
+      researchable: true,
+      prerequisites: ['Writing', 'Irrigation'] as TechId[],
+      missing_prerequisites: [] as TechId[],
+      foundation_era: null,
+      missing_foundations: [] as TechId[],
+    };
+    const lockedMedieval = {
+      ...view.research.catalog.find((o) => o.tech === 'Feudalism')!,
+      researchable: false,
+      prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      missing_prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      foundation_era: 0,
+      missing_foundations: ['Masonry'] as TechId[],
+    };
+    view.research.available = [openClassical];
+    view.research.catalog = view.research.catalog.map((o) => o.tech === 'Mathematics' ? openClassical : o.tech === 'Feudalism' ? lockedMedieval : o);
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs: ['Feudalism', 'Mathematics'] }];
+    const s = advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, ['welcome', 'researchQueue'], []);
+    expect(s).toMatchObject({ id: 'research', title: 'Research Mathematics', current: 1 });
+    expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {

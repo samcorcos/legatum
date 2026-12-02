@@ -1,6 +1,6 @@
 /** Historical reading, separate from game rewards and from a film's artistic reconstruction.
  * Keys identify the actual subject: never substitute an older wonder for a replacement by era.
- * Sources checked 2026-11-29. The eight replacement-only entries await the core roster in #499.
+ * Sources checked 2026-11-29. The nine subjects match the core roster landed in #661.
  */
 export interface WonderHistory {
   title: string;
@@ -11,40 +11,10 @@ export interface WonderHistory {
 }
 
 export const WORLD_WONDER_HISTORY = {
-  Pyramids: {
-    title: 'Pyramids of Giza', place: 'Giza, Egypt', period: 'Third millennium BCE',
-    summary: 'The pyramids at Giza were royal tombs, built to preserve the memory and burial of Egyptian kings. Khufu’s Great Pyramid combined immense stonework with carefully planned chambers and passages. Boats brought fine limestone for its smooth outer casing. The monument reveals how construction depended on quarrying, transport and skilled labour working together. Its scale still impresses, but the precise methods used to raise it remain debated.',
-    sources: [{ label: 'Egyptian Ministry of Tourism and Antiquities', url: 'https://egymonuments.gov.eg/monuments/the-great-pyramid/' }],
-  },
   GreatLibrary: {
     title: 'Library of Alexandria', place: 'Alexandria, Egypt', period: 'Third century BCE onward',
     summary: 'The Ptolemaic kings gathered books and scholars in Alexandria, linking a royal library with the Mouseion, a community devoted to learning. Scholars compared manuscripts and worked to establish reliable editions of Greek writings. Gathering texts in one place made sustained study and exchange possible. Much about the library remains uncertain, including its size, access and changing collections. Its history cannot be reduced confidently to a single fire that destroyed all ancient knowledge.',
     sources: [{ label: 'University College London', url: 'https://www.ucl.ac.uk/museums-static/digitalegypt/writing/library/alexandria.html' }],
-  },
-  HagiaSophia: {
-    title: 'Hagia Sophia', place: 'Constantinople, now Istanbul', period: '532–537 CE',
-    summary: 'Built under Emperor Justinian, Hagia Sophia brought an immense dome and a luminous interior into the heart of Constantinople. Its architects, Anthemios of Tralles and Isidoros of Miletus, created a building that influenced later churches and mosques. Its importance reaches beyond its size: it became a lasting model for organising monumental sacred space. The structure belongs to the intertwined Byzantine and Ottoman histories of the city.',
-    sources: [{ label: 'UNESCO: Historic Areas of Istanbul', url: 'https://whc.unesco.org/en/list/356/' }],
-  },
-  GrandBazaar: {
-    title: 'Grand Bazaar', place: 'Istanbul', period: 'Fifteenth century onward',
-    summary: 'Istanbul’s Grand Bazaar grew from markets established under Mehmed II and expanded under later Ottoman rulers. Covered streets, vaulted trading halls, shops and inns brought many kinds of commerce together. The achievement was a working commercial district, built and rebuilt over generations, rather than a single finished monument. Fires and repairs repeatedly changed its fabric. Its long life shows how a market can remain useful as the city around it changes.',
-    sources: [{ label: 'Türkiye Ministry of Culture and Tourism', url: 'https://www.ktb.gov.tr/EN-113801/grand-bazaar.html' }],
-  },
-  RoyalArsenal: {
-    title: 'Royal Arsenal', place: 'Woolwich, Britain', period: 'Seventeenth–twentieth centuries',
-    summary: 'The Royal Arsenal at Woolwich brought weapons manufacture, testing and storage together beside the Thames. By the eighteenth century, its workshops produced and inspected cannon and ammunition alongside military training institutions. War drove repeated expansion, with production reaching a vast scale during the First World War. The site shows the connection between industrial organisation and military power: skilled workers and machinery made weapons in quantities that small workshops could not match.',
-    sources: [{ label: 'Visit Greenwich: Royal Arsenal history', url: 'https://www.visitgreenwich.org.uk/woolwich/royal-arsenal' }],
-  },
-  EiffelTower: {
-    title: 'Eiffel Tower', place: 'Paris, France', period: '1887–1889',
-    summary: 'Built for the Paris World’s Fair of 1889, the Eiffel Tower turned iron construction into a public demonstration of engineering. Maurice Koechlin and Émile Nouguier developed its structural design, with architectural work by Stephen Sauvestre and construction led by Gustave Eiffel’s company. Thousands of carefully designed parts were made in workshops and assembled on site. Its achievement rested on calculation, manufacturing and coordinated labour as much as its striking silhouette.',
-    sources: [{ label: 'Eiffel Tower: design and construction history', url: 'https://www.toureiffel.paris/en/the-monument/history' }],
-  },
-  IterFusionReactor: {
-    title: 'ITER', place: 'Southern France', period: 'Twenty-first-century research',
-    summary: 'ITER is an international experiment designed to investigate the physics and engineering needed for fusion energy. Its research includes ways to contain hot plasma, handle intense heat and develop a fuel cycle. It is not a power station and is not designed to supply electricity. Its significance lies in testing difficult technologies together at large scale. Commercial fusion power remains a further challenge, beyond what this experimental machine is intended to demonstrate.',
-    sources: [{ label: 'ITER: research goals and electricity', url: 'https://www.iter.org/faqs' }],
   },
   MaribDam: {
     title: 'Marib Dam', place: 'Marib, Yemen', period: 'First millennium BCE onward',

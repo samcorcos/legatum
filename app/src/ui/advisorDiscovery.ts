@@ -59,7 +59,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
-  if (available('breachWalls')) {
+  if (!ctx.placingBuild && available('breachWalls')) {
     const breachActive = v.objective_progress?.some((p) =>
       p.entered
       && !p.era_scored
@@ -90,7 +90,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       }
     }
   }
-  if (available('pillage')) {
+  if (!ctx.placingBuild && available('pillage')) {
     const pillager = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)
       : !ctx.selection
@@ -114,7 +114,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
-  if (available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
+  if (!ctx.placingBuild && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
     const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null
       && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
       && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
@@ -124,7 +124,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: ctx.touch ? 'Tap Automate. Tap it again to take control.' : 'Click Automate. Press I again to take control.', key: ctx.touch ? undefined : 'I', target: control('automate') }],
       ctx.selection?.kind === 'city' && ctx.selection.id === city.id ? 1 : 0);
   }
-  if (faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombWorking(v)) {
+  if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombWorking(v)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
       if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null) return false;
@@ -149,12 +149,21 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
-    if (available('tileImprovements') && !d.producing && improvement) {
+    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement') {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
-      return lesson('tileImprovements', 'Improve your resource tiles',
-        'Resource tiles gain their extra yields when you improve them. Improvements upgrade with technology.',
-        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
+      const needsPlace = !!(improvement.improvement && !improvement.improvement.resource && !improvement.improvement.repair);
+      const placingThis = needsPlace && ctx.placingBuild?.city === city.id && ctx.placingBuild.improvement === improvement.item.improvement;
+      if (!ctx.placingBuild || placingThis) {
+        const steps: AdvisorStep[] = [
+          { instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) },
+          ...(needsPlace ? [{ instruction: `${click} the marked tile.`, target: { kind: 'tile' as const, hex: improvement.item.tile } }] : []),
+        ];
+        return lesson('tileImprovements', 'Improve your tiles',
+          'Improving a tile raises its yields. Improvements upgrade with technology.',
+          steps, placingThis ? 1 : 0);
+      }
     }
+    if (ctx.placingBuild) return null;
     const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
     const economicBuild = d.options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',
@@ -165,6 +174,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: `${click} + Queue beside ${itemName(next.item, faction)}.`, target: control('queueBuild', itemKey(next.item)) }], 0);
   }
+  if (ctx.placingBuild) return null;
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);

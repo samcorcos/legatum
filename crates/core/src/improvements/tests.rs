@@ -963,3 +963,28 @@ fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_
         None
     );
 }
+
+#[test]
+fn the_yield_breakdown_names_a_mismatched_terrain_improvement_on_a_deposit() {
+    let (mut s, id) = game();
+    let tile = at(6, 5);
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Irrigation, TechId::Combustion]);
+    let t = s.map.get_mut(tile).unwrap();
+    t.terrain = Terrain::Grassland;
+    t.resource = Some(Resource::Oil);
+    t.improved = true;
+    t.terrain_improvement = Some(ImprovementKind::Farm);
+    let y = economy::city_yields(&s, &s.cities[&id]);
+    assert!(y.worked.contains(&tile), "the Farm tile is worked");
+    let labels: Vec<_> = y.sources.iter().map(|x| x.label.to_string()).collect();
+    assert!(
+        labels.iter().any(|l| l == "Improvements: Farm"),
+        "the Farm's Food is listed as the Farm: {labels:?}"
+    );
+    assert!(
+        !labels.iter().any(|l| l.contains("Oil Well")),
+        "no Oil Well is built: {labels:?}"
+    );
+}

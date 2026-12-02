@@ -94,7 +94,32 @@ describe('feature discovery', () => {
     const item = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Farm' as const };
     d.options.push({ ...d.options[0], item, turns: 3, resource_blocker: null });
     d.producing = null;
-    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'tileImprovements', steps: [{ target: { name: 'build' } }] });
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
+      id: 'tileImprovements',
+      title: 'Improve your tiles',
+      why: 'Improving a tile raises its yields. Improvements upgrade with technology.',
+      steps: [{ target: { name: 'build' } }],
+    });
+    // Terrain improvements teach both the Build click and the map-placement tile click.
+    const terrainTile = { q: city.pos.q + 1, r: city.pos.r };
+    const terrainItem = { kind: 'Improvement' as const, tile: terrainTile, improvement: 'LumberMill' as const };
+    d.options[d.options.length - 1] = {
+      ...d.options[0],
+      item: terrainItem,
+      turns: 3,
+      resource_blocker: null,
+      improvement: { tile: terrainTile, resource: null, gain: { food: 0, production: 1, gold: 0, science: 0 }, repair: false },
+    };
+    const before = discoverySuggestion(ctx, seen, [], {});
+    expect(before).toMatchObject({
+      id: 'tileImprovements',
+      current: 0,
+      steps: [{ target: { kind: 'control', name: 'build' } }, { instruction: 'Click the marked tile.', target: { kind: 'tile', hex: terrainTile } }],
+    });
+    const placing = discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, [], {});
+    expect(placing).toMatchObject({ id: 'tileImprovements', current: 1 });
+    // Unrelated build placement suppresses discovery lessons.
+    expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, [], {})).toBeNull();
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
     d.producing = { kind: 'Project', project: 'Gold' };
@@ -419,7 +444,7 @@ describe('feature discovery', () => {
     for (const ineligible of [
       { ...baseCity, is_capital: true },
       { ...baseCity, original_capital: true },
-      { ...baseCity, great_works: ['Pyramids' as const] },
+      { ...baseCity, great_works: ['MaribDam' as const] },
       { ...baseCity, walls_breached: false },
       { ...baseCity, walls: true },
       { ...baseCity, visible: false },

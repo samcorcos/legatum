@@ -1,5 +1,5 @@
-/* The research screen under the strict era gate: the current era's cards, the queue with its arrival
-   forecast, the later eras as quiet rows. The top bar's era chip is in eraChip.css: the bar shows before Research first loads. */
+/* The research screen: researchable technology cards, the queue with its arrival forecast,
+   and later eras as quiet rows. The top bar's era chip is in eraChip.css: the bar shows before Research first loads. */
 
 /* ---------- Header: the era badge ---------- */
 .tech-modal .modal-head { gap: 20px; }

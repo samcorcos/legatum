@@ -77,11 +77,11 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
       await expect(feudalism.locator('.ledger-upgrade')).toContainText('From Phalangite');
       const machinery = dialog.locator('.era-card[data-tech="Machinery"] .benefit-ledger');
       const education = dialog.locator('.era-card[data-tech="Education"] .benefit-ledger');
-      const wonder = machinery.locator('.era-unlock').filter({ hasText: 'Hagia Sophia' });
+      const wonder = machinery.locator('.era-unlock').filter({ hasText: 'Grand Canal' });
       await expect(wonder).toContainText('World wonder');
       await expect(education.locator('.era-unlock').filter({ hasText: 'University' })).toHaveCount(1);
       await expect(wonder.locator('.era-unlock-art img')).toHaveCount(1);
-      await expect(wonder.locator('.era-unlock-art .mask-icon'), 'Hagia Sophia is painted, not an engraved icon').toHaveCount(0);
+      await expect(wonder.locator('.era-unlock-art .mask-icon'), 'Grand Canal is painted, not an engraved icon').toHaveCount(0);
     }
     if (name === 'future') {
       // A rule that only describes a unit this card unlocks lives on that unit's row, so Stealth Technology is two units (with their upgrade paths) and one rule.

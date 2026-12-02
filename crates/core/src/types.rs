@@ -337,13 +337,24 @@ pub enum BuildingKind {
     Walls,
     /// Repeatable production choice; completed levels live on the city, not in `buildings`.
     UpgradeWalls,
+    // World wonders (the roster approved in #499, rules 83). A replaced wonder's old name loads as
+    // its era's new wonder (`Pyramids` as the Marib Dam, ...), so archived states and tapes from
+    // before rules 83 still decode for analysis tooling; the game itself refuses old saves.
+    /// Library of Alexandria (Classical). Kept as `GreatLibrary`, the key its art and film use.
     #[serde(alias = "RelayUplink")]
     GreatLibrary,
-    Pyramids,
-    HagiaSophia,
-    EiffelTower,
-    #[serde(alias = "IterReactor")]
-    IterFusionReactor,
+    /// Marib Dam (Ancient).
+    #[serde(alias = "Pyramids")]
+    MaribDam,
+    /// Grand Canal (Medieval).
+    #[serde(alias = "HagiaSophia")]
+    GrandCanal,
+    /// Highland Park Ford Plant (Machine Age).
+    #[serde(alias = "EiffelTower")]
+    HighlandParkFordPlant,
+    /// Fab 18 (Future).
+    #[serde(alias = "IterFusionReactor", alias = "IterReactor")]
+    Fab18,
     /// Mill (Crop Rotation). `Arcology` remains in tracked fixture tests.
     #[serde(alias = "Arcology", alias = "Hydroponics")]
     Mill,
@@ -362,10 +373,12 @@ pub enum BuildingKind {
     Castle,
     /// Walls tier 3 (Military Engineering).
     StarFort,
-    #[serde(alias = "PlanetaryFoundry")]
-    RoyalArsenal,
-    #[serde(alias = "WorldExchange")]
-    GrandBazaar,
+    /// Suez Canal (Industrial).
+    #[serde(alias = "RoyalArsenal", alias = "PlanetaryFoundry")]
+    SuezCanal,
+    /// Venetian Arsenal (Renaissance).
+    #[serde(alias = "GrandBazaar", alias = "WorldExchange")]
+    VenetianArsenal,
     #[serde(alias = "InferenceCore")]
     ResearchLab,
     /// Mongols's Yam Relay Station: a pricey landmark, one per Mongols empire. While it stands,
@@ -393,10 +406,14 @@ pub enum BuildingKind {
     /// recovers after two turns without attack; a breach knocks the Walls down but not these,
     /// and a capture destroys them. While they stand Byzantium holds its goal (`goals`).
     WallsOfConstantinople,
+    /// Bletchley Park (World War): a world wonder.
+    BletchleyPark,
+    /// Kennedy Space Center (Modern): a world wonder.
+    KennedySpaceCenter,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 28] = [
+    pub const ALL: [BuildingKind; 30] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -405,18 +422,18 @@ impl BuildingKind {
         BuildingKind::Walls,
         BuildingKind::UpgradeWalls,
         BuildingKind::GreatLibrary,
-        BuildingKind::Pyramids,
-        BuildingKind::HagiaSophia,
-        BuildingKind::EiffelTower,
-        BuildingKind::IterFusionReactor,
+        BuildingKind::MaribDam,
+        BuildingKind::GrandCanal,
+        BuildingKind::HighlandParkFordPlant,
+        BuildingKind::Fab18,
         BuildingKind::Mill,
         BuildingKind::Forge,
         BuildingKind::Agoge,
         BuildingKind::University,
         BuildingKind::Bank,
         BuildingKind::Factory,
-        BuildingKind::RoyalArsenal,
-        BuildingKind::GrandBazaar,
+        BuildingKind::SuezCanal,
+        BuildingKind::VenetianArsenal,
         BuildingKind::ResearchLab,
         BuildingKind::YamRelayStation,
         BuildingKind::ImperialDiwan,
@@ -425,6 +442,8 @@ impl BuildingKind {
         BuildingKind::Supermarket,
         BuildingKind::AirDefence,
         BuildingKind::WallsOfConstantinople,
+        BuildingKind::BletchleyPark,
+        BuildingKind::KennedySpaceCenter,
     ];
 }
 

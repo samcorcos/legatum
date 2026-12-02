@@ -115,7 +115,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     } else await tech.getByRole('button', { name: 'Research now' }).first().click();
     // The queue lesson comes first and rings another technology in the open panel.
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
-    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue all in order.');
+    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue all in order.');
     await expect(ring).toBeVisible();
     await card.getByRole('button', { name: 'Got it' }).click();
     // A plan of several technologies then rings + Queue on each of the others, one step at a time.

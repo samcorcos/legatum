@@ -1,11 +1,10 @@
-//! Research under the strict era gate.
+//! Research under tech-tree prerequisites and the rolling two-era foundation.
 //!
-//! An empire may research only the unknown technologies of its current era (at most five),
-//! with no prerequisites inside the era, and enters the next era the turn it finishes the last
-//! one. So the choice is not *what* but *in what order*, and the AI orders the whole era at
-//! once: it fills `Order::SetResearchQueue` with every researchable technology, best first, and
-//! re-evaluates each turn because threats and rivals change. The queue also means no
-//! turn is wasted between two technologies.
+//! An empire may research any unknown technology whose direct prerequisites and E - 2 era
+//! foundation are known, and enters the next era the turn it finishes the last technology of its
+//! current era. Each turn the AI ranks every currently researchable technology (best first),
+//! fills `Order::SetResearchQueue`, and re-evaluates as threats and rivals change so no turn is
+//! wasted between technologies.
 //!
 //! The order, from most to least decisive:
 //! 1. **Threat tier.** When the empire is threatened, has an aggressive rival within reach of
@@ -30,11 +29,11 @@ use legatum_core::{
 pub(crate) const ERA_STEP_VALUE: i32 = 25;
 /// Added to Irrigation, Bronze Working and Writing while the empire is young (fewer than six
 /// technologies, no strategy): food, production and a Library come first.
-const FOUNDATION_VALUE: i32 = 100;
+const FOUNDATION_VALUE: i32 = 175;
 /// Gene `swiss_playbook`: Masonry as a foundation of a Swiss empire whose cities' garrison is the
 /// Alpine Redoubt, inside the military research weight (the designer queued it first in 8.9.24;
 /// first outright, outside the weight, cost the AI Swiss 2.5 points of win share, 2026-11-05).
-const SWISS_MASONRY_VALUE: i32 = FOUNDATION_VALUE;
+const SWISS_MASONRY_VALUE: i32 = 100;
 /// The technologies that give units or defence, the ones a threatened empire wants first.
 pub(crate) fn is_military_tech(tech: TechId) -> bool {
     use TechId::*;
@@ -263,8 +262,8 @@ impl Planner<'_> {
         order
     }
 
-    /// The strict era gate permits only a change in order. If this era has no useful
-    /// counter, finish its cheapest remaining technology to reach the next era sooner.
+    /// If no currently researchable technology unlocks a useful counter, pick the cheapest
+    /// remaining legal technology to advance toward the next era sooner.
     fn counter_tech_choice(&self) -> Option<TechId> {
         let v = self.view();
         let runaway = self.runaway_read().map(|r| r.team);
@@ -1019,13 +1018,39 @@ mod tests {
             let mut p = planner(&view);
             p.plan_research();
             let queue = queue_of(&p);
-            let mut expected: Vec<TechId> = eras::era_techs(era).collect();
+            let mut expected: Vec<TechId> =
+                view.research.available.iter().map(|o| o.tech).collect();
             let mut sorted = queue.clone();
             sorted.sort();
             expected.sort();
             assert_eq!(sorted, expected, "era {era}");
             assert_valid(&view, &p.orders);
         }
+    }
+
+    #[test]
+    fn ai_research_respects_prerequisites_and_rolling_two_era_foundation() {
+        // Writing + Irrigation + Philosophy + Mathematics known, Ancient incomplete:
+        // Education (Medieval) must NOT be queued because Ancient foundation is incomplete;
+        // BronzeWorking/Masonry/Currency (Ancient) are available, and Engineering is locked behind Masonry.
+        let view = ViewBuilder::new(24, 16)
+            .known_techs(&[
+                TechId::Writing,
+                TechId::Irrigation,
+                TechId::Philosophy,
+                TechId::Mathematics,
+            ])
+            .city(1, ME, off(5, 5), 3)
+            .build();
+        let mut p = planner(&view);
+        p.plan_research();
+        let queue = queue_of(&p);
+        assert!(!queue.contains(&TechId::Education));
+        assert!(!queue.contains(&TechId::Engineering));
+        assert!(queue.contains(&TechId::BronzeWorking));
+        assert!(queue.contains(&TechId::Masonry));
+        assert!(queue.contains(&TechId::Currency));
+        assert_valid(&view, &p.orders);
     }
 
     #[test]

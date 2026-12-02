@@ -1935,13 +1935,14 @@ mod tests {
         // Guarding treasury runway against bankruptcy mass-disbanding (#615) on top of #609 keeps 2 VP at T100 with no win on this tape.
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) returns T100 VP to 0 with no win.
         // Non-resource terrain improvements (rules 82: #526) shift this fixed tape so the seat is eliminated before T100 (`vp_t100: null`, no win).
+        // Tech prerequisite branches & rolling two-era foundation (rules 84: #441) shift this fixed tape so the seat survives to T100 with 0 VP (`vp_t100: 0`, no win).
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": null,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,

@@ -53,7 +53,7 @@ it('explains population as territory and the way cities claim land', () => {
   expect(cities).toContain('filling each ring');
   expect(cities).toContain(`only works tiles within ${WORK_RADIUS} tiles`);
   expect(cities).toContain('Code of Laws');
-  expect(cities).toContain('Select a city, choose Buy a tile, then click a lit tile on the map');
+  expect(cities).toContain('Select a city, choose Buy a tile, then click a highlighted tile on the map');
   expect(cities).toContain('in any order');
   expect(cities).toContain(`A tile costs ${TILE_GOLD_BASE} Gold, plus ${TILE_GOLD_PER_TILE} Gold for each tile the city has gained`);
   expect(cities).toContain(`Tiles in the second ring cost ${tileRingPercent(2)}% of that, and tiles in the third ring ${tileRingPercent(3)}%`);

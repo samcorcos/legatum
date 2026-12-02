@@ -1,4 +1,4 @@
-// Dense unlock cards on short screens (astra full review 2026-10-31 §3 rank 1): Machinery unlocks Hagia Sophia,
+// Dense unlock cards on short screens (astra full review 2026-10-31 §3 rank 1): Machinery unlocks Grand Canal,
 // Gunpowder unlocks two units and reveals Niter; Iron Working, Metallurgy, Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon) are also dense. Every row must sit inside the viewport and inside the card's scrolling body (rectangles, not
 // DOM visibility), with the buttons pinned in view, at the user's 1000x600 laptop and at 1440x900.
 import type { Page } from '@playwright/test';
@@ -39,8 +39,8 @@ for (const size of SIZES) test.describe(`unlock density ${size.width}x${size.hei
     await page.screenshot({ path: `${shotDir}/unlock-${tech}-${faction}-${size.width}x${size.height}.png`, animations: 'disabled' });
     // Machinery shows the painted wonder.
     if (tech === 'Machinery' && faction === 'India') {
-      await expect(card.locator('.unlock-tile').filter({ hasText: 'Hagia Sophia' }).locator('.unlock-art')).toHaveCount(1);
-      await expect(card.locator('.unlock-tile').filter({ hasText: 'Hagia Sophia' }).locator('.unlock-frame .mask-icon')).toHaveCount(0);
+      await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-art')).toHaveCount(1);
+      await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-frame .mask-icon')).toHaveCount(0);
     }
     const rows = await card.locator('.unlock-tile').count();
     expect(rows).toBeGreaterThan(1);

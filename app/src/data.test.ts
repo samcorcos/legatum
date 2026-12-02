@@ -10,7 +10,7 @@ it('writes unit plurals the way the turn report and alarms say them', () => {
 });
 
 it('derives German Industry cost eligibility from each building stat line', () => {
-  expect(BUILDING_KINDS.filter(isProductionBuilding)).toEqual(['Workshop', 'Pyramids', 'Forge', 'Factory']);
+  expect(BUILDING_KINDS.filter(isProductionBuilding)).toEqual(['Workshop', 'HighlandParkFordPlant', 'Fab18', 'Forge', 'Factory', 'VenetianArsenal']);
   expect(BUILDING_STATS.Forge.yields.food).toBeUndefined();
 });
 

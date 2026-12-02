@@ -30,7 +30,7 @@ fn setup(building: BuildingKind) -> (GameState, CityId, CityId) {
     (s, a, b)
 }
 #[test]
-fn seven_world_wonders_charge_the_full_cost_and_transfer_the_held_award() {
+fn every_world_wonder_charges_the_full_cost_and_transfer_the_held_award() {
     for building in data::GREAT_WORKS {
         for faction in Faction::ALL {
             let (mut s, a, b) = setup(building);
@@ -106,8 +106,8 @@ fn seven_world_wonders_charge_the_full_cost_and_transfer_the_held_award() {
 
 #[test]
 fn a_world_wonders_yield_replaces_its_tile_yield() {
-    let (mut s, a, _) = setup(BuildingKind::HagiaSophia);
-    let work = wonder(&s, a, BuildingKind::HagiaSophia);
+    let (mut s, a, _) = setup(BuildingKind::GrandCanal);
+    let work = wonder(&s, a, BuildingKind::GrandCanal);
     let ProductionItem::Wonder { tile, .. } = work else {
         unreachable!()
     };
@@ -119,16 +119,16 @@ fn a_world_wonders_yield_replaces_its_tile_yield() {
     let after = economy::city_yield_totals(&s, &s.cities[&a], None, None);
     assert_eq!(
         after,
-        before - lost + data::building_stats(BuildingKind::HagiaSophia).yields
+        before - lost + data::building_stats(BuildingKind::GrandCanal).yields
     );
 }
 
 #[test]
 fn first_completion_cancels_rival_orders_and_refunds_half_of_each_city_bank() {
-    let (mut s, winner_city, _) = setup(BuildingKind::Pyramids);
+    let (mut s, winner_city, _) = setup(BuildingKind::MaribDam);
     let rival_city = city(&mut s, 1, hex(2, 7), 8);
-    let winner_work = wonder(&s, winner_city, BuildingKind::Pyramids);
-    let rival_work = wonder(&s, rival_city, BuildingKind::Pyramids);
+    let winner_work = wonder(&s, winner_city, BuildingKind::MaribDam);
+    let rival_work = wonder(&s, rival_city, BuildingKind::MaribDam);
     let before_gold = s.player(PlayerId(1)).gold;
     s.cities.get_mut(&winner_city).unwrap().producing = Some(winner_work);
     {
@@ -142,18 +142,18 @@ fn first_completion_cancels_rival_orders_and_refunds_half_of_each_city_bank() {
     cities::produce(&mut s, winner_city, 360, &mut events);
     assert_eq!(
         s.player(P).great_work_completed,
-        Some(BuildingKind::Pyramids)
+        Some(BuildingKind::MaribDam)
     );
     assert_eq!(s.cities[&rival_city].producing, None);
     assert!(s.cities[&rival_city].production_queue.is_empty());
     assert_eq!(s.cities[&rival_city].banked(rival_work), 0);
     assert_eq!(s.player(PlayerId(1)).gold, before_gold + 80);
     assert!(events.iter().any(|e| matches!(e, Event::WonderRaceLost {
-        city, owner, winner, building: BuildingKind::Pyramids,
+        city, owner, winner, building: BuildingKind::MaribDam,
         production: 160, gold: 80, active: true,
     } if *city == rival_city && *owner == PlayerId(1) && *winner == P)));
     assert!(
-        economy::building_blocker(&s, &s.cities[&rival_city], BuildingKind::Pyramids, true)
+        economy::building_blocker(&s, &s.cities[&rival_city], BuildingKind::MaribDam, true)
             .unwrap()
             .contains("only one")
     );
@@ -164,7 +164,7 @@ fn first_completion_cancels_rival_orders_and_refunds_half_of_each_city_bank() {
     };
     s.map.get_mut(site).unwrap().landmark = None;
     assert!(
-        economy::building_blocker(&s, &s.cities[&rival_city], BuildingKind::Pyramids, true)
+        economy::building_blocker(&s, &s.cities[&rival_city], BuildingKind::MaribDam, true)
             .is_some()
     );
 }
@@ -174,10 +174,10 @@ fn first_completion_cancels_rival_orders_and_refunds_half_of_each_city_bank() {
 #[test]
 fn a_lost_wonder_race_stops_the_city_for_a_choice_in_either_resolution_order() {
     for loser_first in [true, false] {
-        let (mut s, winner_city, _) = setup(BuildingKind::Pyramids);
+        let (mut s, winner_city, _) = setup(BuildingKind::MaribDam);
         let rival_city = city(&mut s, 1, hex(2, 7), 8);
-        let winner_work = wonder(&s, winner_city, BuildingKind::Pyramids);
-        let rival_work = wonder(&s, rival_city, BuildingKind::Pyramids);
+        let winner_work = wonder(&s, winner_city, BuildingKind::MaribDam);
+        let rival_work = wonder(&s, rival_city, BuildingKind::MaribDam);
         // His Mill (200), so the resumed build does not complete within the test.
         let next = item(BuildingKind::Mill);
         s.cities.get_mut(&winner_city).unwrap().producing = Some(winner_work);
@@ -212,7 +212,7 @@ fn a_lost_wonder_race_stops_the_city_for_a_choice_in_either_resolution_order() {
             Some(crate::state::WonderLoss {
                 turn: s.turn,
                 winner: P,
-                building: BuildingKind::Pyramids,
+                building: BuildingKind::MaribDam,
                 production,
                 gold: production / 2,
             })
@@ -239,10 +239,10 @@ fn a_lost_wonder_race_stops_the_city_for_a_choice_in_either_resolution_order() {
 
 #[test]
 fn a_production_order_clears_a_lost_wonder_race() {
-    let (mut s, winner_city, _) = setup(BuildingKind::Pyramids);
+    let (mut s, winner_city, _) = setup(BuildingKind::MaribDam);
     let rival_city = city(&mut s, 1, hex(2, 7), 8);
-    let winner_work = wonder(&s, winner_city, BuildingKind::Pyramids);
-    let rival_work = wonder(&s, rival_city, BuildingKind::Pyramids);
+    let winner_work = wonder(&s, winner_city, BuildingKind::MaribDam);
+    let rival_work = wonder(&s, rival_city, BuildingKind::MaribDam);
     s.cities.get_mut(&winner_city).unwrap().producing = Some(winner_work);
     s.cities.get_mut(&rival_city).unwrap().producing = Some(rival_work);
     cities::produce(&mut s, winner_city, 360, &mut Vec::new());
@@ -263,17 +263,14 @@ fn a_production_order_clears_a_lost_wonder_race() {
 
 #[test]
 fn public_progress_does_not_reveal_hidden_city_details_and_another_empire_can_build_same_route() {
-    let (mut s, a, _) = setup(BuildingKind::GrandBazaar);
-    let work = wonder(&s, a, BuildingKind::GrandBazaar);
+    let (mut s, a, _) = setup(BuildingKind::SuezCanal);
+    let work = wonder(&s, a, BuildingKind::SuezCanal);
     s.cities.get_mut(&a).unwrap().producing = Some(work);
     s.cities.get_mut(&a).unwrap().production_stored = 123;
     let rival = player_view(&s, PlayerId(1));
     assert!(rival.cities.is_empty());
     assert_eq!(rival.great_works[0].progress, 123);
-    assert_eq!(
-        rival.great_works[0].building,
-        Some(BuildingKind::GrandBazaar)
-    );
+    assert_eq!(rival.great_works[0].building, Some(BuildingKind::SuezCanal));
     assert_eq!(rival.great_works[0].turns, None);
     assert_eq!(rival.great_works[0].blocker, None);
     for id in [city(&mut s, 2, hex(2, 7), 8), city(&mut s, 2, hex(7, 7), 8)] {
@@ -283,33 +280,30 @@ fn public_progress_does_not_reveal_hidden_city_details_and_another_empire_can_bu
             .buildings
             .insert(BuildingKind::Bank);
         assert!(
-            economy::can_produce(
-                &s,
-                &s.cities[&id],
-                wonder(&s, id, BuildingKind::GrandBazaar)
-            ) == (s
-                .cities_of(PlayerId(2))
-                .filter(|c| c.buildings.contains(&BuildingKind::Bank))
-                .count()
-                == 2)
+            economy::can_produce(&s, &s.cities[&id], wonder(&s, id, BuildingKind::SuezCanal))
+                == (s
+                    .cities_of(PlayerId(2))
+                    .filter(|c| c.buildings.contains(&BuildingKind::Bank))
+                    .count()
+                    == 2)
         );
     }
     let c = s.cities_of(PlayerId(2)).next().unwrap().id;
     assert!(
-        economy::can_produce(&s, &s.cities[&c], wonder(&s, c, BuildingKind::GrandBazaar)),
+        economy::can_produce(&s, &s.cities[&c], wonder(&s, c, BuildingKind::SuezCanal)),
         "same-team empires have separate slots"
     );
 }
 #[test]
 fn loss_of_support_cancels_before_more_production_and_banks_earned_progress() {
-    let (mut s, a, b) = setup(BuildingKind::GrandBazaar);
-    let work_a = wonder(&s, a, BuildingKind::GrandBazaar);
-    let work_b = wonder(&s, b, BuildingKind::GrandBazaar);
+    let (mut s, a, b) = setup(BuildingKind::SuezCanal);
+    let work_a = wonder(&s, a, BuildingKind::SuezCanal);
+    let work_b = wonder(&s, b, BuildingKind::SuezCanal);
     s.cities.get_mut(&a).unwrap().producing = Some(work_a);
     s.cities.get_mut(&a).unwrap().production_stored = 100;
     s.cities.get_mut(&b).unwrap().owner = PlayerId(1);
     assert!(
-        economy::building_blocker(&s, &s.cities[&a], BuildingKind::GrandBazaar, false)
+        economy::building_blocker(&s, &s.cities[&a], BuildingKind::SuezCanal, false)
             .unwrap()
             .contains("2 owned")
     );
@@ -555,15 +549,15 @@ fn food_quotes_for_the_mill_match_actual_growth_after_it_is_built() {
 
 #[test]
 fn foundry_is_a_single_industrial_host_and_exchange_keeps_its_network_requirement() {
-    for building in [BuildingKind::RoyalArsenal, BuildingKind::GrandBazaar] {
+    for building in [BuildingKind::HighlandParkFordPlant, BuildingKind::SuezCanal] {
         let (mut s, a, b) = setup(building);
         let work = wonder(&s, a, building);
         s.cities.get_mut(&b).unwrap().owner = PlayerId(1);
         assert_eq!(
             economy::can_produce(&s, &s.cities[&a], work),
-            building == BuildingKind::RoyalArsenal
+            building == BuildingKind::HighlandParkFordPlant
         );
-        if building == BuildingKind::RoyalArsenal {
+        if building == BuildingKind::HighlandParkFordPlant {
             s.cities.get_mut(&a).unwrap().producing = Some(work);
             s.cities.get_mut(&a).unwrap().production_stored = 77;
             s.cities.get_mut(&a).unwrap().buildings.clear();
@@ -576,7 +570,7 @@ fn foundry_is_a_single_industrial_host_and_exchange_keeps_its_network_requiremen
 
 #[test]
 fn switzerland_cannot_buy_a_great_work() {
-    let building = BuildingKind::GrandBazaar;
+    let building = BuildingKind::SuezCanal;
     let (mut state, city, _) = setup(building);
     state.player_mut(P).faction = Faction::Switzerland;
     state.player_mut(P).gold = 2_000;
@@ -591,7 +585,7 @@ fn switzerland_cannot_buy_a_great_work() {
 
 #[test]
 fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
-    let (mut s, _, _) = setup(BuildingKind::Pyramids);
+    let (mut s, _, _) = setup(BuildingKind::MaribDam);
     let note = |s: &GameState, building| {
         research::tech_unlocks(s, P)
             .into_iter()
@@ -599,19 +593,16 @@ fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
             .unwrap()
             .locked_note
     };
-    assert_eq!(note(&s, BuildingKind::Pyramids), None, "still open");
-    // Another empire completes the Pyramids: nobody else can ever build them.
-    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::Pyramids);
-    let pyramids = note(&s, BuildingKind::Pyramids).unwrap();
-    assert!(
-        pyramids.starts_with("Pyramids was completed by "),
-        "{pyramids}"
-    );
-    assert_eq!(note(&s, BuildingKind::HagiaSophia), None);
+    assert_eq!(note(&s, BuildingKind::MaribDam), None, "still open");
+    // Another empire completes the Marib Dam: nobody else can ever build it.
+    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::MaribDam);
+    let dam = note(&s, BuildingKind::MaribDam).unwrap();
+    assert!(dam.starts_with("Marib Dam was completed by "), "{dam}");
+    assert_eq!(note(&s, BuildingKind::GrandCanal), None);
     // This empire completes its one wonder: every other wonder is closed to it.
     s.player_mut(P).great_work_completed = Some(BuildingKind::GreatLibrary);
     assert_eq!(
-        note(&s, BuildingKind::HagiaSophia).as_deref(),
+        note(&s, BuildingKind::GrandCanal).as_deref(),
         Some("This empire has already completed its world wonder.")
     );
 }

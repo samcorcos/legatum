@@ -40,6 +40,7 @@ it('reports the Athenian capture reward as a public technology gain', () => {
   const report = formatEvent({ type: 'AthensCityCaptured', city: 1, from: 2, to: 0 },
     { ...ctx, cityName: () => 'Delphi' });
   expect(report).toMatchObject({ category: 'science', tone: 'good', text: 'Captured Delphi from Athens: you gain one free technology. Choose it.' });
+  expect(report.details.join(' ')).toContain('The captor chooses any technology whose prerequisites it has met.');
 });
 
 it('reports a same-empire handoff as one city line with the tile count', () => {
