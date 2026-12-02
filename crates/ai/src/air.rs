@@ -258,16 +258,11 @@ fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .find(|a| a.id == *plane && a.owner == view.me)
                 .and_then(|a| a.upgrade_cost)
                 .unwrap_or(0),
-            Order::BuyCity { city, gold } => {
-                if *gold > 0 {
-                    *gold
-                } else {
-                    view.city_buys
-                        .iter()
-                        .find(|b| b.city == *city && b.buyer == view.me)
-                        .map_or(0, |b| b.price)
-                }
-            }
+            Order::BuyCity { city } => view
+                .city_buys
+                .iter()
+                .find(|b| b.city == *city && b.buyer == view.me)
+                .map_or(0, |b| b.price),
             Order::GiveGold { amount, .. } => (*amount).max(0),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
             Order::RespondToProposal {

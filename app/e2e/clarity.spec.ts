@@ -119,23 +119,23 @@ for (const viewport of VIEWPORTS) {
       expect(dialog.top).toBeGreaterThanOrEqual(0);
       expect(dialog.bottom).toBeLessThanOrEqual(viewport.height);
       // Inspect the era card with the longest forecast (Writing: a building with city forecasts).
-      await page.locator('.era-card[data-tech="Writing"] .era-details-chevron').click();
+      await page.locator('.tree-node[data-tech="Writing"]').click();
+      await page.getByText('Build and upgrade forecasts', { exact: true }).click();
       const inDialog = async (selector: string) => {
         const r = await rectOf(page, selector);
         expect(r.top, `${selector} inside the dialog`).toBeGreaterThanOrEqual(dialog.top);
         expect(r.bottom, `${selector} inside the dialog`).toBeLessThanOrEqual(dialog.bottom);
       };
       await inDialog('.research-detail');
-      await inDialog('.research-detail h3');
-      await inDialog('.era-badge');
-      await inDialog('.tech-modal .modal-foot');
+      await inDialog('.tree-detail-head h3');
+      await inDialog('.tree-action');
       // The forecast stays above the footer; longer forecasts scroll in the screen's body.
-      const finalLine = page.locator('.research-detail-columns p, .research-detail-columns summary').last();
+      const finalLine = page.locator('.research-detail p, .research-detail summary').last();
       await finalLine.scrollIntoViewIfNeeded();
       const last = await finalLine.boundingBox();
       const detail = await rectOf(page, '.research-detail');
       expect(last!.y + last!.height).toBeLessThanOrEqual(detail.bottom + 1);
-      const scroller = await rectOf(page, '.research-scroll');
+      const scroller = await rectOf(page, '.tree-detail-scroll');
       expect(last!.y + last!.height, 'the forecast ends inside the scrolling body').toBeLessThanOrEqual(scroller.bottom + 1);
       await expect(page.locator('.research-no-science')).toHaveCount(0);
     });

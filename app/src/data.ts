@@ -27,9 +27,6 @@ const factionUnitStats = RULES.factionUnitStats as Record<Faction, Record<UnitKi
 const standardUnitStats = RULES.standardUnitStats as Record<Faction, Record<UnitKind, UnitNumbers>>;
 const factionBuildingStats = RULES.factionBuildingStats as Record<Faction, Record<BuildingKind, BuildingNumbers>>;
 const standardBuildingStats = RULES.standardBuildingStats as Record<Faction, Record<BuildingKind, BuildingNumbers>>;
-/** What an aircraft's Recon order does, in the one wording every surface uses (core `Order::AirRecon`). */
-export const reconRule = (): string => `Recon scouts any tile within its range and uses the aircraft's order. You see the ${RULES.reconRadius} tiles around it next turn only, so you can order a strike on what it finds.`;
-
 /** What a Fighter on guard does, in the one wording every surface uses (build card, ready card, Air wing, Guide). */
 export const interceptRule = (kind: 'Fighter' | 'StealthFighter' = 'Fighter'): string => kind === 'StealthFighter'
   ? 'intercepts enemy air strikes within 5 tiles of its city, a Stealth Bomber\u2019s included: the strike fails and the two aircraft trade damage'
@@ -421,7 +418,6 @@ export const TECH_NAME: Record<TechId, string> = Object.fromEntries(TECHS.map((t
 
 /** The army-strength rule in plain words. One wording on every surface. */
 export const ARMY_RULE = 'Most army points: each military unit and hangar aircraft’s strength squared, divided by ' + RULES.armyStrengthReference + ', then scaled by health';
-export const ARMY_DETAIL = 'Use the higher of melee or ranged strength, including promotions and supply shortages. Scouts and aircraft count; civilians do not. Terrain, fortification and class counters depend on the battle.';
 
 /** Decadence is proportional to the lead: `L * c / 100` percent, `c` being the slope. The only place the app mirrors the core's default (`DEFAULT_DECADENCE_SLOPE`); the view's `rule_experiments` overrides it. */
 export const DEFAULT_DECADENCE_SLOPE = 0;
@@ -538,24 +534,22 @@ export const uniquePieceGain = (faction: Faction): string => {
   return piece ? [piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
 };
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
-/** Byzantium's rule break, Buy a city (core `buy_city`, rules 66): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
-export const BYZANTIUM_BUY_CITY = `Buy a rival’s city with Gold. The owner gets the Gold and ${RULES.buyCity.offerTurns} turns’ warning.`;
+/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
+export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
 /** Its price, the fall of Constantinople (core `buy_city::capital_fall`). */
 export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city.';
 /** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
 export const byzantiumBuyCityDetail = (): string => {
   const b = RULES.buyCity;
   return [
-    'Make an offer for a rival’s city that touches your land, while you are at Peace or allied with its owner.',
+    'Buy a rival’s city that touches your land while you are at Peace or allied with its owner.',
     'Capitals and original capitals are never for sale, nor is a city still resisting its capture.',
     `The price is ${b.base} Gold, plus ${b.perPopulation} per population and ${b.buildingPercent}% of the Gold price of its buildings.`,
     `Each Walls level adds ${b.wallsPercent}%, and each military unit of the owner’s team in or next to the city adds ${b.guardPercent}%.`,
     'A city that holds a goal’s VP costs double.',
-    `The Gold is held for ${b.offerTurns} turns. Then the city is yours with its population, buildings and land, and its owner gets the Gold.`,
-    'War between you calls the offer off and the Gold comes back.',
-    `You may offer more than the price, up to ${b.maxBidPercent}% of it. The owner gets all of it, and it takes more units or Walls to stop.`,
-    `If the owner raises the price above your offer, it fails and you lose ${b.failFeePercent}% of the Gold.`,
-    'You can make one offer at a time.',
+    `Each city you have already bought raises future prices by ${b.priorPurchasePercent}%.`,
+    'The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold.',
+    'You can buy one city per turn.',
   ].join(' ');
 };
 export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';

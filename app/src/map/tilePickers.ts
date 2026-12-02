@@ -1,4 +1,4 @@
-// The map's tile pickers, shared by the 2D and the 3D map so both light the same tiles and say the same thing:
+// The map's tile pickers:
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useMemo } from 'react';
@@ -6,9 +6,8 @@ import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types'
 import type { GameClient } from '../client';
 import { useGame } from '../store';
 import { hexEq } from '../hex';
-import { IMPROVEMENT_INFO, itemName, theName, tileRingPercent } from '../data';
+import { itemName, theName, tileRingPercent } from '../data';
 import { yieldsText } from '../cityProgress';
-import { nileYields } from '../resources';
 import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
@@ -21,22 +20,37 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Selection = ReturnType<typeof useGame.getState>['selection'];
 type OrderErrors = ReturnType<typeof useGame.getState>['errors'][number];
 
-/** A city's direct-row improvable tiles (resources and pillaged repairs), tiles it is improving and placed wonders. */
+type ImproveState = ReturnType<typeof useGame.getState>['improve'];
+
+/** Pure overlay builder for `useImproveOverlay`: includes hovered auto-selected terrain tiles even when no resource/repair candidates or queued builds exist. */
+export function improveOverlayFor(
+  view: PlayerView | null,
+  selection: Selection,
+  orders: Order[] | undefined,
+  improve: ImproveState,
+): ImproveOverlay | null {
+  if (selection?.kind !== 'city' || !view || view.finished) return null;
+  const d = view.cities.find((c) => c.id === selection.id && c.owner === view.me)?.detail;
+  if (!d) return null;
+  // Resource improvements and pillaged repairs show passive rings; bare terrain tiles highlight on card hover or once queued.
+  const tiles = d.options.flatMap((o) => o.item.kind === 'Improvement' && (o.improvement?.resource || o.improvement?.repair) ? [o.item.tile] : []);
+  // Tiles it is improving, and the tile a placed Yam Relay Station or Great Work will stand on (queued in the orders too).
+  const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
+  const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
+  const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
+  const hover = improve.hover && (
+    d.options.some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, improve.hover!))
+    || building.some((t) => hexEq(t, improve.hover!))
+    || sites.some((t) => hexEq(t, improve.hover!))
+  ) ? improve.hover : null;
+  if (!tiles.length && !building.length && !sites.length && !hover) return null;
+  return { candidates: tiles, building, sites, hover, pick: improve.pick };
+}
+
+/** A city's direct-row improvable tiles (resources and pillaged repairs), hovered auto-selected terrain tile, tiles it is improving and placed wonders. */
 export function useImproveOverlay(view: PlayerView | null, selection: Selection, orders: Order[] | undefined): ImproveOverlay | null {
   const improve = useGame((s) => s.improve);
-  return useMemo((): ImproveOverlay | null => {
-    if (selection?.kind !== 'city' || !view || view.finished) return null;
-    const d = view.cities.find((c) => c.id === selection.id && c.owner === view.me)?.detail;
-    if (!d) return null;
-    // Only resource improvements and pillaged repairs have per-tile rows; bare terrain tiles highlight only while placing.
-    const tiles = d.options.flatMap((o) => o.item.kind === 'Improvement' && (o.improvement?.resource || o.improvement?.repair) ? [o.item.tile] : []);
-    // Tiles it is improving, and the tile a placed Yam Relay Station or Great Work will stand on (queued in the orders too).
-    const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
-    const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
-    const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
-    if (!tiles.length && !building.length && !sites.length) return null;
-    return { candidates: tiles, building, sites, hover: improve.hover, pick: improve.pick };
-  }, [selection, view, improve, orders]);
+  return useMemo(() => improveOverlayFor(view, selection, orders, improve), [selection, view, improve, orders]);
 }
 
 export interface PlaceOverlay { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[] }
@@ -53,32 +67,9 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     if (place.intent === 'tile') {
       // Buying a tile: every buyable tile is lit with its price; the ones the treasury cannot pay are dimmer.
       const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
-      return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, gain: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
+      return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
     }
-    if (place.improvement) {
-      const claimed = new Set<string>();
-      const queued = productionQueue(orders ?? [], place.city, d.producing, d.production_queue ?? []);
-      for (const item of queued) {
-        if (item?.kind === 'Improvement') claimed.add(`${item.tile.q},${item.tile.r}`);
-      }
-      for (const ord of orders ?? []) {
-        if (ord.type === 'BuyItem' && ord.city === place.city && ord.item.kind === 'Improvement') {
-          claimed.add(`${ord.item.tile.q},${ord.item.tile.r}`);
-        }
-      }
-      const sites = d.options.flatMap((o) =>
-        o.item.kind === 'Improvement'
-        && o.item.improvement === place.improvement
-        && o.improvement
-        && !o.improvement.resource
-        && !o.improvement.repair
-        && !claimed.has(`${o.item.tile.q},${o.item.tile.r}`)
-          ? [{ tile: o.item.tile, lost: null, gain: o.improvement.gain, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }]
-          : [],
-      );
-      return { kind: 'improvement' as const, name: IMPROVEMENT_INFO[place.improvement].name, city: own?.name ?? '', intent: place.intent, faction, sites };
-    }
-    const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, gain: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+    const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
     return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
   }, [place, selection, view, orders, orderErrors]);
   const placeHover = placeSites && hover ? placeSites.sites.find((x) => hexEq(x.tile, hover)) ?? null : null;
@@ -93,10 +84,6 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     ? placeHover.queued ? 'Queued for this turn. Click to cancel it.'
       : `Click to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
     : placeSites.kind === 'tile' ? 'Not a tile this city can buy. Click a highlighted tile, or press Esc to cancel.'
-    : placeSites.kind === 'improvement'
-    ? placeHover
-      ? `${placeSites.name} here adds ${yieldsText(nileYields(placeSites.faction, placeHover.gain!))}. Click to ${placeSites.intent === 'buy' ? 'buy' : placeSites.intent === 'queue' ? 'queue' : 'build'} it here.`
-      : `Can't place ${placeSites.name} here. Click a highlighted tile, or press Esc to cancel.`
     : placeHover
     ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. Click to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. Click a highlighted tile, or press Esc to cancel.`;
@@ -167,20 +154,6 @@ export function pickerClick(h: Hex): boolean {
       }
       // A lit tile the treasury cannot pay is refused in place: the mode stays open and the tile card (still under the cursor) says why.
       if (own && tag) return true;
-    } else if (s.place.improvement) {
-      const queued = own?.detail ? productionQueue(s.orders[s.seat] ?? [], own.id, own.detail.producing, own.detail.production_queue ?? []) : [];
-      const claimed = (tile: Hex) => queued.some((item) => item?.kind === 'Improvement' && hexEq(item.tile, tile))
-        || (s.orders[s.seat] ?? []).some((ord) => ord.type === 'BuyItem' && ord.city === own?.id && ord.item.kind === 'Improvement' && hexEq(ord.item.tile, tile));
-      if (!v.finished && own?.detail?.options.some((o) =>
-        o.item.kind === 'Improvement'
-        && o.item.improvement === s.place!.improvement
-        && o.improvement && !o.improvement.resource && !o.improvement.repair
-        && hexEq(o.item.tile, h)
-        && !claimed(h))) {
-        s.set({ place: { ...s.place, pick: h } });
-        feel.select();
-        return true;
-      }
     } else if (!v.finished && own?.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
       s.set({ place: { ...s.place, pick: h } });
       feel.select();

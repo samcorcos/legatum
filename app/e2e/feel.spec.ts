@@ -23,15 +23,14 @@ for (const viewport of [{ width: 1024, height: 1366 }]) {
     test('logs one queue and ready from direct research intent', async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      // Research opens on the tech tree by default; this taps an era card's Research now, so open the era view.
-      await page.addInitScript(() => localStorage.setItem('legatum.research-view.v1', 'era'));
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Single Player/ }).click();
       await page.getByRole('button', { name: /^Start game/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('1');
       await page.getByRole('button', { name: /^Research/ }).click();
       await page.evaluate(() => { window.__feelLog = []; });
-      await page.locator('.era-card[data-tech="Irrigation"]').getByTestId('research-now').tap();
+      await page.locator('.tree-node[data-tech="Irrigation"]').tap();
+      await page.getByTestId('research-now').tap();
       await expect.poll(() => page.evaluate(() => window.__feelLog?.map((e) => e.name))).toEqual(['queue']);
       await page.getByRole('button', { name: 'Close research', exact: true }).tap();
       await expect.poll(() => page.evaluate(() => performance.now() - window.__feelLog!.at(-1)!.at)).toBeGreaterThanOrEqual(80);

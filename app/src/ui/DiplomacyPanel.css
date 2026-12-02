@@ -9,12 +9,8 @@ dialog.diplomacy-takeover {
   overflow: hidden;
   color: var(--ink);
   background: var(--panel);
-  width: min(1320px, calc(100vw - 24px));
-  height: min(840px, calc(100dvh - 24px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  border: var(--slip-border);
-  box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2), 0 22px 48px rgba(40, 28, 10, 0.42);
+  inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  border: 0; box-shadow: none;
   animation: fade 0.18s ease both;
   z-index: 45;
 }
@@ -747,8 +743,8 @@ dialog.diplomacy-takeover::backdrop {
 /* Mobile / narrow viewports: stack cleanly */
 @media (max-width: 780px) {
   dialog.diplomacy-takeover {
-    width: calc(100vw - 12px);
-    height: calc(100dvh - 12px);
+    width: 100vw;
+    height: 100dvh;
   }
   .diplo-head {
     flex-wrap: wrap;

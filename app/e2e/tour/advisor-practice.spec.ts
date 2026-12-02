@@ -66,7 +66,7 @@ for (const size of SIZES) test.describe(`advisor practice ${size.name}`, () => {
     }
     await expect(tech).toBeVisible();
     await expect(card).toHaveAttribute('data-advisor-id', 'research');
-    await tech.getByRole('button', { name: 'Research now' }).first().click();
+    await tech.getByTestId('research-now').click();
     // Close Research is known, so the card does not point at Close.
     await expect(page.locator('[data-testid="advisor"][data-advisor-id="closeResearch"]')).toHaveCount(0);
     await page.mouse.move(5, size.height / 2);

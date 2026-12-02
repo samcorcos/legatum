@@ -84,24 +84,16 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
-    case 'researchQueue': return first('dialog.tech-modal[open] .research-queue')
-      ?? first('dialog.tech-modal[open] .tree-node.available')
+    case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
       ?? first('dialog.tech-modal[open] .tree-node.researching');
-    case 'queueTech': {
+    case 'queueTech':
+    case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
-      const visible = (el: HTMLElement) => !!el.getClientRects().length && !el.closest('[hidden]');
-      const card = [...(modal?.querySelectorAll<HTMLElement>('.era-card') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      const cardButton = card && [...card.querySelectorAll<HTMLElement>('button')].find((el) => el.dataset.testid === 'queue-add' || el.textContent?.trim().startsWith('+ Queue'));
-      if (cardButton) return cardButton;
-      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value && visible(el));
-      if (node?.classList.contains('asked')) return first('dialog.tech-modal[open] [data-testid="tree-ask-queue"]');
-      return [...(modal?.querySelectorAll<HTMLButtonElement>('[data-testid="tree-queue"]') ?? [])]
-        .find((el) => el.dataset.tech === target.value && visible(el) && !el.disabled && !el.classList.contains('on')) ?? null;
+      const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
+      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
+      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
+      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
     }
-    // The tech tree's node for it, or on the This era view its card's Research now.
-    case 'tech': return [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .tree-node')].find((e) => e.dataset.tech === target.value)
-      ?? [...document.querySelectorAll<HTMLElement>('dialog.tech-modal .era-card')]
-        .find((e) => e.dataset.tech === target.value)?.querySelector<HTMLElement>('button[data-testid="research-now"]') ?? null;
   }
 }
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
@@ -255,7 +247,7 @@ export function Advisor() {
   }, []);
   const place = useGame((s) => s.place);
   const placingTile = place?.intent === 'tile' ? place.city : null;
-  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, improvement: place.improvement ?? null, intent: place.intent } : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -284,18 +276,22 @@ export function Advisor() {
   const suggestion = placingTile !== null
     ? (advice?.tip && advice.current === 2 ? advice : null)
     : placingBuild !== null
-      ? (advice && (advice.id === `city:${placingBuild.city}` || advice.id === 'tileImprovements') && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
       : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
+  // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
+  const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
+  useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
-    const find = () => document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]');
-    setModal(techOpen ? find() : null);
-    if (!techOpen || find()) return;
-    // Research loads on its first open, so its dialog can open after techOpen flips: follow it into the dialog then.
-    const observer = new MutationObserver(() => { const d = find(); if (d) { observer.disconnect(); setModal(d); } });
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    if (!techOpen) { setModal(null); return; }
+    // Research loads lazily: techOpen can change before its dialog exists. Follow the actual
+    // top-layer element so guidance never remains behind the full-screen takeover.
+    const sync = () => setModal(document.querySelector<HTMLDialogElement>('dialog.tech-modal[open]'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     return () => observer.disconnect();
   }, [techOpen]);
   // The card's top edge in pixels when the usual slot would cover the step's target or the selected tile; null keeps the CSS slot.
@@ -348,8 +344,7 @@ export function Advisor() {
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
-        // A city under offer also wears its countdown coin on the banner, so it is kept clear too, whoever owns it.
-        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me || view?.city_offers?.some((o) => o.city === c.id)).map((c) => tileOnScreen(c.pos))
+        const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
         const blockers = [target, selectedTile, selectedControl, heldTile, tools, ...ownCities].filter((r): r is DOMRect => !!r && r.width > 0 && r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
@@ -419,6 +414,8 @@ export function Advisor() {
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
+        {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
+        {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{step.instruction}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}

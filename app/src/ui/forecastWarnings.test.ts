@@ -414,14 +414,17 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('more than one step');
   });
 
-  it('is silent for ranged units, garrisoned cities, other tiles and a quiet front', () => {
+  it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
     expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toBeNull();
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
+    // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, from, city.pos)).toBeNull();
+    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: your .* stays beside it, shares its damage and fights back\. Support lasts one turn\.$/);
+    const far = { ...from, pos: { q: from.pos.q * 2 - city.pos.q, r: from.pos.r * 2 - city.pos.r } };
+    expect(reinforcementNote(view, far, city.pos)).toBeNull();
     view.units = [unit];
     expect(reinforcementNote(view, from, city.pos)).toBeNull();
   });

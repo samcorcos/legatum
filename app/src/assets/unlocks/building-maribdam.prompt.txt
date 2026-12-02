@@ -1,0 +1,6 @@
+Tool: Antigravity generate_image (Gemini image generation)
+Pipeline: white-field flood-fill key + de-halo -> tools/art/wonder-art.py fit (1254 px canvas) ->
+  map landmark + master via tools/art/landmark-atlas-edit.py::atlas_edit (landmarks/building-maribdam-256.png, docs/design/unlock-art/masters/building-maribdam.png)
+  unlock card copies from ungraded fitted canvas (unlocks/building-maribdam-{256,128,64}.png)
+Prompt:
+Isometric painted oil miniature of the Great Dam of Marib in ancient Saba (Yemen): monumental sloped limestone sluice masonry dam holding turquoise reservoir water with twin spillways and irrigated date-palm oases on warm desert sandstone. Shallow organic ground patch, no cut-away earth sides, no maker badge, no text, on pure white background.

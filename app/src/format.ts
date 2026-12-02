@@ -29,10 +29,13 @@ import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
-import { FAIL_FEE_PERCENT, keepPhrase, renameSeats } from './buyCity';
+import { renameSeats } from './buyCity';
+import { pluralPeople } from './plural';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
+/** Core `movement::CITY_HELD`: a supporter of an attacked city stayed on its own tile while the garrison held. */
+export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
 /** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
@@ -149,6 +152,8 @@ export interface ReportContext {
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
   cityPos(id: number): Hex | null;
+  /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
+  ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
   cityHpBefore?(id: number): number | null;
   /** A city's Walls level before and after the turn that resolved, when the views are known. */
@@ -194,6 +199,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
+    ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
     peaceContinuing: (a, b) => (after.diplomacy?.relations ?? [])
@@ -664,48 +670,19 @@ function goalCityGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
 }
 
 /** Format one event, with its report icon. UnitMoved steps are collapsed by `formatEvents`. */
-type ByzantineEvent = Extract<Event, { type: 'CityOfferMade' | 'CityOfferEnded' | 'CapitalFell' }>;
+type ByzantineEvent = Extract<Event, { type: 'CityBought' | 'CapitalFell' }>;
 
 /** Byzantium's Buy a city and the fall of Constantinople (core `buy_city`): the offer, its end, and a fallen capital. */
 function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) => boolean): ReportLine {
   const city = (id: number) => ctx.cityName(id);
-  // Core reasons name players by seat: say their empire instead.
-  const plain = (text: string) => ctx.renameSeats?.(text) ?? text;
   switch (e.type) {
-    case 'CityOfferMade': {
-      const opts = { at: ctx.cityPos(e.city), players: [e.buyer, e.seller], weight: 2 as const, icon: 'yield-gold' };
-      if (mine(e.buyer)) return line('cities', `${e.buyer === ctx.me ? 'You are' : `${who(ctx, e.buyer)} is`} buying ${city(e.city)} for ${e.escrow} Gold: it changes hands at the end of turn ${e.ends_turn}`, {
-        ...opts, tone: 'good', details: [`The Gold is held until then. War calls the offer off and returns it. If ${whom(ctx, e.seller)} raise${e.seller === ctx.me ? '' : 's'} the price above ${e.escrow} Gold, the offer fails and ${FAIL_FEE_PERCENT}% is lost.`],
-      });
-      if (mine(e.seller)) return line('cities', `${who(ctx, e.buyer)} will buy ${city(e.city)} for ${e.escrow} Gold${e.price && e.escrow > e.price ? ` (its price is ${e.price})` : ''} at the end of turn ${e.ends_turn}.`, {
-        ...opts, tone: 'bad', details: [`To keep it, ${keepPhrase(e.guards_to_stop ?? 0, null)}. If nothing changes, ${e.seller === ctx.me ? 'you get' : `${who(ctx, e.seller)} gets`} the ${e.escrow} Gold and the city goes to ${who(ctx, e.buyer)}.`],
-      });
-      return line('cities', `${who(ctx, e.buyer)} is buying ${city(e.city)} from ${whom(ctx, e.seller)}: it changes hands at the end of turn ${e.ends_turn}`, { ...opts, weight: 1, tone: 'neutral' });
-    }
-    case 'CityOfferEnded': {
-      const opts = { at: ctx.cityPos(e.city), players: [e.buyer, e.seller], weight: 2 as const, icon: 'yield-gold' };
-      if (e.outcome === 'Sold') {
-        const paid = e.paid ?? 0;
-        return line('cities', mine(e.buyer) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${paid} Gold`
-          : mine(e.seller) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)}: ${e.seller === ctx.me ? 'you get' : `${who(ctx, e.seller)} gets`} ${paid} Gold`
-          : `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${paid} Gold`, {
-          ...opts, tone: mine(e.buyer) ? 'good' : mine(e.seller) ? 'bad' : 'neutral', icon: 'emblem-captured',
-          details: ['A bought city keeps its population, buildings and land. Units of other empires inside it moved out.'],
-        });
-      }
-      const offerOf = `${possessive(ctx, e.buyer)} offer for ${city(e.city)}`;
-      if (e.outcome === 'Cancelled') {
-        const why = /called off: (.+?)\. The Gold went back\.$/.exec(e.reason)?.[1];
-        return line('cities', `${offerOf} was called off${why ? `: ${plain(why)}` : ''}`, {
-          ...opts, weight: mine(e.buyer) || mine(e.seller) ? 2 : 1, tone: mine(e.seller) ? 'good' : 'neutral',
-          details: [mine(e.buyer) ? `All ${e.refund ?? 0} Gold came back.` : `The ${e.refund ?? 0} Gold went back to ${who(ctx, e.buyer)}.`],
-        });
-      }
-      const rose = /price rose to (\d+) Gold/.exec(e.reason)?.[1];
-      const fee = e.fee ?? 0, refund = e.refund ?? 0;
-      return line('cities', `${offerOf} failed: ${rose ? `its price rose to ${rose} Gold` : 'its price rose above the offer'}. ${mine(e.seller) ? `${city(e.city)} stays ${e.seller === ctx.me ? 'yours' : `with ${who(ctx, e.seller)}`}` : mine(e.buyer) ? `${fee} Gold was lost` : `${city(e.city)} stays with ${who(ctx, e.seller)}`}`, {
-        ...opts, weight: mine(e.buyer) || mine(e.seller) ? 2 : 1, tone: mine(e.seller) ? 'good' : mine(e.buyer) ? 'bad' : 'neutral',
-        details: [mine(e.buyer) ? `${refund} Gold came back; ${fee} Gold (${FAIL_FEE_PERCENT}%) was lost.` : `${who(ctx, e.buyer)} got ${refund} Gold back and lost ${fee} Gold.`],
+    case 'CityBought': {
+      const opts = { at: ctx.cityPos(e.city), players: [e.buyer, e.seller], weight: 2 as const, icon: 'emblem-captured' };
+      return line('cities', mine(e.buyer) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${e.paid} Gold`
+        : mine(e.seller) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)}: ${e.seller === ctx.me ? 'you get' : `${who(ctx, e.seller)} gets`} ${e.paid} Gold`
+        : `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${e.paid} Gold`, {
+        ...opts, tone: mine(e.buyer) ? 'good' : mine(e.seller) ? 'bad' : 'neutral',
+        details: ['A bought city keeps its population, buildings and land. Units of other empires inside it moved out.'],
       });
     }
     case 'CapitalFell': {
@@ -998,6 +975,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           tone: toneFor(e.owner, false),
         });
       }
+      // Supported defence: a move into your own held city supports it when the city is attacked, and stands by otherwise.
+      {
+        const supported = e.owner === ctx.me && e.toward ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        if (supported && e.reason === CITY_HELD_REASON) {
+          return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
+            at: e.at, players: [e.owner], weight: 1,
+            details: ['Supporters share the city\'s damage and fight back from their own tile. If the garrison falls, a supporter takes its place.'],
+          });
+        }
+        if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
+          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX);
+          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
+            at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
+            details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
+              : 'Support lasts one turn. The order ends after a second quiet turn.'],
+          });
+        }
+      }
       // Core's stop after repeated blocked turns: the unit needs orders, so it is news, not movement.
       if (e.reason.startsWith(MOVE_STOPPED_PREFIX)) {
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped and needs orders: ${rename(e.reason.slice(MOVE_STOPPED_PREFIX.length))}`, {
@@ -1223,7 +1218,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 1,
         tone: toneFor(e.owner, false),
       });
-    case 'CityOfferMade': case 'CityOfferEnded': case 'CapitalFell':
+    case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
@@ -1583,12 +1578,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.player, false),
       });
     }
-    case 'PlayerEliminated':
-      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${who(ctx, e.player)} has been eliminated`, {
+    case 'PlayerEliminated': {
+      const name = who(ctx, e.player);
+      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`, {
         players: [e.player],
         weight: 2,
         tone: toneFor(e.player, false),
       });
+    }
     case 'VictoryHoldStarted': {
       // Public to everyone, so no player filter hides it: good for the team itself, bad for its rivals, neutral for its allies.
       const own = e.team === ctx.teamId, ally = !own && !!ctx.allied?.(e.team);
@@ -1737,6 +1734,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     if (e.type === 'FactionGoalLost' && events.some((x) => x.type === 'SakokuReopened' && x.player === e.player)) continue;
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // A support order that stood by a second quiet turn has one line, its stop.
+    if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
+      && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
     if (e.type === 'UnitDestroyed') {
       const inAssault = assaults.has(assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind }));
       const garrisonOfCaptured = events.some((x) => x.type === 'CityCaptured' && x.from === e.owner

@@ -1,7 +1,6 @@
 /* The score ledger (ScoreLedger.tsx): one table, empires across, ways to score down. Classes are
    namespaced sl-. `--oc`/`--oi` are an empire's colour and its ink on parchment (vpParts.css). */
 
-dialog.vh-sheet.sl-sheet { width: min(1180px, calc(100% - 16px)); }
 dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 
 /* ---------- Head ---------- */

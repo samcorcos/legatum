@@ -145,14 +145,8 @@ pub fn visible_events(
                 Event::GoldGiven { from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to)
                 }
-                // A city offer is public to everyone who knows the city; the two empires always see it.
-                Event::CityOfferMade {
-                    city,
-                    buyer,
-                    seller,
-                    ..
-                }
-                | Event::CityOfferEnded {
+                // A city purchase is public to everyone who knows the city; both empires always see it.
+                Event::CityBought {
                     city,
                     buyer,
                     seller,

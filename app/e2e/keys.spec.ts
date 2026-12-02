@@ -57,7 +57,8 @@ test('arrows pan and Return selects decisions after mouse clicks, with the turn 
 
   // Click a tech, close research with Escape: Return cycles instead of re-opening research.
   await page.locator('.topbar .research-chip').click();
-  await page.locator('.era-card.available').first().getByTestId('research-now').click();
+  await page.locator('.tree-node.available').first().click();
+  await page.getByTestId('research-now').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
   // Escape closes the report first, then Return selects the next decision.
@@ -69,7 +70,7 @@ test('arrows pan and Return selects decisions after mouse clicks, with the turn 
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   // Leave the next research decision pending so Shift+Enter reviews it.
   await page.locator('.topbar .research-chip').click();
-  await page.locator('.research-queue li').first().getByRole('button', { name: /^Remove .* from the queue$/ }).click();
+  await page.locator('.tree-action').getByRole('button', { name: /^Remove .* from the queue$/ }).click();
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
   await page.keyboard.press('Shift+Enter');
   const confirmation = page.getByRole('dialog', { name: 'End turn with decisions pending?' });

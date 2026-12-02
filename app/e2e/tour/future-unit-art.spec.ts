@@ -96,10 +96,11 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     const opener = page.locator('.topbar .research-chip');
     await opener.click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
-    await expect(page.locator('dialog.tech-modal').getByTestId('research-objectives')).not.toHaveClass(/\bno-obj\b/);
+    await expect(page.locator('dialog.tech-modal').getByTestId('research-objectives')).toHaveCount(0);
     // Both cards sit side by side in the Future era's row, so one shot shows them both.
-    for (const tech of FUTURE_TECHS) await expect(page.locator(`dialog.tech-modal .era-card[data-tech="${tech}"]`)).toBeVisible();
-    await page.locator('dialog.tech-modal .era-card[data-tech="Robotics"]').scrollIntoViewIfNeeded();
+    for (const tech of FUTURE_TECHS) await expect(page.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`)).toBeVisible();
+    await page.locator('dialog.tech-modal[open] .tree-node[data-tech="Robotics"]').click();
+    await expect(page.locator('.tree-inspector .benefit-ledger')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'b-research-future-cards');
     await page.keyboard.press('Escape');

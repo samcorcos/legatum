@@ -1,6 +1,5 @@
 // The tile pickers' marks (a city's improvable tiles, a placement or tile purchase, queued purchases and their prices),
-// drawn by the 2D map and, through a projecting context, by the 3D map. Paths are in 2D world px; `px` is screen px
-// per world px (1 on the 3D map's projecting context).
+// drawn by the map. Paths are in world px; `px` is screen px per world px.
 import type { Hex } from '../types';
 import { hexToPixel } from '../hex';
 import { rgba } from '../theme';
@@ -63,8 +62,14 @@ export function drawImproveTiles(ctx: CanvasRenderingContext2D, I: ImproveOverla
 export function drawImproveHot(ctx: CanvasRenderingContext2D, I: ImproveOverlay, own: string, px: number) {
   ctx.save();
   ctx.setLineDash([]);
-  for (const hx of [I.pick, I.hover]) {
-    if (!hx || !I.candidates.some((c) => c.q === hx.q && c.r === hx.r)) continue;
+  // `improveOverlayFor` already validates `I.hover` against every eligible improvement option
+  // (including bare-terrain tiles that are not in `I.candidates`).
+  const targets = [
+    I.pick && I.candidates.some((c) => c.q === I.pick!.q && c.r === I.pick!.r) ? I.pick : null,
+    I.hover,
+  ];
+  for (const hx of targets) {
+    if (!hx) continue;
     const p = hxCenter(hx);
     ctx.beginPath();
     hexPath(ctx, p.x, p.y, HEX_SIZE * 0.88);

@@ -128,11 +128,10 @@ for (const size of SIZES) test.describe(`wall levels UI ${size.name}`, () => {
     await page.locator('.topbar .research-chip').click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
     for (const tech of ['Machinery', 'Metallurgy']) {
-      const card = page.locator(`dialog.tech-modal .era-card[data-tech="${tech}"]`);
-      if (await card.count() === 0) continue;
+      const card = page.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`);
       await card.scrollIntoViewIfNeeded();
-      const chevron = card.locator('.era-details-chevron');
-      if (await chevron.count()) await chevron.click();
+      await card.click();
+      await expect(page.locator('.tree-inspector .benefit-ledger')).toContainText('Siege');
       await page.mouse.move(2, 2);
       await shot(page, size, `tech-card-${tech.toLowerCase()}`);
     }

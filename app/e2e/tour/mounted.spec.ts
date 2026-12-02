@@ -195,13 +195,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
     await expect(research).toBeVisible();
-    const tech = research.locator('.era-card[data-tech="Chivalry"]');
+    const tech = research.locator('.tree-node[data-tech="Chivalry"]');
     await tech.scrollIntoViewIfNeeded();
+    await tech.click();
     await saveText(size, '31-research-card-chivalry', await tech.innerText());
     await page.mouse.move(5, 5);
     await shot(page, size, '31-research-card-chivalry');
     // India's War Elephant takes the Knight's place on Chivalry, so the fixture's row is the War Elephant.
-    const row = tech.locator('.era-unlock.unit', { hasText: 'War Elephant' });
+    const row = research.locator('.tree-inspector .era-unlock.unit', { hasText: 'War Elephant' });
     await row.hover();
     const hover = page.getByTestId('unlock-card');
     await expect(hover).toBeVisible();

@@ -3,6 +3,7 @@ import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, greatW
 import { addsText, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
+import { vowelSound } from '../plural';
 import type { BuildingKind, CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
 
 /** One unlock on the card: an item you can now build, or a tech effect with no item behind it. */
@@ -51,8 +52,6 @@ export interface UnlockCard {
 
 /** Plural-form names read without an article ("Build Walls", never "a Walls"). */
 const PLURAL_NAMES = new Set(['Walls']);
-/** "a University", "a European", "a One-Day Market": a vowel letter that sounds like "you" or "wuh" takes "a". */
-const vowelSound = (name: string) => /^[AEIOU]/i.test(name) && !/^(uni|use|usu|eu|one\b)/i.test(name);
 const withArticle = (name: string) => PLURAL_NAMES.has(name) ? name : `${vowelSound(name) ? 'an' : 'a'} ${name}`;
 const firstSentence = (text: string) => text.split(/\.\s/)[0].replace(/\.$/, '');
 /** A faction replacement's prose restates its name, price and tech; the sentence keeps only what it does. */

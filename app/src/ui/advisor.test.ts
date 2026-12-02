@@ -362,7 +362,7 @@ describe('one decision at a time', () => {
     const military: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } };
     const pick = advisorSuggestion({ ...ctx(), techOpen: true, touch: true }, ['welcome'], [])?.steps[1];
     expect(pick?.target).toMatchObject({ kind: 'control', name: 'tech' });
-    expect(pick?.instruction).toBe(`Tap ${TECH_NAME[(pick!.target as { value: TechId }).value]}.`);
+    expect(pick?.instruction).toBe(`Select ${TECH_NAME[(pick!.target as { value: TechId }).value]}, then choose Research.`);
     const found = advisorSuggestion({ ...ctx([{ type: 'SetProduction', city: city.id, item: city.detail!.options[0].item }]),
       plan: [{ type: 'FoundCity', unit: unit.id }], touch: true }, ['welcome'], []);
     expect(found?.steps[1].instruction).toBe('Tap Found City.');
@@ -399,7 +399,7 @@ describe('one decision at a time', () => {
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
   });
 
-  it('guides the tile click during terrain-improvement and wonder placement', async () => {
+  it('guides the tile click during wonder placement while keeping terrain improvements two-step', async () => {
     const { view, city, ctx } = await opening();
     const base = city.detail!.options[0];
     const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
@@ -415,24 +415,19 @@ describe('one decision at a time', () => {
       { ...base, item: wonderItem, wonder: { tile: wonderHex, lost: zeroYields } },
     );
     const seen = ['welcome', 'tileImprovements'];
+    // Terrain improvements auto-select their tile on click, so both bare and resource improvements stay 2-step.
     const millOrder: Order = { type: 'SetProduction', city: city.id, item: millItem };
-    const beforePlace = advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, []);
-    expect(beforePlace).toMatchObject({ id: `city:${city.id}`, current: 1 });
-    expect(beforePlace?.steps).toHaveLength(3);
-    expect(beforePlace?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: millHex } });
-    const duringMill = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
-    expect(duringMill).toMatchObject({ id: `city:${city.id}`, current: 2 });
-    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [millOrder]), touch: true, placingBuild: { city: city.id, building: null, improvement: 'LumberMill', intent: 'build' } }, seen, []);
-    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
-    // Direct resource improvements keep the 2-step flow (no placement click).
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, [])?.steps).toHaveLength(2);
     const ironOrder: Order = { type: 'SetProduction', city: city.id, item: ironItem };
     expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [ironOrder]), seen, [])?.steps).toHaveLength(2);
-    // World wonders also add the 3rd tile-click step and advance during wonder placement.
+    // World wonders add the 3rd tile-click step and advance during wonder placement.
     const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
-    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', improvement: null, intent: 'build' } }, seen, []);
+    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
     expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
-    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', improvement: null, intent: 'build' } }, seen, []);
+    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
   });
@@ -501,12 +496,12 @@ describe('research queue advice', () => {
     expect(first).toMatchObject({ id: 'research', title: expectedTitle, why: advisorWhy({ type: 'SetResearch', tech: techs[0] }, view), current: 1 });
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
-      { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Click + Queue on ${names[1]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Click + Queue on ${names[2]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Select ${names[0]}, then choose Research.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
+      { instruction: `Select ${names[1]}, then choose Add to queue.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Select ${names[2]}, then choose Add to queue.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
-      .toBe(`Tap + Queue on ${names[1]}.`);
+      .toBe(`Select ${names[1]}, then choose Add to queue.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
     expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
@@ -522,7 +517,7 @@ describe('research queue advice', () => {
     const plan: Order[] = [{ type: 'SetResearchQueue', techs: ['AutonomousSystems', tech] }];
     const s = advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, ['welcome', 'researchQueue'], []);
     expect(s).toMatchObject({ id: 'research', title: `Research ${TECH_NAME[tech]}`, current: 1 });
-    expect(s?.steps[1]).toEqual({ instruction: `Click ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'tech', value: tech } });
+    expect(s?.steps[1]).toEqual({ instruction: `Select ${TECH_NAME[tech]}, then choose Research.`, target: { kind: 'control', name: 'tech', value: tech } });
     view.research.queue = [tech];
     view.research.current = tech;
     expect(advisorSuggestion(ctx([], null, plan), ['welcome', 'researchQueue'], [])?.id).not.toBe('research');
@@ -537,11 +532,11 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue all in order.',
+      why: 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue path.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click + Queue on ${nextName}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Select ${nextName}, then choose Add to queue.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
-      .toEqual({ instruction: `Tap + Queue on ${nextName}.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
+      .toEqual({ instruction: `Select ${nextName}, then choose Add to queue.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], ['researchQueue'])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.id).not.toBe('researchQueue');
@@ -550,7 +545,7 @@ describe('research queue advice', () => {
       id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 0,
       why: 'Choose a technology to resume research.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click + Queue on ${TECH_NAME[tech]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
+        { instruction: `Select ${TECH_NAME[tech]}, then choose Add to queue.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
     });
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     view.research.available = [view.research.available[0]];
@@ -582,7 +577,7 @@ describe('research queue advice', () => {
     const plan: Order[] = [{ type: 'SetResearchQueue', techs: ['Feudalism', 'Mathematics'] }];
     const s = advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, ['welcome', 'researchQueue'], []);
     expect(s).toMatchObject({ id: 'research', title: 'Research Mathematics', current: 1 });
-    expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
+    expect(s?.steps[1]).toEqual({ instruction: 'Select Mathematics, then choose Research.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {

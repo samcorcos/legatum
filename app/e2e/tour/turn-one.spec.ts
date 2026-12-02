@@ -217,10 +217,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
     await expect(research).toBeVisible();
-    await research.locator('.era-card[data-tech="Writing"]').getByTestId('research-now').click();
-    await expect(research.getByLabel('Research queue', { exact: true })).toContainText('Writing');
+    await research.locator('.tree-node[data-tech="Writing"]').click();
+    await research.getByTestId('research-now').click();
+    await expect(research.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'researching');
+    await expect(research.locator('.tree-node[data-tech="Writing"]').getByTestId('tree-order-badge')).toHaveText('1');
+    await research.locator('.tree-plan summary').click();
+    await expect(research.locator('.tree-plan li')).toContainText(['Writing']);
     // The queue head's text and the first slot are whole at both sizes (8.9.4 review B3).
-    const cut = await research.locator('.research-queue').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('.research-queue-title, .research-queue-hint, .research-queue-total, li:first-child .rq-name, li:first-child .rq-arrival')]
+    const cut = await research.locator('.tree-plan').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('summary, li:first-child button, li:first-child small')]
       .filter((e) => getComputedStyle(e).display !== 'none' && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent}`));
     expect(cut, 'queue head text and slot 1 are not truncated').toEqual([]);
     await shot(page, size, '12-research');

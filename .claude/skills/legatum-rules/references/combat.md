@@ -191,6 +191,17 @@ function decides what an attack on a hostile city's tile damages:
     expected HP and death chance, and `reply`, the attacker's expected share of the pooled
     reply). The attacker cannot see the defender's orders, so the app's card still calls
     `forecast_city_assault` (no supporters) for now.
+  - **UI and advisor (2026-12-02, no rule change).** There is no Support button: support is a plain move
+    (right-click, or Move or attack then tap on touch) into your own held city. With a melee unit
+    selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
+    support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
+    beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
+    second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
+    (`format.ts`). The advisor's support tip fires when the Hard plan for the seat moves a melee unit
+    into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed; its
+    defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
+    Hard plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
+    Guide's combat section has "Supporting a city".
   Tests: `rules/reinforcement_tests.rs` (`supporters_share_*`, `shared_damage_splits_*`,
   `the_backfill_is_*`, `every_supporter_adds_*`, `a_supporter_attacked_*`, `bukhara_t67_*`),
   `forecast.rs::a_supported_assault_shares_the_damage_and_pools_the_reply_as_resolution_does`.

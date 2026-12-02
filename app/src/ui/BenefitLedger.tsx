@@ -17,7 +17,7 @@ function heading(entry: TechCardUnlock): string {
 }
 
 /** A card keeps the point of a long rule on one line; its detail card has the exact rule. */
-function line(entry: TechCardUnlock): string {
+export function benefitLine(entry: TechCardUnlock): string {
   const label = entry.locked ?? entry.label;
   if (entry.kind !== 'Effect') return label;
   return label
@@ -67,7 +67,7 @@ export function BenefitLedger({ entries, faction }: { entries: TechCardUnlock[];
       <span className="ledger-heading">{heading(entry)}</span>
       <LedgerArt entry={entry} faction={faction} />
       <span className="era-unlock-text">
-        <span className="era-unlock-label" title={entry.locked ?? entry.label}><Amounts text={line(entry)} /></span>
+        <span className="era-unlock-label" title={entry.locked ?? entry.label}><Amounts text={benefitLine(entry)} /></span>
         {!entry.locked && (entry.yields.length > 0 || entry.strength) && <span className={`era-unlock-gain${entry.kind === 'Unit' ? ' unit-line' : ''}`}>
           {entry.yields.map(([k, v]) => <Amount key={k} sign={signedAmount(v)} n={Math.abs(v)} unit={YIELD_LABEL[k] as AmountUnit} />)}
           {entry.strength && <span>{[entry.strength, ...entry.notes].join(' · ')}</span>}

@@ -203,6 +203,8 @@ it('names how the game was won: VP target, last team standing, or turn limit', (
   expect(winReason(me, [me, track(1, 3, false)], 10)).toBe('You are the last empire standing.');
   const rival = track(1, 3, true);
   expect(winReason(rival, [rival, track(0, 2, false, true)], 10)).toBe('P1 is the last empire standing.');
+  const aztecs = { ...track(2, 3, true), label: 'Aztecs' } as TeamTrack;
+  expect(winReason(aztecs, [aztecs, track(0, 2, false, true)], 10)).toBe('Aztecs are the last empire standing.');
   expect(winReason(me, [me, track(1, 3, true)], 10)).toBe('You had the most VP at the turn limit.');
   const done = track(0, 10, true, true);
   expect(winReason(done, [done, track(1, 3, true)], 10)).toBe('You held the 10 VP target for 10 turns.');

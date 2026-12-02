@@ -1762,18 +1762,6 @@ pub fn buy_blocker(state: &GameState, city: &City, item: ProductionItem) -> Opti
         .map(|(_, reason)| reason)
 }
 
-/// The block and its wording together (one rule check).
-pub fn buy_block_with_reason(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-) -> (Option<BuyBlock>, Option<String>) {
-    match buy_check::<String>(state, city, item, buy_cost_for(state, city, item)) {
-        Some((block, reason)) => (Some(block), Some(reason)),
-        None => (None, None),
-    }
-}
-
 /// The first block on buying `item`, worded or not (`Reason`), given its
 /// `buy_cost_for(state, city, item)`.
 pub fn buy_check<R: Reason>(

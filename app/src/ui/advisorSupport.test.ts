@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { FixtureClient } from '../test/fixtureEngine';
+import { distance, hexAt, neighbors } from '../hex';
+import type { Event, Order, PlayerView, UnitView } from '../types';
+import { advisorSuggestion, advisorWhy, practiceKind, supportedCity } from './advisorModel';
+import { strategyTip, SUPPORT_EXPLAINED, TIP_COOLDOWN } from './advisorTips';
+import { reinforcementNote } from './forecastWarnings';
+import { contextFromViews, formatEvents, CITY_HELD_REASON, MOVE_STOPPED_PREFIX } from '../format';
+import { itemKey, itemName } from '../data';
+
+/** Your city with a garrison, one melee unit beside it, and a rival at War with three units next to it. */
+async function siege() {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  const v: PlayerView = client.view(0);
+  v.turn = 20;
+  v.supply = [];
+  const city = v.cities.find((c) => c.owner === v.me)!;
+  const r = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
+  v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] }];
+  const base = v.units.find((u) => u.owner === v.me && u.military)!;
+  v.units = v.units.filter((u) => !u.military || u.owner !== v.me);
+  const ring = neighbors(city.pos);
+  const garrison: UnitView = { ...base, id: 900, kind: 'Spearman', pos: city.pos };
+  const supporter: UnitView = { ...base, id: 901, kind: 'Spearman', pos: ring[0] };
+  const enemies: UnitView[] = [3, 4, 5].map((d, i) => ({ ...base, id: 950 + i, owner: r.id, kind: 'Spearman', pos: ring[d] }));
+  v.units.push(garrison, supporter, ...enemies);
+  const plan: Order[] = [{ type: 'MoveUnit', unit: supporter.id, to: city.pos }];
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  return { v, city, garrison, supporter, enemies, plan, spearman: itemName({ kind: 'Unit', unit: 'Spearman' }, faction) };
+}
+
+describe('advisor: supporting a city', () => {
+  it('explains support the first times Hard would support, then shortens it', async () => {
+    const { v, city, supporter, plan, spearman } = await siege();
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:support:${city.id}`);
+    expect(tip.title).toBe(`Support ${city.name}`);
+    expect(tip.why).toMatch(new RegExp(`has 3 military units near ${city.name}\\. Your ${spearman} can support it instead of attacking\\.$`));
+    expect(tip.detail).toBe("Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.");
+    expect(tip.steps).toEqual([
+      { instruction: `Click your ${spearman}.`, target: { kind: 'tile', hex: supporter.pos } },
+      { instruction: `Right-click ${city.name}. On a trackpad, click with two fingers.`, target: { kind: 'tile', hex: city.pos } },
+    ]);
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[1].instruction).toBe(`Tap Move or attack, then tap ${city.name}.`);
+    expect(strategyTip(v, {}, false, { kind: 'unit', id: supporter.id }, [], null, {}, [], plan)!.current).toBe(1);
+    // After the explained showings: the short rule, no detail. This turn's own showing doesn't count against it.
+    const later = strategyTip(v, { '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!;
+    expect(later.why).toMatch(new RegExp(`near ${city.name}\\. Your ${spearman} can support it again\\.$`));
+    expect(later.detail).toBeUndefined();
+    expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
+  });
+
+  it('comes before the city alarm it answers', async () => {
+    const { v, city, plan } = await siege();
+    const ctx = { view: v, orders: [], selection: null, humans: 1, touch: false, plan };
+    const seen = ['welcome', 'report', 'howToWin'];
+    expect(advisorSuggestion({ ...ctx, plan: [] }, seen, [])?.id).not.toBe(`tip:support:${city.id}`);
+    expect(advisorSuggestion(ctx, seen, [])?.id).toBe(`tip:support:${city.id}`);
+    expect(advisorSuggestion(ctx, seen, [`tip:support:${city.id}`])?.id).not.toBe(`tip:support:${city.id}`);
+  });
+
+  it('shows every turn it holds, without the tip rationing', async () => {
+    const { v, city, plan } = await siege();
+    expect(TIP_COOLDOWN.support).toBe(0);
+    expect(strategyTip(v, { [`support:${city.id}`]: v.turn - 1, '#support': 5, 'army': v.turn - 1 }, false, null, [], null, {}, [], plan)?.id).toBe(`tip:support:${city.id}`);
+  });
+
+  it('stays quiet once ordered, without a Hard support move, or without a garrison or an enemy near', async () => {
+    const { v, city, garrison, supporter, enemies, plan } = await siege();
+    const id = `tip:support:${city.id}`;
+    expect(strategyTip(v, {}, false, null, [{ type: 'MoveUnit', unit: supporter.id, to: city.pos }], null, {}, [], plan)?.id).not.toBe(id);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(id);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], null)?.id).not.toBe(id);
+    garrison.pos = neighbors(city.pos)[1];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
+    garrison.pos = city.pos;
+    const far = v.tiles.map((_, i) => hexAt(i, v.width)).find((p) => distance(p, city.pos) === 5)!;
+    enemies.forEach((e) => { e.pos = far; });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
+  });
+
+  it('suggests a melee defender beside a city held only by its garrison, from the Hard plan', async () => {
+    const { v, city, supporter, enemies } = await siege();
+    v.units = v.units.filter((u) => u.id !== supporter.id);
+    const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);
+    enemies.slice(0, 2).forEach((e, i) => { e.pos = ring2[i]; });
+    v.units = v.units.filter((u) => u.id !== enemies[2].id);
+    const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    option.resource_blocker = null;
+    const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: option.item }];
+    const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toEqual({
+      id: `tip:defender:${city.id}`, title: `Add a defender beside ${city.name}`,
+      why: expect.stringMatching(new RegExp(`has 2 military units near ${city.name}, and only its garrison defends it\\. A unit beside ${city.name} can support it when it is attacked\\.$`)),
+      detail: undefined,
+      steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
+        { instruction: `Build ${name}. It appears beside ${city.name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }],
+      current: 0, acknowledge: true, tip: true,
+    });
+    // Already building it, a melee unit already beside the city, a non-military plan, or one enemy: quiet.
+    expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: city.id, item: option.item }], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units.push({ ...supporter, pos: neighbors(city.pos)[0] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== supporter.id);
+    const building = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [{ type: 'SetProduction', city: city.id, item: building }])?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== enemies[1].id);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+  });
+
+  it('names a support move as advice in the unit suggestion and the map note', async () => {
+    const { v, city, supporter, spearman } = await siege();
+    const order: Order = { type: 'MoveUnit', unit: supporter.id, to: city.pos };
+    expect(supportedCity(v, supporter, city.pos)?.id).toBe(city.id);
+    expect(practiceKind(order, v)).toBeNull();
+    expect(advisorWhy(order, v, undefined, supporter)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back.`);
+    expect(reinforcementNote(v, supporter, city.pos)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back. Support lasts one turn.`);
+    supporter.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((p) => distance(p, city.pos) === 2)!;
+    expect(reinforcementNote(v, supporter, city.pos)).toBeNull();
+    v.diplomacy.relations[0].state = 'Peace';
+    supporter.pos = neighbors(city.pos)[0];
+    expect(supportedCity(v, supporter, city.pos)).toBeNull();
+    expect(practiceKind(order, v)).toBe('move');
+  });
+
+  it('reports a support as support, and a quiet turn as standing by', async () => {
+    const { v, city, supporter, spearman } = await siege();
+    const ctx = contextFromViews(v, v);
+    const blocked = (reason: string): Event => ({ type: 'MoveBlocked', unit: supporter.id, owner: v.me, at: supporter.pos, toward: city.pos, reason });
+    expect(formatEvents([blocked(CITY_HELD_REASON)], ctx).map((l) => l.text)).toEqual([`Your ${spearman} supported ${city.name} from beside it`]);
+    expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move")], ctx).map((l) => l.text)).toEqual([`Your ${spearman} stayed beside ${city.name}: nobody attacked it`]);
+    // The second quiet turn ends the order: one line, which asks for orders.
+    const stop = blocked(`${MOVE_STOPPED_PREFIX}blocked by Ada's Spearman at 3,4`);
+    expect(formatEvents([blocked("blocked by Ada's Spearman, which did not move"), stop], ctx).map((l) => l.text))
+      .toEqual([`Your ${spearman} stayed beside ${city.name}: nobody attacked it. Needs orders`]);
+  });
+});
