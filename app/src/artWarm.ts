@@ -3,8 +3,8 @@
 // time, and never on a connection that asked to save data. The files are content-hashed and cached
 // forever (app/hosted/_headers), so a later open reads them from the browser cache.
 import { resourceThumbUrls } from './icons';
-import { smallUnitArtUrls } from './unitArt';
-import { thumbArtUrls } from './unlockArt';
+import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
+import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { eraArt } from './celebrate/eraArt';
 import type { PlayerView } from './types';
@@ -18,8 +18,9 @@ export const inFlightWarmCount = () => held.size;
 
 type Idle = (cb: () => void) => void;
 
-export function smallArtUrls(): string[] {
-  return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls()])];
+/** The small paintings, plus on a dense screen (devicePixelRatio 1.5 and up) the 128 px set the tech tree takes there. */
+export function smallArtUrls(dense = ((globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1) >= 1.5): string[] {
+  return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls(), ...(dense ? [...midUnitArtUrls(), ...midArtUrls()] : [])])];
 }
 
 /** Start fetching `urls` in the background, `AT_ONCE` at a time; resolves when all have loaded or failed. */

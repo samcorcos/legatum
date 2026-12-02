@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Derived sizes of a painted unit miniature (app/src/assets/units), from its 256 master and its source raster.
 
-  python3 tools/art/unit-derivatives.py [--panel] [--card] <slug>...   (no slugs: every unit with a -256.png)
+  python3 tools/art/unit-derivatives.py [--panel] [--card] [--mid] <slug>...   (no slugs: every unit with a -256.png)
+
+--mid    <slug>-128.png: the 256 miniature scaled to 128 x 128 (Lanczos), the 2x file of a 48-64 px slot (tech tree nodes).
 
 --panel  <slug>-panel.png: 512 x 512, the source figure fitted into 18..494, bottom-aligned at 494, centred (the unit panel).
 --card   <slug>-card.png: 64 x 64, a build-card thumbnail cropped to the figure (UI review 2026-10-11: tall figures drawn
@@ -74,10 +76,16 @@ def card(slug):
     out.save(os.path.join(UNITS, f'{slug}-card.png'), optimize=True)
 
 
+def mid(slug):
+    img = Image.open(os.path.join(UNITS, f'{slug}-256.png')).convert('RGBA')
+    img.resize((128, 128), Image.LANCZOS).save(os.path.join(UNITS, f'{slug}-128.png'), optimize=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--panel', action='store_true')
     ap.add_argument('--card', action='store_true')
+    ap.add_argument('--mid', action='store_true')
     ap.add_argument('slugs', nargs='*')
     a = ap.parse_args()
     slugs = a.slugs or sorted(os.path.basename(p)[:-8] for p in glob.glob(os.path.join(UNITS, '*-256.png')))
@@ -86,6 +94,8 @@ def main():
             panel(s)
         if a.card:
             card(s)
+        if a.mid:
+            mid(s)
         print(s)
 
 
