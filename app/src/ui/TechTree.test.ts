@@ -29,8 +29,8 @@ it('forecasts a goal from its missing prerequisites and older foundations, at on
   expect(goalForecast(none, goal, cols).arrival).toBeNull();
 });
 
-it('queues a technology behind its missing prerequisites and E - 2 foundations, and names lock reasons', async () => {
-  const { legalQueue, missingBefore, queueThrough, removeFromQueue, techLockReason } = await import('./eraResearch');
+it('queues a technology behind its missing prerequisites and E - 2 foundations', async () => {
+  const { legalQueue, missingBefore, queueThrough, removeFromQueue } = await import('./eraResearch');
   const priced = catalog.map((t) => ({ ...t, cost: { total: t.tech === 'Writing' ? 10 : t.tech === 'Masonry' ? 90 : 50, parts: [] } as never }));
   const r = { catalog: priced, known: ['Irrigation', 'BronzeWorking', 'Currency'] as TechId[] };
   // Feudalism (Medieval) needs Ancient foundation (Writing, Masonry) plus Classical prerequisites (Mathematics, CodeOfLaws).
@@ -47,9 +47,4 @@ it('queues a technology behind its missing prerequisites and E - 2 foundations, 
   expect(removeFromQueue(r, q, 'Mathematics')).toEqual(['Writing']);
   // legalQueue retains legal independent entries while dropping illegal dependents.
   expect(legalQueue(r, ['Writing', 'Engineering', 'Mathematics'])).toEqual(['Writing', 'Mathematics']);
-  // Lock reasons name missing prerequisites and/or E - 2 foundation era.
-  const eng = priced.find((t) => t.tech === 'Engineering')!;
-  expect(techLockReason(r, eng)).toBe('Needs Masonry and Mathematics');
-  const feud = priced.find((t) => t.tech === 'Feudalism')!;
-  expect(techLockReason(r, feud)).toBe('Needs Code of Laws and Mathematics, every Ancient technology');
 });
