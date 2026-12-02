@@ -23,7 +23,7 @@ export const WORLD_WONDER_HISTORY = {
   },
   GrandCanal: {
     title: 'Grand Canal', place: 'China', period: 'Unified under the Sui in the seventh century',
-    summary: 'The Grand Canal joined waterways built over many centuries into a vast inland transport network. Grain, raw materials and troops could move between distant regions, helping supply cities and imperial administrations. Successive dynasties expanded and maintained it, while officials controlled traffic and collected taxes. Its historical power lay in connecting farms, markets and political centres. The canal made the movement of bulky supplies a foundation of government across a large territory.',
+    summary: 'The Grand Canal joined waterways built over many centuries into a vast inland transport network. Grain, raw materials and armies could move between distant regions, helping supply cities and imperial administrations. Successive dynasties expanded and maintained it, while officials controlled traffic and collected taxes. Its historical power lay in connecting farms, markets and political centres. The canal made the movement of bulky supplies a foundation of government across a large territory.',
     sources: [{ label: 'UNESCO: The Grand Canal', url: 'https://whc.unesco.org/en/list/1443/' }],
   },
   VenetianArsenal: {
