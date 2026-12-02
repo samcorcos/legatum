@@ -297,6 +297,14 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
       { instruction: `${click(touch)} Buy ${city.name}.`, target: { kind: 'control', name: 'buyCity' } }] };
 }
 
+/** The support tip as a suggestion, or null. It answers a city alarm, so the advisor checks it before the turn's alarms too. */
+export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], plan: readonly Order[] | null = null): Suggestion | null {
+  if (view.turn < 3) return null;
+  const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
+  const tip = supportTip(view, log, touch, selection, orders, plan);
+  return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
+}
+
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
 export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null): Suggestion | null {
   if (view.turn < 3) return null;
@@ -313,8 +321,8 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
     return view.turn - lastOther(tip.key) >= TIP_GAP;
   };
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
-  const support = supportTip(view, log, touch, selection, orders, plan);
-  if (support) return { id: `tip:${support.key}`, title: support.title, why: support.why, detail: support.detail, steps: support.steps, current: support.current ?? 0, acknowledge: true, tip: true };
+  const support = supportSuggestion(view, saved, touch, selection, orders, plan);
+  if (support) return support;
   const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;

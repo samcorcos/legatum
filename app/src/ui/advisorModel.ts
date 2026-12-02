@@ -13,7 +13,7 @@ import { pendingDecisions } from '../turnFlow';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { strategyTip, tipKind, type TipLog } from './advisorTips';
+import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
 import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TechId, UnitView } from '../types';
@@ -381,6 +381,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const tech = TECH_NAME[chosen[0]];
     return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
+  }
+  // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
+  if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
+    const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
+    if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
   const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research';
   const firstHandled = decisions.findIndex((d) => handled(d.kind));

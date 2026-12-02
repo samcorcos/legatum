@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { distance, hexAt, neighbors } from '../hex';
 import type { Event, Order, PlayerView, UnitView } from '../types';
-import { advisorWhy, practiceKind, supportedCity } from './advisorModel';
+import { advisorSuggestion, advisorWhy, practiceKind, supportedCity } from './advisorModel';
 import { strategyTip, SUPPORT_EXPLAINED, TIP_COOLDOWN } from './advisorTips';
 import { reinforcementNote } from './forecastWarnings';
 import { contextFromViews, formatEvents, CITY_HELD_REASON, MOVE_STOPPED_PREFIX } from '../format';
@@ -49,6 +49,15 @@ describe('advisor: supporting a city', () => {
     expect(later.why).toMatch(new RegExp(`near ${city.name}\\. It falls only when its garrison and every supporter are destroyed\\.$`));
     expect(later.detail).toBeUndefined();
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
+  });
+
+  it('comes before the city alarm it answers', async () => {
+    const { v, city, plan } = await siege();
+    const ctx = { view: v, orders: [], selection: null, humans: 1, touch: false, plan };
+    const seen = ['welcome', 'report', 'howToWin'];
+    expect(advisorSuggestion({ ...ctx, plan: [] }, seen, [])?.id).not.toBe(`tip:support:${city.id}`);
+    expect(advisorSuggestion(ctx, seen, [])?.id).toBe(`tip:support:${city.id}`);
+    expect(advisorSuggestion(ctx, seen, [`tip:support:${city.id}`])?.id).not.toBe(`tip:support:${city.id}`);
   });
 
   it('shows every turn it holds, without the tip rationing', async () => {
