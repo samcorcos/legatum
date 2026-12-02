@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { counterFootprint, hasPaintedImprovementArt, IMPROVEMENT_CORE_HH, IMPROVEMENT_CORE_HW, improvementDetail, improvementOffset, improvementSize, improvementStem, missingImprovementArt } from './improvementArt';
+import { counterFootprint, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
   const one = counterFootprint(40, 1, false), two = counterFootprint(40, 2, false), town = counterFootprint(40, 1, true);
@@ -21,15 +21,20 @@ it('ships a painted form for every resource improvement and reuses painted Farm 
   expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
 });
 
-it('nudges improvement art upward off a city banner covering the lower half of a north-east ring-1 hex', () => {
-  const r = 45;
-  const x = 400 + r * 0.866, y = 300 - r * 1.5;
-  const banner = { x: 400 - r * 1.4, y: 300 - r * 1.5, w: r * 2.8, h: r * 0.9 };
-  const off = improvementOffset(x, y, r, [banner]);
-  expect(off.dy).toBeLessThan(0);
-  const hw = r * IMPROVEMENT_CORE_HW, hh = r * IMPROVEMENT_CORE_HH;
-  const box = { x: x + off.dx - hw, y: y + off.dy - hh, w: hw * 2, h: hh * 2 };
-  expect(box.y + box.h).toBeLessThanOrEqual(banner.y);
+it('places improvement art completely clear of an own city banner on NE and NW ring-1 hexes', () => {
+  const r = 45, cx0 = 400, cy0 = 300;
+  // Realistic own-city banner with growth + production meters: bottom at cy0 - 1.20*r, top at cy0 - 2.43*r.
+  const ownBanner = { x: cx0 - 75, y: cy0 - r * 2.43, w: 150, h: r * 1.23 };
+  for (const dx of [-r * 0.866, r * 0.866]) {
+    const x = cx0 + dx, y = cy0 - r * 1.5;
+    const layout = improvementLayout(x, y, r, [ownBanner]);
+    const box = improvementBounds(layout.x, layout.y, layout.size);
+    const overlaps = box.x + box.w > ownBanner.x && box.x < ownBanner.x + ownBanner.w
+      && box.y + box.h > ownBanner.y && box.y < ownBanner.y + ownBanner.h;
+    expect(overlaps).toBe(false);
+    expect(box.y).toBeGreaterThanOrEqual(y - r);
+    expect(box.y + box.h).toBeLessThanOrEqual(y + r);
+  }
 });
 
 it('uses paintings at normal zoom and the existing badge tier farther out', () => {

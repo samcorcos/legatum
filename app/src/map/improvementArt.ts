@@ -67,38 +67,97 @@ export function improvementSize(hexPixels: number): number {
   return hexPixels * 1.7;
 }
 
-/** Focal box half-extents of a painted or procedural improvement inside its hex. */
-export const IMPROVEMENT_CORE_HW = 0.42;
-export const IMPROVEMENT_CORE_HH = 0.34;
+/** Opaque pixel span of painted improvement sprites as a fraction of drawn `size` (measured across assets/improvements/*.png). */
+export const ART_SPAN_W = 0.92;
+export const ART_SPAN_H = 0.7;
+
+const SQRT3_2 = Math.sqrt(3) / 2;
+
+/** Horizontal half-width of a pointy-top hex of radius `r` at vertical offset `dy` from its centre (slightly inset). */
+function hexHalfWidthAt(dy: number, r: number): number {
+  const a = Math.abs(dy);
+  if (a >= r) return 0;
+  const full = r * SQRT3_2 * 0.94;
+  return a <= r * 0.5 ? full : full * ((r - a) / (r * 0.5));
+}
+
+function rectsOverlap(a: Rect, b: Rect, gap: number): boolean {
+  return a.x + a.w + gap > b.x && a.x - gap < b.x + b.w && a.y + a.h + gap > b.y && a.y - gap < b.y + b.h;
+}
+
+/** Opaque screen bounds of an improvement drawn at `(x, y)` with drawn square `size`. */
+export function improvementBounds(x: number, y: number, size: number): Rect {
+  const w = size * ART_SPAN_W, h = size * ART_SPAN_H;
+  return { x: x - w / 2, y: y - h / 2, w, h };
+}
 
 /**
- * Nudge an improvement's art clear of neighbouring city banners and painted town covers (for example,
- * a ring-1 tile north-east or north-west of a city whose banner covers the lower half of the hex).
- * The caller still clips to the tile's own hex so the art never bleeds into a neighbour.
+ * Choose a position and drawn size for an improvement inside its hex so its opaque bounds stay completely clear
+ * of neighbouring city banners and painted town covers (for example, a ring-1 tile north-east or north-west of a
+ * city whose banner spans the middle and upper half of the hex). Falls back to scaling into the largest clear
+ * pocket inside the hex when full size cannot fit without overlapping a banner.
  */
-export function improvementOffset(x: number, y: number, r: number, covers: readonly Rect[]): { dx: number; dy: number } {
-  if (!covers.length) return { dx: 0, dy: 0 };
-  const gap = 2, hw = r * IMPROVEMENT_CORE_HW, hh = r * IMPROVEMENT_CORE_HH;
-  let dx = 0, dy = 0;
-  for (const c of covers) {
-    const left = x + dx - hw, right = x + dx + hw;
-    const top = y + dy - hh, bottom = y + dy + hh;
-    if (right + gap <= c.x || left - gap >= c.x + c.w || bottom + gap <= c.y || top - gap >= c.y + c.h) continue;
-    if (c.y + c.h / 2 >= y) {
-      dy += c.y - gap - bottom;
-    } else {
-      dy += c.y + c.h + gap - top;
+export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } {
+  const full = improvementSize(r);
+  if (!covers.length) return { x, y, size: full };
+  const gap = 2;
+  const clear = (cx: number, cy: number, size: number) => {
+    const box = improvementBounds(cx, cy, size);
+    return !covers.some((c) => rectsOverlap(box, c, gap));
+  };
+  if (clear(x, y, full)) return { x, y, size: full };
+
+  const hexTop = y - r * 0.92, hexBot = y + r * 0.94;
+  const hexBox: Rect = { x: x - r, y: hexTop, w: r * 2, h: hexBot - hexTop };
+  const near = covers.filter((c) => rectsOverlap(hexBox, c, gap));
+  const minSize = r * 0.28;
+
+  let best: { x: number; y: number; size: number } | null = null;
+  const consider = (cx: number, cy: number, size: number) => {
+    const s = Math.min(full, size);
+    if (s < minSize || (best && s <= best.size)) return;
+    if (clear(cx, cy, s)) best = { x: cx, y: cy, size: s };
+  };
+
+  // Candidate vertical bands between the hex edges and every nearby cover's top/bottom edges
+  // (e.g. the full-width band between a city banner's bottom and its town's top).
+  const ys0 = [hexTop, ...near.map((c) => Math.max(hexTop, c.y + c.h + gap))];
+  const ys1 = [hexBot, ...near.map((c) => Math.min(hexBot, c.y - gap))];
+  const bands: [number, number][] = [];
+  for (const y0 of ys0) for (const y1 of ys1) {
+    if (y1 - y0 > 4) bands.push([y0, y1]);
+  }
+
+  for (const [y0, y1] of bands) {
+    const cy = (y0 + y1) / 2;
+    const hw = Math.max(r * 0.35, hexHalfWidthAt(cy - y, r));
+    const h = y1 - y0;
+    // Start with the full horizontal chord of the hex at `cy`, then clip against any cover
+    // overlapping this vertical band (e.g. lower-right pocket on NE).
+    let xSpans: [number, number][] = [[x - hw, x + hw]];
+    for (const c of near) {
+      if (y1 + gap <= c.y || y0 - gap >= c.y + c.h) continue;
+      const next: [number, number][] = [];
+      for (const [lx, rx] of xSpans) {
+        if (rx + gap <= c.x || lx - gap >= c.x + c.w) { next.push([lx, rx]); continue; }
+        const rightStart = Math.max(lx, c.x + c.w + gap);
+        if (rx - rightStart > 4) next.push([rightStart, rx]);
+        const leftEnd = Math.min(rx, c.x - gap);
+        if (leftEnd - lx > 4) next.push([lx, leftEnd]);
+      }
+      xSpans = next;
+      if (!xSpans.length) break;
+    }
+    for (const [lx, rx] of xSpans) {
+      const w = rx - lx;
+      if (w <= 4) continue;
+      const cx = (lx + rx) / 2;
+      const maxS = Math.min(full, (h - 0.5) / ART_SPAN_H, (w - 0.5) / ART_SPAN_W);
+      consider(cx, cy, maxS);
     }
   }
-  dy = Math.max(-r * 0.38, Math.min(r * 0.28, dy));
-  for (const c of covers) {
-    const left = x + dx - hw, right = x + dx + hw;
-    const top = y + dy - hh, bottom = y + dy + hh;
-    if (right + gap <= c.x || left - gap >= c.x + c.w || bottom + gap <= c.y || top - gap >= c.y + c.h) continue;
-    dx += x < c.x + c.w / 2 ? c.x - gap - right : c.x + c.w + gap - left;
-  }
-  dx = Math.max(-r * 0.3, Math.min(r * 0.3, dx));
-  return { dx, dy };
+
+  return best ?? { x, y, size: full };
 }
 
 /** Unit miniatures need a quiet patch of ground so their class and owner stay legible. */
@@ -199,8 +258,8 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const hasPainted = urls.has(stem);
     const img = hasPainted ? improvementImage(stem, size * dpr) : null;
     if (hasPainted && !img) continue;
-    const off = covers.length ? improvementOffset(x, y, r, covers) : { dx: 0, dy: 0 };
-    const ax = x + off.dx, ay = y + off.dy;
+    const layout = covers.length ? improvementLayout(x, y, r, covers) : { x, y, size };
+    const ax = layout.x, ay = layout.y, drawSize = layout.size;
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
@@ -214,9 +273,9 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       ctx.clip('evenodd');
     }
     if (img) {
-      ctx.drawImage(img, ax - size / 2, ay - size / 2, size, size);
+      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     } else {
-      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, ax, ay, r);
+      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, ax, ay, drawSize / 1.7);
     }
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
@@ -225,7 +284,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       ctx.strokeStyle = 'rgba(180, 48, 32, 0.85)';
       ctx.lineWidth = Math.max(1.5, r * 0.055);
       ctx.lineCap = 'round';
-      const s = r * 0.28;
+      const s = (drawSize / 1.7) * 0.28;
       ctx.beginPath();
       ctx.moveTo(ax - s, ay - s);
       ctx.lineTo(ax + s, ay + s);

@@ -13,7 +13,7 @@ import { HEX_SIZE, isFar } from './grid';
 import { townCover } from './landmarks';
 import { medallionSlots, pickSlot, type Cover } from './resourceIcons';
 import { clusterOffset, yieldCluster, yieldIconSize } from './yieldIcons';
-import { IMPROVEMENT_CORE_HH, IMPROVEMENT_CORE_HW, improvementOffset } from './improvementArt';
+import { improvementBounds, improvementLayout } from './improvementArt';
 import { wonderBadgeAt, wonderBadgeLayout } from './wonderArt';
 import { buildOverlayTiles } from './overlays';
 import type { PlayerView } from '../types';
@@ -29,6 +29,8 @@ describe('marks keep clear of a neighbouring town', () => {
     const r = HEX_SIZE * z;
     const town = townCover(at(city, z), r);
     const banner = { x: at(city, z).x - r * 1.4, y: at(city, z).y - r * 1.5, w: r * 2.8, h: r * 0.9 };
+    // Own-city banner with growth + production meters: rises above the roof (~1.20*r) and extends across NE/NW ring-1 hexes.
+    const ownBanner = { x: at(city, z).x - Math.max(75, r * 1.6), y: at(city, z).y - r * 1.2 - 54, w: Math.max(150, r * 3.2), h: 54 };
     it(`resource medallions, zoom ${z}`, () => {
       const slots = medallionSlots(r, false);
       for (const n of neighbors(city)) {
@@ -40,24 +42,28 @@ describe('marks keep clear of a neighbouring town', () => {
         }
       }
     });
-    it(`yield clusters (four kinds of yield) clear town and banner, zoom ${z}`, () => {
+    it(`yield clusters (3-Food Farm and 4-yield) clear town and city banners, zoom ${z}`, () => {
       const icon = yieldIconSize(r);
-      const cl = yieldCluster([{ kind: 'food', value: 2 }, { kind: 'production', value: 2 }, { kind: 'gold', value: 1 }, { kind: 'science', value: 1 }], icon);
-      const w = Math.min(cl.width, r * 1.2), h = cl.height;
-      for (const n of neighbors(city)) {
-        const c = at(n, z);
-        const { dx, top } = clusterOffset(c.x, c.y, w, h, r, [banner, town]);
-        const box = { x: c.x + dx - w / 2, y: top, w, h };
-        expect(hit(box, town) || hit(box, banner), `neighbour ${JSON.stringify(n)}`).toBe(false);
+      const clusters = [
+        yieldCluster([{ kind: 'food', value: 3 }], icon),
+        yieldCluster([{ kind: 'food', value: 2 }, { kind: 'production', value: 2 }, { kind: 'gold', value: 1 }, { kind: 'science', value: 1 }], icon),
+      ];
+      for (const b of [banner, ownBanner]) for (const cl of clusters) {
+        const w = Math.min(cl.width, r * 1.2), h = cl.height;
+        for (const n of neighbors(city)) {
+          const c = at(n, z);
+          const { dx, top, scale } = clusterOffset(c.x, c.y, w, h, r, [b, town]);
+          const box = { x: c.x + dx - (w * scale) / 2, y: top, w: w * scale, h: h * scale };
+          expect(hit(box, town) || hit(box, b), `neighbour ${JSON.stringify(n)}`).toBe(false);
+        }
       }
     });
-    it(`improvement focal art clears city banner, zoom ${z}`, () => {
-      const hw = r * IMPROVEMENT_CORE_HW, hh = r * IMPROVEMENT_CORE_HH;
-      for (const n of neighbors(city)) {
+    it(`improvement art clears city banners, zoom ${z}`, () => {
+      for (const b of [banner, ownBanner]) for (const n of neighbors(city)) {
         const c = at(n, z);
-        const off = improvementOffset(c.x, c.y, r, [banner, town]);
-        const box = { x: c.x + off.dx - hw, y: c.y + off.dy - hh, w: hw * 2, h: hh * 2 };
-        expect(hit(box, banner), `neighbour ${JSON.stringify(n)}`).toBe(false);
+        const layout = improvementLayout(c.x, c.y, r, [b, town]);
+        const box = improvementBounds(layout.x, layout.y, layout.size);
+        expect(hit(box, b), `neighbour ${JSON.stringify(n)}`).toBe(false);
       }
     });
     it(`natural wonder bonus badges, zoom ${z}`, () => {
