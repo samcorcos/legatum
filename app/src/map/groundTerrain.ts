@@ -51,13 +51,15 @@ export async function loadGroundArt(): Promise<void> {
   await Promise.allSettled(jobs);
 }
 
-export const groundTexture = (kind: GroundKind): HTMLImageElement | undefined => images.get(`${kind}:texture`);
+export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
 
 /** Context is translated to the tile centre and scaled to radius-27 coordinates. */
 export function drawGroundFeature(
   g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   kind: GroundKind, c: number, r: number, alpha: number,
 ): boolean {
+  // Without its painted texture the tile is plain biome colour, so it keeps the pen-mark fallback.
+  if (!groundTexture(kind)) return false;
   const feature = groundFeature(kind, c, r);
   if (!feature) return true;
   const image = images.get(feature.image);
