@@ -1294,8 +1294,10 @@ impl Planner<'_> {
             {
                 continue;
             }
+            // A remembered city on a tile out of sight cannot be shot at.
             let fires_now = crate::composition::shooter_only(u.kind, u.ranged)
                 && u.pos.distance(strike.pos) <= u.range
+                && self.view().tile(strike.pos).is_some_and(|t| t.visible)
                 && self.ranged_unit_clear(u, u.pos, strike.pos);
             if let Some(city) = joint_city {
                 let tile = if fires_now || self.mil_dest.contains(to) {
@@ -2336,6 +2338,9 @@ impl Planner<'_> {
                 || d < 1
                 || d > u.range
                 || remaining <= 0
+                // Next turn's attackers are listed from tiles this team cannot see; a shot needs
+                // a visible target.
+                || !self.view().tile(e.pos).is_some_and(|t| t.visible)
                 || !self.ranged_unit_clear(u, u.pos, e.pos)
                 || legatum_core::city_attack_target(self.view(), e.pos)
                     == Some(legatum_core::combat::CityTileDefender::City)

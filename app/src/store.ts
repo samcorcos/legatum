@@ -537,15 +537,6 @@ export function parseAutosave(raw: string | null): SaveFile | null {
   }
 }
 
-/** The newest autosave that reads as a save, or null. */
-export async function readAutosave(): Promise<SaveFile | null> {
-  for (const record of await listAutosaves()) {
-    const save = parseAutosave(record.text);
-    if (save) return save;
-  }
-  return null;
-}
-
 /** The game now on screen: its autosaves share this id (autosaveStore.ts). Changes only when a new game or a file replaces it. */
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
@@ -1389,7 +1380,11 @@ export const useGame = create<State>((set, get) => {
             lastHash: null,
             busy: null,
           });
-        } else set({ views: next, orders, errors: [[]], ready: [false] });
+        } else {
+          // Same game and turn (a teammate's diplomacy): keep the host's last verdict on these
+          // orders (none after a reconnect, which clears it), and leave Ready to the seats snapshot.
+          set({ views: next, orders, errors: [rc.validate(view.me, orders[0])] });
+        }
       },
     });
     rc.connect();
@@ -1887,7 +1882,8 @@ export const useGame = create<State>((set, get) => {
     removeOnlinePlayer: (seat) => {
       const net = get().net;
       const target = net?.seats.find((s) => s.seat === seat);
-      if (!net?.status.is_local || seat === net.mySeat || !target?.connected) return;
+      // A connected guest, or an open seat no guest has taken (it would hold up the turn).
+      if (!net?.status.is_local || seat === net.mySeat || !target || !(target.connected || target.reserved === false)) return;
       set({ error: null });
       if (!remote?.removeSeat(seat)) set({ error: connectionFirst('open') });
     },

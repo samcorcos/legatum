@@ -20,14 +20,6 @@
 .eo-line.scored .eo-bar i { background: var(--gilt); }
 .eo-lines.preview .eo-bar i { background: color-mix(in srgb, var(--ink-2) 70%, transparent); }
 .eo-lines.preview .eo-text { color: var(--ink-2); }
-/* The bar beside the text (wide places: the research screen): one row per objective. */
-.eo-lines.inline .eo-line { grid-template-columns: 18px minmax(0, 1fr) 84px minmax(46px, auto); align-items: center; }
-.eo-lines.inline .eo-fam { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); }
-.eo-lines.inline .eo-ask { color: var(--ink-2); font-weight: 400; }
-.eo-lines.inline .eo-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.eo-lines.inline .eo-bar { grid-column: 3; grid-row: 1; height: 5px; margin: 0; }
-.eo-lines.inline .eo-num { grid-column: 4; grid-row: 1; }
-
 /* The race panel's rows: the family is an icon, one line each, and the progress is the fill behind the line. */
 .eo-lines.compact { gap: 2px; }
 .eo-lines.compact .eo-line { position: relative; isolation: isolate; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; padding: 2px 6px 2px 5px; background: color-mix(in srgb, var(--ink-2) 9%, transparent); }
@@ -39,40 +31,3 @@
 .eo-lines.compact .eo-line.scored .eo-bar i { background: color-mix(in srgb, var(--gilt) 50%, transparent); }
 .eo-lines.compact.preview .eo-bar i { background: color-mix(in srgb, var(--ink-2) 16%, transparent); }
 
-/* ---------- The research screen's era header ---------- */
-.era-objectives-research { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; margin: 0 0 8px; }
-.eor-col { min-width: 0; padding: 5px 12px 7px; box-sizing: border-box; border: 1px solid var(--ink); border-top-width: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, transparent); background: color-mix(in srgb, var(--gilt) 12%, var(--panel)); }
-.eor-col.next { border-color: var(--rule-2); box-shadow: none; background: color-mix(in srgb, var(--gilt) 5%, var(--panel)); }
-.eor-col h4 { margin: 0 0 3px; font: 700 14.5px/1.25 var(--display); font-variant-numeric: lining-nums; color: var(--ink); }
-.eor-col.age { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
-.eor-col .eor-body { min-width: 0; }
-.eor-col.age h4 { font-size: 15.5px; letter-spacing: .01em; }
-/* The Age's seal: an engraved double ring, hollow while the Age is open and a gilt disc once you scored it (ringMedallion tones). */
-.eor-col .eor-seal.rm { --tone: var(--gilt); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--gilt); }
-.eor-col .eor-seal.rm.hollow { color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px color-mix(in srgb, var(--gilt) 70%, transparent), 0 0 0 2px var(--panel), 0 0 0 3.5px var(--gilt); }
-.eor-col.st-scored .eor-seal.rm { background: var(--gilt); color: var(--panel); }
-.eor-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
-.eor-col .eor-next { color: var(--ink-2); text-align: right; }
-.eor-col.age .eo-lines { max-width: 680px; }
-.eor-col .eo-sub { margin: 0; }
-.eor-col .eo-lines { gap: 3px; }
-/* Before any Age: a status line, not a call to action. The heading and its sentence share a line and wrap rather than clip; the border is a quiet rule, unlike a button's ink frame. */
-.era-objectives-research.no-obj { grid-template-columns: minmax(0, 1fr); }
-.era-objectives-research.no-obj .eor-col { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 4px 12px; border: 1px solid var(--rule-2); box-shadow: none; background: color-mix(in srgb, var(--gilt) 5%, var(--panel)); }
-.era-objectives-research.no-obj .eor-col h4 { margin: 0; }
-
-/* ---------- The research header on a short window: both eras on a line each, no bars, so the first cards keep their buttons ---------- */
-@media (max-height: 700px) {
-  .era-objectives-research { margin-bottom: 6px; }
-  .eor-col { padding-block: 3px 4px; }
-  .eor-col .eor-seal { zoom: .85; }
-  .eor-col .eo-lines.inline .eo-line { grid-template-columns: 18px minmax(0, 1fr) 56px minmax(40px, auto); }
-}
-
-/* An Age newly opened or scored stamps its seal in once; a card newly met flashes once (EraObjectivesResearch; never under reduced motion or with animations off). */
-@media (prefers-reduced-motion: no-preference) {
-  .eor-col .eor-seal.stamp { animation: eor-stamp 520ms cubic-bezier(.2, .9, .25, 1.15) both; }
-  .eor-col .eo-line.met.flash { animation: eor-flash 900ms ease-out 260ms both; }
-}
-@keyframes eor-stamp { 0% { transform: scale(1.6) rotate(-8deg); opacity: 0; } 60% { transform: scale(.94) rotate(1deg); opacity: 1; } 100% { transform: none; } }
-@keyframes eor-flash { 0% { background: color-mix(in srgb, var(--good) 26%, transparent); } 100% { background: transparent; } }

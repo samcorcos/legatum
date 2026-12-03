@@ -135,7 +135,7 @@ function UnlockCard({ id, anchor, mode, entry, faction, onClose }: { id: string;
   useLayoutEffect(() => {
     const el = ref.current, row = anchor.current;
     if (!el || !row) return;
-    const card = row.closest('.tree-inspector, .era-card') ?? row;
+    const card = row.closest('.tree-inspector') ?? row;
     setPos(placeUnlockCard(card.getBoundingClientRect(), row.getBoundingClientRect(), el.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }));
   }, [anchor, entry, mode]);
   const pinned = mode === 'pinned';

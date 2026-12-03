@@ -94,13 +94,48 @@ pub(crate) fn spare(view: &PlayerView) -> BTreeMap<Resource, i32> {
     view.supply.iter().map(|s| (s.resource, s.spare)).collect()
 }
 
+/// The supply an aircraft's upgrade newly takes: the resource of the form it becomes (the newest
+/// researched form on the chosen line, `AircraftView::upgrade_options`) when it differs from the
+/// one the aircraft already uses. `None` when it takes nothing new or cannot upgrade.
+pub(crate) fn aircraft_upgrade_need(
+    plane: &legatum_core::view::AircraftView,
+    via: Option<legatum_core::UnitKind>,
+) -> Option<Resource> {
+    let option = match via {
+        Some(via) => plane.upgrade_options.iter().find(|o| o.via == via),
+        None => plane.upgrade_options.first(),
+    }?;
+    let need = resources::unit_need(option.to);
+    if need == resources::unit_need(plane.kind) {
+        None
+    } else {
+        need
+    }
+}
+
 /// Drop orders that together would start more supply users than are spare, in resolution
-/// order: unit and Siege upgrades first, then city orders in list order. Keeping a city's current build
-/// is free; replacing it gives back the supply it held.
+/// order: unit and Siege upgrades first, then city orders in list order, then aircraft upgrades
+/// by aircraft id. Keeping a city's current build is free; replacing it gives back the supply it
+/// held.
 pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order> {
     if view.supply.is_empty() {
         return orders;
     }
+    let (keep, _) = budget(view, &orders);
+    orders
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(o, k)| k.then_some(o))
+        .collect()
+}
+
+/// Spare supply per resource once `orders` (trimmed by [`within_budget`]) have taken theirs.
+pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resource, i32> {
+    budget(view, orders).1
+}
+
+/// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
+fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>) {
     let mut spare = spare(view);
     let mut keep = vec![true; orders.len()];
     let take = |spare: &mut BTreeMap<Resource, i32>, need: Option<Resource>| {
@@ -166,11 +201,25 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
             *spare.entry(r).or_default() -= 1;
         }
     }
-    orders
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(o, k)| k.then_some(o))
-        .collect()
+    // Aircraft upgrade in the ranged phase, after city orders, in aircraft id order.
+    let mut upgrades: Vec<_> = orders
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Order::UpgradeAircraft { plane, to } => Some((*plane, *to, i)),
+            _ => None,
+        })
+        .collect();
+    upgrades.sort();
+    for (plane, via, i) in upgrades {
+        let need = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == plane)
+            .and_then(|a| aircraft_upgrade_need(a, via));
+        keep[i] = take(&mut spare, need);
+    }
+    (keep, spare)
 }
 
 #[cfg(test)]
@@ -263,6 +312,44 @@ mod tests {
                 unit: legatum_core::UnitId(1)
             }]
         );
+    }
+
+    /// Aircraft upgrade after city orders, in aircraft id order, each taking one spare of the
+    /// form it becomes.
+    #[test]
+    fn aircraft_upgrades_share_the_spare_in_aircraft_id_order() {
+        let mut view = ViewBuilder::new(12, 12)
+            .city(1, ME, off(5, 5), 3)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Biplane, 1)
+            .build();
+        for plane in &mut view.aircraft {
+            plane.upgrade_options = vec![legatum_core::view::AircraftUpgradeOption {
+                via: UnitKind::Fighter,
+                to: UnitKind::StealthFighter,
+                cost: 100,
+            }];
+        }
+        view.supply.push(resources::SupplyView {
+            resource: Resource::Silicon,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: Vec::new(),
+            used: Default::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 1,
+        });
+        let upgrade = |id| Order::UpgradeAircraft {
+            plane: UnitId(id),
+            to: None,
+        };
+        assert_eq!(
+            within_budget(&view, vec![upgrade(31), upgrade(30)]),
+            vec![upgrade(30)]
+        );
+        assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 0);
     }
 
     #[test]

@@ -172,12 +172,11 @@ function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yi
   return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
-/** An improved non-resource terrain tile's bonus, with its upgrade and Railways Mine bonus when applicable. */
-export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, railways = false): Yields {
+/** An improved non-resource terrain tile's bonus (+1 in all cases, rules 87). */
+export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, _railways = false): Yields {
   const info = IMPROVEMENT_INFO[kind];
   const b = info.terrainBaseYields, up = upgraded ? info.terrainUpgradeYields : ZERO;
-  const rails = railways && kind === 'Mine' ? 1 : 0;
-  return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
+  return { food: b.food + up.food, production: b.production + up.production, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
 /**

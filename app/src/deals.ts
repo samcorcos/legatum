@@ -2,6 +2,7 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { empireMembers } from './empires';
+import { goldAfterPurchases } from './ui/productionPurchases';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
@@ -96,9 +97,9 @@ export function promisedGpt(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders
   }, 0);
 }
 
-/** The Gold the viewer's team has free: its treasury less the Gold queued orders already promise. */
+/** The Gold the viewer has free: what this turn's purchases leave, less the Gold queued orders already promise. */
 export function freeGold(view: PlayerView, orders: Order[]): number {
-  return view.economy.gold - promisedGold(view, orders);
+  return goldAfterPurchases(view, orders) - promisedGold(view, orders);
 }
 
 /** Positive net Gold/turn available for new GPT commitments. */

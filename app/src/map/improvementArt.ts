@@ -21,7 +21,7 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
     case 'Pasture': return upgraded ? 'ranch' : 'pasture';
     case 'Quarry': return upgraded ? 'deep-quarry' : 'quarry';
     case 'Mine': return upgraded ? 'deep-mine' : 'mine';
-    case 'LumberMill': return upgraded ? 'rail-lumber-mill' : 'lumber-mill';
+    case 'LumberMill': return 'lumber-mill';
     case 'Aquaculture': return 'aquaculture';
     case 'SaltpetreWorks': return 'saltpetre-works';
     case 'OilWell': return 'oil-well';
@@ -185,7 +185,6 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
 function drawTerrainImprovement(
   ctx: CanvasRenderingContext2D,
   kind: ImprovementKind,
-  upgraded: boolean,
   x: number,
   y: number,
   r: number,
@@ -214,15 +213,6 @@ function drawTerrainImprovement(
       ctx.beginPath();
       ctx.moveTo(s * 0.34, ly);
       ctx.lineTo(s * 0.88, ly);
-      ctx.stroke();
-    }
-    if (upgraded) {
-      // Subtle iron rail spur
-      ctx.strokeStyle = 'rgba(64, 70, 78, 0.68)';
-      ctx.lineWidth = Math.max(1, r * 0.028);
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.9, s * 0.55);
-      ctx.lineTo(s * 0.9, s * 0.55);
       ctx.stroke();
     }
   } else if (kind === 'Aquaculture') {
@@ -280,7 +270,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     if (img) {
       ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     } else {
-      drawTerrainImprovement(ctx, imp.kind, !!imp.upgraded, ax, ay, drawSize / 1.7);
+      drawTerrainImprovement(ctx, imp.kind, ax, ay, drawSize / 1.7);
     }
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.

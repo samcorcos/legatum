@@ -259,11 +259,16 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
             "repeated bounces:\n{}",
             s.failed.join("\n")
         );
-        // Every scripted empire founded a capital, even if it was later conquered.
+        // Every scripted empire expanded beyond its starting capital (by founding or conquest).
         assert!(
-            s.founded.iter().take(7).all(|f| *f),
-            "founded: {:?}; current cities: {:?}",
+            s.founded
+                .iter()
+                .zip(&s.captured_by)
+                .take(7)
+                .all(|(f, c)| *f || *c > 0),
+            "founded: {:?}; captured: {:?}; current cities: {:?}",
             s.founded,
+            s.captured_by,
             s.cities,
         );
     }

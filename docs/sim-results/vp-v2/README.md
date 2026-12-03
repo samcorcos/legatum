@@ -1,6 +1,6 @@
 # VP v2 skateboard: before and after
 
-Three crowns, imperial overreach and era objectives replace the five titles and the size milestones. This directory records the historical comparisons used to settle those rules; its older experiment names are not current simulator controls. Current rules: `.claude/skills/legatum-rules/references/game-rules.md` section 6. Phone chart: `vp-v2-mobile.png`.
+Three crowns, imperial overreach and era objectives replace the five titles and the size milestones. This directory records the historical comparisons used to settle those rules; its older experiment names are not current simulator controls. Current rules: `.claude/skills/legatum-rules/references/game-rules.md` section 6.
 
 **Setup.** Hard + Search in every seat (`search k=3,h=20,d=4`), Standard speed, medium map, barbarians on. Cloud, c8g.16xlarge spot, about $3 in all. Same seeds before and after (4p 2026101001+, 8p 2026102001+), 256 games per cell; the sweep cells use the first 128 seeds of each lobby. Sampling error is about 3 points. Commands: `tools/sim/vp-v2-batch.sh`; metrics: `tools/sim/vp_v2_report.py`; raw numbers: `main-4p.json`, `main-8p.json`, `sweep.json`. The before cell reproduces the late-game study (T50 51%, T100 65% at 8p).
 

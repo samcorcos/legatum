@@ -317,15 +317,15 @@ it('shows terrain improvement status and bonus yields on non-resource improved t
   const v = view('India');
   v.research = { known: ['Irrigation', 'CropRotation'] } as unknown as PlayerView['research'];
   const hex = { q: 1, r: 1 }, i = tileIndex(hex, v.width, v.height);
-  v.tiles[i] = { ...v.tiles[i], terrain: 'Grassland', resource: null, owner: 0, improvement: { kind: 'Farm', upgraded: true } } as PlayerView['tiles'][number];
+  v.tiles[i] = { ...v.tiles[i], terrain: 'Grassland', resource: null, owner: 0, improvement: { kind: 'Farm', upgraded: false } } as PlayerView['tiles'][number];
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: v, hex })));
   const card = host.querySelector('.tilecard')!;
-  expect(card.querySelector('[data-testid="tile-terrain-improvement"]')!.textContent).toBe('Irrigated Farm: +2 Food');
-  // Grassland base 2 Food + 2 Food from Irrigated Farm = 4 Food.
-  expect(card.querySelector('.tilecard-yields')!.textContent).toContain('4');
+  expect(card.querySelector('[data-testid="tile-terrain-improvement"]')!.textContent).toBe('Farm: +1 Food');
+  // Grassland base 2 Food + 1 Food from bare Farm = 3 Food.
+  expect(card.querySelector('.tilecard-yields')!.textContent).toContain('3');
   await act(async () => root.unmount());
 });
 

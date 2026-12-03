@@ -79,12 +79,6 @@ export function pendingUnitOrder(orders: Order[], unit: UnitId): Order | undefin
   return orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === unit);
 }
 
-/** A direct replacement keeps the purchase independent of the construction choice. */
-export function setProduction(orders: Order[], city: CityId, item: ProductionItem, current: ProductionItem | null): Order[] {
-  const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
-  return sameItem(item, current) ? rest : [...rest, { type: 'SetProduction', city, item }];
-}
-
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
   const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
   const buy = rest.findIndex((o) => isPurchase(o, city));

@@ -133,27 +133,30 @@ export function sakokuDiffusion(view: PlayerView): { techs: number; science: num
   return { techs, science };
 }
 
-/** How many technologies the picker asks for: the pending grant, or how many technologies are currently researchable. */
+/** How many technologies the picker asks for: the pending grant, or how many eligible technologies are currently open. */
 export function freeTechTarget(view: PlayerView): number {
   const free = view.actions?.free_techs;
   if (!free) return 0;
-  const open = view.research.catalog?.filter((o) => o.researchable).length ?? (view.research.era_total - view.research.era_known);
+  const open = free.choices?.length
+    ? free.choices.length
+    : (view.research.catalog?.filter((o) => o.researchable).length ?? (view.research.era_total - view.research.era_known));
   return Math.min(free.pending, open);
 }
 
 export type PickState = 'known' | 'chosen' | 'open' | 'blocked';
 
-/** A technology in the picker: already known, chosen, pickable now (researchable), or still locked. */
-export function pickState(research: ResearchView, chosen: readonly TechId[], tech: TechId): PickState {
+/** A technology in the picker: already known, chosen, pickable now (researchable and in `allowed` when restricted), or still locked. */
+export function pickState(research: ResearchView, chosen: readonly TechId[], tech: TechId, allowed?: readonly TechId[] | null): PickState {
   if (research.known.includes(tech)) return 'known';
   if (chosen.includes(tech)) return 'chosen';
+  if (allowed && !allowed.includes(tech)) return 'blocked';
   const option = research.catalog.find((o) => o.tech === tech);
   return (option ? option.researchable : TECH_ERA[tech] === research.era) ? 'open' : 'blocked';
 }
 
 /** Click a technology: choose it when it is pickable and there is room (`limit`), or unchoose it. */
-export function togglePick(research: ResearchView, chosen: readonly TechId[], tech: TechId, limit: number): TechId[] {
-  const state = pickState(research, chosen, tech);
+export function togglePick(research: ResearchView, chosen: readonly TechId[], tech: TechId, limit: number, allowed?: readonly TechId[] | null): TechId[] {
+  const state = pickState(research, chosen, tech, allowed);
   if (state === 'chosen') return chosen.filter((t) => t !== tech);
   if (state === 'open' && chosen.length < limit) return [...chosen, tech];
   return [...chosen];

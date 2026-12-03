@@ -409,7 +409,7 @@ export function OnlineSeats() {
             {net.status.is_local && !me && !connected && st.reserved !== false && (
               <OpenSeatButton name={st.name} disabled={conn !== 'open'} onOpen={() => releaseSeat(seat)} />
             )}
-            {net.status.is_local && !me && connected && (
+            {net.status.is_local && !me && (connected || st.reserved === false) && (
               <RemoveSeatButton name={st.name} disabled={conn !== 'open'} onRemove={() => removePlayer(seat)} />
             )}
           </div>

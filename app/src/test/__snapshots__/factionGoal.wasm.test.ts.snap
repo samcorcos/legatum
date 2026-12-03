@@ -63,9 +63,9 @@ exports[`faction goal progress: core behavior > Celts: an empty empire and a par
 exports[`faction goal progress: core behavior > Germany: an empty empire and a part-way one report the same progress 1`] = `
 {
   "done": false,
-  "label": "0 of 5 Ruhr Foundries",
+  "label": "0 of 4 Ruhr Foundries",
   "live": true,
-  "target": 5,
+  "target": 4,
   "value": 0,
 }
 `;
@@ -73,9 +73,9 @@ exports[`faction goal progress: core behavior > Germany: an empty empire and a p
 exports[`faction goal progress: core behavior > Germany: an empty empire and a part-way one report the same progress 2`] = `
 {
   "done": false,
-  "label": "0 of 5 Ruhr Foundries",
+  "label": "0 of 4 Ruhr Foundries",
   "live": true,
-  "target": 5,
+  "target": 4,
   "value": 0,
 }
 `;

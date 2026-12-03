@@ -510,15 +510,34 @@ impl Host {
 
     /// Opens every seat but the first for guests to take, as in a game just hosted from a save file
     /// (a guest sees its saved name and takes the seat; the host's own seat 0 stays its own).
+    /// Hosting a file starts a new game: the recording forks (a new game id, the file's as parent)
+    /// and each opened seat waits for its player's first join before a turn resolves.
     pub(crate) fn open_guest_seats(&mut self) {
-        if let Some(game) = &mut self.game {
-            for seat in game.seats.iter_mut().skip(1) {
-                seat.token = None;
-                seat.ready = false;
-                seat.orders.clear();
-            }
-            self.broadcast_seats();
+        let Some(game) = &mut self.game else {
+            return;
+        };
+        if let Some(history) = &mut game.session.history {
+            let file_id = history.metadata.game_id.clone();
+            history.fork();
+            // `new` kept the file's history under the file's game id; keeping it would replace
+            // that game's own, possibly longer, history in the archive.
+            self.recordings.retain(|r| {
+                serde_json::from_str::<serde_json::Value>(r)
+                    .map_or(true, |v| v["metadata"]["game_id"] != file_id.as_str())
+            });
         }
+        for seat in game.seats.iter_mut().skip(1) {
+            seat.token = None;
+            seat.ready = false;
+            seat.orders.clear();
+            // `new` marks a resumed game's seats joined; a guest of a new game has not joined
+            // yet. Remove still frees the seat (it marks it joined).
+            seat.joined = false;
+            seat.joined_at = None;
+        }
+        self.save = Some(game.save_json());
+        self.checkpoint();
+        self.broadcast_seats();
     }
 
     /// The live game's save, once per change, for the browser to keep.
@@ -715,12 +734,13 @@ impl Host {
                 .connection
                 .and_then(|c| self.connections.get(&c))
                 .is_some_and(|c| c.local);
-            if seat == 0 || held_by_host || s.token.is_none() {
+            if seat == 0 || held_by_host {
                 return Err("There is no other player in that seat.".into());
             }
             // A new credential nobody holds kills the old one and keeps the seat closed to
             // strangers until the host opens it. The seat counts as joined, so it never blocks
-            // the turn (a seat with no connection is skipped when everyone else is ready).
+            // the turn (a seat with no connection is skipped when everyone else is ready). An
+            // open seat no guest has taken yet closes the same way.
             s.token = Some(crate::host::credentials::token()?);
             s.ready = false;
             s.orders.clear();
@@ -2046,6 +2066,75 @@ mod tests {
         let save = host.save_game().unwrap();
         host.load_game(&save).unwrap();
         assert_eq!(host.game.as_ref().unwrap().turn_timer_seconds, 60);
+    }
+
+    /// "Host a saved game": a new game from the file. Guest seats wait for their players' first
+    /// join, the turn timer included, and the recording gets its own game id with the file's as
+    /// parent, so the file's own history is never replaced.
+    #[test]
+    fn hosting_a_save_file_waits_for_every_guest_and_starts_a_new_game_id() {
+        let mut first = two_seat_host();
+        first.game.as_mut().unwrap().turn_timer_seconds = 30;
+        let file = first.save_game().unwrap();
+        let file_id = first
+            .game
+            .as_ref()
+            .unwrap()
+            .session
+            .history
+            .as_ref()
+            .unwrap()
+            .metadata
+            .game_id
+            .clone();
+        let mut host = Host::new(Some(&file), 5).unwrap();
+        host.open_guest_seats();
+        let history = &host
+            .game
+            .as_ref()
+            .unwrap()
+            .session
+            .history
+            .as_ref()
+            .unwrap()
+            .metadata;
+        assert_ne!(history.game_id, file_id);
+        assert_eq!(history.parent_game_id.as_ref(), Some(&file_id));
+        for recording in host.take_recordings() {
+            let v: Value = serde_json::from_str(&recording).unwrap();
+            assert_ne!(v["metadata"]["game_id"], Value::from(file_id.clone()));
+        }
+        let (a, _a) = peer(&mut host);
+        join(&mut host, a, 0);
+        for step in 0..4 {
+            host.tick_turn_timer(f64::from(step) * 31_000.0);
+        }
+        assert_eq!(
+            host.status(true).turn,
+            1,
+            "the timer waits for seat 1's first join"
+        );
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(
+            host.status(true).turn,
+            1,
+            "the host's Ready waits for seat 1 too"
+        );
+        // A guest who never comes: the host removes the open seat, and the turn goes on.
+        let mut no_show = Host::new(Some(&file), 5).unwrap();
+        no_show.open_guest_seats();
+        let (h, _h) = peer(&mut no_show);
+        join(&mut no_show, h, 0);
+        no_show.message(h, ready(&no_show, true)).unwrap();
+        assert_eq!(no_show.status(true).turn, 1);
+        no_show
+            .message(h, ClientMessage::GameRemove { seat: 1 })
+            .unwrap();
+        assert_eq!(no_show.status(true).turn, 2);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, b, 1);
+        host.message(b, ready(&host, true)).unwrap();
+        assert_eq!(host.status(true).turn, 2);
     }
 
     fn two_seat_host() -> Host {

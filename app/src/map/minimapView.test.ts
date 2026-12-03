@@ -5,7 +5,7 @@ import { HEX_SIZE, worldBounds } from './render';
 import { ATLAS } from './style';
 import {
   cityNear, drawMinimapBase, drawMinimapOverlay, minimapCities, minimapLayout, minimapTiles, minimapUnits,
-  miniToHex, miniToWorld, viewportRect, worldToMini,
+  miniToWorld, viewportRect, worldToMini,
 } from './minimapView';
 
 const W = 12, H = 8;
@@ -136,23 +136,15 @@ describe('minimap geometry', () => {
     expect(Math.abs(l.w / l.h - (b.maxX - b.minX) / (b.maxY - b.minY))).toBeLessThan(0.02);
   });
 
-  it('maps a click to the hex under it, round-tripping every tile center', () => {
+  it('maps a click back to the world point under it, round-tripping every tile center', () => {
     const v = fixture();
     const l = minimapLayout(v, 240, 160);
     for (let row = 0; row < H; row++) for (let col = 0; col < W; col++) {
       const p = hexToPixel(at(col, row), HEX_SIZE), m = worldToMini(l, p.x, p.y);
-      expect(toOffset(miniToHex(l, m.x, m.y))).toEqual([col, row]);
       const back = miniToWorld(l, m.x, m.y);
       expect(back.x).toBeCloseTo(p.x, 6);
       expect(back.y).toBeCloseTo(p.y, 6);
     }
-  });
-
-  it('clamps clicks on the margin to the nearest edge tile', () => {
-    const v = fixture();
-    const l = minimapLayout(v, 240, 160);
-    expect(toOffset(miniToHex(l, -20, -20))).toEqual([0, 0]);
-    expect(toOffset(miniToHex(l, l.w + 30, l.h + 30))).toEqual([W - 1, H - 1]);
   });
 
   it('frames the main map viewport at the right place and size', () => {

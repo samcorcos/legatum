@@ -14,7 +14,7 @@ it('the Factory card says it upgrades the Ruhr Foundry, and what stays standing'
   expect(itemSummary(factory, 'Germany')).toBe('+5 Production; upgrades your Ruhr Foundry');
   expect(itemSummary(factory, 'India')).toBe('+5 Production; upgrades your Forge');
   expect(itemDescription(factory, 'Germany')).toContain('Upgrades your Ruhr Foundry.');
-  expect(itemDescription(factory, 'Germany')).toContain('The city keeps its Ruhr Foundry, and it still counts for Five Ruhr Foundries.');
+  expect(itemDescription(factory, 'Germany')).toContain('The city keeps its Ruhr Foundry, and it still counts for Ruhr Foundries.');
   expect(itemDescription(factory, 'India')).not.toContain('keeps its');
 });
 

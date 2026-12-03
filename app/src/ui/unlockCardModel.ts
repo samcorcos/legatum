@@ -220,7 +220,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/Units that start a turn on a road get/, 'Armies on roads cover much more ground each turn.'],
   [/Each (.+) gains \+(\d+)/, 'A bigger yield from a building you already have: no new construction.'],
   [/(?:per Library family|for each Library, University)/, 'Every {Library} you own adds more Science.'],
-  [/Farms and Pastures upgrade/, 'Your existing Farms and Pastures improve by themselves: more Food, no orders.'],
+  [/Wheat Farms and Pastures upgrade/, 'Your Wheat Farms and Pastures improve by themselves: more Food, no orders.'],
   [/Mines upgrade|Quarries upgrade/, 'Your existing improved tiles gain Production by themselves: no orders.'],
   [/(?:per Market family|for each Market and Bank)/, 'Every {Market} you own adds more Gold.'],
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],

@@ -3,7 +3,7 @@
 // Everything comes from the core's recorded history (`PlayerView.history`, only once the game is over).
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Star } from '../brand/ornaments';
-import { GROWTH_METRICS, METRICS, drawnLength, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
+import { METRICS, drawnLength, growthMetrics, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
 import { playerColor } from '../theme';
 import type { PlayerId, PlayerPublic, PlayerView } from '../types';
 import { Amounts } from './Amounts';
@@ -80,6 +80,7 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
 }
 
 function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
+  const choices = useMemo(() => growthMetrics(view.history!), [view.history]);
   const [metric, setMetric] = useState<Metric>('cities');
   const [box, height] = useHeight(160);
   const data = useMemo(() => lines(pg, view, metric), [pg, view, metric]);
@@ -88,7 +89,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
   return (
     <div className="pg-tab pg-growth" role="tabpanel" aria-label="Empires over time">
       <div className="pg-switch" role="radiogroup" aria-label="Measure">
-        {GROWTH_METRICS.map((k) => (
+        {choices.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={metric === k} className={`pg-seg ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>
             <Glyph name={METRICS[k].icon} size={15} /> {METRICS[k].label}
           </button>
@@ -147,6 +148,7 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; t
   { key: 'peakVp', label: 'Peak VP', icon: 'vp', title: 'Most VP held at any point' },
   { key: 'cities', label: 'Cities', icon: 'city', title: 'Cities at the end (most at any point below)' },
   { key: 'population', label: 'Population', icon: 'title-most-populous', title: 'Population at the end' },
+  { key: 'production', label: 'Production', icon: 'yield-production', title: 'Production made over the whole game' },
   { key: 'science', label: 'Science', icon: 'yield-science', title: 'Science produced over the whole game' },
   { key: 'techs', label: 'Techs', icon: 'emblem-tech', title: 'Technologies known at the end' },
   { key: 'peakArmy', label: 'Army', icon: 'unit-spearman', title: `Army: ${POSTGAME_ARMY_TEXT}` },
@@ -157,7 +159,9 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; t
 ];
 
 function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary> }) {
-  const best = Object.fromEntries(COLS.map((c) => [c.key, Math.max(...pg.stats.map((r) => r[c.key]))]));
+  // A game recorded before Production was kept has no Production column.
+  const cols = COLS.filter((c) => c.key !== 'production' || pg.stats.some((r) => r.production > 0));
+  const best = Object.fromEntries(cols.map((c) => [c.key, Math.max(...pg.stats.map((r) => r[c.key]))]));
   return (
     <div className="pg-tab pg-stats" role="tabpanel" aria-label="Statistics">
       {playTime && <p className="pg-play-time">{playTimeReportLine(playTime)}</p>}
@@ -166,7 +170,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           <thead>
             <tr>
               <th scope="col" className="pg-th-name">Empire</th>
-              {COLS.map((c) => <th key={c.key} scope="col" title={c.title}><Glyph name={c.icon} size={14} /><span>{c.label}</span></th>)}
+              {cols.map((c) => <th key={c.key} scope="col" title={c.title}><Glyph name={c.icon} size={14} /><span>{c.label}</span></th>)}
             </tr>
           </thead>
           <tbody>
@@ -178,7 +182,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
                     <span>{r.empire.label}{r.empire.winner && <Star size={8} className="pg-key-star" />}{r.empire.fell !== undefined && <small>Fell on turn {r.empire.fell}</small>}</span>
                   </span>
                 </th>
-                {COLS.map((c) => (
+                {cols.map((c) => (
                   <td key={c.key} className={r[c.key] === best[c.key] && r[c.key] > 0 ? 'best' : ''}>
                     {fmtInt(r[c.key])}{c.key === 'cities' && <small>/{r.peakCities}</small>}
                   </td>
@@ -188,7 +192,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. Peak VP: most VP held at any point. Science: produced over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. Peak VP: most VP held at any point. Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }

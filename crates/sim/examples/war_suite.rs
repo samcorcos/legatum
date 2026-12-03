@@ -193,10 +193,17 @@ pub struct Run {
 static TRAINING_SEAT: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
     std::sync::OnceLock::new();
 
+#[derive(Clone, Copy)]
+pub enum SeatSearch {
+    None,
+    InApp,
+    Custom(legatum_ai::search::SearchConfig),
+}
+
 fn brains(
     start: &GameState,
     seat: PlayerId,
-    search_seat: bool,
+    seat_search: SeatSearch,
     params: Option<&AiParams>,
     seats: ParamSeats,
     others: Option<&AiParams>,
@@ -235,17 +242,23 @@ fn brains(
             }
             // Opponents keep the brains they had in the user's game (Hard, or Hard + Search).
             let search = if is_seat {
-                search_seat
-            } else {
-                setup.search && difficulty == AiDifficulty::Hard
-            };
-            let brain: Box<dyn Brain> = if search {
-                Box::new(legatum_ai::search::SearchBrain::new(
-                    scripted,
-                    legatum_ai::search::SearchConfig::in_app(start.players.len()),
+                match seat_search {
+                    SeatSearch::None => None,
+                    SeatSearch::InApp => Some(legatum_ai::search::SearchConfig::in_app(
+                        start.players.len(),
+                    )),
+                    SeatSearch::Custom(cfg) => Some(cfg),
+                }
+            } else if setup.search && difficulty == AiDifficulty::Hard {
+                Some(legatum_ai::search::SearchConfig::in_app(
+                    start.players.len(),
                 ))
             } else {
-                Box::new(scripted)
+                None
+            };
+            let brain: Box<dyn Brain> = match search {
+                Some(cfg) => Box::new(legatum_ai::search::SearchBrain::new(scripted, cfg)),
+                None => Box::new(scripted),
             };
             (p.id, brain)
         })
@@ -263,7 +276,7 @@ fn order_unit(o: &legatum_core::Order) -> u32 {
 /// Play one seeded run with the AI in the seat.
 pub fn play(
     file: &ScenarioFile,
-    search_seat: bool,
+    seat_search: SeatSearch,
     params: Option<&AiParams>,
     seats: ParamSeats,
     others: Option<&AiParams>,
@@ -279,7 +292,7 @@ pub fn play(
     let starting: Vec<_> = start.cities_of(seat).map(|c| c.id).collect();
     let mut state = start.clone();
     let memories = file.ai_memories()?;
-    let mut brains = brains(&start, seat, search_seat, params, seats, others, &memories);
+    let mut brains = brains(&start, seat, seat_search, params, seats, others, &memories);
     let mut status = active.status(&state);
     let (mut units_lost, mut cities_captured, mut settlers_captured, mut settlers_lost) =
         (0, 0, 0, 0);
@@ -852,9 +865,12 @@ fn pct(x100: u32) -> String {
 }
 
 pub fn run(cli: &Cli) -> Result<(), String> {
-    let search_seat = match cli.brain.as_str() {
-        "hard" => false,
-        "hard+search" => true,
+    let seat_search = match cli.brain.as_str() {
+        "hard" => SeatSearch::None,
+        "hard+search" => SeatSearch::InApp,
+        "experimental" => {
+            SeatSearch::Custom(legatum_ai::search::SearchConfig::experimental_tactics())
+        }
         "training" => {
             // WAR_TRAINING_ROUND2=1: round 2's fidelity settings (full-game check with
             // WAR_TRAINING_CONFIRM rollouts, default 16, of WAR_TRAINING_CONFIRM_TURNS turns;
@@ -877,12 +893,16 @@ pub fn run(cli: &Cli) -> Result<(), String> {
             }
             cfg.skip_air = env("WAR_TRAINING_SKIP_AIR").unwrap_or(0) > 0;
             let _ = TRAINING_SEAT.set(cfg);
-            false
+            SeatSearch::None
         }
         other => {
-            return Err(format!(
-                "--brain must be hard, hard+search or training, not {other}"
-            ));
+            if let Some(spec) = other.strip_prefix("search:") {
+                SeatSearch::Custom(legatum_ai::search::SearchConfig::parse(spec)?)
+            } else {
+                return Err(format!(
+                    "--brain must be hard, hard+search, experimental, search:<spec>, or training, not {other}"
+                ));
+            }
         }
     };
     let seats = ParamSeats::parse(&cli.params_seats)?;
@@ -911,7 +931,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
             .map(|&(f, r)| {
                 play(
                     &files[f],
-                    search_seat,
+                    seat_search,
                     params.as_ref(),
                     seats,
                     others.as_ref(),

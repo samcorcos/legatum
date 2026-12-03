@@ -8,8 +8,6 @@ export interface StorageWriteResult {
   quotaExceeded: boolean;
 }
 
-let quotaExceededHits = 0;
-
 /** True when `error` is a browser storage quota error (standard DOMException or legacy code). */
 export function isQuotaExceededError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -20,16 +18,6 @@ export function isQuotaExceededError(error: unknown): boolean {
     e.code === 22 ||
     e.code === 1014
   );
-}
-
-/** Number of storage writes that hit a browser quota limit in this session (for diagnostics/tests). */
-export function storageQuotaExceededCount(): number {
-  return quotaExceededHits;
-}
-
-/** Test seam: reset the session quota-exceeded counter. */
-export function resetStorageStatsForTests(): void {
-  quotaExceededHits = 0;
 }
 
 function getStorage(kind: StorageKind): Storage | null {
@@ -60,9 +48,7 @@ export function safeSetItem(kind: StorageKind, key: string, value: string): Stor
     store.setItem(key, value);
     return { ok: true, quotaExceeded: false };
   } catch (error) {
-    const quotaExceeded = isQuotaExceededError(error);
-    if (quotaExceeded) quotaExceededHits++;
-    return { ok: false, quotaExceeded };
+    return { ok: false, quotaExceeded: isQuotaExceededError(error) };
   }
 }
 

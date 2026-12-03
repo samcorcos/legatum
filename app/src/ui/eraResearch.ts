@@ -157,9 +157,3 @@ export function queueRemovalHint(r: Pick<ResearchView, 'catalog' | 'known'>, que
     ? 'Remove from the queue, including technologies that need it.'
     : 'Remove from the queue';
 }
-
-/** " (Medieval era)" when `tech` lies beyond the viewer's current era, so a locked build says how far off it is; empty otherwise. */
-export function requiresEra(view: { research: Pick<ResearchView, 'era' | 'catalog'> }, tech: TechId): string {
-  const era = view.research.catalog.find((t) => t.tech === tech)?.era;
-  return era !== undefined && era > view.research.era ? ` (${eraName(era)} era)` : '';
-}

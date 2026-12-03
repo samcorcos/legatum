@@ -5267,7 +5267,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         "gain": {
           "food": 0,
           "gold": 0,
-          "production": 1,
+          "production": 2,
           "science": 0,
         },
         "resource": "Stone",
@@ -5520,8 +5520,8 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
   ],
   [
     2,
-    11,
-    6,
+    13,
+    8,
   ],
 ]
 `;
@@ -5536,6 +5536,14 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "ring": 2,
       "tile": {
         "q": 11,
+        "r": 6,
+      },
+    },
+    {
+      "price": 100,
+      "ring": 2,
+      "tile": {
+        "q": 11,
         "r": 7,
       },
     },
@@ -5560,14 +5568,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "ring": 2,
       "tile": {
         "q": 12,
-        "r": 8,
-      },
-    },
-    {
-      "price": 100,
-      "ring": 2,
-      "tile": {
-        "q": 13,
         "r": 8,
       },
     },
@@ -5615,24 +5615,8 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "price": 120,
       "ring": 3,
       "tile": {
-        "q": 10,
-        "r": 6,
-      },
-    },
-    {
-      "price": 120,
-      "ring": 3,
-      "tile": {
-        "q": 10,
-        "r": 7,
-      },
-    },
-    {
-      "price": 120,
-      "ring": 3,
-      "tile": {
-        "q": 11,
-        "r": 5,
+        "q": 12,
+        "r": 4,
       },
     },
     {
@@ -5640,7 +5624,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "ring": 3,
       "tile": {
         "q": 12,
-        "r": 4,
+        "r": 9,
       },
     },
     {
@@ -5655,8 +5639,24 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "price": 120,
       "ring": 3,
       "tile": {
+        "q": 13,
+        "r": 9,
+      },
+    },
+    {
+      "price": 120,
+      "ring": 3,
+      "tile": {
         "q": 14,
         "r": 3,
+      },
+    },
+    {
+      "price": 120,
+      "ring": 3,
+      "tile": {
+        "q": 14,
+        "r": 8,
       },
     },
   ],
@@ -5749,10 +5749,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     "worked": [
       {
-        "q": 11,
-        "r": 6,
-      },
-      {
         "q": 12,
         "r": 6,
       },
@@ -5773,6 +5769,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         "r": 7,
       },
       {
+        "q": 13,
+        "r": 8,
+      },
+      {
         "q": 14,
         "r": 5,
       },
@@ -5784,8 +5784,8 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
   },
   "next_claim": {
     "tile": {
-      "q": 13,
-      "r": 8,
+      "q": 11,
+      "r": 6,
     },
     "worked": true,
     "yields": {
@@ -5896,10 +5896,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -5918,6 +5914,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6034,10 +6034,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6056,6 +6052,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6174,10 +6174,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6196,6 +6192,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6314,10 +6314,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6336,6 +6332,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6454,10 +6454,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6476,6 +6472,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6588,10 +6588,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6610,6 +6606,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6720,10 +6720,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6742,6 +6738,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6843,10 +6843,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6865,6 +6861,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -6975,10 +6975,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -6997,6 +6993,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -7030,7 +7030,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         "gain": {
           "food": 0,
           "gold": 0,
-          "production": 1,
+          "production": 2,
           "science": 0,
         },
         "resource": "Stone",
@@ -7136,10 +7136,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -7158,6 +7154,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -7191,7 +7191,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         "gain": {
           "food": 0,
           "gold": 0,
-          "production": 1,
+          "production": 2,
           "science": 0,
         },
         "resource": "Stone",
@@ -7297,10 +7297,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -7321,6 +7317,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
             "r": 7,
           },
           {
+            "q": 13,
+            "r": 8,
+          },
+          {
             "q": 14,
             "r": 5,
           },
@@ -7333,7 +7333,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     {
       "buy_blocker": null,
-      "buy_cost": 80,
+      "buy_cost": 60,
       "buy_quote": {
         "additional_settler_production": 0,
         "gold_percent": 200,
@@ -7341,50 +7341,50 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           "parts": [
             [
               "Listed cost",
-              40,
+              30,
             ],
           ],
-          "total": 40,
+          "total": 30,
         },
       },
-      "cost": 40,
+      "cost": 30,
       "improvement": {
         "gain": {
           "food": 0,
-          "gold": 2,
-          "production": 0,
+          "gold": 0,
+          "production": 2,
           "science": 0,
         },
-        "resource": "Copper",
+        "resource": "Stone",
         "tile": {
-          "q": 11,
-          "r": 6,
+          "q": 13,
+          "r": 8,
         },
         "upgrade": {
           "gain": {
             "food": 0,
-            "gold": 1,
-            "production": 0,
+            "gold": 0,
+            "production": 1,
             "science": 0,
           },
-          "name": "Deep Mine",
-          "tech": "IronWorking",
+          "name": "Deep Quarry",
+          "tech": "Masonry",
         },
       },
       "item": {
-        "improvement": "Mine",
+        "improvement": "Quarry",
         "kind": "Improvement",
         "tile": {
-          "q": 11,
-          "r": 6,
+          "q": 13,
+          "r": 8,
         },
       },
       "production_banked": 0,
       "production_stored": 5,
-      "turns": 5,
+      "turns": 4,
       "yields": {
         "focus": "Balanced",
-        "focus_reason": "building Mine",
+        "focus_reason": "building Quarry",
         "sources": [
           {
             "label": "City center",
@@ -7458,10 +7458,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
         },
         "worked": [
           {
-            "q": 11,
-            "r": 6,
-          },
-          {
             "q": 12,
             "r": 6,
           },
@@ -7480,6 +7476,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           {
             "q": 13,
             "r": 7,
+          },
+          {
+            "q": 13,
+            "r": 8,
           },
           {
             "q": 14,
@@ -7524,10 +7524,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "r": 5,
     },
     {
-      "q": 11,
-      "r": 6,
-    },
-    {
       "q": 12,
       "r": 6,
     },
@@ -7546,6 +7542,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     {
       "q": 13,
       "r": 7,
+    },
+    {
+      "q": 13,
+      "r": 8,
     },
   ],
   "tile_base_price": 80,
@@ -7628,10 +7628,6 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
     },
     "worked": [
       {
-        "q": 11,
-        "r": 6,
-      },
-      {
         "q": 12,
         "r": 6,
       },
@@ -7650,6 +7646,10 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       {
         "q": 13,
         "r": 7,
+      },
+      {
+        "q": 13,
+        "r": 8,
       },
       {
         "q": 14,

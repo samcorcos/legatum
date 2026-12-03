@@ -199,6 +199,7 @@ select.lobby-select option {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   padding: 8px 8px 6px;
   font: var(--display-weight) 16px/1.1 var(--display);

@@ -5,7 +5,7 @@ import { coopVsAiSetup } from './gameSetup';
 import { FakeSocket } from './test/fakeSocket';
 import { feel, playTurnFeedback } from './feel';
 import { disbandSelected, foundCitySelected, moveSelected, readySelected, toggleMoveSelected } from './commands';
-import { setProduction, toggleBuy } from './orders';
+import { setProductionQueue, toggleBuy } from './orders';
 import type { PlayerView } from './types';
 import { hexAt } from './hex';
 import { knownLegalSite } from './settlement';
@@ -120,7 +120,7 @@ it('uses purchase only after local Buy validation, and never when cancelling or 
   const view = client.view(0);
   const city = view.cities.find((c) => c.owner === 0)!;
   useGame.setState({ views: [view] });
-  useGame.getState().editOrders((o) => setProduction(o, city.id, { kind: 'Building', building: 'Granary' }, null));
+  useGame.getState().editOrders((o) => setProductionQueue(o, city.id, [{ kind: 'Building', building: 'Granary' }]));
   useGame.getState().editOrders((o) => toggleBuy(o, city.id, { kind: 'Unit', unit: 'Spearman' }), 'purchase');
   expect(feel.purchase).toHaveBeenCalledTimes(1);
   useGame.getState().editOrders((o) => toggleBuy(o, city.id, { kind: 'Unit', unit: 'Spearman' }));
