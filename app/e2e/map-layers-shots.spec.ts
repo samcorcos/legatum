@@ -1,5 +1,4 @@
-// Review shots only (MAP_LAYER_SHOTS=<dir>, MAP_LAYER_PREFIX=before|after,
-// MAP_LAYER_PAINTED_GROUND=1 for optional painted ground): the map's layers meeting around towns.
+// Review shots only (MAP_LAYER_SHOTS=<dir>, MAP_LAYER_PREFIX=before|after): the map's layers meeting around towns.
 // Every empire sits in a different era with Walls on every city (one city still building them), a natural wonder and
 // resources beside the capital, the Yields overlay on, at several zooms, 1000x600 and 1440x900. Judge: walls ring the
 // town (far wall behind, near wall in front), and no yield, medallion, bonus pill or painting sits on a town.
@@ -81,8 +80,7 @@ async function open(page: Page, game: string, yields: boolean) {
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     localStorage.setItem('legatum.map-overlays.v1', JSON.stringify({ yields }));
   }, { game, yields });
-  const ground = process.env.MAP_LAYER_PAINTED_GROUND === '1' ? '&ground=painted' : '';
-  await page.goto(`/?client=wasm${ground}`);
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');
   await expect(page.locator('.loading-screen')).toHaveCount(0);

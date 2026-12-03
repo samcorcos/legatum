@@ -1,9 +1,8 @@
-// Optional painted surfaces for open ground. The URL choice is fixed for the page's lifetime.
+// Painted surfaces for open ground (Grassland, Plains, Desert).
 import { rnd } from './noise';
 
 export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
 export const GROUND_KINDS: GroundKind[] = ['Grassland', 'Plains', 'Desert'];
-export const isPaintedGround = new URLSearchParams(globalThis.location?.search ?? '').get('ground') === 'painted';
 const root = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/ground/`;
 const images = new Map<string, HTMLImageElement>();
 
@@ -39,7 +38,6 @@ function load(url: string): Promise<HTMLImageElement> {
 
 /** Called beside the feature sprite loader, before the first map draw. */
 export async function loadGroundArt(): Promise<void> {
-  if (!isPaintedGround) return;
   const jobs: Promise<void>[] = [];
   for (const kind of GROUND_KINDS) {
     const dir = kind.toLowerCase();

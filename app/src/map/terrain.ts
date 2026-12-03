@@ -14,7 +14,7 @@ import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from '
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
-import { drawGroundFeature, groundTexture, GROUND_KINDS, isPaintedGround, type GroundKind } from './groundTerrain';
+import { drawGroundFeature, groundTexture, GROUND_KINDS, type GroundKind } from './groundTerrain';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
   CORNERS,
@@ -280,7 +280,7 @@ export class TerrainCache {
   private sampleTileIdx: Int32Array;
   private field: Float32Array;
   private edgeSum: Int32Array;
-  private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft | null } | null = null;
+  private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft } | null = null;
   // Scratch canvases reused by every chunk.
   private scratch: { land: AnyCanvas; ground: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
   private patterns = new Map<string, CanvasPattern | null>();
@@ -675,7 +675,7 @@ export class TerrainCache {
       blurCanvas(shallow.canvas, 12 * K * shallow.scale);
     }
     const ground = new Map<GroundKind, Soft>();
-    if (isPaintedGround) for (const kind of GROUND_KINDS) {
+    for (const kind of GROUND_KINDS) {
       const mask = mk(`ground:${kind}`, SC_COLOR);
       const g = ctx2d(mask.canvas);
       g.setTransform(mask.scale, 0, 0, mask.scale, -ox * mask.scale, -oy * mask.scale);
@@ -690,16 +690,14 @@ export class TerrainCache {
     }
     // The blurred biome masks cross into an adjoining hill, forest or range by a few pixels.
     // Keep the explored land outline sharp so neither pigment crosses water or the known-world edge.
-    const groundExtent = isPaintedGround ? mk('ground:extent', SC_COLOR) : null;
-    if (groundExtent) {
-      const g = ctx2d(groundExtent.canvas);
-      g.setTransform(groundExtent.scale, 0, 0, groundExtent.scale, -ox * groundExtent.scale, -oy * groundExtent.scale);
-      g.beginPath();
-      for (let i = 0; i < n; i++) if (tiles[i].explored && !isWater(tiles[i].terrain))
-        hexPath(g, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.15 * K);
-      g.fillStyle = '#fff';
-      g.fill();
-    }
+    const groundExtent = mk('ground:extent', SC_COLOR);
+    const eg = ctx2d(groundExtent.canvas);
+    eg.setTransform(groundExtent.scale, 0, 0, groundExtent.scale, -ox * groundExtent.scale, -oy * groundExtent.scale);
+    eg.beginPath();
+    for (let i = 0; i < n; i++) if (tiles[i].explored && !isWater(tiles[i].terrain))
+      hexPath(eg, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.15 * K);
+    eg.fillStyle = '#fff';
+    eg.fill();
     this.soft = { color, relief, shallow, under: this.organic ? this.buildUnderlay(mk('under', SC_SOFT)) : null, ground, groundExtent };
   }
 
@@ -1234,32 +1232,31 @@ export class TerrainCache {
         lg.fillStyle = grain;
         lg.fillRect(0, 0, CHUNK, CHUNK);
       }
-      if (isPaintedGround) {
-        const gg = ctx2d(sc.ground);
-        for (const kind of GROUND_KINDS) {
-          const texture = groundTexture(kind);
-          const mask = this.soft!.ground.get(kind);
-          if (!texture || !mask) continue;
-          gg.setTransform(1, 0, 0, 1, 0, 0);
-          gg.globalAlpha = 1;
-          gg.globalCompositeOperation = 'source-over';
-          gg.clearRect(0, 0, CHUNK, CHUNK);
-          gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
-          const pattern = this.pattern(gg, `ground:${kind}`, () => texture);
-          if (!pattern) continue;
-          gg.fillStyle = pattern;
-          gg.fillRect(x0, y0, cw, cw);
-          gg.globalCompositeOperation = 'destination-in';
-          this.drawSoft(gg, mask, x0, y0, cw);
-          if (this.soft!.groundExtent) this.drawSoft(gg, this.soft!.groundExtent, x0, y0, cw);
-          lg.setTransform(1, 0, 0, 1, 0, 0);
-          lg.globalCompositeOperation = 'source-over';
-          lg.globalAlpha = 0.9 * this.artFade;
-          lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
-        }
-        lg.globalAlpha = 1;
+      // Painted open ground: each kind's texture, cut to its biome mask and the explored land.
+      const gg = ctx2d(sc.ground);
+      for (const kind of GROUND_KINDS) {
+        const texture = groundTexture(kind);
+        const mask = this.soft!.ground.get(kind);
+        if (!texture || !mask) continue;
+        gg.setTransform(1, 0, 0, 1, 0, 0);
+        gg.globalAlpha = 1;
+        gg.globalCompositeOperation = 'source-over';
+        gg.clearRect(0, 0, CHUNK, CHUNK);
+        gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+        const pattern = this.pattern(gg, `ground:${kind}`, () => texture);
+        if (!pattern) continue;
+        gg.fillStyle = pattern;
+        gg.fillRect(x0, y0, cw, cw);
+        gg.globalCompositeOperation = 'destination-in';
+        this.drawSoft(gg, mask, x0, y0, cw);
+        this.drawSoft(gg, this.soft!.groundExtent, x0, y0, cw);
         lg.setTransform(1, 0, 0, 1, 0, 0);
+        lg.globalCompositeOperation = 'source-over';
+        lg.globalAlpha = 0.9 * this.artFade;
+        lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
       }
+      lg.globalAlpha = 1;
+      lg.setTransform(1, 0, 0, 1, 0, 0);
       if (this.soft!.under) {
         lg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
         lg.globalCompositeOperation = 'multiply';
@@ -1650,7 +1647,7 @@ export class TerrainCache {
       g.scale(K, K);
       g.globalAlpha = op;
       const R = 27;
-      if (isPaintedGround && (t.terrain === 'Grassland' || t.terrain === 'Plains' || t.terrain === 'Desert')) {
+      if ((t.terrain === 'Grassland' || t.terrain === 'Plains' || t.terrain === 'Desert')) {
         if (drawGroundFeature(g, t.terrain as GroundKind, c, r, this.artFade)) { g.restore(); continue; }
       }
       const art = getTerrainVariant() !== 'current' && (t.terrain === 'Forest' || t.terrain === 'Hills' || t.terrain === 'Mountains');
