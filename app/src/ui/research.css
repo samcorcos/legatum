@@ -613,8 +613,12 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
    flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
 .tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); }
 .tree-node.available:hover { box-shadow: 0 3px 0 var(--ink); border-color: var(--ink); }
-.tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #5c8a4f; cursor: default; }
+.tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #4f7d43; cursor: default; }
 .tree-node.known:hover { border-color: #cfc5ae; }
 .tree-node.known .tn-head b { color: var(--ink-2); }
 .tree-node.known .tn-meta { color: #2f5a28; }
 .tree-node.locked { background: var(--panel); border: 1px dashed #b5a789; }
+/* Interaction marks win over the state looks above: the selected card and a hover-preview path stay marked in every state. */
+.tree-node.selected { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--rule-2); }
+.tree-node.known.selected { box-shadow: inset 4px 0 0 #4f7d43, 3px 3px 0 var(--rule-2); }
+.tree-node.previewed { border: 2px solid #3c697b; }

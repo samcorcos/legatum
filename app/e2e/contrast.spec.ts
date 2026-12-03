@@ -101,6 +101,11 @@ const GALLERY = `
     <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
     <button class="tree-node locked" style="left:630px;top:0;width:200px;height:126px"><span class="tn-head"><b>Feudalism</b><span class="tn-meta">120 Science</span></span><span class="tn-benefits"><span class="tn-chip"><span>Mill +3 Food</span></span></span></button>
     <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
+  </div>
+  <div style="position:relative;width:850px;height:140px">
+    <button class="tree-node available selected" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Writing</b><span class="tn-meta">8 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Library +3 Science</span></span></span></button>
+    <button class="tree-node known selected" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Currency</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked previewed" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Engineering</b><span class="tn-meta">48 Science</span></span><span class="tn-badge preview">3</span></button>
   </div>`;
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
