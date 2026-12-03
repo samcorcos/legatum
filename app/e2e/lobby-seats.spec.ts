@@ -63,7 +63,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         const box = b.getBoundingClientRect();
         return { label: label.textContent, left: text.left - box.left, right: box.right - text.right, clipped: label.scrollWidth > label.clientWidth };
       }));
-    expect(gutters.map((g) => g.label)).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(gutters.map((g) => g.label)).toEqual(['Easy', 'Normal', 'Hard', 'Hard (experimental)']);
     for (const g of gutters) {
       expect(g.left, g.label ?? '').toBeGreaterThanOrEqual(8);
       expect(g.right, g.label ?? '').toBeGreaterThanOrEqual(8);
