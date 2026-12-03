@@ -95,7 +95,7 @@ for (const size of SIZES) {
     if (size.width >= 1000) {
       await node('Engineering').hover();
       await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies, done turn \d+/);
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies \(Turn \d+\)/);
       expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
       await shot(page, size, '04a-hover-preview', true);
     }
@@ -109,8 +109,8 @@ for (const size of SIZES) {
     // Shift+click: a technology and its path jump to the front, the rest keeping order behind.
     await node('Engineering').click({ modifiers: ['Shift'] });
     const first = (await plan(page)).queue;
-    expect(first.slice(first.indexOf('Engineering') + 1)).toEqual(['Masonry', 'Writing'].filter((t) => !first.slice(0, first.indexOf('Engineering')).includes(t)));
-    expect(new Set(first)).toEqual(new Set(queued));
+    // Its whole path was already queued in the player's order, so nothing moves and research carries on.
+    expect(first).toEqual(queued);
     // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
     if (size.width >= 1000) {
       const before = await scroller.evaluate((el) => el.clientWidth);

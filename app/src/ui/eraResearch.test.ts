@@ -81,6 +81,9 @@ describe('queue edits', () => {
       option('Mathematics', 1, 50, { prerequisites: ['Writing'] }), option('Engineering', 1, 60, { prerequisites: ['Mathematics', 'Masonry'] }),
     ] });
     expect(queueFirst(r, ['Masonry', 'Irrigation'], 'Irrigation')).toEqual(['Irrigation', 'Masonry']);
-    expect(queueFirst(r, ['Irrigation', 'Masonry'], 'Engineering')).toEqual(['Writing', 'Masonry', 'Mathematics', 'Engineering', 'Irrigation']);
+    expect(queueFirst(r, ['Irrigation', 'Masonry'], 'Engineering')).toEqual(['Masonry', 'Writing', 'Mathematics', 'Engineering', 'Irrigation']);
+    // A path that already leads the queue in the player's order stays exactly as it is.
+    const led = ['Masonry', 'Writing', 'Mathematics', 'Engineering', 'Irrigation'] as const;
+    expect(queueFirst(r, [...led], 'Engineering')).toEqual([...led]);
   });
 });

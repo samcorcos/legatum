@@ -155,14 +155,15 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, queue.length + i + 1]));
   const refusedReason = refused && !queue.includes(refused.tech) ? tooFarReason(r, queue, refused.tech) : null;
   const status = hoverFar ? <span className="tree-status-far">{hoverFar}</span>
-    : hoverAdds.length ? <><b>Click to queue {hoverAdds.length === 1 ? TECH_NAME[hovered!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? `, done turn ${hoverArrival}` : ''} · Shift+click to research first</>
-    : hovered && !locked && queue.indexOf(hovered) > 0 ? <>Shift+click to research <b>{TECH_NAME[hovered]}</b> first</>
+    : hoverAdds.length ? <><b>Click to queue {hoverAdds.length === 1 ? TECH_NAME[hovered!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''} · Shift+click to research first</>
+    : hovered && !locked && queue.indexOf(hovered) > 0 ? <>Shift+click to research <b>{TECH_NAME[hovered]}</b> first{detailsHidden ? ' · Show details to remove it' : ''}</>
+    : hovered && !locked && detailsHidden && queue[0] === hovered ? 'Show details to remove it from the queue'
     : detailsHidden && refusedReason ? <span className="tree-status-far">{refusedReason}</span>
     : null;
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
       <span data-testid="tree-status">{status ?? (queue.length ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to queue it.')}</span>
-      <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button><button className="btn quiet tree-details-toggle" aria-pressed={!detailsHidden} data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button></nav>
+      <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
       <div className="tree-scroll" ref={scroller} tabIndex={0} aria-label="Technology tree, scroll horizontally to browse eras">
