@@ -48,11 +48,11 @@ fn a_resource_yields_nothing_until_improved() {
     assert_eq!(food(&s, id), bare, "an unimproved Wheat tile is plain land");
     s.map.get_mut(at(6, 5)).unwrap().resource = Some(Resource::Wheat);
     s.map.get_mut(at(6, 5)).unwrap().improved = true;
-    assert_eq!(food(&s, id), bare + 1, "a Farm adds the Wheat bonus");
+    assert_eq!(food(&s, id), bare + 2, "a Farm adds the Wheat bonus");
     s.player_mut(P0).techs.insert(TechId::CropRotation);
     let upgraded = food(&s, id);
-    // Intensive Cultivation upgrades the Farm by itself (+1 more Food). Mill isn't built.
-    assert_eq!(upgraded, bare + 2);
+    // Crop Rotation upgrades the Farm by itself (+1 more Food). Mill isn't built.
+    assert_eq!(upgraded, bare + 3);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn the_view_lists_improvement_options_and_shows_the_built_tile() {
         .find(|o| o.item == farm(at(6, 5)))
         .expect("the Wheat tile is an option");
     let preview = opt.improvement.as_ref().unwrap();
-    assert_eq!(preview.gain, Yields::new(1, 0, 0, 0));
+    assert_eq!(preview.gain, Yields::new(2, 0, 0, 0));
     assert_eq!(preview.upgrade.as_ref().unwrap().name, "Irrigated Farm");
     assert!(opt.turns > 0);
     assert!(
@@ -431,28 +431,27 @@ fn terrain_improvements_unlock_yields_and_auto_upgrades() {
     s.map.get_mut(coast).unwrap().improved = true;
     assert_eq!(
         economy::city_yields(&s, &s.cities[&id]).total.food,
-        base.food + 3
+        base.food + 2
     );
 
-    // Auto-upgrades: CropRotation (+1 Food on Farm), IronWorking (+1 Prod on Mine),
-    // Railways (+1 Prod on LumberMill and +1 Prod on bare-Hill Mine); Aquaculture has no auto-upgrade.
+    // Rules 87: bare non-resource terrain improvements stay at +1 with no auto-upgrade or Railways bonus.
     let before_upgrades = economy::city_yields(&s, &s.cities[&id]).total;
     s.player_mut(P0).techs.insert(TechId::CropRotation);
-    // CropRotation upgrades the Farm (+1 Food); no Granary is built.
     assert_eq!(
         economy::city_yields(&s, &s.cities[&id]).total.food,
-        before_upgrades.food + 1
+        before_upgrades.food
     );
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     assert_eq!(
         economy::city_yields(&s, &s.cities[&id]).total.production,
-        before_upgrades.production + 1
+        before_upgrades.production
     );
     s.player_mut(P0).techs.insert(TechId::Railways);
     assert_eq!(
         economy::city_yields(&s, &s.cities[&id]).total.production,
-        before_upgrades.production + 3
+        before_upgrades.production
     );
+    assert_eq!(upgrade_tech(ImprovementKind::LumberMill), None);
     assert_eq!(upgrade_tech(ImprovementKind::Aquaculture), None);
     assert!(!upgraded(ImprovementKind::Aquaculture, |_| true));
 }
@@ -669,24 +668,24 @@ fn candidates_prioritize_nearest_ring_and_support_multi_queuing() {
 }
 
 #[test]
-fn bare_hill_mine_gets_railways_production_bonus() {
+fn bare_hill_mine_stays_at_one_production() {
     assert_eq!(
         terrain_yields(ImprovementKind::Mine, |_| false),
         Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
         terrain_yields(ImprovementKind::Mine, |t| t == TechId::IronWorking),
-        Yields::new(0, 2, 0, 0)
+        Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
         terrain_yields(ImprovementKind::Mine, |t| {
             matches!(t, TechId::IronWorking | TechId::Railways)
         }),
-        Yields::new(0, 3, 0, 0)
+        Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
         terrain_yields(ImprovementKind::Mine, |t| t == TechId::Railways),
-        Yields::new(0, 2, 0, 0)
+        Yields::new(0, 1, 0, 0)
     );
 }
 
@@ -861,7 +860,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
     );
     assert_eq!(blocker(&s, &c, ImprovementKind::Mine, coal_forest), None);
 
-    // Revealing Silicon on a bare-Hill Mine keeps the Deep Mine (+2 Prod) and lets QuartzMine build.
+    // Revealing Silicon on a bare-Hill Mine keeps the bare-Hill Mine (+1 Prod) and lets QuartzMine build.
     crate::eras::learn(&mut s, P0, TechId::AutonomousSystems, &mut events);
     assert!(!has_resource_improvement(
         s.map.get(silicon_hill).unwrap(),
@@ -871,7 +870,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         tile_improvement_yields(s.map.get(silicon_hill).unwrap(), false, |t| {
             s.player(P0).techs.contains(&t)
         }),
-        Yields::new(0, 2, 0, 0)
+        Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
         blocker(&s, &c, ImprovementKind::QuartzMine, silicon_hill),

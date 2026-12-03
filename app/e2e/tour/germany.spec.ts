@@ -119,8 +119,8 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await page.locator('.city-panel .cp-foot').scrollIntoViewIfNeeded();
     await park(page);
     await shot(page, size, 'g13-city-with-foundry-and-factory');
-    // The goal counts the Forge-slot building wherever it stands: one Foundry city, with its Factory, is 1 of 5.
-    await expect(page.getByText('Five Ruhr Foundries').first().locator('xpath=..')).toContainText('1/5');
+    // The goal counts the Forge-slot building wherever it stands: one Foundry city, with its Factory, is 1 of 4.
+    await expect(page.getByText('Ruhr Foundries').first().locator('xpath=..')).toContainText('1/4');
     await page.locator('.supply-stat.supply-iron').click();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'g14-supply-tooltip-foundry-and-factory');
@@ -152,7 +152,7 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     for (const [button, needle, name] of [
       [/Cities & research/, 'Ruhr Foundry replaces the Forge', 'g30-guide-cities'],
       [/Cities & research/, 'German deposits supply twice as much', 'g31-guide-supply'],
-      [/The victory race/, 'Five Ruhr Foundries (Germany)', 'g32-guide-goal'],
+      [/The victory race/, 'Ruhr Foundries (Germany)', 'g32-guide-goal'],
       [/The peoples/, 'Germany', 'g33-guide-peoples'],
       [/The peoples/, 'Ruhr Foundry replaces Forge', 'g34-guide-peoples-germany-card'],
     ] as const) {

@@ -656,11 +656,11 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
     liveNote: 'You lose the VP if the city is captured; retake it and rebuild them to score again',
   },
   Germany: {
-    name: 'Five Ruhr Foundries', live: goalLive('Germany'), icon: 'building-foundry',
-    rule: () => 'Own five cities with a Ruhr Foundry',
-    detail: () => `Own five cities with a Ruhr Foundry to hold ${goalVp('Germany')} VP. You lose the VP if your Foundry count drops below five, and regain it when you own five again. Cities without a Foundry do not affect the goal`,
-    sheet: () => `Own five cities with a Ruhr Foundry to hold ${goalVp('Germany')} VP`,
-    liveNote: 'You lose the VP when you own fewer than five Ruhr Foundries, and regain it when you own five again',
+    name: 'Ruhr Foundries', live: goalLive('Germany'), icon: 'building-foundry',
+    rule: () => 'Have a Ruhr Foundry in every city you own (at least 4 cities)',
+    detail: () => `Have a Ruhr Foundry in every city you own, with at least 4 cities, to hold ${goalVp('Germany')} VP. You lose the VP if you drop below 4 cities or own a city without a Ruhr Foundry, and regain it when every city has one again`,
+    sheet: () => `Have a Ruhr Foundry in every city you own (at least 4 cities) to hold ${goalVp('Germany')} VP`,
+    liveNote: 'You lose the VP if you drop below 4 cities or own a city without a Ruhr Foundry, and regain it when every city has one again',
   },
   Celts: {
     name: 'Raise the Warbands', live: goalLive('Celts'), icon: 'ui-camp', action: 'Raise the Warbands',

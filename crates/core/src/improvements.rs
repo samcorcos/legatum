@@ -145,8 +145,7 @@ pub fn name(kind: ImprovementKind, upgraded: bool) -> &'static str {
         (ImprovementKind::Quarry, true) => "Deep Quarry",
         (ImprovementKind::Mine, false) => "Mine",
         (ImprovementKind::Mine, true) => "Deep Mine",
-        (ImprovementKind::LumberMill, false) => "Lumber Mill",
-        (ImprovementKind::LumberMill, true) => "Rail Lumber Mill",
+        (ImprovementKind::LumberMill, _) => "Lumber Mill",
         (ImprovementKind::Aquaculture, _) => "Aquaculture",
         // The later eras' improvements come after Iron Working, so their upgrade is built in.
         (ImprovementKind::SaltpetreWorks, _) => "Saltpetre Works",
@@ -177,8 +176,7 @@ pub fn upgrade_tech(kind: ImprovementKind) -> Option<TechId> {
         ImprovementKind::Mine | ImprovementKind::SaltpetreWorks | ImprovementKind::QuartzMine => {
             Some(TechId::IronWorking)
         }
-        ImprovementKind::LumberMill => Some(TechId::Railways),
-        ImprovementKind::Aquaculture => None,
+        ImprovementKind::LumberMill | ImprovementKind::Aquaculture => None,
     }
 }
 
@@ -195,35 +193,23 @@ pub fn railways_boosts_resource(resource: Resource) -> bool {
     )
 }
 
-/// Base yield added by a non-resource terrain improvement before its auto-upgrade.
+/// Base yield added by a non-resource terrain improvement (+1 in all cases, rules 87).
 pub fn terrain_base_yields(kind: ImprovementKind) -> Yields {
     match kind {
-        ImprovementKind::Farm => Yields::new(1, 0, 0, 0),
+        ImprovementKind::Farm | ImprovementKind::Aquaculture => Yields::new(1, 0, 0, 0),
         ImprovementKind::Mine | ImprovementKind::LumberMill => Yields::new(0, 1, 0, 0),
-        ImprovementKind::Aquaculture => Yields::new(2, 0, 0, 0),
         _ => Yields::ZERO,
     }
 }
 
-/// Extra yield added to a non-resource terrain improvement when its `upgrade_tech` is known.
-pub fn terrain_upgrade_yields(kind: ImprovementKind) -> Yields {
-    match kind {
-        ImprovementKind::Farm => Yields::new(1, 0, 0, 0),
-        ImprovementKind::Mine | ImprovementKind::LumberMill => Yields::new(0, 1, 0, 0),
-        _ => Yields::ZERO,
-    }
+/// Extra yield added to a non-resource terrain improvement on tech upgrade (none in rules 87).
+pub fn terrain_upgrade_yields(_kind: ImprovementKind) -> Yields {
+    Yields::ZERO
 }
 
 /// Total yield added by an improved non-resource terrain tile for an owner with `knows`.
-pub fn terrain_yields(kind: ImprovementKind, knows: impl Fn(TechId) -> bool) -> Yields {
-    let mut y = terrain_base_yields(kind);
-    if upgraded(kind, &knows) {
-        y += terrain_upgrade_yields(kind);
-    }
-    if kind == ImprovementKind::Mine && knows(TechId::Railways) {
-        y.production += 1;
-    }
-    y
+pub fn terrain_yields(kind: ImprovementKind, _knows: impl Fn(TechId) -> bool) -> Yields {
+    terrain_base_yields(kind)
 }
 
 /// The upgrade's extra yield: one more of the resource's main yield.

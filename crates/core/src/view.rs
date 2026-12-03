@@ -3267,20 +3267,20 @@ pub(crate) mod tests {
     #[test]
     fn added_city_upkeep_is_in_player_view_json() {
         let mut s = test_state(40, 24);
-        for i in 0..5 {
+        for i in 0..4 {
             add_city(&mut s, P0, at(2 + i * 5, 3), 1);
         }
         assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        add_city(&mut s, P0, at(27, 3), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 7);
+        add_city(&mut s, P0, at(22, 3), 1);
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 6);
         let json = serde_json::to_value(player_view(&s, P0)).unwrap();
-        assert_eq!(json["added_city_upkeep"], 7);
+        assert_eq!(json["added_city_upkeep"], 6);
 
         add_city(&mut s, P0, at(2, 10), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 9);
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 8);
         s.setup.rule_experiments.city_upkeep_percent = Some(50);
-        // Rounding applies to each total (7*1/2 = 3, 8*2/2 = 8).
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 5);
+        // Rounding applies to each total (6*1/2 = 3, 7*2/2 = 7).
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 4);
         s.setup.rule_experiments.city_upkeep_free = Some(8);
         assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
         s.setup.rule_experiments.no_city_upkeep = true;

@@ -1242,9 +1242,9 @@ fn improvement_steps_follow_their_techs() {
     let knows = |known: &[TechId], resource| {
         crate::improvements::resource_yields(resource, |tech| known.contains(&tech))
     };
-    assert_eq!(knows(&[], Resource::Stone).production, 1);
-    assert_eq!(knows(&[TechId::Masonry], Resource::Stone).production, 2);
-    assert_eq!(knows(&[TechId::IronWorking], Resource::Stone).production, 1);
+    assert_eq!(knows(&[], Resource::Stone).production, 2);
+    assert_eq!(knows(&[TechId::Masonry], Resource::Stone).production, 3);
+    assert_eq!(knows(&[TechId::IronWorking], Resource::Stone).production, 2);
     let iron = [TechId::IronWorking];
     assert_eq!(
         knows(&iron, Resource::Iron).production + 1,

@@ -37,9 +37,9 @@ fn give_factory(state: &mut GameState, city: CityId) {
         .insert(BuildingKind::Forge);
 }
 
-/// Five Germany cities, each with a Ruhr Foundry, as P0.
+/// Four Germany cities, each with a Ruhr Foundry, as P0.
 fn forge(state: &mut GameState) -> Vec<CityId> {
-    let ids: Vec<CityId> = (0..5)
+    let ids: Vec<CityId> = (0..4)
         .map(|i| found(state, P0, at(2 + 4 * (i % 4), 2 + 8 * (i / 4))))
         .collect();
     for id in &ids {
@@ -58,7 +58,7 @@ fn goal_vp(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
-// ---------- Germany's Five Ruhr Foundries goal ----------
+// ---------- Germany's Ruhr Foundries goal ----------
 
 #[test]
 fn the_ruhr_foundry_is_germanys_forge_replacement() {
@@ -85,9 +85,23 @@ fn the_ruhr_foundry_is_germanys_forge_replacement() {
 }
 
 #[test]
-fn germany_goal_needs_five_foundries_and_ignores_unbuilt_cities() {
+fn germany_goal_requires_every_city_with_at_least_four_cities() {
     let mut s = test_game(&[(Faction::Germany, 0), (Faction::India, 1)]);
-    let ids = forge(&mut s);
+    // Three cities, all with Ruhr Foundries, is below the 4-city minimum.
+    let mut ids: Vec<CityId> = (0..3)
+        .map(|i| found(&mut s, P0, at(2 + 4 * i, 2)))
+        .collect();
+    for id in &ids {
+        give_factory(&mut s, *id);
+    }
+    run(&mut s);
+    assert!(!s.player(P0).faction_goal_done);
+    assert_eq!(pv(&s), (3, 4));
+
+    // A fourth city with a Ruhr Foundry completes the live goal.
+    let fourth = found(&mut s, P0, at(14, 2));
+    ids.push(fourth);
+    give_factory(&mut s, fourth);
     let ev = run(&mut s);
     assert!(s.player(P0).faction_goal_done);
     assert!(ev.iter().any(|e| matches!(
@@ -100,42 +114,24 @@ fn germany_goal_needs_five_foundries_and_ignores_unbuilt_cities() {
         }
     )));
     assert_eq!(goal_vp(&s, P0), vec![P0]);
-    assert_eq!(pv(&s), (5, 5));
+    assert_eq!(pv(&s), (4, 4));
 
-    // A new city without a Foundry leaves the held goal intact.
-    let sixth = found(&mut s, P0, at(6, 10));
-    assert_eq!(pv(&s), (5, 5));
-    assert!(
-        !run(&mut s)
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
-    );
-    assert!(s.player(P0).faction_goal_done);
-
-    // Capturing an unbuilt city also leaves the goal intact.
-    // P1 keeps its own original capital, so the capitals victory does not end the game here.
-    found(&mut s, P1, at(14, 14));
-    let captured = found(&mut s, P1, at(10, 10));
-    s.cities.get_mut(&captured).unwrap().owner = P0;
-    assert_eq!(pv(&s), (5, 5));
-    run(&mut s);
-    assert!(s.player(P0).faction_goal_done);
-
-    // Losing a Foundry city drops the count below five, even with other cities (not P0's
-    // original capital, whose loss would hand P1 the capitals victory).
-    s.cities.remove(&ids[1]);
-    let ev = run(&mut s);
-    assert!(!s.player(P0).faction_goal_done);
+    // A fifth city without a Foundry breaks the live goal until it builds one.
+    let fifth = found(&mut s, P0, at(6, 10));
     assert_eq!(pv(&s), (4, 5));
+    let ev = run(&mut s);
     assert!(
         ev.iter()
             .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
     );
+    assert!(!s.player(P0).faction_goal_done);
     assert!(goal_vp(&s, P0).is_empty());
 
-    give_factory(&mut s, sixth);
+    // Building a Ruhr Foundry in the fifth city restores the goal.
+    give_factory(&mut s, fifth);
     let ev = run(&mut s);
     assert!(s.player(P0).faction_goal_done);
+    assert_eq!(pv(&s), (5, 5));
     assert!(ev.iter().any(|e| matches!(
         e,
         Event::FactionGoalCompleted {
@@ -144,6 +140,18 @@ fn germany_goal_needs_five_foundries_and_ignores_unbuilt_cities() {
             ..
         }
     )));
+
+    // Dropping below 4 cities breaks the goal even when every remaining city has a Foundry.
+    s.cities.remove(&ids[1]);
+    s.cities.remove(&fifth);
+    let ev = run(&mut s);
+    assert!(!s.player(P0).faction_goal_done);
+    assert_eq!(pv(&s), (3, 4));
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
+    );
+    assert!(goal_vp(&s, P0).is_empty());
 }
 
 #[test]
@@ -156,9 +164,9 @@ fn a_captured_factory_counts_only_for_a_germany() {
     let ids = forge(&mut s);
     run(&mut s);
     assert!(s.player(P0).faction_goal_done);
-    // A rival Germany takes one: it keeps the Foundry, and the victim drops to four.
+    // A rival Germany takes one: it keeps the Foundry, and the victim drops below 4 cities.
     s.cities.get_mut(&ids[0]).unwrap().owner = P1;
-    for i in 0..4 {
+    for i in 0..3 {
         let c = found(&mut s, P1, at(2 + 4 * i, 17));
         give_factory(&mut s, c);
     }
@@ -168,7 +176,7 @@ fn a_captured_factory_counts_only_for_a_germany() {
         s.player(P1).faction_goal_done,
         "the captured Ruhr Foundry counts"
     );
-    // In a India's hands it does nothing: they have no Germany goal to satisfy.
+    // In India's hands it does nothing: they have no Germany goal to satisfy.
     s.cities.get_mut(&ids[1]).unwrap().owner = P2;
     assert!(!reached(&s, P2));
 }
