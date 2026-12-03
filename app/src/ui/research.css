@@ -108,7 +108,7 @@
 @media (hover: hover) { .science-choice:hover { border-color: var(--accent); } }
 .science-choice:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* A laptop-height window keeps all five complete cards in view even when a rule wraps to two lines. */
+/* A laptop-height window keeps every benefit row of a card in view even when a rule wraps to two lines. */
 @media (max-height: 700px) {
   .era-unlock { grid-template-columns: 34px minmax(0, 1fr); gap: 1px 5px; padding-bottom: 3px; }
   .era-unlock-art { width: 34px; height: 38px; }
@@ -117,7 +117,7 @@
 }
 
 /* A unit row that carries rule clauses (Stealth Technology: two aircraft and two rules) lets its subline run the card's full width under the name,
-   with the section headings dropped, so the card keeps its price and buttons in view at laptop height. */
+   with the section headings dropped, so the card keeps its cost and every benefit in view at laptop height. */
 @media (max-height: 700px) {
   .era-unlock.has-notes .era-unlock-text { display: contents; }
   .era-unlock.has-notes .era-unlock-gain { grid-column: 1 / -1; font-size: 10.5px; line-height: 1.2; }
