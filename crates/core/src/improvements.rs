@@ -8,17 +8,18 @@
 //! - Resource improvements: Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron,
 //!   Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). A hidden strategic
 //!   deposit cannot be targeted as a resource improvement until revealed.
-//! - Non-resource terrain improvements (rules 82): Farm on bare Grassland/Plains (Irrigation ->
-//!   Crop Rotation), Mine on bare Hills (Bronze Working -> Iron Working, plus +1 Production with
-//!   Railways; `Tile::terrain_improvement` records the built terrain kind so on hidden-resource
-//!   reveal or ownership transfer, a matching kind carries over — bare-Hill Mine -> Iron/Coal Mine
-//!   — while a mismatched terrain improvement keeps paying its terrain yield without granting free
-//!   resource yields or supply until replaced by building the resource works), Lumber Mill on
-//!   Forest (Machinery -> Railways), and Aquaculture on Coast (Green Revolution, +2 Food,
-//!   un-pillageable).
+//! - Non-resource terrain improvements (rules 82, updated rules 87): Farm on bare Grassland/Plains
+//!   (Irrigation, +1 Food), Mine on bare Hills (Bronze Working, +1 Production;
+//!   `Tile::terrain_improvement` records the built terrain kind so on hidden-resource reveal or
+//!   ownership transfer, a matching kind carries over — bare-Hill Mine -> Iron/Coal Mine — while a
+//!   mismatched terrain improvement keeps paying its terrain yield without granting free resource
+//!   yields or supply until replaced by building the resource works), Lumber Mill on Forest
+//!   (Machinery, +1 Production), and Aquaculture on Coast (Green Revolution, +1 Food,
+//!   un-pillageable). Non-resource terrain improvements do not auto-upgrade and do not gain the
+//!   Railways Mine bonus.
 //! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
-//! - An improved tile yields its improvement/resource bonus, plus its upgrade bonus once the owner
+//! - An improved resource tile yields its resource bonus, plus its upgrade bonus once the owner
 //!   knows the improvement's upgrade technology (`upgrade_tech`).
 //! - Supply: a known strategic deposit inside the borders supplies 2, and a Mine on it adds 1
 //!   (`resources::SUPPLY_PER_MINE`, or +2 for Germany).

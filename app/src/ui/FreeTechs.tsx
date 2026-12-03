@@ -79,7 +79,7 @@ export function FreeTechsPrompt() {
   // A broadcast from an empire you haven't met: no portrait, people or motto, only "an unknown empire".
   const hidden = !!from && unmetPlayer(view, from.id);
   const n = freeTechTarget(view);
-  const captured = free.captured != null ? view.cities.find((c) => c.id === free.captured)?.name ?? 'a city' : null;
+  const captured = free.captured != null && free.choices?.length ? view.cities.find((c) => c.id === free.captured)?.name ?? 'a city' : null;
   return <div className="alarm-screen ally signal" role="alertdialog" aria-modal="true" aria-labelledby={title} data-game-overlay data-testid="free-techs-prompt" data-armed={armed ? '' : undefined}>
     <div className="alarm-sheet">
       <div className="alarm-crests portraits solo" aria-hidden="true" style={{ ['--pc' as string]: playerInk(from?.id ?? view.me) }}>
@@ -160,7 +160,7 @@ export function FreeTechPicker() {
       {from && !hidden && <PortraitRoundel faction={from.faction} size={44} color={playerColor(from.id)} />}
       <div>
         <h2 id={title}>Choose {target} free {target === 1 ? 'technology' : 'technologies'}</h2>
-        <p>{free.captured != null ? 'Spoils of a captured Athenian city. Choose a technology Athens knows whose prerequisites you have met.' : `${from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Choose from any technology whose prerequisites you have met.`}</p>
+        <p>{allowed ? 'Spoils of a captured Athenian city. Choose a technology Athens knows.' : `${from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Choose from any technology whose prerequisites you have met.`}</p>
       </div>
       <div className="ftp-count" role="status" aria-live="polite">
         <span className="ftp-pips" aria-hidden="true">{Array.from({ length: target }, (_, i) => <i key={i} className={i < chosen.length ? 'on' : ''} />)}</span>
