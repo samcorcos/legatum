@@ -152,7 +152,15 @@ export function buildForest(inp: ForestInput): Forest {
       if (t === 'Forest') {
         if (inp.isCity(i) && d < 0.62) continue;
         // Glades: a slow noise thins the wood in places, never to bare ground.
-        p = 0.78 + 0.22 * Math.min(1, slow(x, y, R * 1.3, 821) * 1.6);
+        // Clumps and glades: a slow noise swings the density, so a wood is never an orchard.
+        p = 0.4 + 0.6 * Math.min(1, slow(x, y, R * 1.1, 821) * 1.7);
+        // The wood thins toward open land on a ragged line, not along the hex edge.
+        if (d > 0.5) {
+          const a = Math.atan2(dy, dx);
+          const e = ((Math.round((a / Math.PI) * 3) % 6) + 6) % 6;
+          const j = neighborIndex(i, e, w, h);
+          if (j >= 0 && inp.terrainAt(j) !== 'Forest') p *= 1 - (d - 0.5) * (0.6 + 0.8 * slow(x, y, R * 0.5, 823));
+        }
       } else if (OPEN.has(t) && d > 0.55 && !inp.isCity(i)) {
         // Stragglers: a few trees step out of a wood onto the open land beside it.
         const a = Math.atan2(dy, dx);
@@ -173,7 +181,7 @@ export function buildForest(inp: ForestInput): Forest {
       const list = TYPES[ty];
       const lead = Math.floor(slow(x, y, R * 1.4, 831) * list.length * 0.999);
       const [group, sprite] = rnd(gx, gy, 814) < 0.5 ? list[lead] : list[Math.floor(rnd(gx, gy, 815) * list.length)];
-      const scale = (0.82 + 0.36 * rnd(gx, gy, 816)) * (group === 2 ? 0.8 : group === 3 ? 0.95 : 1) * (home === i ? 1 : 0.85);
+      const scale = (0.75 + 0.5 * rnd(gx, gy, 816)) * (group === 2 ? 0.8 : group === 3 ? 0.95 : 1) * (home === i ? 1 : 0.85);
       trees.push({ x, y, tile: i, group, sprite, scale, flip: rnd(gx, gy, 817) < 0.5, rank: rnd(gx, gy, 818) });
     }
   }
@@ -194,6 +202,11 @@ export function drawTree(g: CanvasRenderingContext2D | OffscreenCanvasRenderingC
   const img = (hgt * s > 44 ? large : small)[tr.group]?.[tr.sprite] ?? small[tr.group]?.[tr.sprite];
   if (!img) return;
   g.globalAlpha = alpha;
+  // A soft shadow on the ground, down and to the right of the light, so the tree stands on the land.
+  g.fillStyle = 'rgba(46, 52, 30, 0.2)';
+  g.beginPath();
+  g.ellipse(tr.x + hgt * 0.12, tr.y + hgt * 0.02, hgt * 0.34, hgt * 0.11, 0, 0, Math.PI * 2);
+  g.fill();
   // The sprites' trunks stand about one texel above the bottom edge.
   const y = tr.y + hgt * 0.02;
   if (tr.flip) {

@@ -204,7 +204,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
       const dx = x - centerX(i, W), dy = y - centerY(i, W);
       const d = Math.sqrt(dx * dx + dy * dy);
       const edge = N.edge(x, y);
-      if (t === 'Mountains' && d < S * (0.9 + 0.35 * edge)) regM[p] = 1;
+      if (t === 'Mountains' && d < S * (0.95 + 0.4 * edge)) regM[p] = 1;
       if (t === 'Hills' && d < S * (0.92 + 0.3 * edge)) regH[p] = 1;
       // Relief never reaches into water or the unknown.
       keep[p] = t === null || isWater(t) ? 0 : 1;
@@ -221,7 +221,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     // A lone peak stands in the middle of its hex at full height; a range's peaks wander and vary.
     const lone = ![0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, W, H); return j >= 0 && inp.terrainAt(j) === 'Mountains'; });
     const jit = lone ? 0.12 : 1;
-    peaks.set(i, [centerX(i, W) + (rnd(c, r, 1) - 0.5) * S * 0.45 * jit, centerY(i, W) + (rnd(c, r, 2) - 0.5) * S * 0.35 * jit, lone ? 1 : 0.8 + 0.2 * rnd(c, r, 3)]);
+    peaks.set(i, [centerX(i, W) + (rnd(c, r, 1) - 0.5) * S * 0.45 * jit, centerY(i, W) + (rnd(c, r, 2) - 0.5) * S * 0.35 * jit, lone ? 0.86 + 0.14 * rnd(c, r, 3) : 0.8 + 0.2 * rnd(c, r, 3)]);
   }
   const warpX = new Float32Array(n), warpY = new Float32Array(n);
   for (let py = 0, p = 0; py < ph; py++) for (let px = 0; px < pw; px++, p++) {
@@ -344,7 +344,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     // Hills carry a fine swell of their own (folds, terraces), so a mound is never a smooth pillow.
     Ht[p] = m + hb * (0.5 + 0.06 * val + 0.03 * N.grain(x, y)) * (1 - aM[p]);
   }
-  blur(Hm, pw, ph, 0.5 * k);
+  blur(Hm, pw, ph, 0.3 * k);
 
   // Light from the upper left, as on the city art; colour: rock with warm lights, cool shades and snow on the crests; hills as shade on their ground.
   const lx = -0.68, ly = 0.12, lz = 0.72, ln = Math.sqrt(lx * lx + ly * ly + lz * lz), flat = lz / ln;
@@ -362,12 +362,14 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     let r: number, gg: number, bb: number, a: number;
     if (am >= ah) {
       const fine = 0.95 + 0.1 * N.fine(x, y);
-      const lift = (1.02 + 0.55 * Math.tanh(lit * 1.4)) * (1 + 0.12 * Hm[p]) * fine;
+      // The feathered foot keeps only a little of the shading, so a shade side never bleeds a dark smudge onto the grass.
+      const lift = (1 + (Math.min(1.25, (1.0 + 0.5 * Math.tanh(lit * 1.6)) * (1 + 0.1 * Hm[p])) - 1) * smooth(0.15, 0.75, am)) * fine;
       const warm = lit > 0;
-      r = 158 * lift * (warm ? 1.05 : 0.9);
-      gg = 149 * lift * (warm ? 1 : 0.94);
-      bb = 133 * lift * (warm ? 0.92 : 1.04);
-      const snow = smooth(0.78, 0.9, Hm[p]) * 0.85 * smooth(-0.05, 0.1, lit);
+      // Warm umber rock in the vellum's pigments: ochre lights, sepia shade (never a cold blue-grey).
+      r = 152 * lift * (warm ? 1.04 : 0.96);
+      gg = 134 * lift * (warm ? 1 : 0.95);
+      bb = 106 * lift * (warm ? 0.92 : 0.94);
+      const snow = smooth(0.86, 0.95, Hm[p]) * 0.85 * smooth(-0.05, 0.1, lit);
       r = r * (1 - snow) + 240 * snow; gg = gg * (1 - snow) + 236 * snow; bb = bb * (1 - snow) + 226 * snow;
       // A faint engraved hatch in the shade.
       const hatch = 0.5 + 0.5 * Math.sin((x * 0.6 + y * 0.8) * 1.3);
@@ -376,7 +378,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
       a = am;
     } else {
       // Over an unknown ground colour: brighten toward the paper, darken toward umber, with a little olive.
-      const f = 0.5 * Math.tanh(lit * 3);
+      const f = 0.5 * Math.tanh(lit * 2.2);
       if (f >= 0) { r = 250; gg = 244; bb = 224; a = Math.min(1, f * 2); }
       else { r = 98; gg = 92; bb = 60; a = Math.min(1, -f * 1.5); }
       const tint = 0.3;
@@ -408,26 +410,28 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
   const src = new Int32Array(pw * oh).fill(-1);
   for (let px = 0; px < pw; px++) {
     let top = oh;
-    // The pixel last drawn (in front): a steep face blends from this pixel down to it, not a streak of one colour.
-    let prev = -1;
     for (let py = ph - 1; py >= 0; py--) {
       const p = py * pw + px;
-      if (rgba[p * 4 + 3] === 0) { prev = -1; continue; }
+      if (rgba[p * 4 + 3] === 0) continue;
       const sy = Math.round(py + lp - Ht[p] * lp);
       if (sy >= top) continue;
-      const i = p * 4, f = prev >= 0 ? prev * 4 : i, span = Math.max(1, top - sy);
+      const i = p * 4, span = top - sy;
       for (let y = Math.max(0, sy); y < top; y++) {
         const q = y * pw + px;
-        const o = q * 4, t = prev >= 0 ? (y - sy) / span : 0;
-        out[o] = rgba[i] + (rgba[f] - rgba[i]) * t;
-        out[o + 1] = rgba[i + 1] + (rgba[f + 1] - rgba[i + 1]) * t;
-        out[o + 2] = rgba[i + 2] + (rgba[f + 2] - rgba[i + 2]) * t;
-        out[o + 3] = rgba[i + 3] + (rgba[f + 3] - rgba[i + 3]) * t;
-        orock[o] = orock[o + 1] = orock[o + 2] = 255; orock[o + 3] = rock[i + 3] + (rock[f + 3] - rock[i + 3]) * t;
+        const o = q * 4;
+        // An exposed face (more than a pixel tall) is a steep wall turned to the viewer: it darkens toward its foot
+        // and carries level strata, so it reads as rock rather than a curtain of one colour.
+        let sh = 1;
+        if (span > 1) {
+          const t = (y - sy) / span;
+          const strata = 0.5 + 0.5 * Math.sin(y * 1.9 / k + Math.sin(px * 0.21 / k) * 2.2);
+          sh = (0.9 - 0.16 * t) * (0.94 + 0.08 * strata);
+        }
+        out[o] = rgba[i] * sh; out[o + 1] = rgba[i + 1] * sh; out[o + 2] = rgba[i + 2] * sh; out[o + 3] = rgba[i + 3];
+        orock[o] = orock[o + 1] = orock[o + 2] = 255; orock[o + 3] = rock[i + 3];
         src[q] = py;
       }
       top = sy;
-      prev = p;
     }
   }
   // Silhouette: the top pixel of a face that stands well in front of what shows above it.
@@ -437,7 +441,7 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
     if (a < 0 || out[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.1) continue;
     if (b >= 0 && a - b < gap) continue;
     const o = q * 4;
-    const dk = orock[o + 3] > 128 ? 0.72 : 0.82;
+    const dk = orock[o + 3] > 128 ? 0.6 : 0.86;
     out[o] *= dk; out[o + 1] *= dk; out[o + 2] *= dk + 0.02;
     out[o + 3] = Math.max(out[o + 3], 150);
   }

@@ -112,28 +112,6 @@ for (const kind of ['Forest'] as const) {
       for (let c = 8; c <= 10; c++) expect(coverage(grove.plan, kind, at(c, 8))).toBeGreaterThan(f.grove);
     });
 
-    if (kind === 'Mountains') {
-      it('covers each mountain hex, including its centre band, in small groups and long ranges', () => {
-        const shapes = [
-          [[8, 8]],
-          [[8, 8], [9, 8]],
-          [[8, 8], [9, 8], [9, 9]],
-          [8, 9, 10, 11].map((c) => [c, 8]),
-          [6, 7, 8, 9, 10, 11, 12].map((c) => [c, 8]),
-          [8, 9, 10, 11].flatMap((c) => [[c, 8], [c, 9]]),
-        ];
-        for (const cells of shapes) {
-          const set = new Set(cells.map(([c, r]) => at(c, r)));
-          const { plan } = fixture(kind, (c, r) => set.has(at(c, r)));
-          for (const tile of set) {
-            expect(coverage(plan, kind, tile), `tile ${tile} in ${cells.length}-tile group`).toBeGreaterThanOrEqual(0.8);
-            expect(coverage(plan, kind, tile, (dx, dy) => Math.abs(dx) <= HEX_SIZE * 0.45 && Math.abs(dy) <= HEX_SIZE * 0.3)).toBeGreaterThan(0.95);
-          }
-        }
-      });
-    }
-
-    if (kind === 'Mountains') return;
     it('the gap faces the open neighbour, not the middle of the hex', () => {
       const sides = tiles((i) => block.regions.edge[i] === 0 && openSide(block.regions, i).n === 1);
       expect(sides.length).toBeGreaterThan(4);
