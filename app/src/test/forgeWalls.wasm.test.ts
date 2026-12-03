@@ -17,7 +17,7 @@ describe.skipIf(!available)('Germany Foundry and Byzantium Walls goals in the co
   });
 
   it('exports a live two-point Germany goal and the Ruhr Foundry yield', () => {
-    expect(RULES.factionGoals.Germany).toMatchObject({ kind: 'Live', target: 5, label: 'Ruhr Foundries', vp: 2 });
+    expect(RULES.factionGoals.Germany).toMatchObject({ kind: 'Live', target: 4, label: 'Ruhr Foundries', vp: 2 });
     expect(buildingStatsFor('Germany', 'Forge').yields.production).toBe(6);
   });
 

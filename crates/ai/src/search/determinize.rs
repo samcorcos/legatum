@@ -45,7 +45,7 @@ pub fn prior_map(view: &PlayerView, seed: u64) -> Prior {
     Prior { map, starts }
 }
 
-fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
+pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
     GameSetup {
         rule_experiments: view.rule_experiments,
         seed,
@@ -828,7 +828,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
     }
 }
 
-fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
+pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     let mut buildings: BTreeSet<BuildingKind> = BTreeSet::new();
     if c.walls {
         buildings.insert(BuildingKind::Walls);
@@ -909,7 +909,7 @@ fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     city
 }
 
-fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
+pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
     let faction = if u.owner.is_barbarian() {
         legatum_core::Faction::India
     } else {
@@ -943,7 +943,13 @@ fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
     }
 }
 
-fn fresh_unit(state: &GameState, id: UnitId, owner: PlayerId, kind: UnitKind, pos: Hex) -> Unit {
+pub(crate) fn fresh_unit(
+    state: &GameState,
+    id: UnitId,
+    owner: PlayerId,
+    kind: UnitKind,
+    pos: Hex,
+) -> Unit {
     Unit {
         id,
         owner,

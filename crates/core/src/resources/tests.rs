@@ -704,7 +704,7 @@ fn every_start_gets_the_same_quality_from_its_bonus_resources() {
             // Every start gets two inner-ring Food/Production bonuses. Their quality gain
             // now depends on whether they improve the local Food/Production balance.
             assert!(
-                (3..=9).contains(&(q - without)),
+                (6..=18).contains(&(q - without)),
                 "seed {seed}, seat {i}: {}",
                 q - without
             );

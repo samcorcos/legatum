@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueFirst, queueSchedule, queueThrough, requiresEra, researchFirst } from './eraResearch';
+import { queueFirst, queueSchedule, queueThrough, researchFirst } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -24,14 +24,6 @@ function research(overrides: Partial<ResearchView> = {}): ResearchView {
     progress: 0, cost: null, turns_left: null, known: ['Irrigation', 'BronzeWorking', 'Mathematics'], available: [], catalog, unlocks: [], ...overrides,
   };
 }
-
-describe('eras', () => {
-  it('words a locked tech by the era it waits on', () => {
-    const view = { research: research() };
-    expect(requiresEra(view, 'Feudalism')).toBe(' (Medieval era)');
-    expect(requiresEra(view, 'Engineering')).toBe('');
-  });
-});
 
 describe('queue forecast', () => {
   it('sums costs against stored Science and income, in queue order', () => {

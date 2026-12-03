@@ -1404,9 +1404,13 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
             Faction::Germany => {
-                // Removing a Foundry city leaves Germany one short of five.
-                let id = *s.cities.keys().last().unwrap();
-                s.cities.remove(&id);
+                // One city without a Ruhr Foundry leaves Germany short of the every-city goal.
+                s.cities
+                    .values_mut()
+                    .find(|c| c.owner == P)
+                    .unwrap()
+                    .buildings
+                    .clear();
             }
             Faction::Celts => {
                 // A camp cleared: one city lacks one.

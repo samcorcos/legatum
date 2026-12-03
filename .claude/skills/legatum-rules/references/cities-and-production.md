@@ -149,11 +149,11 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   (`economy.rs::yields_base`, `improvements::has_resource_improvement`).
 - **Nine improvement kinds cover resources and non-resource terrain** (`kind_for`, `terrain_kind`):
   - **Resource tiles:** Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron, Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). No extra unlock tech beyond knowing the resource.
-  - **Non-resource terrain tiles** (#526; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`):
-    - **Farm** on Grassland or Plains: `+1 Food`, unlocked by `Irrigation`, auto-upgrades with `CropRotation` (`+1 Food`), flat cost `30` Prod, pillages for `PILLAGE_HEAL`.
-    - **Mine** on bare Hills: `+1 Production`, unlocked by `BronzeWorking`, auto-upgrades with `IronWorking` (`+1 Production`), plus `+1 Production` with `Railways`, flat cost `40` Prod, pillages for Gold.
-    - **Lumber Mill** on Forest: `+1 Production`, unlocked by `Machinery`, auto-upgrades to `Rail Lumber Mill` with `Railways` (`+1 Production`), flat cost `40` Prod, pillages for Gold.
-    - **Aquaculture** on Coast: `+2 Food`, unlocked by `GreenRevolution`, no auto-upgrade, flat cost `40` Prod, un-pillageable (no naval units).
+  - **Non-resource terrain tiles** (#526; nudged rules 87, #731; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`): bare non-resource terrain improvements give **+1 in all cases** with no auto-upgrade and no Railways bonus:
+    - **Farm** on Grassland or Plains: `+1 Food`, unlocked by `Irrigation`, flat cost `30` Prod, pillages for `PILLAGE_HEAL`.
+    - **Mine** on bare Hills: `+1 Production`, unlocked by `BronzeWorking`, flat cost `40` Prod, pillages for Gold.
+    - **Lumber Mill** on Forest: `+1 Production`, unlocked by `Machinery`, flat cost `40` Prod, pillages for Gold.
+    - **Aquaculture** on Coast: `+1 Food`, unlocked by `GreenRevolution`, flat cost `40` Prod, un-pillageable (no naval units).
     - Desert, Tundra, Ocean, and Mountains remain un-improvable without a resource.
     - **Hidden-resource reveal & ownership rule** (`Tile::terrain_improvement: Option<ImprovementKind>`, `improvements::has_resource_improvement`, `complete_kind`): when a non-resource terrain improvement is built, `Tile::terrain_improvement` records its kind (resource improvements leave it `None`). If a hidden strategic resource is later revealed beneath it or ownership changes (capture, `buy_city`, or release-then-claim), a matching kind carries over seamlessly (bare-Hill Mine → Iron Mine or Coal Mine), while a mismatched terrain improvement (Grassland/Plains Farm on Oil or Niter, Forest Lumber Mill on Coal, bare-Hill Mine on Silicon) stays active and keeps paying its terrain yield without granting free resource yields or improved supply until the owning city builds the resource improvement over it (which clears `terrain_improvement`).
   - **Flat costs (no anti-spam scaling):** Farm, Pasture and Quarry `30` Production; Mine, Lumber Mill, Aquaculture, Saltpetre Works, Oil Well and Quartz Mine `40` Production (`base_cost`); standard Sparta non-military `+50%` and Gold buy ratio (`200%` / `175%`) apply; one purchase per city per turn.
@@ -161,9 +161,9 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   the tile belongs to *this* city and lies within `CITY_WORK_RADIUS` (tiles claimed beyond it only block
   rivals, and the city centre can't be targeted), has no wonder, is not already improved (unless pillaged or holding a mismatched terrain improvement under a newly revealed resource), and either holds a known resource matching the improvement or eligible non-resource terrain with its `terrain_unlock_tech` researched. An item whose tile stops
   qualifying ("can no longer produce…") stops like any impossible build, and its progress stays banked.
-- **Upgrades are automatic** (no re-building): the owner's technology decides the form
-  (`upgrade_tech`): Crop Rotation turns Farm into Irrigated Farm and Pasture into Ranch;
-  Masonry turns Quarry into Deep Quarry; Iron Working turns Mine, Saltpetre Works and Quartz Mine into their Deep forms (`upgrade_tech`); Combustion upgrades the Oil Well (+1 Gold); Railways upgrades Lumber Mill into Rail Lumber Mill (+1 Production) and adds +1 Production to all Mines (both resource Mines and bare-Hill Mines). Aquaculture has no auto-upgrade. The tech cards list these as effect lines.
+- **Upgrades are automatic for resource improvements** (no re-building): the owner's technology decides the form
+  (`upgrade_tech`): Crop Rotation turns resource Farms into Irrigated Farms and Pastures into Ranches (+1 Food);
+  Masonry turns Quarries into Deep Quarries (+1 Production); Iron Working turns resource Mines, Saltpetre Works and Quartz Mines into their Deep forms (`upgrade_tech`); Combustion upgrades the Oil Well (+1 Gold); Railways adds +1 Production to resource Mines (`railways_boosts_resource`). Non-resource terrain improvements (bare Farm, bare-Hill Mine, Lumber Mill, Aquaculture) stay at +1 with no auto-upgrade (`terrain_upgrade_yields = ZERO`). The tech cards list these as effect lines.
 - **Population loss keeps the released tile's improvement** (`rules/cities.rs::settle_territory`; training a Settler can release an improved tile). Razing and founding a city on an improved centre clear it; capture and `buy_city` pass improved land to the new owner intact (with `Tile::terrain_improvement` preserving exact kind across all ownership transfers). **Supply:** owning a known deposit is enough to supply 2; a matching resource improvement (`has_resource_improvement`) on Iron or
   Coal adds +1 supply (+2 for Germany) as well as the tile's yield.
 - **Territory interaction:** claim scoring and release keep valuing a known resource at its improved

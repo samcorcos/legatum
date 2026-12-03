@@ -1379,7 +1379,8 @@ impl Planner<'_> {
                     })
                 })
                 .count() as i32;
-            let needed = (data::GERMANY_GOAL_CITIES - foundries).max(0);
+            let target = (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES);
+            let needed = (target - foundries).max(0);
             return if needed > 0 {
                 -(data::FACTION_GOAL_VP as i32 * 100) / needed
             } else {
@@ -1387,8 +1388,8 @@ impl Planner<'_> {
             };
         }
         // WinFacts stores hundredths of VP. A city brings Germany closer to the
-        // five Foundry slots it needs; once it has five cities, another city has
-        // no goal cost or benefit.
+        // minimum Foundry slots it needs; once it has at least GERMANY_GOAL_CITIES,
+        // another city has no goal expansion discount.
         self.factory_goal_expansion_cost() * 100 / 1500
     }
 

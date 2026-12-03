@@ -191,7 +191,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(57) | Some(58) | Some(59) | Some(60) | Some(61) | Some(62) | Some(63) | Some(64)
         | Some(65) | Some(66) | Some(67) | Some(68) | Some(69) | Some(70) | Some(71) | Some(72)
         | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80)
-        | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) => upgrade_value_from_50(v),
+        | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -415,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_86_saves_round_trip_and_a_version_85_save_is_refused() {
+    fn rules_87_saves_round_trip_and_a_version_86_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -470,7 +472,10 @@ mod tests {
         // Rules 85: Byzantium Buy a city simplified to instant end-of-turn purchase with
         // progressive pricing (`Player::cities_bought`; retired `city_offer` escrow).
         // Rules 86: the game history records Production and Territory per empire; no rule change.
-        assert_eq!(legatum_core::RULES_VERSION, 86);
+        // Rules 87: balance batch (#731) — Germany every-city Ruhr Foundries (min 4), Athens
+        // capture free tech restricted to Athens's known techs (`Player::free_techs_pool`), flat +1
+        // bare terrain improvements vs +2/+3 bonus resources, and city upkeep 5 free / 5 max.
+        assert_eq!(legatum_core::RULES_VERSION, 87);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -493,7 +498,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":86"));
+        assert!(save.contains("\"save_version\":87"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -504,12 +509,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(85);
+        old["save_version"] = Value::from(86);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(85), current {}",
+                    "incompatible rules version: saved Some(86), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

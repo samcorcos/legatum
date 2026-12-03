@@ -52,12 +52,6 @@ export function capitalLine(view: Pick<MarkView, 'players'>, mark: CapitalMark):
   return `${possessive(empire)} original capital. Hold it to score 1 VP.`;
 }
 
-/** Convenience for surfaces that hold a city: its line, or null for any other city. */
-export function capitalLineOf(view: MarkView, city: MarkCity): string | null {
-  const mark = capitalMark(view, city);
-  return mark && capitalLine(view, mark);
-}
-
 /** What the map draws: a filled star in the founder's ink, outlined while you hold its point. */
 export interface CapitalStar { ink: string; scored: boolean }
 

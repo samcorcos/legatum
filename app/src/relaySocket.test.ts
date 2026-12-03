@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeSocket } from './test/fakeSocket';
-import { relaySocketFactory, wrapRelaySocket } from './relaySocket';
+import { wrapRelaySocket } from './relaySocket';
 
 const chunk = (id: number, i: number, n: number, data: string) => JSON.stringify({ type: 'chunk', id, i, n, data });
 
@@ -117,15 +117,5 @@ describe('relaySocket', () => {
     expect(events).toEqual(['open', 'close']);
     sock.close();
     expect(sock.readyState).toBe(3);
-  });
-
-  it('wraps every socket a factory makes', () => {
-    const made: FakeSocket[] = [];
-    const make = relaySocketFactory((u) => { const s = new FakeSocket(u); made.push(s); return s; });
-    const sock = make('wss://r/ws');
-    const got: string[] = [];
-    sock.onmessage = (ev) => got.push(String(ev.data));
-    made[0].onmessage?.({ data: chunk(1, 0, 1, 'whole') });
-    expect(got).toEqual(['whole']);
   });
 });

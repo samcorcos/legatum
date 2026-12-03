@@ -548,9 +548,19 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (stagger: the first plan's review is delayed by the seat number modulo the review interval so
   seats don't all search on one turn). The WASM engine is single-threaded (rayon rollouts are
   native-only), which is why the budget shrinks with seats. Simulator:
-  `legatum-sim --search k=3,h=20,d=2[,o,oh=..,v=..,t,z,omniscient]` (`--search-rotation` for one
+  `legatum-sim --search k=3,h=20,d=2[,o,oh=..,v=..,t,z,jt,jtb=N,vf,wp,omniscient]` (`--search-rotation` for one
   seat per game, `--duel-matrix` with `--players 2` for the 1v1 schedule). Plain Hard is
   unchanged (its tapes and pins are identical).
+  - *Hard (experimental) — opt-in, off by default* (`crates/ai/src/search/win_plan.rs`,
+    `joint_tactics.rs`, `value_fn.rs`): three composable layers gated by `SearchConfig` flags
+    `joint_tactics` (`jt`), `joint_tactics_budget` (`jtb=N`, default 140 Stage 1+2 rollouts/turn),
+    `value_fn` (`vf`), and `win_plan` (`wp`), with convenience constructors
+    `SearchConfig::experimental_tactics()` (`k=0,jt`) and `SearchConfig::experimental_full()`
+    (`k=0,jt,vf,wp`). They run on Hard seats only, read only `PlayerView` (strictly zero fog
+    cheating, deterministic integer math), are not exposed as an app difficulty yet (reachable
+    only via `legatum-sim --search` / `SearchConfig`; `war_suite --brain experimental` runs
+    `experimental_tactics()` Layer 2 only), and leave plain Hard, saves, tapes, and pins
+    unchanged.
   - *When it searches* (`plan.rs::search_decision`): the first plan, a plan that ended (its
     abort reason), the plan's review turn (every 10 Standard turns), an analytic challenger the
     last search didn't already weigh, and with `t` an information trigger (`plan::Signals`: a
