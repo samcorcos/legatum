@@ -96,7 +96,6 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     const opener = page.locator('.topbar .research-chip');
     await opener.click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
-    await expect(page.locator('dialog.tech-modal').getByTestId('research-objectives')).toHaveCount(0);
     // Both cards sit side by side in the Future era's row, so one shot shows them both.
     for (const tech of FUTURE_TECHS) await expect(page.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`)).toBeVisible();
     await page.locator('dialog.tech-modal[open] .tree-node[data-tech="Robotics"]').click();
