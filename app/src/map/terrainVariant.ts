@@ -11,6 +11,7 @@
 import { K } from './grid';
 import { makeCanvas, ctx2d, rnd, type AnyCanvas } from './noise';
 import { loadGroundArt } from './groundTerrain';
+import { loadTerrainLibrary } from './forest';
 
 export const TERRAIN_VARIANTS = ['current', 's2'] as const;
 export type TerrainVariant = (typeof TERRAIN_VARIANTS)[number];
@@ -72,7 +73,7 @@ const HILL_FIRM = '#c4ab80';
 
 /** Load the sprites the active variant needs. A no-op for `current`; await it before the first map draw. */
 export async function loadTerrainSprites(): Promise<void> {
-  await loadGroundArt();
+  await Promise.all([loadGroundArt(), loadTerrainLibrary()]);
   if (getTerrainVariant() === 'current') return;
   const jobs: Promise<void>[] = [];
   for (const kind of Object.keys(FILES) as Kind[]) {

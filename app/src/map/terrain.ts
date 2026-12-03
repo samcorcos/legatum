@@ -15,6 +15,8 @@ import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, type GroundKind } from './groundTerrain';
+import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { ROCK_DETAIL_TEXELS, buildReliefPatch, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
   CORNERS,
@@ -120,6 +122,20 @@ const TERRAIN_IDX: Record<Terrain, number> = {
 const isWater = (t: Terrain | null) => t === 'Ocean' || t === 'Coast';
 /** Organic underlay under a range: a cool stone grey, so a massif reads as rock rather than a brown shadow. */
 const ROCK = '#a39c8c';
+
+/** Mountains and Hills are drawn as shaded relief (relief.ts): only forests keep organic sprites, and the relief covers the rest. */
+function forestsOnly(plan: Plan, terrainAt: (i: number) => Terrain | null): Plan {
+  const elems = plan.elems.filter((e) => e.kind === 'Forest');
+  const byTile = new Map<number, number[]>();
+  elems.forEach((e, k) => {
+    const l = byTile.get(e.tile);
+    if (l) l.push(k);
+    else byTile.set(e.tile, [k]);
+  });
+  const covered = plan.covered.slice();
+  for (let i = 0; i < covered.length; i++) { const t = terrainAt(i); if (t === 'Mountains' || t === 'Hills') covered[i] = 1; }
+  return { elems, byTile, covered };
+}
 
 /** A chunk waiting to be painted, in the order the last draw wants it. */
 interface Queued {
@@ -248,6 +264,10 @@ export class TerrainCache {
   private organic = isOrganic();
   private regions: Regions | null = null;
   private plans: { near: Plan; far: Plan } | null = null;
+  /** Shaded relief of each explored highland (relief.ts), keyed by its signature so an unchanged range is not rebuilt. */
+  private relief = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
+  private rockDetail: AnyCanvas | null = null;
+  private forest: Forest | null = null;
   private sig: Int32Array;
   private cityAt = new Map<number, CityView>();
   /** Walled cities, and cities building Walls, by tile: the Swiss Alpine Redoubt has its own trace. */
@@ -420,8 +440,10 @@ export class TerrainCache {
       const tundraNear = (i: number) => [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && view.tiles[j].explored && view.tiles[j].terrain === 'Tundra'; });
       this.regions = regions;
       const terrainAt = (i: number) => view.tiles[i].explored ? view.tiles[i].terrain : null;
-      this.plans = { near: planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), far: planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }) };
+      this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
+      this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
     }
+    if (land) this.rebuildRelief(view, rects);
     if (land) this.rebuildFields();
     this.staleNear(rects);
   }
@@ -452,6 +474,41 @@ export class TerrainCache {
   /** A tile's owner as painted: the held owner while a claim waits for its animation. */
   private ownerOf(i: number): number | null {
     return this.hold.owner.has(i) ? this.hold.owner.get(i)! : this.tiles[i].owner;
+  }
+
+  /** Rebuild the relief of every highland whose tiles or explored surroundings changed; their areas repaint. */
+  private rebuildRelief(view: PlayerView, rects: [number, number, number, number][]) {
+    const inp = { w: this.w, h: this.h, terrainAt: (i: number) => (view.tiles[i].explored ? view.tiles[i].terrain : null) };
+    const next = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
+    const area = (p: ReliefPatch) => rects.push([p.x0, p.y0, p.x0 + p.w / p.scale, p.y0 + p.h / p.scale]);
+    for (const tiles of highlands(inp)) {
+      const sig = reliefSig(inp, tiles);
+      const kept = this.relief.get(sig);
+      if (kept) { next.set(sig, kept); continue; }
+      const patch = buildReliefPatch(inp, tiles, sig);
+      const canvas = makeCanvas(patch.w, patch.h);
+      ctx2d(canvas).putImageData(new ImageData(patch.rgba, patch.w, patch.h), 0, 0);
+      const rock = makeCanvas(patch.w, patch.h);
+      ctx2d(rock).putImageData(new ImageData(patch.rock, patch.w, patch.h), 0, 0);
+      next.set(sig, { patch, canvas, rock });
+      area(patch);
+    }
+    for (const [sig, old] of this.relief) if (!next.has(sig)) area(old.patch);
+    this.relief = next;
+  }
+
+  /** The rock detail tile as a pattern in world units (ROCK_DETAIL_TEXELS texels each). */
+  private rockPattern(on: AnyCanvas): CanvasPattern | null {
+    if (!this.rockDetail) {
+      const size = 512;
+      this.rockDetail = makeCanvas(size, size);
+      const img = rockTexture();
+      if (img) this.rockDetail = detailFrom(img, size);
+      else ctx2d(this.rockDetail).putImageData(new ImageData(rockDetailTile(size), size, size), 0, 0);
+    }
+    const pat = this.pattern(ctx2d(on), 'rock-detail', () => this.rockDetail as CanvasImageSource);
+    pat?.setTransform(new DOMMatrix().scale(1 / ROCK_DETAIL_TEXELS));
+    return pat;
   }
 
   /** Mark chunks stale near changed tiles (blur, displacement and bands reach ~2 hexes; organic sprites a little more). */
@@ -1265,6 +1322,35 @@ export class TerrainCache {
         this.drawSoft(lg, this.soft!.under, x0, y0, cw);
         lg.setTransform(1, 0, 0, 1, 0, 0);
       }
+      if (this.relief.size) {
+        lg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+        lg.globalCompositeOperation = 'source-over';
+        lg.globalAlpha = this.artFade;
+        lg.imageSmoothingEnabled = true;
+        lg.imageSmoothingQuality = 'high';
+        const hit = [...this.relief.values()].filter(({ patch: p }) => !(p.x0 > x0 + cw || p.y0 > y0 + cw || p.x0 + p.w / p.scale < x0 || p.y0 + p.h / p.scale < y0));
+        for (const { patch: p, canvas: rc } of hit) lg.drawImage(rc as CanvasImageSource, p.x0, p.y0, p.w / p.scale, p.h / p.scale);
+        // Crisp rock detail at device resolution, multiplied over the rock only.
+        const detail = hit.length ? this.rockPattern(sc.ground) : null;
+        if (detail) {
+          const gg = ctx2d(sc.ground);
+          gg.setTransform(1, 0, 0, 1, 0, 0);
+          gg.globalAlpha = 1;
+          gg.globalCompositeOperation = 'source-over';
+          gg.clearRect(0, 0, CHUNK, CHUNK);
+          gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          gg.fillStyle = detail;
+          gg.fillRect(x0, y0, cw, cw);
+          gg.globalCompositeOperation = 'destination-in';
+          for (const { patch: p, rock } of hit) gg.drawImage(rock as CanvasImageSource, p.x0, p.y0, p.w / p.scale, p.h / p.scale);
+          gg.globalCompositeOperation = 'source-over';
+          lg.setTransform(1, 0, 0, 1, 0, 0);
+          lg.globalCompositeOperation = 'multiply';
+          lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
+          lg.globalCompositeOperation = 'source-over';
+        }
+        lg.setTransform(1, 0, 0, 1, 0, 0);
+      }
       lg.globalAlpha = 1;
       lg.globalCompositeOperation = 'destination-in';
       lg.drawImage(sc.mask as CanvasImageSource, 0, 0);
@@ -1848,10 +1934,31 @@ export class TerrainCache {
     }
   }
 
+  /** Painted trees anchored on the chunk's tiles, back to front. */
+  private drawForest(g: Ctx2D, forest: Forest, tiles: number[], s: number, far: boolean) {
+    const picked: number[] = [];
+    for (const i of tiles) {
+      const l = forest.byTile.get(i);
+      if (l) for (const k of l) picked.push(k);
+    }
+    if (!picked.length) return;
+    picked.sort((a, b) => a - b);
+    const fog = this.style.fog.glyph;
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    for (const k of picked) {
+      const tr = forest.trees[k];
+      drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
+    }
+    g.restore();
+  }
+
   /** Organic sprites anchored on the chunk's tiles, in the plan's painter order. */
   private drawOrganic(g: Ctx2D, tiles: number[], s: number) {
     const zoom = this.chunkZoom;
     const far = zoom * 36 < 22;
+    if (this.forest) { this.drawForest(g, this.forest, tiles, s, far); return; }
     const plan = far ? this.plans!.far : this.plans!.near;
     const picked: number[] = [];
     for (const i of tiles) {
@@ -2125,6 +2232,30 @@ export class TerrainCache {
 }
 
 /** `a` thinned toward `b` by `t`, as a hex. */
+/**
+ * The painted rock surface as a multiply layer: its light and shade kept, its colour mostly dropped (the relief
+ * already carries the rock's colour), normalised so the average texel darkens by about a tenth.
+ */
+function detailFrom(img: HTMLImageElement, size: number): AnyCanvas {
+  const c = makeCanvas(size, size);
+  const g = ctx2d(c);
+  g.drawImage(img, 0, 0, size, size);
+  const d = g.getImageData(0, 0, size, size);
+  const px = d.data;
+  let sum = 0;
+  for (let k = 0; k < px.length; k += 4) sum += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11;
+  const mean = sum / (px.length / 4);
+  for (let k = 0; k < px.length; k += 4) {
+    const l = px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11;
+    for (let ch = 0; ch < 3; ch++) {
+      const v = l + (px[k + ch] - l) * 0.3;
+      px[k + ch] = Math.min(255, 230 * Math.pow(v / mean, 1.6));
+    }
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
 function mixHex(a: string, b: string, t: number): string {
   const [ar, ag, ab] = parseHex(a);
   const [br, bg, bb] = parseHex(b);
