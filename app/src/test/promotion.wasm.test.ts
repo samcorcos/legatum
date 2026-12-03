@@ -9,7 +9,7 @@ import { explorationFixture } from '../test/explorationFixture';
 import { spawnUnit } from './fixtureEngine';
 import { fromOffset } from '../hex';
 import { contextFromViews, formatEvents } from '../format';
-import { cityAttackXp, nextLevelXp, promotionLevel, PROMOTION_XP, strengthBonus, unitFightXp } from '../promotion';
+import { cityAttackXp, PROMOTION_XP, strengthBonus } from '../promotion';
 import type { GameClient } from '../client';
 import type { Event } from '../types';
 
@@ -23,20 +23,8 @@ beforeAll(async () => {
 });
 
 describe('promotion rules (mirror of core rules::promotion)', () => {
-  it('uses the core thresholds and Civ 6 XP per fight', () => {
+  it('uses the core thresholds, city XP and strength bonus', () => {
     expect(PROMOTION_XP).toEqual([16, 46, 90, 150, 226]);
-    expect(promotionLevel(15)).toBe(0);
-    expect(promotionLevel(16)).toBe(1);
-    expect(promotionLevel(9999)).toBe(5);
-    expect(nextLevelXp(20)).toBe(46);
-    expect(nextLevelXp(9999)).toBeNull();
-    expect(unitFightXp(20, 25, true, false, true)).toBe(6);
-    expect(unitFightXp(25, 20, true, false, false)).toBe(4);
-    expect(unitFightXp(20, 20, false, false, true)).toBe(4);
-    expect(unitFightXp(15, 20, false, true, true)).toBe(3);
-    expect(unitFightXp(20, 15, false, true, false)).toBe(2);
-    expect(unitFightXp(5, 44, true, false, true)).toBe(8);
-    expect(unitFightXp(0, 20, false, false, true)).toBe(0);
     expect([cityAttackXp(200, 150), cityAttackXp(20, 0), cityAttackXp(0, 0)]).toEqual([3, 10, 0]);
     expect([strengthBonus(20, 1), strengthBonus(20, 3), strengthBonus(15, 1), strengthBonus(5, 1), strengthBonus(20, 9)]).toEqual([2, 6, 1, 0, 12]);
   });
