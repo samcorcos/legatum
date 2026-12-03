@@ -41,7 +41,7 @@ pub enum GoalRule {
     /// 81 replaced the Heir, whose saved name still loads).
     #[serde(alias = "Heir")]
     Walls,
-    /// Germany: own five Ruhr Foundries (Live).
+    /// Germany: Ruhr Foundry in every city, at least 4 cities (Live).
     Factories,
     /// Celts: a wild camp in every city (Live).
     Wild,

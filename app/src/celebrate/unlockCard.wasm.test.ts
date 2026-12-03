@@ -75,7 +75,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('India', 'ReplaceableParts')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
     // A tech that upgrades an improvement says so, as an effect tile (no item behind it).
     const names = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.name);
-    expect(names('India', 'CropRotation')).toContain('Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
+    expect(names('India', 'CropRotation')).toContain('Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
     expect(names('Byzantium', 'IronWorking')).toContain('Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)');
     // The Mongols never raise Walls (rules 57): their Masonry card keeps its Quarry bonus and leaves Walls out.
     expect(names('Mongols', 'Masonry')).not.toEqual([]);

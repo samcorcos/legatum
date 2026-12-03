@@ -970,7 +970,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         CropRotation => &[
             (
-                "Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
+                "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
                 Other,
             ),
             ("+1 Food per Granary family", Other),
@@ -998,7 +998,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
-            ("Mines +1 Production", Production),
+            ("Mines on a resource +1 Production", Production),
         ],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),

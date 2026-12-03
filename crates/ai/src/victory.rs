@@ -89,7 +89,7 @@ impl Planner<'_> {
     /// private, so it is recovered from the public bounty and the city's population share.
     pub(crate) fn hoard_denial_value(&self, city: &legatum_core::view::CityView) -> i32 {
         let v = self.view();
-        // A held German goal can fall when a captured city holds one of its five Foundries.
+        // A held German goal can fall when a captured city drops Germany below 4 Foundry cities.
         let forge = self.forge_denial_value(city)
             + self.constantinople_walls_denial(city)
             + self.hall_in_city_value(city)
