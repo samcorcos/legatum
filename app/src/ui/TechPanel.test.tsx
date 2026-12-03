@@ -7,6 +7,7 @@ import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView, TechId } from '../types';
 import { effectiveResearchQueue } from '../orders';
+import { legalQueue } from './eraResearch';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -83,18 +84,18 @@ it('a click one era ahead queues the whole path; removing a prerequisite removes
   const first = queue()[0]; select(first); click(container.querySelector('[aria-label^="Remove"]')!);
   expect(queue()).not.toContain(future);
 });
-it('a click two eras ahead queues nothing and says why', async () => {
+it('a click several eras ahead queues every technology on the way, never refuses', async () => {
   const v = await game(); render(createElement(TechPanel));
-  const far = v.research.catalog.find((t) => t.era === v.research.era + 2)!.tech;
-  expect(node(far).dataset.state).toBe('far');
+  const far = v.research.catalog.find((t) => t.era === v.research.era + 3)!.tech;
+  expect(node(far).dataset.state).toBe('locked');
   select(far);
-  expect(queue()).toEqual([]);
-  expect(button('tree-refusal').textContent).toMatch(/^Too far ahead/);
-  expect(node(far).className).toContain('refused');
-  // Once the whole era before is queued, the same click works.
-  for (const t of v.research.catalog.filter((t) => t.era === v.research.era)) select(t.tech);
-  select(far);
-  expect(queue().at(-1)).toBe(far);
+  const q = queue();
+  expect(q.at(-1)).toBe(far);
+  // Every technology of the era two before it is on the way, and the order is one the engine accepts.
+  for (const t of v.research.catalog.filter((t) => t.era <= v.research.era + 1 && !v.research.known.includes(t.tech))) expect(q).toContain(t.tech);
+  expect(legalQueue(v.research, q)).toEqual(q);
+  expect(container.querySelector('[data-testid="tree-refusal"]')).toBeNull();
+  for (const [i, t] of q.entries()) expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe(String(i + 1));
 });
 it('Shift+click researches a technology first, with its path ahead of the rest of the queue', async () => {
   const v = await game(); render(createElement(TechPanel));

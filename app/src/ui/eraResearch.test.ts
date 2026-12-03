@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueFirst, queueSchedule, requiresEra, researchFirst, tooFarBlockers, tooFarReason } from './eraResearch';
+import { queueFirst, queueSchedule, queueThrough, requiresEra, researchFirst } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -66,13 +66,12 @@ describe('queue edits', () => {
     expect(researchFirst(['Engineering'], 'Philosophy')).toEqual(['Philosophy', 'Engineering']);
   });
 
-  it('plans one era ahead, never two: a click past that is refused with the technologies left', () => {
+  it('a click on a technology several eras ahead queues its whole path, foundations included, in a legal order', () => {
     const r = research({ known: ['Irrigation'], era: 0 });
-    expect(tooFarBlockers(r, [], 'Engineering')).toEqual([]);
-    expect(tooFarBlockers(r, [], 'Machinery')).toEqual(['BronzeWorking']);
-    expect(tooFarReason(r, [], 'Machinery')).toBe('Too far ahead. Medieval technologies need every Ancient technology first: Bronze Working is left.');
-    // Queued counts: once the era is planned, the click goes through.
-    expect(tooFarReason(r, ['BronzeWorking'], 'Machinery')).toBeNull();
+    const path = queueThrough(r, [], 'Machinery');
+    expect(path.at(-1)).toBe('Machinery');
+    expect(path).toContain('BronzeWorking');
+    expect(path.indexOf('BronzeWorking')).toBeLessThan(path.indexOf('Machinery'));
   });
 
   it('Shift+click moves a technology and its missing prerequisites to the front', () => {

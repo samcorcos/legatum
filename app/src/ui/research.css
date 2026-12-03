@@ -580,15 +580,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
 .tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
 .tn-badge { top: -9px; right: -9px; width: 26px; height: 26px; font-size: 13px; z-index: 1; }
-/* Too far ahead: still opens its details, but reads as out of reach before it is clicked. */
-.tree-node.far { background: var(--panel); color: var(--ink-2); border-style: dotted; cursor: not-allowed; }
-.tree-node.far .tn-chip img { opacity: .55; }
-.tree-node.refused-0 { animation: tn-refuse-a .32s ease-out; border-color: var(--accent); }
-.tree-node.refused-1 { animation: tn-refuse-b .32s ease-out; border-color: var(--accent); }
-@keyframes tn-refuse-a { 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
-@keyframes tn-refuse-b { 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
-@media (prefers-reduced-motion: reduce) { .tree-node.refused-0, .tree-node.refused-1 { animation: none; } }
-.tree-refusal { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel); color: var(--ink); font: 13px/1.4 var(--sans); }
 .tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
 .tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 4px 10px; }
 .tree-canvas[data-size='roomy'] .tn-chip img { width: 26px; height: 26px; }
@@ -614,8 +605,16 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 /* Hover preview: the order a click would give each card on its path, drawn as an outline of the real badge. */
 .tn-badge.preview { background: var(--panel); color: #3c697b; border: 2px dashed #3c697b; box-shadow: none; }
 .tree-node.previewed { border: 2px solid #3c697b; }
-.tree-status-far { color: var(--accent); }
 [data-testid="tree-status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Details put away: the tree takes the whole width. */
 .tree-workspace.details-hidden { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 700px) { .tree-details-toggle { display: none; } }
+/* Three states at a glance: available cards are raised and bright (click me), researched cards are sunk,
+   flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
+.tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); }
+.tree-node.available:hover { box-shadow: 0 3px 0 var(--ink); border-color: var(--ink); }
+.tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #5c8a4f; cursor: default; }
+.tree-node.known:hover { border-color: #cfc5ae; }
+.tree-node.known .tn-head b { color: var(--ink-2); }
+.tree-node.known .tn-meta { color: #2f5a28; }
+.tree-node.locked { background: var(--panel); border: 1px dashed #b5a789; }

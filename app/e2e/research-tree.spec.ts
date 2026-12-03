@@ -85,12 +85,19 @@ for (const size of SIZES) {
     await expect(node('Writing').getByTestId('tree-order-badge')).toHaveText('2');
     await expect(node('Masonry').locator('[role="progressbar"]')).toBeVisible();
     await shot(page, size, '02-queue');
-    // Two eras ahead: nothing is queued and the side panel says why.
+    // Two eras ahead: one click queues every technology on the way; nothing is refused.
     await node('Feudalism').click();
+    const toFeudalism = (await plan(page)).queue;
+    expect(toFeudalism.slice(0, 2)).toEqual(['Masonry', 'Writing']);
+    expect(toFeudalism.at(-1)).toBe('Feudalism');
+    await expect(page.getByTestId('tree-refusal')).toHaveCount(0);
+    await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
+    await shot(page, size, '03-far-path-queued');
+    // Back to the two-technology queue for the steps below.
+    await node('Feudalism').click();
+    await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
-    await expect(page.getByTestId('tree-refusal')).toContainText('Too far ahead');
-    await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveCount(0);
-    await shot(page, size, '03-too-far');
     // A mouse hover previews the path's numbers and the finish turn before anything is queued.
     if (size.width >= 1000) {
       await node('Engineering').hover();

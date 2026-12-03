@@ -1,9 +1,8 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { feel } from '../feel';
 import { TECH_NAME, effectiveTurnLimit } from '../data';
 import type { Faction, PlayerView, TechId, TechOption } from '../types';
-import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, tooFarReason, turnsText, type QueueSlot } from './eraResearch';
+import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, turnsText, type QueueSlot } from './eraResearch';
 import { techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
@@ -78,8 +77,6 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const canvas = useRef<HTMLDivElement>(null);
   const [visibleHeight, setVisibleHeight] = useState(0);
   const [selected, select] = useState<TechId | null>(null);
-  // The last refused click: the card shakes once and the side panel says why.
-  const [refused, refuse] = useState<{ tech: TechId; count: number } | null>(null);
   // The card under the pointer: the toolbar says what a click on it would do, and its path shows its would-be order.
   const [hovered, hover] = useState<TechId | null>(null);
   // The side panel can be put away so another era fits; the choice is remembered.
@@ -102,7 +99,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const focusEra = (era: number) => { if (scroller.current) scroller.current.scrollLeft = bands.find(b => b.era === era)?.x ?? 0; };
   const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? r.catalog[0]?.tech;
   useLayoutEffect(() => {
-    if (!open) { select(null); refuse(null); return; }
+    if (!open) { select(null); return; }
     const frame = requestAnimationFrame(() => {
       const el = scroller.current;
       if (!el) return;
@@ -131,34 +128,27 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
-  const farReason = choice && !known && index < 0 ? tooFarReason(r, queue, choice) : null;
-  const pathSchedule = choice && !known && index < 0 && !farReason ? queueSchedule(r, queueThrough(r, queue, choice), view.economy.science_per_turn.total, view.turn) : [];
+  const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, queue, choice), view.economy.science_per_turn.total, view.turn) : [];
   const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal, columns) : null;
   const highlighted = new Set<TechId>(choice ? [choice] : []);
   const trace = (id: TechId) => { for (const p of r.catalog.find(t => t.tech === id)?.prerequisites ?? []) if (!highlighted.has(p)) { highlighted.add(p); trace(p); } };
   if (choice) trace(choice);
   const directMissing = (option?.missing_prerequisites ?? []).filter(t => !r.known.includes(t));
   const foundationsMissing = (option?.missing_foundations ?? []).filter(t => !r.known.includes(t));
-  // Civ-style: a click queues the technology with every technology it waits for, unless that reaches two eras ahead.
+  // Civ-style: a click queues the technology with every technology it waits for, however far ahead, cheapest first.
   // Shift+click puts it and its path first, as in Civ.
   const pick = (t: TechId, first = false) => {
     select(t);
-    if (locked || r.known.includes(t) || (queue.includes(t) && !first)) { refuse(null); return; }
-    if (tooFarReason(r, queue, t)) { refuse((was) => ({ tech: t, count: (was?.count ?? 0) + 1 })); feel.warning(); return; }
-    refuse(null);
+    if (locked || r.known.includes(t) || (queue.includes(t) && !first)) return;
     onQueue(t, first); // Its order edit plays the queue feedback.
   };
   // What a click on the hovered card would do, previewed before it is committed.
-  const hoverFar = hovered && !r.known.includes(hovered) && !queue.includes(hovered) ? tooFarReason(r, queue, hovered) : null;
-  const hoverAdds = hovered && !locked && !hoverFar && !r.known.includes(hovered) && !queue.includes(hovered) ? queueThrough(r, queue, hovered).slice(queue.length) : [];
+  const hoverAdds = hovered && !locked && !r.known.includes(hovered) && !queue.includes(hovered) ? queueThrough(r, queue, hovered).slice(queue.length) : [];
   const hoverArrival = hoverAdds.length ? queueSchedule(r, [...queue, ...hoverAdds], view.economy.science_per_turn.total, view.turn).at(-1)?.arrivalTurn : undefined;
   const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, queue.length + i + 1]));
-  const refusedReason = refused && !queue.includes(refused.tech) ? tooFarReason(r, queue, refused.tech) : null;
-  const status = hoverFar ? <span className="tree-status-far">{hoverFar}</span>
-    : hoverAdds.length ? <><b>Click to queue {hoverAdds.length === 1 ? TECH_NAME[hovered!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''} · Shift+click to research first</>
+  const status = hoverAdds.length ? <><b>Click to queue {hoverAdds.length === 1 ? TECH_NAME[hovered!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''} · Shift+click to research first</>
     : hovered && !locked && queue.indexOf(hovered) > 0 ? <>Shift+click to research <b>{TECH_NAME[hovered]}</b> first{detailsHidden ? ' · Show details to remove it' : ''}</>
     : hovered && !locked && detailsHidden && queue[0] === hovered ? 'Show details to remove it from the queue'
-    : detailsHidden && refusedReason ? <span className="tree-status-far">{refusedReason}</span>
     : null;
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
@@ -176,15 +166,13 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const at = pos.get(t)!;
             const opt = r.catalog.find((c) => c.tech === t)!;
             const done = r.known.includes(t), n = done ? -1 : queue.indexOf(t);
-            const far = !done && n < 0 ? tooFarReason(r, queue, t) : null;
-            const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : far ? 'far' : 'locked';
+            const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
             const benefits = techCardUnlocks(r, t, faction);
             const progress = Math.min(r.progress, opt.cost.total);
             const meta = done ? 'Researched' : n === 0 ? duration(schedule[0]?.turns ?? opt.turns) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(opt.turns) : `${opt.cost.total} Science`;
-            const shake = refused?.tech === t, would = preview.get(t);
-            return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${shake ? ` refused refused-${refused.count % 2}` : ''}${would ? ' previewed' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
-              title={far ?? undefined}
-              aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : far ? far : 'Click to queue, Shift+click to research first'}.`} onClick={(e) => pick(t, e.shiftKey)}
+            const would = preview.get(t);
+            return <button key={t} type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H }} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
+              aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : 'Click to queue, Shift+click to research first'}.`} onClick={(e) => pick(t, e.shiftKey)}
               onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(t); }} onPointerLeave={() => hover((was) => was === t ? null : was)} onKeyDown={(e) => {
               const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
               if (!axis) return;
@@ -192,11 +180,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
               const other = axis === 'x' ? 'y' : 'x', direction = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
               const next = [...pos].filter(([, p]) => (p[axis] - at[axis]) * direction > 0)
                 .sort(([, a], [, b]) => Math.abs(a[axis] - at[axis]) + 4 * Math.abs(a[other] - at[other]) - Math.abs(b[axis] - at[axis]) - 4 * Math.abs(b[other] - at[other]))[0]?.[0];
-              if (next) { select(next); refuse(null); scroller.current?.querySelector<HTMLButtonElement>(`[data-tech="${next}"]`)?.focus(); }
+              if (next) { select(next); scroller.current?.querySelector<HTMLButtonElement>(`[data-tech="${next}"]`)?.focus(); }
             }}>
               {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
               {would && <span className="tn-badge preview" data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
-              <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta">{done && <Icon name="ui-check" size={12} />}{meta}</span></span>
+              <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta">{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
               <span className="tn-benefits">{benefits.length ? benefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-chip">No new unlocks</span>}</span>
               {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}
             </button>;
@@ -213,7 +201,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older technologies</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
           {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? option.turns : pathSchedule.at(-1)?.turns ?? null} /></details>}
-          {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); refuse(null); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `T${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
+          {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `T${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > effectiveTurnLimit(view.turn_limit) ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
@@ -222,7 +210,6 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
               {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>Research {TECH_NAME[choice]} now</button> : <b>Queued · {index + 1}</b>}
               <button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
             </>
-            : farReason ? <p className="tree-refusal" role="status" data-testid="tree-refusal">{farReason}</p>
             : <p>Click its card to queue it. Shift+click researches it first.</p>}
         </div>
       </aside>}

@@ -1,4 +1,4 @@
-import { ERA_NAMES, RULES, TECH_NAME } from '../data';
+import { ERA_NAMES, RULES } from '../data';
 import type { ResearchView, TechId, TechOption } from '../types';
 
 // Prerequisite branches and rolling two-era foundation, as the research screens see them (core `eras`):
@@ -145,31 +145,6 @@ export function queueFirst(r: Pick<ResearchView, 'catalog' | 'known'>, queue: re
   const path = queueThrough(r, [], tech);
   const kept = queue.filter((t) => path.includes(t));
   return legalQueue(r, [...kept, ...path.filter((t) => !kept.includes(t)), ...queue.filter((t) => !path.includes(t))]);
-}
-
-/** The tree plans one era ahead, never two: the technologies of `tech`'s foundation eras (E - 2 and
- * earlier) that are neither known nor already queued. Empty when a click may queue its path. */
-export function tooFarBlockers(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
-  const opt = r.catalog.find((t) => t.tech === tech);
-  if (!opt || r.known.includes(tech) || queue.includes(tech)) return [];
-  const fEra = opt.foundation_era !== undefined ? opt.foundation_era : techFoundationEra(opt.era);
-  if (fEra === null) return [];
-  const have = new Set<TechId>([...r.known, ...queue]);
-  return r.catalog.filter((c) => c.era <= fEra && !have.has(c.tech)).map((c) => c.tech);
-}
-
-/** Why a click on `tech` queues nothing, in one short line; null when it can be queued. */
-export function tooFarReason(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): string | null {
-  const left = tooFarBlockers(r, queue, tech);
-  if (!left.length) return null;
-  const eraOf = (t: TechId) => r.catalog.find((c) => c.tech === t)!.era;
-  const target = eraName(eraOf(tech)), last = Math.max(...left.map(eraOf));
-  if (left.some((t) => eraOf(t) !== last)) {
-    return `Too far ahead. ${target} technologies need every technology through the ${eraName(last)} era first: ${left.length} technologies are left.`;
-  }
-  const names = left.map((t) => TECH_NAME[t]);
-  const list = names.length === 1 ? names[0] : names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
-  return `Too far ahead. ${target} technologies need every ${eraName(last)} technology first: ${list} ${names.length === 1 ? 'is' : 'are'} left.`;
 }
 
 /** Take `tech` out of the queue, and any queued technology that depended on it. */

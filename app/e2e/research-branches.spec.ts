@@ -53,18 +53,13 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     await mkdir(`${out}${size.width}`, { recursive: true });
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${out}${size.width}/classical-rush.png` });
-    // Two eras ahead: refused, with the Ancient technologies still to plan named.
-    await expect(node('Education')).toHaveAttribute('data-state', 'far');
+    // Two eras ahead: one click queues every Ancient technology still missing and the path, cheapest first.
+    await expect(node('Education')).toHaveAttribute('data-state', 'locked');
     await node('Education').click();
-    expect(await plan()).toEqual(['Writing', 'Philosophy']);
-    await expect(page.getByTestId('tree-refusal')).toContainText('Medieval technologies need every Ancient technology first');
-    await expect(page.getByTestId('tree-refusal')).toContainText('Irrigation');
+    expect(await plan()).toEqual(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Mathematics', 'Education']);
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
-    for (const t of ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']) await node(t).click();
-    await node('Education').click();
-    expect(await plan()).toEqual(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Mathematics', 'Education']);
     await node('Writing').click(); await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    expect(await plan()).toEqual(['Irrigation', 'BronzeWorking', 'Masonry', 'Currency']);
+    expect(await plan()).toEqual(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry']);
     await page.keyboard.press('Escape'); await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
   });
 }
