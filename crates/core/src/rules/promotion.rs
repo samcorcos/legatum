@@ -179,12 +179,23 @@ pub(crate) fn combat_xp(
     for (unit, damage) in extra_damage {
         *unit_damage.entry(*unit).or_default() += damage;
     }
-    let mut city_damage: BTreeMap<CityId, i32> = BTreeMap::new();
+    // Per city: (Walls bar, HP) as the stage's hits land in fight order, the Walls soaking each
+    // hit first (`combat::city_hit`), as `battle::apply_stage` applies them.
+    let mut city_front: BTreeMap<CityId, (i32, i32)> = BTreeMap::new();
     for f in fights {
         *unit_damage.entry(f.attacker).or_default() += f.damage_to_attacker;
         match f.target {
             Target::Unit(u) => *unit_damage.entry(u).or_default() += f.damage_to_defender,
-            Target::City(c) => *city_damage.entry(c).or_default() += f.damage_to_defender,
+            Target::City(c) => {
+                let front = city_front.entry(c).or_insert_with(|| {
+                    let city = &state.cities[&c];
+                    (city.walls_hp(), city.hp.max(0))
+                });
+                let hit =
+                    crate::combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
+                front.0 -= hit.walls;
+                front.1 -= hit.hp;
+            }
         }
     }
     let dies = |id: UnitId| state.units[&id].hp - unit_damage.get(&id).copied().unwrap_or(0) <= 0;
@@ -211,8 +222,7 @@ pub(crate) fn combat_xp(
             }
             Target::City(c) => {
                 let hp = state.cities[&c].hp;
-                let after = hp - city_damage[&c];
-                raw.push((f.attacker, city_attack_xp(hp, after), false));
+                raw.push((f.attacker, city_attack_xp(hp, city_front[&c].1), false));
             }
         }
     }

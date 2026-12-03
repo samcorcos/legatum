@@ -1067,6 +1067,9 @@ impl GameState {
         }
         self.continued_after_victory = true;
         self.finished = false;
+        // Victory checks no longer run, so no hold would ever update again: a completed one
+        // would mark the winner as about to win for the rest of the game.
+        self.vp_holds.clear();
         Ok(())
     }
 }

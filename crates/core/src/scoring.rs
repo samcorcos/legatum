@@ -1081,4 +1081,23 @@ mod continue_after_victory_tests {
         assert!(!s.can_continue_after_victory());
         assert!(s.continue_after_victory().is_err());
     }
+
+    /// After "One more turn" the victory checks stop, so a completed hold would otherwise stay
+    /// forever: the winner would count as about to win (Alliance upkeep waived at War with them,
+    /// coalitions) long after falling below the target.
+    #[test]
+    fn continuing_after_a_hold_victory_clears_the_hold() {
+        let mut s = single_player_game();
+        s.vp_holds.insert(TeamId(0), crate::data::VP_HOLD_TURNS);
+        s.finished = true;
+        s.winner = Some(TeamId(0));
+        s.continue_after_victory().unwrap();
+        assert!(s.vp_holds.is_empty());
+        let mut cur = s;
+        for _ in 0..5 {
+            cur = resolve_turn(&cur, &no_orders()).0;
+        }
+        assert!(team_vp(&cur, TeamId(0)) + NEAR_VICTORY_VP < team_target(&cur, TeamId(0)));
+        assert!(!near_victory(&cur, TeamId(0)));
+    }
 }

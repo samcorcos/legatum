@@ -1,0 +1,6 @@
+## 2026-12-03: Redoing a rules bump after master took the number
+
+- When master takes your `RULES_VERSION` first, a rebase conflicts in the version notes (`lib.rs`, `wasm/src/json.rs`, `references/history.md`) and in the e2e `.current` saves. Keep master's entries, renumber yours, take master's generated files, then redo the bump from master's number: `refresh-save-version-fixtures.py OLD NEW`, `rehash_scenarios`, `UPDATE_UI_RULES=1 cargo test -p legatum-ai --test ui_rules`, `tools/sim/repin.sh`.
+- The bump also moves `json.rs`'s `rules_N_saves_round_trip_and_a_version_N-1_save_is_refused` test and adds the old version to `upgrade_from_49`'s list. None of the bump tools do this; the test fails until it is done.
+- Run `rehash_scenarios` on `scenarios/*.json scenarios/lab/*.json scenarios/war/*.json`, not `scenarios/**/*.json`: `scenarios/war/scripts/` holds JSON that is not a scenario, and the tool panics on it.
+- Repin again on the redo even if the first bump left every pin alone: master's change can bring your rule into play. Redoing #751 as rules 88 on top of #763 moved `scripted_hard_city_fire_tape` (the Walls-aware city XP). To tell a version-only move from a rules move, run the pin test on master's code with only `RULES_VERSION` changed: the version alone moves no pin.

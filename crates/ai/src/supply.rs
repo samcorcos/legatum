@@ -158,8 +158,9 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         };
         keep[i] = take(&mut spare, need);
     }
-    // Core reserves supply for unit upgrades before Siege purchases, regardless of their
-    // position in the order list. The Siege pass must spend from the same remaining budget.
+    // Unit upgrades come first, then Siege purchases, from one budget. Core spends supply on
+    // them in list order (rules 87); the orders kept here fit the spare in any order, so this
+    // only decides which ones the AI keeps when they compete.
     for (i, order) in orders.iter().enumerate() {
         if matches!(order, Order::UpgradeSiege { .. }) {
             keep[i] = take(&mut spare, resources::siege_need());

@@ -110,6 +110,10 @@ pub(crate) fn project_unit_orders_before_cities(
             ranged_state = Some(projected);
         }
     }
+    // Upgrades and Siege take Gold and strategic supply together in list order, as they resolve:
+    // one refused for supply costs nothing, so a later one can still afford its upgrade.
+    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
+    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             continue;
@@ -130,18 +134,29 @@ pub(crate) fn project_unit_orders_before_cities(
         );
         if let Err(message) = result {
             errors.push(OrderError { index, message });
+            continue;
         }
-    }
-    // Upgrades also take strategic supply, in list order; production sees what is left.
-    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
-    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
+        if let Order::UpgradeSiege { unit } = order {
+            if let Some(need) = crate::resources::siege_need() {
+                let earlier = taken.entry(need).or_default();
+                if let Some(reason) = siege::iron_blocker(state, player, *earlier) {
+                    // Resolution charges nothing for a Siege it refuses: give its Gold back.
+                    if let Ok(price) = siege::check(state, player, *unit, i32::MAX, 0) {
+                        gold += price.total;
+                    }
+                    errors.push(OrderError {
+                        index,
+                        message: format!("Siege: {}", units::lowercase_first(&reason)),
+                    });
+                    continue;
+                }
+                *earlier += 1;
+            }
+            continue;
+        }
         let Order::UpgradeUnit { unit } = order else {
             continue;
         };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
         let Some(u) = state.units.get(unit) else {
             continue;
         };
@@ -156,6 +171,10 @@ pub(crate) fn project_unit_orders_before_cities(
             let earlier = taken.entry(need).or_default();
             if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, *earlier)
             {
+                // Resolution charges nothing for an upgrade it refuses: give its Gold back.
+                if let Ok((_, cost)) = units::check_upgrade(state, player, *unit, i32::MAX) {
+                    gold += cost;
+                }
                 errors.push(OrderError {
                     index,
                     message: format!(
@@ -169,26 +188,6 @@ pub(crate) fn project_unit_orders_before_cities(
             *earlier += 1;
         }
         upgraded.push((*unit, to));
-    }
-    // Siege uses supply too: the purchases are counted after the upgrades, in list order.
-    for (index, order) in orders.iter().enumerate() {
-        let Order::UpgradeSiege { .. } = order else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        if let Some(need) = crate::resources::siege_need() {
-            let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(state, player, *earlier) {
-                errors.push(OrderError {
-                    index,
-                    message: format!("Siege: {}", units::lowercase_first(&reason)),
-                });
-                continue;
-            }
-            *earlier += 1;
-        }
     }
     // Upgrades and disbands resolve before city orders, so purchases see the resulting gold and supply.
     let disbanded: Vec<_> = orders

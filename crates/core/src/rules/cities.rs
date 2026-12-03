@@ -647,7 +647,7 @@ pub fn projected_raze_lost_aircraft(
 
 /// Mirror `rules::project_unit_orders_before_cities` on a `PlayerView`: apply valid unit-phase
 /// disbands, upgrades, and Siege purchases to `gold` and `spare_supply` before city orders run.
-fn apply_view_unit_orders_before_cities(
+pub(crate) fn apply_view_unit_orders_before_cities(
     view: &crate::view::PlayerView,
     orders: &[Order],
     gold: &mut i32,
@@ -661,9 +661,23 @@ fn apply_view_unit_orders_before_cities(
         .collect();
     let mut acted: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded: Vec<UnitId> = Vec::new();
-    let mut candidate_upgrades: Vec<(UnitId, UnitKind, Option<crate::resources::Resource>)> =
-        Vec::new();
-    let mut candidate_siege: Vec<UnitId> = Vec::new();
+    // Upgrades and Siege take Gold and supply together in list order, as they resolve: one
+    // refused for supply costs nothing.
+    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
+    let start_spare = &*spare_supply;
+    let mut take_supply = |need: Option<crate::resources::Resource>| {
+        let Some(res) = need else {
+            return true;
+        };
+        let earlier = taken.entry(res).or_default();
+        if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
+            return false;
+        }
+        *earlier += 1;
+        true
+    };
+    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
+    let mut sieged: Vec<UnitId> = Vec::new();
 
     for order in orders {
         let Some(id) = super::units::order_unit(order) else {
@@ -693,47 +707,24 @@ fn apply_view_unit_orders_before_cities(
             Order::UpgradeUnit { .. } => {
                 if let (Some(cost), Some(to)) = (u.upgrade_cost, u.upgrade_to)
                     && *gold >= cost
+                    && take_supply(u.upgrade_need)
                 {
                     *gold -= cost;
-                    candidate_upgrades.push((id, to, u.upgrade_need));
+                    upgraded.push((id, to));
                 }
             }
             Order::UpgradeSiege { .. } => {
                 if let Some(offer) = &u.siege_offer
                     && offer.blocker.is_none()
                     && *gold >= offer.price.total
+                    && take_supply(crate::resources::siege_need())
                 {
                     *gold -= offer.price.total;
-                    candidate_siege.push(id);
+                    sieged.push(id);
                 }
             }
             _ => {}
         }
-    }
-
-    let start_spare = spare_supply.clone();
-    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
-    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
-    for (id, to, need) in candidate_upgrades {
-        if let Some(res) = need {
-            let earlier = taken.entry(res).or_default();
-            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
-                continue;
-            }
-            *earlier += 1;
-        }
-        upgraded.push((id, to));
-    }
-    let mut sieged: Vec<UnitId> = Vec::new();
-    for id in candidate_siege {
-        if let Some(res) = crate::resources::siege_need() {
-            let earlier = taken.entry(res).or_default();
-            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
-                continue;
-            }
-            *earlier += 1;
-        }
-        sieged.push(id);
     }
 
     for (id, to) in upgraded {

@@ -3674,4 +3674,49 @@ mod tests {
         assert_eq!(s.cities[&near].population, 1);
         assert!(!events.iter().any(|e| matches!(e, Event::FlowerWars { .. })));
     }
+
+    /// The Walls bar soaks a hit first (`combat::city_hit`): an attack that leaves the city's HP
+    /// standing earns attack XP, not the "city defeated" XP, however large the raw damage.
+    #[test]
+    fn a_hit_the_walls_absorb_earns_attack_xp_only() {
+        let mut s = game(&[0, 1]);
+        let c = walled_city(&mut s, 1, hex(5, 3), 2);
+        s.cities.get_mut(&c).unwrap().hp = 30;
+        assert_eq!(s.cities[&c].walls_hp(), 100);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
+        let mut f = plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        assert_eq!(f.wall_percent, 50);
+        f.damage_to_defender = 50;
+        f.damage_to_attacker = 0;
+        let mut events = Vec::new();
+        apply_fights(&mut s, &[f], &mut events);
+        assert_eq!(s.cities[&c].hp, 30, "the Walls took the whole hit");
+        assert_eq!(s.units[&a].xp, data::XP_CITY_ATTACK as u32);
+    }
+
+    #[test]
+    fn attackers_of_a_walled_city_that_still_stands_earn_attack_xp() {
+        let mut s = game(&[0, 1]);
+        let c = walled_city(&mut s, 1, hex(5, 3), 2);
+        let ids = [
+            unit(&mut s, 0, UnitKind::Spearman, hex(4, 3)),
+            unit(&mut s, 0, UnitKind::Spearman, hex(6, 3)),
+            unit(&mut s, 0, UnitKind::Spearman, hex(5, 2)),
+        ];
+        let fights: Vec<Fight> = ids
+            .iter()
+            .map(|a| {
+                let mut f = plan_fight(&s, 1, *a, Target::City(c), FightKind::Melee);
+                f.damage_to_defender = 80;
+                f.damage_to_attacker = 0;
+                f
+            })
+            .collect();
+        let mut events = Vec::new();
+        apply_fights(&mut s, &fights, &mut events);
+        assert!(s.cities[&c].hp > 0, "the city still stands");
+        for a in ids {
+            assert_eq!(s.units[&a].xp, data::XP_CITY_ATTACK as u32);
+        }
+    }
 }
