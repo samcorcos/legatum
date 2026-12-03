@@ -1,7 +1,7 @@
 // Forests drawn as stands of painted trees (terrain/library/trees), scattered over the forest land as one
 // continuous wood rather than a sprite per hex. Points sit on a jittered world grid, so a forest crosses
-// hex edges without seams; the mix of species follows the land around it (pines by tundra and hills, scrub
-// by desert) and drifts in slow patches, so a wood reads as stands rather than a shuffled deck.
+// hex edges without seams. Each wood is one forest type chosen by its climate (forestType), and trees are sized
+// against the town art (a tree stands about twice a house).
 import type { Terrain } from '../types';
 import { HEX_SIZE, centerX, centerY, nearestTile, neighborIndex } from './grid';
 import { rnd } from './noise';
@@ -14,8 +14,8 @@ const small: HTMLImageElement[][] = [];
 const large: HTMLImageElement[][] = [];
 
 /** World px between tree points, and a tree's drawn height in world px. */
-const STEP = HEX_SIZE * 0.32;
-const TREE_H = HEX_SIZE * 0.6;
+const STEP = HEX_SIZE * 0.2;
+const TREE_H = HEX_SIZE * 0.36;
 
 export interface Tree { x: number; y: number; tile: number; group: number; sprite: number; scale: number; flip: boolean; rank: number }
 export interface Forest { trees: Tree[]; byTile: Map<number, number[]> }
@@ -77,28 +77,61 @@ function slow(x: number, y: number, cell: number, salt: number): number {
 
 const OPEN = new Set<Terrain>(['Grassland', 'Plains', 'Desert', 'Tundra']);
 
-/** Species weights (conifer, broadleaf, scrub, bare) for a forest tile, from the land around it. */
-function weights(i: number, inp: ForestInput): number[] {
-  const near: Terrain[] = [];
-  for (let e = 0; e < 6; e++) {
-    const j = neighborIndex(i, e, inp.w, inp.h);
-    const t = j >= 0 ? inp.terrainAt(j) : null;
-    if (t) near.push(t);
+/**
+ * Real woods are mostly one kind of tree: a forest type is a short list of similar species (group, sprite), and
+ * each place takes the type its climate suggests, read from the land within two hexes: spruce and fir by
+ * tundra and high ground, pine on the hill margins, oak and beech in the temperate lowlands, cypress, stone pine
+ * and olive where it turns dry, and scrub woodland by the desert.
+ */
+const C = 0, B = 1, SC = 2, BA = 3;
+const TYPES: [number, number][][] = [
+  /* boreal */ [[C, 0], [C, 2], [C, 5], [C, 7], [C, 9], [C, 11]],
+  /* pine */ [[C, 1], [C, 8], [C, 10]],
+  /* temperate */ [[B, 0], [B, 1], [B, 2], [B, 3], [B, 4], [B, 5], [B, 6], [B, 7], [B, 9], [B, 10], [B, 11]],
+  /* dry Mediterranean */ [[C, 3], [C, 4], [SC, 0], [SC, 1], [SC, 2]],
+  /* scrub woodland */ [[SC, 3], [SC, 4], [SC, 5], [SC, 6], [SC, 7], [SC, 8], [SC, 9], [SC, 10], [SC, 11], [BA, 2]],
+];
+/** The type a wood shades into at its fringe, as an occasional accent. */
+const ACCENT = [1, 0, 1, 4, 3];
+
+function forestType(i: number, inp: ForestInput): number {
+  const seen = new Set<number>([i]);
+  let ring = [i];
+  for (let step = 0; step < 2; step++) {
+    const next: number[] = [];
+    for (const a of ring) for (let e = 0; e < 6; e++) {
+      const j = neighborIndex(a, e, inp.w, inp.h);
+      if (j >= 0 && !seen.has(j)) { seen.add(j); next.push(j); }
+    }
+    ring = next;
   }
-  const n = (k: Terrain) => near.filter((t) => t === k).length;
-  const wt = [1, 2.2, 0.15, 0.05];
-  wt[0] += n('Tundra') * 1.6 + n('Mountains') * 0.8 + n('Hills') * 0.5;
-  wt[3] += n('Tundra') * 0.5;
-  wt[1] -= n('Tundra') * 0.35;
-  wt[2] += n('Desert') * 1.4 + n('Plains') * 0.45;
-  wt[1] -= n('Desert') * 0.2;
-  return wt.map((v) => Math.max(0.02, v));
+  let cold = 0, dry = 0, n = 0;
+  for (const j of seen) {
+    const t = inp.terrainAt(j);
+    if (!t || t === 'Ocean' || t === 'Coast') continue;
+    n++;
+    if (t === 'Tundra') cold += 1;
+    else if (t === 'Mountains') cold += 0.5;
+    else if (t === 'Hills') cold += 0.25;
+    else if (t === 'Desert') dry += 1;
+    else if (t === 'Plains') dry += 0.35;
+  }
+  n = Math.max(1, n);
+  const r = Math.floor(i / inp.w);
+  const lat = Math.abs(r / Math.max(1, inp.h - 1) - 0.5) * 2;
+  cold = cold / n + Math.max(0, lat - 0.75) * 1.5;
+  dry /= n;
+  if (cold > 0.3) return 0;
+  if (cold > 0.12 && cold >= dry) return 1;
+  if (dry > 0.45) return 4;
+  if (dry > 0.28) return 3;
+  return 2;
 }
 
 export function buildForest(inp: ForestInput): Forest {
   const { w, h } = inp;
   const trees: Tree[] = [];
-  const wcache = new Map<number, number[]>();
+  const tcache = new Map<number, number>();
   const R = HEX_SIZE;
   const maxX = centerX(w - 1, w) + R * 1.2;
   const maxY = centerY((h - 1) * w, w) + R;
@@ -130,16 +163,16 @@ export function buildForest(inp: ForestInput): Forest {
         p = (d - 0.55) * 0.9 * (0.4 + slow(x, y, R * 0.8, 822));
       } else continue;
       if (rnd(gx, gy, 813) > p) continue;
-      let wt = wcache.get(home);
-      if (!wt) { wt = weights(home, inp); wcache.set(home, wt); }
-      // Stands: a slow noise leans each patch towards one species before the per-tree draw.
-      const lean = slow(x, y, R * 1.6, 831);
-      const tilt = [wt[0] * (0.4 + 1.2 * lean), wt[1] * (1.6 - 1.2 * lean), wt[2], wt[3]];
-      const sum = tilt[0] + tilt[1] + tilt[2] + tilt[3];
-      let pick = rnd(gx, gy, 814) * sum;
-      let group = 0;
-      while (group < 3 && pick >= tilt[group]) { pick -= tilt[group]; group++; }
-      const sprite = Math.floor(rnd(gx, gy, 815) * COUNT[GROUPS[group]]);
+      // The type of the hex the tree stands in, read through a slight wobble so stands meet on a ragged line.
+      const wob = nearestTile(x + (slow(x, y, R * 0.7, 841) - 0.5) * R * 0.9, y + (slow(x, y, R * 0.7, 842) - 0.5) * R * 0.9, w, h);
+      const src = inp.terrainAt(wob) === 'Forest' ? wob : home;
+      let ty = tcache.get(src);
+      if (ty === undefined) { ty = forestType(src, inp); tcache.set(src, ty); }
+      if (rnd(gx, gy, 819) < 0.05) ty = ACCENT[ty];
+      // Within a stand one species leads; the rest of the type fills in around it.
+      const list = TYPES[ty];
+      const lead = Math.floor(slow(x, y, R * 1.4, 831) * list.length * 0.999);
+      const [group, sprite] = rnd(gx, gy, 814) < 0.5 ? list[lead] : list[Math.floor(rnd(gx, gy, 815) * list.length)];
       const scale = (0.82 + 0.36 * rnd(gx, gy, 816)) * (group === 2 ? 0.8 : group === 3 ? 0.95 : 1) * (home === i ? 1 : 0.85);
       trees.push({ x, y, tile: i, group, sprite, scale, flip: rnd(gx, gy, 817) < 0.5, rank: rnd(gx, gy, 818) });
     }

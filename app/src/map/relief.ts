@@ -296,7 +296,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
       stamp(Math.min(px, qx) - Rr, Math.min(py, qy) - Rr, Math.max(px, qx) + Rr, Math.max(py, qy) + Rr, (x, y) => {
         const t = tAt(x, y);
         const d = sd(x, y) / Rr;
-        return d >= 1 ? 0 : (h * (1 - t) + qh * t) * (0.93 - 0.12 * Math.sin(t * Math.PI)) * (1 - d) ** 1.15;
+        return d >= 1 ? 0 : (h * (1 - t) + qh * t) * (0.9 - 0.32 * Math.sin(t * Math.PI)) * (1 - d) ** 1.15;
       }, Rr, (x, y) => tAt(x, y) * len + i * 7.3, sd);
     }
   }
@@ -343,8 +343,8 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
   }
   blur(Hm, pw, ph, 0.5 * k);
 
-  // Light from the north-west; colour: rock with warm lights, cool shades and snow on the crests; hills as shade on their ground.
-  const lx = -0.6, ly = -0.65, lz = 0.85, ln = Math.sqrt(lx * lx + ly * ly + lz * lz), flat = lz / ln;
+  // Light from the upper left, as on the city art; colour: rock with warm lights, cool shades and snow on the crests; hills as shade on their ground.
+  const lx = -0.68, ly = 0.12, lz = 0.72, ln = Math.sqrt(lx * lx + ly * ly + lz * lz), flat = lz / ln;
   const g = S * 1.2 * k / 2;
   const rgba = new Uint8ClampedArray(n * 4);
   const rock = new Uint8ClampedArray(n * 4);
@@ -386,7 +386,57 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     rgba[o] = r; rgba[o + 1] = gg; rgba[o + 2] = bb; rgba[o + 3] = a * 255;
     rock[o] = rock[o + 1] = rock[o + 2] = 255; rock[o + 3] = am * 255;
   }
-  return { x0, y0, w: pw, h: ph, scale: k, rgba, rock, tiles, sig };
+  return project(rgba, rock, Ht, pw, ph, k, x0, y0, tiles, sig);
+}
+
+/** World px a full-height peak rises on screen: the oblique view the towns are drawn in. */
+const LIFT = S * 0.95;
+
+/**
+ * Stand the relief up in the towns' oblique view: each pixel rises by its height, nearer (lower) ground hides
+ * what stands behind it, and the steep faces this exposes fill down to the ground in front. A ridge seen
+ * against land well behind it gets a faint darker edge, so silhouettes read at a distance.
+ */
+function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Array, pw: number, ph: number, k: number, x0: number, y0: number, tiles: number[], sig: string): ReliefPatch {
+  const lp = Math.ceil(LIFT * k);
+  const oh = ph + lp;
+  const out = new Uint8ClampedArray(pw * oh * 4);
+  const orock = new Uint8ClampedArray(pw * oh * 4);
+  const src = new Int32Array(pw * oh).fill(-1);
+  for (let px = 0; px < pw; px++) {
+    let top = oh;
+    // The pixel last drawn (in front): a steep face blends from this pixel down to it, not a streak of one colour.
+    let prev = -1;
+    for (let py = ph - 1; py >= 0; py--) {
+      const p = py * pw + px;
+      if (rgba[p * 4 + 3] === 0) { prev = -1; continue; }
+      const sy = Math.round(py + lp - Ht[p] * lp);
+      if (sy >= top) continue;
+      const i = p * 4, f = prev >= 0 ? prev * 4 : i, span = Math.max(1, top - sy);
+      for (let y = Math.max(0, sy); y < top; y++) {
+        const q = y * pw + px;
+        const o = q * 4, t = prev >= 0 ? (y - sy) / span : 0;
+        out[o] = rgba[i] + (rgba[f] - rgba[i]) * t;
+        out[o + 1] = rgba[i + 1] + (rgba[f + 1] - rgba[i + 1]) * t;
+        out[o + 2] = rgba[i + 2] + (rgba[f + 2] - rgba[i + 2]) * t;
+        out[o + 3] = rgba[i + 3] + (rgba[f + 3] - rgba[i + 3]) * t;
+        orock[o] = orock[o + 1] = orock[o + 2] = 255; orock[o + 3] = rock[i + 3] + (rock[f + 3] - rock[i + 3]) * t;
+        src[q] = py;
+      }
+      top = sy;
+      prev = p;
+    }
+  }
+  // Silhouette: the top pixel of a face that stands well in front of what shows above it.
+  const gap = 6 * k;
+  for (let y = 1; y < oh; y++) for (let x = 0; x < pw; x++) {
+    const q = y * pw + x, a = src[q], b = src[q - pw];
+    if (a < 0 || orock[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.12) continue;
+    if (b >= 0 && a - b < gap) continue;
+    const o = q * 4;
+    out[o] *= 0.72; out[o + 1] *= 0.72; out[o + 2] *= 0.74;
+  }
+  return { x0, y0: y0 - lp / k, w: pw, h: oh, scale: k, rgba: out, rock: orock, tiles, sig };
 }
 
 /** Texels of the rock detail tile per world unit: finer than the closest zoom, so the detail stays crisp. */
