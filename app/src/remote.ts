@@ -120,7 +120,7 @@ export function joinCodeToSend(): string | undefined {
 }
 
 /** Error codes after which this connection must not retry by itself: the player acts first. */
-export const GIVE_UP_CODES: ReadonlySet<string> = new Set(['join_code_needed', 'wrong_join_code', 'too_many_codes', 'removed']);
+export const GIVE_UP_CODES: ReadonlySet<string> = new Set(['join_code_needed', 'wrong_join_code', 'join_code_busy', 'too_many_codes', 'removed']);
 
 export function setServerBase(base: string) {
   serverBaseUrl = base.replace(/\/+$/, '');

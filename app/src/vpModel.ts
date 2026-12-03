@@ -5,13 +5,12 @@
 //
 // No suggestions: this model has no routes, no "fastest", no ranked next points. It says what is
 // held, by whom, and what each empire's public number is.
-import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView, UnitView } from './types';
+import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
 import {
   BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
 } from './data';
 import { roman } from './brand/roman';
-import { isBarbarian } from './barbarians';
 import { cappedGoalLabel } from './ui/goalText';
 import { empireOfPlayer, livingPlayers, unmetTeam } from './empires';
 
@@ -50,8 +49,7 @@ export interface EraObjective {
   /** Empires that scored the era with this objective (public). */
   scorers: PlayerId[];
   /** The viewer's own progress (only for eras entered, plus the next one). */
-  mine?: { current: number; target: number; ready?: boolean | null;
-    countBaseline?: number; countTotal?: number; countingSinceTurn?: number; restartEras?: number[] };
+  mine?: { current: number; target: number; ready?: boolean | null };
 }
 
 /** An era as a way to score: its World Age card, who has entered it, and the viewer's standing in it. */
@@ -93,7 +91,7 @@ export interface Source {
   privacy?: string;
   /** Your own progress where only you can see it. */
   progress?: Progress;
-  /** A held goal (Byzantium's Heir, Mongols's Yam Relay Station): whoever holds the item scores it, so `owners` are the holders, not the faction. */
+  /** A held goal (Mongols's Yam Relay Station, India's Imperial Diwan): whoever holds the item scores it, so `owners` are the holders, not the faction. */
   held?: boolean;
   /** Held goals: who holds the item now, and where it stands when the viewer can place it (public facts only). */
   holdNote?: string;
@@ -194,22 +192,6 @@ const ERA_ICON = 'milestone-six-techs';
 /** An era shows in the race once some empire has entered or scored it; a future era nobody has reached is only on the objectives sheet. */
 const eraInRace = (s: Source) => s.owners.length > 0 || (s.era?.entered.length ?? 0) > 0;
 
-/** Who holds a source, in words: "Yours", "Nobody yet", "Not yet", a name, "2 empires". */
-export function ownWords(model: Pick<VpModel, 'empires'>, s: Source): string {
-  const short = (name: string) => (name.length > 11 ? name.split(' ')[0] : name);
-  if (s.own === 'open') return s.kind === 'goal' ? (s.held ? 'Nobody yet' : 'Not yet') : 'Nobody yet';
-  if (s.kind === 'goal' && s.held) return s.own === 'mine' ? 'Yours · held' : short(model.empires.find((x) => x.id === s.owners[0])!.name);
-  if (s.kind === 'goal') return s.own === 'mine' ? 'Yours · done' : 'Done';
-  if (s.kind === 'era' && s.own === 'mine' && s.owners.length === 1 && s.owners[0] === model.empires.find((e) => e.isMe)?.id) return 'Scored';
-  // A shared work names its holders: "You and Mongols", "Yours and 2 more", "Mongols, Byzantium", "5 empires".
-  const names = s.owners.map((id) => model.empires.find((x) => x.id === id)!).sort((a, b) => Number(b.isMine) - Number(a.isMine));
-  if (s.own === 'mine') {
-    if (names.length === 1) return 'Yours';
-    return names.length === 2 ? `You and ${short(names[1].name)}` : `Yours and ${names.length - 1} more`;
-  }
-  return names.length === 1 ? short(names[0].name) : names.length === 2 ? `${short(names[0].name)}, ${short(names[1].name)}` : `${names.length} empires`;
-}
-
 export function buildVpModel(view: PlayerView): VpModel {
   const me = view.me;
   const alive = livingPlayers(view);
@@ -272,9 +254,7 @@ export function buildVpModel(view: PlayerView): VpModel {
     const owners = [...new Set(scored.map((x) => x.player))];
     const objectives: EraObjective[] = ev.objectives.map((o) => {
       const pr = progress.find((x) => x.era === ev.era && x.slot === o.slot);
-      const accounting = view.objective_accounting?.find((x) => x.era === ev.era && x.slot === o.slot);
-      return { slot: o.slot, family: o.family, kind: o.objective.kind, text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready,
-        countBaseline: accounting?.baseline, countTotal: accounting?.total, countingSinceTurn: accounting?.counting_since_turn, restartEras: accounting?.restart_eras } : undefined };
+      return { slot: o.slot, family: o.family, kind: o.objective.kind, text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
     });
     const info: EraInfo = {
       era: ev.era, eraName: ev.name, entered: ev.entered_by.filter(isAlive), objectives,
@@ -376,18 +356,8 @@ function ownGoalProgress(view: PlayerView): Progress | undefined {
   return g ? { value: g.value, target: g.target, label: cappedGoalLabel(g.label) } : undefined;
 }
 
-/** The Byzantium `of`'s Heir: his position is public, so he is in every view, in fog too. */
-function visibleHeir(view: PlayerView, of: PlayerId): UnitView | undefined {
-  return view.units.find((u) => u.kind === 'HeirToTheThrone' && u.heir_of === of);
-}
-
-/** Where a held goal's item stands, when the viewer can place it: the Heir's tile (public every turn; `seen` says whether it is in sight now); the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
-function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string; barbarian?: boolean } | undefined {
-  if (faction === 'Byzantium') {
-    const heir = visibleHeir(view, of);
-    const t = heir && view.tiles[heir.pos.r * view.width + heir.pos.q];
-    return heir ? { pos: heir.pos, seen: t?.visible ?? true, barbarian: isBarbarian(heir.owner) } : undefined;
-  }
+/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
+function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string } | undefined {
   if (faction === 'Mongols') {
     const hall = view.courier_halls?.find((h) => h.of === of);
     const city = hall && view.cities.find((c) => c.id === hall.city);
@@ -426,17 +396,5 @@ function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], a
     if (!holders.length) return `No ${title} stands.`;
     return `${names} ${verb} the ${title}${at?.city ? ` in ${at.city}` : ''}.`;
   }
-  const who = holders.length ? `${names} ${verb} the Heir` : at?.barbarian ? 'Barbarians hold the Heir: nobody scores until the camp is cleared' : 'Nobody holds the Heir now';
-  return `${who}${at ? (at.seen ? ' · in view' : ' · out of sight') : ''}`;
-}
-
-/** Your own Heir goal in one line (the Byzantium has no count to show): who holds him now, or that nobody does. Null for any other faction. */
-export function ownHeirLine(view: PlayerView): string | null {
-  const me = view.players.find((p) => p.id === view.me);
-  if (!me || me.faction !== 'Byzantium') return null;
-  const holders = view.players.filter((p) => p.alive && p.vp_sources.some(([src]) => src.kind === 'FactionGoal' && src.of === me.id)).map((p) => p.id);
-  const heir = visibleHeir(view, me.id);
-  if (holders.length) return `The Heir: alive, held by ${holders.map((h) => (h === me.id ? 'you' : empireOfPlayer(view, h))).join(' and ')}`;
-  if (heir && isBarbarian(heir.owner)) return 'The Heir: alive, held by barbarians (nobody scores)';
-  return 'The Heir: nobody holds him (not trained, or lost)';
+  return holders.length ? `${names} ${verb} it` : 'Nobody holds it now';
 }

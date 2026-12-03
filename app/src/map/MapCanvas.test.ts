@@ -398,6 +398,21 @@ it('touch still selects an empty owned city when no unit is selected', () => {
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
+it('clicking an occupation-locked garrison never enters unit selection and shows the toast notice', () => {
+  vi.useFakeTimers(); capture();
+  const { unit, city } = selectSpearmanByCity();
+  const view = structuredClone(useGame.getState().views![0]);
+  const locked = view.units.find((u) => u.id === unit.id)!;
+  locked.pos = city.pos;
+  locked.occupation_lock = 1;
+  act(() => {
+    useGame.setState({ views: [view], selection: null, error: null });
+  });
+  tap(city.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+  expect(useGame.getState().error).toMatch(/ is occupying .+ while you are at War with .+ and cannot be given orders until Peace or their elimination\.$/);
+});
+
 it('desktop hover keeps the city selection affordance and right-click still orders a garrison move', () => {
   vi.useFakeTimers();
   const { unit, city } = selectSpearmanByCity();

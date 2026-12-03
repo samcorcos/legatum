@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTracks, leadingRival, vpProgress, vpTicks } from './vp';
+import { buildTracks, vpProgress } from './vp';
 import type { PlayerPublic, TeamStanding } from './types';
 
 const player = (id: number, team: number, alive = true): PlayerPublic => ({
@@ -53,13 +53,6 @@ describe('VP track', () => {
     });
     expect(t.map((r) => r.rank)).toEqual([1, 1, 3]);
     expect(t.map((r) => r.team)).toEqual([1, 2, 0]);
-  });
-
-  it('finds the leading rival and draws one tick per VP', () => {
-    const t = buildTracks({ standings, players, team: 0 });
-    expect(leadingRival(t)?.team).toBe(1);
-    expect(vpTicks(10)).toHaveLength(9);
-    expect(vpTicks(10)[0]).toBeCloseTo(0.1);
   });
 });
 

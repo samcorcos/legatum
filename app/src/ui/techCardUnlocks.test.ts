@@ -12,7 +12,7 @@ const icons = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction = '
 
 describe('tech card effect icons', () => {
   it('draw the building, unit or yield an effect names', () => {
-    expect(icons('Irrigation')).toEqual(['yield-food']);
+    expect(icons('Irrigation')).toEqual(['yield-food', 'yield-food']);
     expect(icons('CodeOfLaws')).toEqual(['effect-insight']);
     // The Phalangite is an item on the view's unlock list; the upgrade and Siege lines are effects.
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
@@ -58,8 +58,8 @@ describe('tech card effect icons', () => {
     // The Mongols buy Siege from the Medieval era, so their cards carry the Siege lines too.
     expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege covers Walls up to level III', 'Knights can upgrade to Cuirassiers']);
     expect(techCardUnlocks(research, 'Metallurgy', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level III', 'Knights can upgrade to Cuirassiers']);
-    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level II', '+1 Production for each Workshop, Forge and Factory', 'Composite Archers can upgrade to Crossbowmen']);
-    expect(icons('Machinery')).toEqual(['ui-siege', 'building-workshop', 'unit-compositearcher']);
+    expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege covers Walls up to level II', '+1 Production for each Workshop, Forge and Factory', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
+    expect(icons('Machinery')).toEqual(['ui-siege', 'building-workshop', 'building-mill', 'unit-compositearcher']);
   });
 });
 
@@ -99,8 +99,8 @@ describe('faction-accurate tech cards', () => {
     const noBenefit = new Set<string>(['Egypt BronzeWorking', 'Aztecs Chivalry']);
     // Egypt's cards drop the lines that only add Production.
     expect(techCardUnlocks(research, 'Masonry', 'Egypt')).toEqual([]);
-    // ...and its building and wonder tiles drop their Production yield (the Pyramids' +1 Production).
-    const pyramids = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'Pyramids' }, name: 'Pyramids', cost: 240, buy_cost: null,
+    // ...and its building and wonder tiles drop their Production yield (the Marib Dam' +1 Production).
+    const pyramids = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'MaribDam', cost: 240, buy_cost: null,
       yields: { food: 0, production: 1, gold: 0, science: 0 }, city_strength: 0, unit_strength: 0, upgrade_cost: null }] } as unknown as ResearchView;
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
@@ -127,7 +127,7 @@ describe('a tech card states a unit once', () => {
     expect(card.map((u) => u.label)).toEqual(['Stealth Bomber', 'Stealth Fighter', 'Hangars hold 3 aircraft']);
     const row = (name: string) => card.find((u) => u.label === name)!;
     expect([row('Stealth Fighter').strength, ...row('Stealth Fighter').notes]).toEqual([ranged('StealthFighter'), 'strikes 7 tiles, guards 5', 'uses Silicon']);
-    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes 20 tiles; only Stealth Fighters stop it', 'uses Silicon']);
+    expect([row('Stealth Bomber').strength, ...row('Stealth Bomber').notes]).toEqual([ranged('StealthBomber'), 'strikes and scouts anywhere on the map; only Stealth Fighters stop it', 'uses Silicon']);
     expect([row('Stealth Fighter').upgradeFrom, row('Stealth Bomber').upgradeFrom]).toEqual(['Jet Fighter', 'Jet Bomber']);
     expect(card.some((u) => /can upgrade/.test(u.label))).toBe(false);
   });
@@ -136,7 +136,7 @@ describe('a tech card states a unit once', () => {
     expect(techCardUnlocks(research, 'StealthTechnology', 'India').map((u) => u.label)).toEqual([
       'Stealth aircraft use Silicon instead of Oil', 'Hangars hold 3 aircraft',
       'Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city',
-      'Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them',
+      'Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them',
     ]);
   });
 
@@ -148,5 +148,15 @@ describe('a tech card states a unit once', () => {
         for (const name of names) expect(rule.label, `${faction} ${tech}: "${rule.label}" repeats ${name}`).not.toMatch(new RegExp(`\\b${name}`));
       }
     }
+  });
+});
+
+describe('a wonder this empire can never build', () => {
+  const pyramids = (locked_note: string | null) => ({ unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'Marib Dam', yields: {}, locked_note }] } as unknown as ResearchView);
+  it('leads the card while it is open, and not once it is closed to this empire', () => {
+    expect(techCardUnlocks(pyramids(null), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')?.wonder).toBe(true);
+    const closed = techCardUnlocks(pyramids('This empire has already completed its world wonder.'), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')!;
+    expect(closed.wonder).toBe(false);
+    expect(closed.locked).toBe('This empire has already completed its world wonder.');
   });
 });

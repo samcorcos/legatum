@@ -131,3 +131,31 @@ it('names opted-in decadence in the Gold summary', () => {
   expect(document.querySelector('[data-testid="overreach-note"]')).toBeNull();
   expect(document.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`are cut by ${decadencePercent(100, { decadenceSlope: 45 })}%`);
 });
+
+it('counts the last turn before the limit in the singular', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.turn = 299; view.turn_limit = 300;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  act(() => (container.querySelector('.turn') as HTMLElement).click());
+  expect(document.body.textContent).toContain('1 turn until turn 300,');
+});
+
+it('shows a Post-victory badge and hides the turn limit when continuing after victory', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.turn = 295;
+  view.turn_limit = 300;
+  view.continued_after_victory = true;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid="continued-badge"]')?.textContent).toBe('Post-victory');
+  expect(container.querySelector('[data-testid="turn-of"]')).toBeNull();
+});
+
+it('explains era advancement in the era chip tooltip without the removed strict gate', () => {
+  act(() => root.render(<TopBar />));
+  act(() => (container.querySelector('.era-chip-tip') as HTMLElement).click());
+  const text = [...document.querySelectorAll('.tip-pinned')].map((el) => el.textContent ?? '').join('\n');
+  expect(text).toContain('Finishing all technologies in this era enters the next era.');
+  expect(text).not.toMatch(/only this era.s technologies can be researched/i);
+});

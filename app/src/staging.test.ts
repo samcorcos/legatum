@@ -435,3 +435,13 @@ it('waits for the timer setting to be acknowledged and hydrates it for guests', 
   expect(settingsAcknowledged(edited, edited, st)).toBe(true);
   expect(lobbyFromStaging(st).turnTimerSeconds).toBe(120);
 });
+
+it('acknowledges the host by the name the room stores, so a double space or an emoji with a joiner still matches', () => {
+  for (const [typed, stored] of [['Ada  Lovelace', 'Ada Lovelace'], ['👩‍💻 Kim', '👩💻 Kim'], [' Ada\tLovelace ', 'Ada Lovelace'], ['​', 'Player']]) {
+    const st = room();
+    st.config.seats[0] = { ...st.config.seats[0], name: typed };
+    st.occupants[0] = { name: stored, faction: st.config.seats[0].faction, connected: true, ready: true, is_host: true };
+    const config = { ...st.config, seed: st.seed! };
+    expect(settingsAcknowledged(config, config, st)).toBe(true);
+  }
+});

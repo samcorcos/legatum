@@ -29,7 +29,7 @@ for (const viewport of [{ width: 1024, height: 1366 }]) {
       await expect(page.getByTestId('turn-number')).toHaveText('1');
       await page.getByRole('button', { name: /^Research/ }).click();
       await page.evaluate(() => { window.__feelLog = []; });
-      await page.locator('.era-card[data-tech="Irrigation"]').getByTestId('research-now').tap();
+      await page.locator('.tree-node[data-tech="Irrigation"]').tap();
       await expect.poll(() => page.evaluate(() => window.__feelLog?.map((e) => e.name))).toEqual(['queue']);
       await page.getByRole('button', { name: 'Close research', exact: true }).tap();
       await expect.poll(() => page.evaluate(() => performance.now() - window.__feelLog!.at(-1)!.at)).toBeGreaterThanOrEqual(80);

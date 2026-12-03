@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS, RULES, techCardEffectsFor } from './data';
 import type { BuildingKind, ImprovementKind, TechId } from './types';
-import { buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
+import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
 
 const BUILDINGS = Object.keys(RULES.buildingNames) as BuildingKind[];
-const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine'];
+const IMPROVEMENTS: ImprovementKind[] = ['Farm', 'Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'];
 const TECHS = RULES.techOrder as TechId[];
 
 /** Every painting the full set must have: each building, each faction replacement, each improvement
  * and its upgrade, and every effect line that is not a unit or improvement upgrade. */
+/** Pieces whose painting is owed: empty once every building, unique building, and wonder is painted. */
+const OWED = new Set<string>();
+
 function expectedSlugs() {
   const slugs = new Set<string>();
-  for (const b of BUILDINGS) {
+  // The wonders still owed a painting (UNPAINTED_WONDERS) draw their icon until it lands; nothing else may be missing.
+  for (const b of BUILDINGS.filter((b) => !UNPAINTED_WONDERS.includes(b))) {
     slugs.add(buildingArtSlug(b));
     for (const f of FACTIONS) slugs.add(buildingArtSlug(b, f));
   }
@@ -20,7 +24,7 @@ function expectedSlugs() {
     const art = effectArtSlugOrUnit(t, label);
     if (art && 'slug' in art) slugs.add(art.slug);
   }
-  return [...slugs].sort();
+  return [...slugs].filter((s) => !OWED.has(s)).sort();
 }
 
 describe('unlock art lookup', () => {
@@ -32,6 +36,8 @@ describe('unlock art lookup', () => {
     expect(buildingArtSlug('Forge', 'Germany')).toBe('building-forge-germany');
     expect(buildingArtSlug('Library', 'Byzantium')).toBe('building-library');
     expect(improvementArtSlug('Farm', true)).toBe('improvement-irrigated-farm');
+    expect(improvementArtSlug('LumberMill')).toBe('improvement-lumber-mill');
+    expect(improvementArtSlug('Aquaculture')).toBe('improvement-aquaculture');
     expect(improvementArtSlug('SaltpetreWorks')).toBe('improvement-saltpetre-works');
     expect(improvementArtSlug('OilWell')).toBe('improvement-oil-well');
     expect(improvementArtSlug('QuartzMine')).toBe('improvement-quartz-mine');
@@ -75,5 +81,9 @@ describe('unlock art lookup', () => {
       return url && url.includes(`${slug}-${size}`) ? [] : [`${slug}-${size}`];
     }));
     expect(missing).toEqual([]);
+  });
+
+  it('lists only pieces still unpainted as owed', () => {
+    for (const slug of OWED) expect(slugUrl(slug, 64), slug).toBeNull();
   });
 });

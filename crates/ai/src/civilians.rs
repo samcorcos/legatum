@@ -2045,6 +2045,7 @@ impl Planner<'_> {
             }
             value -= self.founding_survival_cost(value, founding_damage);
             value += self.land_contest_value(h, value);
+            value += self.science_land_contest_value(h, value);
             value += self.site_strategy_value(h, value, s);
             if self.settler_safety() {
                 // A captured Settler denies us a city and gives the captor one. Exposure is a
@@ -2223,6 +2224,42 @@ impl Planner<'_> {
             return 0;
         }
         value * gene / 100 * (reach + 1 - d) / reach
+    }
+
+    /// Bounded expansion-denial bonus for a safe, reachable site inside a scaling science
+    /// rival's Settler reach (e.g., wide Athens before its Lyceums finish). Keeps existing
+    /// site-quality, travel, and Settler-safety checks intact and caps the bonus at 35% of
+    /// `value` so detours never displace a clearly stronger core city.
+    pub(crate) fn science_land_contest_value(&self, site: Hex, value: i32) -> i32 {
+        if self.decisions.science_containment == 0
+            || !self.hard_defense()
+            || value <= 0
+            || self.ctx.own_cities.is_empty()
+        {
+            return 0;
+        }
+        let v = self.view();
+        let Some((d, owner, reach, pressure)) = v
+            .cities
+            .iter()
+            .filter(|c| !c.owner.is_barbarian() && !v.same_team(v.me, c.owner))
+            .filter_map(|c| {
+                let d = c.pos.distance(site);
+                let reach = 2 * v.rule_experiments.min_city_gap(v.faction_of(c.owner)) + 2;
+                if d > reach {
+                    return None;
+                }
+                let pressure = crate::threat::science_pressure(v, v.team_of(c.owner)).total();
+                (pressure >= crate::threat::SCIENCE_PRESSURE_SITE_FLOOR)
+                    .then_some((d, c.owner, reach, pressure))
+            })
+            .min_by_key(|&(d, owner, _, pressure)| (d, std::cmp::Reverse(pressure), owner.0))
+        else {
+            return 0;
+        };
+        let _ = owner;
+        let bonus_percent = (pressure * 35 / 100).clamp(0, 35);
+        value * bonus_percent / 100 * (reach + 1 - d) / reach
     }
 
     /// Diagnostics: the evidence behind a border-risk verdict on `site` (the unseen tiles that
@@ -2497,13 +2534,22 @@ impl Planner<'_> {
         // An empire that knows nowhere to settle needs its Scouts' eyes on the land, not on
         // a neighbour: sentry duty from the first turns kept a one-city empire from ever
         // seeing a site (gene `sentry_needs_sites`).
-        if !self.scouts_needed_for_sites()
-            && !(self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0)
-        {
+        let need_sites = self.scouts_needed_for_sites();
+        let sparta_opening =
+            self.sparta_opening_seeking() && self.decisions.sparta_center_search > 0;
+        let defer_passive_sentry = !need_sites && !sparta_opening && self.scouts_needed_for_recon();
+        if !need_sites && !sparta_opening {
             self.watch_approaches(&scouts);
-            self.post_sentry(&scouts);
+            self.post_sentry(
+                &scouts,
+                if defer_passive_sentry {
+                    SentryMode::ActiveOnly
+                } else {
+                    SentryMode::All
+                },
+            );
         }
-        for s in scouts {
+        for s in &scouts {
             if self.has_acted(s.id) {
                 continue;
             }
@@ -2513,24 +2559,27 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            match self
+            if let Some(t) = self
                 .busy_leader_scout_target(s)
                 .or_else(|| self.primitive_scout_target(s))
                 .or_else(|| self.choose_frontier(s, &targets))
             {
-                Some(t) => {
-                    targets.push(t);
-                    // MoveUnit carries a destination, not our safe route. Reuse army
-                    // approach waypoints so resolution cannot shortcut through a sighting.
-                    let to = self.campaign_approach(s, t).unwrap_or(s.pos);
-                    self.move_or_hold(s, to);
-                }
-                // A temporarily unsafe frontier is still work to revisit after clearance or
-                // expiry. Scouts cost no upkeep, so one with nothing to explore just waits;
-                // disbanding it would save nothing and give away its sight.
-                None => {
-                    self.unit_order(s.id, Order::SkipUnit { unit: s.id });
-                }
+                targets.push(t);
+                // MoveUnit carries a destination, not our safe route. Reuse army
+                // approach waypoints so resolution cannot shortcut through a sighting.
+                let to = self.campaign_approach(s, t).unwrap_or(s.pos);
+                self.move_or_hold(s, to);
+            }
+        }
+        if defer_passive_sentry {
+            self.post_sentry(&scouts, SentryMode::PassiveOnly);
+        }
+        // A temporarily unsafe frontier is still work to revisit after clearance or
+        // expiry. Scouts cost no upkeep, so one with nothing to explore just waits;
+        // disbanding it would save nothing and give away its sight.
+        for s in scouts {
+            if !self.has_acted(s.id) {
+                self.unit_order(s.id, Order::SkipUnit { unit: s.id });
             }
         }
     }
@@ -2543,6 +2592,27 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() < 4
             && !self.ctx.frontier.is_empty()
             && self.count_good_sites(1) == 0
+    }
+
+    /// Gene `scout_recon_before_passive_sentry` (default 0, opt-in): when enabled, an
+    /// unexplored frontier remains, and at least one living rival still has cities whose
+    /// locations are unknown in our `PlayerView`, passive sentry posts yield to exploration
+    /// first (active border/war threats still claim sentries before exploring).
+    fn scouts_needed_for_recon(&self) -> bool {
+        if !self.hard_defense()
+            || self.decisions.scout_recon_before_passive_sentry == 0
+            || self.ctx.frontier.is_empty()
+        {
+            return false;
+        }
+        let v = self.view();
+        v.players
+            .iter()
+            .filter(|p| p.alive && !v.same_team(v.me, p.id) && p.cities > 0)
+            .any(|p| {
+                let known = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
+                known < p.cities
+            })
     }
 
     /// Explore toward a unit we actually saw from the public leader's other war. A city
@@ -2752,13 +2822,48 @@ impl Planner<'_> {
         }
     }
 
+    /// True when a watched neighbour poses an active threat that warrants holding a sentry
+    /// post even while other living rivals still have unknown cities to locate.
+    fn active_sentry_threat(
+        &self,
+        p: &legatum_core::view::PlayerPublic,
+        assessment: Option<&crate::opponents::OpponentAssessment>,
+    ) -> bool {
+        let v = self.view();
+        if v.at_war(v.me, p.id) {
+            return true;
+        }
+        let spear = legatum_core::data::unit_stats(UnitKind::Spearman).strength;
+        if assessment.is_some_and(|r| {
+            r.border_strength >= 2 * spear || r.border_strength_change >= spear / 2
+        }) {
+            return true;
+        }
+        if v.units.iter().any(|u| {
+            u.owner == p.id
+                && u.military
+                && u.kind != UnitKind::Scout
+                && self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .any(|c| c.pos.distance(u.pos) <= 8)
+        }) {
+            return true;
+        }
+        self.ctx.own_cities.len() < 4
+            && assessment.is_some_and(|r| r.rush_capable)
+            && v.army_of(p.id) > v.army_of(v.me)
+            && crate::opportunity::legal_declaration(v, p.team)
+    }
+
     /// Hard next to a rusher (`OpponentAssessment::aggressive_neighbor`: rush-capable by its
     /// public rules within striking range, or massing at our border, or a declarer of wars):
     /// one Scout stands sentry on the tile we may enter that is closest to its city nearest us,
     /// so its army is seen while it gathers and the border readiness (Walls, a shooter, the
     /// defended expansion) starts in time (user, 2026-10-07: "I park my scout around their
     /// cities to get visibility on their troop movements... to get an early warning").
-    fn post_sentry(&mut self, scouts: &[&UnitView]) {
+    fn post_sentry(&mut self, scouts: &[&UnitView], mode: SentryMode) {
         if !self.hard_defense() || self.decisions.sentry == 0 {
             return;
         }
@@ -2790,10 +2895,8 @@ impl Planner<'_> {
             .iter()
             .filter(|p| p.alive && !v.same_team(v.me, p.id))
         {
-            let rusher = model
-                .rivals
-                .get(&p.id)
-                .is_some_and(|r| r.aggressive_neighbor());
+            let assessment = model.rivals.get(&p.id);
+            let rusher = assessment.is_some_and(|r| r.aggressive_neighbor());
             let Some(c) = v
                 .cities
                 .iter()
@@ -2803,7 +2906,15 @@ impl Planner<'_> {
                 continue;
             };
             let d = nearest(&c);
-            if rusher || self.decisions.sentry >= 2 && d <= crate::opponents::NEIGHBOR_RADIUS {
+            if !(rusher || self.decisions.sentry >= 2 && d <= crate::opponents::NEIGHBOR_RADIUS) {
+                continue;
+            }
+            let include = match mode {
+                SentryMode::All => true,
+                SentryMode::ActiveOnly => self.active_sentry_threat(p, assessment),
+                SentryMode::PassiveOnly => !self.active_sentry_threat(p, assessment),
+            };
+            if include {
                 watched.push((!rusher, d, c.pos));
             }
         }
@@ -3146,6 +3257,13 @@ impl Planner<'_> {
 
 /// How far from the watched city a sentry post may be (`post_sentry`).
 const SENTRY_RADIUS: i32 = 6;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SentryMode {
+    All,
+    ActiveOnly,
+    PassiveOnly,
+}
 
 #[cfg(test)]
 mod timeout_tests {

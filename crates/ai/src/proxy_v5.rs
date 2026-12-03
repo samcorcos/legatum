@@ -600,9 +600,21 @@ impl Plan<'_> {
                             50
                         }
                     }
-                    StarFort | GreatLibrary | Pyramids | HagiaSophia | EiffelTower
-                    | IterFusionReactor | RoyalArsenal | GrandBazaar | YamRelayStation
-                    | ImperialDiwan | Roadworks | AirDefence => -200,
+                    StarFort
+                    | GreatLibrary
+                    | MaribDam
+                    | GrandCanal
+                    | HighlandParkFordPlant
+                    | Fab18
+                    | SuezCanal
+                    | VenetianArsenal
+                    | BletchleyPark
+                    | KennedySpaceCenter
+                    | YamRelayStation
+                    | ImperialDiwan
+                    | Roadworks
+                    | AirDefence
+                    | WallsOfConstantinople => -200,
                     ResearchLab => 520,
                     Factory => 440,
                     Agoge => 80,

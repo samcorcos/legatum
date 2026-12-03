@@ -72,7 +72,6 @@
 .alarm-screen.ally .alarm-rays { background: repeating-conic-gradient(from 6deg, #d9ac4055 0deg 5deg, transparent 5deg 20deg); }
 
 .alarm-title { grid-area: title; align-self: end; min-width: 0; padding-top: 6px; }
-.alarm-kicker { font: 700 11px/1.4 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--alarm-ink); }
 .alarm-title h1 {
   margin: 4px 0 2px; font: var(--display-weight) clamp(30px, 4.4vw, 58px)/1.02 var(--display);
   color: var(--alarm-ink); letter-spacing: .005em; text-wrap: balance; overflow-wrap: anywhere;
@@ -145,7 +144,6 @@
   .alarm-crests.portraits { --pw: 96px; --ph: 120px; }
   .alarm-crests.portraits.pair { --pw: 72px; --ph: 90px; }
   .alarm-banner { top: -18px; bottom: 0; }
-  .alarm-kicker { margin-top: 10px; }
   .alarm-crest .player-badge { width: 22px; height: 22px; font-size: 12px; }
   .alarm-title { align-self: start; padding: 0; }
   .alarm-title h1 { font-size: 32px; }

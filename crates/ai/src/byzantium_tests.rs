@@ -1,7 +1,7 @@
 //! Byzantium's Buy a city and the fall of Constantinople, both sides (`byzantium.rs`).
 use crate::fixture::{ENEMY, ME, ViewBuilder, off};
 use crate::scripted::Planner;
-use legatum_core::buy_city::{self, CapitalFallView, CityBuyView, CityOfferView};
+use legatum_core::buy_city::{CapitalFallView, CityBuyView};
 use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
 use legatum_core::view::PlayerView;
 use legatum_core::{Breakdown, CityId, Faction, Order, PlayerId, ProductionItem, UnitId, UnitKind};
@@ -40,29 +40,6 @@ fn buy(city: u32, buyer: PlayerId, price: i32, blocker: Option<&str>) -> CityBuy
         holds_goal: false,
         guards: 0,
         short_of_gold: 0,
-        max_bid: price * buy_city::MAX_BID_PERCENT / 100,
-        bids: Vec::new(),
-    }
-}
-
-/// A running offer on `city` for `escrow` whose price is `price_now` (no armed unit near it).
-fn offer(
-    city: u32,
-    buyer: PlayerId,
-    seller: PlayerId,
-    escrow: i32,
-    price_now: i32,
-) -> CityOfferView {
-    CityOfferView {
-        city: CityId(city),
-        buyer,
-        seller,
-        escrow,
-        ends_turn: 62,
-        turns_left: 2,
-        price_now,
-        guards_to_stop: buy_city::guards_to_stop(price_now, 0, 0, false, escrow),
-        walls_to_stop: buy_city::walls_to_stop(price_now, 0, 0, false, escrow),
     }
 }
 
@@ -90,7 +67,6 @@ fn buyer_view(price: i32, gold: i32) -> PlayerView {
     v
 }
 
-/// A rival Spearman at column `col` on row 4 (the bought city is at (14, 4)).
 fn rival_unit(v: &mut PlayerView, id: u32, col: i32) {
     v.units.push(
         ViewBuilder::new(40, 24)
@@ -111,17 +87,10 @@ fn buys(p: &Planner<'_>) -> Vec<CityId> {
     p.orders
         .iter()
         .filter_map(|o| match o {
-            Order::BuyCity { city, .. } => Some(*city),
+            Order::BuyCity { city } => Some(*city),
             _ => None,
         })
         .collect()
-}
-
-fn bid_of(p: &Planner<'_>) -> Option<i32> {
-    p.orders.iter().find_map(|o| match o {
-        Order::BuyCity { gold, .. } => Some(*gold),
-        _ => None,
-    })
 }
 
 #[test]
@@ -130,12 +99,10 @@ fn byzantium_buys_a_cheap_undefended_city_and_gene_zero_never_buys() {
     let mut p = planner(&v);
     p.plan_city_purchase();
     assert_eq!(buys(&p), vec![CityId(11)]);
-    let bid = bid_of(&p).unwrap();
-    assert!((390..=600).contains(&bid), "{bid}");
     assert_eq!(
         p.gold_left,
-        600 - bid,
-        "the escrow is taken from this turn's Gold"
+        600 - 390,
+        "the price is taken from this turn's Gold"
     );
 
     let mut p = planner(&v);
@@ -145,20 +112,18 @@ fn byzantium_buys_a_cheap_undefended_city_and_gene_zero_never_buys() {
 }
 
 #[test]
-fn byzantium_banks_toward_an_offer_income_pays_within_ten_turns() {
-    // 390 Gold (the bid may be more) at 20 a turn: 100 now leaves too many turns; 450 does not.
+fn byzantium_banks_toward_a_purchase_income_pays_within_bank_turns() {
+    // 390 Gold at 20 a turn: 100 now leaves too many turns; 300 does not.
     let far = buyer_view(390, 100);
     let mut p = planner(&far);
     p.plan_city_purchase();
     assert_eq!(p.city_buy_savings, 0);
 
-    let mut near = buyer_view(390, 450);
-    // A rival unit in reach: the best bid covers it, which is more than the treasury.
-    rival_unit(&mut near, 95, 19);
+    let near = buyer_view(390, 300);
     let mut p = planner(&near);
     p.plan_city_purchase();
     assert!(buys(&p).is_empty(), "{:?}", p.orders);
-    assert!(p.city_buy_savings > 390, "{}", p.city_buy_savings);
+    assert_eq!(p.city_buy_savings, 390);
     assert!(
         p.gold_reserve() >= p.city_buy_savings,
         "routine purchases leave the banked Gold"
@@ -166,52 +131,9 @@ fn byzantium_banks_toward_an_offer_income_pays_within_ten_turns() {
 }
 
 #[test]
-fn byzantium_overbids_to_cover_the_units_the_owner_can_bring() {
-    let mut v = buyer_view(390, 2000);
-    rival_unit(&mut v, 95, 19);
-    let p = planner(&v);
-    let a = p.city_buy_appraisals();
-    assert_eq!(a[0].bid, 390);
-    assert!(a[0].risk >= 50, "{a:?}");
-    let covering = a
-        .iter()
-        .find(|x| x.bid == buy_city::defended_price(390, 0, 2, false))
-        .expect("a bid covering two units");
-    assert!(covering.risk < a[0].risk, "{a:?}");
-    let mut p = planner(&v);
-    p.plan_city_purchase();
-    let bid = bid_of(&p).expect("an offer");
-    assert!(bid > 390, "the owner's unit is covered: {bid}");
-    assert!(bid <= 390 * buy_city::MAX_BID_PERCENT / 100);
-}
-
-#[test]
-fn byzantium_skips_an_offer_the_owner_can_break_or_one_that_costs_more_than_it_is_worth() {
-    // Three rival units within the offer's reach and a treasury to buy a guard.
-    let mut v = buyer_view(390, 600);
-    for (i, col) in [17, 18, 19].into_iter().enumerate() {
-        rival_unit(&mut v, 90 + i as u32, col);
-    }
-    v.players[ENEMY.0 as usize].gold = 500;
-    let p = planner(&v);
-    let a = p.city_buy_appraisals();
-    assert_eq!(a[0].risk, 95, "{a:?}");
-    let mut p = planner(&v);
-    p.plan_city_purchase();
-    assert!(buys(&p).is_empty(), "the offer would likely fail");
-
-    // A price above the city's worth.
+fn byzantium_skips_a_city_that_costs_more_than_it_is_worth() {
     let dear = buyer_view(5000, 6000);
     let mut p = planner(&dear);
-    p.plan_city_purchase();
-    assert!(buys(&p).is_empty());
-}
-
-#[test]
-fn byzantium_makes_no_offer_while_one_runs_or_war_is_at_home() {
-    let mut v = buyer_view(390, 600);
-    v.city_offers.push(offer(10, ME, ENEMY, 400, 400));
-    let mut p = planner(&v);
     p.plan_city_purchase();
     assert!(buys(&p).is_empty());
 }
@@ -247,13 +169,12 @@ fn empire(n: u32) -> PlayerView {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     v
 }
 
 #[test]
-fn the_capital_guard_grows_with_the_empire_and_stops_with_a_refuge() {
+fn the_capital_guard_grows_with_the_empire() {
     let small = empire(2);
     let big = empire(7);
     let (ps, pb) = (planner(&small), planner(&big));
@@ -269,46 +190,45 @@ fn the_capital_guard_grows_with_the_empire_and_stops_with_a_refuge() {
     // Another city is not the capital.
     assert_eq!(pb.byz_capital_walls_value(&big.cities[1]), 0);
 
-    let mut sheltered = empire(7);
-    sheltered.byzantine_capitals[0].refuge = Some(CityId(2));
-    let p = planner(&sheltered);
-    assert_eq!(p.byz_capital_riders(&sheltered.cities[0]), 0);
-    assert_eq!(p.byz_capital_walls_value(&sheltered.cities[0]), 0);
-
     let mut off_gene = planner(&big);
     off_gene.decisions.byz_capital_guard = 0;
     assert_eq!(off_gene.byz_capital_walls_value(cb), 0);
 }
 
 #[test]
-fn a_threatened_capital_sends_the_heir_to_another_city() {
-    let mut v = empire(3);
-    v.units.push(
-        ViewBuilder::new(40, 24)
-            .unit(2, ME, UnitKind::Spearman, off(10, 4))
-            .build()
-            .units[0]
-            .clone(),
-    );
-    let mut heir = ViewBuilder::new(40, 24)
-        .unit(77, ME, UnitKind::HeirToTheThrone, off(4, 4))
-        .build()
-        .units[0]
-        .clone();
-    heir.military = false;
-    v.units.push(heir);
-    let mut p = planner(&v);
-    p.protect_heirs();
-    assert!(
-        p.orders.iter().any(|o| matches!(o,
-            Order::MoveUnit { unit, to } if *unit == UnitId(77) && *to != off(4, 4))),
-        "{:?}",
-        p.orders
-    );
+fn byzantium_builds_the_walls_of_constantinople_and_rivals_value_breaching_them() {
+    // Our original capital: the Walls of Constantinople are the goal's 2 VP (core refuses them
+    // anywhere else, so the option only appears there).
+    let v = empire(3);
+    let p = planner(&v);
+    let capital = &v.cities[0];
+    assert_eq!(p.constantinople_walls_value(capital, 8), 2 * 1500);
+    // Built already, or finishing too late to score: nothing.
+    let mut built = capital.clone();
+    built.constantinople_walls = true;
+    assert_eq!(p.constantinople_walls_value(&built, 8), 0);
+    assert_eq!(p.constantinople_walls_value(capital, -1), 0);
+    // Our own walls are nothing to deny.
+    assert_eq!(p.constantinople_walls_denial(&built), 0);
+
+    // A rival of a Byzantium whose capital stands behind the Walls: taking the city ends the
+    // goal, so the capture is worth the goal's VP on top of the collapse.
+    let byz = PlayerId(3);
+    let mut r = ViewBuilder::new(40, 24)
+        .city(1, ME, off(4, 4), 3)
+        .city(30, byz, off(20, 4), 3)
+        .build();
+    r.players[3].faction = Faction::Byzantium;
+    r.cities[1].constantinople_walls = true;
+    let rival = planner(&r);
+    assert_eq!(rival.constantinople_walls_denial(&r.cities[1]), 2 * 100);
+    assert_eq!(rival.capture_goal_swing(&r.cities[1]).1, 2);
+    r.cities[1].constantinople_walls = false;
+    assert_eq!(planner(&r).constantinople_walls_denial(&r.cities[1]), 0);
 }
 
-/// A rival (me, Athens) whose city 5 a Byzantium (ENEMY) is buying for `escrow`.
-fn seller_view(escrow: i32, price_now: i32) -> PlayerView {
+#[test]
+fn a_city_touching_byzantium_wants_a_defender_in_peace() {
     let mut v = ViewBuilder::new(40, 24)
         .faction(Faction::Athens)
         .city(1, ME, off(4, 4), 3)
@@ -317,126 +237,7 @@ fn seller_view(escrow: i32, price_now: i32) -> PlayerView {
         .city(20, ENEMY, off(18, 4), 3)
         .build();
     peace(&mut v, ME, ENEMY);
-    v.economy.gold = 0;
-    let mut o = offer(5, ENEMY, ME, escrow, price_now);
-    o.ends_turn = v.turn + 2;
-    v.city_offers.push(o);
-    v.city_buys = vec![buy(5, ENEMY, price_now, None)];
-    v
-}
-
-#[test]
-fn a_seller_sends_a_unit_next_to_its_city_to_break_the_offer() {
-    let mut v = seller_view(330, 330);
-    v.units.push(
-        ViewBuilder::new(40, 24)
-            .unit(3, ME, UnitKind::Spearman, off(9, 5))
-            .build()
-            .units[0]
-            .clone(),
-    );
-    let mut p = planner(&v);
-    p.defend_city_offers();
-    assert!(
-        p.orders.iter().any(|o| matches!(o,
-            Order::MoveUnit { unit, to } if *unit == UnitId(3) && to.distance(off(12, 4)) <= 1)),
-        "{:?}",
-        p.orders
-    );
-    // The capital's only garrison stays home.
-    assert!(
-        !p.orders
-            .iter()
-            .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == UnitId(1)))
-    );
-    // Gene off: the Gold is taken.
-    let mut p = planner(&v);
-    p.decisions.offer_defence = 0;
-    p.defend_city_offers();
-    assert!(p.orders.is_empty());
-}
-
-#[test]
-fn a_seller_with_no_unit_in_reach_buys_a_guard_in_the_city() {
-    let mut v = seller_view(330, 330);
-    v.economy.gold = 300;
-    let d = v.cities[1].detail.as_mut().unwrap();
-    for o in &mut d.options {
-        if o.item
-            == (ProductionItem::Unit {
-                unit: UnitKind::Spearman,
-            })
-        {
-            o.buy_cost = Some(80);
-        }
-    }
-    let mut p = planner(&v);
-    p.defend_city_offers();
-    assert!(
-        p.orders.contains(&Order::BuyItem {
-            city: CityId(5),
-            item: ProductionItem::Unit {
-                unit: UnitKind::Spearman
-            }
-        }),
-        "{:?}",
-        p.orders
-    );
-    // An overbid no purchase in the turns left can reach: the Gold is kept.
-    let mut v2 = v.clone();
-    v2.city_offers[0] = offer(5, ENEMY, ME, 330 * 3, 330);
-    let mut p = planner(&v2);
-    p.defend_city_offers();
-    assert!(
-        !p.orders.iter().any(|o| matches!(o, Order::BuyItem { .. })),
-        "{:?}",
-        p.orders
-    );
-    // An offer already failing needs nothing.
-    let mut v = seller_view(330, 400);
-    v.economy.gold = 300;
-    let mut p = planner(&v);
-    p.defend_city_offers();
-    assert!(p.orders.is_empty());
-}
-
-#[test]
-fn a_seller_declares_war_only_for_a_city_worth_it() {
-    let war = |pop: i32, army: i32| {
-        let mut v = seller_view(330, 330);
-        v.cities[1].population = pop;
-        let enemy_team = v.team_of(ENEMY);
-        v.diplomacy.actions.push(DiplomaticAction {
-            new_wars: Vec::new(),
-            calls: Vec::new(),
-            also_agree: Vec::new(),
-            order: Order::DeclareWar {
-                against: enemy_team,
-                breach: false,
-            },
-            effective_turn: v.turn,
-            cost: 0,
-            blocked_reason: None,
-            upkeep: 0,
-            betrayal: false,
-        });
-        crate::fixture::set_armies(&mut v, &[(ME, army), (ENEMY, 100)]);
-        let mut p = planner(&v);
-        p.defend_city_offers();
-        p.orders
-            .iter()
-            .any(|o| matches!(o, Order::DeclareWar { .. }))
-    };
-    assert!(war(9, 300));
-    assert!(!war(3, 300), "a small city: take the Gold");
-    assert!(!war(9, 150), "no army to win the war");
-}
-
-#[test]
-fn a_city_touching_byzantium_wants_a_defender_in_peace() {
-    let v = seller_view(330, 330);
-    let mut v = v;
-    v.city_offers.clear();
+    v.city_buys = vec![buy(5, ENEMY, 330, None)];
     let p = planner(&v);
     assert_eq!(p.byz_border_guard_value(&v.cities[1]), 2200 * 30 / 100);
     assert_eq!(p.byz_border_guard_value(&v.cities[0]), 0, "not touching");
@@ -456,7 +257,6 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: byz,
         capital: Some(CityId(30)),
-        refuge: None,
     }];
     let p = planner(&v);
     assert_eq!(p.byz_collapse_cities(&v.cities[1]).len(), 3);
@@ -467,13 +267,6 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
             + crate::production::new_city_keep_value(1)
     );
     assert_eq!(p.byz_collapse_value(&v.cities[2]), 0, "not the capital");
-
-    let mut sheltered = v.clone();
-    sheltered.byzantine_capitals[0].refuge = Some(CityId(31));
-    assert_eq!(
-        planner(&sheltered).byz_collapse_value(&sheltered.cities[1]),
-        0
-    );
 
     let mut p = planner(&v);
     p.decisions.byz_capital_target = 0;
@@ -514,7 +307,6 @@ fn existential_defense_flags_obsolete_two_unit_garrison_against_higher_era_siege
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     // Legacy byz_capital_guard (gene 0): 8 hexes is outside CAPITAL_REACH (6), and 2 bodies
@@ -583,7 +375,6 @@ fn existential_defense_prioritizes_capital_defender_upgrade_and_emergency_buy() 
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     // Also add a tempting buyable rival city to verify city purchase is deferred.
     v.city_buys = vec![buy(20, ME, 200, None)];
@@ -663,7 +454,6 @@ fn safe_capital_with_no_approaching_threat_preserves_normal_expansion_and_city_b
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
     // Place a distant enemy unit far away (not approaching Constantinople).
     rival_unit(&mut v, 95, 35);
@@ -698,7 +488,6 @@ fn pillar_six_unseen_enemies_behind_fog_do_not_trigger_existential_defense() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     let p = existential_planner(&v);
@@ -754,7 +543,6 @@ fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare(
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
-        refuge: None,
     }];
 
     let mut p = existential_planner(&v);

@@ -62,7 +62,7 @@ export function leaderAllianceOfferCoreSave() {
   s.players[3].name = 'Celts';
   s.players[0].gold = 0;
   s.players[3].eras = Object.fromEntries([1, 2, 3, 4].map((era) => [era, { entered: 1, scored: { turn: 1, slot: 0 } }]));
-  // A permanent goal scores from the flag; Byzantium's held goal would need its Heir.
+  // A permanent goal scores from the flag; Byzantium's live goal would need its Walls.
   s.players[3].faction = 'India';
   s.players[3].goalRule = 'Swarm';
   s.players[3].factionGoalDone = true;

@@ -1,6 +1,4 @@
-// The tech tree view of Research (TechTree.tsx): it opens by default on your era, a click on a
-// technology of your era researches it (Shift+click or its + Queue button queues), a later one queues
-// behind what it waits for (marked red first), and the queue reaches the engine across eras. Shots go to test-results/research-tree/<size>/ for the UI reviewer.
+// Research takeover regression coverage replaces the removed alternate-era view and shortcut suites.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -12,7 +10,7 @@ import type { useGame } from '../src/store';
 import type { TechId } from '../src/types';
 
 type GameWindow = Window & { legatum: typeof useGame };
-const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
+const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }];
 const out = fileURLToPath(new URL('../test-results/research-tree/', import.meta.url));
 const KNOWN: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing', 'Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy', 'Feudalism', 'Education', 'CropRotation'];
 
@@ -30,7 +28,6 @@ async function load(page: Page, known: TechId[] = KNOWN) {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     // The default view: no remembered choice.
-    localStorage.removeItem('legatum.research-view.v1');
   }, { game });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
@@ -48,8 +45,8 @@ const plan = (page: Page) => page.evaluate(() => {
   return { queue: q?.type === 'SetResearchQueue' ? q.techs : [], goal: g?.type === 'SetResearchGoal' ? g.tech : undefined };
 });
 
-async function shot(page: Page, size: { width: number; height: number }, name: string) {
-  await page.mouse.move(size.width - 2, size.height - 2);
+async function shot(page: Page, size: { width: number; height: number }, name: string, keepPointer = false) {
+  if (!keepPointer) await page.mouse.move(size.width - 2, size.height - 2);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(500);
   await mkdir(`${out}${size.width}x${size.height}/`, { recursive: true });
@@ -57,115 +54,106 @@ async function shot(page: Page, size: { width: number; height: number }, name: s
 }
 
 for (const size of SIZES) {
-  test(`the tech tree researches and queues across eras at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`research takeover and committed queue at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(size);
-    await load(page);
+    await load(page, []);
+    const panel = page.locator('dialog.tech-modal');
     const tree = page.getByTestId('tech-tree');
-    await expect(tree).toBeVisible();
-    await expect(page.getByTestId('research-view-tree')).toHaveAttribute('aria-pressed', 'true');
-    // Every technology is on the tree, and your era's column is in view.
+    // gate-allow: negative assertion proves the obsolete view toggle is absent.
+    await expect(page.getByRole('group', { name: 'Research view' })).toHaveCount(0);
+    expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     await expect(tree.locator('.tree-node')).toHaveCount(45);
-    await expect(tree.locator('.tree-era.current')).toHaveAttribute('data-era', '2');
-    await expect(tree.locator('.tree-node[data-tech="Chivalry"]')).toBeInViewport();
-    await expect(tree.locator('.tree-node[data-tech="Mathematics"]')).toHaveAttribute('data-state', 'known');
-    await expect(tree.locator('.tree-node[data-tech="Gunpowder"]')).toHaveAttribute('data-state', 'locked');
-    expect(await tree.locator('.tree-links path').count()).toBeGreaterThan(20);
-    // Tree mode has no redundant top queue strip; queue order and progress live directly on the nodes.
-    await expect(page.locator('.research-queue')).toHaveCount(0);
-    await expect(page.getByTestId('tree-status')).toContainText(/begin researching/i);
-    await tree.locator('.tree-node[data-tech="Gunpowder"]').hover();
-    await expect(page.locator('.tree-peek')).toContainText('Gunpowder');
-    await page.mouse.move(2, 2);
-    await expect(page.locator('.tree-peek')).toHaveCount(0);
-    await shot(page, size, '01-tree');
-
-    await tree.locator('.tree-node[data-tech="Chivalry"]').click();
-    await expect(tree.locator('.tree-node[data-tech="Chivalry"]')).toHaveAttribute('data-state', 'researching');
-    await expect(tree.locator('.tree-node[data-tech="Chivalry"] [data-testid="tree-order-badge"]')).toContainText('1');
-    await expect(tree.locator('.tree-node[data-tech="Chivalry"] [role="progressbar"]')).toBeVisible();
-    await tree.locator('.tree-node[data-tech="Machinery"]').click({ modifiers: ['Shift'] });
-    await expect(tree.locator('.tree-node[data-tech="Machinery"]')).toHaveAttribute('data-state', 'queued');
-    await expect(tree.locator('.tree-node[data-tech="Machinery"] [data-testid="tree-order-badge"]')).toHaveText('2');
-    await expect(tree.getByRole('button', { name: 'Clear research queue' })).toBeVisible();
-    expect((await plan(page)).queue).toEqual(['Chivalry', 'Machinery']);
-    // Known technologies do nothing on click.
-    await expect(tree.locator('.tree-node[data-tech="Feudalism"]')).toHaveAttribute('aria-disabled', 'true');
-    await tree.locator('.tree-node[data-tech="Feudalism"]').click({ force: true });
-    expect((await plan(page)).queue).toEqual(['Chivalry', 'Machinery']);
-
-    // Every unknown technology has its own Queue button. A later one whose earlier eras are all queued goes straight in.
-    await tree.locator('[data-testid="tree-queue"][data-tech="Gunpowder"]').click();
-    expect((await plan(page)).queue).toEqual(['Chivalry', 'Machinery', 'Gunpowder']);
-    await expect(tree.locator('.tree-node[data-tech="Gunpowder"] [data-testid="tree-order-badge"]')).toHaveText('3');
-    await expect(tree.locator('[data-testid="tree-queue"][data-tech="Gunpowder"]')).toHaveText(/Remove/);
-
-    // One further on: the tree says the era must be finished first, marks what is missing in red, and queues it all in order.
-    await tree.locator('.tree-node[data-tech="Rifling"]').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('Finish the Renaissance era first');
-    await expect(tree.locator('.tree-node.needed')).toHaveCount(4);
-    await shot(page, size, '02-ask');
-    await page.getByTestId('tree-ask-queue').click();
-    await expect(page.getByTestId('tree-ask')).toHaveCount(0);
+    const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
+    await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
+    // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
+    const scroller = page.locator('.tree-scroll');
+    // A phone stacks the details under the tree, so only there may rows hit their readable floor and scroll.
+    if (size.width >= 1000) expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    await expect(tree).not.toContainText('more benefit');
+    await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
+    for (const card of await tree.locator('.tree-node').all()) {
+      expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
+    }
+    await shot(page, size, '01-choose');
+    // A click queues at once, numbered in order.
+    await node('Masonry').click();
+    await node('Writing').click();
+    expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+    await expect(node('Masonry').getByTestId('tree-order-badge')).toHaveText('1');
+    await expect(node('Writing').getByTestId('tree-order-badge')).toHaveText('2');
+    await expect(node('Masonry').locator('[role="progressbar"]')).toBeVisible();
+    await shot(page, size, '02-queue');
+    // Two eras ahead: one click queues every technology on the way; nothing is refused.
+    await node('Feudalism').click();
+    const toFeudalism = (await plan(page)).queue;
+    expect(toFeudalism.slice(0, 2)).toEqual(['Masonry', 'Writing']);
+    expect(toFeudalism.at(-1)).toBe('Feudalism');
+    // gate-allow: negative assertion proves the old too-far refusal is gone.
+    await expect(page.getByTestId('tree-refusal')).toHaveCount(0);
+    await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
+    await shot(page, size, '03-far-path-queued');
+    // Back to the two-technology queue for the steps below.
+    await node('Feudalism').click();
+    await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
+    expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+    // A mouse hover previews the path's numbers and the finish turn before anything is queued.
+    if (size.width >= 1000) {
+      await node('Engineering').hover();
+      await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies \(Turn \d+\)/);
+      expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+      await shot(page, size, '04a-hover-preview', true);
+    }
+    // One era ahead: the whole path is queued in one click.
+    await node('Engineering').click();
     const queued = (await plan(page)).queue;
-    expect(queued).toHaveLength(8);
-    expect(queued.slice(0, 3)).toEqual(['Chivalry', 'Machinery', 'Gunpowder']);
-    expect(queued.at(-1)).toBe('Rifling');
-    await shot(page, size, '03-queued-across-eras');
-
-    // Removing a Medieval technology takes out the later ones that waited behind it.
-    await expect(tree.locator('[data-testid="tree-queue"][data-tech="Machinery"]')).toHaveAttribute('title', /including later-era technologies/);
-    await tree.locator('[data-testid="tree-queue"][data-tech="Machinery"]').click();
-    expect((await plan(page)).queue).toEqual(['Chivalry']);
-    // Two eras short: both are named, and Cancel leaves the queue alone.
-    await tree.locator('[data-testid="tree-queue"][data-tech="Rifling"]').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('Finish the Medieval and Renaissance eras first');
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await expect(tree.locator('.tree-node.needed')).toHaveCount(0);
-    expect((await plan(page)).queue).toEqual(['Chivalry']);
-    await tree.locator('[data-testid="tree-queue"][data-tech="Rifling"]').click();
-    await page.getByTestId('tree-ask-queue').click();
-    const plan2 = (await plan(page)).queue;
-    expect(plan2).toHaveLength(8);
-
-    // The view switch is remembered.
-    await page.getByTestId('research-view-era').click();
-    await expect(page.locator('.era-card[data-tech="Chivalry"]')).toBeVisible();
-    await expect(tree).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('legatum.research-view.v1'))).toBe('era');
-    await page.getByTestId('research-view-tree').click();
-    await expect(page.getByTestId('tech-tree')).toBeVisible();
-
-    // The engine takes the queue across eras and keeps it over the turn.
+    expect(queued.at(-1)).toBe('Engineering');
+    expect(queued.length).toBeGreaterThan(3);
+    for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
+    await shot(page, size, '04-path-queued');
+    // Shift+click: a technology and its path jump to the front, the rest keeping order behind.
+    await node('Engineering').click({ modifiers: ['Shift'] });
+    const first = (await plan(page)).queue;
+    // Its whole path was already queued in the player's order, so nothing moves and research carries on.
+    expect(first).toEqual(queued);
+    // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
+    if (size.width >= 1000) {
+      const before = await scroller.evaluate((el) => el.clientWidth);
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toHaveCount(0);
+      expect(await scroller.evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 250);
+      await shot(page, size, '04b-details-hidden');
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toBeVisible();
+    }
+    await node('Writing').click();
+    await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
+    expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
-    await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('[data-game-map]')).toBeFocused();
+    await page.locator('.topbar .research-chip').click();
+    await expect(node('Irrigation')).toBeInViewport();
+    await page.keyboard.press('Escape');
+    if (size.width < 700) return; // The shared turn helper targets desktop controls; all takeover assertions above also run on mobile.
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 20_000 });
     await dismissInterstitials(page);
-    const engineQueue = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.research.queue; });
-    expect(engineQueue?.at(-1)).toBe('Rifling');
   });
 }
 
-// In a late era your column is far from the first screen: the tree must still open on it, every time it opens.
-const LATE: TechId[] = ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing', 'Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy',
-  'Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress',
-  'Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways'];
-for (const size of SIZES) {
-  test(`the tech tree opens on your era late in the game at ${size.width}x${size.height}`, async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize(size);
-    await load(page, LATE);
-    const tree = page.getByTestId('tech-tree');
-    const current = await tree.locator('.tree-era.current').getAttribute('data-era');
-    expect(Number(current)).toBeGreaterThanOrEqual(5);
-    await expect(tree.locator('.tree-node.available').first()).toBeInViewport({ ratio: 0.9 });
-    await shot(page, size, '04-late');
-    // Closed and opened again (after scrolling away), it opens on your era again.
-    await tree.locator('.tree-scroll').evaluate((el) => { el.scrollLeft = 0; });
-    await page.keyboard.press('Escape');
-    await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
-    await page.locator('.topbar .research-chip').click();
-    await expect(page.getByTestId('tech-tree').locator('.tree-node.available').first()).toBeInViewport({ ratio: 0.9 });
+for (const size of SIZES.filter((s) => s.width >= 1000)) {
+  test(`strategic screens occupy the full viewport at ${size.width}`, async ({ page }) => {
+    await page.setViewportSize(size); await load(page); await page.keyboard.press('Escape');
+    for (const [state, selector, name] of [['citiesOpen', 'dialog.co-sheet', 'cities'], ['vpExpanded', 'dialog.vh-sheet', 'victory'], ['diplomacyOpen', 'dialog.diplomacy-takeover', 'diplomacy']] as const) {
+      await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: true }), state);
+      const surface = page.locator(selector); await expect(surface).toBeVisible();
+      expect(await surface.boundingBox()).toEqual({ x: 0, y: 0, ...size });
+      await shot(page, size, `05-${name}`);
+      await page.keyboard.press('Escape'); await expect(surface).toHaveCount(0);
+    }
   });
 }

@@ -73,7 +73,7 @@ export async function endPlanning(page: Page) {
   await expect(page.locator('.seatbar .cta').first()).toBeVisible();
   const pending = await page.locator('.seatbar .cta.todo').count() > 0;
   const touch = page.locator('.touch-turn-controls');
-  if (await touch.isVisible()) await touch.getByRole('button', { name: /^(End Turn|Ready)$/ }).click();
+  if (await touch.isVisible()) await touch.getByRole('button', { name: /^(End turn|Ready)$/i }).click();
   else await page.locator('.seatbar').getByRole('button', { name: /^(Ready anyway|End turn|Ready\b)/ }).click();
   if (pending) {
     const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });

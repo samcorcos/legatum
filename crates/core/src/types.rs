@@ -203,8 +203,10 @@ pub enum UnitKind {
     Crossbowman,
     #[serde(alias = "AssaultTrooper")]
     Musketman,
-    /// The Byzantium's Heir: an expensive, unbuyable civilian whose holder scores Byzantium's
-    /// goal (`goals`). Only the Byzantium can train him.
+    /// Retired (rules 81, #487): Byzantium's former Heir. No empire can train it and no rule reads
+    /// it; the variant (and its place in `ALL`, whose indices are pinned) stays only so records
+    /// written before rules 81 still load (an old Heir is an ordinary 2-move civilian). The
+    /// concept is archived in `docs/archive/byzantine-heir.md`.
     #[serde(alias = "Heir")]
     HeirToTheThrone,
     /// Mounted line (era overhaul phase A2): Horseman, Cataphract, Knight, Cuirassier, Cavalry, Tank,
@@ -335,13 +337,24 @@ pub enum BuildingKind {
     Walls,
     /// Repeatable production choice; completed levels live on the city, not in `buildings`.
     UpgradeWalls,
+    // World wonders (the roster approved in #499, rules 83). A replaced wonder's old name loads as
+    // its era's new wonder (`Pyramids` as the Marib Dam, ...), so archived states and tapes from
+    // before rules 83 still decode for analysis tooling; the game itself refuses old saves.
+    /// Library of Alexandria (Classical). Kept as `GreatLibrary`, the key its art and film use.
     #[serde(alias = "RelayUplink")]
     GreatLibrary,
-    Pyramids,
-    HagiaSophia,
-    EiffelTower,
-    #[serde(alias = "IterReactor")]
-    IterFusionReactor,
+    /// Marib Dam (Ancient).
+    #[serde(alias = "Pyramids")]
+    MaribDam,
+    /// Grand Canal (Medieval).
+    #[serde(alias = "HagiaSophia")]
+    GrandCanal,
+    /// Highland Park Ford Plant (Machine Age).
+    #[serde(alias = "EiffelTower")]
+    HighlandParkFordPlant,
+    /// Fab 18 (Future).
+    #[serde(alias = "IterFusionReactor", alias = "IterReactor")]
+    Fab18,
     /// Mill (Crop Rotation). `Arcology` remains in tracked fixture tests.
     #[serde(alias = "Arcology", alias = "Hydroponics")]
     Mill,
@@ -360,10 +373,12 @@ pub enum BuildingKind {
     Castle,
     /// Walls tier 3 (Military Engineering).
     StarFort,
-    #[serde(alias = "PlanetaryFoundry")]
-    RoyalArsenal,
-    #[serde(alias = "WorldExchange")]
-    GrandBazaar,
+    /// Suez Canal (Industrial).
+    #[serde(alias = "RoyalArsenal", alias = "PlanetaryFoundry")]
+    SuezCanal,
+    /// Venetian Arsenal (Renaissance).
+    #[serde(alias = "GrandBazaar", alias = "WorldExchange")]
+    VenetianArsenal,
     #[serde(alias = "InferenceCore")]
     ResearchLab,
     /// Mongols's Yam Relay Station: a pricey landmark, one per Mongols empire. While it stands,
@@ -386,10 +401,19 @@ pub enum BuildingKind {
     /// Air Defence (Guided Missiles, Modern): intercepts air strikes on its own city like a
     /// Fighter on guard there, without using a hangar slot.
     AirDefence,
+    /// Byzantium's Walls of Constantinople (rules 81, #487): buildable only in its original
+    /// capital. They keep that city's Walls at Byzantium's era level with a much larger bar that
+    /// recovers after two turns without attack; a breach knocks the Walls down but not these,
+    /// and a capture destroys them. While they stand Byzantium holds its goal (`goals`).
+    WallsOfConstantinople,
+    /// Bletchley Park (World War): a world wonder.
+    BletchleyPark,
+    /// Kennedy Space Center (Modern): a world wonder.
+    KennedySpaceCenter,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 27] = [
+    pub const ALL: [BuildingKind; 30] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -398,18 +422,18 @@ impl BuildingKind {
         BuildingKind::Walls,
         BuildingKind::UpgradeWalls,
         BuildingKind::GreatLibrary,
-        BuildingKind::Pyramids,
-        BuildingKind::HagiaSophia,
-        BuildingKind::EiffelTower,
-        BuildingKind::IterFusionReactor,
+        BuildingKind::MaribDam,
+        BuildingKind::GrandCanal,
+        BuildingKind::HighlandParkFordPlant,
+        BuildingKind::Fab18,
         BuildingKind::Mill,
         BuildingKind::Forge,
         BuildingKind::Agoge,
         BuildingKind::University,
         BuildingKind::Bank,
         BuildingKind::Factory,
-        BuildingKind::RoyalArsenal,
-        BuildingKind::GrandBazaar,
+        BuildingKind::SuezCanal,
+        BuildingKind::VenetianArsenal,
         BuildingKind::ResearchLab,
         BuildingKind::YamRelayStation,
         BuildingKind::ImperialDiwan,
@@ -417,6 +441,9 @@ impl BuildingKind {
         BuildingKind::StockExchange,
         BuildingKind::Supermarket,
         BuildingKind::AirDefence,
+        BuildingKind::WallsOfConstantinople,
+        BuildingKind::BletchleyPark,
+        BuildingKind::KennedySpaceCenter,
     ];
 }
 
@@ -636,8 +663,9 @@ pub enum ProductionItem {
     Project {
         project: IndustryProject,
     },
-    /// Improve one owned, worked tile that holds a matching resource (`crate::improvements`).
-    /// `improvement` is always the one `improvements::kind_for` names for that tile's resource.
+    /// Improve one owned, worked tile (`crate::improvements`).
+    /// `improvement` is the resource's improvement when a known resource sits on `tile`,
+    /// or the terrain's improvement (`Farm`, `Mine`, `LumberMill`, `Aquaculture`) otherwise.
     Improvement {
         improvement: ImprovementKind,
         tile: Hex,
@@ -651,6 +679,10 @@ pub enum ImprovementKind {
     Pasture,
     Quarry,
     Mine,
+    /// Forest improvement (Machinery -> Railways).
+    LumberMill,
+    /// Coast improvement (Green Revolution; no auto-upgrade).
+    Aquaculture,
     /// Oil's improvement (Modern era resource).
     OilWell,
     /// Niter's improvement (Renaissance era resource).

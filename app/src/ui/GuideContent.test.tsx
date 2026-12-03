@@ -10,6 +10,12 @@ import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 
+it('distinguishes routine plans from situational advice', () => {
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(controls).toContain('Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map.');
+  expect(controls).toContain('If the problem is still there, the same advice can come back later, with a longer wait each time.');
+});
+
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {
   const start = renderToStaticMarkup(<GuideContent section="start" />);
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
@@ -22,6 +28,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
+  expect(turns).toContain('Open Diplomacy → Trade to compare Buy and Sell quotes across every met empire at once.');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -46,7 +53,7 @@ it('explains population as territory and the way cities claim land', () => {
   expect(cities).toContain('filling each ring');
   expect(cities).toContain(`only works tiles within ${WORK_RADIUS} tiles`);
   expect(cities).toContain('Code of Laws');
-  expect(cities).toContain('Select a city, choose Buy a tile, then click a lit tile on the map');
+  expect(cities).toContain('Select a city, choose Buy a tile, then click a highlighted tile on the map');
   expect(cities).toContain('in any order');
   expect(cities).toContain(`A tile costs ${TILE_GOLD_BASE} Gold, plus ${TILE_GOLD_PER_TILE} Gold for each tile the city has gained`);
   expect(cities).toContain(`Tiles in the second ring cost ${tileRingPercent(2)}% of that, and tiles in the third ring ${tileRingPercent(3)}%`);
@@ -86,9 +93,8 @@ it('names every scoring category and the current-era research queue controls', (
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
-  expect(controls).toContain('Click a current-era technology to research it now, moving it to the front while keeping the rest of the queue in order');
-  expect(controls).toContain('Shift+click adds a technology to the end of the queue');
-  expect(controls).not.toMatch(/missing prerequisites first|drops the rest/);
+  expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
+  expect(controls).toContain('Shift+click researches it first');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {
@@ -213,7 +219,7 @@ it('always shows the occupation lock, and the World Ages entry only when that op
   const on = render();
   expect(on).toContain('Occupation lock.');
   expect(on).toContain('holding it down');
-  expect(on).toContain('it cannot move or disband');
+  expect(on).toContain('it cannot move, shoot, or disband');
   expect(on).toContain('it builds nothing and buys nothing');
   expect(on).toContain('as soon as you make Peace with the empire you took the city from');
   expect(on).not.toMatch(/at the defence ratio|scaled by the ratio|added up/);
@@ -240,9 +246,14 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
 
 it('explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(victory).toContain('Breach (take a city with Walls, or one whose Walls your team broke during this war)');
+  expect(victory).toContain('Breach asks you to take a city with Walls, or one whose Walls your team broke during this war');
   expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
   expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
   expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
   expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
+});
+
+it('says barbarian guns fire over terrain once camps know Steel', () => {
+  const turns = renderToStaticMarkup(<GuideContent section="turns" />);
+  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
 });

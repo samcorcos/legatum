@@ -13,8 +13,8 @@ pub mod session;
 pub mod tape;
 
 use legatum_core::{
-    AlongsideAttack, AttackMode, Faction, GameSetup, Hex, Order, PlayerId, PlayerView, UnitId,
-    forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
+    AlongsideAttack, AttackMode, CityId, Faction, GameSetup, Hex, Order, PlayerId, PlayerView,
+    UnitId, forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -28,19 +28,10 @@ use wasm_bindgen::prelude::*;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum CombatProjection {
-    BaseDamage {
-        own: i32,
-        other: i32,
-    },
     Damage {
         own: i32,
         other: i32,
         roll: i32,
-    },
-    CarriedShare {
-        direct: i32,
-        leftover: i32,
-        damage: i32,
     },
     UnitAttack {
         faction: Faction,
@@ -164,17 +155,9 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
     use legatum_core::{combat, data, forecast};
     let query: CombatProjection = serde_json::from_str(query_json).map_err(|e| e.to_string())?;
     let result = match query {
-        CombatProjection::BaseDamage { own, other } => {
-            serde_json::json!(combat::base_damage(own, other))
-        }
         CombatProjection::Damage { own, other, roll } => {
             serde_json::json!(combat::damage(own, other, roll))
         }
-        CombatProjection::CarriedShare {
-            direct,
-            leftover,
-            damage,
-        } => serde_json::json!(combat::carried_share(direct, leftover, damage)),
         CombatProjection::UnitAttack {
             faction,
             kind,
@@ -592,6 +575,24 @@ impl Game {
         units_can_reach_for_view(&view, units_json, q, r)
     }
 
+    pub fn player_raze_lost_aircraft_json(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let orders: Vec<Order> =
+            serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            p,
+            CityId(city),
+            &orders,
+        );
+        to_json(&lost)
+    }
+
     /// Resolve the turn. `human_orders_json` maps human player ids to their orders; missing
     /// humans submit nothing. AI players' orders are computed here.
     pub fn end_turn_json(&mut self, human_orders_json: &str) -> Result<String, String> {
@@ -686,6 +687,12 @@ impl Game {
             result["training_lines"] = serde_json::json!(outcome_lines);
         }
         to_json(&result)
+    }
+
+    pub fn continue_after_victory_inner(&mut self) -> Result<(), String> {
+        self.session.continue_after_victory()?;
+        self.invalidate_view();
+        Ok(())
     }
 
     pub fn save_json(&self) -> String {
@@ -1141,6 +1148,38 @@ impl Game {
         }))
     }
 
+    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
+    pub fn raze_lost_aircraft(
+        view_json: &str,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            let view: legatum_core::PlayerView =
+                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let orders: Vec<Order> =
+                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
+            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                CityId(city),
+                &orders,
+            );
+            to_json(&lost)
+        }))
+    }
+
+    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    pub fn player_raze_lost_aircraft(
+        &self,
+        player: u8,
+        city: u32,
+        orders_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.player_raze_lost_aircraft_json(player, city, orders_json)
+        }))
+    }
+
     /// Production price from a real save, for fixtures that need to set up a nearly completed item.
     pub fn production_cost(save_json: &str, owner: u8, item_json: &str) -> Result<i32, JsError> {
         js(guard(|| {
@@ -1206,6 +1245,11 @@ impl Game {
     /// UI reports and animations must use `events_by_player`; `events` is the complete log.
     pub fn end_turn(&mut self, human_orders_json: &str) -> Result<String, JsError> {
         js(guard(|| self.end_turn_json(human_orders_json)))
+    }
+
+    /// Resume a won single-player game after victory ("One more turn").
+    pub fn continue_after_victory(&mut self) -> Result<(), JsError> {
+        js(guard(|| self.continue_after_victory_inner()))
     }
 
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many
@@ -1982,7 +2026,7 @@ mod tests {
         let g = Game::from_setup_json(&setup).unwrap();
         let view: Value = serde_json::from_str(&g.view_json(0).unwrap()).unwrap();
         assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 45);
-        assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 53);
+        assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 55);
         let unlocks = view["research"]["unlocks"].as_array().unwrap();
         let core = unlocks
             .iter()

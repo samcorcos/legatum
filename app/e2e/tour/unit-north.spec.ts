@@ -56,6 +56,27 @@ async function above(page: Page, banner: Banner, hex: Hex): Promise<Box> {
   return { x: p.x - map.x - 6, y: banner.cover.y - 9, w: 12, h: 8 };
 }
 
+/** A wider strip above the banner around a hex: where any part of a raised token (its figure, owner roundel or badge) shows. */
+async function headStrip(page: Page, banner: Banner, hex: Hex): Promise<Box> {
+  const map = (await page.locator('[data-game-map]').boundingBox())!;
+  const p = await hexPoint(page, hex);
+  return { x: p.x - map.x - 24, y: banner.cover.y - 10, w: 48, h: 9 };
+}
+
+/** The centre of the pixels in `box` that differ from `empty`: the part of the token that shows, in CSS pixels on the canvas. */
+async function shownAt(page: Page, box: Box, empty: number[]) {
+  const now = await pixels(page, box);
+  const k = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>('[data-game-map]')!; return c.width / c.getBoundingClientRect().width; });
+  const cols = Math.round(box.w * k);
+  let sx = 0, sy = 0, n = 0;
+  for (let i = 0; i < now.length; i += 4) {
+    if (Math.abs(now[i] - empty[i]) + Math.abs(now[i + 1] - empty[i + 1]) + Math.abs(now[i + 2] - empty[i + 2]) <= 48) continue;
+    const j = i / 4;
+    sx += j % cols; sy += Math.floor(j / cols); n++;
+  }
+  return n ? { x: box.x + sx / n / k, y: box.y + sy / n / k } : null;
+}
+
 function differing(a: number[], b: number[]) {
   if (a.length !== b.length) return 1;
   let n = 0;
@@ -71,6 +92,7 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
     test.setTimeout(240_000);
     let reference: number[] | null = null;
     const empty = new Map<string, number[]>();
+    let emptyStrip: { box: Box; px: number[] } | null = null;
     for (const c of CASES) {
       const { s, city, unit } = scene(c);
       await loadFixture(page, coreFixture(s), s.turn);
@@ -84,6 +106,8 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
       if (!reference) {
         reference = drawn;
         for (const k of ['ne', 'nw'] as const) empty.set(k, await pixels(page, await above(page, banner, spot(city.pos, k)!)));
+        const strip = await headStrip(page, banner, spot(city.pos, 'ne')!);
+        emptyStrip = { box: strip, px: await pixels(page, strip) };
         continue;
       }
       // The banner reads the same whatever stands around it. The slack is for the token showing through the
@@ -103,10 +127,13 @@ for (const size of SIZES) test.describe(`unit north ${size.name}`, () => {
       await page.mouse.click(map.x + over.x, map.y + over.y);
       const picked = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
       await expect.poll(picked, { message: 'a click on an overhanging banner selects the unit behind it, not the city' }).toEqual({ kind: 'unit', id: unit.id });
-      // The token's top, clear of the banner, still selects the unit.
-      const top = { x: unitAt.x, y: Math.round(map.y + banner.cover.y) - 4 };
+      // The part of the token that shows above the banner (often only its owner roundel) still selects the unit.
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-      await page.mouse.click(top.x, top.y);
+      await parkMouse(page);
+      await page.waitForTimeout(300);
+      const head = await shownAt(page, emptyStrip!.box, emptyStrip!.px);
+      expect(head, 'part of the token shows above the banner').not.toBeNull();
+      await page.mouse.click(map.x + head!.x, map.y + head!.y);
       await expect.poll(picked).toEqual({ kind: 'unit', id: unit.id });
     }
   });

@@ -6,7 +6,8 @@ import type { Order, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
-import { advisorSuggestion, advisorWhy, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import type { TurnReport } from '../store';
 
 async function opening() {
   const client = new FixtureClient();
@@ -27,6 +28,181 @@ async function opening() {
 }
 
 describe('one decision at a time', () => {
+  it('teaches a new era from the Hard plan once, with its exact build and research unlocks', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const [knownTech, tech] = view.research.catalog.filter((option) => option.era === 1).map((option) => option.tech);
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, knownTech];
+    view.research.unlocks = [
+      { ...base, tech: knownTech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+    ];
+    const plan: Order[] = [
+      { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } },
+      { type: 'SetResearch', tech },
+    ];
+    const next = { ...ctx([], null, plan), eraUp: { era: 2, hash: 'new-game-turn' } };
+    const seen = ['welcome', 'report', 'howToWin'];
+    const card = advisorSuggestion(next, seen, []);
+    expect(card).toEqual({ id: `era:${view.me}:2:new-game-turn`, title: "Classical era: what's new",
+      why: `You can now build Walls in ${city.name}. Research ${TECH_NAME[tech]} for Spearman.`,
+      steps: [{ instruction: `Click ${city.name} to build Walls.`, target: { kind: 'tile', hex: city.pos } }],
+      current: 0, acknowledge: true });
+    // Once the player has set that city's production, the card stops naming the build and points at Research.
+    const built = advisorSuggestion({ ...next, orders: [plan[0]] }, seen, []);
+    expect(built?.id).toBe(card!.id);
+    expect(built?.steps[0].target).toEqual({ kind: 'control', name: 'research' });
+    expect(advisorSuggestion(next, [...seen, card!.id], [])?.id).not.toBe(card!.id);
+    expect(advisorSuggestion({ ...next, eraUp: undefined }, seen, [])?.id).not.toBe(card!.id);
+    expect(advisorSuggestion({ ...next, eraUp: { era: 1, hash: 'first' } }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, eraUp: { era: 3, hash: 'other' } }, seen, [])?.id).not.toMatch(/^era:/);
+  });
+
+  it('adds a second known unlock to a single planned build', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, tech];
+    view.research.unlocks = [
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+    ];
+    const next = { ...ctx([], null, [{ type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } }]), eraUp: { era: 2, hash: 'single-build' } };
+    const card = advisorSuggestion(next, ['welcome', 'report', 'howToWin'], []);
+    expect(card?.why).toBe(`You can now build Walls in ${city.name}. This era also brings Spearman.`);
+    expect(card?.steps).toEqual([{ instruction: `Click ${city.name} to build Walls.`, target: { kind: 'tile', hex: city.pos } }]);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin', card!.id], [])?.id).not.toBe(card!.id);
+  });
+
+  it('names three distinct choices from a build and planned research', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const [knownTech, tech] = view.research.catalog.filter((option) => option.era === 1).map((option) => option.tech);
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, knownTech];
+    view.research.unlocks = [
+      { ...base, tech: knownTech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Archer' }, name: 'Archer' },
+    ];
+    const next = { ...ctx([], null, [
+      { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Walls' } },
+      { type: 'SetResearch', tech },
+    ]), eraUp: { era: 2, hash: 'three' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why)
+      .toBe(`You can now build Walls in ${city.name}. Research ${TECH_NAME[tech]} for Spearman and Archer.`);
+  });
+
+  it('uses known new units and buildings when the plan has no new-era choice', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.known = [...view.research.known, tech];
+    view.research.unlocks = [{ ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' },
+      { ...base, tech, item: { kind: 'Unit', unit: 'Archer' }, name: 'Archer' }];
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'fallback' }, touch: true };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:fallback`, title: "Classical era: what's new", why: 'This era brings Spearman, Walls and Archer.',
+      steps: [{ instruction: 'Tap Research to choose a technology.', target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+    view.research.unlocks = view.research.unlocks.slice(0, 1);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('This era brings Spearman.');
+    view.research.known = view.research.known.filter((known) => known !== tech);
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a Classical era technology.');
+  });
+
+  it('points at Research when the Hard plan starts with a new-era technology', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const base = view.research.unlocks[0]!;
+    view.research.unlocks = [{ ...base, tech, item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spearman' },
+      { ...base, tech, item: { kind: 'Building', building: 'Walls' }, name: 'Walls' }];
+    const next = { ...ctx([], null, [{ type: 'SetResearch', tech }]), eraUp: { era: 2, hash: 'research' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:research`, title: "Classical era: what's new", why: `Research ${TECH_NAME[tech]} for Walls and Spearman.`,
+      steps: [{ instruction: `Click Research, then choose ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+  });
+
+  it('reads an era event from the resolved report and its following view', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const report = { turn: 7, hash: 'resolved-seven', events: [[{ type: 'EraEntered', player: view.me, era: 2, first: true }]] } as TurnReport;
+    const eraUp = eraEntryFromReport(report, view, 0);
+    expect(eraUp).toEqual({ era: 2, hash: 'resolved-seven' });
+    expect(advisorSuggestion({ ...ctx([], null, []), eraUp }, ['welcome', 'report', 'howToWin'], [])?.id)
+      .toBe(`era:${view.me}:2:resolved-seven`);
+    expect(eraEntryFromReport({ ...report, turn: 8 }, view, 0)).toBeUndefined();
+    view.turn = 9;
+    expect(eraEntryFromReport(null, view, 0, [report])).toEqual(eraUp);
+  });
+
+  it('uses the planned technology effect when it unlocks no unit or building', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const next = { ...ctx([], null, [{ type: 'SetResearch', tech: 'CodeOfLaws' }]), eraUp: { era: 2, hash: 'laws' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:laws`, title: "Classical era: what's new",
+      why: 'Research Code of Laws: Each city claims its best tile 2 tiles out.',
+      steps: [{ instruction: 'Click Research, then choose Code of Laws.', target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin', `era:${view.me}:2:laws`], [])?.id).not.toMatch(/^era:/);
+  });
+
+  it('reviews queued research instead of asking the player to choose it again', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    view.research.queue = [tech];
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'queued' } };
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])).toEqual({
+      id: `era:${view.me}:2:queued`, title: "Classical era: what's new",
+      why: `Your next technology is ${TECH_NAME[tech]}.`,
+      steps: [{ instruction: `Click Research to review ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research', value: undefined } }],
+      current: 0, acknowledge: true,
+    });
+  });
+
+  it('waits for Research to close and urgent choices to be answered', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 8;
+    view.research.era = 1;
+    view.research.era_name = 'Classical';
+    const next = { ...ctx([], null, []), eraUp: { era: 2, hash: 'waiting' } };
+    const seen = ['welcome', 'report', 'howToWin'];
+    expect(advisorSuggestion({ ...next, techOpen: true }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, selection: { kind: 'city', id: city.id } }, seen, [])?.id).not.toMatch(/^era:/);
+    expect(advisorSuggestion({ ...next, selection: { kind: 'unit', id: unit.id } }, seen, [])?.id).not.toMatch(/^era:/);
+    view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advisorSuggestion(next, seen, [])?.id).toBe('answer:freeTechs:');
+    view.actions.free_techs = null;
+    expect(advisorSuggestion(next, seen, [])?.id).toBe(`era:${view.me}:2:waiting`);
+  });
+
   it('teaches the first locked garrison once, using the rival and city names', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 5;
@@ -40,7 +216,7 @@ describe('one decision at a time', () => {
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
       id: 'garrisonLock', title: `Your ${name} holds ${city.name}`,
-      why: `Your military units in ${city.name} stay as its garrison until Peace with ${people} or their elimination. ${city.name} builds nothing until then.`,
+      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
@@ -54,6 +230,41 @@ describe('one decision at a time', () => {
     view.actions.free_techs = { pending: 0, from: null, choices: [] };
     unit.occupation_lock = null;
     expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('garrisonLock');
+  });
+  it('teaches once that barbarian guns fire over terrain, near a camp after half the empires know Steel', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 150;
+    const seen = ['welcome', 'report', 'howToWin'];
+    const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+    const camp = { q: unit.pos.q + 4, r: unit.pos.r };
+    view.barbarian_camps = [{ pos: camp, visible: false }];
+    const steel = view.research.catalog.find((t) => t.tech === 'Steel')!;
+    const alive = view.players.filter((p) => p.alive).length;
+    // Below half: camps cannot field guns yet.
+    steel.known_by = Math.ceil(alive / 2) - 1;
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
+    // Your own Steel makes half.
+    view.research.known = [...view.research.known, 'Steel'];
+    const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
+    expect(advisorSuggestion(ctx(), seen, [])).toEqual({
+      id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
+      why: 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
+      steps: [{ instruction: `Keep your ${name} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: camp } }],
+      current: 0, acknowledge: true,
+    });
+    expect(advisorSuggestion(ctx(), [...seen, 'barbarianGuns'], [])?.id).not.toBe('barbarianGuns');
+    expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('barbarianGuns');
+    expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), seen, [])?.id).not.toBe('barbarianGuns');
+    // Out of reach: a camp's roam (3) plus a Howitzer's range (2).
+    view.barbarian_camps = [{ pos: { q: unit.pos.q + 6, r: unit.pos.r }, visible: true }];
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
+    // A seen barbarian Howitzer away from any known camp counts by its own move and range.
+    const gun = { ...unit, id: 9999, owner: 255, kind: 'Howitzer' as const, pos: { q: unit.pos.q, r: unit.pos.r + 4 } };
+    view.units = [...view.units, gun];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0].target).toEqual({ kind: 'tile', hex: gun.pos });
+    // Barbarians never attack the Celts.
+    view.players.find((p) => p.id === view.me)!.faction = 'Celts';
+    expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('barbarianGuns');
   });
   it('welcomes once, then follows turn-one city, unit, research order', async () => {
     const { city, unit, plan, ctx } = await opening();
@@ -188,6 +399,39 @@ describe('one decision at a time', () => {
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
   });
 
+  it('guides the tile click during wonder placement while keeping terrain improvements two-step', async () => {
+    const { view, city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+    const millHex = { q: city.pos.q + 1, r: city.pos.r };
+    const resourceHex = { q: city.pos.q, r: city.pos.r + 1 };
+    const wonderHex = { q: city.pos.q - 1, r: city.pos.r };
+    const millItem = { kind: 'Improvement' as const, tile: millHex, improvement: 'LumberMill' as const };
+    const ironItem = { kind: 'Improvement' as const, tile: resourceHex, improvement: 'Mine' as const };
+    const wonderItem = { kind: 'Wonder' as const, tile: wonderHex, building: 'GreatLibrary' as const };
+    city.detail!.options.push(
+      { ...base, item: millItem, improvement: { tile: millHex, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+      { ...base, item: ironItem, improvement: { tile: resourceHex, resource: 'Iron', gain: { ...zeroYields, production: 2 }, repair: false } },
+      { ...base, item: wonderItem, wonder: { tile: wonderHex, lost: zeroYields } },
+    );
+    const seen = ['welcome', 'tileImprovements'];
+    // Terrain improvements auto-select their tile on click, so both bare and resource improvements stay 2-step.
+    const millOrder: Order = { type: 'SetProduction', city: city.id, item: millItem };
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [millOrder]), seen, [])?.steps).toHaveLength(2);
+    const ironOrder: Order = { type: 'SetProduction', city: city.id, item: ironItem };
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [ironOrder]), seen, [])?.steps).toHaveLength(2);
+    // World wonders add the 3rd tile-click step and advance during wonder placement.
+    const wonderOrder: Order = { type: 'SetProduction', city: city.id, item: wonderItem };
+    const duringWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    expect(duringWonder).toMatchObject({ id: `city:${city.id}`, current: 2 });
+    expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
+    const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
+    expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
+    expect(wrongWonder?.current).toBe(1);
+    expect(view.turn).toBeGreaterThan(0);
+  });
+
   it('skips one suggestion for the turn without changing orders', async () => {
     const { city, ctx } = await opening();
     expect(advisorSuggestion(ctx(), ['welcome'], [`city:${city.id}`])?.id).not.toBe(`city:${city.id}`);
@@ -216,6 +460,9 @@ describe('one decision at a time', () => {
     expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'race' } }] });
     expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins.');
     expect(win?.steps[0].instruction).toContain('Age cards, rival capitals, world wonders and your faction goal');
+    view.continued_after_victory = true;
+    expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
+    view.continued_after_victory = false;
     expect(advisorSuggestion(ctx(), ['welcome', 'report', 'howToWin'], [])?.id).not.toBe('howToWin');
   });
 
@@ -250,11 +497,11 @@ describe('research queue advice', () => {
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
       { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Click + Queue on ${names[1]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Click + Queue on ${names[2]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Click ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Click ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
-      .toBe(`Tap + Queue on ${names[1]}.`);
+      .toBe(`Tap ${names[1]} to queue it next.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
     expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
@@ -285,11 +532,11 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. For a later era, review the earlier technologies before choosing Queue all in order.',
+      why: 'Queued technologies keep research moving. Clicking a later technology queues everything it needs first.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click + Queue on ${nextName}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Click ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
-      .toEqual({ instruction: `Tap + Queue on ${nextName}.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
+      .toEqual({ instruction: `Tap ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], ['researchQueue'])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.id).not.toBe('researchQueue');
@@ -298,13 +545,39 @@ describe('research queue advice', () => {
       id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 0,
       why: 'Choose a technology to resume research.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click + Queue on ${TECH_NAME[tech]}, or Shift-click it in the tree.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
+        { instruction: `Click ${TECH_NAME[tech]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
     });
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     view.research.available = [view.research.available[0]];
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], [])?.id).not.toBe('researchQueue');
     view.research.available = [];
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report'], [])?.id).not.toBe('researchQueue');
+  });
+
+  it('recommends a researchable later-era branch technology and skips prerequisite-locked ones', async () => {
+    const { view, ctx } = await opening();
+    const openClassical = {
+      ...view.research.catalog.find((o) => o.tech === 'Mathematics')!,
+      researchable: true,
+      prerequisites: ['Writing', 'Irrigation'] as TechId[],
+      missing_prerequisites: [] as TechId[],
+      foundation_era: null,
+      missing_foundations: [] as TechId[],
+    };
+    const lockedMedieval = {
+      ...view.research.catalog.find((o) => o.tech === 'Feudalism')!,
+      researchable: false,
+      prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      missing_prerequisites: ['Mathematics', 'IronWorking'] as TechId[],
+      foundation_era: 0,
+      missing_foundations: ['Masonry'] as TechId[],
+    };
+    view.research.available = [openClassical];
+    view.research.catalog = view.research.catalog.map((o) => o.tech === 'Mathematics' ? openClassical : o.tech === 'Feudalism' ? lockedMedieval : o);
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs: ['Feudalism', 'Mathematics'] }];
+    const s = advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, ['welcome', 'researchQueue'], []);
+    expect(s).toMatchObject({ id: 'research', title: 'Research Mathematics', current: 1 });
+    expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {

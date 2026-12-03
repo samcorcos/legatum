@@ -31,14 +31,13 @@ describe('World Ages for the HUD', () => {
     expect(hud.older).toEqual([{ era: 2, name: 'Classical' }]);
     expect(hud.oldest).toMatchObject({ era: 2 });
     expect(hud.oldest!.lines.map((l) => [l.shown, l.target, l.met, l.remaining])).toEqual([[6, 9, false, 3], [4, 4, true, 0], [0, 1, false, 1]]);
-    expect(hud.oldest!.closest?.text).toBe('Dominion: gain 4 cities');
+    expect(hud.oldest!.closest?.text).toBe('Dominion: hold 4 cities');
     expect(hud.next).toBeNull();
   });
 
-  it('passes core accounting and restart effects through without deriving a baseline in the app', async () => {
-    const view = withV2(await baseView(), { era: 3, scored: [], progress: { '3:1': [2, 40] } });
-    view.objective_accounting = [{ era: 3, slot: 1, baseline: 9, total: 11, counting_since_turn: 112, restart_eras: [2] }];
-    expect(eraObjectivesFor(view, 3)!.lines[1]).toMatchObject({ countBaseline: 9, countTotal: 11, countingSinceTurn: 112, restartEras: [2] });
+  it('uses the core progress as the live holding total', async () => {
+    const view = withV2(await baseView(), { era: 3, scored: [], progress: { '3:1': [11, 40] } });
+    expect(eraObjectivesFor(view, 3)!.lines[1]).toMatchObject({ current: 11, shown: 11, remaining: 29 });
   });
 
   it('a scored Age says so and leaves the focus; an earlier unscored Age stays open', async () => {
@@ -80,7 +79,7 @@ describe('cards you are close to', () => {
     const was = withV2(base, { era: 2, scored: [], progress: { ...quiet, '2:0': [6, 9], '2:1': [2, 4], '2:2': [0, 1] } });
     const now = withV2(base, { era: 2, scored: [], progress: { ...quiet, '2:0': [6, 9], '2:1': [3, 4], '2:2': [0, 1] } });
     const close = closeObjectives(was, now);
-    expect(close.map((c) => [c.era.name, c.line.text, c.line.remaining])).toEqual([['Classical', 'Dominion: gain 4 cities', 1]]);
+    expect(close.map((c) => [c.era.name, c.line.text, c.line.remaining])).toEqual([['Classical', 'Dominion: hold 4 cities', 1]]);
     // Still one away the next turn: nothing new to say.
     expect(closeObjectives(now, now)).toEqual([]);
     // Met, or nothing started: no line (a met one scores through its own event).
@@ -91,7 +90,7 @@ describe('cards you are close to', () => {
 });
 
 describe('the one-click claim suggestion', () => {
-  const line = (slot: number, kind: string, met: boolean, shown = 0, target = 1): ObjectiveLine => ({ slot, family: 'Fight', text: kind, current: shown, target, shown, met, remaining: target - shown, scoredHere: false, kind, scoredBy: [], restartEras: [] });
+  const line = (slot: number, kind: string, met: boolean, shown = 0, target = 1): ObjectiveLine => ({ slot, family: 'Fight', text: kind, current: shown, target, shown, met, remaining: target - shown, scoredHere: false, kind, scoredBy: [] });
   const hud = (lines: ObjectiveLine[]) => ({ focus: { state: 'open', lines } }) as never;
 
   it('keeps ordinary objectives ranked by readiness and progress', () => {

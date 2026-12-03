@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, guardNote, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -119,17 +119,6 @@ describe('what an aircraft is doing, in plain words', () => {
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
   });
-
-  it('the guard note says whether an empire at war could send Bombers near, from public facts', () => {
-    const quiet = wing(null, (view) => { addCity(view, 2, 'Karakorum', fromOffset(15, 8)); });
-    expect(guardNote(quiet.v, quiet.city)).toMatch(/No empire at War with you has Bombers within reach/);
-    const flight = (quiet.v.research.catalog.find((t) => t.tech === 'Flight')?.era ?? 4) + 1;
-    const threat = wing(null, (view) => {
-      addCity(view, 2, 'Karakorum', fromOffset(15, 8));
-      view.players.find((p) => p.id === 2)!.era = flight;
-    });
-    expect(guardNote(threat.v, threat.city)).toMatch(/Karakorum, 7 tiles away\) is at War with you and can build Bombers/);
-  });
 });
 
 describe('Recon', () => {
@@ -224,15 +213,31 @@ describe('the Return queue', () => {
 });
 
 describe('the map', () => {
-  it('shows stealth strike and guard ranges on the same city overlay', () => {
+  it('omits the Stealth Bomber strike ring while showing Stealth Fighter strike and guard ranges', () => {
     const { v, city } = wing(2);
     v.aircraft![0].kind = 'StealthBomber';
     v.aircraft![1].kind = 'StealthFighter';
     expect(airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!.rings.map((r) => [r.radius, r.label])).toEqual([
-      [20, 'Stealth Bomber strikes 20 tiles'],
       [7, 'Stealth Fighter strikes 7 tiles'],
       [5, 'Stealth Fighter guards 5 tiles'],
     ]);
+  });
+
+  it('gives Stealth Bombers map-wide strike, recon, and threat reach', () => {
+    const { v, city } = wing(1, (view) => {
+      view.width = 40;
+      view.height = 16;
+      view.units = [];
+      addUnit(view, 2, 'Infantry', fromOffset(35, 8));
+    });
+    v.aircraft![0].kind = 'StealthBomber';
+    const plane = v.aircraft![0];
+    const state = airState(v, city, plane, [], undefined);
+    expect(state).toEqual({ kind: 'ready', targets: 1 });
+    expect(airHeadline(plane, city, state, v)).toBe('Ready: 1 target visible');
+    expect(pickerCandidates(v, city, plane, 'strike')).toEqual([{ at: fromOffset(35, 8) }]);
+    expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
+    expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
   });
   it('rings what the city\'s aircraft cover: the Bomber 8, the Fighter\'s guard 4 and strike 5', () => {
     const { v, city } = wing(2);

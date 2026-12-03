@@ -4,7 +4,7 @@
 // and the research screen once every technology is known (the Science choice). Run alone: `npx playwright test e2e/tour/train-1101d`.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { TECHS } from '../../src/data';
+import { TECHS, TECH_ERA } from '../../src/data';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { turnFlowFixture } from '../../src/test/turnFlowFixture';
@@ -262,26 +262,26 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
 
   test('research: the Future era cards', async ({ page }) => {
     const f = researchFixture('India');
-    f.players[0].techs = TECHS.slice(0, 30);
+    f.players[0].techs = TECHS.filter((tech) => TECH_ERA[tech] < TECH_ERA.Robotics);
     await loadFixture(page, coreFixture(f), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
     await expect(research).toBeVisible();
     await park(page, size);
     await shot(page, size, 'd42-research-future-era');
-    await research.locator('.research-scroll').evaluate((el) => { el.scrollTop = 400; });
+    await research.getByRole('button', { name: 'Later eras' }).click();
     await park(page, size);
     await shot(page, size, 'd43-research-future-era-scrolled');
   });
 
   test('research: the Modern era cards', async ({ page }) => {
     const f = researchFixture('Germany');
-    f.players[0].techs = TECHS.slice(0, 25);
+    f.players[0].techs = TECHS.filter((tech) => TECH_ERA[tech] < TECH_ERA.JetEngines);
     await loadFixture(page, coreFixture(f), 2);
     await page.locator('.topbar .research-chip').click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
     await park(page, size);
-    await shot(page, size, 'd44-research-modern-era');
+    await shot(page, size, 'd44-modern-tech-tree');
   });
 
   test('research: the Medieval and Renaissance era cards', async ({ page }) => {

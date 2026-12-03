@@ -28,7 +28,7 @@ const JETS = new Set(['JetBomber', 'JetFighter', 'StealthBomber', 'StealthFighte
 /** Machines and their crews: they are destroyed with a blast, not a cry. */
 const MACHINES = new Set<UnitKind>(['Tank', 'EarlyTank', 'MainBattleTank', 'AutonomousArmour', 'HunterKiller', 'MechanisedInfantry', 'Artillery', 'Howitzer', 'RocketArtillery',
   'CombatDrone', 'Biplane', 'Fighter', 'Bomber', 'JetFighter', 'JetBomber', 'StealthFighter', 'StealthBomber']);
-const OLD_WORLD = new Set<UnitKind>(['Scout', 'Spearman', 'Archer', 'Pikeman', 'Crossbowman', 'Horseman', 'Knight', 'Phalangite', 'CompositeArcher', 'Cataphract', 'HeirToTheThrone']);
+const OLD_WORLD = new Set<UnitKind>(['Scout', 'Spearman', 'Archer', 'Pikeman', 'Crossbowman', 'Horseman', 'Knight', 'Phalangite', 'CompositeArcher', 'Cataphract']);
 
 export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[] {
   if (!plan) return [];

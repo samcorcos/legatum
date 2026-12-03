@@ -33,7 +33,7 @@ import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS,
 import { UNIT_ACTIONS, orderUnit } from '../orders';
 import { ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { DualForecastCard } from '../ui/DualForecastCard';
-import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
+import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
 import { empireTitle } from '../empires';
@@ -62,7 +62,7 @@ import { emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoomCamera, type
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { coord, setUnitOrder } from '../orders';
 import { SELECT_BURST_MS } from './selectionMark';
-import { notifyMapCamera, registerMapCamera, takeMapHandoff } from './camera';
+import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
@@ -141,7 +141,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
-  /** The last jump-to (focus.seq) this map has acted on: a 2D / 3D swap hands its centre over only if no newer jump is waiting. */
+  /** The last jump-to (focus.seq) this map has acted on. */
   const appliedSeq = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
@@ -425,7 +425,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A queued tile purchase keeps a mark on its tile, so the map stays clean otherwise.
   const tileBuys = useQueuedBuys(view, orders);
 
-  // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target (shared with the 3D map).
+  // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
   const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
@@ -685,7 +685,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...cam.current, w: size.current.w, h: size.current.h }),
-      focusSeq: () => appliedSeq.current,
       center: (x, y) => {
         cancelAnimationFrame(focusAnimation.current);
         cam.current.x = x;
@@ -693,9 +692,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         dirty.current = true;
       },
     });
-    // Swapped in from the 3D map: keep looking where it looked (this runs after the mount's focus snap).
-    const from = takeMapHandoff(useGame.getState().focus?.seq ?? 0);
-    if (from) { cancelAnimationFrame(focusAnimation.current); cam.current.x = from.x; cam.current.y = from.y; dirty.current = true; }
     return () => {
       setMapProjector(null);
       unregister();
@@ -1110,22 +1106,32 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (pickerClick(h)) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const city = v.cities.find((c) => hexEq(c.pos, h));
-    // Cycle: own units on the tile, then the city (a foreign city's card before its garrison), then other units.
-    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own)
+    const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
+    // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
+    // Occupation-locked own units are never entered into unit-order selection.
+    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own && (!own || u.occupation_lock == null))
       .sort((a, b) => Number(b.military) - Number(a.military)).map((u) => ({ kind: 'unit' as const, id: u.id }));
+    const ownSelectable = unitCands(true);
     const cands: ({ kind: 'unit' | 'air' | 'city'; id: number })[] = [
-      ...unitCands(true),
+      ...ownSelectable,
       ...(city && city.owner === v.me ? (v.aircraft ?? []).filter((a) => a.city === city.id).map((a) => ({ kind: 'air' as const, id: a.id })) : []),
       ...(city ? [{ kind: 'city' as const, id: city.id }] : []),
       ...unitCands(false),
     ];
     if (!cands.length) {
+      if (lockedOwn) {
+        s.select({ kind: 'unit', id: lockedOwn.id });
+        return;
+      }
       s.select(null);
       return;
     }
     const cur = s.selection;
     const idx = cur ? cands.findIndex((c) => c.kind === cur.kind && c.id === cur.id) : -1;
     s.select(cands[(idx + 1) % cands.length]);
+    if (lockedOwn && ownSelectable.length === 0) {
+      s.set({ error: occupationSelectionNotice(v, lockedOwn) });
+    }
     feel.select();
   };
 
@@ -1370,11 +1376,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           {(touchInfo.context || view.units.some((u) => hexEq(u.pos, touchInfo.hex)) || view.cities.some((c) => hexEq(c.pos, touchInfo.hex))) && <div className="map-context-actions">
             <button className="btn" onClick={() => { useGame.getState().setMode('normal'); clickHex(touchInfo.hex); clearTouch(); }}>Select here</button>
             {ownSel && hexEq(ownSel.pos, touchInfo.hex) && <>
-        {isFounderCandidate(view, ownSel) && <button className="btn" disabled={!!foundCityUnitBlocker(view, ownSel)} title={foundCityUnitBlocker(view, ownSel) ?? (ownSel.kind !== 'Settler' ? 'Consumes this veteran; combat can wound it before founding' : undefined)} onClick={() => { foundCitySelected(); clearTouch(); }}>Found City</button>}
+        {isFounderCandidate(view, ownSel) && <button className="btn" disabled={!!foundCityUnitBlocker(view, ownSel)} aria-describedby={foundCityUnitBlocker(view, ownSel) ? 'map-found-why' : undefined} title={foundCityUnitBlocker(view, ownSel) ?? (ownSel.kind !== 'Settler' ? 'Consumes this veteran; combat can wound it before founding' : undefined)} onClick={() => { foundCitySelected(); clearTouch(); }}>Found City</button>}
               <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' ? 'Fortify' : 'Wait'}</button>
               <button className="btn" onClick={() => { skipSelected(); clearTouch(); }}>Skip this turn</button>
               {ownSel.ranged > 0 && <button className="btn" onClick={() => { toggleRangedMode(); clearTouch(); }}>Ranged Attack</button>}
               <button className="btn" onClick={() => { cancelSelected(); clearTouch(); }}>Cancel order</button>
+              {isFounderCandidate(view, ownSel) && foundCityUnitBlocker(view, ownSel) && <p className="act-reason map-context-why" id="map-found-why">{foundCityUnitBlocker(view, ownSel)}</p>}
             </>}
           </div>}
         </section>
@@ -1389,7 +1396,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} />
       )}
       {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
-      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && (hoverTile.explored || (view?.units.some((u) => u.heir_of != null && hexEq(u.pos, hover.hex)) ?? false)) && tileHoverReady && view && !gesture.current.contacts.length && (
+      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
         inspectedSite ? <SettlementCard site={inspectedSite} anchor={cardAnchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={cardAnchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
       )}
     </div>

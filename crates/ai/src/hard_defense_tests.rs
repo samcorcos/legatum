@@ -956,6 +956,7 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
         to: TeamId(2),
         kind: TreatyKind::Peace,
         gold: 0,
+        gold_per_turn: 0,
     };
     action(&mut view, peace.clone());
     view.turn = (10..50)

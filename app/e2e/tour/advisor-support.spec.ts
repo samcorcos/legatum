@@ -1,0 +1,90 @@
+// Supported defence in the advisor (ui/advisorTips.ts supportTip, defenderTip): the support tip at a city three enemy
+// Spearmen can strike, with a Spearman beside it, from the Hard plan; and the second-defender tip when only the garrison holds.
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures';
+import { SIZES, shot, type GameWindow } from './helpers';
+import type { PlayerView, UnitView } from '../../src/types';
+import { setMapSeed } from '../mapSeed';
+
+const KNOWN = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
+
+async function start(page: Page) {
+  await page.addInitScript((k) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(k)); sessionStorage.setItem('seeded', '1'); } }, KNOWN);
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+  const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+  await stage.locator('[role=option][data-faction="Switzerland"]').click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+}
+
+/** War with a rival whose Spearmen stand east of the capital; a Spearman garrison, and a supporter west of it unless `alone`. */
+async function siege(page: Page, alone: boolean) {
+  return page.evaluate((alone) => {
+    const g = (window as unknown as GameWindow).legatum;
+    const s = g.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]);
+    v.turn = 30;
+    v.supply = [];
+    const city = v.cities.find((c) => c.owner === v.me)!;
+    const rival = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
+    v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: rival.team, state: 'War', declarers: [rival.team] }];
+    const base = v.units.find((u) => u.owner === v.me && u.military) ?? v.units.find((u) => u.owner === v.me)!;
+    v.units = v.units.filter((u) => u.owner !== v.me || !u.military);
+    // Axial neighbours: E, NE, NW, W, SW, SE.
+    const dirs = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+    const at = (d: number, k = 1) => ({ q: city.pos.q + dirs[d][0] * k, r: city.pos.r + dirs[d][1] * k });
+    const unit = (id: number, owner: number, pos: { q: number; r: number }): UnitView => ({ ...base, id, owner, kind: 'Spearman', military: true, ranged: 0, range: 0, hp: 100, pos, goto: null, path: [], moves_left: 1, max_moves: 2, standing_order: null, needs_orders: false, occupation_lock: null, acted: false } as UnitView);
+    v.units.push(unit(9001, v.me, city.pos));
+    if (!alone) v.units.push(unit(9002, v.me, at(3)));
+    const enemy = alone ? [at(0, 2), at(1, 2)] : [at(0), at(1), at(5)];
+    enemy.forEach((p, i) => v.units.push(unit(9100 + i, rival.id, p)));
+    // Hard answers a lone garrison with an Archer when it can; this staging is the melee case.
+    if (alone) {
+      city.detail = city.detail && { ...city.detail, options: city.detail.options.filter((o) => o.item.kind !== 'Unit' || o.item.unit !== 'Archer') };
+    }
+    g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+    s.select(null);
+    return { city: city.id, name: city.name };
+  }, alone);
+}
+
+const park = (page: Page, h: number) => page.mouse.move(5, h / 2);
+
+test.describe.configure({ mode: 'parallel' });
+for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+
+  test('support a city three enemies can strike', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    const { city } = await siege(page, false);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="tip:support:${city}"]`);
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await park(page, size.height);
+    await shot(page, size, '01-support-tip');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id: 9002 }));
+    await expect(card).toContainText('Step 2 of 2');
+    await park(page, size.height);
+    await shot(page, size, '02-support-step-2');
+    // Hovering the city with the Spearman selected: the tile card says what support does.
+    const p = await page.evaluate((id) => { const g = window as unknown as GameWindow; const s = g.legatum.getState(); const c = s.views![s.seat].cities.find((x) => x.id === id)!; return g.legatumMap.toScreen(c.pos); }, city);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.getByText(/^Support .*: your .* stays beside it/).first()).toBeVisible();
+    await shot(page, size, '03-support-hover');
+  });
+
+  test('add a defender beside a city only its garrison holds', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    const { city } = await siege(page, true);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="tip:defender:${city}"]`);
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await park(page, size.height);
+    await shot(page, size, '04-defender-tip');
+  });
+});

@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, targetElement } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -33,41 +33,57 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
 
-it('finds the queue strip and each current or future add-to-queue control', () => {
-  const mounted = render(<dialog className="tech-modal" open>
-    <div className="research-queue">Research queue</div>
-    <article className="era-card" data-tech="Masonry"><button data-testid="queue-add">+ Queue</button></article>
-  </dialog>);
-  const queueTarget = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
-  expect(targetElement({ kind: 'control', name: 'researchQueue' })?.className).toBe('research-queue');
-  expect(queueTarget('Masonry')?.getAttribute('data-testid')).toBe('queue-add');
-  expect(queueTarget('Writing')).toBeNull();
-  mounted.rerender(<dialog className="tech-modal tree-mode" open><div className="tree-node" data-tech="Masonry">Masonry</div></dialog>);
-  expect(queueTarget('Masonry')).toBeNull();
+it('places a tile card beyond one hex radius on the side away from the tile', () => {
+  const lower = tileCardBlocker(500, 450, 40);
+  expect([lower.left, lower.top, lower.right, lower.bottom]).toEqual([420, 370, 580, 530]);
+  expect(tileCardTops(lower, 140, 600)).toEqual([218, 542]);
+  const upper = tileCardBlocker(500, 150, 40);
+  expect(tileCardTops(upper, 140, 600)).toEqual([242, -82]);
 });
 
-it.each([false, true])('targets real tree queue buttons and the later-era confirmation (touch: %s)', (touch) => {
+it('uses the clear edge when a tile left of centre leaves no vertical slot at 1000x600', () => {
+  const leftTile = tileCardBlocker(400, 300, 40);
+  const cardWidth = 480, cardHeight = 300, home = 76;
+  expect([home, ...tileCardTops(leftTile, cardHeight, 600)].filter((top) => top >= 64 && top <= 600 - cardHeight - 8)
+    .every((top) => top + cardHeight + 8 > leftTile.top && top < leftTile.bottom + 8)).toBe(true);
+  expect(cardEdgePosition([leftTile], cardWidth, cardHeight, 1000, home)).toBe(744);
+  const rightTile = tileCardBlocker(600, 300, 40);
+  expect(cardEdgePosition([rightTile], cardWidth, cardHeight, 1000, home)).toBe(256);
+});
+
+it('protects a held city while the garrison card points at Diplomacy', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  unit.pos = city.pos;
+  unit.occupation_lock = city.occupation_lock;
+  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
+  expect(garrisonCardCity('other', view)).toBeNull();
+  unit.occupation_lock = null;
+  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+});
+
+it.each([false, true])('rings the card itself: a click on it queues the technology or its path (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
-  const onQueue = vi.fn();
-  render(<dialog className="tech-modal tree-mode" open><button data-testid="research-view-era">This era</button>
-    <TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]} goal={null} locked={false}
-      onResearchNow={() => {}} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  const tech = view.research.available[0].tech;
+  const onQueue = vi.fn(), onResearch = vi.fn();
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[]} schedule={[]} goal={null} locked={false}
+    onResearchNow={onResearch} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  const tech = view.research.available[1].tech;
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
-  expect(pick(tech)?.getAttribute('data-testid')).toBe('tree-queue');
-  expect(pick(tech)?.closest('.tree-node')).toBeNull();
+  expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
-  expect(onQueue).toHaveBeenCalledWith(tech);
-  onQueue.mockClear();
-  const later = document.querySelector<HTMLElement>('.tree-node.locked');
-  expect(later).toBeTruthy();
-  const laterTech = later!.dataset.tech!;
-  fireEvent.click(pick(laterTech)!);
-  expect(onQueue).not.toHaveBeenCalled();
-  expect(screen.getByTestId('tree-ask').textContent).toContain('Finish');
-  expect(pick(laterTech)).toBe(screen.getByTestId('tree-ask-queue'));
-  fireEvent.click(pick(laterTech)!);
-  expect(onQueue).toHaveBeenCalledWith(laterTech);
+  expect(onQueue).toHaveBeenCalledWith(tech, false);
+  expect(onResearch).not.toHaveBeenCalled();
+  const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
+  expect(pick(later.dataset.tech!)).toBe(later);
+  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech, false);
+});
+
+it('rings the card itself for a research step, even when it is already queued', () => {
+  const [first, second] = view.research.available;
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech, second.tech]} schedule={[]} goal={null} locked={false}
+    onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  for (const name of ['tech', 'queueTech'] as const) expect(targetElement({ kind: 'control', name, value: second.tech })?.classList.contains('tree-node')).toBe(true);
 });
 
 it('finds real unit action buttons on mounted panels', () => {
@@ -76,6 +92,9 @@ it('finds real unit action buttons on mounted panels', () => {
   const mounted = render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
   expect(control('fortify')?.textContent).toContain('Fortify');
   expect(control('ranged')?.textContent).toContain('Ranged Attack');
+  mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, hp: 39, resting_heal: { total: 20, parts: [] } }} view={view} /></div>);
+  const heal = screen.getByRole('button', { name: /^Heal/i });
+  expect(targetElement({ kind: 'control', name: 'heal' })).toBe(heal);
   mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, kind: 'Settler', military: false, ranged: 0 }} view={view} /></div>);
   expect(control('found')?.textContent).toContain('Found City');
   expect(control('fortify')?.textContent).toContain('Wait');
@@ -96,19 +115,6 @@ it('points at the "Also" list when the build it recommends is folded inside it',
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');
   document.querySelector('details')!.open = true;
   expect(control('build', 'u:Spearman')?.className).toBe('prod');
-  document.body.innerHTML = '';
-});
-
-it('points at the recommended technology: its tree node first, else its era card Research now', () => {
-  const tech = view.research.available[0].tech;
-  const pick = () => targetElement({ kind: 'control', name: 'tech', value: tech });
-  const tree = render(<dialog className="tech-modal" open><TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]} goal={null} locked={false}
-    onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
-  expect(pick()?.classList.contains('tree-node')).toBe(true);
-  expect(pick()?.dataset.tech).toBe(tech);
-  tree.unmount();
-  document.body.innerHTML = `<dialog class="tech-modal" open><div class="era-card" data-tech="${tech}"><button data-testid="research-now">Research now</button></div></dialog>`;
-  expect(pick()?.getAttribute('data-testid')).toBe('research-now');
   document.body.innerHTML = '';
 });
 
@@ -174,9 +180,9 @@ it('rings the city panel\'s Buy a tile button', () => {
   expect(targetElement({ kind: 'control', name: 'buyTile' })?.textContent).toBe('Buy a tile · from 50 Gold');
 });
 
-it('rings the Make an offer button of a city purchase', () => {
-  render(<div className="city-panel"><button data-testid="buy-city-offer">Make an offer (400 Gold)</button></div>);
-  expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Make an offer (400 Gold)');
+it('rings the Buy button of a city purchase', () => {
+  render(<div className="city-panel"><button data-testid="buy-city-offer">Buy Pylos (400 Gold)</button></div>);
+  expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
 });
 
 it('targets desktop Diplomacy and leaves the phone lesson without a ring', () => {
@@ -192,7 +198,9 @@ it('targets desktop Diplomacy and leaves the phone lesson without a ring', () =>
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
   render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
-  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('garrisonLock');
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('garrisonLock');
+  expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBeNull();
   expect(screen.queryByTestId('advisor-ring')).toBeNull();
 });
@@ -232,6 +240,17 @@ it('remembers an actually sent team ping, not entering ping mode or receiving a 
   expect(readAdvisorPreferences().seen).toContain('teamPing');
   act(() => useGame.setState({ pings: [] }));
   expect(readAdvisorPreferences().seen).toContain('teamPing');
+});
+
+it('moves guidance into research when the lazy dialog arrives after techOpen', async () => {
+  act(() => useGame.setState({ techOpen: true }));
+  render(<Advisor />);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  await act(async () => { document.body.appendChild(dialog); });
+  expect(screen.getByTestId('advisor').closest('dialog')).toBe(dialog);
+  cleanup(); dialog.remove();
 });
 
 it('shows reachable What would it take? deals guidance when mounted with a quote-capable client and AI rival', () => {
@@ -307,3 +326,106 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   expect(card.textContent).not.toContain('Step 1 of 2');
   mounted.unmount();
 });
+
+it('drops the old ring when the next target is a tile it cannot find on screen', () => {
+  const mounted = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy' }} still /></div>);
+  const button = screen.getByText('Diplomacy');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 200, 50));
+  vi.stubGlobal('innerHeight', 600);
+  vi.stubGlobal('innerWidth', 1000);
+  document.elementFromPoint = () => button;
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'control', name: 'diplomacy', value: 'again' }} still /></div>);
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+  // A camp under the sidebar: no map point for the tile, so no ring at all, not the Diplomacy one left behind.
+  mounted.rerender(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section>
+    <AdvisorRing target={{ kind: 'tile', hex: { q: 34, r: 8 } }} still /></div>);
+  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+});
+
+it('rings terrain-improvement and wonder Build/Queue cards even when the AI picks a non-first tile', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const firstMill = { q: city.pos.q + 1, r: city.pos.r };
+  const secondMill = { q: city.pos.q + 2, r: city.pos.r };
+  const ironMine = { q: city.pos.q, r: city.pos.r + 1 };
+  const firstBareMine = { q: city.pos.q - 1, r: city.pos.r };
+  const secondBareMine = { q: city.pos.q - 2, r: city.pos.r };
+  const firstWonder = { q: city.pos.q, r: city.pos.r - 1 };
+  const secondWonder = { q: city.pos.q + 1, r: city.pos.r - 1 };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      options: [
+        ...city.detail!.options,
+        { ...base, item: { kind: 'Improvement' as const, tile: firstMill, improvement: 'LumberMill' as const }, improvement: { tile: firstMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondMill, improvement: 'LumberMill' as const }, improvement: { tile: secondMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: ironMine, improvement: 'Mine' as const }, improvement: { tile: ironMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: firstBareMine, improvement: 'Mine' as const }, improvement: { tile: firstBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondBareMine, improvement: 'Mine' as const }, improvement: { tile: secondBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        { ...base, item: { kind: 'Wonder' as const, tile: firstWonder, building: 'GreatLibrary' as const }, wonder: { tile: firstWonder, lost: zeroYields } },
+        { ...base, item: { kind: 'Wonder' as const, tile: secondWonder, building: 'GreatLibrary' as const }, wonder: { tile: secondWonder, lost: zeroYields } },
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  render(<CityPanel city={patchedCity} view={patchedView} />);
+  const millKey = itemKey({ kind: 'Improvement', tile: secondMill, improvement: 'LumberMill' });
+  const millBuild = control('build', millKey);
+  expect(millBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(millBuild?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  const millQueue = targetElement({ kind: 'control', name: 'queueBuild', value: millKey });
+  expect(millQueue).toBeInstanceOf(HTMLButtonElement);
+  expect(millQueue?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
+  // Bare-hill Mine target lands on the terrain-place Mine card, not the direct Iron Mine card.
+  const bareMineKey = itemKey({ kind: 'Improvement', tile: secondBareMine, improvement: 'Mine' });
+  expect(control('build', bareMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('Mine');
+  // Direct resource Mine target still hits its exact card.
+  const ironMineKey = itemKey({ kind: 'Improvement', tile: ironMine, improvement: 'Mine' });
+  expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  // World wonder target for a non-first site tile lands on the Great Library card.
+  const wonderKey = itemKey({ kind: 'Wonder', tile: secondWonder, building: 'GreatLibrary' });
+  const wonderBuild = control('build', wonderKey);
+  expect(wonderBuild).toBeInstanceOf(HTMLButtonElement);
+  expect(wonderBuild?.closest<HTMLElement>('.production-choice')?.classList.contains('wonder-site')).toBe(true);
+  expect(targetElement({ kind: 'control', name: 'queueBuild', value: wonderKey })).toBeInstanceOf(HTMLButtonElement);
+});
+
+it('hides discovery lessons during unrelated wonder placement', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = city.detail!.options[0];
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  const millTile = { q: city.pos.q + 1, r: city.pos.r };
+  const patchedCity = {
+    ...city,
+    detail: {
+      ...city.detail!,
+      producing: null,
+      options: [
+        { ...base, item: { kind: 'Improvement' as const, tile: millTile, improvement: 'LumberMill' as const }, turns: 3, resource_blocker: null, improvement: { tile: millTile, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
+        ...city.detail!.options,
+      ],
+    },
+  };
+  const patchedView: PlayerView = { ...view, turn: 5, cities: view.cities.map((c) => (c.id === city.id ? patchedCity : c)) };
+  act(() => {
+    useGame.setState({
+      views: [patchedView],
+      selection: { kind: 'city', id: city.id },
+      place: null,
+    });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+  });
+  render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('tileImprovements');
+  expect(card.textContent).not.toContain('Step 2 of 2');
+  // Active wonder placement hides unrelated discovery lessons cleanly.
+  act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', intent: 'build', pick: null } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+});
+

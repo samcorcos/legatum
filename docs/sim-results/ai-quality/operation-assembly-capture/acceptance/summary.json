@@ -1,0 +1,647 @@
+{
+  "both": {
+    "capture_orders_on": 9,
+    "end_turn_diff": [
+      -0.018,
+      -0.161,
+      0.098
+    ],
+    "end_turn_mean": [
+      232.164,
+      232.146
+    ],
+    "episode_gene_off_never_taken": 3,
+    "episode_gene_off_other_took_first": 0,
+    "episode_gene_off_same_seat_took_later": 6,
+    "episode_gene_off_tempo_turns": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      7
+    ],
+    "episode_held_at_end_off": 4,
+    "episode_held_at_end_on": 4,
+    "episodes": 9,
+    "factions": {
+      "Athens": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 533,
+        "wins_off": 113,
+        "wins_on": 113
+      },
+      "Aztecs": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 536,
+        "wins_off": 92,
+        "wins_on": 92
+      },
+      "Byzantium": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 551,
+        "wins_off": 112,
+        "wins_on": 112
+      },
+      "Celts": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 560,
+        "wins_off": 121,
+        "wins_on": 121
+      },
+      "Egypt": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 556,
+        "wins_off": 62,
+        "wins_on": 62
+      },
+      "Germany": {
+        "diff_per_100": [
+          -0.1,
+          -0.3,
+          0.0
+        ],
+        "games": 544,
+        "wins_off": 112,
+        "wins_on": 111
+      },
+      "India": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 548,
+        "wins_off": 89,
+        "wins_on": 89
+      },
+      "Mongols": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 550,
+        "wins_off": 84,
+        "wins_on": 84
+      },
+      "Rome": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 541,
+        "wins_off": 45,
+        "wins_on": 45
+      },
+      "Sparta": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 535,
+        "wins_off": 92,
+        "wins_on": 92
+      },
+      "Switzerland": {
+        "diff_per_100": [
+          0.1,
+          0.0,
+          0.3
+        ],
+        "games": 546,
+        "wins_off": 78,
+        "wins_on": 79
+      }
+    },
+    "first_offered_seat": {
+      "Alive at end": {
+        "all": [
+          0.001,
+          0.0,
+          0.003
+        ],
+        "offered": [
+          0.1111111111111111,
+          0.0,
+          0.3333333333333333
+        ]
+      },
+      "Final VP": {
+        "all": [
+          0.002,
+          -0.007,
+          0.014
+        ],
+        "offered": [
+          0.2222222222222222,
+          -0.8888888888888888,
+          1.5555555555555556
+        ]
+      },
+      "Final cities": {
+        "all": [
+          0.012,
+          -0.004,
+          0.029
+        ],
+        "offered": [
+          1.3333333333333333,
+          -0.3333333333333333,
+          2.888888888888889
+        ]
+      },
+      "Won": {
+        "all": [
+          0.001,
+          0.0,
+          0.003
+        ],
+        "offered": [
+          0.1111111111111111,
+          0.0,
+          0.3333333333333333
+        ]
+      }
+    },
+    "games_capture_available_off": 9,
+    "games_capture_ordered_on": 9,
+    "games_finished": 2000,
+    "orders": 9,
+    "orders_took_city_same_turn": 6,
+    "pairs": 1000,
+    "pairs_both_played": 211,
+    "pairs_diverged": 8,
+    "pairs_diverged_without_offer": 0,
+    "pairs_winner_changed": 1,
+    "pillar8": {
+      "baseline": [
+        "Celts",
+        0.21607142857142858,
+        "Rome",
+        0.08317929759704251,
+        2.5976587301587304
+      ],
+      "candidate": [
+        "Celts",
+        0.21607142857142858,
+        "Rome",
+        0.08317929759704251,
+        2.5976587301587304
+      ]
+    },
+    "seeds": null
+  },
+  "heldout": {
+    "capture_orders_on": 5,
+    "end_turn_diff": [
+      0.052,
+      -0.1,
+      0.234
+    ],
+    "end_turn_mean": [
+      231.338,
+      231.39
+    ],
+    "episode_gene_off_never_taken": 1,
+    "episode_gene_off_other_took_first": 0,
+    "episode_gene_off_same_seat_took_later": 4,
+    "episode_gene_off_tempo_turns": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "episode_held_at_end_off": 2,
+    "episode_held_at_end_on": 2,
+    "episodes": 5,
+    "factions": {
+      "Athens": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 257,
+        "wins_off": 60,
+        "wins_on": 60
+      },
+      "Aztecs": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 266,
+        "wins_off": 43,
+        "wins_on": 43
+      },
+      "Byzantium": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 270,
+        "wins_off": 51,
+        "wins_on": 51
+      },
+      "Celts": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 293,
+        "wins_off": 66,
+        "wins_on": 66
+      },
+      "Egypt": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 274,
+        "wins_off": 39,
+        "wins_on": 39
+      },
+      "Germany": {
+        "diff_per_100": [
+          -0.2,
+          -0.6,
+          0.0
+        ],
+        "games": 270,
+        "wins_off": 49,
+        "wins_on": 48
+      },
+      "India": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 278,
+        "wins_off": 49,
+        "wins_on": 49
+      },
+      "Mongols": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 269,
+        "wins_off": 42,
+        "wins_on": 42
+      },
+      "Rome": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 274,
+        "wins_off": 16,
+        "wins_on": 16
+      },
+      "Sparta": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 283,
+        "wins_off": 51,
+        "wins_on": 51
+      },
+      "Switzerland": {
+        "diff_per_100": [
+          0.2,
+          0.0,
+          0.6
+        ],
+        "games": 266,
+        "wins_off": 34,
+        "wins_on": 35
+      }
+    },
+    "first_offered_seat": {
+      "Alive at end": {
+        "all": [
+          0.002,
+          0.0,
+          0.006
+        ],
+        "offered": [
+          0.2,
+          0.0,
+          0.6
+        ]
+      },
+      "Final VP": {
+        "all": [
+          -0.008,
+          -0.022,
+          0.002
+        ],
+        "offered": [
+          -0.8,
+          -1.8,
+          0.2
+        ]
+      },
+      "Final cities": {
+        "all": [
+          0.018,
+          0.0,
+          0.042
+        ],
+        "offered": [
+          1.8,
+          0.2,
+          3.2
+        ]
+      },
+      "Won": {
+        "all": [
+          0.002,
+          0.0,
+          0.006
+        ],
+        "offered": [
+          0.2,
+          0.0,
+          0.6
+        ]
+      }
+    },
+    "games_capture_available_off": 5,
+    "games_capture_ordered_on": 5,
+    "games_finished": 1000,
+    "orders": 5,
+    "orders_took_city_same_turn": 4,
+    "pairs": 500,
+    "pairs_both_played": 104,
+    "pairs_diverged": 5,
+    "pairs_diverged_without_offer": 0,
+    "pairs_winner_changed": 1,
+    "pillar8": {
+      "baseline": [
+        "Athens",
+        0.23346303501945526,
+        "Rome",
+        0.058394160583941604,
+        3.998054474708171
+      ],
+      "candidate": [
+        "Athens",
+        0.23346303501945526,
+        "Rome",
+        0.058394160583941604,
+        3.998054474708171
+      ]
+    },
+    "seeds": [
+      14720001,
+      14720500
+    ]
+  },
+  "public": {
+    "capture_orders_on": 4,
+    "end_turn_diff": [
+      -0.088,
+      -0.304,
+      0.036
+    ],
+    "end_turn_mean": [
+      232.99,
+      232.902
+    ],
+    "episode_gene_off_never_taken": 2,
+    "episode_gene_off_other_took_first": 0,
+    "episode_gene_off_same_seat_took_later": 2,
+    "episode_gene_off_tempo_turns": [
+      1,
+      7
+    ],
+    "episode_held_at_end_off": 2,
+    "episode_held_at_end_on": 2,
+    "episodes": 4,
+    "factions": {
+      "Athens": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 276,
+        "wins_off": 53,
+        "wins_on": 53
+      },
+      "Aztecs": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 270,
+        "wins_off": 49,
+        "wins_on": 49
+      },
+      "Byzantium": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 281,
+        "wins_off": 61,
+        "wins_on": 61
+      },
+      "Celts": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 267,
+        "wins_off": 55,
+        "wins_on": 55
+      },
+      "Egypt": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 282,
+        "wins_off": 23,
+        "wins_on": 23
+      },
+      "Germany": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 274,
+        "wins_off": 63,
+        "wins_on": 63
+      },
+      "India": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 270,
+        "wins_off": 40,
+        "wins_on": 40
+      },
+      "Mongols": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 281,
+        "wins_off": 42,
+        "wins_on": 42
+      },
+      "Rome": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 267,
+        "wins_off": 29,
+        "wins_on": 29
+      },
+      "Sparta": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 252,
+        "wins_off": 41,
+        "wins_on": 41
+      },
+      "Switzerland": {
+        "diff_per_100": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "games": 280,
+        "wins_off": 44,
+        "wins_on": 44
+      }
+    },
+    "first_offered_seat": {
+      "Alive at end": {
+        "all": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "offered": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "Final VP": {
+        "all": [
+          0.012,
+          0.0,
+          0.032
+        ],
+        "offered": [
+          1.5,
+          0.0,
+          3.0
+        ]
+      },
+      "Final cities": {
+        "all": [
+          0.006,
+          -0.02,
+          0.034
+        ],
+        "offered": [
+          0.75,
+          -2.5,
+          3.75
+        ]
+      },
+      "Won": {
+        "all": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "offered": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "games_capture_available_off": 4,
+    "games_capture_ordered_on": 4,
+    "games_finished": 1000,
+    "orders": 4,
+    "orders_took_city_same_turn": 2,
+    "pairs": 500,
+    "pairs_both_played": 107,
+    "pairs_diverged": 3,
+    "pairs_diverged_without_offer": 0,
+    "pairs_winner_changed": 0,
+    "pillar8": {
+      "baseline": [
+        "Germany",
+        0.22992700729927007,
+        "Egypt",
+        0.08156028368794327,
+        2.819105046017137
+      ],
+      "candidate": [
+        "Germany",
+        0.22992700729927007,
+        "Egypt",
+        0.08156028368794327,
+        2.819105046017137
+      ]
+    },
+    "seeds": [
+      4720001,
+      4720500
+    ]
+  }
+}

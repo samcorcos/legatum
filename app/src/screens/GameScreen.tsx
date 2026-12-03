@@ -3,13 +3,8 @@ import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt } from '../artWarm';
-import { canUse3d, useMapView } from '../map3d/mapPrefs';
-import { setRendererMode } from '../perfTelemetry';
 import { isEliminated, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
-
-// The 3D map loads only for players who switch it on (three.js stays out of the 2D download).
-const Map3DView = lazy(() => import('../map3d/Map3DView'));
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
 // mounted they stay mounted so close/focus-return effects behave identically to eager panels.
@@ -213,15 +208,11 @@ export function GameScreen() {
   }, []);
 
   useGoalActionKey();
-  const mapKind = useMapView((m) => m.kind);
-  const [can3d] = useState(canUse3d);
-  const show3d = can3d && mapKind === '3d';
-  useEffect(() => { setRendererMode(show3d ? '3d' : '2d'); }, [show3d]);
   if (me === null) return null;
 
   return (
     <CelebrationProvider><div className="game" style={{ ['--seat' as string]: playerColor(me) }}>
-      {show3d ? <Suspense fallback={<MemoMapCanvas />}><Map3DView /></Suspense> : <MemoMapCanvas />}
+      <MemoMapCanvas />
       <div className="seat-frame" />
       <MemoTopBar />
       <MemoMomentLane />

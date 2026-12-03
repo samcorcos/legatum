@@ -306,23 +306,24 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
             TechId::Irrigation,
             TechId::Masonry,
             TechId::Currency,
-            TechId::Writing
+            TechId::Writing,
+            TechId::IronWorking,
         ],
-        "the unknown Ancient techs, nothing from later eras"
+        "the unknown Ancient techs plus Classical IronWorking unlocked by BronzeWorking"
     );
     let (first, follow) = (open[0], open[1]);
     let choose =
         |techs: Vec<TechId>| validate_orders(&s, B, &[act(Action::ChooseFreeTechs { techs })]);
-    // A later era's technology is refused; two of the current era are fine, in any order.
+    // A technology with unmet prerequisites is refused; two researchable techs are fine, in any order.
     assert!(
         choose(vec![TechId::Mathematics])[0]
             .message
-            .contains("not in your era")
+            .contains("requires Writing, Irrigation")
     );
     assert!(
         choose(vec![first, TechId::Mathematics])[0]
             .message
-            .contains("not in your era")
+            .contains("requires Writing, Irrigation")
     );
     assert!(choose(vec![first, follow]).is_empty());
     assert!(choose(vec![follow, first]).is_empty());
@@ -383,15 +384,18 @@ fn a_free_pick_that_finishes_the_era_enters_the_next_one_and_stops_there() {
     ]);
     s.player_mut(B).free_techs_pending = 3;
     s.player_mut(B).free_techs_from = Some(A);
-    assert_eq!(free_tech_choices(&s, B), vec![TechId::Philosophy]);
+    assert_eq!(
+        free_tech_choices(&s, B),
+        vec![TechId::Philosophy, TechId::Feudalism, TechId::Machinery]
+    );
     let choose = |s: &GameState, techs: Vec<TechId>| {
         validate_orders(s, B, &[act(Action::ChooseFreeTechs { techs })])
     };
-    // The next era's technology cannot ride along: eligibility is the era at the time of choosing.
+    // A technology whose prerequisite (Philosophy) is not yet known at choosing time cannot ride along.
     assert!(
-        choose(&s, vec![TechId::Philosophy, TechId::Feudalism])[0]
+        choose(&s, vec![TechId::Philosophy, TechId::Education])[0]
             .message
-            .contains("not in your era")
+            .contains("requires Philosophy")
     );
     let (next, events) = resolve_turn(
         &s,
@@ -414,7 +418,15 @@ fn a_free_pick_that_finishes_the_era_enters_the_next_one_and_stops_there() {
         2,
         "the rest wait for the new era"
     );
-    assert_eq!(free_tech_choices(&next, B).len(), 5);
+    assert_eq!(
+        free_tech_choices(&next, B),
+        vec![
+            TechId::Feudalism,
+            TechId::Machinery,
+            TechId::Education,
+            TechId::Banking,
+        ]
+    );
     assert!(choose(&next, vec![TechId::Feudalism, TechId::Machinery]).is_empty());
 }
 

@@ -1,12 +1,12 @@
 // Deals (rules 61): the pure helpers, the order lines and the turn report lines.
 import { describe, expect, it } from 'vitest';
-import { bordersOpen, clampDealGold, freeGold, goldForViewer, incomingOfferHeadline, offerGoldForecast, sentOfferGold, withDealGold } from './deals';
+import { bordersOpen, clampDealGold, clampDealGpt, freeGold, freeGpt, goldForViewer, gptForViewer, incomingOfferHeadline, offerGoldForecast, offerGptForecast, sentOfferGold, withDealGold, withDealTerms } from './deals';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
 import { formatEvents, type ReportContext } from './format';
 import type { Event, PeaceProposal, PlayerView } from './types';
 
-const view = (gold: number, open: [number, number][] = []) => ({
-  team: 0, me: 0, economy: { gold }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
+const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
+  team: 0, me: 0, economy: { gold, gold_per_turn: { total: gpt, parts: [] } }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
   courier_halls: [],
   diplomacy: { deals: true, open_borders: open, legacy: false,
     relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Peace' }] },
@@ -96,5 +96,49 @@ describe('report lines', () => {
   it('an offer that arrives with Gold says so', () => {
     const lines = texts([{ type: 'ProposalCreated', proposal: proposal(-40) }]);
     expect(lines[0]).toContain('they ask 40 Gold');
+  });
+});
+
+describe('deal Gold per turn (GPT)', () => {
+  it('clamps GPT within 999 either way and serializes non-zero gold_per_turn cleanly', () => {
+    expect(clampDealGpt(1500)).toBe(999);
+    expect(clampDealGpt(-1500)).toBe(-999);
+    expect(clampDealGpt(7.9)).toBe(7);
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, 0, 10)).toEqual({
+      type: 'ProposeTreaty', to: 1, kind: 'Peace', gold_per_turn: 10,
+    });
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, 50, -8)).toEqual({
+      type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 50, gold_per_turn: -8,
+    });
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 50, gold_per_turn: 10 }, 0, 0)).toEqual({
+      type: 'ProposeTreaty', to: 1, kind: 'Peace',
+    });
+  });
+
+  it('forecasts GPT against positive net GPT solvency cap and tracks queued GPT', () => {
+    expect(offerGptForecast(view(120, [], 10), 0, [])).toBeNull();
+    expect(offerGptForecast(view(120, [], 10), 6, [])).toEqual({
+      tone: 'cost', text: 'You pay 6 Gold a turn for 10 turns (60 total). You have 10 Gold a turn to spare.',
+    });
+    expect(offerGptForecast(view(120, [], 10), 12, [])?.error).toBe(
+      'You have 10 Gold a turn to spare, so offer at most 10.',
+    );
+    expect(offerGptForecast(view(120, [], 0), 5, [])?.error).toBe(
+      'You have no spare Gold income to promise.',
+    );
+    expect(freeGpt(view(120, [], 10), [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold_per_turn: 6 }])).toBe(4);
+    expect(offerGptForecast(view(120, [], 10), -8, [])).toEqual({
+      tone: 'gain', text: 'They pay you 8 Gold a turn for 10 turns (80 total).',
+    });
+  });
+
+  it('formats incoming and sent offer headlines with GPT terms', () => {
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 10 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 10 turns for Peace');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 10 turns');
+    expect(gptForViewer(view(0), { from: 1, gold_per_turn: 10 })).toBe(10);
+    expect(gptForViewer(view(0), { from: 0, gold_per_turn: 10 })).toBe(-10);
+    expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 10 turns if they accept.');
+    expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 10 turns.');
   });
 });

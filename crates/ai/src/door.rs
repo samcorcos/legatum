@@ -74,7 +74,7 @@ impl DoorFront {
 }
 
 /// Turns `e` needs to strike `target` (a shooter from its range, a melee unit from beside it).
-fn strike_turns(e: &UnitView, target: Hex) -> i32 {
+pub(crate) fn strike_turns(e: &UnitView, target: Hex) -> i32 {
     let reach = if e.ranged > 0 && e.range > 0 {
         e.range
     } else {
@@ -240,9 +240,9 @@ impl Planner<'_> {
     }
 
     /// Gold the door may not spend: solvency, a held Swiss hoard and a live goal's floor.
-    fn door_gold_floor(&self) -> i32 {
-        let deficit = (-self.view().economy.gold_per_turn.total).max(0);
-        let solvency = self.decisions.reserve_deficit_turns * deficit;
+    pub(crate) fn door_gold_floor(&self) -> i32 {
+        let deficit = (-self.planned_net_gold(0)).max(0);
+        let solvency = self.deficit_reserve();
         let hoard = if self.hoard_held() {
             legatum_core::goals::SWISS_HOARD_GOLD + deficit
         } else {
@@ -446,7 +446,7 @@ impl Planner<'_> {
             }
             let horizon = f.arrival + DOOR_TURNS;
             let level = u8::from(self.faction == legatum_core::Faction::Sparta);
-            let best = d
+            let candidates: Vec<_> = d
                 .options
                 .iter()
                 .filter(|o| {
@@ -456,6 +456,17 @@ impl Planner<'_> {
                         && o.resource_blocker.is_none()
                         && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
                 })
+                .collect();
+            let floor = self.modern_floor(candidates.iter().filter_map(|o| match o.item {
+                ProductionItem::Unit { unit } => Some(unit),
+                _ => None,
+            }));
+            let best = candidates
+                .into_iter()
+                .filter(|o| match o.item {
+                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    _ => true,
+                })
                 .max_by_key(|o| {
                     let ProductionItem::Unit { unit } = o.item else {
                         unreachable!()
@@ -463,10 +474,41 @@ impl Planner<'_> {
                     (
                         i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos))
                             * i64::from(fall_turn.map_or(1, |fall| (fall - o.turns).max(1)))
-                            * 1000 / i64::from(o.turns + 1),
+                            * 1000
+                            / i64::from(o.turns + 1),
                         std::cmp::Reverse(o.cost),
                         std::cmp::Reverse(o.item),
                     )
+                })
+                .or_else(|| {
+                    (self.decisions.imminent_city_defense > 0
+                        && f.arrival <= 2
+                        && fall_turn.is_none())
+                    .then(|| {
+                        d.options
+                            .iter()
+                            .filter(|o| {
+                                o.turns > 0
+                                    && o.resource_blocker.is_none()
+                                    && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
+                            })
+                            .min_by_key(|o| {
+                                let ProductionItem::Unit { unit } = o.item else {
+                                    unreachable!()
+                                };
+                                (
+                                    o.turns,
+                                    std::cmp::Reverse(self.door_power(
+                                        unit,
+                                        level,
+                                        data::UNIT_HP,
+                                        c.pos,
+                                    )),
+                                    o.cost,
+                                    o.item,
+                                )
+                            })
+                    })?
                 });
             if let Some(o) = best {
                 self.door_cities.push(c.id);

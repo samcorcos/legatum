@@ -92,14 +92,14 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(view.aircraft).toHaveLength(2);
   });
 
-  it('recon: the button opens a map picker, a click on a lit tile queues one order that names its target, and the order can be cancelled', () => {
+  it('recon: the button opens a map picker, a click on a highlighted tile queues one order that names its target, and the order can be cancelled', () => {
     render();
     const recon = button(/^Recon/, card(900));
     expect(recon.textContent).toContain('A');
     expect(recon.getAttribute('aria-keyshortcuts')).toBe('A');
     act(() => recon.click());
     expect(useGame.getState().air).toMatchObject({ plane: 900, what: 'recon' });
-    expect(container.querySelector('[data-testid="recon-hint"]')?.textContent).toContain('lit tile');
+    expect(container.querySelector('[data-testid="recon-hint"]')?.textContent).toContain('highlighted tile');
     const view = useGame.getState().views![0]!;
     const city = view.cities.find((c) => c.id === useGame.getState().views![0]!.aircraft![0].city)!;
     const target = { q: city.pos.q + 5, r: city.pos.r };

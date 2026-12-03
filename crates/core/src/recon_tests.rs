@@ -236,8 +236,15 @@ mod recon {
             );
             let outside = at(range + 1).expect("a tile past range");
             let refused = errors(&s, vec![recon(plane, outside)]);
-            assert_eq!(refused.len(), 1, "{kind:?}");
-            assert!(refused[0].contains("out of range"), "{}", refused[0]);
+            if data::has_unlimited_air_range(kind) {
+                assert!(
+                    refused.is_empty(),
+                    "{kind:?} should recon anywhere: {refused:?}"
+                );
+            } else {
+                assert_eq!(refused.len(), 1, "{kind:?}");
+                assert!(refused[0].contains("out of range"), "{}", refused[0]);
+            }
         }
     }
 

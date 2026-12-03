@@ -12,7 +12,9 @@ import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
 import { empireTitle } from './empires';
-import { occupationRefusal } from './ui/forecastWarnings';
+import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
+import { upgradeCheck } from './ui/UnitImprovements';
+import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
 
@@ -133,6 +135,16 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+/** Occupation lock: a locked unit cannot shoot or auto-fire out of its city. */
+function lockedRangedRefusal(u: UnitView): boolean {
+  const view = seatView();
+  const why = view && occupationRangedRefusal(view, u);
+  if (!why) return false;
+  st().set({ error: `${why}.` });
+  feel.invalid();
+  return true;
+}
+
 export function moveSelected(to: Hex) {
   const u = selectedOwnUnit();
   if (!u) return;
@@ -163,6 +175,7 @@ export function moveSelected(to: Hex) {
 export function rangedSelected(target: Hex) {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0) return;
+  if (lockedRangedRefusal(u)) return;
   if (distance(u.pos, target) > u.range) {
     // A mounted archer (the Keshig) can ride at the target instead: say so, never leave the player at a dead end.
     st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? ' Right-click it to charge instead.' : ''}` });
@@ -247,6 +260,7 @@ export function toggleAutoFireSelected() {
   if (u && v && u.ranged > 0 && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, u.pos))) {
     const pending = st().orders[st().seat].find((o) => o.type === 'SetAutoFire' && o.unit === u.id);
     const enabled = pending?.type === 'SetAutoFire' ? !pending.enabled : u.standing_order !== 'AutoFire';
+    if (enabled && lockedRangedRefusal(u)) return;
     issue({ type: 'SetAutoFire', unit: u.id, enabled });
   }
 }
@@ -254,8 +268,10 @@ export function toggleAutoFireSelected() {
 export function foundCitySelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  // The button shows why it is disabled; the B key and map menu follow the same rule.
-  if (u && v && !foundCityUnitBlocker(v, u)) {
+  // The button shows why it is disabled; the B key and map menu follow the same rule and say the same reason.
+  const blocked = u && v ? foundCityUnitBlocker(v, u) : null;
+  if (blocked) { refuse(blocked); return; }
+  if (u && v) {
     // A city is about to occupy this tile, so the advance skips whatever stands on it: selecting a
     // stacked escort would turn the next click on the new city into a move. Until then nothing is selected.
     const tile = u.pos, settler = u.id;
@@ -275,27 +291,38 @@ export function foundCitySelected() {
 export function disbandSelected() {
   const u = selectedOwnUnit();
   if (!u || lockedRefusal(u)) return;
-  // The Heir carries Byzantium's 2 VP: disbanding him forfeits it, so the panel asks first.
-  if (u.kind === 'HeirToTheThrone' && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'DisbandUnit') { st().set({ heirDisbandAsk: u.id }); return; }
   issue({ type: 'DisbandUnit', unit: u.id });
 }
 
-/** The Heir's Disband, once confirmed in the panel. */
-export function confirmDisbandHeir() {
-  const u = selectedOwnUnit();
-  st().set({ heirDisbandAsk: null });
-  if (u) issue({ type: 'DisbandUnit', unit: u.id });
+/** A key that would act on a greyed-out button says the button's reason instead of doing nothing. */
+function refuse(why: string): void {
+  st().set({ error: /[.!?]$/.test(why) ? why : `${why}.` });
+  feel.invalid();
 }
 
 export function upgradeSelected() {
   const u = selectedOwnUnit();
-  if (u && u.upgrade_cost !== null) issue({ type: 'UpgradeUnit', unit: u.id }, false);
+  const v = seatView();
+  if (!u || !v) return;
+  // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeUnit', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
+  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply);
+  if (!check) return;
+  if (check.blocker && at < 0) { refuse(check.blocker); return; }
+  if (u.upgrade_cost === null && at < 0) return;
+  issue(order, false);
 }
 
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (u && u.siege_offer && !u.siege_offer.blocker) issue({ type: 'UpgradeSiege', unit: u.id }, false);
+  if (!u?.siege_offer) return;
+  if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
+  issue({ type: 'UpgradeSiege', unit: u.id }, false);
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */
@@ -318,7 +345,7 @@ export function skipSelected() {
 
 export function toggleRangedMode() {
   const u = selectedOwnUnit();
-  if (!u || u.ranged <= 0) return;
+  if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
   st().setMode(st().mode === 'ranged' ? 'normal' : 'ranged');
 }
 

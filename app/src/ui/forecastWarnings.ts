@@ -57,6 +57,20 @@ export function occupationRefusal(view: PlayerView, unit: UnitView): string | nu
   return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${ownerName(view, unit.occupation_lock)}`;
 }
 
+/** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
+export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
+  if (unit.occupation_lock == null) return null;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
+  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot shoot until Peace with ${ownerName(view, unit.occupation_lock)} or their elimination`;
+}
+
+/** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
+export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
+  if (unit.occupation_lock == null) return null;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
+  return `${name} is occupying ${occupiedCityName(view, unit)} while you are at War with ${ownerName(view, unit.occupation_lock)} and cannot be given orders until Peace or their elimination.`;
+}
+
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
@@ -66,7 +80,7 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave or disband.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit. */
@@ -353,17 +367,24 @@ const REINFORCE_THREAT_RANGE = 3;
 /**
  * Core "reinforcing your own city goes first" (user, 2026-10-04), as a forecast note on a move into
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
- * that attack and becomes the garrison it meets. Null when the rule doesn't apply: ranged units
- * (they can't hold a city), a garrisoned city, an ally's city, or no enemy near.
+ * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
+ * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
  */
 export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
-  if (!city || hexEq(unit.pos, target) || view.units.some((u) => u.military && hexEq(u.pos, target))) return null;
+  if (!city || hexEq(unit.pos, target)) return null;
   const threats = view.units.filter((u) => u.military && isThreat(view, u.owner) && distance(u.pos, target) <= REINFORCE_THREAT_RANGE);
   if (!threats.length) return null;
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, faction);
+  const held = view.units.filter((u) => u.military && hexEq(u.pos, target));
+  if (held.length) {
+    // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
+    // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
+    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
+    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
+  }
   const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
   return distance(unit.pos, target) > 1
     ? `${first} It takes more than one step, so a capture on an earlier step still beats it.`

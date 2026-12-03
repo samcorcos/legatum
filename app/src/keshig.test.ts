@@ -1,7 +1,7 @@
 // The Mongol Keshig (user, 2026-10-17): the Mongols' Classical mounted unit (the Cataphract's slot), a mounted archer. Copy, art, upgrade wording and the
 // order UX read the same rule everywhere; the numbers come from core's rules export, never from prose.
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, attacksInMelee, effectiveUnitCost, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, uniquePieceHead, uniquePieceRules, unitStatsFor } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, KESHIG_CHOICE, KESHIG_KIND, RULES, attacksInMelee, effectiveUnitCost, itemCardText, itemDescription, itemName, techCardEffectsFor, uniquePieceGain, unitStatsFor } from './data';
 import { pieceComparison } from './pieceCompare';
 import { FACTION_SHEETS } from './factionSheets';
 import { iconUrl } from './icons';
@@ -29,12 +29,10 @@ describe('the Keshig piece', () => {
     expect(FACTION_PIECES.Mongols).toEqual({ item: keshigItem, name: 'Keshig' });
     expect(itemName(keshigItem, 'Mongols')).toBe('Keshig');
     expect(itemName(keshigItem, 'India')).toBe('Cataphract');
-    expect(uniquePieceHead('Mongols')).toEqual({ name: 'Keshig', replaces: 'Cataphract' });
   });
 
   it('prints the rule once, with the numbers from the rules export', () => {
     // The comparison prints the choice; the build card and hovercard state the limit of a shot.
-    expect(uniquePieceRules('Mongols')).toBe('');
     expect(pieceComparison('Mongols', keshigItem)!.rules.map((r) => r.text)).toEqual([KESHIG_CHOICE]);
     const s = unitStatsFor('Mongols', 'Cataphract');
     const discountedCost = effectiveUnitCost('Mongols', 'Cataphract');

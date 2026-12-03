@@ -154,6 +154,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 
 /// Gold every empire starts with.
 pub const START_GOLD: i32 = 60;
+/// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
+pub const GPT_DEAL_TURNS: u32 = 10;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -169,27 +171,31 @@ pub const SETTLER_BASE_COST: i32 = 70;
 /// discount that kept the first Settler near turn 18 at Standard is no longer needed.
 pub const FIRST_SETTLER_PERCENT: i32 = 100;
 pub const SETTLER_COST_STEP: i32 = 50;
-/// City upkeep (rules 63): an empire with up to this many cities pays none; past that, every city
-/// it owns costs (cities - this) Gold a turn, so the total grows with the square of its size
-/// and a runaway empire stays catchable.
+/// City upkeep (rules 63; rate cap): an empire with up to this many cities pays none; past
+/// that, every city it owns costs `(cities - this).min(CITY_UPKEEP_RATE_CAP)` Gold a turn,
+/// scaling quadratically through `CITY_UPKEEP_FREE + CITY_UPKEEP_RATE_CAP` cities and then
+/// linearly at `CITY_UPKEEP_RATE_CAP` Gold per city.
 pub const CITY_UPKEEP_FREE: i32 = 6;
+/// Maximum Gold per city charged by city upkeep.
+pub const CITY_UPKEEP_RATE_CAP: i32 = 4;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
-/// The Heir's Production cost (provisional, to calibrate): expensive on purpose, and the Byzantium
-/// can keep only one (`goals`).
+/// The retired Heir's old Production cost; it stays only so records from before rules 81 load
+/// (`UnitKind::HeirToTheThrone`). No empire can train it.
 pub const HEIR_COST: i32 = 800;
+/// The Walls of Constantinople's Production cost (rules 81, #487; provisional, like the Yam Relay
+/// Station's): one per Byzantium, only in its original capital, never bought.
+pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 /// The Yam Relay Station's Production cost (provisional, to calibrate): pricey, one per Mongols
 /// empire, and it opens the holder's whole land to every empire.
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;
-/// Siege (user decision 2026-10-22): a Gold upgrade that makes
-/// one land military unit ignore enemy Walls when it attacks a city, for good. The price is this
-/// many Gold for an Ancient unit (the Engineer's old 80 Production, at the upgrade rate of 2 Gold
-/// a Production), scaled by the unit's era like the units themselves (`siege_gold`).
-pub const SIEGE_BASE_GOLD: i32 = 160;
-/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does (user, 2026-10-22:
-/// "not sure" about a resource, so this is the one switch: `false` makes Siege cost Gold only).
+/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade
+/// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
+/// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
+pub const SIEGE_BASE_GOLD: i32 = 0;
+/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does.
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;
@@ -690,6 +696,10 @@ pub fn is_bomber(kind: UnitKind) -> bool {
         UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
     )
 }
+/// Whether an aircraft can strike visible enemies and scout any tile on the map (no finite range cap).
+pub fn has_unlimited_air_range(kind: UnitKind) -> bool {
+    matches!(kind, UnitKind::StealthBomber)
+}
 /// A Bomber strikes a tile this many hexes from its base, a Fighter (shorter, user 2026-10-17)
 /// this many; a Fighter on guard intercepts strikes on tiles `FIGHTER_RANGE` hexes from its base.
 pub const BOMBER_RANGE: i32 = 8;
@@ -761,15 +771,6 @@ pub const KESHIG_RANGE: i32 = 2;
 /// "has no ranged attack". Base stats, so the answer is the same for every faction.
 pub fn attacks_in_melee(kind: UnitKind) -> bool {
     unit_stats(kind).ranged == 0 || unit_class(kind) == Some(UnitClass::Mounted)
-}
-
-pub fn class_name(class: UnitClass) -> &'static str {
-    match class {
-        UnitClass::Melee => "Melee line",
-        UnitClass::Ranged => "Ranged",
-        UnitClass::Mounted => "Mounted",
-        UnitClass::Air => "Air",
-    }
 }
 
 /// The era (0-based, `crate::eras`) a unit belongs to: the era of the technology that unlocks it,
@@ -851,21 +852,46 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         StarFort => (320, Yields::new(0, 0, 0, 0), 5, Some(TechId::Machinery)),
         // Adds +50 to the Walls bar (`combat::WALLS_HP_PER_LEVEL`), not strength.
         UpgradeWalls => (240, Yields::ZERO, 0, None),
-        // World wonders: each is worth the same 2 held VP, so prices follow one era curve (rules 50,
-        // a first pass the owner may veto: Pyramids 240 -> 360 and Great Library 600 -> 400 were
-        // the two outliers more than 25% off it; the rest are within it).
-        // Great Library
-        GreatLibrary => (400, Yields::ZERO, 0, Some(TechId::Philosophy)),
-        Pyramids => (360, Yields::new(0, 1, 0, 0), 0, Some(TechId::Masonry)),
-        HagiaSophia => (400, Yields::new(0, 0, 0, 2), 0, Some(TechId::Machinery)),
-        EiffelTower => (720, Yields::new(0, 0, 3, 0), 0, Some(TechId::Steel)),
-        IterFusionReactor => (900, Yields::new(0, 0, 0, 4), 0, Some(TechId::FusionPower)),
-        // Royal Arsenal
-        RoyalArsenal => (600, Yields::ZERO, 0, Some(TechId::Cannonry)),
-        // Grand Bazaar
-        GrandBazaar => (600, Yields::ZERO, 0, Some(TechId::Banking)),
+        // World wonders (the roster approved in #499, rules 83): one per era, each worth the same
+        // 2 held VP, so prices follow one era curve (rules 50, about x1.13 an era; the slots kept
+        // their prices, and the two new eras sit between the Machine Age's 720 and the Future's 900
+        // so a later wonder is never cheaper). Each adds one yield that fits what it let its people
+        // do, sized by era: 1 (Ancient, Classical), 2 (Medieval to Industrial), 3 (Machine Age to
+        // Modern), 4 (Future).
+        MaribDam => (360, Yields::new(1, 0, 0, 0), 0, Some(TechId::Masonry)),
+        GreatLibrary => (400, Yields::new(0, 0, 0, 1), 0, Some(TechId::Philosophy)),
+        GrandCanal => (400, Yields::new(0, 0, 2, 0), 0, Some(TechId::Machinery)),
+        VenetianArsenal => (
+            600,
+            Yields::new(0, 2, 0, 0),
+            0,
+            Some(TechId::MilitaryEngineering),
+        ),
+        SuezCanal => (600, Yields::new(0, 0, 2, 0), 0, Some(TechId::Railways)),
+        HighlandParkFordPlant => (
+            720,
+            Yields::new(0, 3, 0, 0),
+            0,
+            Some(TechId::ReplaceableParts),
+        ),
+        BletchleyPark => (780, Yields::new(0, 0, 0, 3), 0, Some(TechId::Electronics)),
+        KennedySpaceCenter => (
+            840,
+            Yields::new(0, 0, 0, 3),
+            0,
+            Some(TechId::GuidedMissiles),
+        ),
+        Fab18 => (900, Yields::new(0, 4, 0, 0), 0, Some(TechId::Robotics)),
         YamRelayStation => (YAM_RELAY_STATION_COST, Yields::ZERO, 0, None),
         ImperialDiwan => (IMPERIAL_DIWAN_COST, Yields::ZERO, 0, Some(TechId::Currency)),
+        // The Walls of Constantinople: no yields or strength of their own; they keep the city's
+        // Walls at the era's level with a larger bar (`combat::walls_max_hp_with`).
+        WallsOfConstantinople => (
+            CONSTANTINOPLE_WALLS_COST,
+            Yields::ZERO,
+            0,
+            Some(TechId::Engineering),
+        ),
         Roadworks => (
             ROADWORKS_COST,
             Yields::new(0, 0, 1, 0),
@@ -915,11 +941,14 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
     use CardEffect::*;
     use TechId::*;
     match tech {
-        Irrigation => &[("+1 Food in every city", Other)],
+        Irrigation => &[
+            ("+1 Food in every city", Other),
+            ("Can build Farms on Grassland and Plains (+1 Food)", Other),
+        ],
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
-            ("Units can buy Siege: it covers Walls level I", Siege),
+            ("Units can equip Siege: it covers Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
         IronWorking => &[
@@ -934,6 +963,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Composite Archers can upgrade to Crossbowmen", Other),
             ("Siege covers Walls up to level II", Siege),
             ("+1 Production per Workshop family", Production),
+            (
+                "Can build Lumber Mills on Forest (+1 Production)",
+                Production,
+            ),
         ],
         CropRotation => &[
             (
@@ -966,6 +999,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
             ("Mines +1 Production", Production),
+            (
+                "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)",
+                Production,
+            ),
         ],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),
@@ -1002,7 +1039,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
                 Other,
             ),
             (
-                "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+                "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
             (
@@ -1020,8 +1057,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Masonry => &[("Quarries upgrade: Deep Quarry (+1 Production)", Production)],
         Philosophy => &[("+1 Science in every city", CityScience)],
-        BronzeWorking | Currency | Writing | Education | Banking | Industrialization | Flight
-        | Electricity | Electronics | GreenRevolution => &[],
+        BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
+        GreenRevolution => &[("Can build Aquaculture on Coast (+2 Food)", Other)],
+        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
+        | Electronics => &[],
     }
 }
 
@@ -1250,13 +1289,8 @@ pub fn siege_gold(kind: UnitKind) -> i32 {
 /// stack). Only the Spearman kind is a Hoplite: an upgraded unit is a Phalangite and loses it.
 pub const HOPLITE_PHALANX_STRENGTH: i32 = 5;
 
-/// Whether this faction's unit of this kind is a Spartan Hoplite.
-pub fn is_hoplite(faction: Faction, kind: UnitKind) -> bool {
-    is_hoplite_rules(FactionRuleSet::EMPTY, faction, kind)
-}
-
-/// `is_hoplite` with the faction rules in `off` switched off: without the phalanx rule the Spartan
-/// Spearman is an ordinary Spearman (ablation).
+/// Whether this faction's unit of this kind is a Spartan Hoplite, with the faction rules in `off`
+/// switched off: without the phalanx rule the Spartan Spearman is an ordinary Spearman (ablation).
 pub fn is_hoplite_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
     faction == Faction::Sparta
         && kind == UnitKind::Spearman
@@ -1385,9 +1419,16 @@ pub fn faction_excluded_building(faction: Faction, building: BuildingKind) -> Op
         (f, BuildingKind::ImperialDiwan) if f != Faction::India => {
             Some("Only India can build the Imperial Diwan")
         }
+        (f, BuildingKind::WallsOfConstantinople) if f != Faction::Byzantium => {
+            Some(CONSTANTINOPLE_WALLS_REASON)
+        }
         _ => None,
     }
 }
+
+/// The reason another people cannot build the Walls of Constantinople.
+pub const CONSTANTINOPLE_WALLS_REASON: &str =
+    "Only Byzantium can build the Walls of Constantinople";
 
 /// The reason the Mongols cannot raise the Walls line (rules 57: never).
 pub const MONGOL_WALLS_REASON: &str = "The Mongols never build Walls";
@@ -1438,9 +1479,10 @@ pub fn available_to_faction_rules(
         } => faction != Faction::Egypt || off.contains(FactionRule::EgyptNile),
         // Every empire can run a Gold or Science project (Sam, 2026-11-22); Germany's rate is better.
         ProductionItem::Project { .. } => true,
+        // Retired (rules 81): no empire trains the Heir.
         ProductionItem::Unit {
             unit: UnitKind::HeirToTheThrone,
-        } => faction == Faction::Byzantium,
+        } => false,
         ProductionItem::Unit { unit } => {
             (faction != Faction::Rome
                 || unit != UnitKind::Settler
@@ -1468,6 +1510,7 @@ pub fn available_to_faction_rules(
                 || building == BuildingKind::Agoge
                 || building == BuildingKind::YamRelayStation
                 || building == BuildingKind::ImperialDiwan
+                || building == BuildingKind::WallsOfConstantinople
                 || building == BuildingKind::AirDefence
                 || building == BuildingKind::UpgradeWalls
                 || building_stats_for_rules(off, faction, building).city_strength > 0
@@ -1577,13 +1620,15 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::Library => "Library",
         BuildingKind::Walls => "Walls",
         BuildingKind::UpgradeWalls => "Upgrade Walls",
-        BuildingKind::GreatLibrary => "Great Library",
-        BuildingKind::Pyramids => "Pyramids",
-        BuildingKind::HagiaSophia => "Hagia Sophia",
-        BuildingKind::EiffelTower => "Eiffel Tower",
-        BuildingKind::IterFusionReactor => "ITER Fusion Reactor",
-        BuildingKind::RoyalArsenal => "Royal Arsenal",
-        BuildingKind::GrandBazaar => "Grand Bazaar",
+        BuildingKind::MaribDam => "Marib Dam",
+        BuildingKind::GreatLibrary => "Library of Alexandria",
+        BuildingKind::GrandCanal => "Grand Canal",
+        BuildingKind::VenetianArsenal => "Venetian Arsenal",
+        BuildingKind::SuezCanal => "Suez Canal",
+        BuildingKind::HighlandParkFordPlant => "Highland Park Ford Plant",
+        BuildingKind::BletchleyPark => "Bletchley Park",
+        BuildingKind::KennedySpaceCenter => "Kennedy Space Center",
+        BuildingKind::Fab18 => "Fab 18",
         BuildingKind::Mill => "Mill",
         BuildingKind::Forge => "Forge",
         BuildingKind::Agoge => "Agoge",
@@ -1599,6 +1644,7 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::StockExchange => "Stock Exchange",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
+        BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
     }
 }
 
@@ -1791,12 +1837,8 @@ pub fn military_upkeep_rules(off: FactionRuleSet, faction: Faction) -> i32 {
     }
 }
 
-/// Total upkeep before technology discounts, after the empire's free unit allowance.
-pub fn paid_military_upkeep(faction: Faction, paid: i32) -> i32 {
-    paid_military_upkeep_rules(FactionRuleSet::EMPTY, faction, paid)
-}
-
-/// `paid_military_upkeep` with the faction rules in `off` switched off (ablation).
+/// Total upkeep before technology discounts, after the empire's free unit allowance, with the
+/// faction rules in `off` switched off (ablation).
 pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i32) -> i32 {
     paid * military_upkeep_rules(off, faction)
 }
@@ -1917,9 +1959,12 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             building: BuildingKind::YamRelayStation,
             ..
         } => "Only Mongols can build the Yam Relay Station".into(),
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        } => CONSTANTINOPLE_WALLS_REASON.into(),
         ProductionItem::Unit {
             unit: UnitKind::HeirToTheThrone,
-        } => "Only Byzantium can train a Heir to the Throne".into(),
+        } => "No people trains the Heir to the Throne".into(),
         _ => format!("Does nothing for {}", faction_name(faction)),
     })
 }
@@ -2099,16 +2144,18 @@ pub fn siege_city_bonus(kind: UnitKind) -> i32 {
     era_scaled(design, unit_era_tier(kind))
 }
 
-/// The seven world wonders, at most one unlocked per era (the World War and Modern eras
-/// have none); each empire may complete at most one.
-pub const GREAT_WORKS: [BuildingKind; 7] = [
-    BuildingKind::Pyramids,
+/// The nine world wonders, one unlocked in each era, in era order (the roster approved in #499);
+/// each empire may complete at most one.
+pub const GREAT_WORKS: [BuildingKind; 9] = [
+    BuildingKind::MaribDam,
     BuildingKind::GreatLibrary,
-    BuildingKind::HagiaSophia,
-    BuildingKind::GrandBazaar,
-    BuildingKind::RoyalArsenal,
-    BuildingKind::EiffelTower,
-    BuildingKind::IterFusionReactor,
+    BuildingKind::GrandCanal,
+    BuildingKind::VenetianArsenal,
+    BuildingKind::SuezCanal,
+    BuildingKind::HighlandParkFordPlant,
+    BuildingKind::BletchleyPark,
+    BuildingKind::KennedySpaceCenter,
+    BuildingKind::Fab18,
 ];
 
 /// Shared construction slots. These limits are per empire, never per team or world.
@@ -2139,9 +2186,9 @@ pub fn is_great_work_item(item: ProductionItem) -> bool {
 }
 pub fn great_work_requirement(building: BuildingKind) -> Option<(BuildingKind, usize)> {
     match building {
-        BuildingKind::RoyalArsenal => Some((BuildingKind::Factory, 1)),
-        BuildingKind::GrandBazaar => Some((BuildingKind::Bank, 2)),
         BuildingKind::GreatLibrary => Some((BuildingKind::Library, 1)),
+        BuildingKind::SuezCanal => Some((BuildingKind::Bank, 2)),
+        BuildingKind::HighlandParkFordPlant => Some((BuildingKind::Factory, 1)),
         _ => None,
     }
 }

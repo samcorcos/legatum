@@ -17,7 +17,7 @@ function heading(entry: TechCardUnlock): string {
 }
 
 /** A card keeps the point of a long rule on one line; its detail card has the exact rule. */
-function line(entry: TechCardUnlock): string {
+export function benefitLine(entry: TechCardUnlock): string {
   const label = entry.locked ?? entry.label;
   if (entry.kind !== 'Effect') return label;
   return label
@@ -27,7 +27,7 @@ function line(entry: TechCardUnlock): string {
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
     .replace(/^Siege covers Walls up to level (\w+)$/, 'Siege: Walls $1')
-    .replace(/^Units can buy Siege: it covers Walls level I$/, 'Buy Siege: Walls I')
+    .replace(/^Units can (?:buy|equip) Siege: it covers Walls level I$/, 'Equip Siege: Walls I')
     .replace(/^Units that start a turn on a road get \+2 moves$/, 'Road start: +2 moves')
     // The full line stays in the hover; the card keeps each rule to two lines.
     .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
@@ -36,7 +36,8 @@ function line(entry: TechCardUnlock): string {
     .replace(/^Factories and Research Labs need no Coal or Oil$/, 'Factories and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
-    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%');
+    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
+    .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
@@ -66,7 +67,7 @@ export function BenefitLedger({ entries, faction }: { entries: TechCardUnlock[];
       <span className="ledger-heading">{heading(entry)}</span>
       <LedgerArt entry={entry} faction={faction} />
       <span className="era-unlock-text">
-        <span className="era-unlock-label" title={entry.locked ?? entry.label}><Amounts text={line(entry)} /></span>
+        <span className="era-unlock-label" title={entry.locked ?? entry.label}><Amounts text={benefitLine(entry)} /></span>
         {!entry.locked && (entry.yields.length > 0 || entry.strength) && <span className={`era-unlock-gain${entry.kind === 'Unit' ? ' unit-line' : ''}`}>
           {entry.yields.map(([k, v]) => <Amount key={k} sign={signedAmount(v)} n={Math.abs(v)} unit={YIELD_LABEL[k] as AmountUnit} />)}
           {entry.strength && <span>{[entry.strength, ...entry.notes].join(' · ')}</span>}

@@ -209,10 +209,16 @@ pub struct Tile {
     /// A map resource (G11). Omitted when absent, so resource-free maps keep their hashes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
-    /// The resource on this tile has been improved by its owning city (`crate::improvements`).
-    /// Cleared whenever the tile changes hands. Omitted when false, so old hashes hold.
+    /// The tile has been improved by its owning city (`crate::improvements`).
+    /// Omitted when false, so old hashes hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// When `improved` is true because a non-resource terrain improvement was built (rather than a
+    /// resource improvement), records its kind so revealing a hidden strategic resource beneath it
+    /// or transferring ownership never silently turns a mismatched terrain improvement into a free
+    /// resource works. Omitted when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain_improvement: Option<ImprovementKind>,
     /// The improvement on this tile has been pillaged (`Order::Pillage`). While pillaged, it
     /// provides no resource yield bonus and no improved-deposit supply bonus until repaired.
     /// Omitted when false, so unpillaged maps keep their hashes.
@@ -236,6 +242,7 @@ impl Tile {
             city: None,
             resource: None,
             improved: false,
+            terrain_improvement: None,
             pillaged: false,
             road: 0,
         }
@@ -403,10 +410,6 @@ pub struct Unit {
     /// Turn of the latest ordinary attack reveal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attack_revealed_turn: Option<u32>,
-    /// An Heir only: the Byzantium empire whose goal he carries. A captured Heir keeps it, so
-    /// whoever holds him scores that empire's goal (`goals::heir_holder`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heir_of: Option<PlayerId>,
 }
 
 fn unit_creation_turn() -> u32 {
@@ -530,9 +533,22 @@ impl City {
     pub fn wall_tier(&self) -> u8 {
         crate::data::wall_tier(self)
     }
-    /// What is left of the Walls bar (`combat::walls_hp`); 0 without Walls.
+    /// What is left of the Walls bar (`combat::walls_hp_with`); 0 without Walls.
     pub fn walls_hp(&self) -> i32 {
-        crate::combat::walls_hp(self.wall_tier(), self.walls_damage)
+        crate::combat::walls_hp_with(
+            self.wall_tier(),
+            self.walls_damage,
+            self.has_constantinople_walls(),
+        )
+    }
+    /// The full Walls bar at the city's level (`combat::walls_max_hp_with`); 0 without Walls.
+    pub fn walls_max_hp(&self) -> i32 {
+        crate::combat::walls_max_hp_with(self.wall_tier(), self.has_constantinople_walls())
+    }
+    /// Whether Byzantium's Walls of Constantinople stand in this city.
+    pub fn has_constantinople_walls(&self) -> bool {
+        self.buildings
+            .contains(&BuildingKind::WallsOfConstantinople)
     }
     /// Whether the active build owns `production_stored`. Projects never hold progress, so
     /// with a project (or nothing) active the stored amount is unassigned.
@@ -689,6 +705,10 @@ pub struct CityMemory {
     /// so third-party breaches and unseen rebuilds in fog are never revealed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls_breached_by: Option<PlayerId>,
+    /// Public observation of the Walls of Constantinople (`City::has_constantinople_walls`): they
+    /// set the size of the Walls bar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub constantinople_walls: bool,
     pub is_capital: bool,
 }
 
@@ -720,6 +740,7 @@ impl From<&City> for CityMemory {
                 .any(|building| crate::data::is_workshop_line_building(*building)),
             has_air_defence: crate::data::has_building(&city.buildings, BuildingKind::AirDefence),
             walls_breached_by: city.walls_breached_by,
+            constantinople_walls: city.has_constantinople_walls(),
             is_capital: city.is_capital,
         }
     }
@@ -746,10 +767,13 @@ impl CityMemory {
                 has_workshop: false,
                 has_air_defence: false,
                 walls_breached_by: None,
+                constantinople_walls: false,
                 is_capital: false,
             });
         if memory.owner != current.owner {
             memory.walls_breached_by = None;
+            // A capture destroys the Walls of Constantinople, and the new owner is public.
+            memory.constantinople_walls = false;
         }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);
@@ -762,9 +786,12 @@ impl CityMemory {
 pub struct TileMemory {
     pub owner: Option<PlayerId>,
     pub ruin: bool,
-    /// The remembered tile's resource was improved (`Tile::improved`).
+    /// The remembered tile was improved (`Tile::improved`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub improved: bool,
+    /// The remembered non-resource terrain improvement kind (`Tile::terrain_improvement`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain_improvement: Option<ImprovementKind>,
     /// The remembered tile's improvement was pillaged (`Tile::pillaged`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pillaged: bool,
@@ -859,8 +886,8 @@ pub struct Player {
     /// The goal has scored at least once (a Live goal regained is not a first completion).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub faction_goal_reached_before: bool,
-    /// Who scored this empire's Held goal at the last scoring (`goals::held_by`): the Heir's
-    /// holder. Used to report each change of hands once.
+    /// Who scored this empire's Held goal at the last scoring (`goals::held_by`): the city's or
+    /// the landmark's holder. Used to report each change of hands once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_holder: Option<PlayerId>,
     /// Mongols only: the city its Yam Relay Station was built in. The Station is a Held goal: the city
@@ -916,10 +943,10 @@ pub struct Player {
     /// each has used supply and whether it is idle (`resources::update_supply`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply: Vec<crate::resources::SupplyRecord>,
-    /// Byzantium's running offer for a rival's city (`buy_city`, `Order::BuyCity`): the Gold in
-    /// escrow and the turn the city changes hands. Public. Omitted when none, so older saves load.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub city_offer: Option<crate::buy_city::CityOffer>,
+    /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
+    /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub cities_bought: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -949,6 +976,11 @@ pub struct GameState {
     /// Set when the game ends; `finished` with no winner is a draw.
     pub winner: Option<TeamId>,
     pub finished: bool,
+    /// Set when a single-player game is resumed after victory ("One more turn", rules 75).
+    /// Preserves `winner`, clears `finished`, and suppresses further victory / turn-limit ends.
+    /// Omitted when false, so saves, tapes and state hashes for normal games are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued_after_victory: bool,
     /// Victory by VP is won by holding the target for `data::VP_HOLD_TURNS` turn ends: a team is listed
     /// here from the end of the turn it reaches its VP target (count 1), with the number of
     /// consecutive turn ends it has been at or above that target. It leaves the map the moment it drops below the target (or
@@ -980,6 +1012,47 @@ impl GameState {
     /// Dice and stochastic turn resolution use this stream; map and objectives use setup.seed.
     pub fn dice_seed(&self) -> u64 {
         self.dice_seed.unwrap_or(self.setup.seed)
+    }
+
+    /// Whether this game can resume after victory ("One more turn"): a finished single-player
+    /// game won by its living human seat that has not already continued.
+    pub fn can_continue_after_victory(&self) -> bool {
+        if !self.finished || self.continued_after_victory {
+            return false;
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return false;
+        };
+        if humans.next().is_some() {
+            return false;
+        }
+        human.alive && self.winner == Some(human.team)
+    }
+
+    /// Resume a won single-player game after victory ("One more turn"). Preserves `winner`,
+    /// sets `continued_after_victory = true`, and clears `finished` so normal turns resume
+    /// without re-triggering victory or turn-limit termination.
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        if self.continued_after_victory {
+            return Err("the game is already continuing after victory".into());
+        }
+        if !self.finished {
+            return Err("the game is not finished".into());
+        }
+        let mut humans = self.players.iter().filter(|p| p.is_human);
+        let Some(human) = humans.next() else {
+            return Err("only single-player games can continue after victory".into());
+        };
+        if humans.next().is_some() {
+            return Err("only single-player games can continue after victory".into());
+        }
+        if !human.alive || self.winner != Some(human.team) {
+            return Err("only a living victor can continue after victory".into());
+        }
+        self.continued_after_victory = true;
+        self.finished = false;
+        Ok(())
     }
 }
 
@@ -1069,7 +1142,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     goal_rule: None,
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
-    city_offer: None,
+    cities_bought: 0,
 });
 
 impl GameState {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { claimSummary, growthProgress, productionProgress, territoryCounts } from './cityProgress';
+import { claimSummary, growthProgress, productionProgress, terrainYieldChange, territoryCounts } from './cityProgress';
 import { bannerMeters } from './map/render';
 import { FixtureClient } from './test/fixtureEngine';
 import { progressFixture } from './test/progressFixture';
@@ -163,3 +163,14 @@ it('production meter flags a stall in red, with the stall reason for the tooltip
   expect(progress).toMatchObject({ item: settler, state: 'stalled', turns: null, stallText: 'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.' });
   expect(bannerMeters(city).find((m) => m.kind === 'production')).toMatchObject({ kind: 'production', bad: true, paused: false, text: '–', icon: 'unit-settler' });
 });
+
+it('formats bare-terrain improvement before → after yields, including Egypt Nile rounding', () => {
+  const z = { food: 0, production: 0, gold: 0, science: 0 };
+  expect(terrainYieldChange('Rome', 'Grassland', { ...z, food: 2 })).toBe('Food 2 → 4');
+  expect(terrainYieldChange('Rome', 'Hills', { ...z, production: 1 })).toBe('Production 2 → 3');
+  expect(terrainYieldChange('Rome', 'Coast', { ...z, food: 2 })).toBe('Food 1 → 3');
+  // Egypt Plains raw Food 1 -> Nile 1; +1 raw Food -> raw 2 -> Nile 3.
+  expect(terrainYieldChange('Egypt', 'Plains', { ...z, food: 1 })).toBe('Food 1 → 3');
+  expect(terrainYieldChange('Rome', 'Grassland', z)).toBeNull();
+});
+

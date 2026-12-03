@@ -479,6 +479,7 @@ mod tests {
                 to: TeamId(3),
                 kind: TreatyKind::Alliance,
                 gold: 0,
+                gold_per_turn: 0,
             },
             Order::RespondToProposal {
                 proposal: ProposalId(4),
@@ -580,10 +581,7 @@ mod tests {
                 to: PlayerId(1),
                 amount: 25,
             },
-            Order::BuyCity {
-                city: CityId(29),
-                gold: 750,
-            },
+            Order::BuyCity { city: CityId(29) },
         ]
     }
 

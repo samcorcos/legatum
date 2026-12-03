@@ -13,28 +13,31 @@
     "Agoge": "Agoge",
     "AirDefence": "Air Defence",
     "Bank": "Bank",
-    "EiffelTower": "Eiffel Tower",
+    "BletchleyPark": "Bletchley Park",
+    "Fab18": "Fab 18",
     "Factory": "Factory",
     "Forge": "Forge",
     "Granary": "Granary",
-    "GrandBazaar": "Grand Bazaar",
-    "GreatLibrary": "Great Library",
-    "HagiaSophia": "Hagia Sophia",
+    "GrandCanal": "Grand Canal",
+    "GreatLibrary": "Library of Alexandria",
+    "HighlandParkFordPlant": "Highland Park Ford Plant",
     "ImperialDiwan": "Imperial Diwan",
-    "IterFusionReactor": "ITER Fusion Reactor",
+    "KennedySpaceCenter": "Kennedy Space Center",
     "Library": "Library",
+    "MaribDam": "Marib Dam",
     "Market": "Market",
     "Mill": "Mill",
-    "Pyramids": "Pyramids",
     "ResearchLab": "Research Lab",
     "RiceStorehouse": "Rice Storehouse",
     "Roadworks": "Roadworks",
-    "RoyalArsenal": "Royal Arsenal",
     "StockExchange": "Stock Exchange",
+    "SuezCanal": "Suez Canal",
     "Supermarket": "Supermarket",
     "University": "University",
     "UpgradeWalls": "Upgrade Walls",
+    "VenetianArsenal": "Venetian Arsenal",
     "Walls": "Walls",
+    "WallsOfConstantinople": "Walls of Constantinople",
     "Workshop": "Workshop",
     "YamRelayStation": "Yam Relay Station"
   },
@@ -75,15 +78,27 @@
         "science": 0
       }
     },
-    "EiffelTower": {
+    "BletchleyPark": {
       "cityStrength": 0,
-      "cost": 720,
-      "requires": "Steel",
+      "cost": 780,
+      "requires": "Electronics",
       "warBuilding": false,
       "yields": {
         "food": 0,
-        "gold": 3,
+        "gold": 0,
         "production": 0,
+        "science": 3
+      }
+    },
+    "Fab18": {
+      "cityStrength": 0,
+      "cost": 900,
+      "requires": "Robotics",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 4,
         "science": 0
       }
     },
@@ -123,14 +138,14 @@
         "science": 0
       }
     },
-    "GrandBazaar": {
+    "GrandCanal": {
       "cityStrength": 0,
-      "cost": 600,
-      "requires": "Banking",
+      "cost": 400,
+      "requires": "Machinery",
       "warBuilding": false,
       "yields": {
         "food": 0,
-        "gold": 0,
+        "gold": 2,
         "production": 0,
         "science": 0
       }
@@ -144,19 +159,19 @@
         "food": 0,
         "gold": 0,
         "production": 0,
-        "science": 0
+        "science": 1
       }
     },
-    "HagiaSophia": {
+    "HighlandParkFordPlant": {
       "cityStrength": 0,
-      "cost": 400,
-      "requires": "Machinery",
+      "cost": 720,
+      "requires": "ReplaceableParts",
       "warBuilding": false,
       "yields": {
         "food": 0,
         "gold": 0,
-        "production": 0,
-        "science": 2
+        "production": 3,
+        "science": 0
       }
     },
     "ImperialDiwan": {
@@ -171,16 +186,16 @@
         "science": 0
       }
     },
-    "IterFusionReactor": {
+    "KennedySpaceCenter": {
       "cityStrength": 0,
-      "cost": 900,
-      "requires": "FusionPower",
+      "cost": 840,
+      "requires": "GuidedMissiles",
       "warBuilding": false,
       "yields": {
         "food": 0,
         "gold": 0,
         "production": 0,
-        "science": 4
+        "science": 3
       }
     },
     "Library": {
@@ -193,6 +208,18 @@
         "gold": 0,
         "production": 0,
         "science": 3
+      }
+    },
+    "MaribDam": {
+      "cityStrength": 0,
+      "cost": 360,
+      "requires": "Masonry",
+      "warBuilding": false,
+      "yields": {
+        "food": 1,
+        "gold": 0,
+        "production": 0,
+        "science": 0
       }
     },
     "Market": {
@@ -216,18 +243,6 @@
         "food": 3,
         "gold": 0,
         "production": 0,
-        "science": 0
-      }
-    },
-    "Pyramids": {
-      "cityStrength": 0,
-      "cost": 360,
-      "requires": "Masonry",
-      "warBuilding": false,
-      "yields": {
-        "food": 0,
-        "gold": 0,
-        "production": 1,
         "science": 0
       }
     },
@@ -267,18 +282,6 @@
         "science": 0
       }
     },
-    "RoyalArsenal": {
-      "cityStrength": 0,
-      "cost": 600,
-      "requires": "Cannonry",
-      "warBuilding": false,
-      "yields": {
-        "food": 0,
-        "gold": 0,
-        "production": 0,
-        "science": 0
-      }
-    },
     "StockExchange": {
       "cityStrength": 0,
       "cost": 360,
@@ -287,6 +290,18 @@
       "yields": {
         "food": 0,
         "gold": 6,
+        "production": 0,
+        "science": 0
+      }
+    },
+    "SuezCanal": {
+      "cityStrength": 0,
+      "cost": 600,
+      "requires": "Railways",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 2,
         "production": 0,
         "science": 0
       }
@@ -327,11 +342,35 @@
         "science": 0
       }
     },
+    "VenetianArsenal": {
+      "cityStrength": 0,
+      "cost": 600,
+      "requires": "MilitaryEngineering",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 2,
+        "science": 0
+      }
+    },
     "Walls": {
       "cityStrength": 10,
       "cost": 100,
       "requires": "Masonry",
       "warBuilding": true,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      }
+    },
+    "WallsOfConstantinople": {
+      "cityStrength": 0,
+      "cost": 600,
+      "requires": "Engineering",
+      "warBuilding": false,
       "yields": {
         "food": 0,
         "gold": 0,
@@ -367,12 +406,10 @@
   "buyCity": {
     "base": 75,
     "buildingPercent": 20,
-    "failFeePercent": 10,
     "goalMultiplier": 2,
     "guardPercent": 20,
-    "maxBidPercent": 300,
-    "offerTurns": 3,
     "perPopulation": 25,
+    "priorPurchasePercent": 50,
     "wallsPercent": 25
   },
   "calendarLabels": [
@@ -1397,9 +1434,23 @@
   "cityHeal": 20,
   "cityHp": 200,
   "cityUpkeepFree": 6,
+  "cityUpkeepRateCap": 4,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 3,
+  "constantinopleWallsHp": [
+    300,
+    350,
+    450,
+    550,
+    900,
+    1250,
+    1750,
+    2300,
+    2800
+  ],
+  "constantinopleWallsQuietTurns": 2,
+  "constantinopleWallsRecoveryPercent": 10,
   "decadence": {
     "powerWindowTurns": 50
   },
@@ -1490,15 +1541,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -1538,14 +1601,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -1559,19 +1622,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -1586,16 +1649,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -1608,6 +1671,18 @@
           "gold": 0,
           "production": 0,
           "science": 6
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -1631,18 +1706,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -1682,18 +1745,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -1702,6 +1753,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -1742,11 +1805,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -1816,15 +1903,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -1864,14 +1963,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -1885,19 +1984,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -1912,16 +2011,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -1934,6 +2033,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -1957,18 +2068,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -2008,18 +2107,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -2028,6 +2115,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2068,11 +2167,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -2142,15 +2265,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -2190,14 +2325,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2211,19 +2346,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -2238,16 +2373,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -2260,6 +2395,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -2283,18 +2430,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -2334,18 +2469,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -2354,6 +2477,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2394,11 +2529,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -2468,15 +2627,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -2516,14 +2687,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2537,19 +2708,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -2564,16 +2735,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -2586,6 +2757,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -2609,18 +2792,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -2660,18 +2831,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -2680,6 +2839,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2720,11 +2891,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -2794,15 +2989,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -2842,14 +3049,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -2863,19 +3070,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -2890,16 +3097,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -2912,6 +3119,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -2935,18 +3154,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -2986,18 +3193,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -3006,6 +3201,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3046,11 +3253,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -3120,15 +3351,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -3168,14 +3411,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3189,19 +3432,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -3216,16 +3459,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -3238,6 +3481,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -3261,18 +3516,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -3312,18 +3555,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -3332,6 +3563,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3372,11 +3615,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -3446,15 +3713,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -3494,14 +3773,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3515,19 +3794,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -3542,16 +3821,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -3564,6 +3843,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -3587,18 +3878,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -3638,18 +3917,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -3658,6 +3925,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3698,11 +3977,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -3772,15 +4075,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -3820,14 +4135,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -3841,19 +4156,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -3868,16 +4183,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -3890,6 +4205,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -3913,18 +4240,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -3964,18 +4279,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -3984,6 +4287,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4024,11 +4339,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -4098,15 +4437,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -4146,14 +4497,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4167,19 +4518,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -4194,16 +4545,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -4216,6 +4567,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -4239,18 +4602,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -4290,18 +4641,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -4310,6 +4649,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4350,11 +4701,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -4424,15 +4799,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -4472,14 +4859,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4493,19 +4880,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -4520,16 +4907,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -4542,6 +4929,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -4565,18 +4964,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -4616,18 +5003,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -4636,6 +5011,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4676,11 +5063,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -4750,15 +5161,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -4798,14 +5221,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -4819,19 +5242,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -4846,16 +5269,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -4868,6 +5291,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -4891,18 +5326,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -4942,18 +5365,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -4962,6 +5373,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -5002,11 +5425,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 15,
         "cost": 120,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -5056,9 +5503,9 @@
       "vp": 2
     },
     "Byzantium": {
-      "kind": "Held",
-      "label": "Heir to the Throne held",
-      "rule": "Heir",
+      "kind": "Live",
+      "label": "Walls of Constantinople standing",
+      "rule": "Walls",
       "target": 1,
       "vp": 2
     },
@@ -5311,16 +5758,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -5683,16 +6120,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -6056,16 +6483,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -6427,16 +6844,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -6800,16 +7207,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -7172,16 +7569,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -7543,16 +7930,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -7916,16 +8293,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -8287,16 +8654,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -8660,16 +9017,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -9031,16 +9378,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -9275,6 +9612,7 @@
     "forResource": {
       "Cattle": {
         "kind": "Pasture",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9284,6 +9622,7 @@
       },
       "Coal": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9293,6 +9632,7 @@
       },
       "Copper": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9302,6 +9642,7 @@
       },
       "Iron": {
         "kind": "Mine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9311,6 +9652,7 @@
       },
       "Niter": {
         "kind": "SaltpetreWorks",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9320,6 +9662,7 @@
       },
       "Oil": {
         "kind": "OilWell",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 1,
@@ -9329,6 +9672,7 @@
       },
       "Silicon": {
         "kind": "QuartzMine",
+        "railwaysBonus": true,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9338,6 +9682,7 @@
       },
       "Stone": {
         "kind": "Quarry",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 0,
           "gold": 0,
@@ -9347,6 +9692,7 @@
       },
       "Wheat": {
         "kind": "Farm",
+        "railwaysBonus": false,
         "upgradeYields": {
           "food": 1,
           "gold": 0,
@@ -9356,45 +9702,165 @@
       }
     },
     "kinds": {
+      "Aquaculture": {
+        "cost": 40,
+        "name": "Aquaculture",
+        "terrainBaseYields": {
+          "food": 2,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "upgradeTech": null,
+        "upgradedName": "Aquaculture"
+      },
       "Farm": {
         "cost": 30,
         "name": "Farm",
+        "terrainBaseYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Irrigated Farm"
+      },
+      "LumberMill": {
+        "cost": 40,
+        "name": "Lumber Mill",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "upgradeTech": "Railways",
+        "upgradedName": "Rail Lumber Mill"
       },
       "Mine": {
         "cost": 40,
         "name": "Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 1,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Deep Mine"
       },
       "OilWell": {
         "cost": 40,
         "name": "Oil Well",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Combustion",
         "upgradedName": "Oil Well"
       },
       "Pasture": {
         "cost": 30,
         "name": "Pasture",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "CropRotation",
         "upgradedName": "Ranch"
       },
       "Quarry": {
         "cost": 30,
         "name": "Quarry",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "Masonry",
         "upgradedName": "Deep Quarry"
       },
       "QuartzMine": {
         "cost": 40,
         "name": "Quartz Mine",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Quartz Mine"
       },
       "SaltpetreWorks": {
         "cost": 40,
         "name": "Saltpetre Works",
+        "terrainBaseYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
+        "terrainUpgradeYields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        },
         "upgradeTech": "IronWorking",
         "upgradedName": "Saltpetre Works"
       }
@@ -9446,7 +9912,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9485,7 +9950,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9524,7 +9988,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9563,7 +10026,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9602,7 +10064,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9641,7 +10102,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9680,7 +10140,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9719,7 +10178,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9758,7 +10216,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9797,7 +10254,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -9836,7 +10292,6 @@
       "EarlyTank": 0,
       "FieldCannon": 0,
       "Fighter": 0,
-      "HeirToTheThrone": 0,
       "Horseman": 0,
       "Howitzer": 0,
       "HunterKiller": 0,
@@ -10026,10 +10481,10 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 71,
+  "saveVersion": 85,
   "settlerCostStep": 50,
   "siege": {
-    "baseGold": 160,
+    "baseGold": 0,
     "builtInEra": 4,
     "builtInNote": "covers Walls through level IV in the Industrial era, one more level in each later era",
     "usesIron": true
@@ -10115,15 +10570,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -10163,14 +10630,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -10184,19 +10651,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -10211,16 +10678,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -10233,6 +10700,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -10256,18 +10735,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -10307,18 +10774,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -10327,6 +10782,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -10367,11 +10834,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -10441,15 +10932,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -10489,14 +10992,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -10510,19 +11013,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -10537,16 +11040,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -10559,6 +11062,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -10582,18 +11097,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -10633,18 +11136,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -10653,6 +11144,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -10693,11 +11196,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -10767,15 +11294,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -10815,14 +11354,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -10836,19 +11375,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -10863,16 +11402,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -10885,6 +11424,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -10908,18 +11459,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -10959,18 +11498,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -10979,6 +11506,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11019,11 +11558,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -11093,15 +11656,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -11141,14 +11716,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11162,19 +11737,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -11189,16 +11764,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -11211,6 +11786,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -11234,18 +11821,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -11285,18 +11860,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -11305,6 +11868,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11345,11 +11920,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -11419,15 +12018,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -11467,14 +12078,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11488,19 +12099,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -11515,16 +12126,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -11537,6 +12148,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -11560,18 +12183,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -11611,18 +12222,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -11631,6 +12230,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11671,11 +12282,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -11745,15 +12380,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -11793,14 +12440,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11814,19 +12461,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -11841,16 +12488,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -11863,6 +12510,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -11886,18 +12545,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -11937,18 +12584,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -11957,6 +12592,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -11997,11 +12644,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -12071,15 +12742,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -12119,14 +12802,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12140,19 +12823,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -12167,16 +12850,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -12189,6 +12872,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -12212,18 +12907,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -12263,18 +12946,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -12283,6 +12954,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12323,11 +13006,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -12397,15 +13104,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -12445,14 +13164,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12466,19 +13185,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -12493,16 +13212,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -12515,6 +13234,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -12538,18 +13269,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -12589,18 +13308,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -12609,6 +13316,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12649,11 +13368,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -12723,15 +13466,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -12771,14 +13526,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12792,19 +13547,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -12819,16 +13574,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -12841,6 +13596,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -12864,18 +13631,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -12915,18 +13670,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -12935,6 +13678,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12975,11 +13730,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -13049,15 +13828,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -13097,14 +13888,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -13118,19 +13909,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -13145,16 +13936,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -13167,6 +13958,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -13190,18 +13993,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -13241,18 +14032,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -13261,6 +14040,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -13301,11 +14092,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -13375,15 +14190,27 @@
           "science": 0
         }
       },
-      "EiffelTower": {
+      "BletchleyPark": {
         "cityStrength": 0,
-        "cost": 720,
-        "requires": "Steel",
+        "cost": 780,
+        "requires": "Electronics",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 0,
           "production": 0,
+          "science": 3
+        }
+      },
+      "Fab18": {
+        "cityStrength": 0,
+        "cost": 900,
+        "requires": "Robotics",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 4,
           "science": 0
         }
       },
@@ -13423,14 +14250,14 @@
           "science": 0
         }
       },
-      "GrandBazaar": {
+      "GrandCanal": {
         "cityStrength": 0,
-        "cost": 600,
-        "requires": "Banking",
+        "cost": 400,
+        "requires": "Machinery",
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -13444,19 +14271,19 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 0
+          "science": 1
         }
       },
-      "HagiaSophia": {
+      "HighlandParkFordPlant": {
         "cityStrength": 0,
-        "cost": 400,
-        "requires": "Machinery",
+        "cost": 720,
+        "requires": "ReplaceableParts",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
-          "production": 0,
-          "science": 2
+          "production": 3,
+          "science": 0
         }
       },
       "ImperialDiwan": {
@@ -13471,16 +14298,16 @@
           "science": 0
         }
       },
-      "IterFusionReactor": {
+      "KennedySpaceCenter": {
         "cityStrength": 0,
-        "cost": 900,
-        "requires": "FusionPower",
+        "cost": 840,
+        "requires": "GuidedMissiles",
         "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 4
+          "science": 3
         }
       },
       "Library": {
@@ -13493,6 +14320,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "MaribDam": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "Masonry",
+        "warBuilding": false,
+        "yields": {
+          "food": 1,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Market": {
@@ -13516,18 +14355,6 @@
           "food": 3,
           "gold": 0,
           "production": 0,
-          "science": 0
-        }
-      },
-      "Pyramids": {
-        "cityStrength": 0,
-        "cost": 360,
-        "requires": "Masonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 1,
           "science": 0
         }
       },
@@ -13567,18 +14394,6 @@
           "science": 0
         }
       },
-      "RoyalArsenal": {
-        "cityStrength": 0,
-        "cost": 600,
-        "requires": "Cannonry",
-        "warBuilding": false,
-        "yields": {
-          "food": 0,
-          "gold": 0,
-          "production": 0,
-          "science": 0
-        }
-      },
       "StockExchange": {
         "cityStrength": 0,
         "cost": 360,
@@ -13587,6 +14402,18 @@
         "yields": {
           "food": 0,
           "gold": 6,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "SuezCanal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Railways",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -13627,11 +14454,35 @@
           "science": 0
         }
       },
+      "VenetianArsenal": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "MilitaryEngineering",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 2,
+          "science": 0
+        }
+      },
       "Walls": {
         "cityStrength": 10,
         "cost": 100,
         "requires": "Masonry",
         "warBuilding": true,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "WallsOfConstantinople": {
+        "cityStrength": 0,
+        "cost": 600,
+        "requires": "Engineering",
+        "warBuilding": false,
         "yields": {
           "food": 0,
           "gold": 0,
@@ -13817,16 +14668,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -14188,16 +15029,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -14561,16 +15392,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -14932,16 +15753,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -15305,16 +16116,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -15677,16 +16478,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -16048,16 +16839,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -16421,16 +17202,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -16792,16 +17563,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -17165,16 +17926,6 @@
         "strength": 103,
         "upgradesTo": "JetFighter"
       },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
-      },
       "Horseman": {
         "cost": 110,
         "military": true,
@@ -17536,16 +18287,6 @@
         "requires": "AirPower",
         "strength": 103,
         "upgradesTo": "JetFighter"
-      },
-      "HeirToTheThrone": {
-        "cost": 800,
-        "military": false,
-        "moves": 2,
-        "range": 0,
-        "ranged": 0,
-        "requires": null,
-        "strength": 0,
-        "upgradesTo": null
       },
       "Horseman": {
         "cost": 110,
@@ -18361,7 +19102,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -18397,7 +19140,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -18411,7 +19156,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -18420,7 +19166,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -18430,7 +19177,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18456,7 +19203,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -18477,7 +19225,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18498,7 +19246,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -18531,7 +19281,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -18544,7 +19296,8 @@
         "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -18553,7 +19306,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -18563,7 +19317,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18587,7 +19341,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -18608,7 +19363,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18629,7 +19384,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -18665,7 +19422,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -18679,7 +19438,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -18688,7 +19448,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -18698,7 +19459,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18724,7 +19485,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -18745,7 +19507,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18766,7 +19528,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -18802,7 +19566,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -18816,7 +19582,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -18825,7 +19592,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -18835,7 +19603,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -18861,7 +19629,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -18882,7 +19651,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -18938,7 +19707,9 @@
       "FusionPower": [
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -18952,7 +19723,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -18968,7 +19740,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19012,7 +19784,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19033,7 +19805,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19069,7 +19843,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19083,7 +19859,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19092,7 +19869,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19102,7 +19880,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19128,7 +19906,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19149,7 +19928,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19170,7 +19949,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19206,7 +19987,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19220,7 +20003,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19229,7 +20013,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19239,7 +20024,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19265,7 +20050,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19286,7 +20072,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19307,7 +20093,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19343,7 +20131,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19357,7 +20147,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19366,7 +20157,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19376,7 +20168,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19402,7 +20194,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19423,7 +20216,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19444,7 +20237,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19480,7 +20275,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19494,7 +20291,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19503,7 +20301,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19513,7 +20312,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19539,7 +20338,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19560,7 +20360,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19581,7 +20381,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19617,7 +20419,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19631,7 +20435,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19640,7 +20445,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19650,7 +20456,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19676,7 +20482,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19697,7 +20504,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19718,7 +20525,9 @@
         "Main Battle Tanks can upgrade to Autonomous Armour"
       ],
       "Banking": [],
-      "BronzeWorking": [],
+      "BronzeWorking": [
+        "Can build Mines on bare Hills (+1 Production)"
+      ],
       "Cannonry": [
         "Arquebusiers can upgrade to Field Cannons"
       ],
@@ -19754,7 +20563,9 @@
         "+5 Production in every city",
         "Factories and Research Labs need no Coal or Oil"
       ],
-      "GreenRevolution": [],
+      "GreenRevolution": [
+        "Can build Aquaculture on Coast (+2 Food)"
+      ],
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery"
       ],
@@ -19768,7 +20579,8 @@
         "Horsemen can upgrade to Cataphracts"
       ],
       "Irrigation": [
-        "+1 Food in every city"
+        "+1 Food in every city",
+        "Can build Farms on Grassland and Plains (+1 Food)"
       ],
       "JetEngines": [
         "Fighters can upgrade to Jet Fighters",
@@ -19777,7 +20589,8 @@
       "Machinery": [
         "Composite Archers can upgrade to Crossbowmen",
         "Siege covers Walls up to level II",
-        "+1 Production per Workshop family"
+        "+1 Production per Workshop family",
+        "Can build Lumber Mills on Forest (+1 Production)"
       ],
       "Masonry": [
         "Quarries upgrade: Deep Quarry (+1 Production)"
@@ -19787,7 +20600,7 @@
       ],
       "Mathematics": [
         "Spearmen can upgrade to Phalangites",
-        "Units can buy Siege: it covers Walls level I"
+        "Units can equip Siege: it covers Walls level I"
       ],
       "MechanisedWarfare": [
         "Infantry can upgrade to Mechanised Infantry"
@@ -19813,7 +20626,8 @@
       "Railways": [
         "Units that start a turn on a road get +2 moves",
         "Roadworks link cities within 12 tiles",
-        "Mines +1 Production"
+        "Mines +1 Production",
+        "Lumber Mills upgrade: Rail Lumber Mill (+1 Production)"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
@@ -19834,7 +20648,7 @@
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
-        "Jet Bombers can upgrade to Stealth Bombers: strike up to 20 tiles away; only Stealth Fighters intercept them",
+        "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil",
         "Hangars hold 3 aircraft"
       ],
@@ -19897,227 +20711,393 @@
     "AirPower": {
       "cost": 539,
       "era": 6,
-      "name": "Air Power"
+      "name": "Air Power",
+      "prerequisites": [
+        "Flight"
+      ]
     },
     "ArmouredWarfare": {
       "cost": 525,
       "era": 6,
-      "name": "Armoured Warfare"
+      "name": "Armoured Warfare",
+      "prerequisites": [
+        "Combustion",
+        "Steel"
+      ]
     },
     "AutonomousSystems": {
       "cost": 840,
       "era": 8,
-      "name": "Autonomous Systems"
+      "name": "Autonomous Systems",
+      "prerequisites": [
+        "MechanisedWarfare",
+        "Robotics"
+      ]
     },
     "Banking": {
       "cost": 238,
       "era": 3,
-      "name": "Banking"
+      "name": "Banking",
+      "prerequisites": [
+        "Currency",
+        "CodeOfLaws"
+      ]
     },
     "BronzeWorking": {
       "cost": 26,
       "era": 0,
-      "name": "Bronze Working"
+      "name": "Bronze Working",
+      "prerequisites": []
     },
     "Cannonry": {
       "cost": 356,
       "era": 4,
-      "name": "Ballistics"
+      "name": "Ballistics",
+      "prerequisites": [
+        "Gunpowder",
+        "Mathematics",
+        "MilitaryEngineering"
+      ]
     },
     "Chivalry": {
       "cost": 132,
       "era": 2,
-      "name": "Chivalry"
+      "name": "Chivalry",
+      "prerequisites": [
+        "IronWorking",
+        "Feudalism"
+      ]
     },
     "CodeOfLaws": {
       "cost": 62,
       "era": 1,
-      "name": "Code of Laws"
+      "name": "Code of Laws",
+      "prerequisites": [
+        "Writing",
+        "Currency"
+      ]
     },
     "Combustion": {
       "cost": 394,
       "era": 5,
-      "name": "Combustion"
+      "name": "Combustion",
+      "prerequisites": [
+        "Steel",
+        "Industrialization"
+      ]
     },
     "CompositeArmour": {
       "cost": 670,
       "era": 7,
-      "name": "Composite Armour"
+      "name": "Composite Armour",
+      "prerequisites": [
+        "Steel",
+        "ArmouredWarfare"
+      ]
     },
     "CropRotation": {
       "cost": 140,
       "era": 2,
-      "name": "Crop Rotation"
+      "name": "Crop Rotation",
+      "prerequisites": [
+        "Irrigation",
+        "Feudalism"
+      ]
     },
     "Currency": {
       "cost": 32,
       "era": 0,
-      "name": "Currency"
+      "name": "Currency",
+      "prerequisites": []
     },
     "Education": {
       "cost": 136,
       "era": 2,
-      "name": "Education"
+      "name": "Education",
+      "prerequisites": [
+        "Philosophy",
+        "Mathematics"
+      ]
     },
     "Electricity": {
       "cost": 422,
       "era": 5,
-      "name": "Electricity"
+      "name": "Electricity",
+      "prerequisites": [
+        "Industrialization",
+        "Education"
+      ]
     },
     "Electronics": {
       "cost": 551,
       "era": 6,
-      "name": "Electronics"
+      "name": "Electronics",
+      "prerequisites": [
+        "Electricity"
+      ]
     },
     "Engineering": {
       "cost": 48,
       "era": 1,
-      "name": "Engineering"
+      "name": "Engineering",
+      "prerequisites": [
+        "Masonry",
+        "Mathematics"
+      ]
     },
     "Feudalism": {
       "cost": 120,
       "era": 2,
-      "name": "Feudalism"
+      "name": "Feudalism",
+      "prerequisites": [
+        "CodeOfLaws",
+        "Mathematics"
+      ]
     },
     "Flight": {
       "cost": 414,
       "era": 5,
-      "name": "Flight"
+      "name": "Flight",
+      "prerequisites": [
+        "Combustion",
+        "Engineering"
+      ]
     },
     "FusionPower": {
       "cost": 884,
       "era": 8,
-      "name": "Fusion Power"
+      "name": "Fusion Power",
+      "prerequisites": [
+        "Electricity",
+        "Electronics"
+      ]
     },
     "GreenRevolution": {
       "cost": 720,
       "era": 7,
-      "name": "Green Revolution"
+      "name": "Green Revolution",
+      "prerequisites": [
+        "CropRotation",
+        "Combustion",
+        "Education"
+      ]
     },
     "GuidedMissiles": {
       "cost": 686,
       "era": 7,
-      "name": "Guided Missiles"
+      "name": "Guided Missiles",
+      "prerequisites": [
+        "Rocketry",
+        "Electronics"
+      ]
     },
     "Gunpowder": {
       "cost": 216,
       "era": 3,
-      "name": "Gunpowder"
+      "name": "Gunpowder",
+      "prerequisites": [
+        "Machinery",
+        "IronWorking"
+      ]
     },
     "Industrialization": {
       "cost": 368,
       "era": 4,
-      "name": "Industrialization"
+      "name": "Industrialization",
+      "prerequisites": [
+        "Machinery",
+        "Metallurgy",
+        "Banking"
+      ]
     },
     "IronWorking": {
       "cost": 56,
       "era": 1,
-      "name": "Iron Working"
+      "name": "Iron Working",
+      "prerequisites": [
+        "BronzeWorking"
+      ]
     },
     "Irrigation": {
       "cost": 24,
       "era": 0,
-      "name": "Irrigation"
+      "name": "Irrigation",
+      "prerequisites": []
     },
     "JetEngines": {
       "cost": 702,
       "era": 7,
-      "name": "Jet Engines"
+      "name": "Jet Engines",
+      "prerequisites": [
+        "Flight",
+        "Rocketry"
+      ]
     },
     "Machinery": {
       "cost": 126,
       "era": 2,
-      "name": "Machinery"
+      "name": "Machinery",
+      "prerequisites": [
+        "Engineering",
+        "IronWorking"
+      ]
     },
     "Masonry": {
       "cost": 30,
       "era": 0,
-      "name": "Masonry"
+      "name": "Masonry",
+      "prerequisites": []
     },
     "MassMobilisation": {
       "cost": 504,
       "era": 6,
-      "name": "Mass Mobilisation"
+      "name": "Mass Mobilisation",
+      "prerequisites": [
+        "ReplaceableParts",
+        "MilitaryScience"
+      ]
     },
     "Mathematics": {
       "cost": 48,
       "era": 1,
-      "name": "Mathematics"
+      "name": "Mathematics",
+      "prerequisites": [
+        "Writing",
+        "Irrigation"
+      ]
     },
     "MechanisedWarfare": {
       "cost": 654,
       "era": 7,
-      "name": "Mechanised Warfare"
+      "name": "Mechanised Warfare",
+      "prerequisites": [
+        "ArmouredWarfare",
+        "MassMobilisation"
+      ]
     },
     "Metallurgy": {
       "cost": 224,
       "era": 3,
-      "name": "Metallurgy"
+      "name": "Metallurgy",
+      "prerequisites": [
+        "IronWorking",
+        "Machinery"
+      ]
     },
     "MilitaryEngineering": {
       "cost": 230,
       "era": 3,
-      "name": "Military Engineering"
+      "name": "Military Engineering",
+      "prerequisites": [
+        "Engineering",
+        "Gunpowder"
+      ]
     },
     "MilitaryScience": {
       "cost": 352,
       "era": 4,
-      "name": "Military Science"
+      "name": "Military Science",
+      "prerequisites": [
+        "Gunpowder",
+        "Chivalry"
+      ]
     },
     "Philosophy": {
       "cost": 68,
       "era": 1,
-      "name": "Philosophy"
+      "name": "Philosophy",
+      "prerequisites": [
+        "Writing"
+      ]
     },
     "PrintingPress": {
       "cost": 248,
       "era": 3,
-      "name": "Printing Press"
+      "name": "Printing Press",
+      "prerequisites": [
+        "Writing",
+        "Machinery",
+        "Education"
+      ]
     },
     "Railways": {
       "cost": 376,
       "era": 4,
-      "name": "Railways"
+      "name": "Railways",
+      "prerequisites": [
+        "Industrialization",
+        "MilitaryEngineering"
+      ]
     },
     "RecursiveAi": {
       "cost": 930,
       "era": 8,
-      "name": "Recursive AI"
+      "name": "Recursive AI",
+      "prerequisites": [
+        "Robotics",
+        "Electronics"
+      ]
     },
     "ReplaceableParts": {
       "cost": 388,
       "era": 5,
-      "name": "Replaceable Parts"
+      "name": "Replaceable Parts",
+      "prerequisites": [
+        "Industrialization",
+        "Rifling"
+      ]
     },
     "Rifling": {
       "cost": 344,
       "era": 4,
-      "name": "Rifling"
+      "name": "Rifling",
+      "prerequisites": [
+        "Gunpowder",
+        "Metallurgy"
+      ]
     },
     "Robotics": {
       "cost": 862,
       "era": 8,
-      "name": "Robotics"
+      "name": "Robotics",
+      "prerequisites": [
+        "Electronics",
+        "GuidedMissiles"
+      ]
     },
     "Rocketry": {
       "cost": 514,
       "era": 6,
-      "name": "Rocketry"
+      "name": "Rocketry",
+      "prerequisites": [
+        "Combustion",
+        "Cannonry"
+      ]
     },
     "StealthTechnology": {
       "cost": 906,
       "era": 8,
-      "name": "Stealth Technology"
+      "name": "Stealth Technology",
+      "prerequisites": [
+        "JetEngines",
+        "CompositeArmour",
+        "Electronics"
+      ]
     },
     "Steel": {
       "cost": 402,
       "era": 5,
-      "name": "Steel"
+      "name": "Steel",
+      "prerequisites": [
+        "Metallurgy",
+        "Industrialization"
+      ]
     },
     "Writing": {
       "cost": 38,
       "era": 0,
-      "name": "Writing"
+      "name": "Writing",
+      "prerequisites": []
     }
   },
   "terrainYields": {
@@ -20213,7 +21193,6 @@
     "EarlyTank": "Early Tank",
     "FieldCannon": "Field Cannon",
     "Fighter": "Fighter",
-    "HeirToTheThrone": "Heir to the Throne",
     "Horseman": "Horseman",
     "Howitzer": "Howitzer",
     "HunterKiller": "Hunter-Killer",
@@ -20244,7 +21223,6 @@
     "Pikeman",
     "Crossbowman",
     "Musketman",
-    "HeirToTheThrone",
     "Horseman",
     "Knight",
     "Cavalry",
@@ -20500,21 +21478,6 @@
       "siegeBonus": 0,
       "strength": 103,
       "upgradesTo": "JetFighter"
-    },
-    "HeirToTheThrone": {
-      "class": null,
-      "cost": 800,
-      "designRanged": 0,
-      "designStrength": 0,
-      "eraTier": 0,
-      "military": false,
-      "moves": 2,
-      "range": 0,
-      "ranged": 0,
-      "requires": null,
-      "siegeBonus": 0,
-      "strength": 0,
-      "upgradesTo": null
     },
     "Horseman": {
       "class": "Mounted",
@@ -20832,6 +21795,9 @@
       "upgradesTo": "Infantry"
     }
   },
+  "unlimitedAirRange": [
+    "StealthBomber"
+  ],
   "wallTiers": [
     [
       0,

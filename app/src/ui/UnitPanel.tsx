@@ -9,7 +9,7 @@ import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
 import { roadBonusText } from '../path';
 import { siegeCityBonus, siegeTier } from '../combat';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
 import { describeOrder, errorsWhere, orderUnit, pendingUnitOrder, sleepOrderText } from '../orders';
 import {
@@ -47,7 +47,6 @@ export { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import './unitPanel.css';
 import { Amounts } from './Amounts';
-import { HeirDisbandConfirm, HeirNote } from './HeirNote';
 import { FACTION_GOAL, factionGoalVp } from '../data';
 import { clearRetire, pendingRetire, retireEntry } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
@@ -75,7 +74,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const observerActive = useGame((s) => s.observer.active);
   const mine = !observerActive && unit.owner === view.me;
   // The game is decided (or we are in Observer Mode): the map stays open to look around, but no unit awaits orders and none can be given.
-  const over = view.finished || view.winner !== null || observerActive;
+  const over = view.finished || observerActive;
   // The map's strength chips need a key while they show (canvas marks have no hover).
   const strengthTargets = mine && !over && unit.military ? attackableEnemies(view, unit) : [];
   const strengthKey = strengthTargets.length > 0;
@@ -97,7 +96,6 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const teammate = !mine && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
-  const asking = useGame((st) => st.heirDisbandAsk) === unit.id;
   // The Heal order that just ended at full health: the card and the Next decision button say so, not only the report.
   const healedLastTurn = useGame((st) => !!st.report?.events?.[st.seat]?.some((e) => e.type === 'UnitHealed' && e.unit === unit.id));
   // A garrison its city's occupation lock just released: it asks for orders like an idle unit until answered.
@@ -138,7 +136,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
   const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
-  const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
+  const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && unit.siege_offer.price.total > 0 && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
     : unit.siege_offer && SIEGE_USES_IRON && (siegeBalance.supply.get('Iron') ?? 0) >= (view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) ? 'No Iron to spare after your queued orders.' : null);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
@@ -267,10 +265,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
             const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
             const tip = p.gold
-              ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its resource bonus.`
+              ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its tile bonus.`
               : healGain > 0
-                ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its resource bonus.`
-                : `Spend this turn pillaging the ${imp}: stop its resource bonus until repaired.`;
+                ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its tile bonus.`
+                : `Spend this turn pillaging the ${imp}: stop its tile bonus until repaired.`;
             return (
               <Action label={label} hotkey="⇧P" active={pending?.type === 'Pillage'} onClick={pillageSelected}
                 tip={tip} />
@@ -280,10 +278,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined} 
             tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />}
           {unit.kind !== 'Scout' && exploreAction}
-          {unit.ranged > 0 && (
+          {!locked && unit.ranged > 0 && (
             <Action label="Ranged Attack" disabled={closed} reason={closed ? "Leave closed foreign territory before attacking" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />
           )}
-          {unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
+          {!locked && unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
             <Action label={standing === 'AutoFire' ? 'Stop auto-fire' : 'Auto-fire from city'} icon="mark-autofire" hotkey="V"
               active={standing === 'AutoFire' || pending?.type === 'SetAutoFire' && pending.enabled}
               onClick={toggleAutoFireSelected}
@@ -306,15 +304,14 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <UnitImprovements unit={unit} view={view} check={upgrade} primary={leads && !coloniaHere ? improvePrimary : null} pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
-            {asking ? <HeirDisbandConfirm unit={unit} view={view} /> : locked ? null :
-            <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={unit.kind === 'HeirToTheThrone' ? 'Remove the Heir permanently. You forfeit his 2 VP, and Byzantium can train a new one.' : 'Remove this unit permanently (saves upkeep).'} quiet />}
+            {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip="Remove this unit permanently (saves upkeep)." quiet />}
             {pending && <Action label="Cancel order" hotkey="⌫" onClick={cancelSelected} quiet tip="Clear this unit's pending order." />}
           </div>
         </div>
       )}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
-        {unit.kind === 'HeirToTheThrone' && <HeirNote unit={unit} view={view} />}
+        {isHorseMounted(unit.kind as UnitKind) && <div className="hint" data-testid="harrying-note">{HARRYING_HEADLINE}</div>}
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
         {closed && <p className="hint warn">Closed foreign territory: no attacks, healing or fortification. Every move must bring this unit closer to an exit.</p>}
@@ -388,6 +385,7 @@ function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{CLASS_NAME[class_]}.</b> No class bonuses from the World War era: it differs by strength, cost and moves.</p>;
   return <>
     <p><b>{CLASS_NAME[class_]}.</b> {CLASS_NOTE[class_]}</p>
+    {isHorseMounted(kind) && <p><b>Harrying:</b> charges overtake fleeing enemies. <b>Outrider:</b> horses escape melee attackers that started farther away.</p>}
     {bow && <p>When it shoots it fights as a ranged unit: neither the melee line nor a mounted target gets a bonus against its arrows. When it charges it fights as mounted.</p>}
     <p>The triangle: the melee line beats mounted, ranged beats the melee line, mounted beats ranged in a charge. Siege supports.</p>
   </>;

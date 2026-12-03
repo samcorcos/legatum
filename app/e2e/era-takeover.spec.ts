@@ -46,10 +46,12 @@ function eraUpState() {
   return coreFixture(f);
 }
 
-/** The opener's World Age turn: its own era-up, then the Age begins and the score check follows (render only). */
+/** The opener's World Age turn: its own era-up, then the Age begins and the score check follows (render only).
+ *  The era-up finished the last queued tech, so nothing is set and the era card's primary is Choose research. */
 async function stageScoreCheck(page: Page) {
   const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
   const view = withScoreCheck(base);
+  view.research = { ...view.research, current: null, queue: [] };
   await page.evaluate((v) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
@@ -122,6 +124,7 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect(t).toBeVisible();
     await expect(t.getByTestId('era-up-objectives')).toHaveCount(0);
     await expect(t).not.toContainText('Victory points open now');
+    await skipEraFilm(page); // the Medieval film first: Return there only ends the film
     await page.keyboard.press('Enter');
     // Choose research is the era card's primary; its panel opens ahead of the next held card.
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
@@ -158,6 +161,7 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await load(page, eraUpState(), 2, true);
     await stageScoreCheck(page);
     await expect(takeover(page)).toBeVisible();
+    await skipEraFilm(page);
     await page.keyboard.press('Enter');
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -174,7 +178,7 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     for (const b of [sheet, note, primary]) expect(b.y + b.height).toBeLessThanOrEqual(size.height + 0.5);
     expect(note.y, 'the note sits below the sheet').toBeGreaterThanOrEqual(sheet.y + sheet.height);
     expect(note.x + note.width, 'the note stays clear of Continue').toBeLessThanOrEqual(primary.x);
-    for (const panel of await check.locator('.sc-panel').all()) expect(await panel.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    for (const panel of await check.locator('.sc-panel').all()) expect(await panel.evaluate((el) => `${el.className}: ${Math.max(0, el.scrollHeight - el.clientHeight - 1)}px hidden`)).toMatch(/: 0px hidden$/);
     await shot(page, size, 'age-score-check-advisor');
   });
 

@@ -9,12 +9,8 @@ dialog.diplomacy-takeover {
   overflow: hidden;
   color: var(--ink);
   background: var(--panel);
-  width: min(1320px, calc(100vw - 24px));
-  height: min(840px, calc(100dvh - 24px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  border: var(--slip-border);
-  box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2), 0 22px 48px rgba(40, 28, 10, 0.42);
+  inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  border: 0; box-shadow: none;
   animation: fade 0.18s ease both;
   z-index: 45;
 }
@@ -141,7 +137,8 @@ dialog.diplomacy-takeover::backdrop {
   flex-direction: column;
   gap: 14px;
 }
-.diplo-relations-wrap {
+.diplo-relations-wrap,
+.diplo-trade-wrap {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -196,8 +193,6 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-item { padding: 14px 0; border-top: 1px solid var(--rule); }
 .diplomacy-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .diplomacy-action span { font-size: 13px; }
-.diplomacy-select { display: flex; gap: 10px; align-items: center; }
-.diplomacy-select select { min-width: 0; flex: 1; padding: 8px; color: var(--ink); background: var(--panel); }
 
 /* Shared badges & victory-track rows */
 .relation-badge { border: 1px solid currentColor; background: transparent; color: var(--good); font-size: 10px; padding: 2px 5px; border-radius: 3px; cursor: pointer; }
@@ -205,16 +200,6 @@ dialog.diplomacy-takeover::backdrop {
 .relation-badge.alliance { color: var(--ink); border-color: var(--control-border); background-color: var(--panel-2); }
 .vp-foot { flex-wrap: wrap; gap: 8px; }
 .vp-foot .link + .link { margin-left: 12px; }
-
-/* Race-row crests open diplomacy. Keep the medallion's footprint so eight empires still fit
-   above the This Turn panel; a ring (not a 32px box) shows they are clickable before hover. */
-.vp-player.icon-btn { width: auto; height: auto; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--rule-2); }
-@media (hover: hover) {
-  .vp-player.icon-btn:hover {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-}
-.vp-player.icon-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ---- Decision-first inbox and empire identity ---- */
 .diplomacy-panel h4.diplomacy-section {
@@ -294,7 +279,6 @@ dialog.diplomacy-takeover::backdrop {
 /* Peace / Alliance / War: an action's consequences sit under its button, costs in red. */
 .diplomacy-action-lines { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }
 .diplomacy-action-lines .for-you-line { margin: 2px 0; line-height: 1.4; }
-.diplomacy-panel .diplomacy-cost { color: var(--bad); font-weight: 600; }
 .diplomacy-panel .diplomacy-protected { font-weight: 600; }
 /* A public betrayal record on the betrayer's row. */
 .diplomacy-panel .betrayal-line { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--bad); }
@@ -508,6 +492,10 @@ dialog.diplomacy-takeover::backdrop {
 .deal-forecast.gain { color: var(--ink); }
 .deal-suggest { margin-left: auto; }
 .deal-suggest + .deal-suggest { margin-left: 0; }
+.deal-gpt { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule-2); }
+.diplomacy-gpt-deal { margin: 4px 0 0; font-size: 13px; }
+.diplomacy-gpt-deal.cost .for-you-mark { color: var(--danger); font-weight: 700; }
+.diplomacy-gpt-deal.gain .for-you-mark { color: var(--good); font-weight: 700; }
 .deal-suggestion { font-weight: 600; color: var(--ink); }
 .deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .deal-gift-title { margin: 0; font-size: 13px; }
@@ -553,11 +541,197 @@ dialog.diplomacy-takeover::backdrop {
   }
 }
 
+/* Quick Trade tab (QuickTradeView.tsx) */
+.quick-trade {
+  min-width: 0;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.trade-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule-2);
+}
+.trade-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.trade-side-toggle,
+.trade-kind-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.trade-kind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.trade-treasury {
+  font: 600 13px/1.2 var(--sans);
+  color: var(--ink-2);
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
+  white-space: nowrap;
+}
+.trade-summary {
+  margin: 0 !important;
+  font-size: 13px;
+}
+.trade-banner {
+  margin: 0 !important;
+  padding: 9px 12px;
+  border-left: 3px solid var(--rule-2);
+  background: color-mix(in srgb, var(--rule) 18%, transparent);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.trade-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trade-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 230px) auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 11px 14px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--empire, var(--rule-2));
+  border-radius: 3px;
+  background: var(--panel);
+}
+.trade-row.trade-status-willing {
+  border-color: color-mix(in srgb, var(--empire, var(--rule-2)) 35%, var(--rule-2));
+  border-left-color: var(--empire, var(--rule-2));
+  background: color-mix(in srgb, var(--empire, transparent) 5%, var(--panel));
+}
+.trade-row.trade-status-queued {
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  border-color: color-mix(in srgb, var(--good) 45%, var(--rule-2));
+  border-left-color: var(--good);
+  background: color-mix(in srgb, var(--good) 6%, var(--panel));
+}
+.trade-row.trade-status-unavailable,
+.trade-row.trade-status-refused,
+.trade-row.trade-status-no_answer,
+.trade-row.trade-status-wont_pay {
+  background: color-mix(in srgb, var(--panel-2) 38%, var(--panel));
+}
+.trade-empire {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.trade-empire-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.trade-empire-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.trade-empire-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.trade-empire-head .empire-relation.open-borders {
+  margin-top: 0;
+}
+.trade-note {
+  margin: 2px 0 0 !important;
+  font-size: 12px !important;
+}
+.trade-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 2px;
+}
+.trade-price-value {
+  font: 700 15px/1.2 var(--num-font);
+  color: var(--ink);
+}
+.trade-price.gain .trade-price-value {
+  color: var(--good);
+}
+.trade-price.cost .trade-price-value {
+  color: var(--ink);
+}
+.trade-price.free .trade-price-value {
+  color: var(--good);
+}
+.trade-price.muted .trade-price-value {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.trade-price-detail {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.trade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.trade-actions .btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+.trade-queued-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.trade-empty {
+  padding: 20px 4px;
+}
+.trade-unmet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px !important;
+  font-size: 13px;
+}
+.trade-unmet .relations-unknown {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
 /* Mobile / narrow viewports: stack cleanly */
 @media (max-width: 780px) {
   dialog.diplomacy-takeover {
-    width: calc(100vw - 12px);
-    height: calc(100dvh - 12px);
+    width: 100vw;
+    height: 100dvh;
   }
   .diplo-head {
     flex-wrap: wrap;
@@ -566,6 +740,10 @@ dialog.diplomacy-takeover::backdrop {
   }
   .diplo-body {
     overflow-y: auto;
+  }
+  .diplo-trade-wrap,
+  .diplo-relations-wrap {
+    padding: 14px 14px 20px;
   }
   .diplo-grid {
     grid-template-columns: 1fr;
@@ -592,5 +770,18 @@ dialog.diplomacy-takeover::backdrop {
     align-items: center;
     width: 100%;
     justify-content: space-between;
+  }
+  .trade-row,
+  .trade-row.trade-status-queued {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .trade-price {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .trade-actions,
+  .trade-queued-wrap {
+    justify-content: flex-start;
   }
 }

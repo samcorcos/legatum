@@ -845,7 +845,7 @@ fn shadow_spend(view: &PlayerView, order: &Order) -> Option<ShadowBuy> {
             Some(ShadowBuy {
                 label: format!("{} in {}", item_label(view, item), c.name),
                 cost,
-                military: matches!(item, ProductionItem::Unit { unit } if *unit != legatum_core::UnitKind::Settler && *unit != legatum_core::UnitKind::Scout && *unit != legatum_core::UnitKind::HeirToTheThrone),
+                military: matches!(item, ProductionItem::Unit { unit } if *unit != legatum_core::UnitKind::Settler && *unit != legatum_core::UnitKind::Scout),
             })
         }
         Order::UpgradeUnit { unit } => {
@@ -2153,6 +2153,7 @@ mod tests {
                 to: other.team,
                 kind: TreatyKind::Peace,
                 gold: 0,
+                gold_per_turn: 0,
             }],
             &[],
             &trace,
@@ -2441,7 +2442,7 @@ mod tests {
             .unwrap()
             .clone();
         let work = ProductionItem::Wonder {
-            building: legatum_core::BuildingKind::EiffelTower,
+            building: legatum_core::BuildingKind::HighlandParkFordPlant,
             tile: city.pos,
         };
         let order = Order::SetProduction {
@@ -2451,7 +2452,7 @@ mod tests {
         let mut out = Vec::new();
         great_work(&view, std::slice::from_ref(&order), &mut out);
         assert_eq!(out.len(), 1);
-        assert!(out[0].text.contains("Eiffel Tower"));
+        assert!(out[0].text.contains("Highland Park Ford Plant"));
         let mut queued = Vec::new();
         great_work(
             &view,
@@ -2501,6 +2502,7 @@ mod tests {
             needs: vec![view.team],
             required_teams: vec![enemy.team, view.team],
             gold: 0,
+            gold_per_turn: 0,
         });
         let mut trace = crate::OrderTrace::default();
         trace.decisions.push(crate::DecisionOption::new(

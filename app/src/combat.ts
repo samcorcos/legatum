@@ -32,26 +32,19 @@ export const CITY_HP = RULES.cityHp;
 /** The Walls bar: level I and each level above it (core `combat::walls_max_hp`). */
 export const WALLS_BASE_HP = RULES.wallsBaseHp;
 export const WALLS_HP_PER_LEVEL = RULES.wallsHpPerLevel;
+/** Core `combat::CONSTANTINOPLE_WALLS_HP`: the Walls of Constantinople's bar at each Walls level (I to IX). */
+export const CONSTANTINOPLE_WALLS_HP: number[] = RULES.constantinopleWallsHp;
+/** Core `combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` and `CONSTANTINOPLE_WALLS_QUIET_TURNS`: they mend this share of the bar each turn once this many turns pass with no hit. */
+export const CONSTANTINOPLE_WALLS_RECOVERY_PERCENT: number = RULES.constantinopleWallsRecoveryPercent;
+export const CONSTANTINOPLE_WALLS_QUIET_TURNS: number = RULES.constantinopleWallsQuietTurns;
 /** HP a city regains at the end of a turn unless it took damage that turn or an at-war military unit is adjacent (core `data::CITY_HEAL`). */
 export const CITY_HEAL = RULES.cityHeal;
 
 /** Integer division truncating toward zero, like Rust. */
 export const idiv = (a: number, b: number) => Math.trunc(a / b);
 
-export function baseDamage(own: number, other: number): number {
-  return projection({ op: 'baseDamage', own, other });
-}
-
 export function damage(own: number, other: number, rollPct: number): number {
   return projection({ op: 'damage', own, other, roll: rollPct });
-}
-
-/**
- * Core `combat::carried_share`: a hit that kills a layer of a city's defence carries only its
- * unused share (`leftover / damage`) of what the same attack would deal to the next layer.
- */
-export function carriedShare(direct: number, leftover: number, damage: number): number {
-  return projection({ op: 'carriedShare', direct, leftover, damage });
 }
 
 export function breakdown(): Breakdown {

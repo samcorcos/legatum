@@ -1,4 +1,4 @@
-// The selection mark, shared by the 2D and 3D maps: a bright white tile edge on a dark halo, a breathing wash
+// The selection mark: a bright white tile edge on a dark halo, a breathing wash
 // inside it, a ring round the unit, and a ring that bursts out from the tile when the selection changes. White is
 // no empire's colour (they are all muted), stays apart from the advisor's gilt ring and the red route and enemy
 // marks, and needs no colour vision; the dark halo keeps it visible on pale parchment, snow and sea alike.

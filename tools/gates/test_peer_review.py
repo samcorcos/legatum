@@ -127,16 +127,20 @@ class VerdictTests(unittest.TestCase):
             row = pr()
             row["labels"] = labels
             rows.append(row)
+        outside = []
         for repo in [{"full_name": "outsider/fork"}, None]:
             row = pr()
             row["head"]["repo"] = repo
-            rows.append(row)
+            outside.append(row)
         row = pr()
         row["user"]["login"] = "outside-user"
-        rows.append(row)
+        outside.append(row)
         for row in rows:
             with self.subTest(row=row):
                 self.assertIsNone(gate.identity(row, REPOSITORY))
+        for row in outside:
+            with self.subTest(row=row):
+                self.assertIs(gate.identity(row, REPOSITORY), gate.OUTSIDE)
         for field, value in [("ref", "other"), ("repo", {"full_name": "outsider/repo"}), ("sha", "bad")]:
             row = pr()
             row["base"][field] = value
@@ -245,13 +249,50 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
 
     def test_human_only_route_and_noncanonical_approval(self):
+        fenced = lambda *_: ["app/package.json"]
         for body in [comment()["body"], "Example:\n" + comment("human")["body"], comment("human", sha=BASE)["body"]]:
             api = FakeAPI([{**comment(), "body": body}])
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
-            self.assertFalse(self.run_gate(api))
-        api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS")])
+            self.assertFalse(gate.run(api, 381, lambda *_: set(), fenced))
+            self.assertIn("maintainer-only paths: app/package.json", api.calls[-1][2]["output"]["summary"])
+        api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS")])
         api.initial["head"]["repo"]["full_name"] = "outside/fork"
-        self.assertTrue(self.run_gate(api, lambda *_: {DOCS}))
+        self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, fenced))
+
+    def test_outside_pr_outside_fence_takes_any_family_peer(self):
+        both = f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS"
+        api = FakeAPI([comment("claude", f"peer: PASS\n{DOCS}: PASS")])
+        api.initial["head"]["repo"]["full_name"] = "outside/fork"
+        self.assertFalse(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
+        self.assertIn(gate.DESIGN, api.calls[-1][2]["output"]["summary"])
+        for family in ["claude", "chatgpt", "gemini", "human"]:
+            api = FakeAPI([comment(family, both)])
+            api.initial["head"]["repo"]["full_name"] = "outside/fork"
+            api.initial["user"]["login"] = "outside-user"
+            api.initial["labels"] = []
+            self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
+        api = FakeAPI([comment("claude")])
+        api.initial["head"]["repo"]["full_name"] = "outside/fork"
+        self.assertFalse(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
+        # A malformed agent PR still needs a human, and the fence is only consulted for outside PRs.
+        api = FakeAPI([comment("gemini")])
+        api.initial["labels"] = []
+        self.assertFalse(gate.run(api, 381, lambda *_: set(), lambda *_: self.fail("fence called")))
+
+    def test_outside_fence_paths(self):
+        for path in [".github/workflows/ci.yml", ".github/dependabot.yml", ".claude/hooks/x.sh", "tools/gates/check.py",
+                     "tools/ci/local-ci.sh", "infra/relay/src/index.ts", "scripts/build-web.sh", "docs/ops/multi-agent.md",
+                     "app/hosted/_headers", "app/src/net/tunnel.ts", "app/src/platform/gameUpload.ts",
+                     "app/src/relaySocket.ts", "app/src/frameTelemetry.ts", "SECURITY.md", "CLAUDE.md", "AGENTS.md",
+                     "GEMINI.md", ".gitattributes", "rust-toolchain.toml", "Cargo.lock", "crates/ai/Cargo.toml",
+                     "app/package.json", "app/package-lock.json", "crates/wasm/build.rs", "app/vite.config.ts",
+                     "tools/art/x.sh", "tools/sim/run.py", "tools/games/analyse_games.py"]:
+            with self.subTest(path=path):
+                self.assertTrue(gate.OUTSIDE_FENCE.search(path))
+        for path in ["README.md", "crates/core/src/rules/combat.rs", "app/src/ui/Advisor.tsx", "docs/learnings.md",
+                     "app/src/map/render.ts", "CONTRIBUTING.md"]:
+            with self.subTest(path=path):
+                self.assertFalse(gate.OUTSIDE_FENCE.search(path))
 
     def test_strict_git_errors_do_not_become_empty_diffs(self):
         with patch.object(gate.subprocess, "run") as process:
@@ -295,8 +336,9 @@ class EvaluationTests(unittest.TestCase):
             row = pr()
             row["base"]["sha"], row["head"]["sha"] = base, head
             row["head"]["repo"]["full_name"] = "outside/fork"
-            self.assertIsNone(gate.identity(row, REPOSITORY))
+            self.assertIs(gate.identity(row, REPOSITORY), gate.OUTSIDE)
             roles = gate.required_roles(row, 381, str(checkout))
+            self.assertEqual(gate.outside_fence(row, 381, str(checkout)), ["tools/gates/check.py"])
             self.assertIn(DOCS, roles)
             self.assertIn("legatum-plain-language-reviewer", roles)
             self.assertEqual(git(checkout, "rev-parse", "HEAD"), trusted)

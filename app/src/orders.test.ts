@@ -4,14 +4,11 @@ import {
   clearUnitOrder,
   describeOrder,
   errorsWhere,
-  hasBuy,
   nextUnitNeedingOrders,
   pendingProduction,
-  pendingResearch,
   pendingUnitOrder,
   removeOrderAt,
   setProduction,
-  setResearch,
   setUnitOrder,
   toggleBuy,
   toggleBuyTile,
@@ -85,10 +82,9 @@ describe('city orders', () => {
 
   it('buy toggles and is at most one per city', () => {
     let o = toggleBuy([], 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(true);
+    expect(o).toEqual([{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }]);
     o = toggleBuy(o, 4, { kind: 'Unit', unit: 'Spearman' });
     o = toggleBuy(o, 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(false);
     expect(o).toEqual([{ type: 'BuyItem', city: 4, item: { kind: 'Unit', unit: 'Spearman' } }]);
   });
 
@@ -97,7 +93,6 @@ describe('city orders', () => {
     const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
     let o = toggleBuyTile([], 3, tile);
     expect(o).toEqual([{ type: 'BuyTile', city: 3, tile }]);
-    expect(hasBuy(o, 3)).toBe(true);
     expect(pendingTile(o, 3)).toEqual({ type: 'BuyTile', city: 3, tile });
     // Another tile replaces it; an item replaces the tile; the tile replaces an item and a hire.
     o = toggleBuyTile(o, 3, { q: 4, r: 2 });
@@ -124,13 +119,6 @@ describe('city orders', () => {
     expect(toggleBuy(changed, 7, { kind: 'Unit', unit: 'Spearman' })).toEqual([
       { type: 'BuyItem', city: 8, item: { kind: 'Unit', unit: 'Spearman' } }, { type: 'SetProduction', city: 7, item: spearman },
     ]);
-  });
-
-  it('research: single choice, current tech cancels', () => {
-    let o = setResearch([], 'Currency', null);
-    o = setResearch(o, 'BronzeWorking', null);
-    expect(pendingResearch(o)).toBe('BronzeWorking');
-    expect(setResearch(o, 'Feudalism', 'Feudalism')).toEqual([]);
   });
 
   it('removeOrderAt removes by index', () => {
@@ -197,8 +185,9 @@ describe('errors, pruning, descriptions', () => {
   it('describes orders in plain words', () => {
     const v = view([unit(1)], [{ id: 5, owner: 0, name: 'Tithe' }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');
+    expect(describeOrder({ type: 'Raze', city: 5 }, v)).toBe('Raze Tithe');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'GreatLibrary' } }, v)).toBe(
-      'Tithe: build Great Library',
+      'Tithe: build Library of Alexandria',
     );
     expect(describeOrder({ type: 'SetResearch', tech: 'Writing' }, v)).toBe('Research Writing');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'RiceStorehouse' } }, v)).toBe('Tithe: build Rice Storehouse');

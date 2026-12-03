@@ -139,19 +139,6 @@ export function toggleBuyTile(orders: Order[], city: CityId, tile: Hex): Order[]
   return same && hexEq(same.tile, tile) ? rest : [...rest, { type: 'BuyTile', city, tile }];
 }
 
-export function hasBuy(orders: Order[], city: CityId): boolean {
-  return orders.some((o) => isPurchase(o, city));
-}
-
-export function setResearch(orders: Order[], tech: TechId, current: TechId | null): Order[] {
-  const rest = orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue');
-  return tech === current ? rest : [...rest, { type: 'SetResearch', tech }];
-}
-
-export function pendingResearch(orders: Order[]): TechId | null {
-  return pendingResearchQueue(orders)?.[0] ?? null;
-}
-
 /** null means no edit; [] is an explicit clear, never a fallback to current. */
 export function pendingResearchQueue(orders: Order[]): TechId[] | null {
   const o = orders.findLast((x) => x.type === 'SetResearch' || x.type === 'SetResearchQueue');
@@ -317,7 +304,9 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'UpgradeUnit':
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
-      return `${unit(o.unit)}: buy Siege`;
+      return `${unit(o.unit)}: equip Siege`;
+    case 'Raze':
+      return `Raze ${city(o.city)}`;
     case 'Pillage': {
       const subject = view.units.find((u) => u.id === o.unit);
       const p = subject?.pillage;
@@ -352,8 +341,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {
-      const gold = o.gold || view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
-      return `Make an offer for ${city(o.city)}${gold === undefined ? '' : ` · ${gold} Gold`} · starts when the turn ends`;
+      const gold = view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
+      return `Buy ${city(o.city)}${gold === undefined ? '' : ` · ${gold} Gold`} · when the turn ends`;
     }
     case 'Action':
       switch (o.action.action) {

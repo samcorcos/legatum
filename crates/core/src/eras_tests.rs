@@ -231,7 +231,7 @@ fn researchable_means_unknown_and_in_the_current_era() {
     }
 }
 
-// ---------- the strict gate ----------
+// ---------- prerequisite branches and rolling two-era foundation ----------
 
 #[test]
 fn the_gate_offers_exactly_the_unknown_techs_of_the_current_era() {
@@ -242,17 +242,23 @@ fn the_gate_offers_exactly_the_unknown_techs_of_the_current_era() {
             .into_iter()
             .filter(|t| economy::tech_available(&s, P0, *t))
             .collect();
-        assert_eq!(
-            available,
-            eras::era_techs(era).collect::<Vec<_>>(),
-            "era {era}"
-        );
-        // There are no prerequisites inside an era: any one can be researched first.
+        let expected: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| {
+                !s.player(P0).techs.contains(t)
+                    && eras::prerequisites(*t)
+                        .iter()
+                        .all(|p| s.player(P0).techs.contains(p))
+                    && eras::foundation_met(&s.player(P0).techs, *t)
+            })
+            .collect();
+        assert_eq!(available, expected, "era {era}");
+        assert!(!available.is_empty(), "era {era} must have open choices");
         for tech in &available {
             assert!(validate_city_order(&s, P0, &set_research(*tech)).is_ok());
             assert!(validate_city_order(&s, P0, &queue(&[*tech])).is_ok());
         }
-        // The whole era may be queued, in any order.
+        // Any permutation of currently-available techs is a legal queue.
         let mut reversed = available.clone();
         reversed.reverse();
         assert!(validate_city_order(&s, P0, &queue(&reversed)).is_ok());
@@ -264,17 +270,16 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
     let mut s = game(&[0, 1]);
     know_eras_before(&mut s, P0, 1);
     s.player_mut(P0).techs.insert(TechId::Mathematics);
-    // Later era, earlier era (known), known in the current era, duplicates, mixed plans.
+    // Missing direct prereq, missing foundation era (Renaissance requires all Classical),
+    // known tech, duplicates, and out-of-order queues.
     let bad: Vec<(Order, &str)> = vec![
-        (
-            set_research(TechId::Feudalism),
-            "finish the Classical era first",
-        ),
+        (set_research(TechId::Feudalism), "requires Code of Laws"),
+        (set_research(TechId::Banking), "requires Code of Laws"),
         (set_research(TechId::Masonry), "already researched"),
         (set_research(TechId::Mathematics), "already researched"),
         (
             queue(&[TechId::Feudalism]),
-            "queue the rest of the Classical era before it",
+            "requires Code of Laws queued before it",
         ),
         (queue(&[TechId::Masonry]), "already researched"),
         (
@@ -283,7 +288,7 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
         ),
         (
             queue(&[TechId::Engineering, TechId::Feudalism]),
-            "queue the rest of the Classical era before it",
+            "requires Code of Laws queued before it",
         ),
         (
             queue(&[TechId::Mathematics, TechId::Engineering]),
@@ -303,9 +308,11 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
             [Event::OrderFailed { player: P0, .. }]
         ));
     }
-    // Valid: the rest of the Classical era, once each.
+    // Valid: CodeOfLaws unlocks Feudalism immediately under rolling two-era foundation
+    // (all Ancient techs are known, so Classical need not be complete before Feudalism).
     let ok = queue(&[
         TechId::CodeOfLaws,
+        TechId::Feudalism,
         TechId::Engineering,
         TechId::Philosophy,
         TechId::IronWorking,
@@ -317,9 +324,10 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
         s.player(P0).research_queue,
         [
             TechId::CodeOfLaws,
+            TechId::Feudalism,
             TechId::Engineering,
             TechId::Philosophy,
-            TechId::IronWorking
+            TechId::IronWorking,
         ]
     );
     // A batch with one bad order fails only that order.
@@ -332,6 +340,164 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
     know_eras_before(&mut s, P1, 3);
     assert!(validate_city_order(&s, P1, &set_research(TechId::Gunpowder)).is_ok());
     assert!(validate_city_order(&s, P1, &set_research(TechId::Engineering)).is_err());
+}
+
+#[test]
+fn prerequisite_graph_is_acyclic_and_all_45_paths_are_legal() {
+    let empty = BTreeSet::new();
+    for target in TechId::ALL {
+        let path = eras::research_path(&empty, target);
+        assert_eq!(path.last(), Some(&target), "{target:?} must end path");
+        let unique: BTreeSet<TechId> = path.iter().copied().collect();
+        assert_eq!(unique.len(), path.len(), "{target:?} path has duplicates");
+        for i in 0..path.len() {
+            assert_eq!(
+                eras::queue_blocker(&empty, &path, i),
+                None,
+                "{target:?} path illegal at index {i} ({:?})",
+                path[i]
+            );
+        }
+    }
+}
+
+#[test]
+fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
+    use TechId::*;
+    let mut s = game(&[0]);
+    // Early Classical rush: Writing -> Philosophy is legal with other Ancient techs unknown.
+    assert!(validate_city_order(&s, P0, &queue(&[Writing, Philosophy])).is_ok());
+    assert!(validate_city_order(&s, P0, &set_research(Philosophy)).is_err());
+
+    s.player_mut(P0).techs.insert(Writing);
+    assert!(eras::researchable(s.player(P0), Philosophy));
+    assert_eq!(eras::current_era(&s.player(P0).techs), 0);
+
+    // Know Writing, Irrigation, Philosophy, Mathematics, but NOT BronzeWorking/Masonry/Currency:
+    // Education's direct prereqs are met, but its Ancient foundation (era 0) is NOT!
+    s.player_mut(P0)
+        .techs
+        .extend([Irrigation, Philosophy, Mathematics]);
+    assert!(!eras::researchable(s.player(P0), Education));
+    assert_eq!(
+        eras::research_blocker(&s.player(P0).techs, Education),
+        Some(eras::ResearchBlocker::MissingFoundation {
+            foundation_era: 0,
+            missing_era: 0,
+        })
+    );
+    let err = validate_city_order(&s, P0, &set_research(Education)).unwrap_err();
+    assert!(err.contains("finish the Ancient era first"), "{err}");
+
+    // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics,
+    // without requiring Engineering, IronWorking, or CodeOfLaws.
+    let edu_path = eras::research_path(&BTreeSet::new(), Education);
+    for ancient in eras::era_techs(0) {
+        assert!(edu_path.contains(&ancient), "missing ancient {ancient:?}");
+    }
+    assert!(edu_path.contains(&Philosophy));
+    assert!(edu_path.contains(&Mathematics));
+    assert!(!edu_path.contains(&Engineering));
+    assert!(!edu_path.contains(&IronWorking));
+    assert!(!edu_path.contains(&CodeOfLaws));
+    assert_eq!(edu_path.last(), Some(&Education));
+
+    // Completing the remaining Ancient techs opens Education immediately (Classical still unfinished).
+    s.player_mut(P0)
+        .techs
+        .extend([BronzeWorking, Masonry, Currency]);
+    assert!(eras::researchable(s.player(P0), Education));
+}
+
+#[test]
+fn rolling_two_era_foundation_boundaries_across_all_eras() {
+    // For every era E >= 2, check that foundation_era is Some(E - 2), and missing even one
+    // technology from era E - 2 blocks a target in era E whose direct prerequisites are met.
+    for era in 2..eras::ERA_COUNT as u8 {
+        let target = eras::era_techs(era).next().unwrap();
+        assert_eq!(eras::foundation_era(target), Some(era - 2));
+        let mut known: BTreeSet<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| eras::era_of_tech(*t) <= era - 2)
+            .collect();
+        // Add direct prereqs of target (and nothing else from E - 1).
+        for &p in eras::prerequisites(target) {
+            known.insert(p);
+        }
+        assert!(
+            eras::researchable_with(&known, target),
+            "era {era} target {target:?} should be researchable with E-2 complete and direct prereqs"
+        );
+        // Remove one tech from era E - 2 that isn't a direct prerequisite of target.
+        if let Some(removed) =
+            eras::era_techs(era - 2).find(|t| !eras::prerequisites(target).contains(t))
+        {
+            known.remove(&removed);
+            assert!(
+                !eras::researchable_with(&known, target),
+                "era {era} target {target:?} must be blocked when {removed:?} from era {} is missing",
+                era - 2
+            );
+            assert_eq!(
+                eras::research_blocker(&known, target),
+                Some(eras::ResearchBlocker::MissingFoundation {
+                    foundation_era: era - 2,
+                    missing_era: era - 2,
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn tech_option_exports_prerequisite_and_foundation_metadata_matching_contract() {
+    use TechId::*;
+    let mut setup = GameSetup::all_ai(2);
+    setup.players[0].faction = Faction::Egypt; // Egypt skips BronzeWorking at turn 0.
+    let s = new_game(&setup);
+    let view = crate::view::player_view(&s, P0);
+
+    // Egypt starts knowing BronzeWorking (skipped), so IronWorking is immediately researchable!
+    let iron = view
+        .research
+        .catalog
+        .iter()
+        .find(|o| o.tech == IronWorking)
+        .unwrap();
+    assert_eq!(iron.prerequisites, vec![BronzeWorking]);
+    assert!(iron.missing_prerequisites.is_empty());
+    assert_eq!(iron.foundation_era, None);
+    assert!(iron.missing_foundations.is_empty());
+    assert!(iron.researchable);
+    // Displayed era stays Ancient (0) despite skipped BronzeWorking.
+    assert_eq!(view.research.era, 0);
+
+    // Education (Medieval, era 2): foundation_era = Some(0), missing_foundations omits BronzeWorking.
+    let edu = view
+        .research
+        .catalog
+        .iter()
+        .find(|o| o.tech == Education)
+        .unwrap();
+    assert_eq!(edu.prerequisites, vec![Philosophy, Mathematics]);
+    assert_eq!(edu.missing_prerequisites, vec![Philosophy, Mathematics]);
+    assert_eq!(edu.foundation_era, Some(0));
+    assert!(!edu.missing_foundations.contains(&BronzeWorking));
+    assert_eq!(
+        edu.missing_foundations,
+        vec![Irrigation, Masonry, Currency, Writing]
+    );
+    assert!(!edu.researchable);
+
+    // JSON round-trip preserves all four metadata fields.
+    let json = serde_json::to_value(edu).unwrap();
+    assert_eq!(json["foundation_era"], serde_json::json!(0));
+    assert_eq!(
+        json["prerequisites"],
+        serde_json::json!(["Philosophy", "Mathematics"])
+    );
+    let roundtrip: crate::view::TechOption = serde_json::from_value(json).unwrap();
+    assert_eq!(&roundtrip, edu);
 }
 
 // ---------- entering an era ----------
@@ -769,15 +935,15 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         ("BroodHall", BuildingKind::RiceStorehouse),
         ("Laboratory", BuildingKind::Library),
         ("RelayUplink", BuildingKind::GreatLibrary),
-        ("IterReactor", BuildingKind::IterFusionReactor),
+        ("IterReactor", BuildingKind::Fab18),
         ("Hydroponics", BuildingKind::Mill),
         ("MachineShop", BuildingKind::Forge),
         ("WarShrine", BuildingKind::Agoge),
         ("College", BuildingKind::University),
         ("Clearinghouse", BuildingKind::Bank),
         ("Autoworks", BuildingKind::Factory),
-        ("PlanetaryFoundry", BuildingKind::RoyalArsenal),
-        ("WorldExchange", BuildingKind::GrandBazaar),
+        ("PlanetaryFoundry", BuildingKind::SuezCanal),
+        ("WorldExchange", BuildingKind::VenetianArsenal),
         ("InferenceCore", BuildingKind::ResearchLab),
         ("CourierHall", BuildingKind::YamRelayStation),
     ];
@@ -815,10 +981,14 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(set, BTreeSet::from([kind]));
         let written = serde_json::to_string(&kind).unwrap();
         assert_ne!(written, quoted);
-        assert_eq!(
-            written,
-            format!("\"{}\"", pascal(data::building_name(kind)))
-        );
+        // The Library of Alexandria keeps the identifier `GreatLibrary` (rules 83): its painting and
+        // film are keyed by it.
+        let expected = if kind == BuildingKind::GreatLibrary {
+            "GreatLibrary".to_string()
+        } else {
+            pascal(data::building_name(kind))
+        };
+        assert_eq!(written, format!("\"{expected}\""));
     }
     assert_eq!(
         serde_json::from_str::<ImprovementKind>("\"SaltpeterWorks\"").unwrap(),
@@ -834,6 +1004,9 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         assert_eq!(format!("{kind:?}"), pascal(data::unit_name(kind)));
     }
     for kind in BuildingKind::ALL {
+        if kind == BuildingKind::GreatLibrary {
+            continue; // the Library of Alexandria keeps `GreatLibrary` (see above)
+        }
         assert_eq!(format!("{kind:?}"), pascal(data::building_name(kind)));
     }
     // The order of the variants did not move: derived `Ord` and every `ALL` index follow it.
@@ -855,9 +1028,18 @@ fn buildings_have_historical_display_names() {
         (BuildingKind::Forge, "Forge"),
         (BuildingKind::Factory, "Factory"),
         (BuildingKind::ResearchLab, "Research Lab"),
-        (BuildingKind::GreatLibrary, "Great Library"),
-        (BuildingKind::RoyalArsenal, "Royal Arsenal"),
-        (BuildingKind::GrandBazaar, "Grand Bazaar"),
+        (BuildingKind::MaribDam, "Marib Dam"),
+        (BuildingKind::GreatLibrary, "Library of Alexandria"),
+        (BuildingKind::GrandCanal, "Grand Canal"),
+        (BuildingKind::VenetianArsenal, "Venetian Arsenal"),
+        (BuildingKind::SuezCanal, "Suez Canal"),
+        (
+            BuildingKind::HighlandParkFordPlant,
+            "Highland Park Ford Plant",
+        ),
+        (BuildingKind::BletchleyPark, "Bletchley Park"),
+        (BuildingKind::KennedySpaceCenter, "Kennedy Space Center"),
+        (BuildingKind::Fab18, "Fab 18"),
         (BuildingKind::UpgradeWalls, "Upgrade Walls"),
     ] {
         assert_eq!(data::building_name(kind), name);
@@ -886,14 +1068,19 @@ fn the_buildings_and_their_unlock_techs_follow_the_new_tree() {
         (B::Roadworks, TechId::Engineering),
         (B::Forge, TechId::IronWorking),
         (B::GreatLibrary, TechId::Philosophy),
-        (B::HagiaSophia, TechId::Machinery),
+        (B::MaribDam, TechId::Masonry),
+        (B::GrandCanal, TechId::Machinery),
+        (B::VenetianArsenal, TechId::MilitaryEngineering),
+        (B::SuezCanal, TechId::Railways),
+        (B::HighlandParkFordPlant, TechId::ReplaceableParts),
+        (B::BletchleyPark, TechId::Electronics),
+        (B::KennedySpaceCenter, TechId::GuidedMissiles),
+        (B::Fab18, TechId::Robotics),
         (B::Agoge, TechId::Chivalry),
         (B::University, TechId::Education),
         (B::Mill, TechId::Feudalism),
         (B::Bank, TechId::Banking),
-        (B::GrandBazaar, TechId::Banking),
         (B::Factory, TechId::Industrialization),
-        (B::RoyalArsenal, TechId::Cannonry),
         (B::StockExchange, TechId::Electricity),
         (B::ResearchLab, TechId::Electronics),
     ] {
@@ -1069,6 +1256,37 @@ fn improvement_steps_follow_their_techs() {
         knows(&[TechId::Combustion], Resource::Oil).gold,
         crate::resources::stats(Resource::Oil).bonus.gold + 1
     );
+}
+
+#[test]
+fn retired_wonders_load_as_their_eras_new_wonder() {
+    // Rules 83 (the roster approved in #499): archived states and tapes still decode.
+    for (old, kind) in [
+        ("Pyramids", BuildingKind::MaribDam),
+        ("HagiaSophia", BuildingKind::GrandCanal),
+        ("GrandBazaar", BuildingKind::VenetianArsenal),
+        ("RoyalArsenal", BuildingKind::SuezCanal),
+        ("EiffelTower", BuildingKind::HighlandParkFordPlant),
+        ("IterFusionReactor", BuildingKind::Fab18),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<BuildingKind>(&format!("\"{old}\"")).unwrap(),
+            kind
+        );
+    }
+}
+
+#[test]
+fn one_world_wonder_per_era_in_era_order() {
+    for (era, wonder) in data::GREAT_WORKS.into_iter().enumerate() {
+        let tech = data::building_stats(wonder).requires.unwrap();
+        assert_eq!(
+            usize::from(crate::eras::era_of_tech(tech)),
+            era,
+            "{wonder:?}"
+        );
+    }
+    assert_eq!(data::GREAT_WORKS.len(), crate::eras::ERA_COUNT);
 }
 
 #[test]

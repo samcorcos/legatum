@@ -38,6 +38,7 @@ import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, rel
 import { buildCombatPlan, captureTime, type CombatPlan } from './map/combatFx';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
+import { occupationSelectionNotice } from './ui/forecastWarnings';
 import {
   RemoteClient,
   fetchStatus,
@@ -216,7 +217,7 @@ export interface State {
    * or city of a team at Peace, or (`unit` null) War was chosen from a foreign city's card.
    */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean } | null;
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'terms' | 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'terms'; team: number; gold?: number } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -297,8 +298,6 @@ export interface State {
   eliminationTurns: Record<number, number>;
   resolvingToEnd: boolean;
   vpExpanded: boolean;
-  /** The Heir whose Disband is waiting for confirmation (it forfeits Byzantium's 2 VP). */
-  heirDisbandAsk: number | null;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
   goalDialog: 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
@@ -379,6 +378,8 @@ export interface State {
   exitToTitle(): void;
   /** Reopen a finished game's report after it was closed to look at the map. */
   openGameReport(): void;
+  /** Resume a won single-player game after victory ("One more turn"). */
+  continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
   exitStaging(): void;
@@ -473,7 +474,7 @@ export function observerController(net: NetState): SeatStatus | undefined {
 
 /** Observers may advance the AI game only after every human empire has fallen. */
 export function canResolveToEnd(view: PlayerView, net: NetState | null = null): boolean {
-  if (view.finished || !isEliminated(view) || view.players.some((p) => p.is_human && p.alive)) return false;
+  if (view.finished || view.continued_after_victory || !isEliminated(view) || view.players.some((p) => p.is_human && p.alive)) return false;
   const controller = net && observerController(net);
   return !controller || controller.seat === net?.mySeat;
 }
@@ -602,7 +603,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
   } catch {
     failed();
   }
-  if (client.archive && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
+  if (client.archive && !views[0].continued_after_victory && (uploadNow || views[0].finished || isHistoryCheckpoint(views[0].turn - 1))) {
     try {
       const { why, rewinds } = useGame.getState();
       void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary())).catch((error) => useGame.getState().set({ error: String(error) }));
@@ -792,7 +793,7 @@ export const useGame = create<State>((set, get) => {
       try {
         const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary());
         replacingSameGame = Boolean(client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id);
-        if (!replacingSameGame) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
+        if (!replacingSameGame && !get().views?.[0]?.continued_after_victory) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
       }
       catch (error) { set({ error: String(error) }); }
     }
@@ -823,6 +824,7 @@ export const useGame = create<State>((set, get) => {
       humans,
       observer,
       views,
+      introSeats: [],
       goalDecisionSeen: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
       defeatDismissed: [],
@@ -1305,9 +1307,9 @@ export const useGame = create<State>((set, get) => {
           if (!active()) set({ screen: 'join' });
         }
         if (code === 'join_code_needed' || code === 'wrong_join_code') setNet({ locked: true });
-        if (code === 'wrong_join_code' || code === 'too_many_codes') {
+        if (code === 'wrong_join_code' || code === 'too_many_codes' || code === 'join_code_busy') {
           // The code box says so beside the typed code; no second notice above the seats.
-          set({ joinCodeRejected: get().joinCodeText, joinCodeLockout: code === 'too_many_codes' ? message : null, error: null, busy: null });
+          set({ joinCodeRejected: get().joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null, busy: null });
           return;
         }
         if (code === 'removed') {
@@ -1486,7 +1488,8 @@ export const useGame = create<State>((set, get) => {
       const priorQuestion = get().whyQuestion;
       const map = mapViewport();
       const era = views[0].players.find((player) => player.id === views[0].me)?.era ?? 1;
-      const checkpoint = isHistoryCheckpoint(views[0].turn);
+      const continued = !!views[0].continued_after_victory;
+      const checkpoint = !continued && isHistoryCheckpoint(views[0].turn);
       const opts: EndTurnAsyncOptions = {
         viewsFor: humans,
         why: why.enabled && !isEliminated(views[0]) ? {
@@ -1494,8 +1497,8 @@ export const useGame = create<State>((set, get) => {
           orders: submitted[0],
           asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
         } : undefined,
-        turnTime: client.recordTurnTime ? { turn: views[0].turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
-        frameTime: client.recordFrameTime ? takeTurnFrameTime(views[0].turn, {
+        turnTime: !continued && client.recordTurnTime ? { turn: views[0].turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
+        frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(views[0].turn, {
           units: views[0].units.length,
           cities: views[0].cities.length,
           zoom: map?.zoom ?? 0,
@@ -1580,7 +1583,7 @@ export const useGame = create<State>((set, get) => {
       if (result.training_lines?.length) {
         writeTrainingLog((client as unknown as TrainingEngine).trainingGameId(), result.training_lines);
       }
-      if (client.recordTurnTime) {
+      if (!views[0].continued_after_victory && client.recordTurnTime) {
         try {
           const era = views[0].players.find((player) => player.id === views[0].me)?.era ?? 1;
           client.recordTurnTime(views[0].turn, endedAt, activeSeconds, era, currentPlaySessionId());
@@ -1588,7 +1591,7 @@ export const useGame = create<State>((set, get) => {
           console.error('legatum: turn play time was not recorded', e);
         }
       }
-      if (client.recordFrameTime) {
+      if (!views[0].continued_after_victory && client.recordFrameTime) {
         try {
           const map = mapViewport();
           client.recordFrameTime(takeTurnFrameTime(views[0].turn, { units: views[0].units.length, cities: views[0].cities.length,
@@ -1653,7 +1656,6 @@ export const useGame = create<State>((set, get) => {
     eliminationTurns: {},
     resolvingToEnd: false,
     vpExpanded: false,
-    heirDisbandAsk: null,
     goalDialog: null,
     goalDialogUnit: null,
     goalDecisionSeen: {},
@@ -1719,7 +1721,7 @@ export const useGame = create<State>((set, get) => {
         endHosting();
         endRelaySession();
       }
-      set({ screen });
+      set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
     },
     openSetup: (setupMode) => set({ screen: 'setup', setupMode, error: null }),
 
@@ -1911,10 +1913,31 @@ export const useGame = create<State>((set, get) => {
       endRelaySession();
       get().client?.dispose?.();
 
-      set({ client: null, views: null, screen: 'title', busy: null });
+      set({ client: null, views: null, screen: 'title', busy: null, introSeats: [] });
     },
 
     openGameReport: () => set({ outcomeDismissed: false, outcomeStage: 'report', reportOpen: false, techOpen: false, selection: null }),
+
+    continueAfterVictory: () => {
+      const { client, views, humans, observer } = get();
+      if (!client || !views || observer.active || client.kind !== 'wasm' || humans.length !== 1) return;
+      if (typeof client.continueAfterVictory !== 'function') return;
+      try {
+        client.continueAfterVictory();
+        const nextViews = readViews(client, humans);
+        set({
+          views: nextViews,
+          outcomeDismissed: true,
+          lastHash: client.hash?.() ?? null,
+          error: null,
+        });
+        try { remember(client, client.save()); } catch { /* non-fatal */ }
+        queueAutosave(client);
+        startPlanningAhead();
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    },
 
     exitToTitle: () => {
       turnSeq++;
@@ -1956,8 +1979,8 @@ export const useGame = create<State>((set, get) => {
         })),
         error: (message, code) => set((s) => ({
           // A wrong code is shown in the code box, not as a second notice.
-          ...(code === 'wrong_join_code' || code === 'too_many_codes'
-            ? { joinCodeRejected: s.joinCodeText, joinCodeLockout: code === 'too_many_codes' ? message : null, error: null }
+          ...(code === 'wrong_join_code' || code === 'too_many_codes' || code === 'join_code_busy'
+            ? { joinCodeRejected: s.joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null }
             : { error: message }),
           stagingSeat: staging?.seat ?? null,
           net: s.net && (code === 'join_code_needed' || code === 'wrong_join_code') ? { ...s.net, locked: true } : s.net,
@@ -2082,6 +2105,20 @@ export const useGame = create<State>((set, get) => {
     select: (sel, jump = false) => {
       const { selection: prev, attacker, views, seat } = get();
       const v = views?.[seat];
+      if (sel?.kind === 'unit' && v) {
+        const lockedUnit = v.units.find((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null);
+        if (lockedUnit) {
+          const notice = occupationSelectionNotice(v, lockedUnit);
+          set({
+            selection: prev?.kind === 'unit' ? null : prev,
+            mode: 'normal',
+            error: notice,
+          });
+          feel.invalid();
+          if (jump) get().jumpTo(lockedUnit.pos);
+          return;
+        }
+      }
       const foreignCity = sel?.kind === 'city' && v?.cities.some((c) => c.id === sel.id && v.players.find((p) => p.id === c.owner)?.team !== v.team);
       const fromUnit = prev?.kind === 'unit' && v?.units.some((u) => u.id === prev.id && u.owner === v.me && u.military) ? prev.id : null;
       // Clicking a foreign city with a unit selected keeps that unit at hand for "Attack with".

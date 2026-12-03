@@ -338,10 +338,6 @@ fn can_found(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
 fn unit_order(state: &GameState, unit: &Unit, rng: &mut Rng) -> Order {
     let id = unit.id;
     let view = player_view(state, unit.owner);
-    if unit.kind == UnitKind::HeirToTheThrone {
-        // A civilian with no order of its own: he never founds, attacks or marches.
-        return Order::SkipUnit { unit: id };
-    }
     if unit.kind == UnitKind::Settler {
         if can_found(state, unit.owner, unit.pos) {
             return Order::FoundCity { unit: id };

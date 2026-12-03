@@ -1179,8 +1179,6 @@ pub struct OracleNode {
     brains: Vec<ScriptedBrain>,
     me: PlayerId,
     checkpoints: Vec<OracleMetrics>,
-    search_rivals: bool,
-    opening: Option<OpeningBrain>,
     settlers_stolen: u32,
     settlers_lost: u32,
     cities_captured: u32,
@@ -1274,8 +1272,6 @@ impl OracleNode {
             brains,
             me: view.me,
             checkpoints: Vec::new(),
-            search_rivals: false,
-            opening: None,
             settlers_stolen: 0,
             settlers_lost: 0,
             cities_captured: 0,
@@ -1293,8 +1289,6 @@ impl OracleNode {
             brains: brains.iter().map(ScriptedBrain::rollout_copy).collect(),
             me,
             checkpoints: Vec::new(),
-            search_rivals: false,
-            opening: None,
             settlers_stolen: 0,
             settlers_lost: 0,
             cities_captured: 0,
@@ -1313,8 +1307,6 @@ impl OracleNode {
                 .collect(),
             me: self.me,
             checkpoints: self.checkpoints.clone(),
-            search_rivals: self.search_rivals,
-            opening: self.opening.as_ref().map(OpeningBrain::rollout_copy),
             settlers_stolen: self.settlers_stolen,
             settlers_lost: self.settlers_lost,
             cities_captured: self.cities_captured,
@@ -1336,25 +1328,6 @@ impl OracleNode {
     /// What the searched strike tactics did on this branch so far.
     pub fn tactics_stats(&self) -> Option<&TacticsStats> {
         self.strike_tactics.as_ref().map(|t| &t.stats)
-    }
-
-    pub fn active_opening(&self) -> Option<Opening> {
-        self.opening
-            .as_ref()
-            .filter(|b| b.opening_handoff().is_none())
-            .map(|b| b.policy.opening)
-    }
-
-    pub fn end_opening(&mut self) {
-        if let Some(opening) = self.opening.take() {
-            self.brains[self.me.0 as usize] = opening.base;
-        }
-    }
-
-    /// Use the recorded opponents' Hard + Search brain at each simulated turn. The per-turn
-    /// wrapper is rebuilt from durable observation memory so branching remains cheap to copy.
-    pub fn set_search_rivals(&mut self, enabled: bool) {
-        self.search_rivals = enabled;
     }
 
     pub fn checkpoints(&self) -> &[OracleMetrics] {
@@ -1391,21 +1364,6 @@ impl OracleNode {
         }
     }
 
-    /// Begin a named opening. It persists across macro intervals until it hands off or a
-    /// later branch explicitly chooses a plan, preserving its phase and observed investments.
-    pub fn advance_opening(&mut self, opening: Opening, turns: u32) {
-        if opening == Opening::Default {
-            self.advance_plain(turns);
-            return;
-        }
-        let index = self.me.0 as usize;
-        let base = self.brains[index].rollout_copy();
-        let mut opener = OpeningBrain::new(base, crate::hard_v2::policy(opening)).with_handoff();
-        opener.primitives_enabled = true;
-        self.opening = Some(opener);
-        self.advance_plain(turns);
-    }
-
     /// All currently feasible plan candidates, including each visible reachable campaign.
     /// Values are the live analytic plan's values, before rollout evaluation.
     pub fn choices(&mut self) -> Vec<(PlanKind, i32)> {
@@ -1413,11 +1371,7 @@ impl OracleNode {
             return Vec::new();
         }
         let view = legatum_core::player_view(&self.state, self.me);
-        let brain = if let Some(opening) = self.opening.as_mut() {
-            &mut opening.base
-        } else {
-            &mut self.brains[self.me.0 as usize]
-        };
+        let brain = &mut self.brains[self.me.0 as usize];
         brain.assess_opponents(&view);
         let planner = brain.planner(&view);
         planner
@@ -1430,7 +1384,6 @@ impl OracleNode {
     /// Force a candidate while it remains feasible, then let every seat submit orders through
     /// the normal engine. An infeasible plan falls back to Hard's ordinary plan choice.
     pub fn advance(&mut self, plan: &PlanKind, turns: u32) {
-        self.end_opening();
         let end = self.state.turn.saturating_add(turns);
         self.brains[self.me.0 as usize].campaigns.plan.forced = Some(ForcedPlan {
             kind: plan.clone(),
@@ -1453,7 +1406,6 @@ impl OracleNode {
         decisions: Option<&crate::DecisionParams>,
         turns: u32,
     ) -> bool {
-        self.end_opening();
         let index = self.me.0 as usize;
         let saved = self.brains[index].decisions;
         if let Some(d) = decisions {
@@ -1483,7 +1435,6 @@ impl OracleNode {
         decisions: &crate::DecisionParams,
         turns: u32,
     ) -> crate::operation::Operation {
-        self.end_opening();
         let index = self.me.0 as usize;
         let saved = self.brains[index].decisions;
         let mut d = *decisions;
@@ -1514,11 +1465,12 @@ impl OracleNode {
 
     /// The seat's active plan, if any.
     pub fn active_plan(&self) -> Option<PlanKind> {
-        let brain = match self.opening.as_ref() {
-            Some(opening) => &opening.base,
-            None => &self.brains[self.me.0 as usize],
-        };
-        brain.campaigns.plan.active.as_ref().map(|p| p.kind.clone())
+        self.brains[self.me.0 as usize]
+            .campaigns
+            .plan
+            .active
+            .as_ref()
+            .map(|p| p.kind.clone())
     }
 
     /// The current game state (offline analysis only).
@@ -1528,8 +1480,6 @@ impl OracleNode {
 
     fn advance_plain(&mut self, turns: u32) {
         let end = self.state.turn.saturating_add(turns);
-        let search_rivals = self.search_rivals;
-        let players = self.state.players.len();
         with_rollout_views(|cache| {
             while self.state.turn < end && !self.state.finished {
                 let public = legatum_core::public_view(&self.state);
@@ -1545,33 +1495,12 @@ impl OracleNode {
                             legatum_core::ViewDetail::Decisions,
                             cache,
                         );
-                        let orders = if b.player == self.me {
-                            if let Some(opening) = self.opening.as_mut() {
-                                opening.orders(&view)
-                            } else {
-                                b.orders(&view)
-                            }
-                        } else if search_rivals {
-                            let mut search =
-                                SearchBrain::new(b.rollout_copy(), SearchConfig::in_app(players));
-                            let orders = search.orders(&view);
-                            if let Some(memory) = search.opponent_memory() {
-                                b.restore_opponent_memory(memory);
-                            }
-                            orders
-                        } else {
-                            b.orders(&view)
-                        };
-
-                        (b.player, orders)
+                        (b.player, b.orders(&view))
                     })
                     .collect();
                 let mut orders: BTreeMap<PlayerId, Vec<legatum_core::Order>> = orders;
                 if let Some(t) = self.strike_tactics.as_mut() {
-                    let brain = match self.opening.as_ref() {
-                        Some(o) => &o.base,
-                        None => &self.brains[self.me.0 as usize],
-                    };
+                    let brain = &self.brains[self.me.0 as usize];
                     strike_tactics(t, brain, &self.state, self.me, &mut orders);
                 }
                 let (state, events) = legatum_core::resolve_turn(&self.state, &orders);

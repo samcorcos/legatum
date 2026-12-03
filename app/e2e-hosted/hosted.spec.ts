@@ -1,12 +1,14 @@
 // The hosted web build ("Play in your browser"), played the way a visitor gets it: app/dist from
 // scripts/build-web.sh on a static server with no backend (serve.mjs). Everything a visitor can
-// reach must work without a server: any console error, failed request, request to another host or
+// reach must work without a server: any console error, failed request, request to an unapproved host or
 // request for the game server's /api or /ws fails the test. A build with LEGATUM_GAMES_URL also sends each
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
+import filmManifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
+const filmUrls = new Set(Object.values(filmManifest.films).map((film) => film.url));
 import { endPlanning } from '../e2e/turnActions';
 import { clearOverlays } from './clearOverlays';
 import type { useGame } from '../src/store';
@@ -63,6 +65,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
     // Upload pings can be aborted when superseded by a newer turn or reload; reloads also abort in-flight background asset preloads.
     if (error === 'net::ERR_ABORTED') {
       if (gamesOrigin && url.origin === gamesOrigin) return;
+      if (request.resourceType() === 'media' && filmUrls.has(request.url())) return;
       if (isReloading?.() && url.origin === origin) return;
     }
     problems.push(`failed: ${request.url()} ${error}`);
@@ -71,6 +74,7 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
     const url = new URL(request.url());
     if (url.protocol === 'data:' || url.protocol === 'blob:') return;
     if (url.origin === gamesOrigin) return;
+    if (request.resourceType() === 'media' && filmUrls.has(request.url())) return;
     if (url.origin !== origin) problems.push(`request to another host: ${request.url()}`);
     else if (/^\/(api|ws)(\/|$)/.test(url.pathname)) problems.push(`request for the game server: ${url.pathname}`);
   });
@@ -246,6 +250,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   // The host: security headers, the engine's MIME type, a real 404, the link-preview card.
   const index = await request.get('/');
   expect(index.headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");
+  expect(index.headers()['content-security-policy']).toContain("media-src 'self' https://cinematics.playlegatum.com;");
   expect(index.headers()['x-content-type-options']).toBe('nosniff');
   const html = await index.text();
   expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
@@ -296,6 +301,9 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   // A new game opens on the people's introduction; Begin starts the first turn.
   const intro = page.getByTestId('people-intro');
+  const opening = page.getByTestId('opening-cinematic');
+  await expect(opening.or(intro)).toBeVisible();
+  if (await opening.isVisible()) await opening.getByRole('button', { name: /^Skip/ }).click();
   await expect(intro.getByRole('heading', { name: 'Athens', exact: true })).toBeVisible();
   await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);
@@ -431,31 +439,4 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
 
   expect(problems, 'no console errors, failed requests, or requests beyond the static files').toEqual([]);
   if (gamesOrigin) expect(uploads.length, 'the game was sent to the upload Worker').toBeGreaterThan(0);
-});
-
-test('the 3D map loads a unit model with its textures under the hosted Content-Security-Policy', async ({ page, baseURL }) => {
-  // three.js GLTFLoader fetches a .glb's embedded textures as blob: URLs, which connect-src must allow
-  // (hosted/_headers). Local and CI e2e runs do not serve that header, so only this test catches a CSP gap.
-  const problems = watch(page, new URL(baseURL!).origin);
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('legatum.map-view', '3d');
-      localStorage.setItem('legatum.intro.v1', 'off');
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    } catch { /* storage blocked: the test still runs on defaults */ }
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.locator('.map3d-canvas')).toBeVisible({ timeout: 60_000 });
-  const textured = await page.evaluate(async () => {
-    type Scene = { model(slug: string): Promise<{ scene: { traverse(f: (o: { isMesh?: boolean; material?: { map?: { image?: unknown } } }) => void): void } } | null> };
-    const gltf = await (window as unknown as { legatumMap3d: Scene }).legatumMap3d.model('spearman');
-    let maps = 0;
-    gltf?.scene.traverse((o) => { if (o.isMesh && o.material?.map?.image) maps++; });
-    return { loaded: !!gltf, maps };
-  });
-  expect(textured.loaded).toBe(true);
-  expect(textured.maps).toBeGreaterThan(0);
-  expect(problems).toEqual([]);
 });

@@ -34,6 +34,8 @@ fn bombers_likely(
     view.cities.iter().any(|c| {
         let era = view.era_of(c.owner);
         // Before Air Power a rival's only aircraft is the short-ranged Biplane.
+        let unlimited = era >= legatum_core::eras::LAST_ERA
+            && data::has_unlimited_air_range(UnitKind::StealthBomber);
         let bomber_range = if era >= legatum_core::eras::LAST_ERA {
             data::unit_stats(UnitKind::StealthBomber).range
         } else if era >= jet_engines {
@@ -47,7 +49,8 @@ fn bombers_likely(
             && !c.owner.is_barbarian()
             && view.at_war(view.me, c.owner)
             && era >= flight
-            && c.pos.distance(city.pos) <= bomber_range + data::fighter_guard_radius(fighter)
+            && (unlimited
+                || c.pos.distance(city.pos) <= bomber_range + data::fighter_guard_radius(fighter))
     })
 }
 
@@ -116,8 +119,11 @@ pub(crate) fn air_orders_with_prizes(
             }
         }
     }
+    let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
+    let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     for plane in view.aircraft.iter().filter(|a| a.owner == view.me) {
-        if let Some(order) = hold_or_upgrade(view, plane) {
+        if let Some((order, cost)) = hold_or_upgrade(view, plane, gold_left, net_gold) {
+            gold_left -= cost;
             orders.push(order);
             continue;
         }
@@ -130,7 +136,7 @@ pub(crate) fn air_orders_with_prizes(
         };
         let mut best: Option<(i32, legatum_core::Hex, i32)> = None;
         let mut consider = |pos: legatum_core::Hex, worth: i32, hp: i32| {
-            if pos.distance(city.pos) > stats.range {
+            if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
@@ -214,11 +220,76 @@ pub(crate) fn air_orders_with_prizes(
     orders
 }
 
+/// Cumulative Gold already committed by `orders` this turn, from the prices in `view`.
+fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
+    orders
+        .iter()
+        .map(|order| match order {
+            Order::BuyItem { city, item } => view
+                .cities
+                .iter()
+                .find(|c| c.id == *city && c.owner == view.me)
+                .and_then(|c| c.detail.as_ref())
+                .and_then(|d| d.options.iter().find(|o| o.item == *item))
+                .and_then(|o| o.buy_cost)
+                .unwrap_or(0),
+            Order::BuyTile { city, tile } => view
+                .cities
+                .iter()
+                .find(|c| c.id == *city && c.owner == view.me)
+                .and_then(|c| c.detail.as_ref())
+                .and_then(|d| d.buyable_tiles.iter().find(|t| t.tile == *tile))
+                .map_or(0, |t| t.price),
+            Order::UpgradeUnit { unit } => view
+                .units
+                .iter()
+                .find(|u| u.id == *unit && u.owner == view.me)
+                .and_then(|u| u.upgrade_cost)
+                .unwrap_or(0),
+            Order::UpgradeSiege { unit } => view
+                .units
+                .iter()
+                .find(|u| u.id == *unit && u.owner == view.me)
+                .and_then(|u| u.siege_offer.as_ref())
+                .map_or(0, |s| s.price.total),
+            Order::UpgradeAircraft { plane, .. } => view
+                .aircraft
+                .iter()
+                .find(|a| a.id == *plane && a.owner == view.me)
+                .and_then(|a| a.upgrade_cost)
+                .unwrap_or(0),
+            Order::BuyCity { city } => view
+                .city_buys
+                .iter()
+                .find(|b| b.city == *city && b.buyer == view.me)
+                .map_or(0, |b| b.price),
+            Order::GiveGold { amount, .. } => (*amount).max(0),
+            Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } => view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == *proposal)
+                .map_or(0, |p| (-p.gold).max(0)),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
 /// Gold this turn. This is the hangar counterpart of the ground planner's hold_or_upgrade.
 /// The new aircraft needs a spare of its resource only when it differs from the old one's (a
 /// Biplane and a Fighter both use Oil; a Stealth aircraft Silicon).
-fn hold_or_upgrade(view: &PlayerView, plane: &legatum_core::view::AircraftView) -> Option<Order> {
+fn hold_or_upgrade(
+    view: &PlayerView,
+    plane: &legatum_core::view::AircraftView,
+    gold_left: i32,
+    net_gold: i32,
+) -> Option<(Order, i32)> {
     let cost = plane.upgrade_cost?;
     let to = data::unit_stats(plane.kind).upgrades_to?;
     let need = legatum_core::resources::unit_need(to);
@@ -228,16 +299,22 @@ fn hold_or_upgrade(view: &PlayerView, plane: &legatum_core::view::AircraftView) 
                 .iter()
                 .any(|s| s.resource == resource && s.spare > 0)
         });
-    if view.economy.gold >= cost
+    if gold_left >= cost
+        && crate::funding::runway_of(gold_left - cost, net_gold)
+            .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR)
         && supplied
-        && (data::unit_stats(to).range > data::unit_stats(plane.kind).range
+        && (data::has_unlimited_air_range(to)
+            || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
     {
-        Some(Order::UpgradeAircraft {
-            plane: plane.id,
-            to: None,
-        })
+        Some((
+            Order::UpgradeAircraft {
+                plane: plane.id,
+                to: None,
+            },
+            cost,
+        ))
     } else {
         None
     }
@@ -310,16 +387,17 @@ pub(crate) fn production_value_with_prizes(
     {
         return 0;
     }
+    let unlimited = data::has_unlimited_air_range(unit);
     let reach = data::unit_stats(unit).range + 1;
     let war_in_reach = view.units.iter().any(|u| {
         u.military
             && view.at_war(me, u.owner)
             && !u.owner.is_barbarian()
-            && u.pos.distance(city.pos) <= reach
+            && (unlimited || u.pos.distance(city.pos) <= reach)
     }) || view
         .cities
         .iter()
-        .any(|c| view.at_war(me, c.owner) && c.pos.distance(city.pos) <= reach);
+        .any(|c| view.at_war(me, c.owner) && (unlimited || c.pos.distance(city.pos) <= reach));
     let legacy = match unit {
         kind if data::is_bomber(kind) && war_in_reach => 1800,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
@@ -367,16 +445,16 @@ pub(crate) fn useful_build(
             coverage::guard_value(view, city, Some(legatum_core::UnitId(u32::MAX)), &[]) > 0
         }
         kind if data::is_bomber(kind) => {
+            let unlimited = data::has_unlimited_air_range(kind);
             let range = data::unit_stats(kind).range;
-            view.cities
-                .iter()
-                .any(|c| view.at_war(view.me, c.owner) && c.pos.distance(city.pos) <= range)
-                || view.units.iter().any(|u| {
-                    u.military
-                        && !u.owner.is_barbarian()
-                        && view.at_war(view.me, u.owner)
-                        && u.pos.distance(city.pos) <= range
-                })
+            view.cities.iter().any(|c| {
+                view.at_war(view.me, c.owner) && (unlimited || c.pos.distance(city.pos) <= range)
+            }) || view.units.iter().any(|u| {
+                u.military
+                    && !u.owner.is_barbarian()
+                    && view.at_war(view.me, u.owner)
+                    && (unlimited || u.pos.distance(city.pos) <= range)
+            })
         }
         _ => false,
     }
@@ -647,6 +725,222 @@ mod tests {
             .find(|c| c.id == legatum_core::CityId(1))
             .unwrap();
         assert!(production_value(&view, city, UnitKind::Bomber) > 0);
+    }
+
+    #[test]
+    fn stealth_bomber_targets_distant_enemy_without_rebasing_and_threatens_any_city() {
+        let mut view = ViewBuilder::new(40, 16)
+            .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(18, 8), 3)
+            .city(3, RIVAL, off(35, 8), 3)
+            .era_of(2, legatum_core::eras::LAST_ERA + 1)
+            .unit(10, RIVAL, UnitKind::Infantry, off(35, 7))
+            .build();
+        view.aircraft.push(legatum_core::view::AircraftView {
+            id: UnitId(50),
+            owner: ME,
+            kind: UnitKind::StealthBomber,
+            city: legatum_core::CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: Some(15),
+            upgrade_cost: None,
+            upgrade_options: vec![],
+            unsupplied: None,
+        });
+        assert!(off(2, 8).distance(off(35, 7)) > 25);
+        // Strikes distant enemy directly from home base (no rebase).
+        let orders = air_orders_with_policy(&view, true, true, &[], 100, true);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::AirStrike { plane, target }
+                    if *plane == UnitId(50) && (*target == off(35, 7) || *target == off(35, 8))
+            )),
+            "Stealth Bomber should strike distant enemy directly: {orders:?}"
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == UnitId(50))),
+            "Stealth Bomber should not rebase forward when not endangered: {orders:?}"
+        );
+        // Distant Future-era rival threatens our distant home capital.
+        let home = view
+            .cities
+            .iter()
+            .find(|c| c.id == legatum_core::CityId(1))
+            .unwrap();
+        assert!(bombers_likely(&view, home, UnitKind::StealthFighter));
+        assert!(coverage::prize_guard_value(&view, home, None, &[]) > 0);
+        // Even with no visible enemy, Stealth Bomber should not rebase forward when safe.
+        view.units.clear();
+        for c in &mut view.cities {
+            if c.owner == RIVAL {
+                c.visible = false;
+            }
+        }
+        let idle_orders = air_orders_with_policy(&view, true, true, &[], 100, true);
+        assert!(
+            !idle_orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == UnitId(50))),
+            "idle safe Stealth Bomber should not rebase: {idle_orders:?}"
+        );
+    }
+
+    #[test]
+    fn multi_aircraft_upgrades_share_cumulative_runway_budget() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Biplane, 1)
+            .gold(220)
+            .build();
+        view.economy.gold_per_turn.total = -10;
+        for plane in &mut view.aircraft {
+            plane.upgrade_cost = Some(100);
+        }
+
+        let orders = air_orders(&view, true);
+        let upgrades: Vec<_> = orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::UpgradeAircraft { plane, .. } => Some(*plane),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            upgrades,
+            vec![UnitId(30)],
+            "second upgrade would leave 20 Gold (2 turns of runway < 4)"
+        );
+
+        view.economy.gold = 240;
+        let orders = air_orders(&view, true);
+        let upgrades: Vec<_> = orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::UpgradeAircraft { plane, .. } => Some(*plane),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            upgrades,
+            vec![UnitId(30), UnitId(31)],
+            "at 240 Gold both upgrades leave 40 Gold (4 turns of runway)"
+        );
+    }
+
+    #[test]
+    fn aircraft_upgrade_respects_prior_ground_spending_runway() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .unit(1, ME, UnitKind::Spearman, off(5, 8))
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(220)
+            .build();
+        view.economy.gold_per_turn.total = -10;
+        view.aircraft[0].upgrade_cost = Some(100);
+        view.units[0].upgrade_cost = Some(100);
+
+        let ground_upgrade = [Order::UpgradeUnit { unit: UnitId(1) }];
+        let orders = air_orders_with_commitments(&view, true, true, &ground_upgrade);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "ground upgrade leaves 120 Gold, so air upgrade would leave 20 Gold (2 turns < 4)"
+        );
+
+        let bought_item = view.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .options
+            .first_mut()
+            .map(|o| {
+                o.buy_cost = Some(100);
+                o.item
+            })
+            .expect("city has a production option");
+        let ground_buy = [Order::BuyItem {
+            city: legatum_core::CityId(1),
+            item: bought_item,
+        }];
+        let orders = air_orders_with_commitments(&view, true, true, &ground_buy);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "ground BuyItem leaves 120 Gold, so air upgrade would leave 20 Gold (2 turns < 4)"
+        );
+
+        view.economy.gold = 240;
+        let orders = air_orders_with_commitments(&view, true, true, &ground_upgrade);
+        assert_eq!(
+            orders,
+            vec![Order::UpgradeAircraft {
+                plane: UnitId(30),
+                to: None,
+            }],
+            "at 240 Gold, ground + air leaves 40 Gold (4 turns of runway)"
+        );
+    }
+
+    #[test]
+    fn aircraft_upgrade_respects_ground_purchase_crossing_into_deficit() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::Germany)
+            .city(1, ME, off(5, 8), 3)
+            .unit(1, ME, UnitKind::Spearman, off(5, 8))
+            .unit(2, ME, UnitKind::Spearman, off(6, 8))
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(200)
+            .build();
+        view.economy.gold_per_turn.total = 0;
+        view.aircraft[0].upgrade_cost = Some(100);
+        let spearman = legatum_core::ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let city = view.cities[0].detail.as_mut().unwrap();
+        let opt = city
+            .options
+            .iter_mut()
+            .find(|o| o.item == spearman)
+            .expect("city can buy Spearman");
+        opt.buy_cost = Some(100);
+
+        let ground_buy = [Order::BuyItem {
+            city: legatum_core::CityId(1),
+            item: spearman,
+        }];
+        assert_eq!(
+            crate::funding::projected_net_gold(&view, &ground_buy, 0),
+            -1,
+            "buying a third military unit crosses the 2-free-unit boundary into -1 Gold/turn"
+        );
+        let orders = air_orders_with_commitments(&view, true, true, &ground_buy);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "aircraft upgrade must see the projected -1/turn deficit and preserve runway instead of spending treasury to 0"
+        );
+
+        view.economy.gold = 204;
+        let orders = air_orders_with_commitments(&view, true, true, &ground_buy);
+        assert_eq!(
+            orders,
+            vec![Order::UpgradeAircraft {
+                plane: UnitId(30),
+                to: None,
+            }],
+            "at 204 Gold, ground + air leaves 4 Gold (4 turns of runway at -1/turn)"
+        );
     }
 }
 

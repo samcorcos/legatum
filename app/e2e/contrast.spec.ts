@@ -96,10 +96,16 @@ const GALLERY = `
   <div style="width:300px"><button class="cta"><span class="cta-label">End turn</span><span class="cta-sub">Everything is ready</span></button>
     <button class="cta" disabled><span class="cta-label">End turn</span><span class="cta-sub">Waiting</span></button>
     <button class="cta waiting"><span class="cta-label">Waiting for Bo</span><span class="cta-sub">You are ready</span></button></div>
-  <div style="position:relative;width:640px;height:140px">
-    <article class="era-card available" style="position:absolute;left:0;top:0;width:200px"><header class="era-card-head"><span class="era-seal">I</span><h4 class="era-card-name">Bronze Working</h4></header><div class="era-cost-note">−30%: known by 3 empires</div></article>
-    <article class="era-card known" style="position:absolute;left:210px;top:0;width:200px"><header class="era-card-head"><span class="era-seal">I</span><h4 class="era-card-name">Irrigation</h4></header></article>
-    <article class="era-card queued" style="position:absolute;left:420px;top:0;width:200px"><header class="era-card-head"><span class="era-seal">I</span><h4 class="era-card-name">Masonry</h4><span class="era-queue-tag"><b>Queued #2</b></span></header></article>
+  <div style="position:relative;width:850px;height:140px">
+    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b><span class="tn-meta">12 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Workshop</span></span></span></button>
+    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked" style="left:630px;top:0;width:200px;height:126px"><span class="tn-head"><b>Feudalism</b><span class="tn-meta">120 Science</span></span><span class="tn-benefits"><span class="tn-chip"><span>Mill +3 Food</span></span></span></button>
+    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
+  </div>
+  <div style="position:relative;width:850px;height:140px">
+    <button class="tree-node available selected" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Writing</b><span class="tn-meta">8 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Library +3 Science</span></span></span></button>
+    <button class="tree-node known selected" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Currency</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked previewed" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Engineering</b><span class="tn-meta">48 Science</span></span><span class="tn-badge preview">3</span></button>
   </div>`;
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
@@ -188,8 +194,8 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await page.getByRole('button', { name: 'Close report', exact: true }).click();
   await page.getByRole('button', { name: /^Research/ }).click();
   readings.push(...await auditContrast(page, 'research'));
-  await page.locator('.era-card[data-tech="Irrigation"]').getByTestId('research-now').click();
-  await expect(page.locator('.research-queue li[data-tech="Irrigation"]')).toHaveCount(1);
+  await page.locator('.tree-node[data-tech="Irrigation"]').click();
+  await expect(page.locator('.tree-node[data-tech="Irrigation"][data-state="researching"]')).toHaveCount(1);
   readings.push(...await auditContrast(page, 'research chosen'));
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
   // The diplomacy inbox (no AI offers alliances this early). On turn 2 nobody has been met, so the

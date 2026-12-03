@@ -10,9 +10,6 @@ test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test('welcome, build, move, research and end turn', async ({ page }) => {
-    // The laptop size runs on the tech tree (the default view); the large size keeps the era cards.
-    const onTree = size.name === '1000x600';
-    await page.addInitScript((view) => { try { localStorage.setItem('legatum.research-view.v1', view); } catch { /* blocked */ } }, onTree ? 'tree' : 'era');
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
@@ -29,8 +26,11 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     let tileRadius = 24;
     const capture = async (name: string) => {
       await expect(card).toBeVisible();
+      const dialogBefore = await page.locator('dialog[open]').count();
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, name);
+      // Auto-advance may open Research during capture; its new placement is checked by the next capture.
+      if (await page.locator('dialog[open]').count() !== dialogBefore) return;
       const cta = await page.locator('.seatbar .cta').boundingBox();
       const box = await card.boundingBox();
       if (!box) return;
@@ -62,7 +62,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
       });
       if (selected) expect(intersects(box, { x: selected.x - tileRadius, y: selected.y - tileRadius, width: 2 * tileRadius, height: 2 * tileRadius }),
         'the advisor never covers the selected tile').toBe(false);
-      for (const target of await page.locator('dialog[open] .btn.primary, dialog[open] .era-card-title').all()) {
+      for (const target of await page.locator('dialog[open] .btn.primary, dialog[open] .tree-node.selected .tn-head').all()) {
         const r = await target.boundingBox();
         if (r) expect(intersects(box, r), 'the advisor never covers a dialog primary or technology name').toBe(false);
       }
@@ -90,7 +90,8 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
 
     // Choosing a build moves the game to its next decision; on this seed that opens Research, and the advisor follows.
     const tech = page.locator('dialog.tech-modal[open]');
-    if (!(await tech.isVisible())) {
+    // The panel opens a moment after the click: give it that moment before taking the ring-on-Research branch.
+    if (!(await tech.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false))) {
       await expect(card).toHaveAttribute('data-advisor-id', 'research');
       await expect(ring).toBeVisible();
       await capture('04-research-ring');
@@ -98,25 +99,34 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     }
     await expect(tech).toBeVisible();
     await expect(card).toHaveAttribute('data-advisor-id', 'research');
-    await expect(card).toContainText('Step 2 of 2');
+    await expect(card).toContainText('Step 2 of 4');
     await expect(ring).toBeVisible();
     await capture('05-research-card-ring');
-    if (onTree) {
-      // The ring surrounds the recommended technology's node in the tree; clicking it researches it.
-      const name = /^Click (.+)\.$/.exec((await card.locator('.advisor-step strong').textContent()) ?? '')?.[1];
-      expect(name, 'the advisor names the technology').toBeTruthy();
-      const node = tech.locator('.tree-node', { has: page.locator('.tn-name', { hasText: new RegExp(`^${name}$`) }) });
-      const nodeBox = (await node.boundingBox())!, techRing = (await ring.boundingBox())!;
-      expect(techRing.x <= nodeBox.x && techRing.x + techRing.width >= nodeBox.x + nodeBox.width
-        && techRing.y <= nodeBox.y && techRing.y + techRing.height >= nodeBox.y + nodeBox.height, 'the ring surrounds the tree node').toBe(true);
-      await node.click();
-    } else await tech.getByRole('button', { name: 'Research now' }).first().click();
+    // The ring is on the advised card itself: one click places the order.
+    const name = /^Click (.+)\.$/.exec((await card.locator('.advisor-step strong').textContent()) ?? '')?.[1];
+    expect(name, 'the advisor names the technology').toBeTruthy();
+    const node = tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${name}$`) }) });
+    await expect.poll(async () => {
+      const nodeBox = await node.boundingBox(), techRing = await ring.boundingBox();
+      return !!nodeBox && !!techRing && techRing.x <= nodeBox.x && techRing.x + techRing.width >= nodeBox.x + nodeBox.width;
+    }, { message: 'the advisor ring surrounds the advised card' }).toBe(true);
+    await node.click();
+    await expect(node).toHaveAttribute('data-state', 'researching');
     // The queue lesson comes first and rings another technology in the open panel.
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
-    await expect(card.locator('.advisor-copy p')).toHaveText('Queue more technologies to keep researching after the current one.');
+    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. Clicking a later technology queues everything it needs first.');
     await expect(ring).toBeVisible();
     await card.getByRole('button', { name: 'Got it' }).click();
-    // With the lesson acknowledged, the advisor rings Close.
+    // Complete the remaining two technologies in the advisor's three-choice plan.
+    for (let i = 0; i < 2; i++) {
+      await expect(card).toHaveAttribute('data-advisor-id', 'research');
+      const instruction = await card.locator('.advisor-step strong').textContent();
+      const next = /^Click (.+) to queue it next\.$/.exec(instruction ?? '')?.[1];
+      expect(next, 'the advisor names the next queued technology').toBeTruthy();
+      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).click();
+    }
+    await expect(tech.getByTestId('tree-order-badge')).toHaveCount(3);
+    // With the plan queued, the advisor rings Close.
     await expect(card).toHaveAttribute('data-advisor-id', 'closeResearch');
     await expect(ring).toBeVisible();
     const close = (await tech.getByRole('button', { name: 'Close research' }).boundingBox())!;
@@ -168,7 +178,8 @@ test.describe('locked garrison lesson 1000x600', () => {
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     for (let i = 0; i < 8; i++) {
-      if (await page.locator('.moment-card').isVisible()) await page.keyboard.press('Escape');
+      // Switzerland's peace offer opens as its own takeover: Decide later (Esc) leaves the War, and the lock, in place.
+      if (await page.locator('.moment-card').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
       else if (await page.getByRole('button', { name: 'Close report' }).isVisible()) {
         await page.getByRole('button', { name: 'Close report' }).click();
         break;
@@ -177,8 +188,17 @@ test.describe('locked garrison lesson 1000x600', () => {
     }
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const card = page.locator('[data-testid="advisor"][data-advisor-id="garrisonLock"]');
+    // Decisions waiting for an answer (the peace offer, the city under attack) come first; Not now sets each aside.
+    const advisor = page.getByTestId('advisor');
+    for (let i = 0; i < 6; i++) {
+      await expect(advisor).toBeVisible();
+      if (!/^answer:/.test((await advisor.getAttribute('data-advisor-id')) ?? '')) break;
+      const id = await advisor.getAttribute('data-advisor-id');
+      await advisor.getByRole('button', { name: 'Not now' }).click();
+      await expect(advisor).not.toHaveAttribute('data-advisor-id', id!);
+    }
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Your military units in Vestige stay as its garrison until Peace with Switzerland or their elimination. Vestige builds nothing until then.');
+    await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
     const diplomacy = page.locator('.game .panel.vp .rivals-foot button');
     const ring = page.getByTestId('advisor-ring');
