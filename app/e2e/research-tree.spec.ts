@@ -90,6 +90,7 @@ for (const size of SIZES) {
     const toFeudalism = (await plan(page)).queue;
     expect(toFeudalism.slice(0, 2)).toEqual(['Masonry', 'Writing']);
     expect(toFeudalism.at(-1)).toBe('Feudalism');
+    // gate-allow: negative assertion proves the old too-far refusal is gone.
     await expect(page.getByTestId('tree-refusal')).toHaveCount(0);
     await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
     await shot(page, size, '03-far-path-queued');
