@@ -30,29 +30,29 @@ describe('Egypt sees no Production', () => {
     const iron = resourceBenefitLines('Iron', [], 'Egypt');
     expect(iron.join(' ')).not.toContain('Production');
     expect(iron[0]).toMatch(/^Supplies/);
-    expect(resourceBenefitLines('Wheat', [], 'Egypt')[0]).toMatch(/^\+1 Food/);
+    expect(resourceBenefitLines('Wheat', [], 'Egypt')[0]).toMatch(/^\+3 Food/);
   });
 });
 
 describe('tileYields for non-resource terrain improvements', () => {
-  it('adds base, upgraded, and Railways yields for terrain improvements and ignores pillaged tiles', () => {
+  it('adds flat +1 yields for terrain improvements (no auto-upgrade or Railways bonus) and ignores pillaged tiles', () => {
     const bareGrass = tileYields('India', { terrain: 'Grassland', resource: null, improvement: null, landmark: null });
     const farmGrass = tileYields('India', { terrain: 'Grassland', resource: null, improvement: { kind: 'Farm', upgraded: false }, landmark: null });
     const irrGrass = tileYields('India', { terrain: 'Grassland', resource: null, improvement: { kind: 'Farm', upgraded: true }, landmark: null });
     const pillagedGrass = tileYields('India', { terrain: 'Grassland', resource: null, improvement: { kind: 'Farm', upgraded: true, pillaged: true }, landmark: null });
     expect(farmGrass.food).toBe(bareGrass.food + 1);
-    expect(irrGrass.food).toBe(bareGrass.food + 2);
+    expect(irrGrass.food).toBe(bareGrass.food + 1);
     expect(pillagedGrass).toEqual(bareGrass);
 
     const bareHill = tileYields('India', { terrain: 'Hills', resource: null, improvement: null, landmark: null });
     const deepMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true }, landmark: null });
     const railMine = tileYields('India', { terrain: 'Hills', resource: null, improvement: { kind: 'Mine', upgraded: true, railways: true }, landmark: null });
-    expect(deepMine.production).toBe(bareHill.production + 2);
-    expect(railMine.production).toBe(bareHill.production + 3);
+    expect(deepMine.production).toBe(bareHill.production + 1);
+    expect(railMine.production).toBe(bareHill.production + 1);
 
     const bareCoast = tileYields('India', { terrain: 'Coast', resource: null, improvement: null, landmark: null });
     const aquaCoast = tileYields('India', { terrain: 'Coast', resource: null, improvement: { kind: 'Aquaculture', upgraded: false }, landmark: null });
-    expect(aquaCoast.food).toBe(bareCoast.food + 2);
+    expect(aquaCoast.food).toBe(bareCoast.food + 1);
   });
 });
 
