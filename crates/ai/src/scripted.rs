@@ -991,11 +991,15 @@ impl ScriptedBrain {
         // Hard+Search tactics: the engaged units' orders this turn are searched.
         match self
             .search
-            .filter(|c| c.tactics && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| (c.tactics || c.joint_tactics) && self.difficulty == AiDifficulty::Hard)
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) = crate::search::tactics::choose(self, &config, view, orders);
+                let (orders, event) = if config.joint_tactics {
+                    crate::search::joint_tactics::choose(self, &config, view, orders)
+                } else {
+                    crate::search::tactics::choose(self, &config, view, orders)
+                };
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",

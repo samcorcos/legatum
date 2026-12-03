@@ -13,6 +13,7 @@
 //! and exists only as a flagged diagnostic upper bound: no shipped seat may use it.
 
 mod determinize;
+pub mod joint_tactics;
 pub mod tactics;
 
 pub use determinize::{Prior, prior_map};
@@ -113,6 +114,13 @@ pub struct SearchConfig {
     /// `y`: a win chance a third below the last search's reopens the plan decision.
     #[serde(default)]
     pub collapse: bool,
+    /// `jt`: Layer 2 Joint-Army Tactical Search (Portfolio Greedy Search + coordinate descent
+    /// on PlayerView-only local tactical arenas across all active combat theaters).
+    #[serde(default)]
+    pub joint_tactics: bool,
+    /// `jtb=`: max arena rollout evaluations per turn for `joint_tactics` (0 = default budget).
+    #[serde(default)]
+    pub joint_tactics_budget: u16,
 }
 
 fn one() -> u8 {
@@ -146,11 +154,23 @@ impl Default for SearchConfig {
             proxy_rivals: 0,
             composites: 0,
             collapse: false,
+            joint_tactics: false,
+            joint_tactics_budget: 0,
         }
     }
 }
 
 impl SearchConfig {
+    /// Opt-in Hard (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
+    /// fronts (no macro plan rollouts), strictly PlayerView-only and budgeted for WASM.
+    pub fn experimental_tactics() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            ..Self::default()
+        }
+    }
+
     /// The Hard+Search difficulty in the app, whose engine runs on one thread (WASM): the plan
     /// layer priced by the win-chance weights fitted for this player count, and a budget that
     /// keeps a search turn near a second (pillar 7). The budget depends on the player count
@@ -210,10 +230,12 @@ impl SearchConfig {
                 "a" => c.proxy_rivals = num()?.min(16) as u8,
                 "c" => c.composites = num()?.min(64) as u8,
                 "y" => c.collapse = true,
+                "jt" => c.joint_tactics = true,
+                "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, omniscient)"
                     ));
                 }
             }
@@ -277,6 +299,12 @@ impl SearchConfig {
         }
         if self.collapse {
             s += "-y";
+        }
+        if self.joint_tactics {
+            s += "-jt";
+            if self.joint_tactics_budget > 0 {
+                s += &format!("{}", self.joint_tactics_budget);
+            }
         }
         if self.omniscient {
             s += "-omniscient";
