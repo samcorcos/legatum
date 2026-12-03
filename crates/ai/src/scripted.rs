@@ -55,6 +55,8 @@ pub struct ScriptedBrain {
     /// Map-generation samples for unexplored terrain, one per determinization sample.
     prior_maps:
         std::sync::Mutex<std::collections::BTreeMap<u64, std::sync::Arc<crate::search::Prior>>>,
+    /// Hard+Search Layer 1 strategic win-plan commitment memory (opt-in via `SearchConfig::win_plan`).
+    pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
 }
 
 #[cfg(test)]
@@ -213,6 +215,7 @@ impl ScriptedBrain {
             fast: 0,
             oracle: None,
             prior_maps: Default::default(),
+            win_plan: Default::default(),
         }
     }
 
@@ -261,6 +264,7 @@ impl ScriptedBrain {
                     tactics: false,
                     joint_tactics: false,
                     value_fn: false,
+                    win_plan: false,
                     ..c
                 }),
             sparta_search_policy: self.sparta_search_policy,
@@ -268,6 +272,7 @@ impl ScriptedBrain {
             fast: 0,
             oracle: None,
             prior_maps: Default::default(),
+            win_plan: self.win_plan,
         }
     }
 
@@ -715,6 +720,7 @@ impl ScriptedBrain {
             fast: self.fast,
             oracle: self.oracle.clone(),
             prior_maps: Default::default(),
+            win_plan: self.win_plan,
         }
     }
 
@@ -1001,6 +1007,24 @@ impl ScriptedBrain {
                 trace.stage(
                     "value-fn-macro",
                     "refined by calibrated position value function",
+                    before,
+                    &orders,
+                );
+                orders
+            }
+            None => orders,
+        };
+        // Hard+Search Layer 1 strategic win-plan refinement (strictly opt-in via SearchConfig::win_plan).
+        let orders = match self
+            .search
+            .filter(|c| c.win_plan && self.difficulty == AiDifficulty::Hard)
+        {
+            Some(_) => {
+                let before = trace.before(&orders);
+                let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
+                trace.stage(
+                    "win-plan-macro",
+                    "refined by strategic win-plan & macro lookahead",
                     before,
                     &orders,
                 );

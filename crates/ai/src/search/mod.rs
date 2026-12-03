@@ -16,6 +16,7 @@ mod determinize;
 pub mod joint_tactics;
 pub mod tactics;
 pub mod value_fn;
+pub mod win_plan;
 
 pub use determinize::{Prior, prior_map};
 pub use determinize::{calibrate_economy, chance_in, determinize};
@@ -126,6 +127,10 @@ pub struct SearchConfig {
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
     pub value_fn: bool,
+    /// `wp`: Layer 1 Strategic Win-Plan & Macro Lookahead (explicit win-path commitment,
+    /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
+    #[serde(default)]
+    pub win_plan: bool,
 }
 
 fn one() -> u8 {
@@ -162,6 +167,7 @@ impl Default for SearchConfig {
             joint_tactics: false,
             joint_tactics_budget: 0,
             value_fn: false,
+            win_plan: false,
         }
     }
 }
@@ -184,6 +190,18 @@ impl SearchConfig {
             candidates: 0,
             joint_tactics: true,
             value_fn: true,
+            ..Self::default()
+        }
+    }
+
+    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
+    /// Joint-Army Tactical Search, and Calibrated Position Value Function.
+    pub fn experimental_full() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            value_fn: true,
+            win_plan: true,
             ..Self::default()
         }
     }
@@ -250,10 +268,11 @@ impl SearchConfig {
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "vf" => c.value_fn = true,
+                "wp" => c.win_plan = true,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -326,6 +345,9 @@ impl SearchConfig {
         }
         if self.value_fn {
             s += "-vf";
+        }
+        if self.win_plan {
+            s += "-wp";
         }
         if self.omniscient {
             s += "-omniscient";
