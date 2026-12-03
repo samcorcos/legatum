@@ -1,7 +1,7 @@
 //! Layer 3: Calibrated Position Value Function (`SearchConfig::value_fn`, opt-in).
 //!
 //! Compact, strictly `PlayerView`-only win-probability model trained via L2-regularized
-//! logistic regression on disjoint self-play 6-player Hard games (seeds `2001..2500`).
+//! logistic regression on disjoint self-play 6-player Hard games (seeds `2001..2400`).
 //!
 //! Design invariants:
 //! - **Zero fog cheating:** reads only `PlayerView` (own private city/unit/economy/supply state

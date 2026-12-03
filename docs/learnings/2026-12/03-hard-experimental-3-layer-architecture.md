@@ -36,7 +36,14 @@ We measured both Layer 2 alone (`k=0,jt`) and the full 3-layer stack (`k=0,jt,vf
 # Shipped Hard baseline (600 games, seeds 1001..1600):
 legatum-sim --players 6 --difficulty hard --games <N> --seed <start> --out-dir <dir>
 
-# Full 3-layer Hard (experimental) (10 rotated chunks of 60 games, seeds 1001..1600):
+# Layer 2 alone (k=0,jt; 10 rotated chunks of 60 games, seeds 1001..1600):
+for i in 0 1 2 3 4 5 6 7 8 9; do
+  start=$((1001 + i * 60))
+  legatum-sim --players 6 --difficulty hard --games 60 --seed "$start" \
+    --search k=0,jt --search-rotation --out-dir "/tmp/bench-755-heldout-chunks/c${start}-$((start+59))"
+done
+
+# Full 3-layer Hard (experimental) (k=0,jt,vf,wp; 10 rotated chunks of 60 games, seeds 1001..1600):
 for i in 0 1 2 3 4 5 6 7 8 9; do
   start=$((1001 + i * 60))
   legatum-sim --players 6 --difficulty hard --games 60 --seed "$start" \
