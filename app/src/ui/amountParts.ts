@@ -45,9 +45,6 @@ export function splitAmounts(text: string | null | undefined): AmountSegment[] {
   return out;
 }
 
-/** True when `text` holds at least one amount. */
-export const hasAmounts = (text: string | null | undefined): boolean => splitAmounts(text).some((s) => 'amount' in s);
-
 /** Signed amount for a number: "+3", "−1", "0". */
 export const signedAmount = (n: number): '' | '+' | '−' => (n > 0 ? '+' : n < 0 ? '−' : '');
 

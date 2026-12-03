@@ -94,7 +94,7 @@ it('each idle entry with a place offers Show on map; one without a place does no
 
 // ---- Each era is defined by its resource: the era chip, the missing alert, who holds the deposits ----
 import type { PlayerView, Resource } from '../types';
-import { SupplyChips, chipSupplies, holdersText, isMissing, missingText, supplyWanted } from './SupplyChips';
+import { SupplyChips, chipSupplies, holdersText, isMissing, missingText } from './SupplyChips';
 import { depositHolders, eraResource, idleEntries, lackedResources, listEmpires, needText, unitNeed } from '../resources';
 import { hexAt } from '../hex';
 import { placeName } from '../empires';
@@ -160,7 +160,6 @@ it('an Industrial empire gives Iron, Niter, Coal and Oil separate chips with spa
   ];
   const view = eraView(4, supplies);
   expect(chipSupplies(view).map((s) => s.resource)).toEqual(['Iron', 'Niter', 'Coal', 'Oil']);
-  expect(supplies.map((s) => supplyWanted(view, s))).toEqual([true, true, true, true, false]);
   const root = document.createElement('div');
   root.innerHTML = renderToStaticMarkup(<SupplyChips view={view} />);
   expect(root.querySelectorAll('.supply-stat')).toHaveLength(4);
