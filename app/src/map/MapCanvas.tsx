@@ -14,6 +14,7 @@ import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
+import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
@@ -641,6 +642,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     onIconLoad(() => (dirty.current = true));
     onMapFeatureLoad(() => (dirty.current = true));
     const offCityArt = onCityArtLoad(() => (dirty.current = true));
+    const offRelief = onReliefLoad(() => (dirty.current = true));
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
@@ -696,6 +698,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       setMapProjector(null);
       unregister();
       offCityArt();
+      offRelief();
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();

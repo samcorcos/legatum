@@ -16,7 +16,8 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, type GroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { ROCK_DETAIL_TEXELS, buildReliefPatch, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
+import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
+import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import {
   CORNERS,
@@ -268,6 +269,7 @@ export class TerrainCache {
   private relief = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
   private rockDetail: AnyCanvas | null = null;
   private forest: Forest | null = null;
+  private reliefWant = new Set<string>();
   private sig: Int32Array;
   private cityAt = new Map<number, CityView>();
   /** Walled cities, and cities building Walls, by tile: the Swiss Alpine Redoubt has its own trace. */
@@ -476,25 +478,56 @@ export class TerrainCache {
     return this.hold.owner.has(i) ? this.hold.owner.get(i)! : this.tiles[i].owner;
   }
 
-  /** Rebuild the relief of every highland whose tiles or explored surroundings changed; their areas repaint. */
+  /**
+   * Ask for the relief of every highland whose tiles or explored surroundings changed (built in a worker, see
+   * reliefJobs.ts). Patches still wanted stay; ones no longer wanted stay drawn until their replacements arrive, so
+   * a range never blinks out while it is rebuilt.
+   */
   private rebuildRelief(view: PlayerView, rects: [number, number, number, number][]) {
-    const inp = { w: this.w, h: this.h, terrainAt: (i: number) => (view.tiles[i].explored ? view.tiles[i].terrain : null) };
-    const next = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
-    const area = (p: ReliefPatch) => rects.push([p.x0, p.y0, p.x0 + p.w / p.scale, p.y0 + p.h / p.scale]);
+    const terrainAt = (i: number) => (view.tiles[i].explored ? view.tiles[i].terrain : null);
+    const inp = { w: this.w, h: this.h, terrainAt };
+    const want = new Set<string>();
+    let codes: Uint8Array | null = null;
     for (const tiles of highlands(inp)) {
       const sig = reliefSig(inp, tiles);
-      const kept = this.relief.get(sig);
-      if (kept) { next.set(sig, kept); continue; }
-      const patch = buildReliefPatch(inp, tiles, sig);
-      const canvas = makeCanvas(patch.w, patch.h);
-      ctx2d(canvas).putImageData(new ImageData(patch.rgba, patch.w, patch.h), 0, 0);
-      const rock = makeCanvas(patch.w, patch.h);
-      ctx2d(rock).putImageData(new ImageData(patch.rock, patch.w, patch.h), 0, 0);
-      next.set(sig, { patch, canvas, rock });
-      area(patch);
+      want.add(sig);
+      if (this.relief.has(sig)) continue;
+      codes ??= encodeTerrain(this.w * this.h, terrainAt);
+      const now = requestRelief(this.w, this.h, codes, tiles, sig);
+      if (now) this.addRelief(now, rects);
     }
-    for (const [sig, old] of this.relief) if (!next.has(sig)) area(old.patch);
-    this.relief = next;
+    this.reliefWant = want;
+    this.retireRelief(rects);
+  }
+
+  private addRelief(patch: ReliefPatch, rects: [number, number, number, number][]) {
+    const canvas = makeCanvas(patch.w, patch.h);
+    ctx2d(canvas).putImageData(new ImageData(patch.rgba, patch.w, patch.h), 0, 0);
+    const rock = makeCanvas(patch.w, patch.h);
+    ctx2d(rock).putImageData(new ImageData(patch.rock, patch.w, patch.h), 0, 0);
+    this.relief.set(patch.sig, { patch, canvas, rock });
+    rects.push(reliefArea(patch));
+  }
+
+  /** Drop patches nobody wants once nothing is still being built. */
+  private retireRelief(rects: [number, number, number, number][]) {
+    if (reliefPending()) return;
+    for (const [sig, old] of this.relief) {
+      if (this.reliefWant.has(sig)) continue;
+      this.relief.delete(sig);
+      rects.push(reliefArea(old.patch));
+    }
+  }
+
+  /** Take relief that finished building; true when the map should repaint. */
+  private landRelief(): boolean {
+    const got = takeRelief();
+    if (!got.length) return false;
+    const rects: [number, number, number, number][] = [];
+    for (const p of got) if (this.reliefWant.has(p.sig)) this.addRelief(p, rects);
+    this.retireRelief(rects);
+    this.staleNear(rects);
+    return rects.length > 0;
   }
 
   /** The rock detail tile as a pattern in world units (ROCK_DETAIL_TEXELS texels each). */
@@ -839,6 +872,7 @@ export class TerrainCache {
         if (!ch.awaits.size) ch.stale = ch.byArt = true;
       }
     }
+    this.landRelief();
     const dpr = this.dpr;
     const eff = cam.zoom * dpr;
     const t0 = performance.now();
@@ -2255,6 +2289,8 @@ function detailFrom(img: HTMLImageElement, size: number): AnyCanvas {
   g.putImageData(d, 0, 0);
   return c;
 }
+
+const reliefArea = (p: ReliefPatch): [number, number, number, number] => [p.x0, p.y0, p.x0 + p.w / p.scale, p.y0 + p.h / p.scale];
 
 function mixHex(a: string, b: string, t: number): string {
   const [ar, ag, ab] = parseHex(a);

@@ -308,11 +308,13 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
   for (const i of tiles) {
     if (inp.terrainAt(i) !== 'Hills') continue;
     const c = i % W, r = (i - c) / W;
-    for (let q = 0; q < 7; q++) {
-      const hx = centerX(i, W) + (rnd(c, r, 10 + q) - 0.5) * S * 1.5;
-      const hy = centerY(i, W) + (rnd(c, r, 20 + q) - 0.5) * S * 1.3;
-      const amp = 0.5 + 0.5 * rnd(c, r, 30 + q);
-      const sx = S * 0.3 * 1.5, sy = S * 0.3;
+    // Three rounded knolls a hex, each a distinct mound rather than a crumple of small ones.
+    for (let q = 0; q < 3; q++) {
+      const ang = (q / 3 + rnd(c, r, 10) * 0.33) * Math.PI * 2;
+      const hx = centerX(i, W) + Math.cos(ang) * S * 0.42 + (rnd(c, r, 11 + q) - 0.5) * S * 0.2;
+      const hy = centerY(i, W) + Math.sin(ang) * S * 0.34 + (rnd(c, r, 21 + q) - 0.5) * S * 0.2;
+      const amp = 0.7 + 0.3 * rnd(c, r, 30 + q);
+      const sx = S * 0.42, sy = S * 0.3;
       const ax = Math.max(0, Math.floor((hx - 3 * sx - x0) * k)), bx = Math.min(pw - 1, Math.ceil((hx + 3 * sx - x0) * k));
       const ay = Math.max(0, Math.floor((hy - 3 * sy - y0) * k)), by = Math.min(ph - 1, Math.ceil((hy + 3 * sy - y0) * k));
       for (let py = ay; py <= by; py++) for (let px = ax; px <= bx; px++) {
@@ -339,7 +341,8 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     aM[p] = smooth(0.03, 0.28, b) * keep[p];
     const hb = (1 - Math.exp(-Bh[p] * 1.2)) * smooth(0.1, 0.5, domeH[p]);
     aH[p] = smooth(0.15, 0.55, domeH[p]) * keep[p] * (1 - aM[p]);
-    Ht[p] = m + hb * 0.32 * (1 - aM[p]);
+    // Hills carry a fine swell of their own (folds, terraces), so a mound is never a smooth pillow.
+    Ht[p] = m + hb * (0.5 + 0.06 * val + 0.03 * N.grain(x, y)) * (1 - aM[p]);
   }
   blur(Hm, pw, ph, 0.5 * k);
 
@@ -373,9 +376,9 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
       a = am;
     } else {
       // Over an unknown ground colour: brighten toward the paper, darken toward umber, with a little olive.
-      const f = 0.5 * Math.tanh(lit * 1.4);
-      if (f >= 0) { r = 248; gg = 242; bb = 226; a = Math.min(1, f * 2.6); }
-      else { r = 84; gg = 72; bb = 50; a = Math.min(1, -f * 2.4); }
+      const f = 0.5 * Math.tanh(lit * 3);
+      if (f >= 0) { r = 250; gg = 244; bb = 224; a = Math.min(1, f * 2); }
+      else { r = 98; gg = 92; bb = 60; a = Math.min(1, -f * 1.5); }
       const tint = 0.3;
       // Olive tint under the shade: combine the two "over" layers into one colour and alpha.
       const at = tint + a * (1 - tint);
@@ -431,10 +434,12 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
   const gap = 6 * k;
   for (let y = 1; y < oh; y++) for (let x = 0; x < pw; x++) {
     const q = y * pw + x, a = src[q], b = src[q - pw];
-    if (a < 0 || orock[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.12) continue;
+    if (a < 0 || out[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.1) continue;
     if (b >= 0 && a - b < gap) continue;
     const o = q * 4;
-    out[o] *= 0.72; out[o + 1] *= 0.72; out[o + 2] *= 0.74;
+    const dk = orock[o + 3] > 128 ? 0.72 : 0.82;
+    out[o] *= dk; out[o + 1] *= dk; out[o + 2] *= dk + 0.02;
+    out[o + 3] = Math.max(out[o + 3], 150);
   }
   return { x0, y0: y0 - lp / k, w: pw, h: oh, scale: k, rgba: out, rock: orock, tiles, sig };
 }

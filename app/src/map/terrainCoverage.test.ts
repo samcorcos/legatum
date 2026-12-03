@@ -85,7 +85,9 @@ const FLOORS: Record<OrganicKind, { edgeMean: number; edgeMin: number; interior:
   Mountains: { edgeMean: 0.6, edgeMin: 0.4, interior: 0.65, arm: 0.6, one: 0.6, grove: 0.45, thinner: false },
 };
 
-for (const kind of ['Forest', 'Hills', 'Mountains'] as const) {
+// Hills and Mountains are drawn as relief now (relief.ts, measured in reliefCoverage.test.ts); their sprite plan is
+// kept as data but no longer painted, so only the forest sprites (shown while the painted tree library loads) are held here.
+for (const kind of ['Forest'] as const) {
   describe(`${kind} coverage`, () => {
     const block = fixture(kind, (c, r) => c >= 6 && c <= 17 && r >= 5 && r <= 14);
     const tiles = (d: (i: number) => boolean) => [...Array(W * H).keys()].filter((i) => block.regions.id[i] >= 0 && d(i));
