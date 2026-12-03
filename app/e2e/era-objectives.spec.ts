@@ -1,6 +1,5 @@
 // World Ages are how you win, so they are always in view (legatum-ui "era objectives are always visible with progress"):
-// the race panel's block and the sidebar line with live progress, the ledger, and the research screen's Age header (before
-// any Age begins, and once one has). The numbers that need a long game are staged render-only
+// the race panel's block and the sidebar line with live progress, and the ledger (before any Age begins, and once one has). The numbers that need a long game are staged render-only
 // on the live view with `withV2`. Set ERA_OBJ_SHOTS to a folder to keep screenshots at both laptop sizes.
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
