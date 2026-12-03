@@ -17,7 +17,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -91,7 +91,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -222,7 +222,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -296,7 +296,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -558,7 +558,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -609,7 +609,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -617,7 +617,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -750,7 +750,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -801,7 +801,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -809,7 +809,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -942,7 +942,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -984,7 +984,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         {
           "label": "Resources: Wheat (Irrigated Farm)",
           "yields": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -992,7 +992,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 95,
+        "food": 97,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1145,7 +1145,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1187,7 +1187,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         {
           "label": "Resources: Wheat (Irrigated Farm)",
           "yields": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1195,7 +1195,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 95,
+        "food": 97,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1328,7 +1328,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
         "preview": {
           "gain": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1370,7 +1370,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         {
           "label": "Resources: Wheat (Irrigated Farm)",
           "yields": {
-            "food": 2,
+            "food": 3,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1378,7 +1378,7 @@ exports[`WASM improvement behavior > builds the improvement, yields its bonus on
         },
       ],
       "total": {
-        "food": 95,
+        "food": 97,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -1474,7 +1474,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1548,7 +1548,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1817,7 +1817,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1868,7 +1868,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -1876,7 +1876,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2009,7 +2009,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2060,7 +2060,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2068,7 +2068,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2201,7 +2201,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2259,7 +2259,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2267,7 +2267,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2420,7 +2420,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2486,7 +2486,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2494,7 +2494,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2627,7 +2627,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2693,7 +2693,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2701,7 +2701,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 4,
@@ -2854,7 +2854,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2920,7 +2920,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -2928,7 +2928,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 5,
@@ -3061,7 +3061,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3127,7 +3127,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         {
           "label": "Resources: Wheat (Farm)",
           "yields": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3135,7 +3135,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
       ],
       "total": {
-        "food": 94,
+        "food": 95,
         "gold": 1,
         "production": 5,
         "science": 5,
@@ -3268,7 +3268,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3477,7 +3477,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3666,7 +3666,7 @@ exports[`WASM improvement behavior > buys an improvement, banks progress on a sw
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3818,7 +3818,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -3892,7 +3892,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4097,7 +4097,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4171,7 +4171,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4302,7 +4302,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4376,7 +4376,7 @@ exports[`WASM improvement behavior > lists only owned, worked, known, matching r
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4507,7 +4507,7 @@ exports[`WASM improvement behavior > validates the same refusals 1`] = `
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,
@@ -4581,7 +4581,7 @@ exports[`WASM improvement behavior > validates the same refusals 1`] = `
         },
         "preview": {
           "gain": {
-            "food": 1,
+            "food": 2,
             "gold": 0,
             "production": 0,
             "science": 0,

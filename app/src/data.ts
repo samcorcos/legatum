@@ -658,9 +658,9 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Germany: {
     name: 'Ruhr Foundries', live: goalLive('Germany'), icon: 'building-foundry',
     rule: () => 'Have a Ruhr Foundry in every city you own (at least 4 cities)',
-    detail: () => `Have a Ruhr Foundry in every city you own, with at least 4 cities, to hold ${goalVp('Germany')} VP. You lose the VP if you drop below 4 cities or own a city without a Ruhr Foundry, and regain it when every city has one again`,
+    detail: () => `Have a Ruhr Foundry in every city you own, with at least 4 cities, to hold ${goalVp('Germany')} VP. You lose the VP below 4 cities or if any city lacks a Foundry. Regain it when every city has one again`,
     sheet: () => `Have a Ruhr Foundry in every city you own (at least 4 cities) to hold ${goalVp('Germany')} VP`,
-    liveNote: 'You lose the VP if you drop below 4 cities or own a city without a Ruhr Foundry, and regain it when every city has one again',
+    liveNote: 'You lose the VP below 4 cities or if any city lacks a Ruhr Foundry. Regain it when every city has one again',
   },
   Celts: {
     name: 'Raise the Warbands', live: goalLive('Celts'), icon: 'ui-camp', action: 'Raise the Warbands',
