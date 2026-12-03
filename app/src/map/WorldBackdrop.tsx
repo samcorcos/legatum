@@ -5,6 +5,7 @@ import { Game } from '../wasm-pkg/legatum.js';
 import { distance, tileIndex, within } from '../hex';
 import { MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
+import { onReliefLoad } from './reliefJobs';
 import { HEX_SIZE, HEX_W, ROW_H } from './grid';
 
 const W = 44;
@@ -66,7 +67,13 @@ export function WorldBackdrop() {
       paint();
     });
     ro.observe(c);
+    // Relief patches arrive from a worker, possibly after every chunk has painted: repaint then.
+    const offRelief = onReliefLoad(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(paint);
+    });
     return () => {
+      offRelief();
       cancelAnimationFrame(raf);
       ro.disconnect();
       cache.dispose();
