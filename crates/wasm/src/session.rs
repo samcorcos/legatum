@@ -976,6 +976,8 @@ mod tests {
                 e.army.len(),
                 e.techs.len(),
                 e.era.len(),
+                e.production.len(),
+                e.territory.len(),
             ] {
                 assert_eq!(len, 60);
             }

@@ -8,18 +8,31 @@ import { WONDER_INFO } from './wonders';
 import { pluralPeople } from './plural';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
-export type Metric = 'vp' | 'cities' | 'population' | 'science' | 'gold' | 'army';
+export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
 
 export const METRICS: Record<Metric, { label: string; short: string; icon: string; note: string }> = {
   vp: { label: 'Victory points', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
+  territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
   population: { label: 'Population', short: 'Population', icon: 'emblem-growth', note: 'Population of all cities' },
+  production: { label: 'Production', short: 'Production', icon: 'yield-production', note: 'Production made by all cities each turn' },
   science: { label: 'Science', short: 'Science', icon: 'yield-science', note: 'Science produced each turn' },
+  techs: { label: 'Techs', short: 'Techs', icon: 'emblem-tech', note: 'Technologies known at the end of each turn' },
   gold: { label: 'Gold', short: 'Gold', icon: 'yield-gold', note: 'Gold in the treasury at the end of each turn' },
   army: { label: 'Military', short: 'Military', icon: 'title-strongest-army', note: ARMY_RULE },
 };
 /** The "Empires over time" chart's choices, in the order its switcher lists them. */
-export const GROWTH_METRICS: Metric[] = ['cities', 'population', 'science', 'gold', 'army'];
+export const GROWTH_METRICS: Metric[] = ['cities', 'territory', 'population', 'production', 'science', 'techs', 'gold', 'army'];
+
+/** Whether the record holds a series at all: a game recorded before Production and Territory were kept has none. */
+export function recorded(history: GameHistory, metric: Metric): boolean {
+  return history.empires.some((e) => (e?.[metric]?.length ?? 0) > 0);
+}
+
+/** The chart's choices this record can draw. */
+export function growthMetrics(history: GameHistory): Metric[] {
+  return GROWTH_METRICS.filter((m) => recorded(history, m));
+}
 
 export interface ReportEmpire {
   id: PlayerId;
@@ -84,6 +97,8 @@ export interface StatRow {
   population: number;
   /** Science produced over the whole game. */
   science: number;
+  /** Production made over the whole game (0 when the record has none). */
+  production: number;
   techs: number;
   peakArmy: number;
   founded: number;
@@ -284,6 +299,7 @@ function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[]): StatR
     cities: s?.cities.at(-1) ?? 0, peakCities: max(s?.cities),
     population: s?.population.at(-1) ?? 0,
     science: s?.science.reduce((a, b) => a + b, 0) ?? 0,
+    production: s?.production?.reduce((a, b) => a + b, 0) ?? 0,
     techs: s?.techs.at(-1) ?? 0,
     peakArmy: max(s?.army),
     founded, captured, lost, wars,

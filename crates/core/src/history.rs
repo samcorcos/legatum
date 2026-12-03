@@ -9,6 +9,7 @@ use crate::types::*;
 use crate::wonders::Wonder;
 use crate::{objectives, scoring};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The game's public record, one entry per empire per resolved turn plus landmark events.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +42,14 @@ pub struct EmpireHistory {
     /// 1-based era (`objectives::era_of`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub era: Vec<u8>,
+    /// Production the empire's cities made this turn (cities in resistance make none).
+    /// Empty for a game recorded before this series existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub production: Vec<i32>,
+    /// Map tiles the empire owns after the turn. Empty for a game recorded before this series
+    /// existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub territory: Vec<u32>,
 }
 
 /// One landmark event. Internally tagged by "kind"; every variant has the `turn` it happened.
@@ -141,9 +150,17 @@ impl GameHistory {
 
 /// Append this turn's sample for every empire and the landmark events in `events`. `prev` is the
 /// state the turn started from, `s` the state it resolved to (its `turn` is still the turn being
-/// resolved). History that no longer lines up with the turn (a mismatched series length or a
-/// different empire count) restarts at this turn instead of failing.
-pub fn record(prev: &GameState, s: &mut GameState, events: &[Event]) {
+/// resolved), `production` the Production each empire's cities made this turn
+/// (`rules::cities::process_cities_recorded`). History that no longer lines up with the turn (a
+/// mismatched series length or a different empire count) restarts at this turn instead of
+/// failing. A later-added series (`era`, `production`, `territory`) that a game started before it
+/// existed stays empty for the rest of that game, so every recorded series keeps one entry per turn.
+pub fn record(
+    prev: &GameState,
+    s: &mut GameState,
+    events: &[Event],
+    production: &BTreeMap<PlayerId, i32>,
+) {
     let turn = s.turn;
     let h = &s.history;
     let aligned = !h.empires.is_empty()
@@ -162,7 +179,9 @@ pub fn record(prev: &GameState, s: &mut GameState, events: &[Event]) {
                 ]
                 .iter()
                 .all(|l| *l == n)
-                && (e.era.is_empty() || e.era.len() == n)
+                && [e.era.len(), e.production.len(), e.territory.len()]
+                    .iter()
+                    .all(|l| *l == 0 || *l == n)
         });
     let mut history = if aligned {
         std::mem::take(&mut s.history)
@@ -173,8 +192,16 @@ pub fn record(prev: &GameState, s: &mut GameState, events: &[Event]) {
             chronicle: Vec::new(),
         }
     };
+    let mut territory = vec![0u32; s.players.len()];
+    for owner in s.map.tiles.iter().filter_map(|t| t.owner) {
+        if let Some(n) = territory.get_mut(owner.0 as usize) {
+            *n += 1;
+        }
+    }
     for (i, e) in history.empires.iter_mut().enumerate() {
         let p = s.players[i].id;
+        // Turns recorded before this sample; a series shorter than this was added mid-game.
+        let n = e.vp.len();
         let (cities, population) = s
             .cities_of(p)
             .fold((0u32, 0i32), |(n, pop), c| (n + 1, pop + c.population));
@@ -186,7 +213,17 @@ pub fn record(prev: &GameState, s: &mut GameState, events: &[Event]) {
         e.gold.push(s.players[i].gold);
         e.army.push(scoring::army_strength(s, p));
         e.techs.push(s.players[i].techs.len() as u32);
-        e.era.push(objectives::era_of(s, p));
+        if e.era.len() == n {
+            e.era.push(objectives::era_of(s, p));
+        }
+        if e.production.len() == n {
+            e.production
+                .push(production.get(&p).copied().unwrap_or(0).max(0));
+        }
+        if e.territory.len() == n {
+            e.territory
+                .push(territory.get(p.0 as usize).copied().unwrap_or(0));
+        }
     }
     for event in events {
         if let Some(entry) = chronicle_entry(turn, prev, s, event) {
@@ -355,10 +392,14 @@ mod tests {
                 e.army.len(),
                 e.techs.len(),
                 e.era.len(),
+                e.production.len(),
+                e.territory.len(),
             ] {
                 assert_eq!(len, 4);
             }
             assert_eq!(e.cities, vec![1, 1, 1, 1]);
+            assert!(e.production.iter().all(|p| *p >= 1));
+            assert!(e.territory.iter().all(|t| *t >= 7), "{:?}", e.territory);
             assert!(e.population.iter().all(|p| *p >= 1));
             assert!(e.era.iter().all(|era| *era == 1));
         }
@@ -442,6 +483,21 @@ mod tests {
         let (next, _) = resolve_turn(&s, &BTreeMap::new());
         assert_eq!(next.history.empires.len(), 2);
         assert_eq!(next.history.first_turn, s.turn);
+
+        // A game recorded before a series existed keeps the rest of its record and leaves that
+        // series empty, so no series falls out of step with the turns.
+        let mut s = play(3);
+        for e in &mut s.history.empires {
+            e.production.clear();
+            e.territory.clear();
+            e.era.clear();
+        }
+        let (next, _) = resolve_turn(&s, &BTreeMap::new());
+        assert_eq!(next.history.first_turn, 1);
+        assert_eq!(next.history.turns(), 4);
+        for e in &next.history.empires {
+            assert!(e.production.is_empty() && e.territory.is_empty() && e.era.is_empty());
+        }
 
         // A game saved before history existed starts recording at the turn it resumes.
         let mut s = game(&[0, 1]);
@@ -531,6 +587,8 @@ mod tests {
                 army: vec![25, 25],
                 techs: vec![0, 0],
                 era: vec![1, 1],
+                production: vec![2, 4],
+                territory: vec![7, 7],
             }],
             chronicle: vec![
                 Chronicle::Founded {
@@ -553,7 +611,7 @@ mod tests {
         };
         assert_eq!(
             serde_json::to_string(&h).unwrap(),
-            r#"{"first_turn":1,"empires":[{"vp":[0,0],"cities":[1,1],"population":[1,1],"science":[2,3],"gold":[64,69],"army":[25,25],"techs":[0,0],"era":[1,1]}],"chronicle":[{"kind":"Founded","turn":1,"player":0,"city":"Bern"},{"kind":"War","turn":40,"a":0,"b":3,"by":3},{"kind":"Peace","turn":50,"a":0,"b":3}]}"#
+            r#"{"first_turn":1,"empires":[{"vp":[0,0],"cities":[1,1],"population":[1,1],"science":[2,3],"gold":[64,69],"army":[25,25],"techs":[0,0],"era":[1,1],"production":[2,4],"territory":[7,7]}],"chronicle":[{"kind":"Founded","turn":1,"player":0,"city":"Bern"},{"kind":"War","turn":40,"a":0,"b":3,"by":3},{"kind":"Peace","turn":50,"a":0,"b":3}]}"#
         );
         let no_by: Chronicle =
             serde_json::from_str(r#"{"kind":"War","turn":3,"a":0,"b":1}"#).unwrap();

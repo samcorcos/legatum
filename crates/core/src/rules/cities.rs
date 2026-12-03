@@ -1405,6 +1405,15 @@ fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> 
 /// A city in resistance produces nothing; its counter ticks down at the end of
 /// `process_borders`.
 pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
+    process_cities_recorded(state, events);
+}
+
+/// `process_cities`, returning the Production each empire's cities made this turn (from the same
+/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
+pub(crate) fn process_cities_recorded(
+    state: &mut GameState,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
@@ -1417,6 +1426,14 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
         .values()
         .map(|c| (c.id, economy::city_totals(state, c)))
         .collect();
+    let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
+    for (id, y) in &yields {
+        let c = &state.cities[id];
+        if c.resistance == 0 {
+            let total = production.entry(c.owner).or_default();
+            *total = total.saturating_add(y.production.max(0));
+        }
+    }
 
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];
@@ -1547,6 +1564,7 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
 
     heal_cities(state);
     constantinople_walls_turn(state);
+    production
 }
 
 /// The Walls level the Walls of Constantinople keep for `owner`: its era's cap (Ancient I ..

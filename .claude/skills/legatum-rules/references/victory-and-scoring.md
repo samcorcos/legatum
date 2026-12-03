@@ -98,9 +98,17 @@ AI war, peace and targeting in `ai::diplomacy`, `ai::plan`).
 - `GameHistory { first_turn, empires, chronicle }`. `empires[p]` (indexed by player id, barbarians excluded)
   holds one entry per resolved turn, entry `i` being the state after turn `first_turn + i`: `vp`
   (`scoring::vp_total`), `cities`, `population`, `science` (the turn's `science_history.last()`), `gold`,
-  `army` (`scoring::title_metric` StrongestArmy), `techs`, `era` (`objectives::era_of`, 1-based).
-  `first_turn` is 1 for a game recorded from its start. History that no longer lines up with the turn
-  (series length or empire count) restarts at the current turn instead of failing.
+  `army` (`scoring::title_metric` StrongestArmy), `techs`, `era` (`objectives::era_of`, 1-based),
+  `production` (Production the empire's cities made that turn, from the yield snapshot
+  `rules::cities::process_cities_recorded` spends; a city in resistance makes none) and `territory`
+  (map tiles with `Tile::owner` = the empire after the turn). `era`, `production` and `territory` are
+  omitted when empty. `first_turn` is 1 for a game recorded from its start. History that no longer lines
+  up with the turn (series length or empire count) restarts at the current turn instead of failing; a
+  later-added series (`era`, `production`, `territory`) that is empty in a record begun before it existed
+  stays empty for that game instead of restarting the record.
+- The post-game report's "Empires over time" chart offers Cities, Territory, Population, Production,
+  Science, Techs, Gold and Military (`app/src/postgame.ts` `GROWTH_METRICS`), hiding a series the record
+  lacks; the Statistics table adds Production made over the whole game when it is recorded.
 - `chronicle` is a list of `history::Chronicle` entries (tag `kind`, each with `turn`) mapped from the turn's
   events in `chronicle_entry`: `Founded`, `Captured`, `Razed`, `War` (`by` set when one team declared),
   `Peace`, `Era`, `GreatWork`, `Wonder`, `Objective`, `Goal` (first completion

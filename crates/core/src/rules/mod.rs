@@ -449,7 +449,7 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    cities::process_cities(&mut s, &mut events);
+    let production = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -491,7 +491,7 @@ pub fn resolve_turn(
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
     remember_air_contacts(state, &mut s, &events);
-    crate::history::record(state, &mut s, &events);
+    crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)
 }
