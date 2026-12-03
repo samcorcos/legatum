@@ -53,7 +53,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     const group = page.getByRole('radiogroup', { name: 'AI level', exact: true });
-    await expect(group.getByRole('radio', { name: /^Hard/ })).toBeVisible();
+    await expect(group.getByRole('radio', { name: /^Hard(?! \(experimental\))/ })).toBeVisible();
     const gutters = await group.getByRole('radio').evaluateAll((buttons) =>
       buttons.map((b) => {
         const label = b.querySelector('span')!;

@@ -468,6 +468,7 @@ mod tests {
                     is_human: false,
                     difficulty: AiDifficulty::Hard,
                     search: false,
+                    experimental: false,
                 })
                 .collect(),
             turn_limit: Some(150),

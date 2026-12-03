@@ -944,6 +944,9 @@ pub struct PlayerPublic {
     /// Hard + Search uses rollouts; only meaningful for a Hard AI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Hard (experimental): the opt-in search AI (`PlayerSetup::experimental`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
     pub alive: bool,
     pub vp: u32,
     /// Every VP this empire scores, by typed source (`VpSource`).
@@ -1762,6 +1765,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             is_human: p.is_human,
             difficulty: state.setup.players[p.id.0 as usize].difficulty,
             search: state.setup.players[p.id.0 as usize].search,
+            experimental: state.setup.players[p.id.0 as usize].experimental,
             alive: p.alive,
             vp: scoring::vp_total(state, p.id),
             vp_sources: scoring::vp(state, p.id),
@@ -1918,6 +1922,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 is_human: p.is_human,
                 difficulty: state.setup.players[p.id.0 as usize].difficulty,
                 search: state.setup.players[p.id.0 as usize].search,
+                experimental: state.setup.players[p.id.0 as usize].experimental,
                 alive: p.alive,
                 vp: 0,
                 vp_sources: Vec::new(),
