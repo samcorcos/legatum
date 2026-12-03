@@ -43,6 +43,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       }
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('12');
+      for (let i = 0; i < 4 && await page.locator('.moment-card').first().isVisible(); i++) await page.keyboard.press('Escape');
       await showMapOptions(page);
       await expect(overlayBox(page, 'Yields')).toBeChecked();
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('legatum.map-overlays.v1')!))).toEqual({ yields: true });

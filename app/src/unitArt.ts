@@ -7,22 +7,24 @@ import { iconLoaded } from './icons';
 const miniatureUrls = import.meta.glob<string>('./assets/units/*-256.png', { eager: true, query: '?url', import: 'default' });
 const panelUrls = import.meta.glob<string>('./assets/units/*-panel.png', { eager: true, query: '?url', import: 'default' });
 const thumbUrls = import.meta.glob<string>('./assets/units/*-64.png', { eager: true, query: '?url', import: 'default' });
+const midUrls = import.meta.glob<string>('./assets/units/*-128.png', { eager: true, query: '?url', import: 'default' });
 const cardUrls = import.meta.glob<string>('./assets/units/*-card.png', { eager: true, query: '?url', import: 'default' });
 const roundelSources = import.meta.glob<string>('./assets/units/*-roundel.svg', { eager: true, query: '?raw', import: 'default' });
 
 const airPlanUrls = import.meta.glob<string>('./assets/units/air/*-plan.png', { eager: true, query: '?url', import: 'default' });
 
-const slugOf = (path: string) => path.split('/').pop()!.replace(/-(256|64|card|panel|roundel)\..*$/, '');
+const slugOf = (path: string) => path.split('/').pop()!.replace(/-(256|128|64|card|panel|roundel)\..*$/, '');
 const bySlug = <T,>(files: Record<string, T>) => new Map(Object.entries(files).map(([path, v]) => [slugOf(path), v]));
 const miniatures = bySlug(miniatureUrls);
 const panels = bySlug(panelUrls);
 const thumbs = bySlug(thumbUrls);
+const mids = bySlug(midUrls);
 const cards = bySlug(cardUrls);
 const roundels = bySlug(roundelSources);
 
 /** The art of each unit kind, by art slug (the file stem under `assets/units`). */
 const UNIT_ART: Record<UnitKind, string> = {
-  Scout: 'scout', Settler: 'settler', HeirToTheThrone: 'byzantine-heir',
+  Scout: 'scout', Settler: 'settler',
   Phalangite: 'phalangite', CompositeArcher: 'composite-archer', Cataphract: 'cataphract', Arquebusier: 'arquebusier', Cuirassier: 'cuirassier',
   Spearman: 'spearman', Pikeman: 'pikeman', Musketman: 'musketman', Rifleman: 'rifleman', Infantry: 'infantry', HunterKiller: 'hunter-killer',
   Archer: 'archer', Crossbowman: 'crossbowman', FieldCannon: 'field-cannon', Artillery: 'artillery', CombatDrone: 'drone-swarm',
@@ -54,6 +56,9 @@ export function unitArtSlug(kind: UnitKind, faction?: Faction): string {
 
 /** The 64 px miniature, for small badges (the unit panel's head, production cards). */
 export const unitThumbUrl = (kind: UnitKind, faction?: Faction): string | null => thumbs.get(unitArtSlug(kind, faction)) ?? null;
+
+/** The 128 px miniature (the 256 scaled down, `tools/art/unit-derivatives.py --mid`): the 2x file of a 48-64 px slot. */
+export const unitMidUrl = (kind: UnitKind, faction?: Faction): string | null => mids.get(unitArtSlug(kind, faction)) ?? null;
 
 /** The 256 px painted miniature (figure on its stone base), for unlock art on cards. */
 export const unitMiniatureUrl = (kind: UnitKind, faction?: Faction): string | null => miniatures.get(unitArtSlug(kind, faction)) ?? null;
@@ -87,23 +92,10 @@ export function miniatureImage(kind: UnitKind, faction?: Faction): HTMLImageElem
 }
 
 /**
- * Barbarians' own painted raiders (`barbarian-<slug>`) where one exists (Spearman, Pikeman, Musketman, Archer, Crossbowman,
- * Scout). Any other kind the camps field keeps its ordinary figure on the barbarian base.
+ * Barbarians' own painted raiders (`barbarian-<slug>`) for every kind with a matching painting.
+ * Any other kind keeps its ordinary figure on the barbarian base.
  */
 export const barbarianArtSlug = (kind: UnitKind): string => miniatures.has(`barbarian-${UNIT_ART[kind]}`) ? `barbarian-${UNIT_ART[kind]}` : UNIT_ART[kind];
-
-/**
- * The miniature URL a map draws for a unit: a barbarian's own raider, else the art of its owner's faction. Every map renderer picks unit art through this, never
- * through a seat's colour faction (art review, PR 139).
- */
-export function mapUnitMiniatureUrl(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string | null {
-  return miniatures.get(mapUnitArtSlug(u, factionOf, barbarian)) ?? null;
-}
-
-/** The art slug behind mapUnitMiniatureUrl; the 3D map also keys its unit models by it, so a model stands in only for its own painting. */
-export function mapUnitArtSlug(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string {
-  return barbarian ? barbarianArtSlug(u.kind) : unitArtSlug(u.kind, factionOf.get(u.owner));
-}
 
 /** A barbarian's painted miniature (256 px) once loaded. */
 export function barbarianMiniatureImage(kind: UnitKind): HTMLImageElement | null {
@@ -144,4 +136,9 @@ export function warmAirArt(names: AirPlanName[]) {
 /** Every unit's 64 px card and thumb, for the background fetch (`artWarm.ts`). */
 export function smallUnitArtUrls(): string[] {
   return [...cards.values(), ...thumbs.values()];
+}
+
+/** Every unit's 128 px miniature, warmed on dense screens (`artWarm.ts`): the tech tree's 2x files. */
+export function midUnitArtUrls(): string[] {
+  return [...mids.values()];
 }

@@ -187,7 +187,8 @@ pub fn broadcast_receivers(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
-/// Technologies `p` could take as free picks right now: the unknown ones of its current era.
+/// Technologies `p` could take as free picks right now: any unknown technology whose direct
+/// prerequisites and E - 2 era foundation are met.
 pub fn free_tech_choices(state: &GameState, p: PlayerId) -> Vec<TechId> {
     TechId::ALL
         .iter()
@@ -260,10 +261,10 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
                     return Err(format!("{name} is chosen more than once"));
                 }
                 if !crate::eras::researchable(p, *tech) {
-                    return Err(format!(
-                        "{name} is not in your era: free technologies come from the {} era",
-                        crate::eras::era_name(crate::eras::current_era(&p.techs))
-                    ));
+                    let msg = crate::eras::research_blocker(&p.techs, *tech)
+                        .map(|b| crate::eras::blocker_message(*tech, &b, false))
+                        .unwrap_or_else(|| format!("{name} is not available to research"));
+                    return Err(msg);
                 }
             }
             Ok(())

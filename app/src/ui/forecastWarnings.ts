@@ -367,17 +367,24 @@ const REINFORCE_THREAT_RANGE = 3;
 /**
  * Core "reinforcing your own city goes first" (user, 2026-10-04), as a forecast note on a move into
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
- * that attack and becomes the garrison it meets. Null when the rule doesn't apply: ranged units
- * (they can't hold a city), a garrisoned city, an ally's city, or no enemy near.
+ * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
+ * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
  */
 export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
-  if (!city || hexEq(unit.pos, target) || view.units.some((u) => u.military && hexEq(u.pos, target))) return null;
+  if (!city || hexEq(unit.pos, target)) return null;
   const threats = view.units.filter((u) => u.military && isThreat(view, u.owner) && distance(u.pos, target) <= REINFORCE_THREAT_RANGE);
   if (!threats.length) return null;
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, faction);
+  const held = view.units.filter((u) => u.military && hexEq(u.pos, target));
+  if (held.length) {
+    // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
+    // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
+    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
+    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
+  }
   const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
   return distance(unit.pos, target) > 1
     ? `${first} It takes more than one step, so a capture on an earlier step still beats it.`

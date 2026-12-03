@@ -304,7 +304,7 @@ describe('purchase previews', () => {
     s.terrain[site] = 'Grassland'; s.owner[site] = city.owner; s.tileCity[site] = city.id;
     if (s.wonder) s.wonder[site] = null;
     const option = previews(remote(), client.view(0), [disband]).get(itemKey(relay));
-    expect(option).toMatchObject({ cost: null, reason: 'Great Library cannot be bought' });
+    expect(option).toMatchObject({ cost: null, reason: 'Library of Alexandria cannot be bought' });
     expect(client.validate(0, [disband, { type: 'BuyItem', city: city.id, item: relay }])).toHaveLength(1);
   });
 

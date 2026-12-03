@@ -88,11 +88,15 @@ could not remove a connected player. The owner chose a short code typed once to 
   `join_code_needed` ("This game needs a private code.") or `wrong_join_code` ("That private code is not right."). A
   rejoin with the seat's own credential (`join`, or `staging_take` with its token) needs no code, and the host's own
   connection never needs it. After 5 wrong codes from one connection the host closes it (terminal error
-  `too_many_codes`); a missing code is not a strike. The guest types the code once in an inline box on the seat screen; it
+  `too_many_codes`); a missing code is not a strike. The host also counts wrong codes for the whole game: after 10 in a
+  minute (`CodeGuard`, `crates/wasm/src/host/mod.rs`) it checks no code, right or wrong, until the minute has passed, and
+  answers `join_code_busy` ("Too many wrong private codes were tried in this game. Wait a minute, then try again.");
+  like `wrong_join_code`, it is shown on the code box (2026-12-01). The guest types the code once in an inline box on the seat screen; it
   is kept in memory only. It takes focus on arrival. A `wrong_join_code` refusal is shown on that box (red box, hint "Wrong code. Check it with the host and try again.") until the player changes the text, on the Join screen and in the game room alike; it is not also raised as the screen's error notice (2026-11-25).
-- **Limit:** every new connection starts with 0 strikes, so the lockout slows guessing but does not stop a script that
-  reconnects; the relay's per-address socket and rate caps are what bound that (see Limits). A 4-character code is weak
-  against that; use 8 or more for a game you care about.
+- **Limit:** every new connection starts with 0 strikes, but the game-wide limit above (10 wrong codes a minute, however
+  many connections) bounds guessing; the relay's per-address socket and rate caps add to that (see Limits). While the
+  limit holds, the right code also waits. A 4-character code is still weak over a long time; use 8 or more for a game
+  you care about.
 - **One seat per connection.** A guest connection that already holds or has claimed a game seat (`game_take` counts
   from the claim, before `join`) or holds a room seat cannot claim a game seat (refused: "You already have a seat in this
   game."). In a room, taking another seat already gave up the first, and still does. The host's own connection is
@@ -185,7 +189,7 @@ already). The host's own in-tab connection never sees chunks.
   game picks a file and calls `hostOnlineFromSave`, which starts a new room with `new BrowserHost(save)`
   (`startHosting`'s `fromSave`; an unreadable chosen save is an error, never a fresh game). Seat names carry
   over. Seat credentials are not saved. `open_guest_seats` opens every seat but seat 0 (the host's, which
-  `hostOnlineFromSave` takes at once), so guests join from the list and take their old seat with its saved name. A new room has a new id and key.
+  `hostOnlineFromSave` takes at once), so guests join from the list and take their old seat with its saved name. A new room has a new id and key. It is a new game: its recording forks (a new game id, the file's as parent, so the file's own history stays in the archive), and no turn resolves, by Ready or by the turn timer, until each opened seat's player has joined once (the host can Remove a seat that will not be filled).
 - Seat credentials are 256-bit random hex from `crypto.getRandomValues`.
 - Kept seat (2026-11-25): `rememberSeat` also writes the last game seat's room, seat, name and credential to `localStorage` (`legatum.online.kept-seat`, `remote.ts::keptSeat`; never a lobby-room seat). After a restart the Join list marks that game "Your seat is here" and lists it even when it shows full; its button reads Rejoin and takes the kept seat straight back with the kept credential (the seat screen also offers "Rejoin as <name>"), so the host need not press Open seat. It is offered, never joined automatically. Best effort: if storage is blocked the host opens the seat as before.
 - A dropped human: the host resolves the turn when every connected human is Ready (`disconnect` -> `resolve_if_ready`); the away empire gets no orders. The game screen names who is not connected and their empire by its faction (`app/src/awayPlayers.ts`); their seat row reads "Away" and Ready opens "End the turn without <name>?" (`EndTurnConfirmation.tsx`), primary "Wait for <name>". No pause: a player who never returns would freeze the game.

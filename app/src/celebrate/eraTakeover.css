@@ -50,24 +50,6 @@
 .et-techlist { margin: 6px 0 0; font: 400 12px/1.4 var(--sans); color: var(--ink-2); }
 .et-new ul + .et-techlist { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rule); }
 .et-new .sr-only, .era-takeover .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* The objectives are the hero of the card: how you win. Wider, a gilt frame, bigger type, and your progress on each. */
-.et-changes.has-hero { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) minmax(0, 1fr); }
-@media (min-width: 1300px) { .et-changes.has-hero { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); } }
-.et-col.et-obj { padding: 11px 16px 13px; border: 2px solid var(--gilt); outline-color: rgb(230 195 110 / .7); background: color-mix(in srgb, var(--gilt) 14%, var(--panel)); box-shadow: 0 0 0 1px rgb(21 15 8 / .6), 0 0 26px rgb(236 196 108 / .35), 0 8px 26px rgb(0 0 0 / .45); }
-.et-obj h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 3px; }
-.et-obj .et-obj-title { display: block; margin: 0; font: 700 clamp(18px, 3vh, 27px)/1.15 var(--display); font-variant-numeric: lining-nums; letter-spacing: .02em; text-transform: none; color: var(--ink); }
-.et-obj .et-obj-sub { margin: 0 0 8px; font: 400 12.5px/1.35 var(--sans); color: var(--ink-2); }
-.et-obj .eo-scored-by { font-size: 12px; }
-.et-obj .et-age + .et-age { margin-top: 8px; }
-.et-obj .et-age h4 { margin: 0 0 3px; font: 700 12px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: #7a5a12; }
-.et-obj .eo-lines { gap: 8px; }
-.et-obj .eo-line { grid-template-columns: 66px minmax(0, 1fr) auto; column-gap: 8px; }
-.et-obj .eo-fam { font-size: 12px; letter-spacing: .08em; color: #7a5a12; }
-.et-obj .eo-text { font: 600 clamp(14px, 1.9vh, 16px)/1.3 var(--sans); }
-.et-obj .eo-num { font-size: 13px; }
-.et-obj .eo-num b { font-size: clamp(17px, 2.4vh, 21px); }
-.et-obj .eo-bar { height: 7px; margin-top: 3px; }
-.et-obj .vh-seal { transform: scale(1.2); transform-origin: right center; }
 .et-board p { margin: 4px 0 0; font: 400 12px/1.35 var(--sans); color: var(--ink-2); }
 .et-sprites { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
 .et-sprites figure { margin: 0; display: grid; justify-items: center; min-width: 0; opacity: .8; }
@@ -99,9 +81,6 @@
   .et-col h3 { margin-bottom: 4px; }
   .et-new ul { gap: 3px 8px; }
   .et-ico { width: 24px; height: 24px; }
-  .et-col.et-obj { padding-block: 8px 9px; }
-  .et-obj .eo-lines { gap: 5px; }
-  .et-obj .et-obj-sub { margin-bottom: 5px; }
   .et-sprites img { width: clamp(60px, 14vh, 92px); }
   .et-foot { padding-block: 8px 10px; }
 }

@@ -29,23 +29,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await opener.click();
       await expect(p.locator('dialog.tech-modal')).toBeVisible();
     };
-    /** Inspect a card the way a player does (its Details link opens them; the card itself researches), then bring it into view. */
+    /** Selecting a node opens its persistent benefit inspector without placing an order. */
     const inspectTech = async (p: Page, tech: string) => {
-      const card = p.locator(`dialog.tech-modal .era-card[data-tech="${tech}"]`);
+      const card = p.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`);
       await card.scrollIntoViewIfNeeded();
-      await card.locator('.era-details-chevron').click();
-      // The panel scrolls the details in itself, keeping the card's name in view on a short window.
-      await expect(p.locator(`dialog.tech-modal .research-detail[data-tech="${tech}"]`)).toBeVisible();
+      await card.click();
+      // The inspector remains visible beside the selected node.
+      await expect(p.locator(`dialog.tech-modal .tree-inspector[data-tech="${tech}"]`)).toBeVisible();
       await p.mouse.move(2, 2); // off the card, so its art's hover card stays shut
     };
     const byzantiumResearch = researchFixture('Byzantium');
     await loadFixture(page, coreFixture(byzantiumResearch), 2);
     await openResearch(page);
-    await expect(research.locator('.benefit-ledger')).toHaveCount(5);
-    await expect(research.locator('.research-scroll > .era-current + .era-objectives-research')).toHaveCount(1);
+    await expect(research.locator('.tree-inspector .benefit-ledger')).toHaveCount(1);
     await inspectTech(page, 'Writing');
-    await expect(research.locator('.era-card[data-tech="Writing"]')).toContainText('Library');
-    await expect(research.locator('.era-card[data-tech="Writing"]')).not.toContainText(/salvage/i);
+    await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).toContainText('Library');
+    await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).not.toContainText(/salvage/i);
     await shot(page, size, '60-research-byzantium');
 
     // The Mongols never raise Walls (rules 57): Masonry's card lists only its Quarry bonus for them.
@@ -56,7 +55,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(researchFixture('Mongols')), 2);
         await openResearch(p);
         await inspectTech(p, 'Masonry');
-        const masonry = p.locator('dialog.tech-modal .era-card[data-tech="Masonry"]');
+        const masonry = p.locator('dialog.tech-modal .tree-inspector[data-tech="Masonry"] .benefit-ledger');
         await expect(masonry).not.toContainText('Walls');
         await expect(masonry).not.toContainText('city strength');
         await expect(masonry).not.toContainText('No benefit');
@@ -75,8 +74,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(researchFixture(faction)), 2);
         await openResearch(p);
         await inspectTech(p, tech);
-        await expect(p.locator(`dialog.tech-modal .era-card[data-tech="${tech}"]`)).toContainText(name);
-        await expect(p.locator('dialog.tech-modal .era-card.stepping')).toHaveCount(0);
+        await expect(p.locator(`dialog.tech-modal .tree-inspector[data-tech="${tech}"] .benefit-ledger`)).toContainText(name);
+        await expect(p.locator('dialog.tech-modal .tree-inspector .benefit-ledger')).not.toContainText('No benefit');
         await shot(p, size, file);
       } finally { await context.close(); }
     }
@@ -116,22 +115,18 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     } finally { await context.close(); }
   });
 
-  test('the World Age box on the research screen: before any Age, and with Ages open', async ({ page }) => {
+  test('research stays focused on technologies before and after World Ages open', async ({ page }) => {
     test.setTimeout(120_000);
     await loadFixture(page, coreFixture(researchFixture('India')), 2);
     await page.locator('.topbar .research-chip').click();
-    const box = page.locator('dialog.tech-modal').getByTestId('research-objectives');
-    await box.scrollIntoViewIfNeeded();
-    await expect(box).toHaveClass(/\bno-obj\b/);
-    await expect(box).toContainText('No Age has begun');
-    await page.mouse.move(5, size.height / 2);
+    const research = page.locator('dialog.tech-modal');
+    await expect(research.getByTestId('tech-tree')).toBeVisible();
     await shot(page, size, '90a-research-world-age-none');
     await page.evaluate((view) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       store.setState({ views: s.views!.map((x, i) => (i === s.seat ? view : x)) });
     }, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); }).then(withWorldAges));
-    await expect(box).not.toHaveClass(/\bno-obj\b/);
-    await box.scrollIntoViewIfNeeded();
+    await expect(research.getByTestId('tech-tree')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '90b-research-world-age-open');
   });
@@ -145,9 +140,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(ancient), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
-    await expect(research.locator('.era-card')).toHaveCount(5);
-    await expect(research.getByTestId('era-discounts').filter({ hasText: 'known by' })).toHaveCount(3);
-    await expect(research.locator('.research-queue [data-testid="queue-arrival"]')).toHaveCount(2);
+    await expect(research.locator('.tree-node')).toHaveCount(45);
+    await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
+    await research.locator('.tree-node[data-tech="Writing"]').click();
+    await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
+    await expect(research.locator('.tree-inspector')).toContainText(/Tech diffusion/);
+    await research.locator('.tree-plan summary').click();
+    await expect(research.locator('.tree-plan li')).toHaveCount(2);
+    await expect(research.locator('.tree-plan li small').first()).toHaveText(/^T\d+$/);
     await shot(page, size, '90-research-forecast');
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
 
@@ -228,7 +228,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '80b-unlock-card-two-unlocks');
     // Education has the University, with no world wonder and no resource reveal (Niter moved to Gunpowder, 2026-11-07).
     await unlockReport(page, 'Education');
-    await expect(card).not.toContainText('Hagia Sophia');
+    await expect(card).not.toContainText('Grand Canal');
     await expect(card.locator('.unlock-tile.building').filter({ hasText: 'University' }).locator('.unlock-art')).toBeVisible();
     for (const row of await card.locator('.unlock-tile').all()) {
       const r = (await row.boundingBox())!;
@@ -248,10 +248,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectPrimaryInView(page);
     await shot(page, size, '80h2-unlock-card-gunpowder');
-    // Coal is revealed at Industrialization; the Royal Arsenal moved to Ballistics.
+    // Coal is revealed at Industrialization; the Highland Park Ford Plant is on Replaceable Parts.
     await unlockReport(page, 'Industrialization');
     await expect(card).toContainText('Reveals Coal');
-    await expect(card).not.toContainText('Royal Arsenal');
+    await expect(card).not.toContainText('Highland Park Ford Plant');
     await expectPrimaryInView(page);
     await shot(page, size, '80e-unlock-card-longest');
     await unlockReport(page, 'Combustion');
@@ -267,10 +267,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await unlockReport(page, 'AutonomousSystems');
     await expect(card).toContainText('Reveals Silicon');
     await shot(page, size, '80k2-unlock-card-autonomous-systems');
-    await unlockReport(page, 'Cannonry');
-    await expect(card).toContainText('Royal Arsenal');
+    await unlockReport(page, 'ReplaceableParts');
+    await expect(card).toContainText('Highland Park Ford Plant');
     await unlockReport(page, 'Machinery');
-    await expect(card).toContainText('Hagia Sophia');
+    await expect(card).toContainText('Grand Canal');
     await expect(card).toContainText('+1 Production for each Workshop, Forge and Factory');
     await unlockReport(page, 'PrintingPress');
     await expect(card).toContainText('+1 Science for each Library, University and Research Lab');
@@ -280,7 +280,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(card).toContainText('Stealth Bomber');
     // The units carry their own reach, guard, intercept and supply; the upgrade path is on each unit's row, with no separate upgrade or stats rule.
     await expect(card).toContainText('Strikes 7 tiles, guards 5 · uses Silicon');
-    await expect(card).toContainText('Strikes 10 tiles; only Stealth Fighters stop it · uses Silicon');
+    await expect(card).toContainText('Strikes and scouts anywhere on the map; only Stealth Fighters stop it · uses Silicon');
     // Stealth aircraft upgrade from the Jet line since jets joined the air tree.
     await expect(card).toContainText('From Jet Fighter');
     await expect(card).toContainText('From Jet Bomber');
@@ -338,9 +338,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     state.players[0].techs = [0, 1].flatMap(eraTechs);
     await loadFixture(page, coreFixture(state), 2);
     await page.locator('.topbar .research-chip').click();
-    const crop = page.locator('dialog.tech-modal .era-card[data-tech="CropRotation"]');
+    const crop = page.locator('dialog.tech-modal[open] .tree-node[data-tech="CropRotation"]');
     await crop.scrollIntoViewIfNeeded();
-    const pair = crop.locator('.era-unlock-art.pair');
+    await crop.click();
+    const pair = page.locator('.tree-inspector .era-unlock-art.pair');
     await expect(pair.locator('img')).toHaveCount(2);
     const widths = await pair.locator('img').evaluateAll((images) => images.map((image) => image.getBoundingClientRect().width));
     expect(widths.every((width) => width >= 24)).toBe(true);
@@ -348,22 +349,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
 
-  test('Egypt skips Bronze Working: four Ancient cards, counts without it, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
+  test('Egypt starts with Bronze Working known: four Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
     test.setTimeout(150_000);
     const research = page.locator('dialog.tech-modal');
-    // Turn 1 as Egypt: Bronze Working is known from the start (it gives Egypt nothing) and is not on the screen.
+    // Egypt starts with Bronze Working known, leaving four actionable Ancient choices.
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
     await loadFixture(page, coreFixture(egypt), 2);
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();
-    await expect(research.locator('.era-current .era-card')).toHaveCount(4);
-    await expect(research.locator('.era-card[data-tech="BronzeWorking"]')).toHaveCount(0);
+    await expect(research.locator('.tree-node.available')).toHaveCount(4);
+    await expect(research.locator('.tree-node[data-tech="BronzeWorking"]')).toHaveCount(0);
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93-research-egypt-turn1');
-    await research.locator('.research-scroll').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await research.getByRole('button', { name: 'Later eras' }).click();
     await shot(page, size, '93b-research-egypt-later-eras');
     // Compare: India on turn 1 with nothing known.
     {
@@ -375,12 +376,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(india), 2);
         await shot(p, size, '94-india-topbar');
         await p.locator('.topbar .research-chip').click();
-        await expect(p.locator('dialog.tech-modal .era-current .era-card')).toHaveCount(5);
+        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(5);
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
     }
-    // Egypt's Machinery card: the Workshop/Forge/Factory Production line is gone, Hagia Sophia stays.
+    // Egypt's Machinery card: the Workshop/Forge/Factory Production line is gone, Grand Canal stays.
     {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
       try {
@@ -389,9 +390,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         mid.players[0].techs = [0, 1].flatMap(eraTechs);
         await loadFixture(p, coreFixture(mid), 2);
         await p.locator('.topbar .research-chip').click();
-        const machinery = p.locator('dialog.tech-modal .era-card[data-tech="Machinery"]');
+        const machinery = p.locator('dialog.tech-modal[open] .tree-node[data-tech="Machinery"]');
         await machinery.scrollIntoViewIfNeeded();
-        await expect(machinery).not.toContainText('Workshop, Forge and Factory');
+        await machinery.click();
+        const benefits = p.locator('.tree-inspector .benefit-ledger');
+        await expect(benefits).not.toContainText('Workshop, Forge and Factory');
+        await expect(benefits).toContainText('Hagia Sophia');
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '95-research-egypt-medieval');
       } finally { await context.close(); }
@@ -426,7 +430,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Cities & research/ }).click();
-    const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras: research in order/ });
+    const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras and prerequisites/ });
     await h.scrollIntoViewIfNeeded();
     await h.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(5, size.height / 2);

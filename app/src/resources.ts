@@ -1,11 +1,11 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName } from './data';
-import { improvementGain, improvementKindFor, improvementUpgradeYields } from './improvements';
+import { improvementGain, improvementKindFor, improvementRailwaysBonus, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, Hex, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -16,8 +16,6 @@ export interface ResourceInfo {
 }
 
 export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
-/** Core's derived `Resource` order (the enum's declaration order), which keys its BTreeMaps and breaks ties: Coal comes before Niter, Oil and Silicon. */
-export const RESOURCE_ORDER: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Oil', 'Silicon'];
 /** The strategic resources in era order (core `Resource::STRATEGIC`). */
 export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource[];
 /** Strategic resources begin in the Classical era; Ancient has no supply requirement. */
@@ -68,17 +66,8 @@ export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', '
 
 export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
 
-/** The supply a building tier uses while it stands (Forge: Iron, Factory: Coal). */
-export const buildingNeed = (b: BuildingKind): Resource | null => BUILDING_NEEDS[b] ?? null;
-
 /** The supply a unit uses while it exists (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
-
-/** The supply an upgrade from `from` adds: the target's need, when `from` lacks it. */
-export function upgradeNeed(from: UnitKind, upgradesTo: UnitKind | null | undefined): Resource | null {
-  const to = upgradesTo ? unitNeed(upgradesTo) : null;
-  return to && unitNeed(from) !== to ? to : null;
-}
 
 const YIELD_WORD: [keyof Yields, string][] = [
   ['food', 'Food'],
@@ -176,23 +165,37 @@ const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 /** A resource's worked-tile bonus (the view only lists resources the viewer knows). */
 const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_INFO[r].bonus : ZERO);
 
-/** An improved resource's bonus, with the upgrade's extra yield when the tile's owner has it. */
-function improvedTileBonus(r: Resource, upgraded: boolean): Yields {
+/** An improved resource's bonus, with the upgrade's extra yield and Railways Mine bonus when applicable. */
+function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
-  return { food: b.food + up.food, production: b.production + up.production, gold: b.gold + up.gold, science: b.science + up.science };
+  const rails = railways && improvementRailwaysBonus(r) ? 1 : 0;
+  return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
+}
+
+/** An improved non-resource terrain tile's bonus, with its upgrade and Railways Mine bonus when applicable. */
+export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, railways = false): Yields {
+  const info = IMPROVEMENT_INFO[kind];
+  const b = info.terrainBaseYields, up = upgraded ? info.terrainUpgradeYields : ZERO;
+  const rails = railways && kind === 'Mine' ? 1 : 0;
+  return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
 /**
- * Faction-adjusted terrain plus the improved resource: what a citizen working this tile earns.
+ * Faction-adjusted terrain plus any unpillaged improvement bonus: what a citizen working this tile earns.
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
  * that is the Nile's +50% Food and no Production.
  */
 export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
-  // A resource yields its bonus only once its tile is improved (and the upgrade's extra once the owner has it).
+  // An improvement yields its bonus once built and not pillaged (plus upgrade and Railways on Mines).
   const t = terrainYields(faction, tile.terrain);
-  const b = tile.resource && tile.improvement ? improvedTileBonus(tile.resource, !!tile.improvement.upgraded) : ZERO;
+  const imp = tile.improvement;
+  const b = !imp || imp.pillaged
+    ? ZERO
+    : tile.resource && imp.kind === improvementKindFor(tile.resource)
+      ? improvedTileBonus(tile.resource, !!imp.upgraded, !!imp.railways)
+      : improvedTerrainBonus(imp.kind, !!imp.upgraded, !!imp.railways);
   return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 

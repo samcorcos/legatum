@@ -53,7 +53,7 @@ it('explains population as territory and the way cities claim land', () => {
   expect(cities).toContain('filling each ring');
   expect(cities).toContain(`only works tiles within ${WORK_RADIUS} tiles`);
   expect(cities).toContain('Code of Laws');
-  expect(cities).toContain('Select a city, choose Buy a tile, then click a lit tile on the map');
+  expect(cities).toContain('Select a city, choose Buy a tile, then click a highlighted tile on the map');
   expect(cities).toContain('in any order');
   expect(cities).toContain(`A tile costs ${TILE_GOLD_BASE} Gold, plus ${TILE_GOLD_PER_TILE} Gold for each tile the city has gained`);
   expect(cities).toContain(`Tiles in the second ring cost ${tileRingPercent(2)}% of that, and tiles in the third ring ${tileRingPercent(3)}%`);
@@ -93,9 +93,8 @@ it('names every scoring category and the current-era research queue controls', (
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
-  expect(controls).toContain('Click a current-era technology to research it now, moving it to the front while keeping the rest of the queue in order');
-  expect(controls).toContain('Shift+click adds a technology to the end of the queue');
-  expect(controls).not.toMatch(/missing prerequisites first|drops the rest/);
+  expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
+  expect(controls).toContain('Shift+click researches it first');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {
@@ -252,4 +251,9 @@ it('explains Breach continuing eligibility after breaking Walls, capital/wonder 
   expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
   expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
   expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
+});
+
+it('says barbarian guns fire over terrain once camps know Steel', () => {
+  const turns = renderToStaticMarkup(<GuideContent section="turns" />);
+  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
 });

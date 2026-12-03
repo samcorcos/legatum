@@ -151,6 +151,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const eraUp = active.eraUp;
       const held = (e: KeyboardEvent) => {
         if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+        // Film and card guards can mount after this listener when the queue advances.
+        // Their ownership must not depend on capture-listener registration order.
+        if (document.querySelector('.moment-lane .et-cine')) return;
+        if (e.repeat && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if ((e.key === 'Enter' || e.key === 'Escape') && document.querySelector('.moment-lane [data-settling="true"]')) return;
         const target = e.target instanceof Element ? e.target : null;
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');

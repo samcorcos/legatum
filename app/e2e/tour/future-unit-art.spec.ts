@@ -61,13 +61,14 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     }, { id: 700 + KINDS.indexOf('HunterKiller'), hex: { q: at.q + 2, r: at.r } });
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'a3-hunter-killer-selected');
-    // The city's build list with the Hunter-Killer card.
+    // The city's build list with the Hunter-Killer: a card, or, short of Silicon, one line under the unit the city can build.
     await page.evaluate((id) => {
       const game = (window as unknown as GameWindow).legatum.getState();
       game.select({ kind: 'city', id }, true);
     }, city.id);
-    const card = page.locator('.city-panel').getByText('Hunter-Killer', { exact: true }).first();
-    await card.scrollIntoViewIfNeeded().catch(() => undefined);
+    const card = page.locator('.city-panel').locator('.production-choice[data-item="u:HunterKiller"], .unit-better[data-better="u:HunterKiller"]').first();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText('Hunter-Killer');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'a4-hunter-killer-build-card');
   });
@@ -95,10 +96,10 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     const opener = page.locator('.topbar .research-chip');
     await opener.click();
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
-    await expect(page.locator('dialog.tech-modal').getByTestId('research-objectives')).not.toHaveClass(/\bno-obj\b/);
     // Both cards sit side by side in the Future era's row, so one shot shows them both.
-    for (const tech of FUTURE_TECHS) await expect(page.locator(`dialog.tech-modal .era-card[data-tech="${tech}"]`)).toBeVisible();
-    await page.locator('dialog.tech-modal .era-card[data-tech="Robotics"]').scrollIntoViewIfNeeded();
+    for (const tech of FUTURE_TECHS) await expect(page.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`)).toBeVisible();
+    await page.locator('dialog.tech-modal[open] .tree-node[data-tech="Robotics"]').click();
+    await expect(page.locator('.tree-inspector .benefit-ledger')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'b-research-future-cards');
     await page.keyboard.press('Escape');

@@ -9,6 +9,7 @@ import { withV2 } from '../../src/test/vpV2Fixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { endPlanning } from '../turnActions';
+import { AUTOMATION_NO_CHOICE } from '../../src/automation';
 
 // Headless Chromium normally hides scrollbars; review captures must show the real scroll affordance.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -32,7 +33,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
-  await page.getByRole('combobox', { name: /^Automate / }).selectOption('Science');
+  await page.getByRole('button', { name: /^Automate / }).click();
   await page.evaluate((id) => {
     const store = (window as unknown as GameWindow).legatum;
     const s = store.getState();
@@ -41,7 +42,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
   }, own);
   await endPlanning(page);
   await expect(page.locator('.seatbar .cta.todo')).toContainText('Choose production');
-  await expect(page.locator('.seatbar .cta.todo')).toContainText("Nothing here fits its automation focus");
+  await expect(page.locator('.seatbar .cta.todo')).toContainText(AUTOMATION_NO_CHOICE);
   await page.mouse.move(size.width - 1, 1);
   await shot(page, size, 'delegated-no-choice-ready');
 });

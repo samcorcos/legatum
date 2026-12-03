@@ -133,34 +133,4 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80d-score-ledger-hold');
   });
-
-  test('held Heir: another empire scores Byzantium’s goal', async ({ page }) => {
-    await openLateRace(page);
-    const names = await page.evaluate(() => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
-      const of = v.players.find((p) => p.faction === 'Byzantium' && p.alive)!, holder = v.players.find((p) => p.id !== of.id && p.alive)!;
-      for (const p of v.players) {
-        const had = p.vp_sources.some(([source]) => source.kind === 'FactionGoal' && source.of === of.id);
-        if (had) {
-          p.vp_sources = p.vp_sources.filter(([source]) => source.kind !== 'FactionGoal' || source.of !== of.id);
-          p.vp -= 2;
-          v.standings.find((r) => r.members.includes(p.id))!.vp -= 2;
-        }
-      }
-      holder.vp += 2; holder.vp_sources.push([{ kind: 'FactionGoal', of: of.id }, 2]);
-      v.standings.find((r) => r.members.includes(holder.id))!.vp += 2;
-      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-      return { of: of.id, holder: holder.id };
-    });
-    const sheet = await openLedger(page);
-    const goal = sheet.locator('.sl-row.k-heldGoal');
-    await expect(goal.locator('.sl-token-of')).toHaveCount(1);
-    await expect(goal.locator('.sl-token[aria-label*="The Heir to the Throne"]')).toHaveCount(1);
-    await fitLedger(page, size.height);
-    await goal.locator('button').click();
-    await expect(sheet.locator('#sl-detail-held-goal')).toContainText('Held by');
-    await page.mouse.move(4, size.height / 2);
-    await shot(page, size, '80e-score-ledger-held-heir');
-    expect(names.holder).not.toBe(names.of);
-  });
 });

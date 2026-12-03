@@ -4,7 +4,7 @@
 import { capitalMark } from '../capitalMark';
 import { goalCities } from '../goalCities';
 import type { Hex, PlayerId, PlayerView, Terrain, UnitKind } from '../types';
-import { DIRECTIONS, edgeCorners, fromOffset, hexAt, hexCorner, hexToPixel, neighbor, pixelToHex, tileIndex, toOffset } from '../hex';
+import { DIRECTIONS, edgeCorners, hexAt, hexCorner, hexToPixel, neighbor, tileIndex } from '../hex';
 import { HEX_SIZE, worldBounds } from './render';
 import { CAPITAL_GILT } from './sprites';
 import type { MapStyle } from './style';
@@ -39,8 +39,6 @@ export interface MiniUnit {
   mine: boolean;
   /** Scouts and units on Explore: drawn so the player can find them at a glance. */
   scout: boolean;
-  /** Byzantium's Heir: public wherever he stands, so he is always on the minimap, ringed in gilt. */
-  heir: boolean;
 }
 
 /** Explored tiles only. Unexplored tiles are left out entirely. */
@@ -68,17 +66,16 @@ export function minimapCities(view: PlayerView): MiniCity[] {
     });
 }
 
-/** The viewer's own units, plus other empires' units standing on tiles in sight this turn, plus every Heir (his position is public). */
+/** The viewer's own units, plus other empires' units standing on tiles in sight this turn. */
 export function minimapUnits(view: PlayerView): MiniUnit[] {
   return view.units
-    .filter((u) => u.owner === view.me || u.heir_of != null || !!tileOf(view, u.pos)?.visible)
+    .filter((u) => u.owner === view.me || !!tileOf(view, u.pos)?.visible)
     .map((u) => ({
       hex: u.pos,
       owner: u.owner,
       kind: u.kind,
       mine: u.owner === view.me,
       scout: u.owner === view.me && (u.kind === 'Scout' || u.automation === 'Explore'),
-      heir: u.heir_of != null,
     }));
 }
 
@@ -90,8 +87,6 @@ export interface MinimapLayout {
   /** Minimap size in CSS px (the map's aspect ratio, inside the box). */
   w: number;
   h: number;
-  cols: number;
-  rows: number;
 }
 
 /**
@@ -102,7 +97,7 @@ export function minimapLayout(view: Pick<PlayerView, 'width' | 'height'>, maxW: 
   const b = worldBounds(view as PlayerView);
   const ww = b.maxX - b.minX, wh = b.maxY - b.minY;
   const scale = Math.min(maxW / ww, maxH / wh);
-  return { scale, minX: b.minX, minY: b.minY, w: Math.round(ww * scale), h: Math.round(wh * scale), cols: view.width, rows: view.height };
+  return { scale, minX: b.minX, minY: b.minY, w: Math.round(ww * scale), h: Math.round(wh * scale) };
 }
 
 export function worldToMini(l: MinimapLayout, x: number, y: number) {
@@ -111,13 +106,6 @@ export function worldToMini(l: MinimapLayout, x: number, y: number) {
 
 export function miniToWorld(l: MinimapLayout, mx: number, my: number) {
   return { x: mx / l.scale + l.minX, y: my / l.scale + l.minY };
-}
-
-/** The map hex under a minimap point, clamped onto the map (a click on the margin picks the edge tile). */
-export function miniToHex(l: MinimapLayout, mx: number, my: number): Hex {
-  const w = miniToWorld(l, Math.max(0, Math.min(l.w, mx)), Math.max(0, Math.min(l.h, my)));
-  const [c, r] = toOffset(pixelToHex(w.x, w.y, HEX_SIZE));
-  return fromOffset(Math.max(0, Math.min(l.cols - 1, c)), Math.max(0, Math.min(l.rows - 1, r)));
 }
 
 /** The main map's visible area on the minimap, in minimap CSS px (may extend past its edges). */
@@ -237,8 +225,6 @@ export function drawMinimapOverlay(
   // Foreign units first, then own units, then cities on top, then your scouts above all.
   for (const u of units) if (!u.mine) { const p = at(u.hex); dot(p.x, p.y, 2.2, color(u.owner), ink.dark, 1); }
   for (const u of units) if (u.mine && !u.scout) { const p = at(u.hex); dot(p.x, p.y, 2.8, color(u.owner), ink.light, 1.3); }
-  // The Heir: whoever holds him, wherever he is (fog included), a gilt ring round the holder's dot.
-  for (const u of units) if (u.heir) { const p = at(u.hex); dot(p.x, p.y, 5.4, 'rgba(0,0,0,0)', ink.dark, 3.4); dot(p.x, p.y, 5.4, 'rgba(0,0,0,0)', CAPITAL_GILT, 1.8); dot(p.x, p.y, 2.6, color(u.owner), ink.dark, 1); }
   for (const c of minimapCities(view)) {
     const p = at(c.hex);
     const size = c.capital ? 4.6 : 3.6;
@@ -279,7 +265,7 @@ export function drawMinimapOverlay(
       ctx.setLineDash([]);
     }
   }
-  // Rome's Colonia and Egypt's tomb: public wherever they stand (fog and unexplored land included), a gilt ring like the Heir's
+  // Rome's Colonia and Egypt's tomb: public wherever they stand (fog and unexplored land included), a gilt ring
   // round the holder's square.
   const known = new Set(minimapCities(view).map((c) => c.id));
   for (const g of goalCities(view)) {

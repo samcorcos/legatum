@@ -1,0 +1,6 @@
+## 2026-12-02: AI orders the engine refused, and how to count them
+
+- A spy brain that runs `legatum_core::validate_orders` on each turn's AI orders and collects the engine's `OrderFailed` events finds orders the AI plans but the engine refuses. Unit tests miss these because each pass looks valid on its own. Over 200 mixed-difficulty games on master (2026-12-02), the AI ordered 81 shots at tiles out of sight, 19 rebases for planes that already had an order and 13 aircraft upgrades with no Silicon to spare. The fixes below bring all three to 0.
+- An aircraft upgrade goes to the newest researched form, not the next step: `AircraftView::upgrade_options[0].to`. A Biplane with Stealth Technology becomes a Stealth Fighter, which needs Silicon, so the AI must check that supply, not the Fighter's Oil. Several planes also share one spare, so each upgrade must take its share.
+- An aircraft has one order a turn. A Rebase after an upgrade or strike is refused, including the evacuation from a base about to fall. Drop the first order to evacuate.
+- `PlayerView::units` also lists next turn's attackers on tiles the team cannot see. Every shot needs a visible target tile: ground fire, air strikes, and an opportunity strike's shot at a remembered city.

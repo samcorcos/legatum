@@ -392,7 +392,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Scouts and the AI (2026-10-06):** Scouts are free, so the AI never disbands one for upkeep;
   a Scout with no frontier left holds (`civilians.rs::plan_scouts`).
 - **Ranged fire (every scripted difficulty, 2026-10-03)**: targets are ranked by value, not by
-  unit type (`military.rs::best_shot`). A unit shot is worth the threat it removes:
+  unit type (`military.rs::best_shot`), among targets on tiles the team can see (the view also
+  lists next turn's attackers on tiles out of sight; an opportunity strike's shot at a
+  remembered city waits until it is in sight too). A unit shot is worth the threat it removes:
   `tactics.rs::enemy_threat` is the target's best expected hit on one of our units or cities in
   its reach next turn, plus the city's full HP (200) when its melee attack could capture that
   city; `shot_value` multiplies it by `removed_share` (the kill chance plus half the surviving

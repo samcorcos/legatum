@@ -3,7 +3,7 @@
 // filled for what you have and empty for what is still open, with one line on how to win the next one.
 // Public facts and your own view only. Everything here reads the view; nothing here is a rule.
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
-import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { cardNameAndAsk } from '../ageCards';
 import { eraObjectivesFor } from '../eraObjectives';
@@ -212,9 +212,9 @@ function wonderLine(view: PlayerView): SheetLine {
     ...(openBox ? [openBox] : []),
   ];
   const how = ownBuilt ? 'Capture a rival’s wonder'
-    : building ? `Building the ${BUILDING_NAME[building.building!]}${building.turns != null ? `: ${plural(building.turns, 'turn')} left` : ''}`
+    : building ? `Building ${theName(BUILDING_NAME[building.building!])}${building.turns != null ? `: ${plural(building.turns, 'turn')} left` : ''}`
     : open.length ? `Build the ${or(open.slice(0, 2).map((b) => BUILDING_NAME[b]))}`
-    : later.length ? `Next: the ${BUILDING_NAME[later[0]]} (needs ${TECH_NAME[BUILDING_STATS[later[0]].requires as never]})`
+    : later.length ? `Next: ${theName(BUILDING_NAME[later[0]])} (needs ${TECH_NAME[BUILDING_STATS[later[0]].requires as never]})`
     : 'Every world wonder is built';
   const keep = heldNames.length ? `You hold the ${and(heldNames)}: lose its city and you lose its 2 VP.` : '';
   const detail = ownBuilt

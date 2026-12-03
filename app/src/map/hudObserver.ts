@@ -7,7 +7,7 @@ export function observeHudLayout(
   wrap: HTMLElement,
   panelSelector: string,
   sample: () => void,
-  ignoreSelector = '.map-compass, .map3d-flat-chip',
+  ignoreSelector = '.map-compass',
 ): () => void {
   const root = wrap.closest('.game') ?? wrap;
   const observed = new Set<Element>();

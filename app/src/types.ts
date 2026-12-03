@@ -26,7 +26,7 @@ export type Terrain =
 
 export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome';
 export type UnitKind =
-  | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman' | 'HeirToTheThrone'
+  | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
   | 'Rifleman' | 'Infantry' | 'HunterKiller' | 'StealthFighter' | 'StealthBomber'
   | 'FieldCannon' | 'Artillery' | 'CombatDrone'
@@ -91,19 +91,22 @@ export type BuildingKind =
   | 'Factory'
   | 'UpgradeWalls'
   | 'GreatLibrary'
-  | 'Pyramids'
-  | 'HagiaSophia'
-  | 'EiffelTower'
-  | 'IterFusionReactor'
-  | 'RoyalArsenal'
-  | 'GrandBazaar'
+  | 'MaribDam'
+  | 'GrandCanal'
+  | 'HighlandParkFordPlant'
+  | 'Fab18'
+  | 'SuezCanal'
+  | 'VenetianArsenal'
   | 'ResearchLab'
   | 'YamRelayStation'
   | 'ImperialDiwan'
   | 'Roadworks'
   | 'StockExchange'
   | 'Supermarket'
-  | 'AirDefence';
+  | 'AirDefence'
+  | 'WallsOfConstantinople'
+  | 'BletchleyPark'
+  | 'KennedySpaceCenter';
 /** Declaration order is research order: five per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =
@@ -159,11 +162,11 @@ export type ProductionItem =
   | { kind: 'Building'; building: BuildingKind }
   | { kind: 'Wonder'; building: BuildingKind; tile: Hex }
   | { kind: 'Project'; project: 'Gold' | 'Science' | 'Food' | 'Grow' }
-  /** Improve one owned, worked resource tile (core `improvements`); `improvement` matches the tile's resource. */
+  /** Improve one owned, worked tile (core `improvements`). */
   | { kind: 'Improvement'; improvement: ImprovementKind; tile: Hex };
 
 /** A tile improvement (core `ImprovementKind`); it upgrades by itself with technology. */
-export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
+export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
 
 export interface Yields {
   food: number;
@@ -222,6 +225,7 @@ export interface TileView {
 interface TileImprovement {
   kind: ImprovementKind;
   upgraded?: boolean;
+  railways?: boolean;
   pillaged?: boolean;
 }
 
@@ -235,7 +239,7 @@ export interface PillagePreview {
 /** What building an improvement does, shown with its production option. */
 export interface ImprovementPreview {
   tile: Hex;
-  resource: Resource;
+  resource?: Resource | null;
   /** What the tile gains when built (or repaired), at the owner's current technology. */
   gain: Yields;
   /** True when this item repairs a pillaged improvement (half Production/Gold cost). */
@@ -346,8 +350,6 @@ export interface UnitView {
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
-  /** An Heir only (public): the Byzantium empire whose goal he carries, whoever holds him now. */
-  heir_of?: PlayerId | null;
   /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
   pillage?: PillagePreview | null;
 }
@@ -534,6 +536,10 @@ export interface CityView {
   construction?: { building: BuildingKind; tile: Hex; stage: number; progress: number } | null;
   /** The city is building Walls: public, including through fog, like a wonder site. */
   walls_building?: boolean;
+  /** The Walls of Constantinople stand here (public, like a wonder): a bigger Walls bar that recovers on its own. */
+  constantinople_walls?: boolean;
+  /** The Walls of Constantinople under construction here (public through fog): 1 footings, 2 half built, 3 nearly done. */
+  constantinople_walls_stage?: number;
   visible: boolean;
   detail: CityDetail | null;
 }
@@ -542,7 +548,7 @@ export interface CityView {
 export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Heir' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
+export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
 
 export interface PlayerPublic {
   id: PlayerId;
@@ -623,8 +629,16 @@ export interface TechOption {
   turns: number | null;
   /** 0-based era the technology belongs to. */
   era: number;
-  /** Unknown and in the empire's current era: the strict gate. */
+  /** Unknown and all direct prerequisites and older-era foundations (`era - 2` and earlier) are met. */
   researchable: boolean;
+  /** Direct prerequisite technologies required before researching this technology. */
+  prerequisites?: TechId[];
+  /** Direct prerequisites not yet known by this empire. */
+  missing_prerequisites?: TechId[];
+  /** 0-based foundation era (`era - 2`) that must be complete (along with earlier eras), or null for Ancient/Classical. */
+  foundation_era?: number | null;
+  /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
+  missing_foundations?: TechId[];
   income_change?: YieldSource[];
   /** Other living empires that know it (its diffusion discount). */
   known_by: number;
@@ -663,7 +677,7 @@ export interface ScheduleSlot {
 }
 export interface ResearchView {
   science_conversion?: 'Gold' | 'Food' | 'Production';
-  /** The empire's current era, 0 (Ancient) to 6 (Future). Only this era's technologies can be researched. */
+  /** The empire's current era (first era with an unknown technology), 0 (Ancient) to 8 (Future). */
   era: number;
   era_name: string;
   era_total: number;
@@ -1050,9 +1064,8 @@ export interface PlayerView {
   great_works?: GreatWorkView[];
   /** Byzantium's Buy a city (core `buy_city::buy_views`): a Byzantine viewer gets every known rival city with its own refusal; any other viewer gets the cities a met Byzantium could buy now, and its own cities that touch Byzantine land. Absent with the rule off. */
   city_buys?: CityBuyView[];
-  /** Every running city offer the viewer may know of (core `buy_city::offer_views`). */
-  city_offers?: CityOfferView[];
-  /** Each living Byzantium's capital and Heir refuge, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
+  cities_bought?: number;
+  /** Each living Byzantium's capital, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
   byzantine_capitals?: CapitalFallView[];
   standings: TeamStanding[];
   winner: TeamId | null;
@@ -1073,9 +1086,9 @@ export interface CityBuyView {
   price: number;
   /** Every line of the price; the parts sum to `price`. */
   breakdown: Breakdown;
-  /** Why the buyer cannot make the offer now; absent when it can. */
+  /** Why the buyer cannot buy the city now; absent when it can. */
   blocker?: string | null;
-  /** The price's first step (base, population, buildings); an offer keeps it. */
+  /** The price's first step (base, population, buildings). */
   base_price?: number;
   /** The full Gold price of its buildings (Walls left out). */
   buildings_gold?: number;
@@ -1083,54 +1096,16 @@ export interface CityBuyView {
   holds_goal?: boolean;
   /** Armed units of the owner's team in or next to it now. */
   guards?: number;
-  /** The buyer's own view: Gold it lacks for the price when only its treasury blocks the offer. */
+  /** The buyer's own view: Gold it lacks for the price when only its treasury blocks the purchase. */
   short_of_gold?: number;
-  /** The most the buyer may offer (core `MAX_BID_PERCENT` of the price). */
-  max_bid?: number;
-  /** The buyer's own view: the bid choices, each with what stops it. */
-  bids?: BidView[];
 }
 
-/** One bid choice on a city (core `buy_city::BidView`). */
-export interface BidView {
-  /** Percent of the price (100 is the price). */
-  percent: number;
-  gold: number;
-  /** More military units in or next to the city that would lift its price above this bid. */
-  guards_to_stop: number;
-  /** More Walls levels that would; absent when Walls alone cannot. */
-  walls_to_stop?: number | null;
-}
-
-/** A running offer (core `buy_city::CityOfferView`). */
-export interface CityOfferView {
-  city: CityId;
-  buyer: PlayerId;
-  seller: PlayerId;
-  /** The Gold held for the sale. */
-  escrow: number;
-  /** The city changes hands at the end of this turn. */
-  ends_turn: number;
-  /** Turn ends left before the sale, counting this one (1 on the last turn). */
-  turns_left: number;
-  /** The offer's price now; the offer fails at the end of a turn on which it is above `escrow`. */
-  price_now: number;
-  /** More military units in or next to the city that would lift `price_now` above `escrow` (0: already above). */
-  guards_to_stop?: number;
-  /** More Walls levels that would; absent when Walls alone cannot. */
-  walls_to_stop?: number | null;
-}
-
-/** A Byzantium's capital and Heir refuge (core `buy_city::CapitalFallView`). */
+/** A Byzantium's capital (core `buy_city::CapitalFallView`). */
 export interface CapitalFallView {
   player: PlayerId;
-  /** Take it and you take every Byzantine city, unless `refuge`. */
+  /** Take it and you take every Byzantine city. */
   capital: CityId | null;
-  /** The other Byzantine city the Heir stands in now, which would become the capital. */
-  refuge?: CityId | null;
 }
-
-export type OfferOutcome = 'Sold' | 'Cancelled' | 'Failed';
 
 // ---- history.rs ----
 
@@ -1156,6 +1131,10 @@ export interface EmpireHistory {
   techs: number[];
   /** 1-based era; absent for history recovered from an older save's archive. */
   era?: number[];
+  /** Production all cities made that turn; absent for a game recorded before it was kept. */
+  production?: number[];
+  /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
+  territory?: number[];
 }
 
 export type Chronicle =
@@ -1224,9 +1203,8 @@ export type Order =
   | { type: 'Action'; action: GameAction }
   /** Give Gold to a living teammate (core `rules::gifts`): it moves after this turn's purchases, capped at the Gold left then. */
   | { type: 'GiveGold'; to: PlayerId; amount: number }
-  /** Byzantium only: offer to buy a rival's city (core `buy_city`). The price leaves the treasury into escrow; the city changes hands after 3 turns unless the offer is stopped. */
-  /** `gold`: the offer, from the price up to 300% of it; absent or 0 offers the price. */
-  | { type: 'BuyCity'; city: CityId; gold?: number };
+  /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
+  | { type: 'BuyCity'; city: CityId };
 
 /**
  * A one-time empire action (core `orders::Action`, serde tag "action"). One order carries them
@@ -1285,16 +1263,10 @@ export type Event =
   | { type: 'CallToArms'; call: WarCall }
   | { type: 'CallAnswered'; call: WarCall; joined: boolean; effective_turn: number }
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
-  /** Byzantium's Heir was born in `city` (public: every empire is told, and his position is public from then on). */
-  | { type: 'HeirBorn'; city: CityId; owner: PlayerId; city_name: string; at: Hex }
-  /** Byzantium made an offer for a rival's city: `escrow` Gold is held and the city changes hands at the end of turn `ends_turn` unless the offer is stopped. */
-  | { type: 'CityOfferMade'; city: CityId; buyer: PlayerId; seller: PlayerId; escrow: number; price?: number; guards_to_stop?: number; ends_turn: number }
-  /** An offer ended: sold (`paid` to the seller), cancelled (`refund` in full) or failed on a price rise (`refund` minus the lost `fee`). */
-  | { type: 'CityOfferEnded'; city: CityId; buyer: PlayerId; seller: PlayerId; outcome: OfferOutcome; paid?: number; refund?: number; fee?: number; reason: string }
+  /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
+  | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
   /** The fall of Constantinople: `captor` took Byzantium's capital and with it every city in `cities`. */
   | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
-  /** `captor` took Byzantium's capital, but its Heir stood in `refuge`, which became the capital. */
-  | { type: 'HeirRefuge'; player: PlayerId; captor: PlayerId; capital: CityId; refuge: CityId }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }
   | { type: 'BordersOpened'; a: TeamId; b: TeamId; effective_turn: number }

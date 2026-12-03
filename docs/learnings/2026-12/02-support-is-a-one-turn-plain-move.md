@@ -1,0 +1,7 @@
+## 2026-12-02: Supporting a city is a one-turn plain move, invisible in the UI until taught
+
+- Supported defence (combat.md "Supported defence") has no order of its own. A melee unit supports its own held city by ordering a plain move into it. The move resolves as support only in a round in which an enemy attacks the city tile.
+- On a quiet turn the move is an ordinary step into a tile your own unit holds. It bounces with the friend-block reason ("blocked by ..., which did not move") and keeps its destination. The second quiet turn in a row trips `MOVE_BLOCKED_STOP_TURNS` (2): the order stops and the unit asks for orders. Support therefore has to be re-ordered each turn the city can be struck, and teaching it once is not enough. The advisor's support tip skips the tip rationing for that reason.
+- Before this change the player had no way to discover it: the map hover over your own garrisoned city shows a selection ring, the tile card's reinforcement note returned null for a garrisoned city, the report called a quiet-turn support "blocked", and the Guide never mentioned support. On touch, a tap on a tile with your own unit selects that unit, so support needs Move or attack first.
+- Chokepoints: support exists only for cities. Holding a field tile the same way would be a new rule.
+- During a war, Hard supports only when 3 or more visible enemy melee units can strike the city this turn (`hard_defense.rs::supported_defence_orders`), so an advisor gated on the Hard plan is quiet against one or two attackers.

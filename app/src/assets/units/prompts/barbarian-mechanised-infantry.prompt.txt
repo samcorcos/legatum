@@ -1,0 +1,5 @@
+Model: Gemini image generation (Antigravity generate_image), 2026-12-02
+Reference: barb_mech_inf_v5 (targeted edit removing radiator header oval and warming base disc) + barbarian-spearman-256.png
+Pipeline: base warm-cream despill + tools/art/unit-art.py --edge-key
+
+Edit the tall narrow riveted 1930s improvised armoured lorry with roof gunner on a completely flat uniform saturated pure magenta (#FF00FF) studio background. Keep the EXACT same vehicle, gunner, flat cap, red neckerchief, bolted iron gun shield, and pose. Make ONLY two targeted fixes: (1) completely remove the small raised oval medallion/badge at the top center of the front radiator grille frame — replace that top radiator header bar with completely flat, plain, unmarked rusted iron slats with NO oval, NO emblem, and NO raised shape of any kind; (2) recolour the round stone miniature base disc to match the exact warm sandy-cream tan stone colour of the second attached reference image (zero pink or magenta bounce light anywhere on the stone disc or under the wheels). Keep all other details identical.

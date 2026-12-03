@@ -188,7 +188,7 @@ describe('validate', () => {
     expect(c.validate(0, [{ type: 'MoveUnit', unit: spearman.id, to: { q: 500, r: 500 } }])[0].message).toMatch(/off the map/);
     expect(c.validate(0, [{ type: 'RangedAttack', unit: spearman.id, target: dest }])[0].message).toMatch(/no ranged/);
     expect(c.validate(0, [{ type: 'UpgradeUnit', unit: spearman.id }])).toHaveLength(1);
-    expect(c.validate(0, [{ type: 'SetResearch', tech: 'Mathematics' }])[0].message).toBe('Mathematics is in the Classical era: finish the Ancient era first');
+    expect(c.validate(0, [{ type: 'SetResearch', tech: 'Mathematics' }])[0].message).toBe('Mathematics requires Writing, Irrigation');
     expect(c.validate(0, [{ type: 'SetResearch', tech: 'BronzeWorking' }])).toEqual([]);
     expect(c.validate(0, [{ type: 'BuyItem', city: 999, item: { kind: 'Unit', unit: 'Spearman' } }])).toHaveLength(1);
   });

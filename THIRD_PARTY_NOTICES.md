@@ -1,6 +1,6 @@
 # Third-party notices
 
-Legatum's own code is MIT (`LICENSE`) and its art is CC BY 4.0 (`LICENSE-ART`), except the 3D map's unit models (CC BY-SA 3.0) and its CC0 trees and textures (see Art below). It builds on the open-source
+Legatum's own code is MIT (`LICENSE`) and its art is CC BY 4.0 (`LICENSE-ART`). It builds on the open-source
 components below, each under its own licence. Last audited 2026-11-22 with `cargo metadata` on the Cargo workspace
 and the licence fields of `app/package-lock.json`. No dependency is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository.
@@ -42,7 +42,6 @@ Shipped in the web build:
 | --- | --- | --- |
 | `react`, `react-dom`, `scheduler` | MIT | Meta Platforms, Inc. and affiliates |
 | `zustand` | MIT | 2019 Paul Henschel |
-| `three` (three.js, the opt-in 3D map; a lazy chunk loaded only when the 3D map is switched on) | MIT | 2010-2024 three.js authors |
 | `@fontsource/cormorant` (the Cormorant typeface) | SIL Open Font License 1.1 | 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) |
 | `@fontsource/libre-franklin` (the Libre Franklin typeface) | SIL Open Font License 1.1 | 2020 The Libre Franklin Project Authors (github.com/googlefonts/Libre-Franklin) |
 
@@ -55,7 +54,7 @@ in this repository. The OFL requires the copyright notice and licence text to tr
 packages include them (`LICENSE` in each package); a distributed build must carry them too (see "Notices in
 distributed builds").
 
-Development-only tools (the three.js type declarations, Vite, Vitest, Playwright, TypeScript, Testing Library, happy-dom, fake-indexeddb and their dependencies) are not distributed with the game. Their licences are MIT (75 packages in all, including
+Development-only tools (Vite, Vitest, Playwright, TypeScript, Testing Library, happy-dom, fake-indexeddb and their dependencies) are not distributed with the game. Their licences are MIT (75 packages in all, including
 the shipped ones), MPL-2.0 (12), Apache-2.0 (8), OFL-1.1 (2, the fonts above),
 BSD-2-Clause (1), BSD-3-Clause (1) and ISC (1). The MPL-2.0 packages are `lightningcss` and its eleven platform
 binaries, pulled in by Vite, unmodified and build-time only.
@@ -120,29 +119,8 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
 
 ## Art
 
-The 2D art is AI-generated and is licensed as described in `LICENSE-ART`. Real landmarks and historical peoples are
+The art is AI-generated and is licensed as described in `LICENSE-ART`. Real landmarks and historical peoples are
 shown in generated illustrations; no photographs are used.
-
-The 3D map's unit models (`app/public/models/units/`) are third-party art adapted for Legatum and are licensed under
-CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), as `LICENSE-ART` says:
-
-- **Spearman** (`spearman.glb`): "Hoplite Warrior" by Casey DeDore (Sketchfab,
-  https://sketchfab.com/3d-models/hoplite-warrior-62d5291dd0454cb28a29a37056a59013), CC BY 4.0; helmet "PBR
-  Corinthian Helmet" by timothyhsu (Sketchfab, https://sketchfab.com/3d-models/793a3eb779454e8db5552ac934f20098),
-  CC BY 4.0; skeleton and
-  animations from 0 A.D., Copyright Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0. Refitted,
-  re-skinned, re-textured and given a team-colour mask for Legatum; the details are in
-  `app/public/models/units/PROVENANCE-spearman.md`.
-
-The 3D map's trees, rock surface and water normal maps are third-party files under CC0 1.0 (no attribution
-required; courtesy credit is given), kept apart from the CC BY-SA 3.0 unit models:
-
-- **Trees** (`app/public/models/trees/*.glb`, seven files): Kenney, Nature Kit (https://kenney.nl/assets/nature-kit).
-  Source and mirror in `app/public/models/PROVENANCE-trees.md`.
-- **Rock surface** (`app/public/textures/map3d/rock-strata.webp`): "Rock 06" by Rob Tuytel, Poly Haven
-  (https://polyhaven.com/a/rock_06), resized and WebP encoded. `app/public/textures/PROVENANCE-rock.md`.
-- **Water normals** (`app/public/textures/map3d/ocean-normal.webp`, `wave-normal.webp`): Procedural Texture
-  Online, Ocean Normal Map and Wave Normal Map, resized and WebP encoded. `app/public/textures/PROVENANCE-water.md`.
 
 ## Notices in distributed builds
 

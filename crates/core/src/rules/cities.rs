@@ -272,13 +272,10 @@ fn check_order(
         Order::SetResearch { tech } if !economy::tech_available(state, player, tech) => {
             return Err(if p.techs.contains(&tech) {
                 format!("{} is already researched", data::tech_name(tech))
+            } else if let Some(blocker) = crate::eras::research_blocker(&p.techs, tech) {
+                crate::eras::blocker_message(tech, &blocker, false)
             } else {
-                format!(
-                    "{} is in the {} era: finish the {} era first",
-                    data::tech_name(tech),
-                    crate::eras::era_name(crate::eras::era_of_tech(tech)),
-                    crate::eras::era_name(crate::eras::current_era(&p.techs))
-                )
+                format!("{} is not available to research", data::tech_name(tech))
             });
         }
         Order::SetResearchQueue { ref techs } => {
@@ -293,12 +290,8 @@ fn check_order(
                         "{name} appears more than once in the research queue"
                     ));
                 }
-                if let Some(open) = crate::eras::queue_gap(&p.techs, techs, i) {
-                    return Err(format!(
-                        "{name} is in the {} era: queue the rest of the {} era before it",
-                        crate::eras::era_name(crate::eras::era_of_tech(*tech)),
-                        crate::eras::era_name(open)
-                    ));
+                if let Some(blocker) = crate::eras::queue_blocker(&p.techs, techs, i) {
+                    return Err(crate::eras::blocker_message(*tech, &blocker, true));
                 }
             }
         }
@@ -335,6 +328,7 @@ fn apply_order(
                     t.city = None;
                     t.owner = None;
                     t.improved = false;
+                    t.terrain_improvement = None;
                     t.pillaged = false;
                     t.landmark = None;
                 }
@@ -1340,8 +1334,11 @@ pub(crate) fn found_city_at(
             t.owner = Some(owner);
             t.city = Some(id);
             // A city on an improved tile replaces the improvement.
-            t.improved &= h != pos;
-            t.pillaged &= h != pos;
+            if h == pos {
+                t.improved = false;
+                t.terrain_improvement = None;
+                t.pillaged = false;
+            }
         }
     }
     events.push(Event::CityFounded {
@@ -1408,6 +1405,15 @@ fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> 
 /// A city in resistance produces nothing; its counter ticks down at the end of
 /// `process_borders`.
 pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
+    process_cities_recorded(state, events);
+}
+
+/// `process_cities`, returning the Production each empire's cities made this turn (from the same
+/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
+pub(crate) fn process_cities_recorded(
+    state: &mut GameState,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
@@ -1420,6 +1426,14 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
         .values()
         .map(|c| (c.id, economy::city_totals(state, c)))
         .collect();
+    let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
+    for (id, y) in &yields {
+        let c = &state.cities[id];
+        if c.resistance == 0 {
+            let total = production.entry(c.owner).or_default();
+            *total = total.saturating_add(y.production.max(0));
+        }
+    }
 
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];
@@ -1549,6 +1563,68 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
     crate::scoring::refresh_decadence(state);
 
     heal_cities(state);
+    constantinople_walls_turn(state);
+    production
+}
+
+/// The Walls level the Walls of Constantinople keep for `owner`: its era's cap (Ancient I ..
+/// Future IX), the most an ordinary Upgrade Walls could reach.
+pub fn constantinople_walls_level(state: &GameState, owner: PlayerId) -> u8 {
+    (state.era_of(owner) + 1).min(data::MAX_WALL_TIER)
+}
+
+/// Whether the Walls of Constantinople in `c` recover this turn: the city was not hit this turn
+/// or in the `CONSTANTINOPLE_WALLS_QUIET_TURNS - 1` turns before it (`City::last_attacked_turn`,
+/// set by any attack that damages its Walls or HP: a shot, a melee attack or an air strike).
+pub fn constantinople_walls_quiet(state: &GameState, c: &City) -> bool {
+    c.last_attacked_turn
+        .is_none_or(|t| t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS <= state.turn)
+}
+
+/// The Walls of Constantinople at the end of each turn (rules 81, #487), after city healing:
+/// - **Era:** standing Walls rise to the owner's era level (`constantinople_walls_level`). A full
+///   bar stays full; a damaged one keeps its current strength (the new levels arrive as damage),
+///   so an era change never repairs it.
+/// - **Recovery:** once the city has gone two turns without a hit (`constantinople_walls_quiet`),
+///   the bar regains `CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` of its full size each turn. Breached
+///   Walls (knocked down, level 0) rise again at the era's level holding that much.
+fn constantinople_walls_turn(state: &mut GameState) {
+    use crate::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT as RECOVERY;
+    let ids: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| c.has_constantinople_walls())
+        .map(|c| c.id)
+        .collect();
+    for id in ids {
+        let c = &state.cities[&id];
+        let level = constantinople_walls_level(state, c.owner);
+        let quiet = constantinople_walls_quiet(state, c);
+        let c = state.cities.get_mut(&id).expect("city exists");
+        if c.wall_tier() == 0 {
+            if quiet {
+                economy::install_building(c, BuildingKind::Walls);
+                c.walls_level = level;
+                let max = c.walls_max_hp();
+                c.walls_damage = max - max * RECOVERY / 100;
+                c.walls_breached_by = None;
+            }
+            continue;
+        }
+        if c.wall_tier() < level {
+            let before = c.walls_max_hp();
+            c.walls_level = level;
+            c.buildings.remove(&BuildingKind::Castle);
+            c.buildings.remove(&BuildingKind::StarFort);
+            if c.walls_damage > 0 {
+                c.walls_damage += c.walls_max_hp() - before;
+            }
+        }
+        if quiet && c.walls_damage > 0 {
+            let max = c.walls_max_hp();
+            c.walls_damage = (c.walls_damage - max * RECOVERY / 100).max(0);
+        }
+    }
 }
 
 /// The order cities produce in this phase: by city id, except that cities about to finish the
@@ -1767,9 +1843,6 @@ fn complete_item(
             if unit == UnitKind::Settler && c.population < SETTLER_MIN_POP {
                 return false;
             }
-            if unit == UnitKind::HeirToTheThrone && crate::goals::heir(state, owner).is_some() {
-                return false;
-            }
             if data::is_aircraft(unit) {
                 if super::air::hangar_blocker(state, id).is_some() {
                     return false;
@@ -1786,15 +1859,6 @@ fn complete_item(
                 return false;
             };
             let uid = game::spawn_unit(state, owner, unit, tile);
-            if unit == UnitKind::HeirToTheThrone {
-                state.units.get_mut(&uid).expect("just spawned").heir_of = Some(owner);
-                events.push(Event::HeirBorn {
-                    city: id,
-                    owner,
-                    city_name: state.cities[&id].name.clone(),
-                    at: tile,
-                });
-            }
             if data::unit_stats(unit).military
                 && state.player(owner).faction == Faction::Sparta
                 && agoge
@@ -1815,7 +1879,7 @@ fn complete_item(
             {
                 return false;
             }
-            crate::improvements::complete(state, tile);
+            crate::improvements::complete_kind(state, tile, improvement);
         }
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
@@ -1838,8 +1902,22 @@ fn complete_item(
             city.buildings.remove(&BuildingKind::StarFort);
         }
         ProductionItem::Building {
-            building: BuildingKind::Walls,
+            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople,
         } if walls_work_blocked(state, &state.cities[&id]) => return false,
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        } => {
+            // They raise the city's Walls at once to the era's level, at full strength.
+            let level = constantinople_walls_level(state, owner);
+            let city = state.cities.get_mut(&id).expect("city exists");
+            city.buildings.insert(BuildingKind::WallsOfConstantinople);
+            economy::install_building(city, BuildingKind::Walls);
+            city.walls_level = city.wall_tier().max(level);
+            city.buildings.remove(&BuildingKind::Castle);
+            city.buildings.remove(&BuildingKind::StarFort);
+            city.walls_damage = 0;
+            city.walls_breached_by = None;
+        }
         ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
             economy::install_building(state.cities.get_mut(&id).expect("city exists"), building);
             if building == BuildingKind::Walls {
@@ -2226,32 +2304,36 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
     }
 }
 
-/// Keeps a plan legal after a completed technology advances the era gate.
+/// Keeps a plan legal after a completed technology updates the known set.
 fn normalize_research(state: &mut GameState, id: PlayerId) {
     let player = state.player_mut(id);
     let techs = player.techs.clone();
-    let era = crate::eras::current_era(&techs);
-    let legal = |t: &TechId| !techs.contains(t) && crate::eras::era_of_tech(*t) == era;
     let mut seen = BTreeSet::new();
     player
         .research_queue
         .retain(|t| !techs.contains(t) && seen.insert(*t));
-    // A queue may run on into later eras (each behind every technology of the eras before it),
-    // so it survives an era-up; it ends at the first technology that breaks the gate.
-    if let Some(cut) = (0..player.research_queue.len())
-        .find(|&i| crate::eras::queue_gap(&techs, &player.research_queue, i).is_some())
+    // Keep every queued entry whose prerequisites and rolling foundation are satisfied by
+    // `techs` plus the legal entries ahead of it, dropping broken entries and their dependents.
+    let mut ahead = techs.clone();
+    player.research_queue.retain(|t| {
+        if crate::eras::researchable_with(&ahead, *t) {
+            ahead.insert(*t);
+            true
+        } else {
+            false
+        }
+    });
+    if player
+        .researching
+        .is_some_and(|t| !crate::eras::researchable_with(&techs, t))
     {
-        player.research_queue.truncate(cut);
-    }
-    if player.researching.is_some_and(|t| !legal(&t)) {
         player.researching = player.research_queue.first().copied();
     }
     follow_research_goal(state, id);
 }
 
-/// The research goal picks what comes next when the queue has run out: the goal first once its
-/// era is open, then the rest of the current era cheapest first (every one must be finished to
-/// enter the next era). A known goal is cleared. A non-empty queue is never touched.
+/// The research goal fills an empty queue with the deterministic prerequisite + rolling-foundation
+/// path to the goal. A known goal is cleared. A non-empty queue is never touched.
 pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     let Some(goal) = state.player(id).research_goal else {
         return;
@@ -2264,17 +2346,7 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     if !state.player(id).research_queue.is_empty() {
         return;
     }
-    let era = crate::eras::current_era(&techs);
-    let mut rest: Vec<(i32, TechId)> = crate::eras::era_techs(era)
-        .filter(|t| !techs.contains(t) && *t != goal)
-        .map(|t| (crate::economy::tech_cost(state, id, t).total, t))
-        .collect();
-    rest.sort();
-    let mut queue: Vec<TechId> = Vec::new();
-    if crate::eras::era_of_tech(goal) == era {
-        queue.push(goal);
-    }
-    queue.extend(rest.into_iter().map(|(_, t)| t));
+    let queue = crate::eras::research_path(&techs, goal);
     let player = state.player_mut(id);
     player.researching = queue.first().copied();
     player.research_queue = queue;

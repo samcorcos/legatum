@@ -14,7 +14,6 @@ import { capitalStar } from '../capitalMark';
 import { hexToPixel, tileIndex } from '../hex';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
-import { offerOn, offerTone } from '../buyCity';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -33,9 +32,8 @@ import type { SiegeLevel } from '../siege';
 import { miniatureImage } from '../unitArt';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
-import { heirTag } from '../heir';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawHeirHalo, drawLabel, drawOfferCoin, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -54,7 +52,7 @@ import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox }
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawChimneySmoke, drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
-import { drawLandmarks, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, townCover } from './landmarks';
+import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
@@ -479,7 +477,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at }))]
       : vc.staticLandmarks;
     // Landmarks use a fixed footprint chosen from every banner at one reference zoom (never these screen covers, never moving units).
-    fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege));
+    fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege), referenceMarkContext(view));
     if (!moments) vc.landmarkBoxes = { camX: cam.x, camY: cam.y, zoom: z, w, h, siege, boxes: fixedLandmarkBoxes };
   }
   // The ink-and-wash landmark sits in the land, under everything else the map draws (full colour belongs to its cards).
@@ -495,10 +493,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     landmarkAt: (city, building) => { const l = landmarksOf(view).find((x) => x.city === city && x.building === building); return l ? hexToPixel(l.hex, HEX_SIZE) : null; },
     landmarkBoxes: fixedLandmarkBoxes,
   } : null;
+  // A neighbour's improvement art, medallion, yield cluster or wonder badge keeps clear of painted towns and city banners.
+  let townCovers: ReturnType<typeof cityArtCovers>;
+  const tcc = vc.townCovers;
+  if (tcc && tcc.camX === cam.x && tcc.camY === cam.y && tcc.zoom === z && tcc.w === w && tcc.h === h) {
+    townCovers = tcc.covers;
+  } else {
+    townCovers = cityArtCovers(view, toScreen, z, hexPx);
+    vc.townCovers = { camX: cam.x, camY: cam.y, zoom: z, w, h, covers: townCovers };
+  }
+  const mapCovers = [...bannerCovers, ...townCovers];
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => drawImprovements(ctx, v, cam, w, h, dpr, look));
-  else drawImprovements(ctx, view, cam, w, h, dpr, look);
+  let displacedImpCovers: Rect[] = [];
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers); });
+  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
@@ -525,15 +534,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
-  // A neighbour's medallion, yield cluster or wonder badge never sits on a town (or its walls): they keep clear of its footprint.
-  let townCovers: ReturnType<typeof cityArtCovers>;
-  const tcc = vc.townCovers;
-  if (tcc && tcc.camX === cam.x && tcc.camY === cam.y && tcc.zoom === z && tcc.w === w && tcc.h === h) {
-    townCovers = tcc.covers;
-  } else {
-    townCovers = cityArtCovers(view, toScreen, z, hexPx);
-    vc.townCovers = { camX: cam.x, camY: cam.y, zoom: z, w, h, covers: townCovers };
-  }
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
   const tokenCovers = isFar(hexPx) || !vc.wonderUnits.length ? [] : vc.wonderUnits.map((u) => {
     const p = toScreen(inp.unitPos.get(u.id) ?? hexToPixel(u.pos, HEX_SIZE)), t = tokenHalf(hexPx);
@@ -541,9 +541,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   });
   // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
   // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
-  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, townCovers, tokenCovers) : new Set<number>();
+  const yieldCovers = displacedImpCovers.length ? [...mapCovers, ...displacedImpCovers] : mapCovers;
+  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
   const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
-  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', townCovers);
+  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.
@@ -551,8 +552,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
   drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers);
+  // An unpainted wonder's seal sits above the medallions and farms it may lean over in a crowd (landmarks.ts).
+  drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
-  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, [...bannerCovers, ...townCovers], tokenCovers, folded);
+  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, mapCovers, tokenCovers, folded);
 
   // World transform for vector overlays.
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
@@ -1012,7 +1015,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   drawStationBadge(ctx, view, S2, hexPx, w, h);
 
-  // Rome's Colonia and Egypt's tomb are public to every empire, like the Heir: where the viewer has never seen the city,
+  // Rome's Colonia and Egypt's tomb are public to every empire: where the viewer has never seen the city,
   // its banner (or far seal) still stands on the map, faded, so every player can find the points.
   for (const g of goalCities(view)) {
     if (view.cities.some((c) => c.id === g.city)) continue;
@@ -1087,7 +1090,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (cityTiles.has(k)) { if (far) { x += sealRadius(hexPx) * 0.8; y += sealRadius(hexPx) * 0.7; } else y += hexPx * CITY_UNIT_DROP; }
     if (!far) {
       const lift = liftOf(u, x, y);
-      if (lift > 0) { y -= lift; liftedHits.push({ hex: u.pos, rect: { x: x - tw, y: y - tw * 1.3, w: tw * 2, h: tw * 2.6 } }); }
+      if (lift > 0) {
+        y -= lift;
+        // The hit box covers what shows of the token above the banner: the figure, the owner roundel at its upper left
+        // (radius about 9 px, drawn by drawPlayerNumber) and the order badge at its upper right. Often the roundel is all that pokes out.
+        const left = Math.min(x - tw, x - tw * 0.9 - 10), top = Math.min(y - tw * 1.3, y - tw * 0.85 - 10), right = x + tw * 1.4;
+        liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
+      }
     }
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
@@ -1095,13 +1104,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (stride) y += stride.lift * z;
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
-    // Byzantium's Heir is public wherever he stands: on a tile out of sight he wears a gilt halo.
-    if (u.heir_of != null && !view.tiles[tile]?.visible) drawHeirHalo(ctx, x, y, tw);
     if (far) {
-      drawPip(ctx, look, u.owner, u.military, x, y, tw, dpr, u.heir_of != null, u.kind as UnitKind, factionOf.get(u.owner));
+      drawPip(ctx, look, u.owner, u.military, x, y, tw, dpr, u.kind as UnitKind, factionOf.get(u.owner));
       const rank = u.military ? rankLevel(u.level ?? 0, factionOf.get(u.owner)) : null;
       if (rank) {
-        if (rank >= 5 && u.heir_of == null) {
+        if (rank >= 5) {
           // A gilt rim remains the far-tier cue for a veteran; the badge identifies the exact level.
           ctx.beginPath(); ctx.arc(x, y, tw + 2, 0, Math.PI * 2);
           ctx.strokeStyle = MAP_STYLES[look].tone.ink; ctx.lineWidth = 4; ctx.stroke();
@@ -1112,8 +1119,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       }
       if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, tw);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-      const farHeir = heirTag(view, u);
-      if (farHeir) drawTag(ctx, look, x, y + tw + (u.hp < 100 ? 9 : 4), farHeir, u.owner === view.me ? 'good' : u.owner === u.heir_of ? 'neutral' : 'bad');
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel.
       if (strengthCue?.targets.has(u.id)) {
         const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
@@ -1122,7 +1127,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, heirTag(view, u), u.owner === view.me && isColoniaFounder(view, u.id));
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1138,7 +1143,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.globalAlpha = g.alpha;
     // It topples about its feet.
     if (g.tilt) { const fy = y + tw; ctx.translate(x, fy); ctx.rotate(g.tilt); ctx.translate(-x, -fy); }
-    if (far) drawPip(ctx, look, g.unit.owner, g.unit.military, x, y, tw, dpr, false, g.unit.kind as UnitKind, factionOf.get(g.unit.owner));
+    if (far) drawPip(ctx, look, g.unit.owner, g.unit.military, x, y, tw, dpr, g.unit.kind as UnitKind, factionOf.get(g.unit.owner));
     else if (isBarbarian(g.unit.owner)) drawBarbarianToken(ctx, look, g.unit.kind as UnitKind, g.unit.military, x, y, tw, dpr);
     else drawToken(ctx, look, g.unit.kind as UnitKind, mapPlayerColor(g.unit.owner), g.unit.military, x, y, tw, dpr, g.unit.owner, 1, factionOf.get(g.unit.owner));
     ctx.restore();
@@ -1153,11 +1158,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Zoomed out, an automated city wears an "Auto" tag above its seal (zoomed in, the banner's meter strip carries it).
   for (const { c, far } of banners) {
     if (far && focusOf(c)) drawTag(ctx, look, far.x, far.y - far.seal.ay - 15, 'Auto', 'neutral');
-  }
-  // Byzantium buying a city: a public countdown chip, above its seal zoomed out and above its banner zoomed in (below).
-  for (const { c, far } of banners) {
-    const offer = far ? offerOn(view, c.id) : undefined;
-    if (far && offer) drawOfferCoin(ctx, look, far.x + sealRadius(hexPx) * 0.9, far.y + sealRadius(hexPx) * 0.5, offer.turns_left, offerTone(view, offer));
   }
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
@@ -1176,8 +1176,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       if (drawAlpha <= 0.01) continue;
       if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
-      const offer = offerOn(view, c.id);
-      if (offer) drawOfferCoin(ctx, look, level ? r.x : r.x + r.w, r.y + r.h / 2, offer.turns_left, offerTone(view, offer), drawAlpha);
       if (level) {
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
@@ -1199,7 +1197,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           ctx.strokeStyle = TOKEN_INK.atlas.ink; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 4);
           if (bar.walls) {
             // The banner's own Walls icon, not a second drawing of it (art review, PR 212).
-            const ic = tintedIcon('building-walls', TOKEN_INK.atlas.ink, Math.ceil(10 * dpr));
+            const ic = tintedIcon(c.constantinople_walls ? 'building-wallsofconstantinople' : 'building-walls', TOKEN_INK.atlas.ink, Math.ceil(10 * dpr));
             if (ic) ctx.drawImage(ic, bx - 11, by - 3, 10, 10);
           }
         }
@@ -1238,7 +1236,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const cityAt = vc.townTiles;
     const unitsAt = vc.unitsAtTile;
     drawLens(ctx, inp.lensTiles, cam, w, h, W, dpr, look, 'labels', unitBottoms, [...(inp.lensAvoid ?? []), ...bannerCovers],
-      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, townCovers) : [] });
+      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, mapCovers) : [] });
   }
 
   if (inp.reportArrow && inp.reportArrow.alpha > 0) {
@@ -1475,7 +1473,7 @@ export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & P
   // a tomb still being built wears it dashed on the city where it will stand.
   const goal = goalSealFor(view, c.id);
   return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
-    goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c) };
+    goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
@@ -1536,14 +1534,41 @@ function barHurt(c: CityView, hpNow: number): boolean {
   return bar.value < bar.max;
 }
 
-/** A named banner's block (plate, meters, siege or damage bar) for a city centred at `p`, in screen px. */
-function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>, townScale: number) {
-  const metersH = meters.length ? bannerMetersSize(look, meters, dpr).h + 1 : 0;
-  const damageH = siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0;
+/** Exact union cover of a city's banner plate, damage/siege bar, and meters strip (shared by `bannerBlock` and clearance tests). */
+export function bannerCoverLayout(
+  p: { x: number; y: number },
+  hexPx: number,
+  townScale: number,
+  plate: { x: number; y: number; w: number; h: number } | { w: number; h: number; ay: number },
+  metersSize: { w: number; h: number },
+  damageH: number,
+): { y: number; cover: Rect } {
+  const metersH = metersSize.h > 0 ? metersSize.h + 1 : 0;
   // The complete banner block moves above the roof; the town footprint stays on its hex.
   const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
+  const px = 'x' in plate ? plate.x : Math.round(p.x - plate.w / 2);
+  const py = 'y' in plate ? plate.y : Math.round(y - plate.ay);
+  const metersLeft = metersSize.w > 0 ? Math.round(p.x - metersSize.w / 2) : px;
+  const left = Math.min(px, metersLeft);
+  const right = Math.max(px + plate.w, metersSize.w > 0 ? metersLeft + metersSize.w : px + plate.w);
+  return {
+    y,
+    cover: {
+      x: left,
+      y: py,
+      w: right - left,
+      h: plate.h + damageH + metersH,
+    },
+  };
+}
+
+function bannerBlock(c: CityView, spec: BannerSpec, meters: BannerMeter[], p: { x: number; y: number }, hexPx: number, fs: number, look: LookId, dpr: number, siege: ReadonlyMap<number, SiegeLevel>, townScale: number) {
+  const metersSize = meters.length ? bannerMetersSize(look, meters, dpr) : { w: 0, h: 0 };
+  const metersH = metersSize.h > 0 ? metersSize.h + 1 : 0;
+  const damageH = siege.has(c.id) ? SIEGE_BAR_H + SIEGE_BAR_GAP + 3 : c.visible && barHurt(c, c.hp) ? 6 : 0;
+  const y = p.y - cityBannerRise(townScale) * hexPx / HEX_SIZE - metersH - damageH;
   const rect = bannerRect(look, spec, p.x, y, fs, dpr);
-  return { y, cover: { ...rect, h: rect.h + damageH + metersH } };
+  return bannerCoverLayout(p, hexPx, townScale, rect, metersSize, damageH);
 }
 
 /**
@@ -1719,7 +1744,7 @@ function drawLockMark(ctx: CanvasRenderingContext2D, look: LookId, x: number, y:
   drawBadge(ctx, look, x - w * 0.95, y - w * 0.85, w * 0.55, '', false, 'mark-lock');
 }
 
-/** Rome's Colonia Victrix founder: the laurel on a gilt-ringed seal centred at (cx, cy) (shared with the 3D map). */
+/** Rome's Colonia Victrix founder: the laurel on a gilt-ringed seal centred at (cx, cy). */
 export function drawColoniaSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, dpr: number) {
   const r = Math.max(8, w * 0.42);
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = TOKEN_INK.atlas.paper; ctx.fill();
@@ -1729,15 +1754,15 @@ export function drawColoniaSeal(ctx: CanvasRenderingContext2D, cx: number, cy: n
   if (ic) ctx.drawImage(ic, cx - s / 2, cy - s / 2, s, s);
 }
 
-/** A fortified unit's mark, 12 px, top-left at (x, y) (shared with the 3D map). */
+/** A fortified unit's mark, 12 px, top-left at (x, y). */
 export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number) {
   const ic = tintedIcon('fortify', TOKEN_INK.atlas.ink, 14 * dpr);
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, heirLabel?: string | null, colonia = false) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false) {
   if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
-  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction, u.heir_of == null ? undefined : { crestColor: u.heir_of === u.owner ? undefined : mapPlayerColor(u.heir_of) });
+  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the
   // stack already fills the hex, so the gear overlaps its own figure rather than the unit on the next hex (user, 2026-10-19).
   const gear = prop && hexBox ? siegePropImage(prop) : null;
@@ -1769,9 +1794,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
   else if (mine && u.goto) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, 'mark-move');
-  const tagY = y + w * 1.04 + (u.hp < 100 ? 10 : 4) + (mini ? w * 0.3 : 0) + Math.max(0, drop - (mini ? w * 0.8 : 0));
-  // Byzantium's Heir says whose he is and who holds him, so a rival knows whom to look for.
-  if (heirLabel) drawTag(ctx, look, x, tagY, heirLabel, mine ? 'good' : u.owner === u.heir_of ? 'neutral' : 'bad');
 }
 
 /** A warning roundel on the friend's tile that may stop the previewed route: "!" in attack ink. */

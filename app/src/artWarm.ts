@@ -3,9 +3,9 @@
 // time, and never on a connection that asked to save data. The files are content-hashed and cached
 // forever (app/hosted/_headers), so a later open reads them from the browser cache.
 import { resourceThumbUrls } from './icons';
-import { smallUnitArtUrls } from './unitArt';
-import { thumbArtUrls } from './unlockArt';
-import { leaderPortraitUrl } from './brand/ornaments';
+import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
+import { midArtUrls, thumbArtUrls } from './unlockArt';
+import { leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { eraArt } from './celebrate/eraArt';
 import type { PlayerView } from './types';
 
@@ -18,8 +18,9 @@ export const inFlightWarmCount = () => held.size;
 
 type Idle = (cb: () => void) => void;
 
-export function smallArtUrls(): string[] {
-  return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls()])];
+/** The small paintings, plus on a dense screen (devicePixelRatio 1.5 and up) the 128 px set the tech tree takes there. */
+export function smallArtUrls(dense = ((globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1) >= 1.5): string[] {
+  return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls(), ...(dense ? [...midUnitArtUrls(), ...midArtUrls()] : [])])];
 }
 
 /** Start fetching `urls` in the background, `AT_ONCE` at a time; resolves when all have loaded or failed. */
@@ -59,7 +60,10 @@ export function warmDiplomacyArt(view: PlayerView): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   const era = eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1);
   const met = new Set(view.diplomacy.met ?? view.players.map((p) => p.team));
-  const urls = [era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).map((p) => leaderPortraitUrl(p.faction))]
+  // The painting fills the screen (`sizes="100vw"`): warm the file the browser will pick, the 1920 px one when the
+  // screen is wider than 1280 device pixels, or the plate fetches it (840 KB) as it opens.
+  const wide = (globalThis.innerWidth ?? 0) * (globalThis.devicePixelRatio ?? 1) > 1280;
+  const urls = [wide ? era?.large : era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
     .filter((url): url is string => !!url && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
   if (urls.length) void warmImages(urls);

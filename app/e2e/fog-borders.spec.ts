@@ -26,6 +26,8 @@ test('captured city and borders remain current under fog at 1000x600', async ({ 
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.waitForFunction(() => (window as unknown as { legatum?: { getState(): { views: unknown[] | null } } }).legatum?.getState().views?.length);
+  // The game screen loads lazily: the map's test hook appears a moment after the views do.
+  await page.waitForFunction(() => !!(window as unknown as { legatumMap?: unknown }).legatumMap);
   const observed = await page.evaluate((id) => {
     const w = window as unknown as { legatum: { getState(): { views: import('../src/types').PlayerView[]; seat: number; jumpTo(h: import('../src/types').Hex): void } }; legatumMap: { redraw(): void } };
     const s = w.legatum.getState(), view = s.views[s.seat], c = view.cities.find((v) => v.id === id)!;

@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\blit tiles?\b/i, reason: 'idiom: the map marks the tiles a pick can use by highlighting them (plain-language review, 2026-12-01)', instead: '"highlighted tile"', source: true },
   { pattern: /\b(?:Fight|Holding) cards\b/, reason: 'the World Age card families are named peaceful cards and war cards in the Guide (plain-language review, 2026-12-01)', instead: '"peaceful cards" / "war cards"', source: true },
   { pattern: /\bjoin the new game\b/i, reason: 'a hosted save carries on from its saved turn; it is not a new game (plain-language review, 2026-11-27)', instead: '"host this save online, then others join it"', source: true },
   { pattern: /\bpayer is short\b|\bis short of Gold\b/i, reason: 'vague: short of what, and when (plain-language review of deals, 2026-11-25)', instead: '"If the payer cannot pay then, the offer ends."', source: true },
@@ -44,7 +45,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /takes effect a turn later/i, reason: 'a surprise war at Peace starts before attacks in the same turn', instead: 'can declare War and attack in the same turn', source: true },
   { pattern: /doubles the experience/i, reason: 'a kill doubles only the enemy-strength term of fight XP', instead: 'a kill earns extra experience', source: true },
   { pattern: /becomes a Cataphract/i, reason: 'the Keshig already occupies the Cataphract slot', instead: 'upgrades to a Knight', source: true },
-  { pattern: /missing prerequisites first/i, reason: 'technologies have no prerequisites within an era', instead: 'choose any current-era technology', source: true },
+  { pattern: /only this era.s technologies can be researched/i, reason: 'technologies follow direct prerequisites and the rolling two-era foundation, not a strict era gate', instead: 'Finish all N to enter the next era', source: true },
   { pattern: /\bmake units desert\b|\bwithout battle\b|\brestless\b/i, reason: 'Sparta’s desertion rule was removed on 2026-11-07', instead: 'name the +50% non-military cost as Sparta’s only drawback', source: true },
   { pattern: /\bvalid JSON\b/i, reason: 'a parser detail in a load failure (UI review, 2026-11-10)', instead: 'This file is not a Legatum save. Nothing was changed; choose another file or start a new game.' },
   { pattern: /^Error: /, reason: 'a stringified exception shown as player text (UI review, 2026-11-10)', instead: 'run the failure through loadErrorMessage' },
@@ -67,9 +68,8 @@ export const BANNED: CopyRule[] = [
   { pattern: /Reconnect to the server/i, reason: 'players do not know there is a server (UI review, 2026-11-21)', instead: '"You can leave once you are connected again."', source: true },
   { pattern: /\bnone is legal\b/i, reason: 'mechanics-speak (UI review, 2026-11-03)', instead: 'say why no choice can be made', source: true },
   { pattern: /is no betrayal and has no/i, reason: 'wordy decline rule', instead: 'Declining costs nothing', source: true },
-  { pattern: /\bPurple-Born\b|\bPorphyrogennetos\b/i, reason: 'the Heir has one player-facing name', instead: 'Heir to the Throne or the Heir', source: true },
   { pattern: /\bSleep \(F\)|\bSleep\b.{0,60}\b(?:works for military and civilian|keeps? a unit|is the primary on a unit|takes? a unit out of the order cycle)\b/i, reason: 'units use Fortify (military) or Wait (civilians) for this order', instead: 'Fortify or Wait' },
-  { pattern: /\b(Unlocks? (an? )?(Embassy|Academy)|Build an? (Embassy|Academy))\b/i, reason: 'removed buildings must not appear as live unlocks or build choices', instead: 'describe the remaining technology effect and Great Library route', source: true },
+  { pattern: /\b(Unlocks? (an? )?(Embassy|Academy)|Build an? (Embassy|Academy))\b/i, reason: 'removed buildings must not appear as live unlocks or build choices', instead: 'describe the remaining technology effect and Library of Alexandria route', source: true },
   { pattern: /\bgame menu\b/i, reason: 'the menu is called Menu (UI review, 2026-11-22)', instead: '"Menu → Save to file"', source: true },
   { pattern: /takes its place once/i, reason: 'a replaced game is replaced, not "given a place" (plain-language review, 2026-11-22)', instead: '"Starting a new game replaces it."', source: true },
   { pattern: /\bcomplete pairs?\b/i, reason: 'integer maths read aloud', instead: '"+1 Gold for every 2 population"', source: true },
@@ -165,7 +165,7 @@ export const GLOSSARY: { canonical: string; meaning: string; synonyms: RegExp[] 
   { canonical: 'era objectives', meaning: 'the three ways to score an era\'s 1 VP', synonyms: [/\bera (goals|targets|tasks)\b/i] },
   { canonical: 'decadence', meaning: 'the cut to a leader\'s yields', synonyms: [/\b(lead|leader) penalty\b/i, /\bcomplacency penalty\b/i] },
   { canonical: 'at Peace, at War, Alliance', meaning: 'treaty states, capitalised', synonyms: [/\bat peace\b/, /\bat war\b/] },
-  { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|centers?|armor|honor|color|favor)\b/i] },
+  { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|armor|honor|color|favor)\b/i, /(?<!Kennedy Space )\bcenters?\b/i] }, // a proper name keeps its own spelling
   { canonical: 'supply', meaning: 'the Iron, Coal or other strategic resource your deposits give; each building or unit that needs it uses 1 while it exists', synonyms: [/\bstockpil(e|es|ed|ing)\b/i, /\bstored (Iron|Niter|Coal|Oil|Silicon)\b/i, /\b(Iron|Niter|Coal|Oil|Silicon) (per|a|each) turn\b/i] },
   { canonical: 'interest', meaning: 'Switzerland\'s Gold from its treasury', synonyms: [/\btreasury (bonus|yield)\b/i] },
   { canonical: 'Share the Learning', meaning: 'Athens\' goal and its broadcast of free technologies; the code\'s old name for it was the Signal (8.9.14 UI review, 2026-10-28: "shared the Signal" survived the rename)', synonyms: [/\b(?:share|shares|shared|sharing) the Signal\b/i, /\bthe Signal is (?:not )?shared\b/i, /\bSignal broadcast\b/i] },

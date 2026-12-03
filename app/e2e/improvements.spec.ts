@@ -61,12 +61,13 @@ for (const size of SIZES) {
 
       const group = page.getByTestId('improvements-group');
       await expect(group).toBeVisible();
-      // Iron stays hidden until Iron Working. At Bronze Working the two Wheat, Cattle, Copper and Stone are eligible.
+      // Iron stays hidden until Iron Working. At Bronze Working the two Wheat, Cattle, Copper and Stone are eligible,
+      // plus one terrain Mine card for the bare Hills.
       const rows = group.locator('.production-choice');
-      await expect(rows).toHaveCount(5);
+      await expect(rows).toHaveCount(6);
       await expect(group).toContainText(/Farm, Wheat\s*1\stile/);
       await expect(group).not.toContainText('Mine, Iron');
-      await expect(group).toContainText('5 resource tiles unimproved');
+      await expect(group).toContainText('6 tiles to improve');
       const wheat = rows.filter({ hasText: /Farm, Wheat\s*1\stile\s/ });
       await wheat.locator('.production-more > summary').click();
       await expect(wheat.locator('.production-more-text')).toContainText(/\+1 Food when built · Later: Irrigated Farm with Crop Rotation, \+1 Food/);

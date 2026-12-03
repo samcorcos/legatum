@@ -6,7 +6,7 @@ import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
-import { BUILT_IN_SIEGE_NOTE, builtInSiege, canHaveSiege, itemName } from '../data';
+import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
 import { forecastModel } from './ForecastCard';
 import { Game } from '../wasm-pkg/legatum.js';
 import { loadWasmModule } from '../wasmClient';
@@ -354,6 +354,23 @@ it('the headline follows the whole fight at a city, never the walls alone (T187 
   expect(forecastModel(f, false, view, attacker, target, []).assault).toBeNull();
 });
 
+it('the Walls pool with the other attacks queued on the city, as its health does', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  view.cities.push({ ...city, id: city.id + 200, owner: 1, name: 'Berea', pos: target, hp: 12 });
+  // Cases share the view, so another city may already stand on this tile: the check is on the Walls number, not the name.
+  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 17, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 28, expected_damage_to_defender: 16,
+    attacker_hp: 100, defender_hp: 12, ranged: false,
+    walls: { tier: 1, covered: 0, percent: 50, hp: 100, max_hp: 100, expected_damage: 16, break_chance: 0 } };
+  const pooled = { attacks: 2, city_hp: 12, city_hp_after: 12, walls_hp: 100, walls_hp_after: 68, capture_chance: 0, can_capture: true };
+  const alone = forecastModel(f, false, view, attacker, target, [], { ...pooled, attacks: 1, walls_hp_after: 84 });
+  expect(alone.wallsLoss).toBe(16);
+  const both = forecastModel(f, false, view, attacker, target, [], pooled);
+  expect(both.wallsLoss).toBe(32);
+  expect(both.headline.detail).toMatch(/loses about 32 Walls/);
+});
+
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
   const a = { attacks: 2, city_hp: 40, city_hp_after: 0, capture_chance: 0, can_capture: true,
     garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 61, destroyed_chance: 0 } };
@@ -397,14 +414,17 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('more than one step');
   });
 
-  it('is silent for ranged units, garrisoned cities, other tiles and a quiet front', () => {
+  it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
     expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toBeNull();
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
+    // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, from, city.pos)).toBeNull();
+    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: your .* stays beside it, shares its damage and fights back\. Support lasts one turn\.$/);
+    const far = { ...from, pos: { q: from.pos.q * 2 - city.pos.q, r: from.pos.r * 2 - city.pos.r } };
+    expect(reinforcementNote(view, far, city.pos)).toBeNull();
     view.units = [unit];
     expect(reinforcementNote(view, from, city.pos)).toBeNull();
   });
@@ -432,13 +452,11 @@ describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28)',
   it('Industrial and later land units cover their own era tier; earlier ones need to buy it', () => {
     for (const kind of ['Rifleman', 'Cavalry', 'FieldCannon', 'Infantry', 'Tank', 'Artillery'] as const) {
       expect(builtInSiege(kind), kind).toBe(true);
-      expect(canHaveSiege(kind), kind).toBe(false);
       expect(siegeCover(kind, false, []), kind).toBe(kind === 'Infantry' || kind === 'Tank' || kind === 'Artillery' ? 6 : 4);
       expect(wallDamagePercent(3, siegeCover(kind, false, [])), kind).toBe(100);
     }
     for (const kind of ['Spearman', 'Musketman', 'Arquebusier', 'Cuirassier'] as const) {
       expect(builtInSiege(kind), kind).toBe(false);
-      expect(canHaveSiege(kind), kind).toBe(true);
       expect(siegeCover(kind, false, ['Mathematics', 'Machinery', 'Metallurgy']), kind).toBe(0);
       expect(siegeCover(kind, true, ['Mathematics', 'Machinery']), kind).toBe(2);
     }

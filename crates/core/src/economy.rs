@@ -640,7 +640,9 @@ fn yields_base<const FULL: bool>(
 
     let mut tiles = Yields::ZERO;
     let mut resources = Yields::ZERO;
+    let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
+    let mut imp_names = Vec::new();
     for h in std::iter::once(&city.pos).chain(&y.y.worked) {
         let Some(tile) = state.map.get(*h) else {
             continue;
@@ -648,25 +650,41 @@ fn yields_base<const FULL: bool>(
         if tile.landmark.is_some() {
             continue;
         }
-        let bonus = crate::improvements::tile_resource_yields(tile, *h == city.pos, knows);
+        let is_centre = *h == city.pos;
+        let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
-            resources += bonus;
-            if !FULL {
-                // Names only label the line.
-                continue;
+            // A known resource counts as a resource only when its own works (or the city centre)
+            // yield it; a mismatched terrain improvement on the deposit (a Farm on Oil) is listed
+            // as that improvement.
+            if let Some(resource) = tile
+                .resource
+                .filter(|r| crate::resources::known(*r, knows))
+                .filter(|r| is_centre || crate::improvements::has_resource_improvement(tile, *r))
+            {
+                resources += bonus;
+                if FULL {
+                    let kind = crate::improvements::kind_for(resource);
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    names.push(if is_centre {
+                        crate::resources::name(resource).to_string()
+                    } else {
+                        format!(
+                            "{} ({})",
+                            crate::resources::name(resource),
+                            crate::improvements::name(kind, upgraded)
+                        )
+                    });
+                }
+            } else if let Some(kind) = tile
+                .terrain_improvement
+                .or_else(|| crate::improvements::terrain_kind(tile.terrain))
+            {
+                improvements += bonus;
+                if FULL {
+                    let upgraded = crate::improvements::upgraded(kind, knows);
+                    imp_names.push(crate::improvements::name(kind, upgraded).to_string());
+                }
             }
-            let resource = tile.resource.expect("bonus");
-            let upgraded =
-                crate::improvements::upgraded(crate::improvements::kind_for(resource), knows);
-            names.push(if *h == city.pos {
-                crate::resources::name(resource).to_string()
-            } else {
-                format!(
-                    "{} ({})",
-                    crate::resources::name(resource),
-                    crate::improvements::name(crate::improvements::kind_for(resource), upgraded)
-                )
-            });
         }
     }
     for h in &y.y.worked {
@@ -679,6 +697,10 @@ fn yields_base<const FULL: bool>(
     }
     y.add("Worked tiles", tiles);
     y.add(|| format!("Resources: {}", names.join(", ")), resources);
+    y.add(
+        || format!("Improvements: {}", imp_names.join(", ")),
+        improvements,
+    );
 
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
@@ -1443,7 +1465,7 @@ fn undiscounted_production_cost(
     } else {
         faction_cost
     };
-    let full = if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    let full = if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         full / 2
     } else {
@@ -1533,11 +1555,16 @@ pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     }
 }
 
-/// Items that can never be bought, only produced: the Heir, initial Walls and world wonders.
+/// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
+/// world wonders (and the retired Heir).
 pub fn is_unbuyable(item: ProductionItem) -> bool {
     item == (ProductionItem::Unit {
         unit: UnitKind::HeirToTheThrone,
-    }) || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
+    }) || item
+        == (ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        })
+        || matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
         || data::is_great_work_item(item)
 }
 
@@ -1669,7 +1696,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
-    if matches!(item, ProductionItem::Improvement { tile, .. } if crate::improvements::is_repair(state, tile))
+    if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         production.add("Repair (50%)", production.total / 2 - production.total);
     }
@@ -1733,18 +1760,6 @@ pub fn buy_block(state: &GameState, city: &City, item: ProductionItem) -> Option
 pub fn buy_blocker(state: &GameState, city: &City, item: ProductionItem) -> Option<String> {
     buy_check::<String>(state, city, item, buy_cost_for(state, city, item))
         .map(|(_, reason)| reason)
-}
-
-/// The block and its wording together (one rule check).
-pub fn buy_block_with_reason(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-) -> (Option<BuyBlock>, Option<String>) {
-    match buy_check::<String>(state, city, item, buy_cost_for(state, city, item)) {
-        Some((block, reason)) => (Some(block), Some(reason)),
-        None => (None, None),
-    }
 }
 
 /// The first block on buying `item`, worded or not (`Reason`), given its
@@ -2041,7 +2056,21 @@ fn building_check_at_era<R: Reason>(
     {
         return Some(R::word(|| reason));
     }
+    if building == BuildingKind::WallsOfConstantinople && !is_own_original_capital(city) {
+        return Some(R::word(|| CONSTANTINOPLE_ONLY.into()));
+    }
     None
+}
+
+/// Refusal for the Walls of Constantinople outside Byzantium's own original capital.
+pub const CONSTANTINOPLE_ONLY: &str = "Only in Byzantium's first capital";
+/// Refusal for Walls work where the Walls of Constantinople stand: they keep these Walls.
+pub const CONSTANTINOPLE_KEEPS_WALLS: &str = "The Walls of Constantinople keep these Walls";
+
+/// Whether `city` is its owner's own original capital: founded by that empire as its first
+/// capital (a captured or moved capital is not). The Walls of Constantinople stand only here.
+pub fn is_own_original_capital(city: &City) -> bool {
+    city.original_capital && city.founder == city.owner
 }
 
 fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
@@ -2212,6 +2241,12 @@ pub(crate) fn production_check_at_era<R: Reason>(
     {
         return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
     }
+    if city.has_constantinople_walls()
+        && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))
+    {
+        // They raise, repair and rebuild the Walls themselves (`rules::cities::constantinople_walls_turn`).
+        return Some(R::word(|| CONSTANTINOPLE_KEEPS_WALLS.into()));
+    }
     match item {
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
@@ -2261,9 +2296,6 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 city.population
             )
         })),
-        ProductionItem::Unit {
-            unit: UnitKind::HeirToTheThrone,
-        } => heir_check(state, city),
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -2277,34 +2309,6 @@ pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
         .units_of(owner)
         .filter(|u| data::pays_upkeep(u.kind))
         .count()
-}
-
-/// The Heir: one at a time. He is retrained only once no Heir of this Byzantium exists anywhere,
-/// held by anyone, and no other city of the empire is already building one.
-fn heir_check<R: Reason>(state: &GameState, city: &City) -> Option<R> {
-    if let Some(heir) = crate::goals::heir(state, city.owner) {
-        let own = heir.owner == city.owner;
-        return Some(R::word(|| {
-            if own {
-                "The Heir to the Throne still lives; disband him to train another".to_string()
-            } else {
-                "The Heir to the Throne lives, held by another; retake him instead".to_string()
-            }
-        }));
-    }
-    let heir = ProductionItem::Unit {
-        unit: UnitKind::HeirToTheThrone,
-    };
-    let elsewhere = state.cities_of(city.owner).find(|other| {
-        other.id != city.id
-            && (other.producing == Some(heir) || other.production_queue.contains(&heir))
-    })?;
-    Some(R::word(|| {
-        format!(
-            "A Heir to the Throne is already being trained in {}",
-            elsewhere.name
-        )
-    }))
 }
 
 /// Temporary completion gates. Queues retain these items and try later choices.

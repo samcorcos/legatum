@@ -1,0 +1,2714 @@
+{
+  "measured_commit": "a05984842c9b6e9d3d4d99c327d8d0fb8e52caf9",
+  "rules_version": 77,
+  "numpy_version": "2.2.6",
+  "bootstrap_resamples": 20000,
+  "bootstrap_seed": 599,
+  "turn_cap": 700,
+  "case_turn": 100,
+  "wide_athens_min_cities": 5,
+  "inputs_sha256": {
+    "games-public.jsonl.gz": "f33bc706d78fd7fada5dce455127ee082cf8c1c2d30d9596d74287b9fdd86ba2",
+    "games-heldout.jsonl.gz": "2002d89641925370a5a4afd6ddacf5b21e4e1ad0057a8b3def56e212c59ad8ba"
+  },
+  "sets": {
+    "public": {
+      "seeds": [
+        7701,
+        8000
+      ],
+      "pairs": 300,
+      "pairs_with_identical_rows": 212,
+      "pairs_identical_before_mark": 269,
+      "arms": {
+        "off": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 232.63666666666666
+        },
+        "on": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 232.18666666666667
+        }
+      },
+      "cases": {
+        "all": {
+          "pairs": 300,
+          "win": {
+            "pairs": 300,
+            "finished_pairs": 300,
+            "off_wins": 37,
+            "on_wins": 38,
+            "off_only_wins": 3,
+            "on_only_wins": 4,
+            "on_minus_off_pp": 0.33333333333333337,
+            "paired_bootstrap_95_pp": [
+              -1.3333333333333335,
+              2.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 480.0,
+              "on_total": 469.0,
+              "off_mean": 1.6,
+              "on_mean": 1.5633333333333332,
+              "on_minus_off_mean": -0.03666666666666667,
+              "paired_bootstrap_95": [
+                -0.09666666666666666,
+                0.02
+              ],
+              "pairs_on_lower": 20,
+              "pairs_equal": 262,
+              "pairs_on_higher": 18
+            },
+            "wars_declared_before_mark": {
+              "off_total": 239.0,
+              "on_total": 237.0,
+              "off_mean": 0.7966666666666666,
+              "on_mean": 0.79,
+              "on_minus_off_mean": -0.006666666666666667,
+              "paired_bootstrap_95": [
+                -0.023333333333333334,
+                0.01
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 294,
+              "pairs_on_higher": 2
+            },
+            "wars_declared_on_athens": {
+              "off_total": 96.0,
+              "on_total": 95.0,
+              "off_mean": 0.32,
+              "on_mean": 0.31666666666666665,
+              "on_minus_off_mean": -0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.03333333333333333,
+                0.02666666666666667
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 284,
+              "pairs_on_higher": 8
+            },
+            "wars_declared_on_athens_before_mark": {
+              "off_total": 39.0,
+              "on_total": 40.0,
+              "off_mean": 0.13,
+              "on_mean": 0.13333333333333333,
+              "on_minus_off_mean": 0.0033333333333333335,
+              "paired_bootstrap_95": [
+                0.0,
+                0.01
+              ],
+              "pairs_on_lower": 0,
+              "pairs_equal": 299,
+              "pairs_on_higher": 1
+            },
+            "declared_war_on_athens": {
+              "off_total": 82.0,
+              "on_total": 83.0,
+              "off_mean": 0.2733333333333333,
+              "on_mean": 0.27666666666666667,
+              "on_minus_off_mean": 0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.016666666666666666,
+                0.023333333333333334
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 291,
+              "pairs_on_higher": 5
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 119.0,
+              "on_total": 120.0,
+              "off_mean": 0.39666666666666667,
+              "on_mean": 0.4,
+              "on_minus_off_mean": 0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.03666666666666667,
+                0.043333333333333335
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 275,
+              "pairs_on_higher": 13
+            },
+            "wars_declared_on_athens_while_at_war": {
+              "off_total": 22.0,
+              "on_total": 18.0,
+              "off_mean": 0.07333333333333333,
+              "on_mean": 0.06,
+              "on_minus_off_mean": -0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.03666666666666667,
+                0.006666666666666667
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 293,
+              "pairs_on_higher": 2
+            },
+            "wars_declared_on_seat": {
+              "off_total": 519.0,
+              "on_total": 515.0,
+              "off_mean": 1.73,
+              "on_mean": 1.7166666666666666,
+              "on_minus_off_mean": -0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.06333333333333334,
+                0.03
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 277,
+              "pairs_on_higher": 11
+            },
+            "wars_joined_by_alliance": {
+              "off_total": 180.0,
+              "on_total": 168.0,
+              "off_mean": 0.6,
+              "on_mean": 0.56,
+              "on_minus_off_mean": -0.04,
+              "paired_bootstrap_95": [
+                -0.08666666666666667,
+                0.006666666666666667
+              ],
+              "pairs_on_lower": 17,
+              "pairs_equal": 274,
+              "pairs_on_higher": 9
+            },
+            "turns_at_war_with_athens": {
+              "off_total": 10046.0,
+              "on_total": 10694.0,
+              "off_mean": 33.486666666666665,
+              "on_mean": 35.64666666666667,
+              "on_minus_off_mean": 2.16,
+              "paired_bootstrap_95": [
+                0.4932500000000001,
+                3.933333333333333
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 252,
+              "pairs_on_higher": 33
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 16033.0,
+              "on_total": 16497.0,
+              "off_mean": 53.443333333333335,
+              "on_mean": 54.99,
+              "on_minus_off_mean": 1.5466666666666666,
+              "paired_bootstrap_95": [
+                -0.4600833333333333,
+                3.6734166666666592
+              ],
+              "pairs_on_lower": 30,
+              "pairs_equal": 228,
+              "pairs_on_higher": 42
+            },
+            "turns_at_war": {
+              "off_total": 39778.0,
+              "on_total": 39805.0,
+              "off_mean": 132.59333333333333,
+              "on_mean": 132.68333333333334,
+              "on_minus_off_mean": 0.09,
+              "paired_bootstrap_95": [
+                -2.40675,
+                2.5566666666666666
+              ],
+              "pairs_on_lower": 39,
+              "pairs_equal": 218,
+              "pairs_on_higher": 43
+            },
+            "cities_founded": {
+              "off_total": 1854.0,
+              "on_total": 1832.0,
+              "off_mean": 6.18,
+              "on_mean": 6.1066666666666665,
+              "on_minus_off_mean": -0.07333333333333333,
+              "paired_bootstrap_95": [
+                -0.17333333333333334,
+                0.02
+              ],
+              "pairs_on_lower": 31,
+              "pairs_equal": 249,
+              "pairs_on_higher": 20
+            },
+            "cities_founded_before_mark": {
+              "off_total": 1059.0,
+              "on_total": 1055.0,
+              "off_mean": 3.53,
+              "on_mean": 3.5166666666666666,
+              "on_minus_off_mean": -0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.04,
+                0.01
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 287,
+              "pairs_on_higher": 5
+            },
+            "cities_captured_by_seat": {
+              "off_total": 1021.0,
+              "on_total": 1038.0,
+              "off_mean": 3.4033333333333333,
+              "on_mean": 3.46,
+              "on_minus_off_mean": 0.056666666666666664,
+              "paired_bootstrap_95": [
+                -0.09333333333333334,
+                0.23333333333333334
+              ],
+              "pairs_on_lower": 19,
+              "pairs_equal": 263,
+              "pairs_on_higher": 18
+            },
+            "cities_captured_from_athens": {
+              "off_total": 190.0,
+              "on_total": 200.0,
+              "off_mean": 0.6333333333333333,
+              "on_mean": 0.6666666666666666,
+              "on_minus_off_mean": 0.03333333333333333,
+              "paired_bootstrap_95": [
+                -0.05333333333333334,
+                0.12666666666666668
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 282,
+              "pairs_on_higher": 10
+            },
+            "captures_of_seat_cities": {
+              "off_total": 1107.0,
+              "on_total": 1084.0,
+              "off_mean": 3.69,
+              "on_mean": 3.6133333333333333,
+              "on_minus_off_mean": -0.07666666666666666,
+              "paired_bootstrap_95": [
+                -0.22333333333333333,
+                0.06333333333333334
+              ],
+              "pairs_on_lower": 28,
+              "pairs_equal": 247,
+              "pairs_on_higher": 25
+            },
+            "eliminated": {
+              "off_total": 111.0,
+              "on_total": 106.0,
+              "off_mean": 0.37,
+              "on_mean": 0.35333333333333333,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.043333333333333335,
+                0.01
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 285,
+              "pairs_on_higher": 5
+            },
+            "cities_at_end": {
+              "off_total": 1480.0,
+              "on_total": 1484.0,
+              "off_mean": 4.933333333333334,
+              "on_mean": 4.946666666666666,
+              "on_minus_off_mean": 0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.22333333333333333,
+                0.27666666666666667
+              ],
+              "pairs_on_lower": 28,
+              "pairs_equal": 243,
+              "pairs_on_higher": 29
+            },
+            "vp_share": {
+              "off_total": 45.19178758749989,
+              "on_total": 44.384250029119585,
+              "off_mean": 0.15063929195833295,
+              "on_mean": 0.14794750009706528,
+              "on_minus_off_mean": -0.0026917918612676503,
+              "paired_bootstrap_95": [
+                -0.010592605041468852,
+                0.00467597490745588
+              ],
+              "pairs_on_lower": 32,
+              "pairs_equal": 239,
+              "pairs_on_higher": 29
+            },
+            "seat_science_at_mark": {
+              "off_total": 6747.0,
+              "on_total": 6711.0,
+              "off_mean": 22.49,
+              "on_mean": 22.37,
+              "on_minus_off_mean": -0.12,
+              "paired_bootstrap_95": [
+                -0.29333333333333333,
+                0.023333333333333334
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 278,
+              "pairs_on_higher": 10
+            },
+            "athens_science_at_mark": {
+              "off_total": 10311.0,
+              "on_total": 10306.0,
+              "off_mean": 34.37,
+              "on_mean": 34.35333333333333,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.26,
+                0.25666666666666665
+              ],
+              "pairs_on_lower": 13,
+              "pairs_equal": 273,
+              "pairs_on_higher": 14
+            },
+            "athens_cities_at_mark": {
+              "off_total": 1271.0,
+              "on_total": 1270.0,
+              "off_mean": 4.236666666666666,
+              "on_mean": 4.233333333333333,
+              "on_minus_off_mean": -0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.03666666666666667,
+                0.03
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 288,
+              "pairs_on_higher": 6
+            },
+            "athens_minus_best_other_rival_science_at_mark": {
+              "off_total": -646.0,
+              "on_total": -647.0,
+              "off_mean": -2.1533333333333333,
+              "on_mean": -2.1566666666666667,
+              "on_minus_off_mean": -0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.3,
+                0.3233333333333333
+              ],
+              "pairs_on_lower": 14,
+              "pairs_equal": 273,
+              "pairs_on_higher": 13
+            },
+            "athens_eliminated": {
+              "off_total": 102.0,
+              "on_total": 106.0,
+              "off_mean": 0.34,
+              "on_mean": 0.35333333333333333,
+              "on_minus_off_mean": 0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.0033333333333333335,
+                0.03333333333333333
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 292,
+              "pairs_on_higher": 6
+            },
+            "athens_cities_at_end": {
+              "off_total": 1634.0,
+              "on_total": 1607.0,
+              "off_mean": 5.446666666666666,
+              "on_mean": 5.3566666666666665,
+              "on_minus_off_mean": -0.09,
+              "paired_bootstrap_95": [
+                -0.32674999999999993,
+                0.15
+              ],
+              "pairs_on_lower": 33,
+              "pairs_equal": 246,
+              "pairs_on_higher": 21
+            },
+            "athens_won": {
+              "off_total": 67.0,
+              "on_total": 62.0,
+              "off_mean": 0.22333333333333333,
+              "on_mean": 0.20666666666666667,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.043333333333333335,
+                0.006666666666666667
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 285,
+              "pairs_on_higher": 5
+            }
+          }
+        },
+        "athens_wide": {
+          "pairs": 151,
+          "win": {
+            "pairs": 151,
+            "finished_pairs": 151,
+            "off_wins": 15,
+            "on_wins": 15,
+            "off_only_wins": 2,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              -2.6490066225165565,
+              2.6490066225165565
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 219.0,
+              "on_total": 220.0,
+              "off_mean": 1.4503311258278146,
+              "on_mean": 1.4569536423841059,
+              "on_minus_off_mean": 0.006622516556291391,
+              "paired_bootstrap_95": [
+                -0.059602649006622516,
+                0.06622516556291391
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 134,
+              "pairs_on_higher": 10
+            },
+            "wars_declared_on_athens": {
+              "off_total": 46.0,
+              "on_total": 47.0,
+              "off_mean": 0.304635761589404,
+              "on_mean": 0.31125827814569534,
+              "on_minus_off_mean": 0.006622516556291391,
+              "paired_bootstrap_95": [
+                -0.039735099337748346,
+                0.052980132450331126
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 140,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 53.0,
+              "on_total": 59.0,
+              "off_mean": 0.3509933774834437,
+              "on_mean": 0.39072847682119205,
+              "on_minus_off_mean": 0.039735099337748346,
+              "paired_bootstrap_95": [
+                -0.006622516556291391,
+                0.09271523178807947
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 138,
+              "pairs_on_higher": 9
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 6673.0,
+              "on_total": 7114.0,
+              "off_mean": 44.19205298013245,
+              "on_mean": 47.11258278145695,
+              "on_minus_off_mean": 2.9205298013245033,
+              "paired_bootstrap_95": [
+                0.2251655629139073,
+                6.006622516556291
+              ],
+              "pairs_on_lower": 14,
+              "pairs_equal": 114,
+              "pairs_on_higher": 23
+            },
+            "cities_founded": {
+              "off_total": 896.0,
+              "on_total": 888.0,
+              "off_mean": 5.933774834437086,
+              "on_mean": 5.880794701986755,
+              "on_minus_off_mean": -0.052980132450331126,
+              "paired_bootstrap_95": [
+                -0.18543046357615894,
+                0.07947019867549669
+              ],
+              "pairs_on_lower": 16,
+              "pairs_equal": 124,
+              "pairs_on_higher": 11
+            },
+            "captures_of_seat_cities": {
+              "off_total": 542.0,
+              "on_total": 533.0,
+              "off_mean": 3.589403973509934,
+              "on_mean": 3.5298013245033113,
+              "on_minus_off_mean": -0.059602649006622516,
+              "paired_bootstrap_95": [
+                -0.2847682119205298,
+                0.1456953642384106
+              ],
+              "pairs_on_lower": 14,
+              "pairs_equal": 123,
+              "pairs_on_higher": 14
+            },
+            "vp_share": {
+              "off_total": 19.536177395524394,
+              "on_total": 19.72806368523785,
+              "off_mean": 0.12937865824850592,
+              "on_mean": 0.1306494283790586,
+              "on_minus_off_mean": 0.0012707701305526562,
+              "paired_bootstrap_95": [
+                -0.00865151179424216,
+                0.012084331137462682
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 121,
+              "pairs_on_higher": 15
+            }
+          }
+        },
+        "athens_science_leader": {
+          "pairs": 144,
+          "win": {
+            "pairs": 144,
+            "finished_pairs": 144,
+            "off_wins": 16,
+            "on_wins": 15,
+            "off_only_wins": 2,
+            "on_only_wins": 1,
+            "on_minus_off_pp": -0.6944444444444444,
+            "paired_bootstrap_95_pp": [
+              -2.7777777777777777,
+              1.3888888888888888
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 219.0,
+              "on_total": 218.0,
+              "off_mean": 1.5208333333333333,
+              "on_mean": 1.5138888888888888,
+              "on_minus_off_mean": -0.006944444444444444,
+              "paired_bootstrap_95": [
+                -0.08333333333333333,
+                0.0625
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 126,
+              "pairs_on_higher": 10
+            },
+            "wars_declared_on_athens": {
+              "off_total": 46.0,
+              "on_total": 46.0,
+              "off_mean": 0.3194444444444444,
+              "on_mean": 0.3194444444444444,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.04861111111111111,
+                0.04861111111111111
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 133,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 50.0,
+              "on_total": 53.0,
+              "off_mean": 0.3472222222222222,
+              "on_mean": 0.3680555555555556,
+              "on_minus_off_mean": 0.020833333333333332,
+              "paired_bootstrap_95": [
+                -0.041666666666666664,
+                0.08333333333333333
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 134,
+              "pairs_on_higher": 7
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 7190.0,
+              "on_total": 7597.0,
+              "off_mean": 49.93055555555556,
+              "on_mean": 52.75694444444444,
+              "on_minus_off_mean": 2.826388888888889,
+              "paired_bootstrap_95": [
+                -0.2986111111111111,
+                6.250173611111096
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 106,
+              "pairs_on_higher": 23
+            },
+            "cities_founded": {
+              "off_total": 900.0,
+              "on_total": 890.0,
+              "off_mean": 6.25,
+              "on_mean": 6.180555555555555,
+              "on_minus_off_mean": -0.06944444444444445,
+              "paired_bootstrap_95": [
+                -0.2152777777777778,
+                0.0625
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 118,
+              "pairs_on_higher": 11
+            },
+            "captures_of_seat_cities": {
+              "off_total": 540.0,
+              "on_total": 533.0,
+              "off_mean": 3.75,
+              "on_mean": 3.701388888888889,
+              "on_minus_off_mean": -0.04861111111111111,
+              "paired_bootstrap_95": [
+                -0.2847222222222222,
+                0.16666666666666666
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 118,
+              "pairs_on_higher": 14
+            },
+            "vp_share": {
+              "off_total": 20.16018841031327,
+              "on_total": 19.727113414782664,
+              "off_mean": 0.14000130840495328,
+              "on_mean": 0.13699384315821295,
+              "on_minus_off_mean": -0.003007465246740298,
+              "paired_bootstrap_95": [
+                -0.013633009462890108,
+                0.008068970207971352
+              ],
+              "pairs_on_lower": 18,
+              "pairs_equal": 114,
+              "pairs_on_higher": 12
+            }
+          }
+        },
+        "athens_wide_not_science_leader": {
+          "pairs": 36,
+          "win": {
+            "pairs": 36,
+            "finished_pairs": 36,
+            "off_wins": 3,
+            "on_wins": 4,
+            "off_only_wins": 0,
+            "on_only_wins": 1,
+            "on_minus_off_pp": 2.7777777777777777,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              8.333333333333332
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 57.0,
+              "on_total": 53.0,
+              "off_mean": 1.5833333333333333,
+              "on_mean": 1.4722222222222223,
+              "on_minus_off_mean": -0.1111111111111111,
+              "paired_bootstrap_95": [
+                -0.3055555555555556,
+                0.027777777777777776
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 32,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_on_athens": {
+              "off_total": 14.0,
+              "on_total": 13.0,
+              "off_mean": 0.3888888888888889,
+              "on_mean": 0.3611111111111111,
+              "on_minus_off_mean": -0.027777777777777776,
+              "paired_bootstrap_95": [
+                -0.1111111111111111,
+                0.05555555555555555
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 33,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 19.0,
+              "on_total": 19.0,
+              "off_mean": 0.5277777777777778,
+              "on_mean": 0.5277777777777778,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.1111111111111111,
+                0.1111111111111111
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 32,
+              "pairs_on_higher": 2
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1376.0,
+              "on_total": 1426.0,
+              "off_mean": 38.22222222222222,
+              "on_mean": 39.611111111111114,
+              "on_minus_off_mean": 1.3888888888888888,
+              "paired_bootstrap_95": [
+                -2.0833333333333335,
+                5.417361111111051
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 30,
+              "pairs_on_higher": 4
+            },
+            "cities_founded": {
+              "off_total": 185.0,
+              "on_total": 179.0,
+              "off_mean": 5.138888888888889,
+              "on_mean": 4.972222222222222,
+              "on_minus_off_mean": -0.16666666666666666,
+              "paired_bootstrap_95": [
+                -0.5,
+                0.1388888888888889
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 31,
+              "pairs_on_higher": 1
+            },
+            "captures_of_seat_cities": {
+              "off_total": 112.0,
+              "on_total": 108.0,
+              "off_mean": 3.111111111111111,
+              "on_mean": 3.0,
+              "on_minus_off_mean": -0.1111111111111111,
+              "paired_bootstrap_95": [
+                -0.3055555555555556,
+                0.08333333333333333
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 31,
+              "pairs_on_higher": 1
+            },
+            "vp_share": {
+              "off_total": 4.356422060562592,
+              "on_total": 4.560642160370253,
+              "off_mean": 0.12101172390451644,
+              "on_mean": 0.12668450445472923,
+              "on_minus_off_mean": 0.005672780550212832,
+              "paired_bootstrap_95": [
+                -0.0064994738666236266,
+                0.024251805985552113
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 31,
+              "pairs_on_higher": 3
+            }
+          }
+        },
+        "athens_science_leader_not_wide": {
+          "pairs": 29,
+          "win": {
+            "pairs": 29,
+            "finished_pairs": 29,
+            "off_wins": 4,
+            "on_wins": 4,
+            "off_only_wins": 0,
+            "on_only_wins": 0,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              0.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 57.0,
+              "on_total": 51.0,
+              "off_mean": 1.9655172413793103,
+              "on_mean": 1.7586206896551724,
+              "on_minus_off_mean": -0.20689655172413793,
+              "paired_bootstrap_95": [
+                -0.4827586206896552,
+                0.0
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 24,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_on_athens": {
+              "off_total": 14.0,
+              "on_total": 12.0,
+              "off_mean": 0.4827586206896552,
+              "on_mean": 0.41379310344827586,
+              "on_minus_off_mean": -0.06896551724137931,
+              "paired_bootstrap_95": [
+                -0.2413793103448276,
+                0.06896551724137931
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 26,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 16.0,
+              "on_total": 13.0,
+              "off_mean": 0.5517241379310345,
+              "on_mean": 0.4482758620689655,
+              "on_minus_off_mean": -0.10344827586206896,
+              "paired_bootstrap_95": [
+                -0.3103448275862069,
+                0.0
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 28,
+              "pairs_on_higher": 0
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1893.0,
+              "on_total": 1909.0,
+              "off_mean": 65.27586206896552,
+              "on_mean": 65.82758620689656,
+              "on_minus_off_mean": 0.5517241379310345,
+              "paired_bootstrap_95": [
+                -6.172413793103448,
+                8.758620689655173
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 22,
+              "pairs_on_higher": 4
+            },
+            "cities_founded": {
+              "off_total": 189.0,
+              "on_total": 181.0,
+              "off_mean": 6.517241379310345,
+              "on_mean": 6.241379310344827,
+              "on_minus_off_mean": -0.27586206896551724,
+              "paired_bootstrap_95": [
+                -0.6896551724137931,
+                0.034482758620689655
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 25,
+              "pairs_on_higher": 1
+            },
+            "captures_of_seat_cities": {
+              "off_total": 110.0,
+              "on_total": 108.0,
+              "off_mean": 3.793103448275862,
+              "on_mean": 3.7241379310344827,
+              "on_minus_off_mean": -0.06896551724137931,
+              "paired_bootstrap_95": [
+                -0.3448275862068966,
+                0.1724137931034483
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 26,
+              "pairs_on_higher": 1
+            },
+            "vp_share": {
+              "off_total": 4.980433075351464,
+              "on_total": 4.559691889915072,
+              "off_mean": 0.1717390715638436,
+              "on_mean": 0.15723075482465768,
+              "on_minus_off_mean": -0.014508316739185931,
+              "paired_bootstrap_95": [
+                -0.03660566087400204,
+                -0.001377175189495035
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 24,
+              "pairs_on_higher": 0
+            }
+          }
+        },
+        "athens_neither": {
+          "pairs": 120,
+          "win": {
+            "pairs": 120,
+            "finished_pairs": 120,
+            "off_wins": 18,
+            "on_wins": 19,
+            "off_only_wins": 1,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 0.8333333333333334,
+            "paired_bootstrap_95_pp": [
+              -1.6666666666666667,
+              4.166666666666666
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 204.0,
+              "on_total": 198.0,
+              "off_mean": 1.7,
+              "on_mean": 1.65,
+              "on_minus_off_mean": -0.05,
+              "paired_bootstrap_95": [
+                -0.15833333333333333,
+                0.05
+              ],
+              "pairs_on_lower": 9,
+              "pairs_equal": 104,
+              "pairs_on_higher": 7
+            },
+            "wars_declared_on_athens": {
+              "off_total": 36.0,
+              "on_total": 36.0,
+              "off_mean": 0.3,
+              "on_mean": 0.3,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.025,
+                0.025
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 118,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 50.0,
+              "on_total": 48.0,
+              "off_mean": 0.4166666666666667,
+              "on_mean": 0.4,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.075,
+                0.041666666666666664
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 109,
+              "pairs_on_higher": 4
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 7467.0,
+              "on_total": 7474.0,
+              "off_mean": 62.225,
+              "on_mean": 62.28333333333333,
+              "on_minus_off_mean": 0.058333333333333334,
+              "paired_bootstrap_95": [
+                -3.1585416666666664,
+                3.3
+              ],
+              "pairs_on_lower": 13,
+              "pairs_equal": 92,
+              "pairs_on_higher": 15
+            },
+            "cities_founded": {
+              "off_total": 769.0,
+              "on_total": 763.0,
+              "off_mean": 6.408333333333333,
+              "on_mean": 6.358333333333333,
+              "on_minus_off_mean": -0.05,
+              "paired_bootstrap_95": [
+                -0.20833333333333334,
+                0.09166666666666666
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 100,
+              "pairs_on_higher": 8
+            },
+            "captures_of_seat_cities": {
+              "off_total": 455.0,
+              "on_total": 443.0,
+              "off_mean": 3.7916666666666665,
+              "on_mean": 3.691666666666667,
+              "on_minus_off_mean": -0.1,
+              "paired_bootstrap_95": [
+                -0.325,
+                0.125
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 98,
+              "pairs_on_higher": 10
+            },
+            "vp_share": {
+              "off_total": 20.67517711662402,
+              "on_total": 20.09649445396667,
+              "off_mean": 0.17229314263853351,
+              "on_mean": 0.1674707871163889,
+              "on_minus_off_mean": -0.004822355522144619,
+              "paired_bootstrap_95": [
+                -0.01908186250039359,
+                0.006732928692452957
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 94,
+              "pairs_on_higher": 14
+            }
+          }
+        },
+        "sparta_rival": {
+          "pairs": 107,
+          "win": {
+            "pairs": 107,
+            "finished_pairs": 107,
+            "off_wins": 15,
+            "on_wins": 15,
+            "off_only_wins": 2,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              -3.7383177570093453,
+              3.7383177570093453
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 126.0,
+              "on_total": 122.0,
+              "off_mean": 1.1775700934579438,
+              "on_mean": 1.1401869158878504,
+              "on_minus_off_mean": -0.037383177570093455,
+              "paired_bootstrap_95": [
+                -0.12149532710280374,
+                0.037383177570093455
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 93,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_on_athens": {
+              "off_total": 21.0,
+              "on_total": 20.0,
+              "off_mean": 0.19626168224299065,
+              "on_mean": 0.18691588785046728,
+              "on_minus_off_mean": -0.009345794392523364,
+              "paired_bootstrap_95": [
+                -0.04672897196261682,
+                0.028037383177570093
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 102,
+              "pairs_on_higher": 2
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 30.0,
+              "on_total": 31.0,
+              "off_mean": 0.2803738317757009,
+              "on_mean": 0.2897196261682243,
+              "on_minus_off_mean": 0.009345794392523364,
+              "paired_bootstrap_95": [
+                -0.04672897196261682,
+                0.07476635514018691
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 99,
+              "pairs_on_higher": 4
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 3850.0,
+              "on_total": 4000.0,
+              "off_mean": 35.981308411214954,
+              "on_mean": 37.38317757009346,
+              "on_minus_off_mean": 1.4018691588785046,
+              "paired_bootstrap_95": [
+                -2.710280373831776,
+                5.775700934579439
+              ],
+              "pairs_on_lower": 11,
+              "pairs_equal": 83,
+              "pairs_on_higher": 13
+            },
+            "cities_founded": {
+              "off_total": 562.0,
+              "on_total": 557.0,
+              "off_mean": 5.252336448598131,
+              "on_mean": 5.205607476635514,
+              "on_minus_off_mean": -0.04672897196261682,
+              "paired_bootstrap_95": [
+                -0.18691588785046728,
+                0.102803738317757
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 89,
+              "pairs_on_higher": 6
+            },
+            "captures_of_seat_cities": {
+              "off_total": 388.0,
+              "on_total": 377.0,
+              "off_mean": 3.6261682242990654,
+              "on_mean": 3.5233644859813085,
+              "on_minus_off_mean": -0.102803738317757,
+              "paired_bootstrap_95": [
+                -0.411214953271028,
+                0.18691588785046728
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 90,
+              "pairs_on_higher": 7
+            },
+            "vp_share": {
+              "off_total": 14.519844811324841,
+              "on_total": 14.711531643971508,
+              "off_mean": 0.13569948421798916,
+              "on_mean": 0.13749094994365896,
+              "on_minus_off_mean": 0.0017914657256697859,
+              "paired_bootstrap_95": [
+                -0.013493912056588167,
+                0.016390306296198243
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 87,
+              "pairs_on_higher": 10
+            }
+          }
+        },
+        "sparta_declared_on_seat_before_mark": {
+          "pairs": 48,
+          "win": {
+            "pairs": 48,
+            "finished_pairs": 48,
+            "off_wins": 2,
+            "on_wins": 4,
+            "off_only_wins": 0,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 4.166666666666666,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              10.416666666666668
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 35.0,
+              "on_total": 35.0,
+              "off_mean": 0.7291666666666666,
+              "on_mean": 0.7291666666666666,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.08333333333333333,
+                0.08333333333333333
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 44,
+              "pairs_on_higher": 2
+            },
+            "wars_declared_on_athens": {
+              "off_total": 4.0,
+              "on_total": 4.0,
+              "off_mean": 0.08333333333333333,
+              "on_mean": 0.08333333333333333,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.0625,
+                0.0625
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 46,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 7.0,
+              "on_total": 9.0,
+              "off_mean": 0.14583333333333334,
+              "on_mean": 0.1875,
+              "on_minus_off_mean": 0.041666666666666664,
+              "paired_bootstrap_95": [
+                -0.041666666666666664,
+                0.14583333333333334
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 45,
+              "pairs_on_higher": 2
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1290.0,
+              "on_total": 1454.0,
+              "off_mean": 26.875,
+              "on_mean": 30.291666666666668,
+              "on_minus_off_mean": 3.4166666666666665,
+              "paired_bootstrap_95": [
+                -1.9375,
+                10.270833333333334
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 39,
+              "pairs_on_higher": 5
+            },
+            "cities_founded": {
+              "off_total": 186.0,
+              "on_total": 185.0,
+              "off_mean": 3.875,
+              "on_mean": 3.8541666666666665,
+              "on_minus_off_mean": -0.020833333333333332,
+              "paired_bootstrap_95": [
+                -0.10416666666666667,
+                0.0625
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 43,
+              "pairs_on_higher": 2
+            },
+            "captures_of_seat_cities": {
+              "off_total": 159.0,
+              "on_total": 148.0,
+              "off_mean": 3.3125,
+              "on_mean": 3.0833333333333335,
+              "on_minus_off_mean": -0.22916666666666666,
+              "paired_bootstrap_95": [
+                -0.7291666666666666,
+                0.125
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 42,
+              "pairs_on_higher": 2
+            },
+            "vp_share": {
+              "off_total": 3.4143407267502495,
+              "on_total": 4.198194631281406,
+              "off_mean": 0.07113209847396353,
+              "on_mean": 0.08746238815169595,
+              "on_minus_off_mean": 0.01633028967773242,
+              "paired_bootstrap_95": [
+                0.0007882882882882884,
+                0.04020489770603127
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 41,
+              "pairs_on_higher": 5
+            }
+          }
+        },
+        "no_sparta_rival": {
+          "pairs": 193,
+          "win": {
+            "pairs": 193,
+            "finished_pairs": 193,
+            "off_wins": 22,
+            "on_wins": 23,
+            "off_only_wins": 1,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 0.5181347150259068,
+            "paired_bootstrap_95_pp": [
+              -1.0362694300518136,
+              2.5906735751295336
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 354.0,
+              "on_total": 347.0,
+              "off_mean": 1.83419689119171,
+              "on_mean": 1.7979274611398963,
+              "on_minus_off_mean": -0.03626943005181347,
+              "paired_bootstrap_95": [
+                -0.11398963730569948,
+                0.03626943005181347
+              ],
+              "pairs_on_lower": 12,
+              "pairs_equal": 169,
+              "pairs_on_higher": 12
+            },
+            "wars_declared_on_athens": {
+              "off_total": 75.0,
+              "on_total": 75.0,
+              "off_mean": 0.38860103626943004,
+              "on_mean": 0.38860103626943004,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.04145077720207254,
+                0.03626943005181347
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 182,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 89.0,
+              "on_total": 89.0,
+              "off_mean": 0.46113989637305697,
+              "on_mean": 0.46113989637305697,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.05699481865284974,
+                0.05181347150259067
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 176,
+              "pairs_on_higher": 9
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 12183.0,
+              "on_total": 12497.0,
+              "off_mean": 63.12435233160622,
+              "on_mean": 64.75129533678756,
+              "on_minus_off_mean": 1.6269430051813472,
+              "paired_bootstrap_95": [
+                -0.5492227979274611,
+                3.901554404145078
+              ],
+              "pairs_on_lower": 19,
+              "pairs_equal": 145,
+              "pairs_on_higher": 29
+            },
+            "cities_founded": {
+              "off_total": 1292.0,
+              "on_total": 1275.0,
+              "off_mean": 6.694300518134715,
+              "on_mean": 6.606217616580311,
+              "on_minus_off_mean": -0.08808290155440414,
+              "paired_bootstrap_95": [
+                -0.22279792746113988,
+                0.03626943005181347
+              ],
+              "pairs_on_lower": 19,
+              "pairs_equal": 160,
+              "pairs_on_higher": 14
+            },
+            "captures_of_seat_cities": {
+              "off_total": 719.0,
+              "on_total": 707.0,
+              "off_mean": 3.7253886010362693,
+              "on_mean": 3.6632124352331608,
+              "on_minus_off_mean": -0.06217616580310881,
+              "paired_bootstrap_95": [
+                -0.21243523316062177,
+                0.08290155440414508
+              ],
+              "pairs_on_lower": 18,
+              "pairs_equal": 157,
+              "pairs_on_higher": 18
+            },
+            "vp_share": {
+              "off_total": 30.671942776175044,
+              "on_total": 29.67271838514808,
+              "off_mean": 0.15892198329624374,
+              "on_mean": 0.15374465484532684,
+              "on_minus_off_mean": -0.005177328450916904,
+              "paired_bootstrap_95": [
+                -0.014119178844048246,
+                0.0028500155818074026
+              ],
+              "pairs_on_lower": 22,
+              "pairs_equal": 152,
+              "pairs_on_higher": 19
+            }
+          }
+        }
+      }
+    },
+    "heldout": {
+      "seeds": [
+        9701,
+        10000
+      ],
+      "pairs": 300,
+      "pairs_with_identical_rows": 228,
+      "pairs_identical_before_mark": 279,
+      "arms": {
+        "off": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 229.16
+        },
+        "on": {
+          "games": 300,
+          "finished": 300,
+          "unfinished_seeds": [],
+          "mean_end_turn": 230.53333333333333
+        }
+      },
+      "cases": {
+        "all": {
+          "pairs": 300,
+          "win": {
+            "pairs": 300,
+            "finished_pairs": 300,
+            "off_wins": 45,
+            "on_wins": 46,
+            "off_only_wins": 1,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 0.33333333333333337,
+            "paired_bootstrap_95_pp": [
+              -0.6666666666666667,
+              1.3333333333333335
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 542.0,
+              "on_total": 529.0,
+              "off_mean": 1.8066666666666666,
+              "on_mean": 1.7633333333333334,
+              "on_minus_off_mean": -0.043333333333333335,
+              "paired_bootstrap_95": [
+                -0.08,
+                -0.01
+              ],
+              "pairs_on_lower": 20,
+              "pairs_equal": 272,
+              "pairs_on_higher": 8
+            },
+            "wars_declared_before_mark": {
+              "off_total": 280.0,
+              "on_total": 279.0,
+              "off_mean": 0.9333333333333333,
+              "on_mean": 0.93,
+              "on_minus_off_mean": -0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.01,
+                0.0
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 299,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_on_athens": {
+              "off_total": 107.0,
+              "on_total": 102.0,
+              "off_mean": 0.3566666666666667,
+              "on_mean": 0.34,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.04666666666666667,
+                0.013333333333333334
+              ],
+              "pairs_on_lower": 9,
+              "pairs_equal": 285,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_on_athens_before_mark": {
+              "off_total": 44.0,
+              "on_total": 44.0,
+              "off_mean": 0.14666666666666667,
+              "on_mean": 0.14666666666666667,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.01,
+                0.01
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 298,
+              "pairs_on_higher": 1
+            },
+            "declared_war_on_athens": {
+              "off_total": 87.0,
+              "on_total": 87.0,
+              "off_mean": 0.29,
+              "on_mean": 0.29,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.02,
+                0.02
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 290,
+              "pairs_on_higher": 5
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 129.0,
+              "on_total": 131.0,
+              "off_mean": 0.43,
+              "on_mean": 0.43666666666666665,
+              "on_minus_off_mean": 0.006666666666666667,
+              "paired_bootstrap_95": [
+                -0.02666666666666667,
+                0.04
+              ],
+              "pairs_on_lower": 11,
+              "pairs_equal": 277,
+              "pairs_on_higher": 12
+            },
+            "wars_declared_on_athens_while_at_war": {
+              "off_total": 31.0,
+              "on_total": 32.0,
+              "off_mean": 0.10333333333333333,
+              "on_mean": 0.10666666666666667,
+              "on_minus_off_mean": 0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.013333333333333334,
+                0.02
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 293,
+              "pairs_on_higher": 4
+            },
+            "wars_declared_on_seat": {
+              "off_total": 523.0,
+              "on_total": 536.0,
+              "off_mean": 1.7433333333333334,
+              "on_mean": 1.7866666666666666,
+              "on_minus_off_mean": 0.043333333333333335,
+              "paired_bootstrap_95": [
+                -0.01,
+                0.10333333333333333
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 274,
+              "pairs_on_higher": 16
+            },
+            "wars_joined_by_alliance": {
+              "off_total": 137.0,
+              "on_total": 128.0,
+              "off_mean": 0.45666666666666667,
+              "on_mean": 0.4266666666666667,
+              "on_minus_off_mean": -0.03,
+              "paired_bootstrap_95": [
+                -0.06333333333333334,
+                0.0
+              ],
+              "pairs_on_lower": 11,
+              "pairs_equal": 284,
+              "pairs_on_higher": 5
+            },
+            "turns_at_war_with_athens": {
+              "off_total": 10232.0,
+              "on_total": 11036.0,
+              "off_mean": 34.10666666666667,
+              "on_mean": 36.78666666666667,
+              "on_minus_off_mean": 2.68,
+              "paired_bootstrap_95": [
+                0.9966666666666667,
+                4.526749999999993
+              ],
+              "pairs_on_lower": 20,
+              "pairs_equal": 252,
+              "pairs_on_higher": 28
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 15631.0,
+              "on_total": 16229.0,
+              "off_mean": 52.10333333333333,
+              "on_mean": 54.096666666666664,
+              "on_minus_off_mean": 1.9933333333333334,
+              "paired_bootstrap_95": [
+                0.49991666666666673,
+                3.6133333333333333
+              ],
+              "pairs_on_lower": 27,
+              "pairs_equal": 237,
+              "pairs_on_higher": 36
+            },
+            "turns_at_war": {
+              "off_total": 39556.0,
+              "on_total": 39873.0,
+              "off_mean": 131.85333333333332,
+              "on_mean": 132.91,
+              "on_minus_off_mean": 1.0566666666666666,
+              "paired_bootstrap_95": [
+                -0.7433333333333333,
+                2.9367499999999924
+              ],
+              "pairs_on_lower": 37,
+              "pairs_equal": 230,
+              "pairs_on_higher": 33
+            },
+            "cities_founded": {
+              "off_total": 1834.0,
+              "on_total": 1817.0,
+              "off_mean": 6.113333333333333,
+              "on_mean": 6.056666666666667,
+              "on_minus_off_mean": -0.056666666666666664,
+              "paired_bootstrap_95": [
+                -0.12666666666666668,
+                0.01
+              ],
+              "pairs_on_lower": 22,
+              "pairs_equal": 261,
+              "pairs_on_higher": 17
+            },
+            "cities_founded_before_mark": {
+              "off_total": 1121.0,
+              "on_total": 1116.0,
+              "off_mean": 3.736666666666667,
+              "on_mean": 3.72,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.04,
+                0.006666666666666667
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 290,
+              "pairs_on_higher": 3
+            },
+            "cities_captured_by_seat": {
+              "off_total": 1096.0,
+              "on_total": 1100.0,
+              "off_mean": 3.6533333333333333,
+              "on_mean": 3.6666666666666665,
+              "on_minus_off_mean": 0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.13333333333333333,
+                0.14333333333333334
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 267,
+              "pairs_on_higher": 18
+            },
+            "cities_captured_from_athens": {
+              "off_total": 196.0,
+              "on_total": 199.0,
+              "off_mean": 0.6533333333333333,
+              "on_mean": 0.6633333333333333,
+              "on_minus_off_mean": 0.01,
+              "paired_bootstrap_95": [
+                -0.05,
+                0.06666666666666667
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 286,
+              "pairs_on_higher": 8
+            },
+            "captures_of_seat_cities": {
+              "off_total": 1090.0,
+              "on_total": 1106.0,
+              "off_mean": 3.6333333333333333,
+              "on_mean": 3.6866666666666665,
+              "on_minus_off_mean": 0.05333333333333334,
+              "paired_bootstrap_95": [
+                -0.06333333333333334,
+                0.17008333333332606
+              ],
+              "pairs_on_lower": 25,
+              "pairs_equal": 247,
+              "pairs_on_higher": 28
+            },
+            "eliminated": {
+              "off_total": 113.0,
+              "on_total": 113.0,
+              "off_mean": 0.37666666666666665,
+              "on_mean": 0.37666666666666665,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.03,
+                0.03
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 280,
+              "pairs_on_higher": 10
+            },
+            "cities_at_end": {
+              "off_total": 1511.0,
+              "on_total": 1482.0,
+              "off_mean": 5.036666666666667,
+              "on_mean": 4.94,
+              "on_minus_off_mean": -0.09666666666666666,
+              "paired_bootstrap_95": [
+                -0.28,
+                0.07666666666666666
+              ],
+              "pairs_on_lower": 28,
+              "pairs_equal": 252,
+              "pairs_on_higher": 20
+            },
+            "vp_share": {
+              "off_total": 48.27738363125609,
+              "on_total": 48.157480996045024,
+              "off_mean": 0.160924612104187,
+              "on_mean": 0.1605249366534834,
+              "on_minus_off_mean": -0.00039967545070354864,
+              "paired_bootstrap_95": [
+                -0.005535010337890089,
+                0.004321929533722105
+              ],
+              "pairs_on_lower": 28,
+              "pairs_equal": 244,
+              "pairs_on_higher": 28
+            },
+            "seat_science_at_mark": {
+              "off_total": 7033.0,
+              "on_total": 7019.0,
+              "off_mean": 23.44333333333333,
+              "on_mean": 23.39666666666667,
+              "on_minus_off_mean": -0.04666666666666667,
+              "paired_bootstrap_95": [
+                -0.15333333333333332,
+                0.04666666666666667
+              ],
+              "pairs_on_lower": 10,
+              "pairs_equal": 283,
+              "pairs_on_higher": 7
+            },
+            "athens_science_at_mark": {
+              "off_total": 10453.0,
+              "on_total": 10457.0,
+              "off_mean": 34.843333333333334,
+              "on_mean": 34.85666666666667,
+              "on_minus_off_mean": 0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.12,
+                0.15
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 286,
+              "pairs_on_higher": 7
+            },
+            "athens_cities_at_mark": {
+              "off_total": 1272.0,
+              "on_total": 1275.0,
+              "off_mean": 4.24,
+              "on_mean": 4.25,
+              "on_minus_off_mean": 0.01,
+              "paired_bootstrap_95": [
+                -0.013333333333333334,
+                0.03333333333333333
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 292,
+              "pairs_on_higher": 6
+            },
+            "athens_minus_best_other_rival_science_at_mark": {
+              "off_total": -246.0,
+              "on_total": -242.0,
+              "off_mean": -0.82,
+              "on_mean": -0.8066666666666666,
+              "on_minus_off_mean": 0.013333333333333334,
+              "paired_bootstrap_95": [
+                -0.12666666666666668,
+                0.16
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 285,
+              "pairs_on_higher": 7
+            },
+            "athens_eliminated": {
+              "off_total": 101.0,
+              "on_total": 96.0,
+              "off_mean": 0.33666666666666667,
+              "on_mean": 0.32,
+              "on_minus_off_mean": -0.016666666666666666,
+              "paired_bootstrap_95": [
+                -0.04,
+                0.006666666666666667
+              ],
+              "pairs_on_lower": 9,
+              "pairs_equal": 287,
+              "pairs_on_higher": 4
+            },
+            "athens_cities_at_end": {
+              "off_total": 1666.0,
+              "on_total": 1663.0,
+              "off_mean": 5.553333333333334,
+              "on_mean": 5.543333333333333,
+              "on_minus_off_mean": -0.01,
+              "paired_bootstrap_95": [
+                -0.23,
+                0.21666666666666667
+              ],
+              "pairs_on_lower": 26,
+              "pairs_equal": 250,
+              "pairs_on_higher": 24
+            },
+            "athens_won": {
+              "off_total": 69.0,
+              "on_total": 68.0,
+              "off_mean": 0.23,
+              "on_mean": 0.22666666666666666,
+              "on_minus_off_mean": -0.0033333333333333335,
+              "paired_bootstrap_95": [
+                -0.023333333333333334,
+                0.016666666666666666
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 289,
+              "pairs_on_higher": 5
+            }
+          }
+        },
+        "athens_wide": {
+          "pairs": 153,
+          "win": {
+            "pairs": 153,
+            "finished_pairs": 153,
+            "off_wins": 18,
+            "on_wins": 17,
+            "off_only_wins": 1,
+            "on_only_wins": 0,
+            "on_minus_off_pp": -0.6535947712418301,
+            "paired_bootstrap_95_pp": [
+              -1.9607843137254901,
+              0.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 266.0,
+              "on_total": 256.0,
+              "off_mean": 1.738562091503268,
+              "on_mean": 1.673202614379085,
+              "on_minus_off_mean": -0.06535947712418301,
+              "paired_bootstrap_95": [
+                -0.13071895424836602,
+                -0.006535947712418301
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 132,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_on_athens": {
+              "off_total": 62.0,
+              "on_total": 58.0,
+              "off_mean": 0.40522875816993464,
+              "on_mean": 0.3790849673202614,
+              "on_minus_off_mean": -0.026143790849673203,
+              "paired_bootstrap_95": [
+                -0.08496732026143791,
+                0.026143790849673203
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 139,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 58.0,
+              "on_total": 61.0,
+              "off_mean": 0.3790849673202614,
+              "on_mean": 0.39869281045751637,
+              "on_minus_off_mean": 0.0196078431372549,
+              "paired_bootstrap_95": [
+                -0.032679738562091505,
+                0.0718954248366013
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 138,
+              "pairs_on_higher": 9
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 7929.0,
+              "on_total": 8314.0,
+              "off_mean": 51.8235294117647,
+              "on_mean": 54.33986928104575,
+              "on_minus_off_mean": 2.5163398692810457,
+              "paired_bootstrap_95": [
+                0.11764705882352941,
+                5.111111111111111
+              ],
+              "pairs_on_lower": 19,
+              "pairs_equal": 110,
+              "pairs_on_higher": 24
+            },
+            "cities_founded": {
+              "off_total": 860.0,
+              "on_total": 847.0,
+              "off_mean": 5.620915032679738,
+              "on_mean": 5.5359477124183005,
+              "on_minus_off_mean": -0.08496732026143791,
+              "paired_bootstrap_95": [
+                -0.20915032679738563,
+                0.0196078431372549
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 126,
+              "pairs_on_higher": 12
+            },
+            "captures_of_seat_cities": {
+              "off_total": 533.0,
+              "on_total": 527.0,
+              "off_mean": 3.4836601307189543,
+              "on_mean": 3.4444444444444446,
+              "on_minus_off_mean": -0.0392156862745098,
+              "paired_bootstrap_95": [
+                -0.22875816993464052,
+                0.1503267973856209
+              ],
+              "pairs_on_lower": 20,
+              "pairs_equal": 116,
+              "pairs_on_higher": 17
+            },
+            "vp_share": {
+              "off_total": 21.256771019992104,
+              "on_total": 20.941346109108043,
+              "off_mean": 0.138933143921517,
+              "on_mean": 0.1368715431967846,
+              "on_minus_off_mean": -0.0020616007247324444,
+              "paired_bootstrap_95": [
+                -0.011374462941513707,
+                0.006156161590230229
+              ],
+              "pairs_on_lower": 18,
+              "pairs_equal": 116,
+              "pairs_on_higher": 19
+            }
+          }
+        },
+        "athens_science_leader": {
+          "pairs": 144,
+          "win": {
+            "pairs": 144,
+            "finished_pairs": 144,
+            "off_wins": 11,
+            "on_wins": 11,
+            "off_only_wins": 1,
+            "on_only_wins": 1,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              -2.083333333333333,
+              2.083333333333333
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 251.0,
+              "on_total": 243.0,
+              "off_mean": 1.7430555555555556,
+              "on_mean": 1.6875,
+              "on_minus_off_mean": -0.05555555555555555,
+              "paired_bootstrap_95": [
+                -0.125,
+                0.006944444444444444
+              ],
+              "pairs_on_lower": 14,
+              "pairs_equal": 123,
+              "pairs_on_higher": 7
+            },
+            "wars_declared_on_athens": {
+              "off_total": 61.0,
+              "on_total": 57.0,
+              "off_mean": 0.4236111111111111,
+              "on_mean": 0.3958333333333333,
+              "on_minus_off_mean": -0.027777777777777776,
+              "paired_bootstrap_95": [
+                -0.09027777777777778,
+                0.027777777777777776
+              ],
+              "pairs_on_lower": 8,
+              "pairs_equal": 130,
+              "pairs_on_higher": 6
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 60.0,
+              "on_total": 62.0,
+              "off_mean": 0.4166666666666667,
+              "on_mean": 0.4305555555555556,
+              "on_minus_off_mean": 0.013888888888888888,
+              "paired_bootstrap_95": [
+                -0.041666666666666664,
+                0.06944444444444445
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 128,
+              "pairs_on_higher": 9
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 7893.0,
+              "on_total": 8303.0,
+              "off_mean": 54.8125,
+              "on_mean": 57.65972222222222,
+              "on_minus_off_mean": 2.8472222222222223,
+              "paired_bootstrap_95": [
+                0.2222222222222222,
+                5.7432291666666515
+              ],
+              "pairs_on_lower": 18,
+              "pairs_equal": 103,
+              "pairs_on_higher": 23
+            },
+            "cities_founded": {
+              "off_total": 791.0,
+              "on_total": 776.0,
+              "off_mean": 5.493055555555555,
+              "on_mean": 5.388888888888889,
+              "on_minus_off_mean": -0.10416666666666667,
+              "paired_bootstrap_95": [
+                -0.2361111111111111,
+                0.013888888888888888
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 119,
+              "pairs_on_higher": 10
+            },
+            "captures_of_seat_cities": {
+              "off_total": 553.0,
+              "on_total": 546.0,
+              "off_mean": 3.8402777777777777,
+              "on_mean": 3.7916666666666665,
+              "on_minus_off_mean": -0.04861111111111111,
+              "paired_bootstrap_95": [
+                -0.25,
+                0.1597222222222222
+              ],
+              "pairs_on_lower": 21,
+              "pairs_equal": 107,
+              "pairs_on_higher": 16
+            },
+            "vp_share": {
+              "off_total": 17.551575308662635,
+              "on_total": 17.19618856424635,
+              "off_mean": 0.12188593964349052,
+              "on_mean": 0.11941797614059964,
+              "on_minus_off_mean": -0.0024679635028909005,
+              "paired_bootstrap_95": [
+                -0.012831897027707777,
+                0.00706437903000481
+              ],
+              "pairs_on_lower": 20,
+              "pairs_equal": 108,
+              "pairs_on_higher": 16
+            }
+          }
+        },
+        "athens_wide_not_science_leader": {
+          "pairs": 30,
+          "win": {
+            "pairs": 30,
+            "finished_pairs": 30,
+            "off_wins": 8,
+            "on_wins": 8,
+            "off_only_wins": 0,
+            "on_only_wins": 0,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              0.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 55.0,
+              "on_total": 53.0,
+              "off_mean": 1.8333333333333333,
+              "on_mean": 1.7666666666666666,
+              "on_minus_off_mean": -0.06666666666666667,
+              "paired_bootstrap_95": [
+                -0.16666666666666666,
+                0.0
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 28,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_on_athens": {
+              "off_total": 10.0,
+              "on_total": 10.0,
+              "off_mean": 0.3333333333333333,
+              "on_mean": 0.3333333333333333,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                0.0,
+                0.0
+              ],
+              "pairs_on_lower": 0,
+              "pairs_equal": 30,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 11.0,
+              "on_total": 11.0,
+              "off_mean": 0.36666666666666664,
+              "on_mean": 0.36666666666666664,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.1,
+                0.1
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 28,
+              "pairs_on_higher": 1
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1441.0,
+              "on_total": 1465.0,
+              "off_mean": 48.03333333333333,
+              "on_mean": 48.833333333333336,
+              "on_minus_off_mean": 0.8,
+              "paired_bootstrap_95": [
+                -2.4,
+                4.4
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 23,
+              "pairs_on_higher": 4
+            },
+            "cities_founded": {
+              "off_total": 200.0,
+              "on_total": 202.0,
+              "off_mean": 6.666666666666667,
+              "on_mean": 6.733333333333333,
+              "on_minus_off_mean": 0.06666666666666667,
+              "paired_bootstrap_95": [
+                -0.06666666666666667,
+                0.2
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 26,
+              "pairs_on_higher": 3
+            },
+            "captures_of_seat_cities": {
+              "off_total": 84.0,
+              "on_total": 88.0,
+              "off_mean": 2.8,
+              "on_mean": 2.933333333333333,
+              "on_minus_off_mean": 0.13333333333333333,
+              "paired_bootstrap_95": [
+                -0.2,
+                0.5333333333333333
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 27,
+              "pairs_on_higher": 2
+            },
+            "vp_share": {
+              "off_total": 6.611074755827458,
+              "on_total": 6.684188444642409,
+              "off_mean": 0.22036915852758193,
+              "on_mean": 0.2228062814880803,
+              "on_minus_off_mean": 0.002437122960498369,
+              "paired_bootstrap_95": [
+                -0.0014779649384604975,
+                0.0073077601410934745
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 24,
+              "pairs_on_higher": 5
+            }
+          }
+        },
+        "athens_science_leader_not_wide": {
+          "pairs": 21,
+          "win": {
+            "pairs": 21,
+            "finished_pairs": 21,
+            "off_wins": 1,
+            "on_wins": 2,
+            "off_only_wins": 0,
+            "on_only_wins": 1,
+            "on_minus_off_pp": 4.761904761904762,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              14.285714285714285
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 40.0,
+              "on_total": 40.0,
+              "off_mean": 1.9047619047619047,
+              "on_mean": 1.9047619047619047,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.14285714285714285,
+                0.14285714285714285
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 19,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_on_athens": {
+              "off_total": 9.0,
+              "on_total": 9.0,
+              "off_mean": 0.42857142857142855,
+              "on_mean": 0.42857142857142855,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                0.0,
+                0.0
+              ],
+              "pairs_on_lower": 0,
+              "pairs_equal": 21,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 13.0,
+              "on_total": 12.0,
+              "off_mean": 0.6190476190476191,
+              "on_mean": 0.5714285714285714,
+              "on_minus_off_mean": -0.047619047619047616,
+              "paired_bootstrap_95": [
+                -0.19047619047619047,
+                0.09523809523809523
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 18,
+              "pairs_on_higher": 1
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1405.0,
+              "on_total": 1454.0,
+              "off_mean": 66.9047619047619,
+              "on_mean": 69.23809523809524,
+              "on_minus_off_mean": 2.3333333333333335,
+              "paired_bootstrap_95": [
+                -3.4761904761904763,
+                9.952380952380953
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 16,
+              "pairs_on_higher": 3
+            },
+            "cities_founded": {
+              "off_total": 131.0,
+              "on_total": 131.0,
+              "off_mean": 6.238095238095238,
+              "on_mean": 6.238095238095238,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.14285714285714285,
+                0.14285714285714285
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 19,
+              "pairs_on_higher": 1
+            },
+            "captures_of_seat_cities": {
+              "off_total": 104.0,
+              "on_total": 107.0,
+              "off_mean": 4.9523809523809526,
+              "on_mean": 5.095238095238095,
+              "on_minus_off_mean": 0.14285714285714285,
+              "paired_bootstrap_95": [
+                -0.3333333333333333,
+                0.8095238095238095
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 18,
+              "pairs_on_higher": 1
+            },
+            "vp_share": {
+              "off_total": 2.9058790444979885,
+              "on_total": 2.9390308997807133,
+              "off_mean": 0.1383751925951423,
+              "on_mean": 0.13995385237051017,
+              "on_minus_off_mean": 0.0015786597753678726,
+              "paired_bootstrap_95": [
+                -0.024163640605419714,
+                0.03176876108152406
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 16,
+              "pairs_on_higher": 2
+            }
+          }
+        },
+        "athens_neither": {
+          "pairs": 126,
+          "win": {
+            "pairs": 126,
+            "finished_pairs": 126,
+            "off_wins": 26,
+            "on_wins": 27,
+            "off_only_wins": 0,
+            "on_only_wins": 1,
+            "on_minus_off_pp": 0.7936507936507936,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              2.380952380952381
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 236.0,
+              "on_total": 233.0,
+              "off_mean": 1.873015873015873,
+              "on_mean": 1.8492063492063493,
+              "on_minus_off_mean": -0.023809523809523808,
+              "paired_bootstrap_95": [
+                -0.06349206349206349,
+                0.007936507936507936
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 121,
+              "pairs_on_higher": 1
+            },
+            "wars_declared_on_athens": {
+              "off_total": 36.0,
+              "on_total": 35.0,
+              "off_mean": 0.2857142857142857,
+              "on_mean": 0.2777777777777778,
+              "on_minus_off_mean": -0.007936507936507936,
+              "paired_bootstrap_95": [
+                -0.023809523809523808,
+                0.0
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 125,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 58.0,
+              "on_total": 58.0,
+              "off_mean": 0.4603174603174603,
+              "on_mean": 0.4603174603174603,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.03968253968253968,
+                0.047619047619047616
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 121,
+              "pairs_on_higher": 2
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 6297.0,
+              "on_total": 6461.0,
+              "off_mean": 49.976190476190474,
+              "on_mean": 51.27777777777778,
+              "on_minus_off_mean": 1.3015873015873016,
+              "paired_bootstrap_95": [
+                -0.38095238095238093,
+                3.1825396825396823
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 111,
+              "pairs_on_higher": 9
+            },
+            "cities_founded": {
+              "off_total": 843.0,
+              "on_total": 839.0,
+              "off_mean": 6.690476190476191,
+              "on_mean": 6.658730158730159,
+              "on_minus_off_mean": -0.031746031746031744,
+              "paired_bootstrap_95": [
+                -0.11904761904761904,
+                0.047619047619047616
+              ],
+              "pairs_on_lower": 6,
+              "pairs_equal": 116,
+              "pairs_on_higher": 4
+            },
+            "captures_of_seat_cities": {
+              "off_total": 453.0,
+              "on_total": 472.0,
+              "off_mean": 3.5952380952380953,
+              "on_mean": 3.746031746031746,
+              "on_minus_off_mean": 0.15079365079365079,
+              "paired_bootstrap_95": [
+                0.03968253968253968,
+                0.2857142857142857
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 113,
+              "pairs_on_higher": 10
+            },
+            "vp_share": {
+              "off_total": 24.114733566765995,
+              "on_total": 24.277103987156273,
+              "off_mean": 0.19138677433941267,
+              "on_mean": 0.19267542846949423,
+              "on_minus_off_mean": 0.0012886541300815401,
+              "paired_bootstrap_95": [
+                -0.0012108299531623423,
+                0.004070553722294526
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 112,
+              "pairs_on_higher": 7
+            }
+          }
+        },
+        "sparta_rival": {
+          "pairs": 122,
+          "win": {
+            "pairs": 122,
+            "finished_pairs": 122,
+            "off_wins": 19,
+            "on_wins": 21,
+            "off_only_wins": 0,
+            "on_only_wins": 2,
+            "on_minus_off_pp": 1.639344262295082,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              4.098360655737705
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 183.0,
+              "on_total": 181.0,
+              "off_mean": 1.5,
+              "on_mean": 1.4836065573770492,
+              "on_minus_off_mean": -0.01639344262295082,
+              "paired_bootstrap_95": [
+                -0.06557377049180328,
+                0.02459016393442623
+              ],
+              "pairs_on_lower": 5,
+              "pairs_equal": 114,
+              "pairs_on_higher": 3
+            },
+            "wars_declared_on_athens": {
+              "off_total": 37.0,
+              "on_total": 36.0,
+              "off_mean": 0.30327868852459017,
+              "on_mean": 0.29508196721311475,
+              "on_minus_off_mean": -0.00819672131147541,
+              "paired_bootstrap_95": [
+                -0.04938524590163916,
+                0.03278688524590164
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 118,
+              "pairs_on_higher": 2
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 40.0,
+              "on_total": 38.0,
+              "off_mean": 0.32786885245901637,
+              "on_mean": 0.3114754098360656,
+              "on_minus_off_mean": -0.01639344262295082,
+              "paired_bootstrap_95": [
+                -0.05737704918032787,
+                0.02459016393442623
+              ],
+              "pairs_on_lower": 4,
+              "pairs_equal": 116,
+              "pairs_on_higher": 2
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 4963.0,
+              "on_total": 4903.0,
+              "off_mean": 40.68032786885246,
+              "on_mean": 40.18852459016394,
+              "on_minus_off_mean": -0.4918032786885246,
+              "paired_bootstrap_95": [
+                -1.524795081967213,
+                0.45081967213114754
+              ],
+              "pairs_on_lower": 11,
+              "pairs_equal": 104,
+              "pairs_on_higher": 7
+            },
+            "cities_founded": {
+              "off_total": 719.0,
+              "on_total": 722.0,
+              "off_mean": 5.89344262295082,
+              "on_mean": 5.918032786885246,
+              "on_minus_off_mean": 0.02459016393442623,
+              "paired_bootstrap_95": [
+                -0.02459016393442623,
+                0.08196721311475409
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 114,
+              "pairs_on_higher": 5
+            },
+            "captures_of_seat_cities": {
+              "off_total": 461.0,
+              "on_total": 457.0,
+              "off_mean": 3.778688524590164,
+              "on_mean": 3.7459016393442623,
+              "on_minus_off_mean": -0.03278688524590164,
+              "paired_bootstrap_95": [
+                -0.13934426229508196,
+                0.06557377049180328
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 110,
+              "pairs_on_higher": 5
+            },
+            "vp_share": {
+              "off_total": 18.760879107827666,
+              "on_total": 19.531714921489602,
+              "off_mean": 0.15377769760514481,
+              "on_mean": 0.16009602394663608,
+              "on_minus_off_mean": 0.006318326341491247,
+              "paired_bootstrap_95": [
+                0.0007450417630134922,
+                0.013255907750360401
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 110,
+              "pairs_on_higher": 10
+            }
+          }
+        },
+        "sparta_declared_on_seat_before_mark": {
+          "pairs": 55,
+          "win": {
+            "pairs": 55,
+            "finished_pairs": 55,
+            "off_wins": 5,
+            "on_wins": 5,
+            "off_only_wins": 0,
+            "on_only_wins": 0,
+            "on_minus_off_pp": 0.0,
+            "paired_bootstrap_95_pp": [
+              0.0,
+              0.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 62.0,
+              "on_total": 60.0,
+              "off_mean": 1.1272727272727272,
+              "on_mean": 1.0909090909090908,
+              "on_minus_off_mean": -0.03636363636363636,
+              "paired_bootstrap_95": [
+                -0.09090909090909091,
+                0.0
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 53,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_on_athens": {
+              "off_total": 15.0,
+              "on_total": 12.0,
+              "off_mean": 0.2727272727272727,
+              "on_mean": 0.21818181818181817,
+              "on_minus_off_mean": -0.05454545454545454,
+              "paired_bootstrap_95": [
+                -0.14545454545454545,
+                0.0
+              ],
+              "pairs_on_lower": 2,
+              "pairs_equal": 53,
+              "pairs_on_higher": 0
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 14.0,
+              "on_total": 15.0,
+              "off_mean": 0.2545454545454545,
+              "on_mean": 0.2727272727272727,
+              "on_minus_off_mean": 0.01818181818181818,
+              "paired_bootstrap_95": [
+                0.0,
+                0.05454545454545454
+              ],
+              "pairs_on_lower": 0,
+              "pairs_equal": 54,
+              "pairs_on_higher": 1
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 1832.0,
+              "on_total": 1830.0,
+              "off_mean": 33.30909090909091,
+              "on_mean": 33.27272727272727,
+              "on_minus_off_mean": -0.03636363636363636,
+              "paired_bootstrap_95": [
+                -1.1272727272727272,
+                1.0727272727272728
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 49,
+              "pairs_on_higher": 3
+            },
+            "cities_founded": {
+              "off_total": 251.0,
+              "on_total": 251.0,
+              "off_mean": 4.5636363636363635,
+              "on_mean": 4.5636363636363635,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.05454545454545454,
+                0.05454545454545454
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 53,
+              "pairs_on_higher": 1
+            },
+            "captures_of_seat_cities": {
+              "off_total": 219.0,
+              "on_total": 219.0,
+              "off_mean": 3.981818181818182,
+              "on_mean": 3.981818181818182,
+              "on_minus_off_mean": 0.0,
+              "paired_bootstrap_95": [
+                -0.12727272727272726,
+                0.14545454545454545
+              ],
+              "pairs_on_lower": 3,
+              "pairs_equal": 50,
+              "pairs_on_higher": 2
+            },
+            "vp_share": {
+              "off_total": 4.2916606428674005,
+              "on_total": 4.328738858769145,
+              "off_mean": 0.07803019350668002,
+              "on_mean": 0.07870434288671173,
+              "on_minus_off_mean": 0.0006741493800317327,
+              "paired_bootstrap_95": [
+                -0.00363902763902764,
+                0.005480010185892539
+              ],
+              "pairs_on_lower": 1,
+              "pairs_equal": 52,
+              "pairs_on_higher": 2
+            }
+          }
+        },
+        "no_sparta_rival": {
+          "pairs": 178,
+          "win": {
+            "pairs": 178,
+            "finished_pairs": 178,
+            "off_wins": 26,
+            "on_wins": 25,
+            "off_only_wins": 1,
+            "on_only_wins": 0,
+            "on_minus_off_pp": -0.5617977528089888,
+            "paired_bootstrap_95_pp": [
+              -1.6853932584269662,
+              0.0
+            ]
+          },
+          "metrics": {
+            "wars_declared": {
+              "off_total": 359.0,
+              "on_total": 348.0,
+              "off_mean": 2.0168539325842696,
+              "on_mean": 1.9550561797752808,
+              "on_minus_off_mean": -0.06179775280898876,
+              "paired_bootstrap_95": [
+                -0.11235955056179775,
+                -0.011235955056179775
+              ],
+              "pairs_on_lower": 15,
+              "pairs_equal": 158,
+              "pairs_on_higher": 5
+            },
+            "wars_declared_on_athens": {
+              "off_total": 70.0,
+              "on_total": 66.0,
+              "off_mean": 0.39325842696629215,
+              "on_mean": 0.3707865168539326,
+              "on_minus_off_mean": -0.02247191011235955,
+              "paired_bootstrap_95": [
+                -0.06741573033707865,
+                0.016853932584269662
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 167,
+              "pairs_on_higher": 4
+            },
+            "wars_declared_while_at_war": {
+              "off_total": 89.0,
+              "on_total": 93.0,
+              "off_mean": 0.5,
+              "on_mean": 0.5224719101123596,
+              "on_minus_off_mean": 0.02247191011235955,
+              "paired_bootstrap_95": [
+                -0.02247191011235955,
+                0.07303370786516854
+              ],
+              "pairs_on_lower": 7,
+              "pairs_equal": 161,
+              "pairs_on_higher": 10
+            },
+            "turns_on_two_or_more_fronts": {
+              "off_total": 10668.0,
+              "on_total": 11326.0,
+              "off_mean": 59.93258426966292,
+              "on_mean": 63.62921348314607,
+              "on_minus_off_mean": 3.696629213483146,
+              "paired_bootstrap_95": [
+                1.2752808988764044,
+                6.280898876404494
+              ],
+              "pairs_on_lower": 16,
+              "pairs_equal": 133,
+              "pairs_on_higher": 29
+            },
+            "cities_founded": {
+              "off_total": 1115.0,
+              "on_total": 1095.0,
+              "off_mean": 6.264044943820225,
+              "on_mean": 6.151685393258427,
+              "on_minus_off_mean": -0.11235955056179775,
+              "paired_bootstrap_95": [
+                -0.2303370786516854,
+                -0.0056179775280898875
+              ],
+              "pairs_on_lower": 19,
+              "pairs_equal": 147,
+              "pairs_on_higher": 12
+            },
+            "captures_of_seat_cities": {
+              "off_total": 629.0,
+              "on_total": 649.0,
+              "off_mean": 3.533707865168539,
+              "on_mean": 3.646067415730337,
+              "on_minus_off_mean": 0.11235955056179775,
+              "paired_bootstrap_95": [
+                -0.07303370786516854,
+                0.29775280898876405
+              ],
+              "pairs_on_lower": 18,
+              "pairs_equal": 137,
+              "pairs_on_higher": 23
+            },
+            "vp_share": {
+              "off_total": 29.51650452342842,
+              "on_total": 28.625766074555422,
+              "off_mean": 0.1658230591203844,
+              "on_mean": 0.16081891053121022,
+              "on_minus_off_mean": -0.005004148589174138,
+              "paired_bootstrap_95": [
+                -0.01268069289432356,
+                0.0015022927693009844
+              ],
+              "pairs_on_lower": 26,
+              "pairs_equal": 134,
+              "pairs_on_higher": 18
+            }
+          }
+        }
+      }
+    }
+  }
+}

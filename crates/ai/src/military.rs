@@ -31,9 +31,6 @@ struct Target {
     their: i32,
     /// A lone civilian: capture it with one melee unit.
     civilian: bool,
-    /// A visible Heir held by someone else: capturing him swings Byzantium's goal VP, so he
-    /// is struck first and on thinner margins than any other civilian.
-    heir: bool,
 }
 
 #[cfg(test)]
@@ -153,8 +150,6 @@ impl Planner<'_> {
         self.secure_capital(&army);
         self.pass("gather_veterans");
         self.gather_veterans();
-        self.pass("protect_heirs");
-        self.protect_heirs();
         self.pass("plan_primitive_escorts");
         let primitive_escorts = if self.settler_safety() || self.rome_opening_active() {
             false
@@ -1299,8 +1294,10 @@ impl Planner<'_> {
             {
                 continue;
             }
+            // A remembered city on a tile out of sight cannot be shot at.
             let fires_now = crate::composition::shooter_only(u.kind, u.ranged)
                 && u.pos.distance(strike.pos) <= u.range
+                && self.view().tile(strike.pos).is_some_and(|t| t.visible)
                 && self.ranged_unit_clear(u, u.pos, strike.pos);
             if let Some(city) = joint_city {
                 let tile = if fires_now || self.mil_dest.contains(to) {
@@ -2341,6 +2338,9 @@ impl Planner<'_> {
                 || d < 1
                 || d > u.range
                 || remaining <= 0
+                // Next turn's attackers are listed from tiles this team cannot see; a shot needs
+                // a visible target.
+                || !self.view().tile(e.pos).is_some_and(|t| t.visible)
                 || !self.ranged_unit_clear(u, u.pos, e.pos)
                 || legatum_core::city_attack_target(self.view(), e.pos)
                     == Some(legatum_core::combat::CityTileDefender::City)
@@ -3126,7 +3126,6 @@ impl Planner<'_> {
                 pos: e.pos,
                 their: own + support(e.pos),
                 civilian,
-                heir: civilian && self.heir_capture_value(e) > 0,
             });
         }
         for c in &ctx.enemy_cities {
@@ -3140,7 +3139,6 @@ impl Planner<'_> {
                 pos: c.pos,
                 their: self.city_defence_weight(c),
                 civilian: false,
-                heir: false,
             });
         }
         out
@@ -3273,8 +3271,8 @@ impl Planner<'_> {
                 continue;
             }
             let ratio = mine * 100 / t.their.max(1);
-            if ratio >= if t.heir { threshold / 2 } else { threshold } {
-                candidates.push((ratio + if t.heir { 10_000 } else { 0 }, t));
+            if ratio >= threshold {
+                candidates.push((ratio, t));
             }
         }
         // A target that denies a team counting down to victory comes first (`hold.rs`).
@@ -3320,9 +3318,7 @@ impl Planner<'_> {
                 continue;
             }
             let mine: i32 = self.attack_force(&near) + self.committed_fire_support(army, t.pos);
-            if mine == 0
-                || mine * 100 / t.their.max(1) < if t.heir { threshold / 2 } else { threshold }
-            {
+            if mine == 0 || mine * 100 / t.their.max(1) < threshold {
                 continue;
             }
             if t.civilian {
@@ -4326,10 +4322,10 @@ impl Planner<'_> {
                         })
                         .count() as i32;
                 // A containment march: the VP the capture takes from the target, before a hold
-                // starts too (the Heir it shelters).
+                // starts too (the Walls of Constantinople it destroys).
                 let priority = priority
                     + if contain {
-                        self.heir_in_city_value(city)
+                        self.constantinople_walls_denial(city)
                             + if self.decisions.vp_denial > 0 {
                                 (self.hall_in_city_value(city)
                                     + self.goal_city_in_city_value(city)
@@ -4956,6 +4952,7 @@ mod pillage_ai_tests {
         view.tiles[idx].improvement = Some(TileImprovement {
             kind: ImprovementKind::Farm,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -4986,6 +4983,7 @@ mod pillage_ai_tests {
         view.tiles[idx1].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
         view.units[0].pillage = Some(PillagePreview {
@@ -5001,6 +4999,7 @@ mod pillage_ai_tests {
         view.tiles[idx2].improvement = Some(TileImprovement {
             kind: ImprovementKind::Mine,
             upgraded: false,
+            railways: false,
             pillaged: false,
         });
 
@@ -5041,7 +5040,7 @@ mod pillage_ai_tests {
         opt.turns = 2;
         opt.improvement = Some(ImprovementPreview {
             tile,
-            resource: Resource::Iron,
+            resource: Some(Resource::Iron),
             gain: Yields::new(0, 2, 0, 0),
             repair: true,
             upgrade: None,

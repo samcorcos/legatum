@@ -50,6 +50,8 @@ describe('the era-up takeover', () => {
     expect(t.querySelectorAll('[data-testid=era-up-board] img')).toHaveLength(2);
     expect(t.querySelector('[data-testid=era-up-board]')?.textContent).toContain('Ancient');
     expect(t.querySelector('.et-art img')?.getAttribute('src')).toBe(eraArt(1)!.small);
+    expect(t.querySelector('.et-rule-line')?.textContent).toContain('Finish all');
+    expect(t.querySelector('.et-rule-line')?.textContent).toContain('to enter the next era:');
     expect(t.querySelectorAll('[data-primary-action]')).toHaveLength(1);
   });
 
@@ -117,4 +119,13 @@ describe('the era-up takeover', () => {
       expect(host.querySelector('[data-testid=era-cinematic]')).toBeNull();
     } finally { act(() => useCombatFx.setState({ enabled: true })); }
   });
+});
+
+it('bypasses era films under reduced motion', () => {
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+  try {
+    render(enter());
+    expect(host.querySelector('video')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('[data-primary-action]'));
+  } finally { vi.restoreAllMocks(); }
 });

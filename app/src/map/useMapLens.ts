@@ -1,4 +1,4 @@
-// The map's lens and overlays, shared by the 2D and 3D maps: the chosen lens per seat, the temporary Settle lens a
+// The map's lens and overlays: the chosen lens per seat, the temporary Settle lens a
 // selected founder brings, the scored city sites, and the tiles each lens and overlay marks.
 import { useEffect, useMemo, useState } from 'react';
 import type { Hex, Order, PlayerView, UnitView } from '../types';

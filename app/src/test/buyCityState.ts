@@ -2,7 +2,7 @@
 // A small strip of land: Byzantium's Constantinople and Nicaea in the west, Sparta's Pylos touching Nicaea's land, and
 // Sparta's capital in the east. Everyone has met and is at Peace.
 //  'buyer':  you are Byzantium (player 0) with Gold to spare; Pylos is for sale.
-//  'seller': you are Sparta (player 0); Byzantium (player 1) made an offer for Pylos last turn, so it is under offer now.
+//  'seller': you are Sparta (player 0); Byzantium (player 1) borders Pylos and can buy it for its public Gold price.
 // Injected fixture only; not imported by the app. No browser or store imports: Playwright specs load it in Node.
 import { fromOffset, within } from '../hex';
 import { idxOf, refreshVision } from './fixtureEngine';
@@ -23,9 +23,6 @@ function city(s: MState, owner: number, col: number, row: number, name: string, 
   for (const h of within(c.pos, 1)) { const i = idxOf(s, h); s.owner[i] = owner; s.tileCity[i] = c.id; }
   return c;
 }
-
-/** Pylos at population 4 with a Granary and one Spartan Spearman beside it: the escrow the 'seller' offer holds. */
-export const PYLOS_ESCROW = 600;
 
 export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   const factions: Faction[] = viewer === 'buyer' ? ['Byzantium', 'Sparta', 'India'] : ['Sparta', 'Byzantium', 'India'];
@@ -50,10 +47,6 @@ export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   spawnUnit(s, byzantium, 'Spearman', fromOffset(5, 7), false);
   const events: Event[] = [];
   if (viewer === 'seller') {
-    // Made at the end of turn 11: it ends at the end of turn 14, three planning turns from now.
-    s.players[byzantium].cityOffer = { city: pylos.id, seller: sparta, escrow: PYLOS_ESCROW, base: 480, started: 11, ends_turn: 14 };
-    s.players[byzantium].gold -= PYLOS_ESCROW;
-    events.push({ type: 'CityOfferMade', city: pylos.id, buyer: byzantium, seller: sparta, escrow: PYLOS_ESCROW, ends_turn: 14 });
     // A Spartan Scout in sight of Constantinople, so the seller knows the Byzantine capital.
     spawnUnit(s, sparta, 'Scout', fromOffset(4, 5), false);
   }

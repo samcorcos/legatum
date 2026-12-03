@@ -11,22 +11,11 @@ pub(crate) struct WorkPlan {
     pub turns: i32,
 }
 
-/// Every technology that must be known before `tech` can be researched under the strict gate:
-/// all of the earlier eras (there are no prerequisites inside an era).
-pub(crate) fn gate_prereqs(tech: TechId) -> impl Iterator<Item = TechId> {
-    let era = legatum_core::eras::era_of_tech(tech);
-    TechId::ALL
-        .into_iter()
-        .filter(move |t| legatum_core::eras::era_of_tech(*t) < era)
-}
-
-/// `tech` and what the gate makes it wait for, minus what is known, added to `missing`.
+/// `tech` and every unknown technology required before it (direct prerequisites and rolling
+/// two-era foundations), added to `missing`.
 pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut BTreeSet<TechId>) {
-    for t in std::iter::once(tech).chain(gate_prereqs(tech)) {
-        if !known.contains(&t) {
-            missing.insert(t);
-        }
-    }
+    let known_set: BTreeSet<TechId> = known.iter().copied().collect();
+    missing.extend(legatum_core::eras::research_path(&known_set, tech));
 }
 
 /// Earliest completion of each prerequisite at today's science, retaining overflow and
@@ -36,21 +25,28 @@ pub(crate) fn research_schedule(
     required: &BTreeSet<TechId>,
 ) -> std::collections::BTreeMap<TechId, i32> {
     let r = &ctx.view.research;
-    let mut pending = required.clone();
+    let mut have: BTreeSet<TechId> = r.known.iter().copied().collect();
+    let mut pending = BTreeSet::new();
+    for &t in required {
+        pending.extend(legatum_core::eras::research_path(&have, t));
+    }
     if let Some(current) = r.current {
-        prerequisites(current, &r.known, &mut pending);
+        pending.extend(legatum_core::eras::research_path(&have, current));
     }
     let mut ready = std::collections::BTreeMap::new();
     let mut spent = 0;
     let mut turn = 0;
     let rate = ctx.view.economy.science_per_turn.total.max(1);
     while !pending.is_empty() {
-        let available =
-            |t: &TechId| gate_prereqs(*t).all(|p| r.known.contains(&p) || ready.contains_key(&p));
         let next = r
             .current
-            .filter(|t| pending.contains(t) && available(t))
-            .or_else(|| pending.iter().copied().find(available))
+            .filter(|t| pending.contains(t) && legatum_core::eras::researchable_with(&have, *t))
+            .or_else(|| {
+                pending
+                    .iter()
+                    .copied()
+                    .find(|t| legatum_core::eras::researchable_with(&have, *t))
+            })
             .expect("acyclic technology tree");
         spent += r
             .catalog
@@ -59,6 +55,7 @@ pub(crate) fn research_schedule(
             .map_or(data::tech_stats(next).cost, |o| o.cost.total);
         turn = (turn + 1).max(((spent - r.progress).max(0) + rate - 1) / rate);
         ready.insert(next, turn);
+        have.insert(next);
         pending.remove(&next);
     }
     ready
@@ -392,15 +389,13 @@ mod tests {
             .build();
         v.research.progress = 1000;
         let mut missing = BTreeSet::new();
-        // Mathematics waits for the whole Ancient era under the strict gate.
+        // Mathematics requires only Irrigation and Writing (rolling two-era foundation).
         prerequisites(TechId::Mathematics, &[], &mut missing);
         let schedule = research_schedule(&Ctx::new(&v), &missing);
         assert_eq!(schedule[&TechId::Irrigation], 1);
-        assert_eq!(schedule[&TechId::BronzeWorking], 2);
-        assert_eq!(schedule[&TechId::Masonry], 3);
-        assert_eq!(schedule[&TechId::Currency], 4);
-        assert_eq!(schedule[&TechId::Writing], 5);
-        assert_eq!(schedule[&TechId::Mathematics], 6);
+        assert_eq!(schedule[&TechId::Writing], 2);
+        assert_eq!(schedule[&TechId::Mathematics], 3);
+        assert_eq!(schedule.len(), 3);
     }
 
     #[test]
@@ -414,11 +409,11 @@ mod tests {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }
         v.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
-            building: BuildingKind::GrandBazaar,
+            building: BuildingKind::SuezCanal,
         });
         v.cities[1].detail.as_mut().unwrap().resistance = 3;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::GrandBazaar);
+        assert_eq!(plan.building, BuildingKind::SuezCanal);
         assert_eq!(plan.host, CityId(1));
         assert!(plan.steps.is_empty());
     }
@@ -430,7 +425,9 @@ mod tests {
             .known_techs(
                 &TechId::ALL
                     .into_iter()
-                    .filter(|t| legatum_core::eras::era_of_tech(*t) < 4)
+                    .filter(|t| {
+                        legatum_core::eras::era_of_tech(*t) < 5 && *t != TechId::Industrialization
+                    })
                     .collect::<Vec<_>>(),
             )
             .city(1, ME, Hex::from_offset(5, 5), 6)
@@ -441,19 +438,19 @@ mod tests {
             o.yields.total.production = 12;
         }
         d.yields.total.production = 12;
-        // With the Great Library's Philosophy already known (the strict gate makes it a
-        // prerequisite of the Industrial era), commit to the Royal Arsenal route: the Forge
-        // already built leaves the Factory, Industrialization and Ballistics (Cannonry).
+        // With every earlier technology known but Industrialization, commit to the Highland Park
+        // Ford Plant route: the Forge already built leaves the Factory, Industrialization and
+        // Replaceable Parts.
         d.producing = Some(ProductionItem::Building {
-            building: BuildingKind::RoyalArsenal,
+            building: BuildingKind::HighlandParkFordPlant,
         });
         v.economy.science_per_turn.total = 12;
         let plan = work_plan(&Ctx::new(&v)).unwrap();
-        assert_eq!(plan.building, BuildingKind::RoyalArsenal);
+        assert_eq!(plan.building, BuildingKind::HighlandParkFordPlant);
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,
-            BTreeSet::from([TechId::Cannonry, TechId::Industrialization])
+            BTreeSet::from([TechId::Industrialization, TechId::ReplaceableParts])
         );
     }
 }

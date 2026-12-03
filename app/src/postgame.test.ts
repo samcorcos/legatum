@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnLength, eraAt, eraBands, postGame, timelineByEra } from './postgame';
+import { GROWTH_METRICS, drawnLength, eraAt, eraBands, growthMetrics, postGame, timelineByEra } from './postgame';
 import type { Chronicle, EmpireHistory, GameHistory, PlayerPublic, PlayerView } from './types';
 
 const empire = (vp: number[], extra: Partial<EmpireHistory> = {}): EmpireHistory => ({
@@ -102,6 +102,15 @@ describe('postGame', () => {
     const pg = postGame(view(history))!;
     expect(pg.markers.map((m) => [m.lane, m.turn])).toEqual([['war', 3], ['capture', 4], ['war', 5]]);
     expect(pg.markers[0]).toMatchObject({ who: 1, mine: false });
+  });
+
+  it('offers Production and Territory only when the record kept them', () => {
+    expect(growthMetrics(history)).not.toContain('production');
+    expect(growthMetrics(history)).not.toContain('territory');
+    expect(postGame(view(history))!.stats.every((r) => r.production === 0)).toBe(true);
+    const kept: GameHistory = { ...history, empires: history.empires.map((e) => ({ ...e, production: e.vp.map(() => 4), territory: e.vp.map(() => 9) })) };
+    expect(growthMetrics(kept)).toEqual(GROWTH_METRICS);
+    expect(postGame(view(kept))!.stats.find((r) => r.empire.id === 0)!.production).toBe(4 * history.empires[0].vp.length);
   });
 
   it('sums the statistics from the record', () => {

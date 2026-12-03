@@ -158,7 +158,7 @@ fn an_automation_pick_off_the_map_is_refused_and_the_state_stays_loadable() {
     let id = found(&mut state, P0, at(5, 5));
     for picked in [
         ProductionItem::Wonder {
-            building: BuildingKind::Pyramids,
+            building: BuildingKind::MaribDam,
             tile: at(-9, 0),
         },
         ProductionItem::Improvement {
@@ -2364,7 +2364,7 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
     use TechId::*;
     let mut s = two_players();
     let queue = |techs| Order::SetResearchQueue { techs };
-    // A Classical technology may be queued only behind every unknown Ancient one.
+    // Mathematics requires Writing and Irrigation ahead of it in the queue.
     let short = queue(vec![
         Irrigation,
         Masonry,
@@ -2374,7 +2374,7 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
         Writing,
     ]);
     let err = validate_city_order(&s, P0, &short).unwrap_err();
-    assert!(err.contains("queue the rest of the Ancient era"), "{err}");
+    assert!(err.contains("requires Writing queued before it"), "{err}");
     assert!(validate_city_order(&s, P0, &queue(vec![Mathematics, Irrigation])).is_err());
     let path = vec![
         Irrigation,
@@ -2743,7 +2743,7 @@ fn player_facing_messages_never_contain_camel_case_identifiers() {
             );
             messages.push(message);
         }
-        // Outside the current era: nothing known, so every later era is gated.
+        // Missing prerequisites or foundation: nothing known, so every later era is gated.
         s.player_mut(P0).techs.clear();
         if era > 0 {
             for order in [
@@ -2752,11 +2752,10 @@ fn player_facing_messages_never_contain_camel_case_identifiers() {
             ] {
                 let message = validate_city_order(&s, P0, &order).unwrap_err();
                 assert!(message.contains(name));
-                let gate = match order {
-                    Order::SetResearchQueue { .. } => "queue the rest of the Ancient era before it",
-                    _ => "finish the Ancient era first",
-                };
-                assert!(message.contains(gate), "{message}");
+                assert!(
+                    message.contains("requires ") || message.contains("era"),
+                    "{message}"
+                );
                 messages.push(message);
             }
         }
@@ -2829,19 +2828,19 @@ fn great_work_reservation_names_city_and_distinguishes_queued_from_started() {
     let a = found(&mut s, P0, at(5, 5));
     let b = found(&mut s, P0, at(12, 12));
     let work = ProductionItem::Wonder {
-        building: BuildingKind::RoyalArsenal,
+        building: BuildingKind::SuezCanal,
         tile: at(6, 5),
     };
     city_mut(&mut s, a).name = "Northstar".into();
     city_mut(&mut s, a).production_queue = vec![work];
     assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::GrandBazaar, true).as_deref(),
+        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
         Some("World wonder queued in Northstar; only one per empire")
     );
     city_mut(&mut s, a).production_queue.clear();
     city_mut(&mut s, a).producing = Some(work);
     assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::GrandBazaar, true).as_deref(),
+        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
         Some("World wonder under construction in Northstar; only one per empire")
     );
 }
@@ -3725,7 +3724,7 @@ fn a_same_turn_world_wonder_race_goes_to_more_overflow_then_to_a_seeded_draw() {
     let a = found(&mut s, P0, at(5, 5));
     let b = found(&mut s, P1, at(14, 14));
     let pyramids = ProductionItem::Building {
-        building: BuildingKind::Pyramids,
+        building: BuildingKind::MaribDam,
     };
     let cost_a = economy::city_production_cost(&s, city(&s, a), pyramids);
     let cost_b = economy::city_production_cost(&s, city(&s, b), pyramids);
@@ -3766,19 +3765,15 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
         tech: Some(Irrigation),
     };
     assert!(validate_city_order(&s, P0, &known_goal).is_err());
-    // A later-era goal with an empty queue fills it with the rest of this era, cheapest first.
+    // A later-era goal with an empty queue fills it with its prerequisite + foundation path.
     let goal = Order::SetResearchGoal {
         tech: Some(Mathematics),
     };
     assert!(validate_city_order(&s, P0, &goal).is_ok());
     apply_city_orders(&mut s, P0, &[goal], &mut Vec::new());
     assert_eq!(s.player(P0).research_goal, Some(Mathematics));
-    let mut ancient: Vec<TechId> = crate::eras::era_techs(0)
-        .filter(|t| *t != Irrigation)
-        .collect();
-    ancient.sort_by_key(|t| (economy::tech_cost(&s, P0, *t).total, *t));
-    assert_eq!(s.player(P0).research_queue, ancient);
-    assert_eq!(s.player(P0).researching, ancient.first().copied());
+    assert_eq!(s.player(P0).research_queue, vec![Writing, Mathematics]);
+    assert_eq!(s.player(P0).researching, Some(Writing));
     // A queue the player set is never touched.
     apply_city_orders(
         &mut s,
@@ -3791,21 +3786,9 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
     s.player_mut(P0).science_stored = 100_000;
     process_research(&mut s, &mut Vec::new());
     assert!(s.player(P0).techs.contains(&Writing));
-    // The queue ran out, so the goal refilled it with the Ancient techs still unknown.
-    assert!(!s.player(P0).research_queue.is_empty());
-    assert!(
-        s.player(P0)
-            .research_queue
-            .iter()
-            .all(|t| crate::eras::era_of_tech(*t) == 0)
-    );
-    // Finish the era: on entering the Classical era the goal goes first.
-    for _ in 0..3 {
-        process_research(&mut s, &mut Vec::new());
-    }
-    assert_eq!(crate::eras::current_era(&s.player(P0).techs), 1);
-    assert_eq!(s.player(P0).research_queue.first(), Some(&Mathematics));
-    assert_eq!(s.player(P0).research_queue.len(), 5);
+    // The queue ran out, so the goal refilled it directly with Mathematics (now unlocked).
+    assert_eq!(s.player(P0).research_queue, vec![Mathematics]);
+    assert_eq!(s.player(P0).researching, Some(Mathematics));
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(loaded, s);
@@ -3830,7 +3813,7 @@ fn india_revenue_office_build_card_forecasts_the_gold_a_court_stops_keeping() {
     // court some Gold to keep.
     city_mut(&mut s, court)
         .buildings
-        .insert(BuildingKind::EiffelTower);
+        .insert(BuildingKind::GrandCanal);
 
     let kept = economy::city_totals(&s, city(&s, court)).gold;
     assert!(kept > 0);

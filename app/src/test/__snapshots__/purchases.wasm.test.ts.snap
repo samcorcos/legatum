@@ -52,13 +52,6 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -561,13 +554,6 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -1035,13 +1021,6 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -1299,13 +1278,6 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
     },
   },
   {
-    "cost": 720,
-    "item": {
-      "kind": "Unit",
-      "unit": "HeirToTheThrone",
-    },
-  },
-  {
     "cost": 99,
     "item": {
       "kind": "Unit",
@@ -1548,13 +1520,6 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {
@@ -2455,7 +2420,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 18,
-  "science": 30,
+  "science": 31,
 }
 `;
 
@@ -2964,7 +2929,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 27,
-  "science": 30,
+  "science": 31,
 }
 `;
 
@@ -3522,7 +3487,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -4031,7 +3996,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -4589,7 +4554,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -5098,7 +5063,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -5656,7 +5621,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -6165,7 +6130,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -6723,7 +6688,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 20,
   "gold": 9,
   "production": 21,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -7232,7 +7197,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 20,
   "gold": 9,
   "production": 31,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -7795,7 +7760,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 24,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -8309,7 +8274,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 24,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -8867,7 +8832,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -9376,7 +9341,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -9934,7 +9899,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -10443,7 +10408,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -11001,7 +10966,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -11510,7 +11475,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 9,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -12068,7 +12033,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 13,
   "production": 18,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -12577,7 +12542,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 13,
   "production": 27,
-  "science": 24,
+  "science": 25,
 }
 `;
 
@@ -12738,13 +12703,6 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
     "ranged": 0,
     "strength": 44,
     "upgrade": 80,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
   },
   {
     "kind": "Horseman",
@@ -13201,7 +13159,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;
@@ -13210,7 +13168,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;
@@ -13219,7 +13177,7 @@ exports[`WASM purchase behavior > Great Work purchase quotes in the city option 
 [
   null,
   null,
-  "Royal Arsenal cannot be bought",
+  "Highland Park Ford Plant cannot be bought",
   "not_buyable",
 ]
 `;
@@ -13766,13 +13724,6 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {
@@ -14697,13 +14648,6 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 5,
     "ranged": 0,
@@ -15203,13 +15147,6 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
     "moves": 2,
     "ranged": 0,
     "strength": 44,
-    "upgrade": null,
-  },
-  {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
     "upgrade": null,
   },
   {
@@ -17946,13 +17883,6 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -18720,13 +18650,6 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
     "upgrade": null,
   },
   {
-    "kind": "HeirToTheThrone",
-    "moves": 2,
-    "ranged": 0,
-    "strength": 0,
-    "upgrade": null,
-  },
-  {
     "kind": "Horseman",
     "moves": 4,
     "ranged": 0,
@@ -19191,7 +19114,7 @@ exports[`WASM purchase behavior > research queue validation, advance, save/load 
 [
   {
     "index": 0,
-    "message": "Mathematics is in the Classical era: queue the rest of the Ancient era before it",
+    "message": "Mathematics requires Writing, Irrigation queued before it",
   },
 ]
 `;
@@ -19200,7 +19123,7 @@ exports[`WASM purchase behavior > research queue validation, advance, save/load 
 [
   {
     "index": 0,
-    "message": "Mathematics is in the Classical era: queue the rest of the Ancient era before it",
+    "message": "Mathematics requires Irrigation queued before it",
   },
 ]
 `;

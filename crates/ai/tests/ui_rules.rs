@@ -14,14 +14,21 @@ use std::{collections::BTreeMap, fs, path::Path};
 /// The display calendar's labels are exported for turns 0..=this; the UI clamps beyond it.
 const CALENDAR_LABEL_TURNS: u32 = 1000;
 
+/// Every unit the UI knows: `UnitKind::ALL` without the retired Heir (rules 81), which stays in
+/// the enum only so old records keep their unit indices.
+fn ui_units() -> impl Iterator<Item = UnitKind> {
+    UnitKind::ALL
+        .into_iter()
+        .filter(|u| *u != UnitKind::HeirToTheThrone)
+}
+
 #[test]
 fn ui_rules_match_core() {
     let wound_immunity = Faction::ALL
         .map(|faction| {
             (
                 format!("{faction:?}"),
-                UnitKind::ALL
-                    .into_iter()
+                ui_units()
                     .filter(|kind| data::ignores_wounds(faction, *kind))
                     .collect::<Vec<_>>(),
             )
@@ -53,6 +60,8 @@ fn ui_rules_match_core() {
                     "upgradedName": legatum_core::improvements::name(kind, true),
                     "cost": legatum_core::improvements::base_cost(kind),
                     "upgradeTech": legatum_core::improvements::upgrade_tech(kind),
+                    "terrainBaseYields": legatum_core::improvements::terrain_base_yields(kind),
+                    "terrainUpgradeYields": legatum_core::improvements::terrain_upgrade_yields(kind),
                 }),
             )
         })
@@ -65,6 +74,7 @@ fn ui_rules_match_core() {
                 json!({
                     "kind": legatum_core::improvements::kind_for(r),
                     "upgradeYields": legatum_core::improvements::upgrade_yields(r),
+                    "railwaysBonus": legatum_core::improvements::railways_boosts_resource(r),
                 }),
             )
         })
@@ -112,7 +122,7 @@ fn ui_rules_match_core() {
                 let name = data::building_name_for(faction, b);
                 (name != data::building_name(b)).then(|| (format!("{b:?}"), name))
             });
-            let units = UnitKind::ALL.into_iter().filter_map(|u| {
+            let units = ui_units().filter_map(|u| {
                 let name = data::unit_name_for(faction, u);
                 (name != data::unit_name(u)).then(|| (format!("{u:?}"), name))
             });
@@ -134,6 +144,7 @@ fn ui_rules_match_core() {
                     "name": def.name,
                     "era": def.era,
                     "cost": def.cost,
+                    "prerequisites": def.prerequisites,
                 }),
             )
         })
@@ -166,8 +177,7 @@ fn ui_rules_match_core() {
             )
         })
         .collect::<BTreeMap<_, _>>();
-    let unit_stats = UnitKind::ALL
-        .into_iter()
+    let unit_stats = ui_units()
         .map(|u| {
             let stats = data::unit_stats(u);
             (
@@ -208,14 +218,13 @@ fn ui_rules_match_core() {
         .map(|faction| {
             (
                 format!("{faction:?}"),
-                UnitKind::ALL
+                ui_units()
                     .map(|kind| {
                         (
                             format!("{kind:?}"),
                             unit_stats_json(data::unit_stats_for(faction, kind)),
                         )
                     })
-                    .into_iter()
                     .collect::<BTreeMap<_, _>>(),
             )
         })
@@ -225,14 +234,13 @@ fn ui_rules_match_core() {
         .map(|faction| {
             (
                 format!("{faction:?}"),
-                UnitKind::ALL
+                ui_units()
                     .map(|kind| {
                         (
                             format!("{kind:?}"),
                             unit_stats_json(data::standard_unit_stats_for(faction, kind)),
                         )
                     })
-                    .into_iter()
                     .collect::<BTreeMap<_, _>>(),
             )
         })
@@ -289,20 +297,18 @@ fn ui_rules_match_core() {
         .map(|faction| {
             (
                 format!("{faction:?}"),
-                UnitKind::ALL
+                ui_units()
                     .map(|kind| {
                         let mut breakdown = legatum_core::Breakdown::default();
                         legatum_core::combat::add_phalanx(&mut breakdown, faction, kind, true);
                         (format!("{kind:?}"), breakdown.total)
                     })
-                    .into_iter()
                     .collect::<BTreeMap<_, _>>(),
             )
         })
         .into_iter()
         .collect::<BTreeMap<_, _>>();
-    let unit_needs = UnitKind::ALL
-        .into_iter()
+    let unit_needs = ui_units()
         .filter_map(|unit| resources::unit_need(unit).map(|r| (format!("{unit:?}"), json!(r))))
         .collect::<BTreeMap<_, _>>();
     let building_needs = BuildingKind::ALL
@@ -326,7 +332,7 @@ fn ui_rules_match_core() {
         }).into_iter().collect::<BTreeMap<_, _>>(),
         "signalFreeTechs": goals::SIGNAL_FREE_TECHS,
         "aztecNoHorses": data::AZTEC_NO_HORSES,
-        "horseMounted": UnitKind::ALL.into_iter().filter(|u| data::is_horse_mounted(*u)).collect::<Vec<_>>(),
+        "horseMounted": ui_units().filter(|u| data::is_horse_mounted(*u)).collect::<Vec<_>>(),
         "swarmPopulation": goals::AZTEC_NEW_FIRE_POPULATION,
         "celtsSackGoldPerPopulation": legatum_core::economy::SACK_GOLD_PER_POPULATION,
         "spartaRetireLevel": goals::SPARTA_RETIRE_LEVEL,
@@ -340,9 +346,7 @@ fn ui_rules_match_core() {
             "wallsPercent": legatum_core::buy_city::WALLS_PERCENT,
             "guardPercent": legatum_core::buy_city::GUARD_PERCENT,
             "goalMultiplier": legatum_core::buy_city::GOAL_MULTIPLIER,
-            "offerTurns": legatum_core::buy_city::OFFER_TURNS,
-            "failFeePercent": legatum_core::buy_city::FAIL_FEE_PERCENT,
-            "maxBidPercent": legatum_core::buy_city::MAX_BID_PERCENT,
+            "priorPurchasePercent": legatum_core::buy_city::PRIOR_PURCHASE_PERCENT,
         },
         "firstGrowth": data::FIRST_GROWTH,
         "growthBase": data::GROWTH_BASE,
@@ -412,15 +416,15 @@ fn ui_rules_match_core() {
         "unitStats": unit_stats,
         "factionUnitStats": faction_unit_stats,
         "standardUnitStats": standard_unit_stats,
-        "unitOrder": UnitKind::ALL.iter().map(|u| format!("{u:?}")).collect::<Vec<_>>(),
-        "unlimitedAirRange": UnitKind::ALL
-            .iter()
-            .filter(|u| data::has_unlimited_air_range(**u))
+        "unitOrder": ui_units()
             .map(|u| format!("{u:?}"))
             .collect::<Vec<_>>(),
-        "unitNames": UnitKind::ALL
-            .iter()
-            .map(|u| (format!("{u:?}"), data::unit_name(*u)))
+        "unlimitedAirRange": ui_units()
+            .filter(|u| data::has_unlimited_air_range(*u))
+            .map(|u| format!("{u:?}"))
+            .collect::<Vec<_>>(),
+        "unitNames": ui_units()
+            .map(|u| (format!("{u:?}"), data::unit_name(u)))
             .collect::<BTreeMap<_, _>>(),
         "armyStrengthReference": legatum_core::army::STRENGTH_REFERENCE,
         "classBonusPercent": legatum_core::combat::CLASS_BONUS_PERCENT,
@@ -438,6 +442,9 @@ fn ui_rules_match_core() {
         "maxWallTier": data::MAX_WALL_TIER,
         "wallsBaseHp": legatum_core::combat::WALLS_BASE_HP,
         "wallsHpPerLevel": legatum_core::combat::WALLS_HP_PER_LEVEL,
+        "constantinopleWallsHp": legatum_core::combat::CONSTANTINOPLE_WALLS_HP,
+        "constantinopleWallsRecoveryPercent": legatum_core::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT,
+        "constantinopleWallsQuietTurns": legatum_core::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS,
         "wallTiers": [
             [0, 0, 0],
             [
@@ -468,8 +475,7 @@ fn ui_rules_match_core() {
         "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
-        "indirectFire": UnitKind::ALL
-            .into_iter()
+        "indirectFire": ui_units()
             .filter(|kind| data::indirect_fire(*kind, true))
             .collect::<Vec<_>>(),
         "autonomousArmourMoves": data::AUTONOMOUS_ARMOUR_MOVES,

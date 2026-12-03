@@ -221,7 +221,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await page.keyboard.press('t');
     const d = page.locator('dialog.tech-modal');
     await expect(d).toBeVisible();
-    const card = d.locator('.era-card[data-tech="Philosophy"]');
+    await d.locator('.tree-node[data-tech="Philosophy"]').click();
+    const card = d.locator('.tree-inspector');
     await card.scrollIntoViewIfNeeded();
     await card.locator('li[data-unlock-hover="building"]').first().hover();
     const hover = page.getByTestId('unlock-card');
@@ -229,7 +230,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(hover.getByTestId('uc-where')).toContainText(/Best city for this once researched: \w+, done in \d+ turns?/);
     await shot(page, size, '08-unlock-hovercard', false);
     await page.mouse.move(size.width / 2, 4);
-    await card.getByRole('button', { name: /^Show details of Philosophy/ }).click();
+    await card.getByText('Build and upgrade forecasts', { exact: true }).click();
     const where = d.locator('.research-detail [data-testid="where-to-build"][data-item="b:GreatLibrary"]');
     await where.scrollIntoViewIfNeeded();
     await expect(where.getByTestId('where-line')).toHaveText(/^Best city for this once researched: \w+, done in \d+ turns?\./);
