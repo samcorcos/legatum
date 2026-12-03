@@ -2,7 +2,7 @@
 // 256 KiB into `{"type":"chunk","id","i","n","data"}` messages. This wrapper puts them back
 // together and hands the original text to the app as one message. Everything else passes through.
 // Used only for relayed connections; a bad chunk drops the partial message and never throws.
-import type { SocketFactory, SocketLike } from './remote';
+import type { SocketLike } from './remote';
 
 /** Far above anything the host sends; stops runaway buffering from a broken peer. */
 const MAX_PIECES = 1024;
@@ -120,9 +120,4 @@ class RelaySocket implements SocketLike {
 /** Wrap one socket. */
 export function wrapRelaySocket(sock: SocketLike): SocketLike {
   return new RelaySocket(sock);
-}
-
-/** Wrap a factory so every socket it makes reassembles chunks. */
-export function relaySocketFactory(inner: SocketFactory): SocketFactory {
-  return (url) => wrapRelaySocket(inner(url));
 }
