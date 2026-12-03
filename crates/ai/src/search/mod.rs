@@ -120,7 +120,9 @@ pub struct SearchConfig {
     /// on PlayerView-only local tactical arenas across all active combat theaters).
     #[serde(default)]
     pub joint_tactics: bool,
-    /// `jtb=`: max arena rollout evaluations per turn for `joint_tactics` (0 = default budget).
+    /// `jtb=`: Stage 1+2 search rollout budget per turn for `joint_tactics` (0 = default 140,
+    /// split across up to 2 theaters with a floor of 24/theater; Stage 3 confirmation runs up to
+    /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
     #[serde(default)]
     pub joint_tactics_budget: u16,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast

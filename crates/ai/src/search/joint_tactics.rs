@@ -11,7 +11,8 @@
 //! - **Deterministic:** integer maths, `BTreeMap`/`BTreeSet` iteration, seeded `Rng::derive`.
 //! - **Simultaneous-turn aware:** precomputes plausible Turn-1 opponent responses once per theater
 //!   (since Turn 1 resolves simultaneously), then evaluates squad restarts and per-unit portfolio
-//!   improvements over a 4-turn lookahead with Common Random Numbers (CRN).
+//!   improvements over a 2-turn lookahead with Common Random Numbers (CRN), gated by a
+//!   12-sample disjoint out-of-sample Stage 3 confirmation test (`HORIZON = 2`).
 //! - **Strictly budgeted & WASM-fast:** Turn 2..H continuation orders operate directly on
 //!   `&GameState` (zero `PlayerView` or economy-yield allocations per rollout step), keeping
 //!   median turn latency well under WASM responsiveness limits.
@@ -1801,6 +1802,198 @@ mod tests {
                 to: city
             }),
             "expected melee breach into low-HP city, got {o1:?}, event={e1:?}"
+        );
+    }
+
+    #[test]
+    fn returns_scripted_orders_unchanged_when_no_combat_theater_exists() {
+        // Distant enemy well outside ENGAGE_DIST (3): no active combat theater.
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(3, 3), 3)
+            .city(2, ENEMY, Hex::new(20, 12), 3)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(4, 3))
+            .unit(11, ENEMY, UnitKind::Spearman, Hex::new(20, 12))
+            .build();
+        v.diplomacy.legacy = true;
+        let brain =
+            ScriptedBrain::with_difficulty(legatum_core::Faction::India, 7, ME, AiDifficulty::Hard);
+        let cfg = SearchConfig::experimental_tactics();
+        let scripted = vec![Order::SkipUnit { unit: UnitId(10) }];
+        let (out, ev) = choose(&brain, &cfg, &v, scripted.clone());
+        assert_eq!(out, scripted);
+        assert!(ev.is_none());
+    }
+
+    #[test]
+    fn returns_scripted_orders_unchanged_when_stage3_confirmation_rejects() {
+        // Hard's orders already capture the 25-HP city and focus-fire the lone defender;
+        // no alternative clears Stage 3 out-of-sample confirmation, so scripted orders stand.
+        let city = Hex::new(10, 8);
+        let foe_pos = Hex::new(11, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .city(9, ENEMY, city, 3)
+            .unit(1, ME, UnitKind::Archer, Hex::new(8, 8))
+            .unit(2, ME, UnitKind::Archer, Hex::new(9, 7))
+            .unit(3, ME, UnitKind::Pikeman, Hex::new(9, 8))
+            .unit(20, ENEMY, UnitKind::Archer, foe_pos)
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].hp = 25;
+        let brain = ScriptedBrain::with_difficulty(
+            legatum_core::Faction::India,
+            42,
+            ME,
+            AiDifficulty::Hard,
+        );
+        let cfg = SearchConfig::experimental_tactics();
+        let already_strong = vec![
+            Order::RangedAttack {
+                unit: UnitId(1),
+                target: city,
+            },
+            Order::MoveUnit {
+                unit: UnitId(2),
+                to: Hex::new(10, 7),
+            },
+            Order::MoveUnit {
+                unit: UnitId(3),
+                to: city,
+            },
+        ];
+        let (out, ev) = choose(&brain, &cfg, &v, already_strong.clone());
+        assert_eq!(
+            out, already_strong,
+            "expected scripted orders unchanged when Stage 3 does not adopt, event={ev:?}"
+        );
+        let ev = ev.expect("active theater should emit a SearchEvent");
+        assert_eq!(ev.chosen, 0);
+        assert!(
+            ev.options
+                .iter()
+                .all(|o| o.posture.as_deref().unwrap_or("").ends_with("=hard")),
+            "expected =hard tag on un-adopted theater, got {:?}",
+            ev.options
+        );
+    }
+
+    #[test]
+    fn fog_of_war_hidden_enemy_unit_does_not_change_output() {
+        use crate::Brain;
+        use legatum_core::{Faction, GameSetup, view::player_view};
+        use std::sync::Arc;
+
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let mut setup = GameSetup::all_ai(123);
+        setup.width = 24;
+        setup.height = 16;
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::India;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Sparta;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        setup.legacy_all_war = true;
+        setup.barbarians = false;
+        let map = Map::new(24, 16, Terrain::Plains);
+        let mut state_clean = blank_game(&setup, map);
+        state_clean.turn = 20;
+
+        // Visible active clash around (6, 6).
+        let u1 = determinize::fresh_unit(
+            &state_clean,
+            UnitId(1),
+            p0,
+            UnitKind::Archer,
+            Hex::new(5, 6),
+        );
+        let u2 = determinize::fresh_unit(
+            &state_clean,
+            UnitId(2),
+            p0,
+            UnitKind::Spearman,
+            Hex::new(6, 6),
+        );
+        let e1 = determinize::fresh_unit(
+            &state_clean,
+            UnitId(10),
+            p1,
+            UnitKind::Spearman,
+            Hex::new(7, 6),
+        );
+        state_clean.units.insert(u1.id, u1);
+        state_clean.units.insert(u2.id, u2);
+        state_clean.units.insert(e1.id, e1);
+        state_clean.next_unit_id = 11;
+        legatum_core::visibility::update_explored(&mut state_clean);
+
+        // 1) Adding a hidden enemy Knight in deep fog changes public military score in PlayerView
+        //    (legitimate public scoreboard info), but Layer 2 `joint_tactics::choose` must still
+        //    produce identical orders and arena scores because the unit is outside PlayerView.
+        let mut state_added = state_clean.clone();
+        let hidden = determinize::fresh_unit(
+            &state_added,
+            UnitId(99),
+            p1,
+            UnitKind::Knight,
+            Hex::new(20, 12),
+        );
+        state_added.units.insert(hidden.id, hidden);
+        state_added.next_unit_id = 100;
+
+        let view_clean = player_view(&state_clean, p0);
+        let view_added = player_view(&state_added, p0);
+        assert!(
+            !view_added.units.iter().any(|u| u.id == UnitId(99)),
+            "hidden unit must be outside PlayerView"
+        );
+
+        let hard_jt = ScriptedBrain::with_difficulty(Faction::India, 99, p0, AiDifficulty::Hard);
+        let cfg_jt = SearchConfig::experimental_tactics();
+        let scripted = vec![
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+        let (jt_o1, jt_e1) = choose(&hard_jt, &cfg_jt, &view_clean, scripted.clone());
+        let (jt_o2, jt_e2) = choose(&hard_jt, &cfg_jt, &view_added, scripted);
+        assert_eq!(jt_o1, jt_o2, "hidden enemy unit must not alter jt orders");
+        assert_eq!(
+            jt_e1.as_ref().map(|e| &e.options),
+            jt_e2.as_ref().map(|e| &e.options),
+            "hidden enemy unit must not alter jt arena evaluation"
+        );
+
+        // 2) Repositioning a hidden enemy Knight in fog (from (20,12) to (11,6), just outside
+        //    sight range) keeps public PlayerView identical while mutating the true GameState.
+        //    Even when `observe_true_state` is supplied, the full 3-layer stack must ignore it.
+        let mut state_moved = state_added.clone();
+        state_moved.units.get_mut(&UnitId(99)).unwrap().pos = Hex::new(11, 6);
+        let view_moved = player_view(&state_moved, p0);
+        assert!(
+            !view_moved.units.iter().any(|u| u.id == UnitId(99)),
+            "repositioned hidden unit must still be outside PlayerView"
+        );
+
+        let mut brain_a = super::super::SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::India, 99, p0, AiDifficulty::Hard),
+            SearchConfig::experimental_full(),
+        );
+        brain_a.observe_true_state(Arc::new(state_added));
+        let orders_a = brain_a.plan(&view_added);
+
+        let mut brain_b = super::super::SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::India, 99, p0, AiDifficulty::Hard),
+            SearchConfig::experimental_full(),
+        );
+        brain_b.observe_true_state(Arc::new(state_moved));
+        let orders_b = brain_b.plan(&view_moved);
+
+        assert_eq!(
+            orders_a, orders_b,
+            "hidden true-state unit position must not alter orders"
+        );
+        assert_eq!(
+            brain_a.log, brain_b.log,
+            "hidden true-state unit position must not alter search log"
         );
     }
 }
