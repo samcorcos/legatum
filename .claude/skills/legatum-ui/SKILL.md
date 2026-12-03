@@ -125,7 +125,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - Aircraft are units in the turn rotation (user, 2026-10-18). A unit with two ways to attack shows both and picks nothing silently.
 - A long list of cards has type-to-filter and shows nothing that cannot be used (user, 2026-11-14).
 - Eliminated empires leave active lists; the race panel always shows the race (extras shrink first) (user, 2026-10-06, 2026-10-17).
-- Lobby: Easy, Normal and Hard only; a new Single Player lobby starts at the map size's default count (6 on Standard); choosing a map size snaps the count; no game-type preset bar (2026-11-21, user 2026-11-03, 2026-10-06, 2026-10-27). Two settings never share a name (user, 2026-11-15).
+- Lobby: Easy, Normal, Hard and Hard (experimental) only (Training only in a development build with ?training=1); a new Single Player lobby starts at the map size's default count (6 on Standard); choosing a map size snaps the count; no game-type preset bar (2026-11-21, user 2026-11-03, 2026-10-06, 2026-10-27). Two settings never share a name (user, 2026-11-15).
 - No "coalition" in the UI; say the plain facts (user, 2026-11-11).
 - A measure switcher (the post-game "Empires over time" chart) holds at most 8 choices, on one row at 1000x600: to add one, retire one (Techs goes first). A measure an old record lacks is hidden, never an empty chart or a column of zeros (UI review, 2026-12-03).
 - A select or chip gets a fixed width only when its longest option fits; when option labels change, check the longest at 1000x600. A reason line never repeats its heading or mentions a queue the city doesn't have. A banner icon that stands for a yield is drawn in that yield's colour, not ink (UI review, 2026-11-22, PR #98).
