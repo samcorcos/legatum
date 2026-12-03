@@ -2282,6 +2282,7 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         if !already_known && player.science_stored >= cost {
             player.science_stored -= cost;
             crate::eras::learn(state, id, tech, events);
+            crate::rules::actions::prune_free_techs(state.player_mut(id));
         }
         let player = state.player_mut(id);
         if player.techs.contains(&tech) {

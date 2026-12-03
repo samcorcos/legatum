@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capitalLine, capitalLineOf, capitalMark, capitalStar, isReplacementCapital, replacementKickerLine, replacementTileLine } from './capitalMark';
+import { capitalLine, capitalMark, capitalStar, isReplacementCapital, replacementKickerLine, replacementTileLine } from './capitalMark';
 import { bannerSpec } from './map/render';
 import { capitalSealRadius } from './map/sprites';
 import { playerInk, setSeatFactions } from './theme';
@@ -21,6 +21,8 @@ const held = city(10, 1, { is_capital: true, original_capital: true, original_ca
 const captured = city(11, 3, { is_capital: false, original_capital: true, original_capital_of: 1 }); // Byzantium's capital, now Swiss
 const replacement = city(12, 1, { is_capital: true, original_capital: false, original_capital_of: null }); // Byzantium's new capital
 const ordinary = city(13, 1);
+/** A city's capital line, or null when it has no mark. */
+const capitalLineOf = (v: PlayerView, c: CityView) => { const mark = capitalMark(v, c); return mark && capitalLine(v, mark); };
 
 describe('capital mark', () => {
   it('marks an original capital held by its founder, in the founder ink', () => {

@@ -108,7 +108,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
     const hit = UNIT_BY_PLURAL.find(([re]) => re.test(upgradeTo[1]));
     return hit ? { unit: hit[1] } : null;
   }
-  if (/^Farms and Pastures upgrade/.test(label)) return { slug: improvementArtSlug('Farm', true) };
+  if (/^Wheat Farms and Pastures upgrade/.test(label)) return { slug: improvementArtSlug('Farm', true) };
   if (/^Can build Farms\b/.test(label)) return { slug: improvementArtSlug('Farm') };
   if (/^Can build Mines\b/.test(label)) return { slug: improvementArtSlug('Mine') };
   if (/^Can build Lumber Mills\b/.test(label)) return { slug: improvementArtSlug('LumberMill') };
@@ -121,7 +121,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/\bLibrary\b/.test(label)) return { slug: buildingArtSlug('Library') };
   if (/\bMarket\b/.test(label)) return { slug: buildingArtSlug('Market') };
   if (/^Roadworks link/.test(label)) return { slug: buildingArtSlug('Roadworks') };
-  if (/^Mines \+1/.test(label)) return { slug: improvementArtSlug('Mine', true) };
+  if (/^Mines (?:on a resource )?\+1/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Factories\b/.test(label)) return { slug: buildingArtSlug('Factory') };
   if (tech === 'CropRotation') return { slug: buildingArtSlug('Granary') };
   if (tech === 'Combustion') return { slug: improvementArtSlug('OilWell') };

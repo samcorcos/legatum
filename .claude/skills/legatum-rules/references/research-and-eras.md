@@ -43,7 +43,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Industrial | Military Science | 352 | Cavalry (Cuirassiers upgrade to it; Siege built in); land units cost 10% less Production |
 | Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in) |
 | Industrial | Industrialization | 368 | Factory; Coal visible |
-| Industrial | Railways | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8); Mines +1 Production; Suez Canal (world wonder) |
+| Industrial | Railways | 376 | **A unit that starts its turn on a road gets +2 moves (was +1)**; Roadworks link cities within 12 hexes (was 8); Mines on a resource +1 Production; Suez Canal (world wonder) |
 | Machine Age | Replaceable Parts | 388 | Trench Infantry (Riflemen upgrade to it); Factories +2 Production; Highland Park Ford Plant (world wonder) |
 | Machine Age | Combustion | 394 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
 | Machine Age | Steel | 402 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |

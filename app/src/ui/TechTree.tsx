@@ -1,7 +1,7 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TECH_NAME, effectiveTurnLimit } from '../data';
-import type { Faction, PlayerView, TechId, TechOption } from '../types';
+import type { Faction, PlayerView, TechId } from '../types';
 import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, turnsText, type QueueSlot } from './eraResearch';
 import { techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
@@ -15,13 +15,8 @@ import { UnlockDetail } from './TechDetail';
 import { techTreeLayout, treeMetrics, TREE_CARD_WIDTH as W, TREE_COLUMN_STEP } from './techTreeLayout';
 import type { TechCardUnlock } from './techCardUnlocks';
 
-/** Presentation-only grouping; all edges and legality come from the engine catalog. */
-export function treeColumns(catalog: readonly TechOption[]): TechId[][] {
-  return techTreeLayout(catalog).bands.map(b => b.techs);
-}
-
 /** What reaching a goal takes: the missing prerequisites and older foundations, then the goal. */
-export function goalForecast(view: PlayerView, goal: TechId, _columns?: TechId[][]): { before: number; turns: number | null; arrival: number | null } {
+export function goalForecast(view: PlayerView, goal: TechId): { before: number; turns: number | null; arrival: number | null } {
   const r = view.research;
   const path = queueThrough(r, [], goal);
   const schedule = queueSchedule(r, path, view.economy.science_per_turn.total, view.turn);
@@ -129,7 +124,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
   const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, queue, choice), view.economy.science_per_turn.total, view.turn) : [];
-  const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal, columns) : null;
+  const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal) : null;
   const highlighted = new Set<TechId>(choice ? [choice] : []);
   const trace = (id: TechId) => { for (const p of r.catalog.find(t => t.tech === id)?.prerequisites ?? []) if (!highlighted.has(p)) { highlighted.add(p); trace(p); } };
   if (choice) trace(choice);

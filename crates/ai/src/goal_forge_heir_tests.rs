@@ -84,7 +84,7 @@ fn factories_gain_goal_value_before_the_fifth_city() {
     let v = germany(3, false);
     let p = planner(&v);
     assert!(p.forge_open());
-    assert_eq!(p.factory_goal_value(&v.cities[2], 40), 1000);
+    assert_eq!(p.factory_goal_value(&v.cities[2], 40), 1500);
 }
 
 #[test]
@@ -133,8 +133,8 @@ fn the_last_missing_factory_is_worth_the_whole_goal_and_gets_started() {
 }
 
 #[test]
-fn a_nearly_complete_forge_values_the_fifth_city_and_each_step() {
-    let mut v = germany(4, true);
+fn a_nearly_complete_forge_values_the_fourth_city_and_each_step() {
+    let mut v = germany(3, true);
     v.economy.gold = 40;
     let poor = planner(&v);
     assert_eq!(poor.factory_goal_expansion_cost(), -3000);
@@ -151,74 +151,75 @@ fn a_nearly_complete_forge_values_the_fifth_city_and_each_step() {
     v.cities[last].detail.as_mut().unwrap().buildings = vec![BuildingKind::Granary];
     v.players[0].faction_goal_done = false;
     let p = planner(&v);
-    assert_eq!(p.factory_goal_expansion_cost(), -2400);
+    assert_eq!(p.factory_goal_expansion_cost(), -2250);
     assert!(p.factory_goal_stage_value(&v.cities[last], BuildingKind::Workshop, 10) > 0);
     assert!(p.factory_goal_stage_value(&v.cities[last], BuildingKind::Forge, 10) > 0);
 
     assert!(p.factory_goal_supply_value(legatum_core::resources::Resource::Iron) > 0);
     // Earlier expansion gets a smaller benefit, proportional to held Foundries.
-    let mut young = germany(3, false);
+    let mut young = germany(2, false);
     young.economy.gold = 0;
-    assert_eq!(planner(&young).factory_goal_expansion_cost(), -1800);
-    let mut other = germany(4, true);
+    assert_eq!(planner(&young).factory_goal_expansion_cost(), -1500);
+    let mut other = germany(3, true);
     other.players[0].faction = Faction::India;
     other.economy.gold = 0;
     assert_eq!(planner(&other).factory_goal_expansion_cost(), 0);
 }
 
 #[test]
-fn a_sixth_city_does_not_create_another_foundry_obligation() {
+fn a_sixth_city_without_a_foundry_still_needs_a_foundry_for_the_goal() {
     let v = germany(6, false);
     let p = planner(&v);
     assert_eq!(p.factory_goal_expansion_cost(), 0);
-    assert_eq!(p.factory_goal_value(&v.cities[5], 40), 0);
+    // Five of six cities have a Ruhr Foundry: the sixth city completes the every-city goal.
+    assert_eq!(p.factory_goal_value(&v.cities[5], 40), 3000);
     assert_eq!(
         p.factory_goal_stage_value(&v.cities[5], BuildingKind::Forge, 40),
-        0
+        3000
     );
-    assert_eq!(
-        p.factory_goal_supply_value(legatum_core::resources::Resource::Iron),
-        0
-    );
-    assert!(!p.factory_completes_goal(&v.cities[5], BuildingKind::Forge));
+    assert!(p.factory_completes_goal(&v.cities[5], BuildingKind::Forge));
 
-    let mut four = v.clone();
-    four.cities[4]
+    // When all six cities have a Ruhr Foundry, no more Foundries are needed.
+    let mut all = v.clone();
+    all.cities[5]
         .detail
         .as_mut()
         .unwrap()
         .buildings
-        .retain(|b| *b != BuildingKind::Forge);
-    let p = planner(&four);
-    assert_eq!(p.factory_goal_value(&four.cities[5], 40), 3000);
-    assert!(p.factory_completes_goal(&four.cities[5], BuildingKind::Forge));
+        .push(BuildingKind::Forge);
+    let p = planner(&all);
+    assert_eq!(p.factory_goal_value(&all.cities[5], 40), 0);
+    assert_eq!(
+        p.factory_goal_supply_value(legatum_core::resources::Resource::Iron),
+        0
+    );
+    assert!(!p.factory_completes_goal(&all.cities[5], BuildingKind::Forge));
 }
 
 #[test]
-fn capturing_a_city_of_a_held_forge_with_five_cities_is_worth_the_goal() {
+fn capturing_a_city_of_a_held_forge_with_four_cities_is_worth_the_goal() {
     let mut v = ViewBuilder::new(40, 24)
         .city(1, ME, off(4, 4), 3)
         .city(2, ENEMY, off(14, 4), 4)
         .city(3, ENEMY, off(20, 4), 4)
         .city(4, ENEMY, off(26, 4), 4)
         .city(5, ENEMY, off(32, 4), 4)
-        .city(6, ENEMY, off(8, 12), 4)
         .build();
     let enemy = v.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
     enemy.faction = Faction::Germany;
-    enemy.cities = 5;
+    enemy.cities = 4;
     enemy.vp_sources = vec![(VpSource::FactionGoal { of: ENEMY }, 2)];
     let p = planner(&v);
     assert!(p.forge_denial_value(&v.cities[1]) > 0);
     assert!(p.hoard_denial_value(&v.cities[1]) > 0);
-    // A sixth city might have a spare Foundry: keep a discounted denial value.
+    // A fifth city keeps a discounted denial value.
     let mut spare = v.clone();
     spare
         .players
         .iter_mut()
         .find(|p| p.id == ENEMY)
         .unwrap()
-        .cities = 6;
+        .cities = 5;
     let spare_value = planner(&spare).forge_denial_value(&spare.cities[1]);
     assert!(spare_value > 0 && spare_value < p.forge_denial_value(&v.cities[1]));
     // Not holding it: no denial.

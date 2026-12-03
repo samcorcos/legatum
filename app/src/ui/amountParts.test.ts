@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAmounts, splitAmounts, yieldParts } from './amountParts';
+import { splitAmounts, yieldParts } from './amountParts';
 
 /** "+3 Science" shows as [+3 Science]; plain words stay as they are. */
 const show = (text: string) => splitAmounts(text).map((s) => 'amount' in s ? `[${s.amount.sign}${s.amount.n} ${s.amount.unit}]` : s.text).join('');
@@ -8,8 +8,6 @@ describe('splitAmounts', () => {
   it('renders missing label text as empty, including the undefined text from the turn-200 crash', () => {
     expect(splitAmounts(undefined)).toEqual([]);
     expect(splitAmounts(null)).toEqual([]);
-    expect(hasAmounts(undefined)).toBe(false);
-    expect(hasAmounts(null)).toBe(false);
   });
 
   it('finds signed amounts of each unit', () => {
@@ -39,7 +37,6 @@ describe('splitAmounts', () => {
     for (const text of ['Science victory', 'Gold project', 'Production is the city’s', 'Upgrade Gold costs -50%', 'Population 5 required',
       '25% of Production becomes Science', 'T10 Gold', 'Gold plus Production generated per turn', 'Unlocks the 300-Production Great Work',
       '+10 city strength', '+12 against city health', '−35 health', 'Largest Economy', 'Iron and Coal are strategic']) {
-      expect(hasAmounts(text), text).toBe(false);
       expect(show(text)).toBe(text);
     }
   });

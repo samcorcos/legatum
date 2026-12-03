@@ -62,9 +62,9 @@ fn signatures_survive_current_defaults() {
 }
 
 #[test]
-fn germany_forge_goal_needs_five_foundry_cities_and_scores_two_vp_while_it_holds() {
+fn germany_forge_goal_requires_every_city_with_at_least_four_cities() {
     let mut s = state(Faction::Germany);
-    let ids: Vec<_> = [(4, 4), (12, 10), (20, 4), (28, 10), (4, 16)]
+    let ids: Vec<_> = [(4, 4), (12, 10), (20, 4), (28, 10)]
         .into_iter()
         .map(|(col, row)| city(&mut s, col, row))
         .collect();
@@ -94,22 +94,36 @@ fn germany_forge_goal_needs_five_foundry_cities_and_scores_two_vp_while_it_holds
             .1,
         expected
     );
-    // A sixth city without a Foundry leaves the live VP in place.
-    city(&mut s, 16, 18);
+    // A fifth city without a Foundry breaks the live VP until it builds one.
+    let fifth = city(&mut s, 16, 18);
     let mut events = vec![];
     scoring::update(&mut s, &mut events);
     assert!(
-        !events
+        events
             .iter()
             .any(|e| matches!(e, Event::FactionGoalLost { player, .. } if *player == P))
     );
+    assert!(
+        !scoring::vp(&s, P)
+            .iter()
+            .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
+    );
+    // Adding a Foundry to the fifth city restores the goal.
+    s.cities
+        .get_mut(&fifth)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Forge);
+    let mut events = vec![];
+    scoring::update(&mut s, &mut events);
     assert!(
         scoring::vp(&s, P)
             .iter()
             .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
     );
-    // Losing a Foundry city drops the count below five.
+    // Dropping below four cities breaks the goal even when every remaining city has a Foundry.
     s.cities.remove(&ids[0]);
+    s.cities.remove(&fifth);
     let mut events = vec![];
     scoring::update(&mut s, &mut events);
     assert!(

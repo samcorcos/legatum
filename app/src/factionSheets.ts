@@ -213,9 +213,9 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: 'Every ruin also gives you 20 Science.', price: 'Your Markets give +1 Gold instead of +3.', priceDetail: `Your Markets give +1 Gold a turn instead of +3, at the normal ${BUILDING_STATS.Market.cost} Production.`, strengthIcon: 'ruin', priceIcon: 'building-market' },
       { strength: 'The Lyceum replaces the Library and gives +6 Science a turn.', strengthIcon: 'building-lyceum', onCard: true },
-      { price: 'A rival that captures one of your cities gets a free technology.', priceDetail: 'A rival that captures one of your cities gets one free technology (once per city for each rival).', priceIcon: 'ui-trend-down' },
+      { price: 'A rival that captures one of your cities gets a free technology you have and they lack.', priceDetail: 'A rival that captures one of your cities gets one free technology Athens knows that the captor lacks (once per city for each rival).', priceIcon: 'ui-trend-down' },
       specialRow('Athens', 'unit-peltast'),
     ],
-    counteredBy: 'Capture an Athenian city for a free technology.',
+    counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
   },
 };

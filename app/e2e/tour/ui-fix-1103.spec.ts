@@ -87,7 +87,7 @@ for (const size of SIZES) test.describe(`ui fix 1103 ${size.name}`, () => {
     const era = sheet.locator('.sl-row[data-row="era-2"] button');
     if (await era.getAttribute('aria-expanded') === 'false') await era.click();
     await expect(sheet.locator('#sl-detail-era-2')).toContainText('Add a Factory to 3 more cities');
-    await expect(sheet.getByText('Five Ruhr Foundries').first()).toBeVisible();
+    await expect(sheet.getByText('Ruhr Foundries').first()).toBeVisible();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'g1-germany-objective-and-goal-ledger');
   });

@@ -109,11 +109,12 @@ export function roundelImage(kind: UnitKind, faction: Faction | undefined, color
   const key = `r|${slug}|${color}`;
   if (!images.has(key)) {
     const svg = roundels.get(slug);
-    if (!svg || typeof URL === 'undefined' || typeof Blob === 'undefined') {
+    if (!svg) {
       images.set(key, null);
       return null;
     }
-    return load(key, URL.createObjectURL(new Blob([svg.replace(/currentColor/g, color)], { type: 'image/svg+xml' })));
+    // A data: URL, not a blob: one: the site's Content-Security-Policy allows `img-src 'self' data:` only.
+    return load(key, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/currentColor/g, color))}`);
   }
   return load(key, undefined);
 }

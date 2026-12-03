@@ -1663,9 +1663,15 @@ fn improvement_view(
         return None;
     }
     let kind = crate::improvements::tile_kind_with(state, t, terrain_improvement)?;
-    let upgraded = t.owner == Some(me)
+    let has_resource = t.owner == Some(me)
+        && t.resource.is_some_and(|r| {
+            let knows = |tech: TechId| state.player(me).techs.contains(&tech);
+            crate::resources::known(r, knows)
+                && terrain_improvement.is_none_or(|k| k == crate::improvements::kind_for(r))
+        });
+    let upgraded = has_resource
         && crate::improvements::upgraded(kind, |tech| state.player(me).techs.contains(&tech));
-    let railways = t.owner == Some(me)
+    let railways = has_resource
         && matches!(kind, ImprovementKind::Mine | ImprovementKind::QuartzMine)
         && state.player(me).techs.contains(&TechId::Railways);
     Some(TileImprovement {
@@ -3267,20 +3273,20 @@ pub(crate) mod tests {
     #[test]
     fn added_city_upkeep_is_in_player_view_json() {
         let mut s = test_state(40, 24);
-        for i in 0..5 {
+        for i in 0..4 {
             add_city(&mut s, P0, at(2 + i * 5, 3), 1);
         }
         assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        add_city(&mut s, P0, at(27, 3), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 7);
+        add_city(&mut s, P0, at(22, 3), 1);
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 6);
         let json = serde_json::to_value(player_view(&s, P0)).unwrap();
-        assert_eq!(json["added_city_upkeep"], 7);
+        assert_eq!(json["added_city_upkeep"], 6);
 
         add_city(&mut s, P0, at(2, 10), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 9);
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 8);
         s.setup.rule_experiments.city_upkeep_percent = Some(50);
-        // Rounding applies to each total (7*1/2 = 3, 8*2/2 = 8).
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 5);
+        // Rounding applies to each total (6*1/2 = 3, 7*2/2 = 7).
+        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 4);
         s.setup.rule_experiments.city_upkeep_free = Some(8);
         assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
         s.setup.rule_experiments.no_city_upkeep = true;
@@ -4420,5 +4426,76 @@ pub(crate) mod tests {
                 .is_some_and(|i| i.pillaged)
         );
         assert!(p2_view.tiles[idx(blocked_hex)].blocked);
+    }
+
+    #[test]
+    fn bare_terrain_improvements_never_report_upgraded_or_railways_in_view() {
+        let mut s = test_state(12, 12);
+        let city_hex = at(5, 5);
+        add_city(&mut s, P0, city_hex, 2);
+        let bare_farm = at(6, 5);
+        let wheat_farm = at(4, 5);
+        let bare_mine = at(5, 6);
+        let iron_mine = at(5, 4);
+        for hex in [bare_farm, wheat_farm, bare_mine, iron_mine] {
+            s.map.get_mut(hex).unwrap().owner = Some(P0);
+        }
+        {
+            let t = s.map.get_mut(bare_farm).unwrap();
+            t.terrain = Terrain::Grassland;
+            t.resource = None;
+            t.improved = true;
+            t.terrain_improvement = Some(ImprovementKind::Farm);
+        }
+        {
+            let t = s.map.get_mut(wheat_farm).unwrap();
+            t.terrain = Terrain::Grassland;
+            t.resource = Some(crate::Resource::Wheat);
+            t.improved = true;
+            t.terrain_improvement = None;
+        }
+        {
+            let t = s.map.get_mut(bare_mine).unwrap();
+            t.terrain = Terrain::Hills;
+            t.resource = None;
+            t.improved = true;
+            t.terrain_improvement = Some(ImprovementKind::Mine);
+        }
+        {
+            let t = s.map.get_mut(iron_mine).unwrap();
+            t.terrain = Terrain::Hills;
+            t.resource = Some(crate::Resource::Iron);
+            t.improved = true;
+            t.terrain_improvement = None;
+        }
+        let techs = &mut s.player_mut(P0).techs;
+        techs.insert(TechId::Irrigation);
+        techs.insert(TechId::CropRotation);
+        techs.insert(TechId::BronzeWorking);
+        techs.insert(TechId::IronWorking);
+        techs.insert(TechId::Railways);
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, P0);
+        let idx = |hex: Hex| s.map.index(hex).unwrap();
+
+        let bf = v.tiles[idx(bare_farm)].improvement.as_ref().unwrap();
+        assert_eq!(bf.kind, ImprovementKind::Farm);
+        assert!(!bf.upgraded, "bare Farm stays Farm after Crop Rotation");
+        assert!(!bf.railways);
+
+        let wf = v.tiles[idx(wheat_farm)].improvement.as_ref().unwrap();
+        assert_eq!(wf.kind, ImprovementKind::Farm);
+        assert!(wf.upgraded, "Wheat Farm upgrades to Irrigated Farm");
+
+        let bm = v.tiles[idx(bare_mine)].improvement.as_ref().unwrap();
+        assert_eq!(bm.kind, ImprovementKind::Mine);
+        assert!(!bm.upgraded, "bare-Hill Mine stays Mine after Iron Working");
+        assert!(!bm.railways, "bare-Hill Mine does not get Railways flag");
+
+        let im = v.tiles[idx(iron_mine)].improvement.as_ref().unwrap();
+        assert_eq!(im.kind, ImprovementKind::Mine);
+        assert!(im.upgraded, "Iron Mine upgrades to Deep Mine");
+        assert!(im.railways, "Iron Mine gets Railways flag");
     }
 }
