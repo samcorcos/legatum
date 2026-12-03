@@ -15,6 +15,7 @@
 mod determinize;
 pub mod joint_tactics;
 pub mod tactics;
+pub mod value_fn;
 
 pub use determinize::{Prior, prior_map};
 pub use determinize::{calibrate_economy, chance_in, determinize};
@@ -121,6 +122,10 @@ pub struct SearchConfig {
     /// `jtb=`: max arena rollout evaluations per turn for `joint_tactics` (0 = default budget).
     #[serde(default)]
     pub joint_tactics_budget: u16,
+    /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
+    /// O(cities*K) macro production scoring, strictly PlayerView-only).
+    #[serde(default)]
+    pub value_fn: bool,
 }
 
 fn one() -> u8 {
@@ -156,6 +161,7 @@ impl Default for SearchConfig {
             collapse: false,
             joint_tactics: false,
             joint_tactics_budget: 0,
+            value_fn: false,
         }
     }
 }
@@ -167,6 +173,17 @@ impl SearchConfig {
         Self {
             candidates: 0,
             joint_tactics: true,
+            ..Self::default()
+        }
+    }
+
+    /// Opt-in Hard (experimental) Layer 2 + Layer 3 config: Joint-Army Tactical Search
+    /// calibrated with the offline-fitted Position Value Function + macro production scorer.
+    pub fn experimental_value_fn() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            value_fn: true,
             ..Self::default()
         }
     }
@@ -232,10 +249,11 @@ impl SearchConfig {
                 "y" => c.collapse = true,
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
+                "vf" => c.value_fn = true,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, omniscient)"
                     ));
                 }
             }
@@ -305,6 +323,9 @@ impl SearchConfig {
             if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
             }
+        }
+        if self.value_fn {
+            s += "-vf";
         }
         if self.omniscient {
             s += "-omniscient";

@@ -259,6 +259,8 @@ impl ScriptedBrain {
                     triggers: false,
                     stances: false,
                     tactics: false,
+                    joint_tactics: false,
+                    value_fn: false,
                     ..c
                 }),
             sparta_search_policy: self.sparta_search_policy,
@@ -988,6 +990,24 @@ impl ScriptedBrain {
         self.campaigns = p.campaigns.clone();
         self.search_log.extend(searched);
         self.threat_log = log;
+        // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
+        let orders = match self
+            .search
+            .filter(|c| c.value_fn && self.difficulty == AiDifficulty::Hard)
+        {
+            Some(_) => {
+                let before = trace.before(&orders);
+                let orders = crate::search::value_fn::refine_macro_orders(view, orders);
+                trace.stage(
+                    "value-fn-macro",
+                    "refined by calibrated position value function",
+                    before,
+                    &orders,
+                );
+                orders
+            }
+            None => orders,
+        };
         // Hard+Search tactics: the engaged units' orders this turn are searched.
         match self
             .search

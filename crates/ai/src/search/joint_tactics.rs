@@ -685,6 +685,8 @@ fn fast_tactical_orders_state(
 }
 
 /// Tactical evaluation of an arena rollout outcome in Production-equivalent points.
+/// When `value_ctx` is `Some` (Layer 3 `SearchConfig::value_fn`), adds a calibrated
+/// win-probability bonus from the arena's net city, population, capital, and army deltas.
 fn score_arena(
     start: &GameState,
     end: &GameState,
@@ -692,9 +694,17 @@ fn score_arena(
     theater: &Theater,
     center_arena: Hex,
     decided_turn: Option<u32>,
+    value_ctx: Option<&super::value_fn::PositionFeatures>,
 ) -> i64 {
     let mut total = 0i64;
     let early_turns = i64::from(HORIZON + 1 - decided_turn.unwrap_or(HORIZON + 1).min(HORIZON + 1));
+
+    let mut d_own_cities = 0i32;
+    let mut d_own_pop = 0i32;
+    let mut d_enemy_cities = 0i32;
+    let mut d_capitals_pts = 0i32;
+    let mut d_own_army = 0i32;
+    let mut d_enemy_army = 0i32;
 
     // 1. City ownership changes (captures and losses).
     for c in start.cities.values() {
@@ -705,9 +715,21 @@ fn score_arena(
         if !was_mine && now_mine {
             let base = if is_target { 600 } else { 520 } + 80 * i64::from(c.population);
             total += base + early_turns * 60;
+            d_own_cities += 1;
+            d_own_pop += c.population;
+            d_enemy_cities -= 1;
+            if c.original_capital {
+                d_capitals_pts += 250;
+            }
         } else if was_mine && !now_mine {
             let base = if is_target { 750 } else { 650 } + 100 * i64::from(c.population);
             total -= base + early_turns * 60;
+            d_own_cities -= 1;
+            d_own_pop -= c.population;
+            d_enemy_cities += 1;
+            if c.original_capital {
+                d_capitals_pts -= 250;
+            }
         } else if is_target {
             let after_hp = end.cities.get(&c.id).map_or(0, |e| e.hp);
             let hp_delta = i64::from(c.hp - after_hp);
@@ -739,14 +761,20 @@ fn score_arena(
 
     // 2. Symmetric unit kills & HP deltas (Production cost + kill conversion bonus).
     for u in start.units.values().filter(|u| is_combat_unit(u.kind)) {
-        let cost = i64::from(data::unit_stats_for(start.player(u.owner).faction, u.kind).cost);
+        let stats = data::unit_stats_for(start.player(u.owner).faction, u.kind);
+        let cost = i64::from(stats.cost);
+        let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
         if u.owner == me {
             match end_u {
-                None => total -= cost + 25,
+                None => {
+                    total -= cost + 25;
+                    d_own_army -= army_val;
+                }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total -= cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
+                    d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack {
                         let progress =
@@ -757,13 +785,29 @@ fn score_arena(
             }
         } else {
             match end_u {
-                None => total += cost + 25,
+                None => {
+                    total += cost + 25;
+                    d_enemy_army -= army_val;
+                }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total += cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
+                    d_enemy_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                 }
             }
         }
+    }
+
+    if let Some(base_feats) = value_ctx {
+        total += super::value_fn::tactical_calibration_bonus(
+            base_feats,
+            d_own_cities,
+            d_own_pop,
+            d_own_army,
+            d_enemy_cities,
+            d_enemy_army,
+            d_capitals_pts,
+        );
     }
 
     total
@@ -810,7 +854,8 @@ fn precompute_foes(
     PrecomputedFoes { hard, sortie }
 }
 
-/// Run one 4-turn arena rollout with our Turn-1 orders fixed to `my_orders`.
+/// Run one 2-turn arena rollout with our Turn-1 orders fixed to `my_orders`.
+#[allow(clippy::too_many_arguments)]
 fn rollout_one(
     arena: &GameState,
     me: PlayerId,
@@ -819,6 +864,7 @@ fn rollout_one(
     my_orders: &[Order],
     foe_t1: &BTreeMap<PlayerId, Vec<Order>>,
     dice_seed: u64,
+    value_ctx: Option<&super::value_fn::PositionFeatures>,
 ) -> i64 {
     let mut s = arena.clone();
     s.dice_seed = Some(dice_seed);
@@ -861,7 +907,7 @@ fn rollout_one(
             }
         }
     }
-    score_arena(arena, &s, me, theater, center_arena, decided)
+    score_arena(arena, &s, me, theater, center_arena, decided, value_ctx)
 }
 
 /// Evaluate a candidate Turn-1 order vector on `n_samples` CRN seeds (alternating Hard/Sortie foe).
@@ -877,6 +923,7 @@ fn eval_candidate(
     seeds: &[u64],
     n_samples: usize,
     budget_left: &mut usize,
+    value_ctx: Option<&super::value_fn::PositionFeatures>,
 ) -> i64 {
     let mut combined = Vec::with_capacity(base_other.len() + unit_orders.len());
     combined.extend_from_slice(base_other);
@@ -889,7 +936,16 @@ fn eval_candidate(
     let mut sum = 0i64;
     for (i, &seed) in seeds.iter().take(count).enumerate() {
         let foe_t1 = if i % 2 == 0 { &foes.hard } else { &foes.sortie };
-        sum += rollout_one(arena, me, theater, center_arena, &combined, foe_t1, seed);
+        sum += rollout_one(
+            arena,
+            me,
+            theater,
+            center_arena,
+            &combined,
+            foe_t1,
+            seed,
+            value_ctx,
+        );
         *budget_left -= 1;
     }
     sum / count as i64
@@ -1346,6 +1402,9 @@ pub(crate) fn choose(
         DEFAULT_BUDGET
     };
     let per_theater_budget = (total_budget / theaters.len()).max(24);
+    let value_feats = config
+        .value_fn
+        .then(|| super::value_fn::PositionFeatures::extract(view));
 
     // Pinned units: occupation-locked units OR garrisons currently defending a threatened own city.
     let mut pinned_positions: BTreeSet<Hex> = view
@@ -1449,6 +1508,7 @@ pub(crate) fn choose(
             &search_seeds,
             SEARCH_SAMPLES,
             &mut budget,
+            value_feats.as_ref(),
         );
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
@@ -1469,6 +1529,7 @@ pub(crate) fn choose(
                 &search_seeds,
                 SEARCH_SAMPLES,
                 &mut budget,
+                value_feats.as_ref(),
             );
             if sc > best_score {
                 best_score = sc;
@@ -1512,6 +1573,7 @@ pub(crate) fn choose(
                     &search_seeds,
                     SCREEN_SAMPLES,
                     &mut budget,
+                    value_feats.as_ref(),
                 );
                 let mut best_u_opt: Option<(i64, Order)> = None;
                 let mut trial = best_orders.clone();
@@ -1534,6 +1596,7 @@ pub(crate) fn choose(
                         &search_seeds,
                         SCREEN_SAMPLES,
                         &mut budget,
+                        value_feats.as_ref(),
                     );
                     if sc > current_screen && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
@@ -1554,6 +1617,7 @@ pub(crate) fn choose(
                         &search_seeds,
                         SEARCH_SAMPLES,
                         &mut budget,
+                        value_feats.as_ref(),
                     );
                     if confirmed > best_score {
                         best_score = confirmed;
@@ -1592,6 +1656,7 @@ pub(crate) fn choose(
                     &hard_comb,
                     foe_t1,
                     seed,
+                    value_feats.as_ref(),
                 );
                 let s_best = rollout_one(
                     &arena.state,
@@ -1601,6 +1666,7 @@ pub(crate) fn choose(
                     &best_comb,
                     foe_t1,
                     seed,
+                    value_feats.as_ref(),
                 );
                 let d = s_best - s_hard;
                 diffs[i] = d;
