@@ -16,8 +16,6 @@ export interface ResourceInfo {
 }
 
 export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
-/** Core's derived `Resource` order (the enum's declaration order), which keys its BTreeMaps and breaks ties: Coal comes before Niter, Oil and Silicon. */
-export const RESOURCE_ORDER: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Oil', 'Silicon'];
 /** The strategic resources in era order (core `Resource::STRATEGIC`). */
 export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource[];
 /** Strategic resources begin in the Classical era; Ancient has no supply requirement. */
@@ -68,17 +66,8 @@ export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', '
 
 export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
 
-/** The supply a building tier uses while it stands (Forge: Iron, Factory: Coal). */
-export const buildingNeed = (b: BuildingKind): Resource | null => BUILDING_NEEDS[b] ?? null;
-
 /** The supply a unit uses while it exists (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
-
-/** The supply an upgrade from `from` adds: the target's need, when `from` lacks it. */
-export function upgradeNeed(from: UnitKind, upgradesTo: UnitKind | null | undefined): Resource | null {
-  const to = upgradesTo ? unitNeed(upgradesTo) : null;
-  return to && unitNeed(from) !== to ? to : null;
-}
 
 const YIELD_WORD: [keyof Yields, string][] = [
   ['food', 'Food'],

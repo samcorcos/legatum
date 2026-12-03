@@ -1,14 +1,13 @@
 // The era table the UI reads from the core's rules (strategic supply starts in the Classical era).
 import { expect, it } from 'vitest';
 import { RULES } from './data';
-import { RESOURCES, RESOURCE_INFO, RESOURCE_ORDER, STRATEGIC_RESOURCES, SUPPLY_TIERS, buildingNeed, eraResource, isStrategic, unitNeed, upgradeNeed, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
+import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, SUPPLY_TIERS, eraResource, isStrategic, unitNeed, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
 
 it('the nine resources split into four bonus ones and five strategic ones in era order', () => {
   expect(RESOURCES).toHaveLength(9);
   expect(RESOURCES.filter(isStrategic).sort()).toEqual([...STRATEGIC_RESOURCES].sort());
   expect(STRATEGIC_RESOURCES).toEqual(['Iron', 'Niter', 'Coal', 'Oil', eraResource(8)]);
   expect(RESOURCE_INFO.Copper.class).toBe('Bonus');
-  expect([...RESOURCE_ORDER].sort()).toEqual([...RESOURCES].sort());
 });
 
 it('every era resource is strategic and every strategic resource is some era’s', () => {
@@ -24,18 +23,12 @@ it('every era resource is strategic and every strategic resource is some era’s
 
 it('the supply tiers are the buildings with a need, lowest era first, and a Factory city keeps its Forge’s Iron', () => {
   expect([...SUPPLY_TIERS].sort()).toEqual(Object.keys(RULES.supply.buildingNeeds).sort());
-  expect(SUPPLY_TIERS.map((b) => buildingNeed(b))).toEqual(['Iron', 'Iron', 'Niter', 'Coal', 'Oil']);
-  expect(buildingNeed('Market')).toBeNull();
-  expect(buildingNeed('Workshop')).toBeNull();
 });
 
 it('turn-1 units and civilians are free, a Classical unit uses Iron, and an upgrade across eras switches resource', () => {
   for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitNeed(u), u).toBeNull();
   expect(unitNeed('Phalangite')).toBe('Iron');
   expect(unitNeed('Musketman')).toBe('Niter');
-  expect(upgradeNeed('Spearman', 'Phalangite')).toBe('Iron');
-  expect(upgradeNeed('Phalangite', 'Pikeman')).toBeNull(); // Iron to Iron: nothing new is needed
-  expect(upgradeNeed('Pikeman', 'Musketman')).toBe('Niter');
 });
 
 it('German deposit, tile, and improvement copy uses doubled supply', () => {

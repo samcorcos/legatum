@@ -139,10 +139,6 @@ export function toggleBuyTile(orders: Order[], city: CityId, tile: Hex): Order[]
   return same && hexEq(same.tile, tile) ? rest : [...rest, { type: 'BuyTile', city, tile }];
 }
 
-export function hasBuy(orders: Order[], city: CityId): boolean {
-  return orders.some((o) => isPurchase(o, city));
-}
-
 /** null means no edit; [] is an explicit clear, never a fallback to current. */
 export function pendingResearchQueue(orders: Order[]): TechId[] | null {
   const o = orders.findLast((x) => x.type === 'SetResearch' || x.type === 'SetResearchQueue');
