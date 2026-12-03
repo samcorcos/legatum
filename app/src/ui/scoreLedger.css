@@ -83,10 +83,6 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 
 /* Cells. */
 .sl-cell { display: inline-grid; justify-items: center; gap: 2px; max-width: 100%; padding: 3px 2px; }
-.sl-num { font: 700 12.5px/1 var(--num-font, var(--sans)); color: var(--ink-2); }
-.sl-bar { display: block; width: 56px; height: 3px; border-radius: 1px; background: var(--panel-3); overflow: hidden; }
-.sl-bar i { display: block; height: 100%; background: var(--oi); }
-td.mine .sl-bar i { background: var(--gilt); }
 
 .sl-token { position: relative; display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: var(--panel); background: var(--oi); box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px var(--oi), 0 1px 2px rgba(40, 28, 10, 0.3); }
 .sl-token.mine { background: var(--gilt); box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px var(--gilt), 0 1px 3px rgba(110, 80, 20, 0.35); }
@@ -163,7 +159,6 @@ td.mine .sl-bar i { background: var(--gilt); }
   .sl-name { font-size: 13px; }
   .sl-rule { font-size: 10px; }
   .sl-cell { padding: 2px 2px; gap: 1px; }
-  .sl-bar { height: 2px; }
   .sl-under { font-size: 9px; line-height: 1.1; }
   .sl-corner, .sl-table col.label { width: 212px; }
   .sl-detail .vh-objs { gap: 6px; }

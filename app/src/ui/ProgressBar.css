@@ -84,7 +84,6 @@
   padding: 3px 14px 1px;
 }
 .cp-progress-cell { min-width: 0; }
-.cp-progress-borders { padding: 0 0 6px; }
 /* The "Now producing" caption gets its own short line above its item and the turns, so it never
    truncates ("NOW PRODUC…", 7b review); the item and its turns share the line below. */
 .cp-production .pbar-label .cp-now-line { flex-wrap: wrap; row-gap: 0; }

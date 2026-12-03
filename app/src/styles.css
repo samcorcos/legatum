@@ -3261,10 +3261,6 @@ dialog.tech-modal::backdrop {
   padding: 6px 24px;
   font-size: 12px;
 }
-.research-cost-tip {
-  border-bottom: 1px dotted var(--ink-2);
-  cursor: help;
-}
 .research-unlock .muted {
   color: var(--ink-2);
 }

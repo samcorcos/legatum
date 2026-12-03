@@ -12,7 +12,6 @@
 .eo-num.met { color: var(--good); }
 .eo-num.scored { color: #7a5a12; }
 .eo-scored-by { grid-column: 2 / 4; font: 500 11px/1.2 var(--sans); color: var(--ink-2); overflow-wrap: normal; }
-.eo-restart { margin: 3px 0 0; font: 600 11px/1.25 var(--sans); color: var(--ink); }
 .eo-line.idle { opacity: .55; }
 .eo-next-reveal { display: block; margin: 3px 7px; color: var(--ink-2); font: 500 10.5px/1.25 var(--sans); }
 .eo-bar { grid-column: 2 / 4; height: 4px; margin-top: 1px; overflow: hidden; background: color-mix(in srgb, var(--ink-2) 22%, transparent); }
@@ -68,8 +67,6 @@
   .eor-col { padding-block: 3px 4px; }
   .eor-col .eor-seal { zoom: .85; }
   .eor-col .eo-lines.inline .eo-line { grid-template-columns: 18px minmax(0, 1fr) 56px minmax(40px, auto); }
-  /* The first era's header keeps the instruction and drops the aside: a card's name, art and buttons need the room. */
-  .eor-col .eo-by-design { display: none; }
 }
 
 /* An Age newly opened or scored stamps its seal in once; a card newly met flashes once (EraObjectivesResearch; never under reduced motion or with animations off). */
