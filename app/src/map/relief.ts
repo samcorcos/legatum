@@ -395,7 +395,7 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
 }
 
 /** World px a full-height peak rises on screen: the oblique view the towns are drawn in. */
-const LIFT = S * 0.95;
+const LIFT = S * 0.62;
 
 /**
  * Stand the relief up in the towns' oblique view: each pixel rises by its height, nearer (lower) ground hides
@@ -408,27 +408,31 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
   const out = new Uint8ClampedArray(pw * oh * 4);
   const orock = new Uint8ClampedArray(pw * oh * 4);
   const src = new Int32Array(pw * oh).fill(-1);
+  // Rows are stepped at a quarter pixel with height and colour blended between them, so a steep slope fills from its
+  // own samples instead of stretching one pixel's colour down a face (which drew vertical streaks).
+  const SUB = 4;
   for (let px = 0; px < pw; px++) {
     let top = oh;
-    for (let py = ph - 1; py >= 0; py--) {
-      const p = py * pw + px;
-      if (rgba[p * 4 + 3] === 0) continue;
-      const sy = Math.round(py + lp - Ht[p] * lp);
+    for (let s4 = (ph - 1) * SUB; s4 >= 0; s4--) {
+      const fy = s4 / SUB, py = Math.floor(fy), t = fy - py;
+      const p = py * pw + px, pn = Math.min(ph - 1, py + 1) * pw + px;
+      const i = p * 4, j = pn * 4;
+      const a = rgba[i + 3] + (rgba[j + 3] - rgba[i + 3]) * t;
+      if (a < 0.5) continue;
+      const hgt = Ht[p] + (Ht[pn] - Ht[p]) * t;
+      const sy = Math.round(fy + lp - hgt * lp);
       if (sy >= top) continue;
-      const i = p * 4, span = top - sy;
+      const span = top - sy;
       for (let y = Math.max(0, sy); y < top; y++) {
         const q = y * pw + px;
         const o = q * 4;
-        // An exposed face (more than a pixel tall) is a steep wall turned to the viewer: it darkens toward its foot
-        // and carries level strata, so it reads as rock rather than a curtain of one colour.
-        let sh = 1;
-        if (span > 1) {
-          const t = (y - sy) / span;
-          const strata = 0.5 + 0.5 * Math.sin(y * 1.9 / k + Math.sin(px * 0.21 / k) * 2.2);
-          sh = (0.9 - 0.16 * t) * (0.94 + 0.08 * strata);
-        }
-        out[o] = rgba[i] * sh; out[o + 1] = rgba[i + 1] * sh; out[o + 2] = rgba[i + 2] * sh; out[o + 3] = rgba[i + 3];
-        orock[o] = orock[o + 1] = orock[o + 2] = 255; orock[o + 3] = rock[i + 3];
+        // A face still taller than a pixel darkens a little toward its foot.
+        const sh = span > 1 ? 1 - 0.12 * ((y - sy) / span) : 1;
+        out[o] = (rgba[i] + (rgba[j] - rgba[i]) * t) * sh;
+        out[o + 1] = (rgba[i + 1] + (rgba[j + 1] - rgba[i + 1]) * t) * sh;
+        out[o + 2] = (rgba[i + 2] + (rgba[j + 2] - rgba[i + 2]) * t) * sh;
+        out[o + 3] = a;
+        orock[o] = orock[o + 1] = orock[o + 2] = 255; orock[o + 3] = rock[i + 3] + (rock[j + 3] - rock[i + 3]) * t;
         src[q] = py;
       }
       top = sy;
