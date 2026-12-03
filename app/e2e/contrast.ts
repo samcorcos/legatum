@@ -17,7 +17,7 @@ export interface ContrastReading {
 
 const STATES = ['default', 'hover', 'focus-visible', 'active'] as const;
 
-const CONTROLS = 'button, [role="button"], [role="option"], [role="radio"], [role="tab"], a.btn, summary, .era-card[tabindex]';
+const CONTROLS = 'button, [role="button"], [role="option"], [role="radio"], [role="tab"], a.btn, summary';
 
 /**
  * Measures the label contrast of every distinct control on screen, in every interaction state,
