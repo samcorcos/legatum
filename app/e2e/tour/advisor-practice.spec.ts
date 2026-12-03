@@ -66,7 +66,14 @@ for (const size of SIZES) test.describe(`advisor practice ${size.name}`, () => {
     }
     await expect(tech).toBeVisible();
     await expect(card).toHaveAttribute('data-advisor-id', 'research');
-    await tech.getByTestId('research-now').click();
+    // Follow the advisor's research plan: each step names a card, and a click queues it.
+    const advising = async () => (await card.count()) > 0 && /^research(Queue)?$/.test(await card.getAttribute('data-advisor-id') ?? '');
+    for (let i = 0; i < 4 && await advising(); i++) {
+      const step = (await card.locator('.advisor-step strong').textContent()) ?? '';
+      const advised = /^Click (.+?)(?: to queue it next)?\.$/.exec(step)?.[1];
+      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${advised}$`) }) }).click();
+      await expect.poll(async () => (await card.count()) ? `${await card.getAttribute('data-advisor-id')} ${await card.locator('.advisor-step strong').textContent()}` : 'none').not.toMatch(new RegExp(`^research(Queue)? ${step.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    }
     // Close Research is known, so the card does not point at Close.
     await expect(page.locator('[data-testid="advisor"][data-advisor-id="closeResearch"]')).toHaveCount(0);
     await page.mouse.move(5, size.height / 2);

@@ -78,10 +78,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (research → cities → civilians → army). **Every shipped difficulty runs on it** —
   `wasm/src/session.rs::make_brain` builds `ScriptedBrain::with_difficulty(..., difficulty)` for
   Easy/Normal/Hard, switching to `hard_v2::brain` only if `hard_v2_ai` is set, which the app never
-  does (Hard v2 "made Hard easier for a strong player"). Since 2026-11-07 the app no longer builds
-  `search::SearchBrain`: a Hard seat with `PlayerSetup::search` is a Training seat and plays plain
-  Hard (see "AI levels" at the top; Hard + Search, below, is now a simulator and lab brain only,
-  `legatum-sim --search`). App difficulty is `Normal`, not "Default" —
+  does (Hard v2 "made Hard easier for a strong player"). Since 2026-11-07 a Hard seat with
+  `PlayerSetup::search` is a Training seat and plays plain Hard. Since 2026-12-03 the app builds
+  `search::SearchBrain` for exactly one case: a Hard AI seat with `PlayerSetup::experimental`
+  (Hard (experimental)), using `SearchConfig::experimental_full()` (`wasm/src/session.rs::make_brain`;
+  see the Hard (experimental) bullet below). Every other seat runs the `ScriptedBrain` path. App difficulty is `Normal`, not "Default" —
   `Default` is a value of the separate `Opening` enum (no opening policy, plain ScriptedBrain).
 - **Difficulty** (`AiDifficulty::{Easy,Normal,Hard}`, `difficulty.rs`) is purely behavioral: Easy
   lowers expansion/military/aggression knobs plus a 20% seeded chance to silently drop a planned
@@ -392,7 +393,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Scouts and the AI (2026-10-06):** Scouts are free, so the AI never disbands one for upkeep;
   a Scout with no frontier left holds (`civilians.rs::plan_scouts`).
 - **Ranged fire (every scripted difficulty, 2026-10-03)**: targets are ranked by value, not by
-  unit type (`military.rs::best_shot`). A unit shot is worth the threat it removes:
+  unit type (`military.rs::best_shot`), among targets on tiles the team can see (the view also
+  lists next turn's attackers on tiles out of sight; an opportunity strike's shot at a
+  remembered city waits until it is in sight too). A unit shot is worth the threat it removes:
   `tactics.rs::enemy_threat` is the target's best expected hit on one of our units or cities in
   its reach next turn, plus the city's full HP (200) when its melee attack could capture that
   city; `shot_value` multiplies it by `removed_share` (the kill chance plus half the surviving
@@ -535,10 +538,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   declarations under the broader opportunity definition, so this evidence applies to the
   archived favorable force and position rather than every open-city sighting.
 - **Hard+Search (2026-10-06, `crates/ai/src/search/`)**: a Hard seat whose plan review points
-  are decided by rollouts on the real engine. **Not in the app since 2026-11-07:** the lobby
-  level "Hard + Search (experimental)" was replaced by Training (top of this file), and
-  `make_brain` no longer builds a `SearchBrain`; it stays in the simulator and lab
-  (`legatum-sim --search`, the examples). It was a Hard AI seat with `PlayerSetup::search`
+  are decided by rollouts on the real engine. **The old in-app Hard + Search level was removed
+  2026-11-07** (the lobby level "Hard + Search (experimental)" was replaced by Training, top of
+  this file). `make_brain` builds a `SearchBrain` again only for Hard (experimental) (2026-12-03,
+  bullet below); the rest of this search stays in the simulator and lab (`legatum-sim --search`,
+  the examples). It was a Hard AI seat with `PlayerSetup::search`
   (omitted when false, so saves, tapes and hashes are unchanged; the flag now means Training;
   the in-app budget below, `SearchConfig::in_app(player count)`, is history). The in-app budget depends on the
   player count only, never on the platform, so native, WASM and online play the same game:
@@ -546,9 +550,23 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (stagger: the first plan's review is delayed by the seat number modulo the review interval so
   seats don't all search on one turn). The WASM engine is single-threaded (rayon rollouts are
   native-only), which is why the budget shrinks with seats. Simulator:
-  `legatum-sim --search k=3,h=20,d=2[,o,oh=..,v=..,t,z,omniscient]` (`--search-rotation` for one
+  `legatum-sim --search k=3,h=20,d=2[,o,oh=..,v=..,t,z,jt,jtb=N,vf,wp,omniscient]` (`--search-rotation` for one
   seat per game, `--duel-matrix` with `--players 2` for the 1v1 schedule). Plain Hard is
   unchanged (its tapes and pins are identical).
+  - *Hard (experimental) — opt-in, off by default* (`crates/ai/src/search/win_plan.rs`,
+    `joint_tactics.rs`, `value_fn.rs`): three composable layers gated by `SearchConfig` flags
+    `joint_tactics` (`jt`), `joint_tactics_budget` (`jtb=N`, default 140 Stage 1+2 rollouts/turn),
+    `value_fn` (`vf`), and `win_plan` (`wp`), with convenience constructors
+    `SearchConfig::experimental_tactics()` (`k=0,jt`) and `SearchConfig::experimental_full()`
+    (`k=0,jt,vf,wp`). They run on Hard seats only, read only `PlayerView` (strictly zero fog
+    cheating, deterministic integer math), are an app level since 2026-12-03, "Hard
+    (experimental)": `PlayerSetup::experimental` on a Hard AI seat (omitted when false), built in
+    `wasm/src/session.rs::make_brain` as `SearchBrain` with `SearchConfig::experimental_full()`,
+    never the default. Measured with every AI seat at this level (`app_search_time 6 250
+    k=0,jt,vf,wp 11`, native, one thread): AI planning per turn mean 60 ms, p95 191 ms, max 329 ms,
+    against plain Hard's 25 / 43 / 55 ms; WASM runs about 1.3x slower. Also reachable from
+    `legatum-sim --search` / `SearchConfig`; `war_suite --brain experimental` runs
+    `experimental_tactics()` Layer 2 only. Plain Hard, saves, tapes and pins are unchanged.
   - *When it searches* (`plan.rs::search_decision`): the first plan, a plan that ended (its
     abort reason), the plan's review turn (every 10 Standard turns), an analytic challenger the
     last search didn't already weigh, and with `t` an information trigger (`plan::Signals`: a

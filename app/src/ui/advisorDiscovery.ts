@@ -152,7 +152,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement' && !ctx.placingBuild) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
       return lesson('tileImprovements', 'Improve your tiles',
-        'Improving a tile raises its yields. Improvements upgrade with technology.',
+        'Improving a tile adds +1 to its yields. A bonus resource gives more.',
         [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }],
         0);
     }

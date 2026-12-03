@@ -153,13 +153,6 @@ export function chipSupplies(view: PlayerView): SupplyView[] {
     .sort((a, b) => STRATEGIC_RESOURCES.indexOf(a.resource) - STRATEGIC_RESOURCES.indexOf(b.resource));
 }
 
-/** A resource is wanted if an existing user, a held build, or an unlocked upgrade is blocked by it. */
-export function supplyWanted(view: PlayerView, s: SupplyView): boolean {
-  return s.used.total > 0 || !!s.held?.length
-    || blockedUpgrade(view, s.resource)
-    || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
-}
-
 /** Chips for revealed supplies and the current era's unrevealed research target. */
 export function SupplyChips({ view }: { view: PlayerView }) {
   const chips = chipSupplies(view);

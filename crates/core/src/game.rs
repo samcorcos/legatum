@@ -54,6 +54,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             free_techs_pending: 0,
             free_techs_from: None,
             free_techs_captured: None,
+            free_techs_pool: Default::default(),
             veterans_retired: 0,
             sakoku_turns: None,
             goal_rule: None,

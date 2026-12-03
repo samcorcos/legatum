@@ -6,7 +6,7 @@
 
 <p align="center">
   Real peoples, from Switzerland to the Aztecs. Play solo against one to seven AI empires, or with a friend on one team against six.<br>
-  Everyone plans at once, the race to victory is always visible, and the AI gets no bonuses at Easy, Normal or Hard.
+  Everyone plans at once, the race to victory is always visible, and the AI gets no bonuses at any level.
 </p>
 
 <p align="center"><b><a href="https://playlegatum.com">Play free in your browser at playlegatum.com</a></b></p>
@@ -47,7 +47,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. World Age cards, faction goals, world wonders and held rival capitals are on one screen, with who holds each. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
 - **Eleven peoples, each with a goal.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt and Rome each have a signature strength, a drawback that pays for it and a faction goal worth 2 VP. <!-- peoples-count -->
-- **An AI that plays by your rules.** Easy, Normal and Hard get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
+- **An AI that plays by your rules.** Easy, Normal, Hard and Hard (experimental) get no extra yields, no cheaper costs, no stronger units and no extra sight. Each AI empire plans from the same fogged view a player in its seat would have. A harder level decides better. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, turtling, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
 - **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 50% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
 - **The next action is obvious.** The aim is one clear primary button on each screen and a reason on anything you cannot do.
@@ -104,7 +104,7 @@ These clips are recorded from the running game.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
 - **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one random card per Age, 1 VP each, kept for good), rival original capitals while you hold them, world wonders and faction goals. A team also wins when it is the only one still holding an original capital of its own.
 - **Solo or together.** Single Player is you against one to seven AI empires (five by default). Multiplayer is online: Host Game lists your game for others and Join Game shows publicly listed hosted games, including full and locked games. The co-op setup puts two humans on one team against six AI empires.
-- **Art and sound.** The art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
+- **Art and sound.** The painted art is AI-generated (see [How it was made](#how-it-was-made)). The music and sound effects are third-party works: CC0 recordings by Kenney and others; music, battle sounds and land sounds from 0 A.D. by Wildfire Games under CC BY-SA 3.0; later-era music from FreeCol (CC BY 4.0), Unknown Horizons and the Warzone 2100 soundtracks (CC BY-SA 3.0); music for the Aztecs by Alexandr Zhelanov under CC BY 3.0 and 4.0; three Freesound recordings under CC BY 4.0 and 3.0; and twelve music and sound files from The Battle for Wesnoth and Warzone 2100 under the GPL, version 2 or later. Credits are in the game.
 - **A post-game report.** The victory race over time, empires over time, an event timeline and a statistics table.
 
 ## Play it
@@ -152,13 +152,13 @@ Nobody waits for a slow player, and any game can be replayed exactly.
 
 ### What the AI can see and do
 
-The game offers three AI levels: Easy, Normal and Hard. For all three:
+The game offers four AI levels: Easy, Normal, Hard and Hard (experimental). For all four:
 
 - **Same view.** An AI seat is given a `PlayerView`, the fogged view a player in that seat would see, and returns orders (`Brain` in `crates/ai/src/lib.rs`, `Session::ai_orders` in `crates/wasm/src/session.rs`). What it remembers about rivals is built from its own earlier views.
 - **Same rules.** The rules in `crates/core` do not branch on a seat's level or on whether it is human. No level changes yields, costs, combat strength, starting units or sight.
-- **The level changes decisions only** (`crates/ai/src/difficulty.rs`). Easy keeps smaller armies, attacks only with a big edge and lets about one planned order in five lapse. Hard keeps a bigger army and adds strategic plans: it pursues one objective at a time (a campaign against a city, containing the leader, or peace and economy) and ends it only for a recorded reason (`crates/ai/src/plan.rs`).
+- **The level changes decisions only** (`crates/ai/src/difficulty.rs`). Easy keeps smaller armies, attacks only with a big edge and lets about one planned order in five lapse. Hard keeps a bigger army and adds strategic plans: it pursues one objective at a time (a campaign against a city, containing the leader, or peace and economy) and ends it only for a recorded reason (`crates/ai/src/plan.rs`). Hard (experimental) is opt-in and never the default: it is Hard plus a search stack that commits to a victory plan, searches joint army moves on contested fronts on the real engine, and scores positions with a fitted value function, all from the seat's own fogged view (`SearchConfig::experimental_full` in `crates/ai/src/search/mod.rs`).
 
-Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which Easy, Normal and Hard do not set. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
+Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
 
 AI strength is measured. The AI is scored against milestones recorded from human games, and its parameters are tuned by hill-climbing on rented compute and checked on games it has not seen. It is not yet as good as a strong human, which is why that work is first on the [Roadmap](#roadmap).
 
@@ -179,7 +179,7 @@ The crate map, the turn pipeline and the determinism rules are in [ARCHITECTURE.
 
 ## How it was made
 
-Legatum is built largely with AI coding agents, and all of its art is AI-generated. Most of the art comes from OpenAI's image models through ChatGPT; the icons and heraldry are SVG drawn by scripts in this repository. The working files are public so that other people can learn from them:
+Legatum is built largely with AI coding agents, and all of its painted art is AI-generated. Most of the art comes from OpenAI's image models through ChatGPT; the icons and heraldry are SVG drawn by scripts in this repository. The working files are public so that other people can learn from them:
 
 - [CLAUDE.md](CLAUDE.md) is the standing brief the agents work under: the design pillars, where each kind of knowledge lives, and the review gates.
 - [.claude/skills/](.claude/skills/) holds what an agent loads before a task: the code-checked rules reference, and the design, faction, UI, art and workflow notes with the decisions behind them.

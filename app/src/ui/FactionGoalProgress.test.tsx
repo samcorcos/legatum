@@ -21,7 +21,7 @@ const goals: { faction: Faction; name: string; value: number; target: number; la
   { faction: 'Switzerland', name: 'The Reserve', value: 3800, target: 5000, label: '3,800 of 5,000 Gold' },
   { faction: 'India', name: 'The Imperial Diwan', value: 1, target: 1, label: 'The Imperial Diwan stands in City' },
   { faction: 'Byzantium', name: 'The Walls of Constantinople', value: 1, target: 1, label: 'Standing' },
-  { faction: 'Germany', name: 'Five Ruhr Foundries', value: 4, target: 5, label: '4 of 5 Ruhr Foundries' },
+  { faction: 'Germany', name: 'Ruhr Foundries', value: 4, target: 5, label: '4 of 5 Ruhr Foundries' },
   { faction: 'Celts', name: 'Raise the Warbands', value: 3, target: 4, label: '3 of 4 cities with a wild camp in their territory' },
   { faction: 'Mongols', name: 'The Yam Network', value: 1, target: 1, label: 'The Yam Relay Station stands in City' },
   { faction: 'Sparta', name: 'Honour the Veterans', value: 3, target: 3, label: '3 of 3 veterans retired' },

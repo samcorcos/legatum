@@ -1517,6 +1517,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     // Pay once per city and captor, including a Celtic capture that immediately sacks it.
     let captive_from = if greece_captive_available(state, city, captor) {
         let from = state.cities[&city].owner;
+        let pool = greece_captive_techs(state, from, captor);
         state
             .cities
             .get_mut(&city)
@@ -1524,7 +1525,21 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             .greece_captive_paid
             .insert(captor);
         let p = state.player_mut(captor);
-        p.free_techs_pending = p.free_techs_pending.saturating_add(1);
+        // Keep an existing unrestricted grant (e.g. Share the Learning) unrestricted; otherwise
+        // restrict capture picks to technologies Athens knows that the captor lacks.
+        if p.free_techs_pending == 0 || !p.free_techs_pool.is_empty() {
+            p.free_techs_pool.extend(pool);
+        }
+        let max_pending = if p.free_techs_pool.is_empty() {
+            u8::MAX
+        } else {
+            p.free_techs_pool
+                .iter()
+                .filter(|t| !p.techs.contains(t))
+                .count()
+                .min(usize::from(u8::MAX)) as u8
+        };
+        p.free_techs_pending = p.free_techs_pending.saturating_add(1).min(max_pending);
         p.free_techs_from = Some(from);
         p.free_techs_captured = Some(city);
         Some(from)
@@ -1762,7 +1777,20 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     }
 }
 
-/// A public city prize, viewed using only the captor's own payout history and known techs.
+/// Technologies Athens (`from`) knows that `captor` does not yet know.
+pub fn greece_captive_techs(state: &GameState, from: PlayerId, captor: PlayerId) -> Vec<TechId> {
+    let captor_techs = &state.player(captor).techs;
+    state
+        .player(from)
+        .techs
+        .iter()
+        .copied()
+        .filter(|t| !captor_techs.contains(t))
+        .collect()
+}
+
+/// Whether capturing `city` pays `captor` a free technology from Athens: only if Athens knows at
+/// least one researchable technology `captor` does not yet know.
 pub fn greece_captive_available(state: &GameState, city: CityId, captor: PlayerId) -> bool {
     let Some(c) = state.cities.get(&city) else {
         return false;
@@ -1777,7 +1805,9 @@ pub fn greece_captive_available(state: &GameState, city: CityId, captor: PlayerI
             .rule_experiments
             .rule_off(FactionRule::AthensGreeceCaptive)
         && !c.greece_captive_paid.contains(&captor)
-        && crate::rules::actions::unknown_techs(state, captor) > 0
+        && greece_captive_techs(state, c.owner, captor)
+            .into_iter()
+            .any(|t| crate::eras::researchable(state.player(captor), t))
 }
 
 #[cfg(test)]
@@ -3208,11 +3238,30 @@ mod tests {
         s.players[3].faction = Faction::Athens;
         let c = city(&mut s, 1, hex(5, 5), 3);
         let mut events = Vec::new();
+        // When Athens knows nothing the captor lacks, capturing pays no free technology.
+        assert!(!greece_captive_available(&s, c, PlayerId(0)));
+        // Once Athens knows Irrigation, rivals who lack it can gain it (and only techs Athens knows).
+        s.players[1].techs.insert(TechId::Irrigation);
         assert!(greece_captive_available(&s, c, PlayerId(0)));
         assert!(!greece_captive_available(&s, c, PlayerId(3)));
         capture_city(&mut s, c, PlayerId(0), &mut events);
         assert_eq!(s.player(PlayerId(0)).free_techs_pending, 1);
         assert_eq!(s.player(PlayerId(0)).free_techs_from, Some(PlayerId(1)));
+        assert_eq!(
+            crate::rules::actions::free_tech_choices(&s, PlayerId(0)),
+            vec![TechId::Irrigation]
+        );
+        // Choosing a technology Athens does not know is refused.
+        assert!(
+            crate::rules::actions::validate_action(
+                &s,
+                PlayerId(0),
+                &crate::orders::Action::ChooseFreeTechs {
+                    techs: vec![TechId::Writing],
+                },
+            )
+            .is_err()
+        );
         assert!(
             events
                 .iter()
@@ -3239,6 +3288,7 @@ mod tests {
         );
         assert!(s.player(PlayerId(0)).techs.contains(&TechId::Irrigation));
         assert_eq!(s.player(PlayerId(0)).free_techs_pending, 0);
+        assert!(s.player(PlayerId(0)).free_techs_pool.is_empty());
         assert!(
             events.iter().any(
                 |e| matches!(e, Event::FreeTechsChosen { player, .. } if *player == PlayerId(0))
@@ -3275,6 +3325,7 @@ mod tests {
     fn greece_captive_ablation_gives_no_technology() {
         let mut s = game(&[0, 1]);
         s.players[1].faction = Faction::Athens;
+        s.players[1].techs.insert(TechId::Irrigation);
         s.setup
             .rule_experiments
             .faction_rules_off
@@ -3295,6 +3346,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.players[0].faction = Faction::Celts;
         s.players[1].faction = Faction::Athens;
+        s.players[1].techs.insert(TechId::Irrigation);
         let c = city(&mut s, 1, hex(5, 5), 3);
         let mut events = Vec::new();
         capture_city(&mut s, c, PlayerId(0), &mut events);

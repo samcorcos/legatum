@@ -5,13 +5,13 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq } from '../hex';
-import { buildingStatsFor, itemKey, itemName, sameItem, UNIT_STATS } from '../data';
+import { attacksInMelee, buildingStatsFor, itemKey, itemName, sameItem, UNIT_STATS } from '../data';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer } from '../empires';
 import { ownerName } from '../barbarians';
 import { atWar, isThreat } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, Resource } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, Resource, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -20,7 +20,7 @@ import { freeGold } from '../deals';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, offer: 1, garrison: 25 } as const;
+export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, offer: 1, garrison: 25, defender: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -29,7 +29,7 @@ export type TipLog = Readonly<Record<string, number>>;
 export type LockLog = Readonly<Record<string, number>>;
 export const tipKind = (key: string) => key.split(':')[0];
 type TipKind = keyof typeof TIP_COOLDOWN;
-interface Tip { key: string; kind: TipKind; title: string; why: string; steps: AdvisorStep[]; current?: number }
+interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number }
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
@@ -136,6 +136,85 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   return null;
 }
 
+/** Hostile military units within two tiles of a city: the ones that can strike it this turn. */
+function strikers(v: PlayerView, city: CityView, range = 2) {
+  return v.units.filter((u) => u.military && u.hp > 0 && isThreat(v, u.owner) && rivalTeam(v, u.owner) && distance(u.pos, city.pos) <= range);
+}
+/** "Rome has 3 military units", or "3 enemy military units" when more than one empire is there. */
+function enemyCount(v: PlayerView, units: { owner: number }[]): string {
+  const owners = [...new Set(units.map((u) => u.owner))];
+  const n = units.length, noun = `military ${n === 1 ? 'unit' : 'units'}`;
+  return owners.length === 1 ? `${empireOfPlayer(v, owners[0])} has ${n} ${noun}` : `${n} enemy ${noun} are`;
+}
+const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
+  v.units.some((u) => u.owner === v.me && u.military && u.id !== except && hexEq(u.pos, city.pos));
+/** Turns this kind has shown before (the count `noteTip` keeps), not counting this turn's showing. */
+const shownBefore = (log: TipLog, key: string, kind: TipKind, turn: number) => (log[`#${kind}`] ?? 0) - (log[key] === turn ? 1 : 0);
+/** Longer explanation for the first showings of the support tip; after that the short rule is enough. */
+export const SUPPORT_EXPLAINED = 2;
+
+/**
+ * Supported defence (rules, combat "Supported defence"): the Hard plan for this seat steps a melee unit into its own
+ * garrisoned city that enemies can strike this turn. Support lasts one turn, so this shows every turn it holds,
+ * unrationed, until the player orders it; the first showings explain what support does and how it differs from attacking.
+ */
+export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[]): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
+  for (const o of plan ?? []) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
+    const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && attacksInMelee(u.kind) && u.occupation_lock == null);
+    const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
+    if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
+    const enemies = strikers(v, city);
+    if (!enemies.length) continue;
+    // Already ordered: nothing to teach this turn.
+    if (orders.some((x) => (x.type === 'MoveUnit' || x.type === 'MoveUnitPath') && x.unit === unit.id && hexEq(x.to, city.pos))) continue;
+    return { unit, city, enemies };
+  }
+  return null;
+}
+
+function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const found = supportMove(v, plan, orders);
+  if (!found) return null;
+  const { unit, city, enemies } = found;
+  const key = `support:${city.id}`;
+  const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
+  const first = shownBefore(log, key, 'support', v.turn) < SUPPORT_EXPLAINED;
+  return { key, kind: 'support', title: `Support ${city.name}`,
+    why: first ? `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it instead of attacking.`
+      : `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it again.`,
+    detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.` : undefined,
+    current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
+    steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
+      { instruction: touch ? `Tap Move or attack, then tap ${city.name}.` : `Right-click ${city.name}. On a trackpad, click with two fingers.`, target: tile(city.pos) }] };
+}
+
+/**
+ * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds a melee unit there: that
+ * unit appears beside the city (its tile is taken) and can support it. The support tip takes over once it stands there.
+ */
+function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  for (const city of ownCities(v)) {
+    if (city.occupation_lock != null || !garrisoned(v, city)) continue;
+    const enemies = strikers(v, city, 3);
+    if (enemies.length < 2) continue;
+    if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
+    const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
+      ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
+    if (planned?.kind !== 'Unit' || !UNIT_STATS[planned.unit].military || !attacksInMelee(planned.unit)) continue;
+    if (!city.detail?.options.some((o) => itemKey(o.item) === itemKey(planned) && !o.resource_blocker)) continue;
+    const current = effectiveProduction([...orders], city.id, city.detail?.producing ?? null);
+    if (current && sameItem(current, planned)) continue;
+    const name = itemName(planned, v.players.find((p) => p.id === v.me)?.faction);
+    return { key: `defender:${city.id}`, kind: 'defender', title: `Add a defender beside ${city.name}`,
+      why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A unit beside ${city.name} can support it when it is attacked.`,
+      current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
+      steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+        { instruction: `Build ${name}. It appears beside ${city.name}.`, target: { kind: 'control', name: 'build', value: itemKey(planned) } }] };
+  }
+  return null;
+}
+
 function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
   const held = v.units.filter((u) => u.owner === v.me && u.occupation_lock != null
     && v.players.some((p) => p.id === u.occupation_lock && p.alive) && atWar(v, u.occupation_lock));
@@ -218,6 +297,14 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
       { instruction: `${click(touch)} Buy ${city.name}.`, target: { kind: 'control', name: 'buyCity' } }] };
 }
 
+/** The support tip as a suggestion, or null. It answers a city alarm, so the advisor checks it before the turn's alarms too. */
+export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], plan: readonly Order[] | null = null): Suggestion | null {
+  if (view.turn < 3) return null;
+  const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
+  const tip = supportTip(view, log, touch, selection, orders, plan);
+  return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
+}
+
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
 export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null): Suggestion | null {
   if (view.turn < 3) return null;
@@ -233,7 +320,10 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
     if (view.turn - lastOfKind(tip.kind) < wait) return false;
     return view.turn - lastOther(tip.key) >= TIP_GAP;
   };
-  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), healTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
+  // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
+  const support = supportSuggestion(view, saved, touch, selection, orders, plan);
+  if (support) return support;
+  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };

@@ -344,7 +344,7 @@ mod tests {
         }
         let mut v = b.unit(30, ME, UnitKind::Spearman, off(5, 5)).build();
         v.turn = 160;
-        // A Germany with five Foundries has no further city obligation from its goal.
+        // A Germany with a Foundry in every city (at least 4) has no further city obligation from its goal.
         v.economy.gold = 5000;
         for resource in [
             legatum_core::resources::Resource::Iron,

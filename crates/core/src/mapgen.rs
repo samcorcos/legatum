@@ -1110,7 +1110,7 @@ mod tests {
         map.get_mut(at.neighbor(0)).unwrap().terrain = Terrain::Plains;
         map.get_mut(at.neighbor(1)).unwrap().resource = Some(crate::resources::Resource::Stone);
         assert_eq!(production_tiles(&map, at), 1);
-        assert_eq!(early_production_units(&map, at), 2);
+        assert_eq!(early_production_units(&map, at), 3);
     }
 
     #[test]

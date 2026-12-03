@@ -37,6 +37,21 @@ describe('staging room model', () => {
     vi.unstubAllGlobals();
   });
 
+  it('carries Hard (experimental) to the server and back', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    try {
+      const l = setDifficulty(setSlot(newLobby('host', '77'), 1, { kind: 'ai' }), 'HardExperimental');
+      const config = configFromLobby(l);
+      expect(config.seats[1]).toMatchObject({ kind: 'ai', difficulty: 'Hard', experimental: true });
+      expect(config.seats[0]).not.toHaveProperty('experimental');
+      expect(configFromLobby(setDifficulty(l, 'Hard')).seats[1]).not.toHaveProperty('experimental');
+      const { seed, ...rest } = config;
+      const back = lobbyFromStaging({ room_id: 'r', config: rest, seed, occupants: l.slots.map(() => null) });
+      expect(levelOf(back)).toBe('HardExperimental');
+      expect(buildSetup(back).players.find((p) => !p.is_human)).toMatchObject({ difficulty: 'Hard', experimental: true });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('a room that says Training reads as Hard for players, and is sent on as Hard', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     try {
@@ -434,4 +449,14 @@ it('waits for the timer setting to be acknowledged and hydrates it for guests', 
   st.config.turn_timer_seconds = 120;
   expect(settingsAcknowledged(edited, edited, st)).toBe(true);
   expect(lobbyFromStaging(st).turnTimerSeconds).toBe(120);
+});
+
+it('acknowledges the host by the name the room stores, so a double space or an emoji with a joiner still matches', () => {
+  for (const [typed, stored] of [['Ada  Lovelace', 'Ada Lovelace'], ['👩‍💻 Kim', '👩💻 Kim'], [' Ada\tLovelace ', 'Ada Lovelace'], ['​', 'Player']]) {
+    const st = room();
+    st.config.seats[0] = { ...st.config.seats[0], name: typed };
+    st.occupants[0] = { name: stored, faction: st.config.seats[0].faction, connected: true, ready: true, is_host: true };
+    const config = { ...st.config, seed: st.seed! };
+    expect(settingsAcknowledged(config, config, st)).toBe(true);
+  }
 });

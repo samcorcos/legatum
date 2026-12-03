@@ -90,9 +90,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
-      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
-      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
-      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
+      // A click on the card queues it, so every research step rings the card its text names.
+      return node ?? null;
     }
   }
 }
@@ -279,6 +278,9 @@ export function Advisor() {
       ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
       : advice;
   const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
+  // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
+  const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
+  useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
@@ -411,6 +413,8 @@ export function Advisor() {
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>
         <p>{suggestion.why}</p>
+        {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
+        {suggestion.detail && suggestion.current === 0 && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{step.instruction}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}

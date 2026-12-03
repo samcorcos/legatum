@@ -37,7 +37,7 @@
 .command-docks, .unit-panel-body, .turn-details { display: contents; }
 .lens-content[hidden], .turn-details[hidden] { display: none; }
 .unit-scroll-hint { padding: 5px 8px; border-top: 1px solid var(--rule); color: var(--accent); background: var(--panel); font-size: 11px; text-align: center; flex: none; }
-.lens-sheet-head, .turn-details-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.lens-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .game .left-dock { display: flex; flex-direction: column; }
 .game .left-dock .unit-panel { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; padding-top: 0; }
 .game .unit-panel > .up-head { flex: none; padding-top: 12px; }

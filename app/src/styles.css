@@ -2770,7 +2770,8 @@ dialog.settings-modal {
 .tilecard,
 .forecast {
   position: absolute;
-  z-index: 20;
+  /* Above the advisor card (65): the hovered tile is what the player is reading right now. */
+  z-index: 66;
   color: var(--ink);
   background: var(--tip-bg);
   border: var(--slip-border);
@@ -3259,10 +3260,6 @@ dialog.tech-modal::backdrop {
   flex: none;
   padding: 6px 24px;
   font-size: 12px;
-}
-.research-cost-tip {
-  border-bottom: 1px dotted var(--ink-2);
-  cursor: help;
 }
 .research-unlock .muted {
   color: var(--ink-2);

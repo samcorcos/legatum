@@ -121,8 +121,20 @@ pub(crate) fn air_orders_with_prizes(
     }
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
-    for plane in view.aircraft.iter().filter(|a| a.owner == view.me) {
-        if let Some((order, cost)) = hold_or_upgrade(view, plane, gold_left, net_gold) {
+    // Supply left after the ground and city orders; each upgrade below takes its share.
+    let mut spare =
+        (!view.supply.is_empty()).then(|| crate::supply::spare_after(view, ground_orders));
+    let mut planes: Vec<_> = view
+        .aircraft
+        .iter()
+        .filter(|a| a.owner == view.me)
+        .collect();
+    // Upgrades resolve in aircraft id order, so they take spare supply in that order.
+    planes.sort_by_key(|a| a.id);
+    for plane in planes {
+        if let Some((order, cost)) =
+            hold_or_upgrade(view, plane, gold_left, net_gold, spare.as_mut())
+        {
             gold_left -= cost;
             orders.push(order);
             continue;
@@ -160,6 +172,9 @@ pub(crate) fn air_orders_with_prizes(
             .units
             .iter()
             .filter(|u| u.military && view.at_war(view.me, u.owner) && !u.owner.is_barbarian())
+            // A unit seen only as next turn's attacker stands on a tile this team cannot see,
+            // and a strike needs a visible target.
+            .filter(|u| view.tile(u.pos).is_some_and(|t| t.visible))
             .filter(|u| {
                 !marginal_strikes || !view.cities.iter().any(|c| c.pos == u.pos && c.hp > 0)
             })
@@ -289,16 +304,17 @@ fn hold_or_upgrade(
     plane: &legatum_core::view::AircraftView,
     gold_left: i32,
     net_gold: i32,
+    spare: Option<&mut BTreeMap<legatum_core::resources::Resource, i32>>,
 ) -> Option<(Order, i32)> {
-    let cost = plane.upgrade_cost?;
-    let to = data::unit_stats(plane.kind).upgrades_to?;
-    let need = legatum_core::resources::unit_need(to);
-    let supplied = need == legatum_core::resources::unit_need(plane.kind)
-        || need.is_none_or(|resource| {
-            view.supply
-                .iter()
-                .any(|s| s.resource == resource && s.spare > 0)
-        });
+    // The engine upgrades along the default line to its newest researched form (a Biplane with
+    // Stealth Technology becomes a Stealth Fighter, which needs Silicon, not Oil).
+    let option = plane.upgrade_options.first()?;
+    let (to, cost) = (option.to, option.cost);
+    let need = crate::supply::aircraft_upgrade_need(plane, None);
+    let supplied = match (&spare, need) {
+        (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,
+        _ => true,
+    };
     if gold_left >= cost
         && crate::funding::runway_of(gold_left - cost, net_gold)
             .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR)
@@ -308,6 +324,9 @@ fn hold_or_upgrade(
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
     {
+        if let (Some(spare), Some(resource)) = (spare, need) {
+            *spare.entry(resource).or_default() -= 1;
+        }
         Some((
             Order::UpgradeAircraft {
                 plane: plane.id,
@@ -468,6 +487,31 @@ mod tests {
     use legatum_core::resources::SupplyView;
     use legatum_core::{Breakdown, Resource};
     use legatum_core::{Faction, PlayerId, UnitId};
+
+    /// What the view shows for an aircraft that can upgrade along its default line to `to`.
+    fn upgradable(plane: &mut legatum_core::view::AircraftView, to: UnitKind, cost: i32) {
+        plane.upgrade_cost = Some(cost);
+        plane.upgrade_options = vec![legatum_core::view::AircraftUpgradeOption {
+            via: data::unit_stats(plane.kind).upgrades_to.unwrap(),
+            to,
+            cost,
+        }];
+    }
+
+    /// A supply row with `spare` of `resource` free.
+    fn spare_of(resource: Resource, spare: i32) -> SupplyView {
+        SupplyView {
+            resource,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: vec![],
+            used: Default::default(),
+            idle: vec![],
+            held: vec![],
+            spare,
+        }
+    }
 
     const RIVAL: PlayerId = PlayerId(2);
 
@@ -801,7 +845,7 @@ mod tests {
             .build();
         view.economy.gold_per_turn.total = -10;
         for plane in &mut view.aircraft {
-            plane.upgrade_cost = Some(100);
+            upgradable(plane, UnitKind::Fighter, 100);
         }
 
         let orders = air_orders(&view, true);
@@ -844,7 +888,7 @@ mod tests {
             .gold(220)
             .build();
         view.economy.gold_per_turn.total = -10;
-        view.aircraft[0].upgrade_cost = Some(100);
+        upgradable(&mut view.aircraft[0], UnitKind::Fighter, 100);
         view.units[0].upgrade_cost = Some(100);
 
         let ground_upgrade = [Order::UpgradeUnit { unit: UnitId(1) }];
@@ -902,7 +946,7 @@ mod tests {
             .gold(200)
             .build();
         view.economy.gold_per_turn.total = 0;
-        view.aircraft[0].upgrade_cost = Some(100);
+        upgradable(&mut view.aircraft[0], UnitKind::Fighter, 100);
         let spearman = legatum_core::ProductionItem::Unit {
             unit: UnitKind::Spearman,
         };
@@ -940,6 +984,101 @@ mod tests {
                 to: None,
             }],
             "at 204 Gold, ground + air leaves 4 Gold (4 turns of runway at -1/turn)"
+        );
+    }
+
+    /// The engine upgrades a Biplane to the newest researched form: with Stealth Technology a
+    /// Stealth Fighter, which needs Silicon (a Fighter would need only the Oil it already holds).
+    /// Each upgrade takes one spare.
+    #[test]
+    fn aircraft_upgrades_take_a_spare_of_the_form_they_become_one_each() {
+        assert_ne!(
+            legatum_core::resources::unit_need(UnitKind::Biplane),
+            legatum_core::resources::unit_need(UnitKind::StealthFighter)
+        );
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(14, 8), 3)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Biplane, 1)
+            .gold(1000)
+            .build();
+        view.economy.gold_per_turn.total = 10;
+        for plane in &mut view.aircraft {
+            upgradable(plane, UnitKind::StealthFighter, 100);
+        }
+        view.supply = vec![spare_of(Resource::Silicon, 1)];
+        let upgrades = |view: &PlayerView| -> Vec<UnitId> {
+            air_orders(view, true)
+                .into_iter()
+                .filter_map(|o| match o {
+                    Order::UpgradeAircraft { plane, .. } => Some(plane),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(
+            upgrades(&view),
+            vec![UnitId(30)],
+            "one Silicon, one upgrade"
+        );
+        view.supply[0].spare = 0;
+        assert!(upgrades(&view).is_empty(), "no Silicon, no upgrade");
+    }
+
+    /// One order per aircraft a turn: a plane leaving a base about to fall drops its upgrade.
+    #[test]
+    fn a_plane_leaving_an_endangered_base_gets_only_the_rebase() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(3, ME, off(2, 8), 3)
+            .city(2, RIVAL, off(14, 8), 3)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(1000)
+            .build();
+        view.economy.gold_per_turn.total = 10;
+        upgradable(&mut view.aircraft[0], UnitKind::Fighter, 100);
+        let plane_orders = |view: &PlayerView| -> Vec<Order> {
+            air_orders_with_policy(view, true, true, &[], 100, true)
+                .into_iter()
+                .filter(|o| {
+                    matches!(o, Order::UpgradeAircraft { plane, .. } | Order::Rebase { plane, .. }
+                        | Order::AirStrike { plane, .. } if *plane == UnitId(30))
+                })
+                .collect()
+        };
+        assert!(
+            matches!(plane_orders(&view)[..], [Order::UpgradeAircraft { .. }]),
+            "a safe plane upgrades"
+        );
+        view.cities.iter_mut().find(|c| c.id.0 == 1).unwrap().hp = 40;
+        view.units.push(
+            ViewBuilder::new(24, 16)
+                .unit(9, RIVAL, UnitKind::Spearman, off(6, 8))
+                .build()
+                .units[0]
+                .clone(),
+        );
+        let orders = plane_orders(&view);
+        assert!(
+            matches!(orders[..], [Order::Rebase { .. }]),
+            "only the evacuation: {orders:?}"
+        );
+    }
+
+    /// A unit listed only as next turn's attacker stands on a tile out of sight; no strike.
+    #[test]
+    fn an_air_strike_needs_a_visible_target() {
+        let mut view = view_with_war();
+        let target = off(9, 8);
+        let i = view.index(target).unwrap();
+        view.tiles[i].visible = false;
+        assert!(
+            !air_orders(&view, true)
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { target: t, .. } if *t == target))
         );
     }
 }

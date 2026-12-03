@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TechId, TechOption } from '../types';
-import { techTreeLayout, TREE_CARD_HEIGHT as H, TREE_CARD_WIDTH as W } from './techTreeLayout';
+import { techTreeLayout, treeMetrics, TREE_CARD_HEIGHT as H, TREE_CARD_WIDTH as W } from './techTreeLayout';
 const option = (tech: TechId, era: number, prerequisites: TechId[] = []): TechOption => ({ tech, era, prerequisites, researchable: false, cost: { total: 1, parts: [] }, turns: 1, known_by: 0 });
 const catalog = [option('Writing', 0), option('Masonry', 0), option('BronzeWorking', 0), option('Mathematics', 1, ['Writing']), option('Engineering', 1, ['Mathematics', 'Masonry']), option('IronWorking', 1, ['BronzeWorking']), option('Chivalry', 2, ['IronWorking']), option('Machinery', 2, ['Engineering', 'IronWorking'])];
 it('places real prerequisites before their targets, including same-era dependencies', () => {
@@ -26,4 +26,13 @@ it('does not invent links when a skipped technology is absent from the visible c
   const layout = techTreeLayout(catalog.filter(t => t.tech !== 'BronzeWorking'));
   expect(layout.links.some(l => l.from === 'BronzeWorking')).toBe(false);
   expect(layout.positions.has('IronWorking')).toBe(true);
+});
+it('fits five rows into any visible height down to a readable floor, without scrolling', () => {
+  for (const visible of [420, 480, 760]) {
+    const m = treeMetrics(visible);
+    const { height } = techTreeLayout(catalog, m);
+    expect(height, `at ${visible}`).toBeLessThanOrEqual(visible);
+    expect(m.cardHeight).toBeGreaterThanOrEqual(60);
+  }
+  expect(treeMetrics(0).cardHeight).toBe(H);
 });

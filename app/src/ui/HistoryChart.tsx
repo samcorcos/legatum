@@ -25,10 +25,11 @@ const LANES: { kind: LaneKind; label: string }[] = [
   { kind: 'capture', label: 'Captures' },
 ];
 
-/** Round tick steps (1, 2, 5 x 10^k) for about `count` ticks up to `max`. */
+/** Round whole-number tick steps (1, 2, 5 x 10^k) for about `count` ticks up to `max`. */
 function niceTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0];
-  const raw = max / count;
+  // At least 1: the labels are whole numbers, so a half step would label 1 and 2 twice.
+  const raw = Math.max(1, max / count);
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
   const ticks: number[] = [];

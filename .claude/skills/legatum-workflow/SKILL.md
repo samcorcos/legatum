@@ -59,6 +59,7 @@ Current rules only, one line each with the date and who. Detail, the user's full
 ## Working with the user
 
 - Human action needs a GitHub notification: assign the issue/PR to `samcorcos` or directly mention `@samcorcos` with the concrete decision/action needed; `needs-human` alone is insufficient. Do not repeat unchanged escalation notifications on hourly heartbeats. Follow `docs/ops/multi-agent.md` (user, 2026-11-27).
+- Unanswered asks close after 7 days (2026-12-02): any ask waiting on a reply (a `needs-info` reporter, an outside author, a `needs-human` item, or a ledger row waiting on the maintainer) closes as unresponsive after 7 days without one, labelled `unresponsive`; reopen as soon as anyone replies. Agent reminders don't restart the clock; explicitly parked items are exempt. Rule text: `docs/ops/multi-agent.md` "Unanswered asks close after 7 days".
 - Attribute all agent-written GitHub bodies and substantive comments to the actual model family/provider, and credit contributing agents in commit trailers per `docs/ops/multi-agent.md`; shared GitHub credentials do not identify the writer. Author revisions use `changes-requested` plus `author:<agent>`; transferring work uses `status:handoff` (user, 2026-11-27).
 - Number anything that needs his answer so he can reply by number (user, 2026-11-21).
 - Be a thought partner: recommend with reasons, push back when evidence says so, offer alternatives to his ideas, and say plainly when an earlier claim was wrong (user, 2026-10-31).

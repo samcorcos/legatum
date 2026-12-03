@@ -34,6 +34,8 @@ import { pluralPeople } from './plural';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
+/** Core `movement::CITY_HELD`: a supporter of an attacked city stayed on its own tile while the garrison held. */
+export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
 /** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
@@ -150,6 +152,8 @@ export interface ReportContext {
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
   cityPos(id: number): Hex | null;
+  /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
+  ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
   cityHpBefore?(id: number): number | null;
   /** A city's Walls level before and after the turn that resolved, when the views are known. */
@@ -195,6 +199,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
+    ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
     peaceContinuing: (a, b) => (after.diplomacy?.relations ?? [])
@@ -970,6 +975,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           tone: toneFor(e.owner, false),
         });
       }
+      // Supported defence: a move into your own held city supports it when the city is attacked, and stands by otherwise.
+      {
+        const supported = e.owner === ctx.me && e.toward ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        if (supported && e.reason === CITY_HELD_REASON) {
+          return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
+            at: e.at, players: [e.owner], weight: 1,
+            details: ['Supporters share the city\'s damage and fight back from their own tile. If the garrison falls, a supporter takes its place.'],
+          });
+        }
+        if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
+          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX);
+          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
+            at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
+            details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
+              : 'Support lasts one turn. The order ends after a second quiet turn.'],
+          });
+        }
+      }
       // Core's stop after repeated blocked turns: the unit needs orders, so it is news, not movement.
       if (e.reason.startsWith(MOVE_STOPPED_PREFIX)) {
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped and needs orders: ${rename(e.reason.slice(MOVE_STOPPED_PREFIX.length))}`, {
@@ -1711,6 +1734,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     if (e.type === 'FactionGoalLost' && events.some((x) => x.type === 'SakokuReopened' && x.player === e.player)) continue;
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // A support order that stood by a second quiet turn has one line, its stop.
+    if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
+      && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
     if (e.type === 'UnitDestroyed') {
       const inAssault = assaults.has(assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind }));
       const garrisonOfCaptured = events.some((x) => x.type === 'CityCaptured' && x.from === e.owner

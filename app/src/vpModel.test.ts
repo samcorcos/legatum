@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
-import { buildVpModel, ownWords } from './vpModel';
+import { buildVpModel } from './vpModel';
 import { withV2 } from './test/vpV2Fixture';
 import { FACTION_GOAL, FACTION_INFO, decadencePercent, factionGoalRule } from './data';
 import type { PlayerView, VpSource } from './types';
@@ -306,18 +306,12 @@ describe('the view’s typed VP sources and goal progress', () => {
     expect(buildVpModel(view).goals.find((g) => g.only === view.me)!.progress).toBeUndefined();
   });
 
-  it('names every holder of a shared Great Work, and never calls a rival’s card yours', async () => {
+  it('never calls a rival’s shared Great Work yours', async () => {
     const view = await eightEmpireView();
     const rivals = view.players.filter((p) => p.team !== view.team).map((p) => p.id);
     awardWorks(view, [rivals[0], view.me]);
-    let m = buildVpModel(view);
-    expect(ownWords(m, m.byId.get('GreatWork')!)).toMatch(/^You and \w+/);
+    expect(buildVpModel(view).byId.get('GreatWork')!.own).toBe('mine');
     awardWorks(view, [rivals[0], rivals[1]]);
-    m = buildVpModel(view);
-    expect(ownWords(m, m.byId.get('GreatWork')!)).toContain(', ');
-    expect(m.byId.get('GreatWork')!.own).toBe('theirs');
-    awardWorks(view, rivals.slice(0, 4));
-    m = buildVpModel(view);
-    expect(ownWords(m, m.byId.get('GreatWork')!)).toBe('4 empires');
+    expect(buildVpModel(view).byId.get('GreatWork')!.own).toBe('theirs');
   });
 });

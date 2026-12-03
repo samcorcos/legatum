@@ -1,12 +1,5 @@
 import { BUILDING_STATS, hasBuilding } from './data';
-import type { Breakdown, PlayerView, TechUnlock } from './types';
-
-/** Research completes only at resolution, at most once per empire per turn. */
-export function researchTurns(cost: number, stored: number, science: number): number | null {
-  const remaining = Math.max(0, cost - stored);
-  if (remaining === 0) return 1;
-  return science > 0 ? Math.max(1, Math.ceil(remaining / science)) : null;
-}
+import type { PlayerView, TechUnlock } from './types';
 
 /** Conditional construction estimate: start after research, from zero stored Production. */
 export function firstBuildForecast(view: PlayerView, unlock: TechUnlock, researchTime: number | null) {
@@ -45,17 +38,4 @@ export function firstScienceForecast(view: PlayerView): string | null {
   if (!growing) return `No Science income. ${rule}${capital}${recovery}`;
   const n = growing.detail!.turns_to_grow!;
   return `No Science income. ${rule}${capital}${recovery} ${growing.name} is forecast to reach population 2 in about ${n} turn${n === 1 ? '' : 's'}, adding 1 Science per turn afterward.`;
-}
-
-/** Tech diffusion, made visible: "−20%: 2 empires know it", read from the core's research cost
- * breakdown (economy.rs `tech_cost`: −10% per other living empire that knows it, at most −50%).
- * `short` is just the percentage for a tech card. Null when no other empire knows it. */
-export function diffusionText(cost: Breakdown | undefined, short = false): string | null {
-  if (!cost) return null;
-  const base = cost.parts.find(([label]) => label === 'Listed cost')?.[1] ?? 0;
-  const part = cost.parts.find(([label]) => label.startsWith('Tech diffusion ('));
-  const empires = Number(part?.[0].match(/\((\d+) empires? knows? it\)/)?.[1] ?? 0);
-  if (!part || !empires || base <= 0) return null;
-  const pct = `−${Math.round(-part[1] * 100 / base)}%`;
-  return short ? pct : `${pct}: ${empires} empire${empires === 1 ? ' knows' : 's know'} it`;
 }

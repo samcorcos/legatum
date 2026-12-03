@@ -118,19 +118,19 @@ pub fn stats(resource: Resource) -> ResourceStats {
         Resource::Wheat => (
             ResourceClass::Bonus,
             &[Plains, Grassland],
-            Yields::new(1, 0, 0, 0),
+            Yields::new(2, 0, 0, 0),
             None,
         ),
         Resource::Cattle => (
             ResourceClass::Bonus,
             &[Grassland],
-            Yields::new(1, 0, 0, 0),
+            Yields::new(2, 0, 0, 0),
             None,
         ),
         Resource::Stone => (
             ResourceClass::Bonus,
             &[Grassland, Plains, Hills],
-            Yields::new(0, 1, 0, 0),
+            Yields::new(0, 2, 0, 0),
             None,
         ),
         // Copper keeps its tile yield and remains visible from the start, but supplies nothing.

@@ -492,11 +492,3 @@ export function installSound(): void {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 500));
   idle(prefetchSounds);
 }
-
-
-/** Diagnostics for the sound board and QA: the context's own latency figures, in ms. */
-export function soundLatencyMs(): number | null {
-  const ctx = engine?.ctx;
-  if (!ctx) return null;
-  return Math.round(((ctx.baseLatency ?? 0) + (ctx.outputLatency ?? 0)) * 1000);
-}
