@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed } from './randomSeed';
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'New, in testing', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'Plans ahead', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,

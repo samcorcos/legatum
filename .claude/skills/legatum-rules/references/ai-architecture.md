@@ -78,10 +78,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (research → cities → civilians → army). **Every shipped difficulty runs on it** —
   `wasm/src/session.rs::make_brain` builds `ScriptedBrain::with_difficulty(..., difficulty)` for
   Easy/Normal/Hard, switching to `hard_v2::brain` only if `hard_v2_ai` is set, which the app never
-  does (Hard v2 "made Hard easier for a strong player"). Since 2026-11-07 the app no longer builds
-  `search::SearchBrain`: a Hard seat with `PlayerSetup::search` is a Training seat and plays plain
-  Hard (see "AI levels" at the top; Hard + Search, below, is now a simulator and lab brain only,
-  `legatum-sim --search`). App difficulty is `Normal`, not "Default" —
+  does (Hard v2 "made Hard easier for a strong player"). Since 2026-11-07 a Hard seat with
+  `PlayerSetup::search` is a Training seat and plays plain Hard. Since 2026-12-03 the app builds
+  `search::SearchBrain` for exactly one case: a Hard AI seat with `PlayerSetup::experimental`
+  (Hard (experimental)), using `SearchConfig::experimental_full()` (`wasm/src/session.rs::make_brain`;
+  see the Hard (experimental) bullet below). Every other seat runs the `ScriptedBrain` path. App difficulty is `Normal`, not "Default" —
   `Default` is a value of the separate `Opening` enum (no opening policy, plain ScriptedBrain).
 - **Difficulty** (`AiDifficulty::{Easy,Normal,Hard}`, `difficulty.rs`) is purely behavioral: Easy
   lowers expansion/military/aggression knobs plus a 20% seeded chance to silently drop a planned
@@ -537,10 +538,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   declarations under the broader opportunity definition, so this evidence applies to the
   archived favorable force and position rather than every open-city sighting.
 - **Hard+Search (2026-10-06, `crates/ai/src/search/`)**: a Hard seat whose plan review points
-  are decided by rollouts on the real engine. **Not in the app since 2026-11-07:** the lobby
-  level "Hard + Search (experimental)" was replaced by Training (top of this file), and
-  `make_brain` no longer builds a `SearchBrain`; it stays in the simulator and lab
-  (`legatum-sim --search`, the examples). It was a Hard AI seat with `PlayerSetup::search`
+  are decided by rollouts on the real engine. **The old in-app Hard + Search level was removed
+  2026-11-07** (the lobby level "Hard + Search (experimental)" was replaced by Training, top of
+  this file). `make_brain` builds a `SearchBrain` again only for Hard (experimental) (2026-12-03,
+  bullet below); the rest of this search stays in the simulator and lab (`legatum-sim --search`,
+  the examples). It was a Hard AI seat with `PlayerSetup::search`
   (omitted when false, so saves, tapes and hashes are unchanged; the flag now means Training;
   the in-app budget below, `SearchConfig::in_app(player count)`, is history). The in-app budget depends on the
   player count only, never on the platform, so native, WASM and online play the same game:
@@ -557,10 +559,14 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
     `value_fn` (`vf`), and `win_plan` (`wp`), with convenience constructors
     `SearchConfig::experimental_tactics()` (`k=0,jt`) and `SearchConfig::experimental_full()`
     (`k=0,jt,vf,wp`). They run on Hard seats only, read only `PlayerView` (strictly zero fog
-    cheating, deterministic integer math), are not exposed as an app difficulty yet (reachable
-    only via `legatum-sim --search` / `SearchConfig`; `war_suite --brain experimental` runs
-    `experimental_tactics()` Layer 2 only), and leave plain Hard, saves, tapes, and pins
-    unchanged.
+    cheating, deterministic integer math), are an app level since 2026-12-03, "Hard
+    (experimental)": `PlayerSetup::experimental` on a Hard AI seat (omitted when false), built in
+    `wasm/src/session.rs::make_brain` as `SearchBrain` with `SearchConfig::experimental_full()`,
+    never the default. Measured with every AI seat at this level (`app_search_time 6 250
+    k=0,jt,vf,wp 11`, native, one thread): AI planning per turn mean 60 ms, p95 191 ms, max 329 ms,
+    against plain Hard's 25 / 43 / 55 ms; WASM runs about 1.3x slower. Also reachable from
+    `legatum-sim --search` / `SearchConfig`; `war_suite --brain experimental` runs
+    `experimental_tactics()` Layer 2 only. Plain Hard, saves, tapes and pins are unchanged.
   - *When it searches* (`plan.rs::search_decision`): the first plan, a plan that ended (its
     abort reason), the plan's review turn (every 10 Standard turns), an analytic challenger the
     last search didn't already weigh, and with `t` an information trigger (`plan::Signals`: a

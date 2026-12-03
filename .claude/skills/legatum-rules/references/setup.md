@@ -25,7 +25,9 @@ AI seat (omitted when false: no rules, save-shape or hash change); `make_brain` 
 `SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
 position value, `crates/ai/src/search/`), and the online host relays the flag like `search`. The
 public view carries it, so Diplomacy and the race label the seat "Hard (experimental)", and an
-uploaded game with such a seat is marked `mode: experimental` (`crates/wasm/src/history.rs`). **Training is a research tool, not a level a player can choose:**
+uploaded game with such a seat is marked `mode: experimental` (`crates/wasm/src/history.rs`).
+
+**Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
 lists it in any picker (solo lobby and online staging). A development build (`npm run dev`)
 offers it with `?training=1` in the URL (remembered under `localStorage['legatum.dev.training']`;

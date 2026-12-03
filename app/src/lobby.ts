@@ -113,7 +113,7 @@ export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
   Normal: 'The standard AI.',
   Hard: 'Keeps a bigger army and plans its wars and scoring. No bonuses: it just decides better.',
-  HardExperimental: 'A new Hard AI still being tested. It plans its battles and its path to victory a few turns ahead. No bonuses, but it may change between updates.',
+  HardExperimental: 'A newer Hard AI that is still being tested: it looks ahead in battles and plans how to win, with no bonuses.',
   Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 
