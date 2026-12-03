@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, requiresEra, researchFirst, tooFarBlockers, tooFarReason } from './eraResearch';
+import { queueFirst, queueSchedule, requiresEra, researchFirst, tooFarBlockers, tooFarReason } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -73,5 +73,14 @@ describe('queue edits', () => {
     expect(tooFarReason(r, [], 'Machinery')).toBe('Too far ahead. Medieval technologies need every Ancient technology first: Bronze Working is left.');
     // Queued counts: once the era is planned, the click goes through.
     expect(tooFarReason(r, ['BronzeWorking'], 'Machinery')).toBeNull();
+  });
+
+  it('Shift+click moves a technology and its missing prerequisites to the front', () => {
+    const r = research({ known: [], catalog: [
+      option('Writing', 0, 20, { prerequisites: [] }), option('Masonry', 0, 20, { prerequisites: [] }), option('Irrigation', 0, 20, { prerequisites: [] }),
+      option('Mathematics', 1, 50, { prerequisites: ['Writing'] }), option('Engineering', 1, 60, { prerequisites: ['Mathematics', 'Masonry'] }),
+    ] });
+    expect(queueFirst(r, ['Masonry', 'Irrigation'], 'Irrigation')).toEqual(['Irrigation', 'Masonry']);
+    expect(queueFirst(r, ['Irrigation', 'Masonry'], 'Engineering')).toEqual(['Writing', 'Masonry', 'Mathematics', 'Engineering', 'Irrigation']);
   });
 });

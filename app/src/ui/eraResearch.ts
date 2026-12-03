@@ -139,6 +139,12 @@ export function queueThrough(r: Pick<ResearchView, 'catalog' | 'known'>, queue: 
   return [...queue, ...missingBefore(r, queue, tech), tech];
 }
 
+/** Shift+click: `tech` and everything it waits for move to the front, the rest of the queue keeping its order behind. */
+export function queueFirst(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
+  const path = queueThrough(r, [], tech);
+  return legalQueue(r, [...path, ...queue.filter((t) => !path.includes(t))]);
+}
+
 /** The tree plans one era ahead, never two: the technologies of `tech`'s foundation eras (E - 2 and
  * earlier) that are neither known nor already queued. Empty when a click may queue its path. */
 export function tooFarBlockers(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
@@ -157,7 +163,7 @@ export function tooFarReason(r: Pick<ResearchView, 'catalog' | 'known'>, queue: 
   const eraOf = (t: TechId) => r.catalog.find((c) => c.tech === t)!.era;
   const target = eraName(eraOf(tech)), last = Math.max(...left.map(eraOf));
   if (left.some((t) => eraOf(t) !== last)) {
-    return `Too far ahead. ${target} technologies need every technology through the ${eraName(last)} era first: ${left.length} are left.`;
+    return `Too far ahead. ${target} technologies need every technology through the ${eraName(last)} era first: ${left.length} technologies are left.`;
   }
   const names = left.map((t) => TECH_NAME[t]);
   const list = names.length === 1 ? names[0] : names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;

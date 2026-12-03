@@ -45,8 +45,8 @@ const plan = (page: Page) => page.evaluate(() => {
   return { queue: q?.type === 'SetResearchQueue' ? q.techs : [], goal: g?.type === 'SetResearchGoal' ? g.tech : undefined };
 });
 
-async function shot(page: Page, size: { width: number; height: number }, name: string) {
-  await page.mouse.move(size.width - 2, size.height - 2);
+async function shot(page: Page, size: { width: number; height: number }, name: string, keepPointer = false) {
+  if (!keepPointer) await page.mouse.move(size.width - 2, size.height - 2);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(500);
   await mkdir(`${out}${size.width}x${size.height}/`, { recursive: true });
@@ -91,6 +91,14 @@ for (const size of SIZES) {
     await expect(page.getByTestId('tree-refusal')).toContainText('Too far ahead');
     await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveCount(0);
     await shot(page, size, '03-too-far');
+    // A mouse hover previews the path's numbers and the finish turn before anything is queued.
+    if (size.width >= 1000) {
+      await node('Engineering').hover();
+      await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies, done turn \d+/);
+      expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+      await shot(page, size, '04a-hover-preview', true);
+    }
     // One era ahead: the whole path is queued in one click.
     await node('Engineering').click();
     const queued = (await plan(page)).queue;
@@ -98,6 +106,21 @@ for (const size of SIZES) {
     expect(queued.length).toBeGreaterThan(3);
     for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
     await shot(page, size, '04-path-queued');
+    // Shift+click: a technology and its path jump to the front, the rest keeping order behind.
+    await node('Engineering').click({ modifiers: ['Shift'] });
+    const first = (await plan(page)).queue;
+    expect(first.slice(first.indexOf('Engineering') + 1)).toEqual(['Masonry', 'Writing'].filter((t) => !first.slice(0, first.indexOf('Engineering')).includes(t)));
+    expect(new Set(first)).toEqual(new Set(queued));
+    // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
+    if (size.width >= 1000) {
+      const before = await scroller.evaluate((el) => el.clientWidth);
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toHaveCount(0);
+      expect(await scroller.evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 250);
+      await shot(page, size, '04b-details-hidden');
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toBeVisible();
+    }
     await node('Writing').click();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');

@@ -96,6 +96,40 @@ it('a click two eras ahead queues nothing and says why', async () => {
   select(far);
   expect(queue().at(-1)).toBe(far);
 });
+it('Shift+click researches a technology first, with its path ahead of the rest of the queue', async () => {
+  const v = await game(); render(createElement(TechPanel));
+  const [a, b] = v.research.available.map((t) => t.tech);
+  select(a); select(b);
+  expect(queue()).toEqual([a, b]);
+  act(() => node(b).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(queue()).toEqual([b, a]);
+  const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
+  act(() => node(future).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  const q = queue(), at = q.indexOf(future);
+  expect(at).toBeGreaterThan(0);
+  expect(q.slice(at + 1)).toEqual([b, a].filter((t) => !q.slice(0, at).includes(t)));
+});
+it('hovering a card previews the order a click would give its path, and the toolbar says when it finishes', async () => {
+  const v = await game(); render(createElement(TechPanel));
+  const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
+  act(() => node(future).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  const previews = container.querySelectorAll('[data-testid="tree-preview-badge"]');
+  expect(previews.length).toBeGreaterThan(1);
+  expect(node(future).querySelector('[data-testid="tree-preview-badge"]')?.textContent).toBe(String(previews.length));
+  expect(button('tree-status').textContent).toMatch(new RegExp(`^Click to queue ${previews.length} technologies`));
+  expect(queue()).toEqual([]);
+  act(() => node(future).dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })));
+  expect(container.querySelectorAll('[data-testid="tree-preview-badge"]')).toHaveLength(0);
+});
+it('the side panel can be hidden and shown again', async () => {
+  await game(); render(createElement(TechPanel));
+  expect(container.querySelector('.tree-inspector')).not.toBeNull();
+  click(button('tree-details-toggle'));
+  expect(container.querySelector('.tree-inspector')).toBeNull();
+  expect(button('tree-details-toggle').textContent).toBe('Show details');
+  click(button('tree-details-toggle'));
+  expect(container.querySelector('.tree-inspector')).not.toBeNull();
+});
 it.each(['god', 0] as const)('allows inspecting but no mutations when observing %s', async (perspective) => {
   const v = await game();
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective } }));

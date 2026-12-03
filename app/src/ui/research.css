@@ -611,3 +611,11 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas .tree-node[data-density='packed'] .tn-head b { font-size: 16px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-benefits { font-size: 10.5px; line-height: 1.12; gap: 0 8px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-chip img { display: none; }
+/* Hover preview: the order a click would give each card on its path, drawn as an outline of the real badge. */
+.tn-badge.preview { background: var(--panel); color: #3c697b; border: 2px dashed #3c697b; box-shadow: none; }
+.tree-node.previewed { border-color: #3c697b; }
+.tree-status-far { color: var(--accent); }
+[data-testid="tree-status"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Details put away: the tree takes the whole width. */
+.tree-workspace.details-hidden { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 700px) { .tree-details-toggle { display: none; } }
