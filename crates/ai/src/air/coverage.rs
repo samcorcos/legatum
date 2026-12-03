@@ -236,11 +236,13 @@ pub(super) fn rebase(
             continue;
         };
         let evacuate = endangered(view, current);
-        if !evacuate
-            && (data::has_unlimited_air_range(plane.kind)
-                || orders
-                    .iter()
-                    .any(|o| matches!(o, Order::AirStrike { plane: id, .. } if *id == plane.id)))
+        // One order per aircraft a turn: a strike or an upgrade already holds it (the engine
+        // refuses a second), unless the base must be left.
+        let has_order = |o: &Order| {
+            matches!(o, Order::AirStrike { plane: id, .. } | Order::UpgradeAircraft { plane: id, .. }
+                if *id == plane.id)
+        };
+        if !evacuate && (data::has_unlimited_air_range(plane.kind) || orders.iter().any(has_order))
         {
             continue;
         }
@@ -284,7 +286,7 @@ pub(super) fn rebase(
             .filter(|(v, _)| evacuate || *v > now)
             .max_by_key(|(v, id)| (*v, std::cmp::Reverse(*id)));
         if let Some((_, to)) = best {
-            orders.retain(|o| !matches!(o, Order::AirStrike { plane: id, .. } if *id == plane.id));
+            orders.retain(|o| !has_order(o));
             orders.push(Order::Rebase {
                 plane: plane.id,
                 to,

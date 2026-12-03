@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { improvedResourceYields, improvementGain, improvementKindFor, improvementShortTitle, improvementTitle, improvementUpgradeNote, isDormant } from './improvements';
+import { improvedResourceYields, improvementGain, improvementKindFor, improvementShortTitle, improvementTitle, isDormant } from './improvements';
 import { fromOffset } from './hex';
 
 it('names each resource\'s improvement and prices the upgrade by technology', () => {
@@ -15,7 +15,6 @@ it('names each resource\'s improvement and prices the upgrade by technology', ()
 it('titles an improvement by resource, distance and bearing, never coordinates', () => {
   const city = fromOffset(5, 8), tile = fromOffset(7, 8);
   expect(improvementTitle({ kind: 'Improvement', improvement: 'Mine', tile }, city, 'Iron')).toBe('Mine, Iron · 2\u00a0tiles\u00a0E');
-  expect(improvementUpgradeNote('Mine')).toBe('Deep Mine with Iron Working');
 });
 
 it('dormant is one check: an owned, known, unimproved resource', () => {

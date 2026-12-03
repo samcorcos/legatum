@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, requiresEra, researchFirst } from './eraResearch';
+import { queueFirst, queueSchedule, queueThrough, requiresEra, researchFirst } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -64,5 +64,25 @@ describe('queue edits', () => {
   it('research-now puts a tech first and keeps the rest', () => {
     expect(researchFirst(['Engineering', 'IronWorking'], 'IronWorking')).toEqual(['IronWorking', 'Engineering']);
     expect(researchFirst(['Engineering'], 'Philosophy')).toEqual(['Philosophy', 'Engineering']);
+  });
+
+  it('a click on a technology several eras ahead queues its whole path, foundations included, in a legal order', () => {
+    const r = research({ known: ['Irrigation'], era: 0 });
+    const path = queueThrough(r, [], 'Machinery');
+    expect(path.at(-1)).toBe('Machinery');
+    expect(path).toContain('BronzeWorking');
+    expect(path.indexOf('BronzeWorking')).toBeLessThan(path.indexOf('Machinery'));
+  });
+
+  it('Shift+click moves a technology and its missing prerequisites to the front', () => {
+    const r = research({ known: [], catalog: [
+      option('Writing', 0, 20, { prerequisites: [] }), option('Masonry', 0, 20, { prerequisites: [] }), option('Irrigation', 0, 20, { prerequisites: [] }),
+      option('Mathematics', 1, 50, { prerequisites: ['Writing'] }), option('Engineering', 1, 60, { prerequisites: ['Mathematics', 'Masonry'] }),
+    ] });
+    expect(queueFirst(r, ['Masonry', 'Irrigation'], 'Irrigation')).toEqual(['Irrigation', 'Masonry']);
+    expect(queueFirst(r, ['Irrigation', 'Masonry'], 'Engineering')).toEqual(['Masonry', 'Writing', 'Mathematics', 'Engineering', 'Irrigation']);
+    // A path that already leads the queue in the player's order stays exactly as it is.
+    const led = ['Masonry', 'Writing', 'Mathematics', 'Engineering', 'Irrigation'] as const;
+    expect(queueFirst(r, [...led], 'Engineering')).toEqual([...led]);
   });
 });

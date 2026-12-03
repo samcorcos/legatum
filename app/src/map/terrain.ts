@@ -8,7 +8,7 @@
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, footingsStem, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, footingsStem, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
@@ -202,6 +202,9 @@ export function coastBound(ds: (a: number) => number, target: number, above: boo
   return above ? hi : lo;
 }
 
+/** A city's era in the tile signature (era + 1 << 21, four bits): every era of city art has its own value, so a city repaints when its owner enters a new era. */
+export const cityEraSig = (era: number) => (Math.min(CITY_ERAS.length - 1, Math.max(0, era)) + 1) << 21;
+
 /**
  * Whether a tile's signature change (TerrainCache.update) touches what the blurred land fields are built from: the
  * tile being explored, its terrain, a city standing on it (organic features keep clear of cities) or its organic
@@ -393,7 +396,7 @@ export class TerrainCache {
         (wallAt.has(i) ? 1 << 18 : 0) |
         (wallAt.get(i)?.bastion ? 1 << 19 : 0) |
         (wallAt.get(i)?.building ? 1 << 20 : 0) |
-        (c ? (Math.min(7, ownerEra.get(c.owner) ?? 0) + 1) << 21 : 0) |
+        (c ? cityEraSig(ownerEra.get(c.owner) ?? 0) : 0) |
         (regions ? organicSig(regions, i) << 25 : 0);
       // The ring's level has no room in the packed signature, so it is compared on its own.
       const ring = wallAt.get(i)?.ring ?? -1;

@@ -50,3 +50,7 @@ test = true
 [[example]]
 name = "settler_scenarios"
 test = true
+
+[[example]]
+name = "science_containment"
+test = true

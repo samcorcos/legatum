@@ -218,7 +218,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const research = page.locator('dialog.tech-modal');
     await expect(research).toBeVisible();
     await research.locator('.tree-node[data-tech="Writing"]').click();
-    await research.getByTestId('research-now').click();
     await expect(research.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'researching');
     await expect(research.locator('.tree-node[data-tech="Writing"]').getByTestId('tree-order-badge')).toHaveText('1');
     await research.locator('.tree-plan summary').click();

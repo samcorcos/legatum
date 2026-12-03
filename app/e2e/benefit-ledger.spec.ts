@@ -56,11 +56,9 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
     const [first, second] = await dialog.locator('.tree-node.available').evaluateAll(nodes => nodes.slice(0, 2).map(node => (node as HTMLElement).dataset.tech!));
     expect(first).toBeTruthy(); expect(second).toBeTruthy();
     await dialog.locator(`.tree-node[data-tech="${first}"]`).click();
-    await dialog.getByTestId('research-now').click();
     await dialog.locator(`.tree-node[data-tech="${second}"]`).focus();
     await page.keyboard.press('Enter');
     await expect(dialog.locator('.tree-inspector')).toHaveAttribute('data-tech', second);
-    await dialog.getByTestId('tree-queue').click();
     await expect(dialog.locator(`.tree-node[data-tech="${second}"]`).getByTestId('tree-order-badge')).toHaveText('2');
   });
 }

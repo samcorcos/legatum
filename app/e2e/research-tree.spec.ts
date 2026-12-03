@@ -45,8 +45,8 @@ const plan = (page: Page) => page.evaluate(() => {
   return { queue: q?.type === 'SetResearchQueue' ? q.techs : [], goal: g?.type === 'SetResearchGoal' ? g.tech : undefined };
 });
 
-async function shot(page: Page, size: { width: number; height: number }, name: string) {
-  await page.mouse.move(size.width - 2, size.height - 2);
+async function shot(page: Page, size: { width: number; height: number }, name: string, keepPointer = false) {
+  if (!keepPointer) await page.mouse.move(size.width - 2, size.height - 2);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(500);
   await mkdir(`${out}${size.width}x${size.height}/`, { recursive: true });
@@ -66,32 +66,72 @@ for (const size of SIZES) {
     await expect(tree.locator('.tree-node')).toHaveCount(45);
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
-    // Readable branch cards keep their size; the tree scrolls vertically on a short laptop window.
+    // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
+    const scroller = page.locator('.tree-scroll');
+    // A phone stacks the details under the tree, so only there may rows hit their readable floor and scroll.
+    if (size.width >= 1000) expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    await expect(tree).not.toContainText('more benefit');
+    await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
+    for (const card of await tree.locator('.tree-node').all()) {
+      expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
+    }
     await shot(page, size, '01-choose');
+    // A click queues at once, numbered in order.
     await node('Masonry').click();
-    expect((await plan(page)).queue).toEqual([]);
-    await expect(page.getByRole('button', { name: 'Research Masonry', exact: true })).toBeInViewport();
-    await page.getByRole('button', { name: 'Research Masonry', exact: true }).click();
     await node('Writing').click();
-    await page.getByTestId('tree-queue').click();
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     await expect(node('Masonry').getByTestId('tree-order-badge')).toHaveText('1');
     await expect(node('Writing').getByTestId('tree-order-badge')).toHaveText('2');
     await expect(node('Masonry').locator('[role="progressbar"]')).toBeVisible();
     await shot(page, size, '02-queue');
-    await node('Gunpowder').click();
-    await expect(page.getByTestId('tree-ask')).toContainText('not queued yet');
+    // Two eras ahead: one click queues every technology on the way; nothing is refused.
+    await node('Feudalism').click();
+    const toFeudalism = (await plan(page)).queue;
+    expect(toFeudalism.slice(0, 2)).toEqual(['Masonry', 'Writing']);
+    expect(toFeudalism.at(-1)).toBe('Feudalism');
+    // gate-allow: negative assertion proves the old too-far refusal is gone.
+    await expect(page.getByTestId('tree-refusal')).toHaveCount(0);
+    await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
+    await shot(page, size, '03-far-path-queued');
+    // Back to the two-technology queue for the steps below.
+    await node('Feudalism').click();
+    await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
+    await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
-    await expect(node('Gunpowder').getByTestId('tree-order-badge')).toHaveCount(0);
-    await shot(page, size, '03-preview');
-    await page.getByTestId('tree-ask-queue').click();
+    // A mouse hover previews the path's numbers and the finish turn before anything is queued.
+    if (size.width >= 1000) {
+      await node('Engineering').hover();
+      await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies \(Turn \d+\)/);
+      expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+      await shot(page, size, '04a-hover-preview', true);
+    }
+    // One era ahead: the whole path is queued in one click.
+    await node('Engineering').click();
     const queued = (await plan(page)).queue;
-    expect(queued.at(-1)).toBe('Gunpowder');
+    expect(queued.at(-1)).toBe('Engineering');
+    expect(queued.length).toBeGreaterThan(3);
     for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
     await shot(page, size, '04-path-queued');
+    // Shift+click: a technology and its path jump to the front, the rest keeping order behind.
+    await node('Engineering').click({ modifiers: ['Shift'] });
+    const first = (await plan(page)).queue;
+    // Its whole path was already queued in the player's order, so nothing moves and research carries on.
+    expect(first).toEqual(queued);
+    // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
+    if (size.width >= 1000) {
+      const before = await scroller.evaluate((el) => el.clientWidth);
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toHaveCount(0);
+      expect(await scroller.evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 250);
+      await shot(page, size, '04b-details-hidden');
+      await page.getByTestId('tree-details-toggle').click();
+      await expect(page.locator('.tree-inspector')).toBeVisible();
+    }
     await node('Writing').click();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    expect((await plan(page)).queue).not.toContain('Gunpowder');
+    expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(page.locator('[data-game-map]')).toBeFocused();

@@ -90,9 +90,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
-      if (!node || node.getAttribute('aria-pressed') !== 'true') return node ?? null;
-      const selectors = target.name === 'queueTech' ? ['tree-queue', 'tree-ask-queue', 'research-now'] : ['research-now', 'tree-ask-queue'];
-      return selectors.map(id => modal?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? node;
+      // A click on the card queues it, so every research step rings the card its text names.
+      return node ?? null;
     }
   }
 }

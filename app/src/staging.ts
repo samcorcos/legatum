@@ -144,6 +144,18 @@ export function canTakeSeat(st: StagingState, seat: number): boolean {
   return st.config.seats[seat]?.kind === 'open' && !st.occupants[seat];
 }
 
+// Core `host/staging.rs::clean_name`: whitespace (Rust `char::is_whitespace`) becomes a space, then
+// controls and invisible format characters are removed.
+const NAME_SPACE = /[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/;
+const NAME_HIDDEN = /[\0-\x1F\x7F-\x9F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/;
+
+/** The name the room stores for a typed one (core `host/staging.rs::name`): spaces collapsed, invisible characters removed, at most 80 characters, "Player" if nothing is left. */
+export function storedName(typed: string): string {
+  const spaced = Array.from(typed, (c) => (NAME_SPACE.test(c) ? ' ' : c)).filter((c) => !NAME_HIDDEN.test(c)).join('');
+  const cleaned = Array.from(spaced.split(' ').filter(Boolean).join(' ')).slice(0, 80).join('').trim();
+  return cleaned || 'Player';
+}
+
 /** The exact local edit must be acknowledged, then the live snapshot must agree with it. */
 export function settingsAcknowledged(config: StagingConfig, acknowledged: StagingConfig | null, state: StagingState | null): boolean {
   const host = state?.occupants[0];
@@ -156,7 +168,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&
     seed === state?.seed && canon(settings) === canon(state?.config) &&
-    host.name === (config.seats[0].name.trim() || 'Player') && host.faction === config.seats[0].faction;
+    host.name === storedName(config.seats[0].name) && host.faction === config.seats[0].faction;
 }
 
 // ---- Host calls (only the host's own in-tab connection can make them) ----

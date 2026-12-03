@@ -28,19 +28,10 @@ use wasm_bindgen::prelude::*;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum CombatProjection {
-    BaseDamage {
-        own: i32,
-        other: i32,
-    },
     Damage {
         own: i32,
         other: i32,
         roll: i32,
-    },
-    CarriedShare {
-        direct: i32,
-        leftover: i32,
-        damage: i32,
     },
     UnitAttack {
         faction: Faction,
@@ -164,17 +155,9 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
     use legatum_core::{combat, data, forecast};
     let query: CombatProjection = serde_json::from_str(query_json).map_err(|e| e.to_string())?;
     let result = match query {
-        CombatProjection::BaseDamage { own, other } => {
-            serde_json::json!(combat::base_damage(own, other))
-        }
         CombatProjection::Damage { own, other, roll } => {
             serde_json::json!(combat::damage(own, other, roll))
         }
-        CombatProjection::CarriedShare {
-            direct,
-            leftover,
-            damage,
-        } => serde_json::json!(combat::carried_share(direct, leftover, damage)),
         CombatProjection::UnitAttack {
             faction,
             kind,

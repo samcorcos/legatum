@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, guardNote, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -118,17 +118,6 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(airHeadline(bomber, city, airState(v, city, bomber, [{ type: 'AirStrike', plane: 51, target: fromOffset(10, 8) }], undefined))).toBe('Striking this turn');
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
-  });
-
-  it('the guard note says whether an empire at war could send Bombers near, from public facts', () => {
-    const quiet = wing(null, (view) => { addCity(view, 2, 'Karakorum', fromOffset(15, 8)); });
-    expect(guardNote(quiet.v, quiet.city)).toMatch(/No empire at War with you has Bombers within reach/);
-    const flight = (quiet.v.research.catalog.find((t) => t.tech === 'Flight')?.era ?? 4) + 1;
-    const threat = wing(null, (view) => {
-      addCity(view, 2, 'Karakorum', fromOffset(15, 8));
-      view.players.find((p) => p.id === 2)!.era = flight;
-    });
-    expect(guardNote(threat.v, threat.city)).toMatch(/Karakorum, 7 tiles away\) is at War with you and can build Bombers/);
   });
 });
 
@@ -249,14 +238,6 @@ describe('the map', () => {
     expect(pickerCandidates(v, city, plane, 'strike')).toEqual([{ at: fromOffset(35, 8) }]);
     expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
     expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
-    // Distant Future-era rival at war threatens our city regardless of distance.
-    v.cities.push({
-      id: 99, name: 'Farhold', owner: 2, pos: fromOffset(35, 8), population: 4, hp: 200, max_hp: 200,
-      walls: false, wall_hp: 0, wall_max_hp: 0, visible: true, is_capital: false, has_air_defence: false,
-    } as never);
-    const stealthEra = (v.research.catalog.find((t) => t.tech === 'StealthTechnology')?.era ?? 0) + 1;
-    v.players.find((p) => p.id === 2)!.era = stealthEra;
-    expect(guardNote(v, city)).toContain('Farhold');
   });
   it('rings what the city\'s aircraft cover: the Bomber 8, the Fighter\'s guard 4 and strike 5', () => {
     const { v, city } = wing(2);

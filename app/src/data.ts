@@ -176,8 +176,6 @@ const landMilitary = (kind: UnitKind): boolean => UNIT_STATS[kind].military && k
 export const canAutoExplore = (kind: UnitKind): boolean => kind === 'Scout' || landMilitary(kind);
 /** Core `data::built_in_siege`: an Industrial or later land military unit ignores every Walls tier without buying Siege (designer, 2026-10-28). */
 export const builtInSiege = (kind: UnitKind): boolean => landMilitary(kind) && unitEraTier(kind) >= BUILT_IN_SIEGE_ERA;
-/** Core `data::can_have_siege`: land military units except Scouts, before the Industrial era (later ones have it built in). */
-export const canHaveSiege = (kind: UnitKind): boolean => landMilitary(kind) && !builtInSiege(kind);
 
 /** Harrying on a card or tip: pre-Modern mounted melee charges overtake fleeing enemies. */
 export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overtakes it if it flees.';
@@ -520,13 +518,6 @@ const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
 export const uniquePieceBare = (faction: Faction): string => {
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
-};
-/** The unique piece's name and what it replaces, for the faction sheet's heading. */
-export const uniquePieceHead = (faction: Faction): { name: string; replaces: string | null } => ({ name: UNIQUE_PIECE[faction]?.name ?? '', replaces: UNIQUE_PIECE[faction]?.replaces ?? null });
-/** The unique piece's rule sentences for its card: the numbers are icon pairs there, so only the technology it needs and its rules; empty when it is pure stats. */
-export const uniquePieceRules = (faction: Faction): string => {
-  const piece = UNIQUE_PIECE[faction];
-  return piece ? [...requiresSentence(piece), ...piece.rules].join(' ') : '';
 };
 /** What the unique piece does besides its price, as one run for an unlock card (no closing full stop, like the other unlock sentences): its numbers, then its rules. */
 export const uniquePieceGain = (faction: Faction): string => {
@@ -1059,10 +1050,6 @@ export function buildingFamily(building: BuildingKind): BuildingKind {
   const previous = BUILDING_STATS[building].predecessor;
   return previous ? buildingFamily(previous) : building;
 }
-/** Core `data::is_workshop_line_building`. */
-export const isWorkshopLineBuilding = (building: BuildingKind): boolean =>
-  buildingSatisfies(building, 'Workshop');
-
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];

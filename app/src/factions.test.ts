@@ -118,12 +118,11 @@ describe('faction content and setup', () => {
 
 describe('faction-accurate items', () => {
   it('never gives the Mongols Walls', async () => {
-    const { availableToPlayer, factionUnavailableReason, isWorkshopLineBuilding } = await import('./data');
+    const { availableToPlayer, factionUnavailableReason } = await import('./data');
     const walls = { kind: 'Building', building: 'Walls' } as const;
     expect(availableToPlayer('Mongols', walls)).toBe(false);
     expect(availableToPlayer('Mongols', { kind: 'Building', building: 'UpgradeWalls' })).toBe(false);
     expect(factionUnavailableReason(walls, 'Mongols')).toBe('The Mongols never build Walls');
-    expect((['Workshop', 'Forge', 'Factory'] as const).every(isWorkshopLineBuilding)).toBe(true);
   });
 
   it('names and describes the Byzantium buildings as ordinary ones, with city Science', async () => {

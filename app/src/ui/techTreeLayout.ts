@@ -1,9 +1,22 @@
 import type { TechId, TechOption } from '../types';
 
-export const TREE_CARD_WIDTH = 264;
+export const TREE_CARD_WIDTH = 288;
 export const TREE_CARD_HEIGHT = 112;
 export const TREE_COLUMN_STEP = 356;
-const ROW_STEP = 136, TOP = 74, PAD = 24;
+const PAD = 24;
+/** Era header (44 px) plus a gap: the first row starts below it. */
+export const TREE_TOP = 52;
+const ROWS_SHOWN = 5, ROW_GAP = 10, MIN_STEP = 72, MAX_STEP = 124;
+
+export interface TreeMetrics { top: number; rowStep: number; cardHeight: number }
+/** Rows sized so five fit the tree's visible height: the tree never scrolls vertically, it only gets
+ * denser (down to a floor where text would stop being readable). No height known (tests): defaults. */
+export function treeMetrics(visibleHeight: number, phone = false): TreeMetrics {
+  // A phone stacks the details under the tree and scrolls it: its cards keep the default size.
+  if (!visibleHeight || phone) return { top: TREE_TOP, rowStep: TREE_CARD_HEIGHT + 24, cardHeight: TREE_CARD_HEIGHT };
+  const rowStep = Math.max(MIN_STEP, Math.min(MAX_STEP, Math.floor((visibleHeight - TREE_TOP - 4) / ROWS_SHOWN)));
+  return { top: TREE_TOP, rowStep, cardHeight: rowStep - ROW_GAP };
+}
 
 // Presentation order only. Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
@@ -22,7 +35,8 @@ export interface PrerequisiteLink { from: TechId; to: TechId; points: [number, n
 
 /** Era bands retain their historical order. A prerequisite within an era creates a real additional
  * column; there are no arbitrary horizontal offsets. Edges use row/column gutters, never card interiors. */
-export function techTreeLayout(catalog: readonly TechOption[]) {
+export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetrics = treeMetrics(0)) {
+  const { top: TOP, rowStep: ROW_STEP, cardHeight: H } = metrics;
   const positions = new Map<TechId, TreePosition>();
   const bands: { era: number; x: number; width: number; techs: TechId[] }[] = [];
   const byId = new Map(catalog.map(t => [t.tech, t]));
@@ -56,16 +70,16 @@ export function techTreeLayout(catalog: readonly TechOption[]) {
   for (const { a, b } of edges) for (const gutter of new Set([a.column, b.column - 1])) totalTracks.set(gutter, (totalTracks.get(gutter) ?? 0) + 1);
   const track = (gutter: number) => {
     const n = (usedTracks.get(gutter) ?? 0) + 1; usedTracks.set(gutter, n);
-    return PAD + gutter * TREE_COLUMN_STEP + TREE_CARD_WIDTH + 8 + n * 76 / ((totalTracks.get(gutter) ?? 0) + 1);
+    return PAD + gutter * TREE_COLUMN_STEP + TREE_CARD_WIDTH + 6 + n * (TREE_COLUMN_STEP - TREE_CARD_WIDTH - 12) / ((totalTracks.get(gutter) ?? 0) + 1);
   };
   const links: PrerequisiteLink[] = edges.map(({ from, to, a, b }) => {
-    const x = a.x + TREE_CARD_WIDTH, y = a.y + TREE_CARD_HEIGHT / 2;
-    const tx = b.x, ty = b.y + TREE_CARD_HEIGHT / 2, first = track(a.column);
+    const x = a.x + TREE_CARD_WIDTH, y = a.y + H / 2;
+    const tx = b.x, ty = b.y + H / 2, first = track(a.column);
     const points: [number, number][] = b.column === a.column + 1
       ? [[x, y], [first, y], [first, ty], [tx, ty]]
-      : [[x, y], [first, y], [first, a.y + TREE_CARD_HEIGHT + 12], [track(b.column - 1), a.y + TREE_CARD_HEIGHT + 12]];
+      : [[x, y], [first, y], [first, a.y + H + (ROW_STEP - H) / 2], [track(b.column - 1), a.y + H + (ROW_STEP - H) / 2]];
     if (b.column !== a.column + 1) points.push([points.at(-1)![0], ty], [tx, ty]);
     return { from, to, points, path: points.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ') };
   });
-  return { positions, bands, links, width: nextColumn * TREE_COLUMN_STEP, height: TOP + Math.max(1, ...bands.map(b => b.techs.length)) * ROW_STEP };
+  return { positions, bands, links, cardHeight: H, width: nextColumn * TREE_COLUMN_STEP, height: TOP + Math.max(1, ...bands.map(b => b.techs.length)) * ROW_STEP };
 }

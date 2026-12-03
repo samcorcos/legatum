@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { landChanged } from './terrain';
+import { cityEraSig, landChanged } from './terrain';
 
 // The tile signature of TerrainCache.update: explored 1, visible 2, terrain << 2, owner + 1 << 6, city population + 1 << 11,
 // capital 1 << 17, walls 1 << 18, city era + 1 << 21, organic region << 25.
@@ -43,5 +43,14 @@ describe('where the coast formula is settled', () => {
     const flat = (a: number) => a - 0.5;
     expect(coastBound(flat, 5, true)).toBe(2);
     expect(coastBound(flat, -5, false)).toBe(-1);
+  });
+});
+
+describe('a city repaints when its owner enters a new era', () => {
+  it('gives every era of city art its own signature, within the four bits below the organic region', () => {
+    const sigs = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(cityEraSig);
+    expect(new Set(sigs).size).toBe(9);
+    expect(cityEraSig(8)).not.toBe(cityEraSig(7));
+    expect(Math.max(...sigs)).toBeLessThan(1 << 25);
   });
 });

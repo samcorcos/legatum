@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayerView, Wonder } from './types';
 import { tileIndex } from './hex';
 import {
-  WONDERS, WONDER_INFO, cityWonders, holdingCity, wonderArtAlpha, wonderBadgeText, wonderBonus, wonderBonusSentence, wonderDiscoveryLine,
+  WONDERS, WONDER_INFO, cityWonders, holdingCity, wonderArtAlpha, wonderBadgeText, wonderBonusSentence, wonderDiscoveryLine,
   wonderLineLabel, wonderOfLabel, wonderRewardText,
 } from './wonders';
 import { wonderBadgeLayout } from './map/wonderArt';
@@ -24,10 +24,6 @@ describe('wonder bonus text', () => {
     expect(wonderRewardText('Uluru')).toBe('80 Gold');
     expect(wonderDiscoveryLine('Uluru', false)).toBe('Discovery reward: 80 Gold, paid once to the first empire to see it.');
     expect(wonderDiscoveryLine('Uluru', true)).toContain('already paid');
-  });
-  it('the bonus rounds up from the pre-wonder base', () => {
-    expect(wonderBonus('GrandCanyon', { food: 9, production: 9, gold: 9, science: 9 })).toEqual({ food: 0, production: 0, gold: 0, science: 3 });
-    expect(wonderBonus('Uluru', { food: 0, production: 0, gold: 1, science: 0 }).gold).toBe(1);
   });
   it('recognises the core breakdown label and names the line', () => {
     expect(wonderOfLabel('Grand Canyon (+25%)')).toBe('GrandCanyon');

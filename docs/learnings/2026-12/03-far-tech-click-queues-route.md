@@ -1,0 +1,3 @@
+# A far tech click queues the whole route (2026-12-03)
+
+The engine's `SetResearchQueue` only checks that each entry is legal given the known techs plus the entries ahead of it (`eras::queue_blocker`); it has no "one era ahead" limit and no length cap. The UI-side "Too far ahead" refusal (`tooFarReason`) was a UI rule only, so removing it needed no rules change: `queueThrough` already adds every missing foundation-era tech (era by era, cheapest first) before the target, which the engine accepts. Total time to the target is the same in any legal order, so cheapest-first only changes what finishes first.

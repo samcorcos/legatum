@@ -89,7 +89,7 @@ The Hunter-Killer, Stealth Fighter and Stealth Bomber each have the full set (`-
 
 ## Barbarians
 
-Barbarian camps field the melee and ranged lines through the Modern era as half the living empires learn each unit's technology, plus the camp's Scout (`crates/core/src/rules/barbarians.rs::unit_kinds`). The six kinds below have their own painted raider; the later-era kinds (Arquebusier, Rifleman, Field Cannon, Trench Infantry, Howitzer, Infantry, Artillery, Mechanised Infantry, Rocket Artillery) draw their ordinary figure on the barbarian base until their raiders land (2026-11-01; roster extended in rules 80):
+Barbarian camps field the melee and ranged lines through the Modern era as half the living empires learn each unit's technology, plus the camp's Scout (`crates/core/src/rules/barbarians.rs::unit_kinds`). Every camp-fielded kind has its own painted raider (`barbarian-<slug>`), placed beside the corresponding empire unit in `docs/design/unit-art/barbarian-eras.png`:
 
 | Slug | Subject |
 | --- | --- |
@@ -99,8 +99,17 @@ Barbarian camps field the melee and ranged lines through the Modern era as half 
 | `barbarian-archer` | Iron Age raider archer under a wolf-fur hood, long self bow drawn high. |
 | `barbarian-crossbowman` | Medieval forest outlaw, hooded, foot in the stirrup spanning a heavy crossbow. |
 | `barbarian-scout` | Iron Age outrider crouched on one knee, shading his eyes, ox-horn war horn on his back. |
+| `barbarian-arquebusier` | Renaissance brigand crouching on one knee with a matchlock arquebus braced steeply upward on a wooden forked rest, frayed cloak and broad leather hat. |
+| `barbarian-rifleman` | Nineteenth-century irregular with captured rifle, cartridge bandolier and mixed civilian clothes. |
+| `barbarian-field-cannon` | Bandit hauling a stolen small field gun on a rough wooden carriage. |
+| `barbarian-trench-infantry` | First World War-era irregular partisan in a low horizontal lunging sprint with a wooden stick grenade swept back, bolt-action rifle held low forward, patched brown sheepskin coat, cloth flat cap and blood-red neckerchief. |
+| `barbarian-howitzer` | Irregular mortar team around a short, steep tube and baseplate, with no wheels. |
+| `barbarian-infantry` | Second World War-era partisan guerrilla lying flat prone aiming a submachine gun, dark scavenged coat, blood-red neckerchief and soft field cap. |
+| `barbarian-artillery` | Irregular light gun crew with a makeshift carriage and mismatched wheels. |
+| `barbarian-mechanised-infantry` | Improvised 1930s riveted armoured lorry with narrow viewing slits, tall roof ring and irregular gunner behind a bolted iron gun shield with a blood-red neckerchief. |
+| `barbarian-rocket-artillery` | Scavenged two-wheeled timber-and-iron rocket carriage with six rusty launch tubes, scrap blast shields, finned rockets and a blood-red rag on the trail leg. |
 
-Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). The six painted raiders ship `-256`, `-64`, `-48`, `-card` and `-panel` derivatives; their source rasters stay outside git. They were painted by Codex image generation on a flat magenta field with `pikeman-source.png` and `archer-source.png` as style references, keyed to alpha, eroded 2 px and despilled at the edge; prompts are in `prompts/barbarian-*.prompt.txt`.
+Every raider carries one blood-red cloth accent; the map washes the base charred ink in an ink ring with a blood-red notch at its left end (never a seat colour, and no owner roundel), and the far zoom uses the class roundel washed blood red under a heavy ink ring with a red notch at the upper left. A kind without its own raider keeps its ordinary figure on the barbarian base (`barbarianArtSlug` in `app/src/unitArt.ts`). All fifteen painted raiders ship `-256`, `-128`, `-64`, `-48`, `-card` and `-panel` derivatives from `tools/art/unit-art.py --edge-key` (and `tools/art/unit-derivatives.py --mid`); their source rasters stay outside git and their prompts live in `prompts/barbarian-*.prompt.txt`.
 
 ## Air-strike plan views (2026-11-02, `claude/painted-aircraft`)
 

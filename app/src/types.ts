@@ -1131,6 +1131,10 @@ export interface EmpireHistory {
   techs: number[];
   /** 1-based era; absent for history recovered from an older save's archive. */
   era?: number[];
+  /** Production all cities made that turn; absent for a game recorded before it was kept. */
+  production?: number[];
+  /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
+  territory?: number[];
 }
 
 export type Chronicle =

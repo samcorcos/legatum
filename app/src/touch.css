@@ -103,7 +103,6 @@
   .cp-meta { flex-wrap: wrap; }
   .cp-yields { flex-wrap: wrap; }
   .cp-yield { flex: 1 0 44px; }
-  .lobby-touch-note { font-size: 11px; font-weight: 400; line-height: 1.4; margin-top: 4px; }
   .menu-pop { max-height: calc(100dvh - 64px); overflow: auto; }
   .seat-remove { width: 44px; }
   .lobby-inner { padding-inline: 20px; }
@@ -189,11 +188,7 @@
   .game .vp { right: 8px; }
   .game .vp:not(.open) { height: 100px; max-height: 100px; border-width: 2px; }
   .game .vp:not(.open) > .ph, .game .vp:not(.open) > .hint { display: none; }
-  .game .vp:not(.open) .vp-rows { display: grid; grid-template-columns: repeat(var(--vp-teams), minmax(0, 1fr)); padding: 0; flex: none; overflow: visible; }
-  .game .vp:not(.open) .vp-label, .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-nobody, .game .vp:not(.open) .vhc-head { display: none; }
-  .game .vp:not(.open) .vhc-who { grid-area: 1 / 1; justify-content: center; }
-  .game .vp:not(.open) .vp-num { grid-area: 2 / 1; text-align: center; font-size: 10px; white-space: nowrap; }
-  .game .vp:not(.open) .vp-num b { font: 600 13px/1 var(--num-font); }
+  .game .vp:not(.open) .vp-label, .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-head { display: none; }
   .game .vp:not(.open) .vp-foot { padding: 0; }
   .game .vp:not(.open) .vp-foot .link { min-height: 44px; }
   .game .advisor-card, .game .report { width: calc(100% - 16px); }

@@ -1887,7 +1887,8 @@ export const useGame = create<State>((set, get) => {
     removeOnlinePlayer: (seat) => {
       const net = get().net;
       const target = net?.seats.find((s) => s.seat === seat);
-      if (!net?.status.is_local || seat === net.mySeat || !target?.connected) return;
+      // A connected guest, or an open seat no guest has taken (it would hold up the turn).
+      if (!net?.status.is_local || seat === net.mySeat || !target || !(target.connected || target.reserved === false)) return;
       set({ error: null });
       if (!remote?.removeSeat(seat)) set({ error: connectionFirst('open') });
     },
