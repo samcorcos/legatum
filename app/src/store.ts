@@ -537,15 +537,6 @@ export function parseAutosave(raw: string | null): SaveFile | null {
   }
 }
 
-/** The newest autosave that reads as a save, or null. */
-export async function readAutosave(): Promise<SaveFile | null> {
-  for (const record of await listAutosaves()) {
-    const save = parseAutosave(record.text);
-    if (save) return save;
-  }
-  return null;
-}
-
 /** The game now on screen: its autosaves share this id (autosaveStore.ts). Changes only when a new game or a file replaces it. */
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
