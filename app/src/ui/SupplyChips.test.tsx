@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SupplyView } from '../types';
+import { heldEntries, usedEntries } from '../resources';
 import { SupplyIcon, SupplyTip, supplyFraction, supplySummary } from './SupplyChips';
 
 const iron = (over: Partial<SupplyView> = {}): SupplyView => ({
@@ -52,17 +53,45 @@ it('the tooltip lists deposits, what needs them, held builds and idle buildings 
   const html = renderToStaticMarkup(<SupplyTip s={iron({
     used: { total: 7, parts: [['Forge in Lugano', 1], ['Pikeman ×6', 6]] }, idle: ['Pikeman', 'Forge in Bern'], held: ['Forge in Bern'], spare: -2,
   })} />);
-  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', '1 held for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
+  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Held for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
     expect(html).toContain(text);
   }
   expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
 });
 
-it('states the resource users in the current era', () => {
-  const classical = renderToStaticMarkup(<SupplyTip s={iron()} era={1} />);
-  const medieval = renderToStaticMarkup(<SupplyTip s={iron()} era={2} />);
-  expect(classical).toContain('Used for this era: Phalangites, Composite Archers, Cataphracts, Forges and Siege');
-  expect(medieval).toContain('Used for this era: Pikemen, Crossbowmen, Knights, Universities, Forges and Siege');
+it('says what the spare can still pay for in the current era', () => {
+  const text = (html: string) => html.replace(/<[^>]*>/g, '');
+  const classical = text(renderToStaticMarkup(<SupplyTip s={iron()} era={1} />));
+  const medieval = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 3 })} era={2} />));
+  expect(classical).toContain('Enough for one more of these: Phalangites, Composite Archers, Cataphracts, Forges or Siege.');
+  expect(medieval).toContain('Enough for 3 more, in any mix, of these: Pikemen, Crossbowmen, Knights, Universities, Forges or Siege.');
+  const none = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 0 })} era={2} />));
+  expect(none).toContain('None to spare for more Pikemen, Crossbowmen, Knights, Universities, Forges or Siege. Bring another Iron deposit inside your borders');
+});
+
+it('lists where the supply goes, unit by kind and building by city, each with a way to show it on the map', () => {
+  const view = {
+    me: 0, players: [{ id: 0, faction: 'Athens' }],
+    cities: [{ id: 1, owner: 0, name: 'Bern', pos: { q: 2, r: 2 } }, { id: 2, owner: 0, name: 'Lugano', pos: { q: 5, r: 3 } }],
+    units: [
+      { id: 10, owner: 0, kind: 'Pikeman', pos: { q: 1, r: 1 } },
+      { id: 11, owner: 0, kind: 'Pikeman', pos: { q: 3, r: 1 } },
+      { id: 12, owner: 0, kind: 'Spearman', pos: { q: 4, r: 1 }, siege: true },
+      { id: 13, owner: 1, kind: 'Pikeman', pos: { q: 9, r: 9 } },
+    ],
+    aircraft: [],
+  } as unknown as PlayerView;
+  const s = iron({ used: { total: 4, parts: [['Forge in Lugano', 1], ['Pikeman ×2', 2], ['Spearman with Siege', 1]] }, held: ['Forge in Bern'], spare: 1 });
+  const used = usedEntries(view, s);
+  expect(used.map((e) => [e.label, e.count, e.targets.map((t) => `${t.kind}${t.id}`).join(' ')])).toEqual([
+    ['Forge in Lugano', 1, 'city2'], ['Pikemen', 2, 'unit10 unit11'], ['Spearman with Siege', 1, 'unit12'],
+  ]);
+  expect(heldEntries(view, s)[0].targets).toEqual([{ kind: 'city', id: 1, hex: { q: 2, r: 2 } }]);
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(<SupplyTip s={s} used={{ users: used, held: heldEntries(view, s) }} view={view} era={2} />);
+  expect(host.querySelector('.supply-used .bd-subtitle')!.textContent).toBe('Where your Iron goes');
+  const rows = [...host.querySelectorAll('.supply-user')].map((r) => r.textContent);
+  expect(rows).toEqual(['Forge in Lugano1Show', 'Pikemen2Show next', 'Spearman with Siege1Show', 'Held for the Forge in Bern1Show']);
 });
 
 it('the top bar chip shows painted art from 24 px up, so Iron and Coal read apart without their names', () => {

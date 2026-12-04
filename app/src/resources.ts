@@ -1,6 +1,6 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName } from './data';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
 import { improvementGain, improvementKindFor, improvementRailwaysBonus, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
@@ -136,6 +136,60 @@ export function idleEntries(view: PlayerView, s: SupplyView): IdleEntry[] {
     const plane = aircraft.find((a) => !taken.has(a.id) && itemName({ kind: 'Unit', unit: a.kind }, faction) === label);
     if (plane) taken.add(plane.id);
     return { label, hex: unit?.pos ?? cities.find((c) => c.id === plane?.city)?.pos ?? null };
+  });
+}
+
+/** Where a supply user is: a unit or aircraft to select, or a city (a building, a build in progress, a plane's hangar). */
+export type SupplyTarget = { kind: 'unit' | 'air' | 'city'; id: number; hex: Hex };
+
+/** One line of what uses a supply: "Musketmen" (3) or "Bank in Bern" (1), with each user to step through on the map. */
+export interface UsedEntry { label: string; count: number; targets: SupplyTarget[] }
+
+/**
+ * The core's "needed" lines ("Bank in Bern": 1, "Musketman ×3": 3, "Spearman with Siege": 1) as the player reads
+ * them ("Musketmen": 3), each with the buildings' city or the units it counts, so a click can show them one by one.
+ * Units are matched by their name as the viewer's people call them, the same way the idle list is.
+ */
+export function usedEntries(view: PlayerView, s: SupplyView): UsedEntry[] {
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const cities = view.cities.filter((c) => c.owner === view.me).sort((a, b) => b.name.length - a.name.length);
+  const name = (kind: UnitKind) => itemName({ kind: 'Unit', unit: kind }, faction);
+  const units = view.units.filter((u) => u.owner === view.me).sort((a, b) => a.id - b.id);
+  const aircraft = (view.aircraft ?? []).filter((a) => a.owner === view.me).sort((a, b) => a.id - b.id);
+  const taken = new Set<string>();
+  return s.used.parts.map(([raw, count]) => {
+    const city = cities.find((c) => raw.endsWith(` in ${c.name}`));
+    if (city) return { label: raw, count, targets: [{ kind: 'city', id: city.id, hex: city.pos }] };
+    const base = raw.replace(/ ×\d+$/, '');
+    const siege = base.endsWith(' with Siege');
+    const unitName = siege ? base.slice(0, -' with Siege'.length) : base;
+    const targets: SupplyTarget[] = [];
+    for (const u of units) {
+      if (targets.length >= count) break;
+      const key = `${siege ? 's' : 'u'}${u.id}`;
+      if (taken.has(key) || !!u.siege !== siege || name(u.kind as UnitKind) !== unitName) continue;
+      if (!siege && unitNeed(u.kind as UnitKind) !== s.resource) continue;
+      taken.add(key);
+      targets.push({ kind: 'unit', id: u.id, hex: u.pos });
+    }
+    for (const a of siege ? [] : aircraft) {
+      if (targets.length >= count) break;
+      if (taken.has(`a${a.id}`) || name(a.kind) !== unitName) continue;
+      const hangar = view.cities.find((c) => c.id === a.city);
+      if (!hangar) continue;
+      taken.add(`a${a.id}`);
+      targets.push({ kind: 'air', id: a.id, hex: hangar.pos });
+    }
+    return { label: `${count === 1 ? unitName : pluralUnit(unitName)}${siege ? ' with Siege' : ''}`, count, targets };
+  });
+}
+
+/** A build in progress holding supply ("Bank in Bern"), with the city to show. */
+export function heldEntries(view: PlayerView, s: SupplyView): UsedEntry[] {
+  const cities = view.cities.filter((c) => c.owner === view.me).sort((a, b) => b.name.length - a.name.length);
+  return (s.held ?? []).map((label) => {
+    const city = cities.find((c) => label.endsWith(` in ${c.name}`));
+    return { label, count: 1, targets: city ? [{ kind: 'city', id: city.id, hex: city.pos }] : [] };
   });
 }
 
