@@ -788,6 +788,7 @@ const BIT_PASSABLE_FRIEND: u8 = 1 << 2;
 const BIT_LEAVING: u8 = 1 << 3;
 const BIT_WAITING: u8 = 1 << 4;
 const BIT_OPEN: u8 = 1 << 5;
+const BIT_HOSTILE: u8 = 1 << 6;
 
 /// Lazily cached per-round routing tables shared across every mover of the same `(owner, military)`.
 #[derive(Default)]
@@ -833,7 +834,7 @@ impl RoundRouting {
                 if let Some(c) = o.city {
                     let co = state.cities[&c].owner;
                     if hostile(state, owner, co) {
-                        bit |= BIT_AVOID;
+                        bit |= BIT_AVOID | BIT_HOSTILE;
                     } else if state.allied(co, owner) {
                         bit |= BIT_PASSABLE_CITY;
                     } else if !state.same_team(owner, co) {
@@ -842,9 +843,9 @@ impl RoundRouting {
                 }
                 for v in [o.military, o.civilian].into_iter().flatten() {
                     let uo = state.units[&v].owner;
-                    if hostile(state, owner, uo)
-                        || (!state.same_team(owner, uo) && !state.allied(owner, uo))
-                    {
+                    if hostile(state, owner, uo) {
+                        bit |= BIT_AVOID | BIT_HOSTILE;
+                    } else if !state.same_team(owner, uo) && !state.allied(owner, uo) {
                         bit |= BIT_AVOID;
                     }
                 }
@@ -1028,7 +1029,7 @@ fn next_step(
                 && state
                     .map
                     .index(nb)
-                    .is_some_and(|ni| flags[ni] & BIT_AVOID != 0 && cost(start_idx, ni).is_some())
+                    .is_some_and(|ni| flags[ni] & BIT_HOSTILE != 0 && cost(start_idx, ni).is_some())
         })
     {
         routing.held.insert(unit);
