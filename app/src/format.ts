@@ -40,6 +40,8 @@ export const CITY_HELD_REASON = 'another of your units holds the city';
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
 /** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
 export const TARGET_GONE = 'its target was destroyed before it could attack';
+/** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
+export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
 export const PEACE_BLOCK_PREFIX = 'at Peace: ';
 /** Core `OUTMATCHED_PREFIX`: a stronger unit of a team not at War took the tile this unit also stepped onto; the rest names it and both strengths. */
@@ -1028,6 +1030,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.reason === TARGET_GONE) {
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} didn't attack: its target was destroyed first. Needs orders.`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+        });
+      }
+      // An attack never walks away from its target to go around the enemies in front of it.
+      if (e.reason === ENEMIES_IN_THE_WAY) {
+        const place = e.toward ? ctx.place?.(e.toward) : null;
+        const target = !place ? 'its target' : place.includes(' of ') ? `its target, ${place}` : place;
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} held: enemies block the way to ${target}. Needs orders.`, {
+          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+          ...(mine(e.owner) ? { details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'] } : {}),
         });
       }
       // A friend held a tile on the route (core `stayed_reason`): name it, from the viewer's side.

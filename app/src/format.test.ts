@@ -15,6 +15,7 @@ import {
   PEACE_BLOCK_PREFIX,
   OUTMATCHED_PREFIX,
   TARGET_GONE,
+  ENEMIES_IN_THE_WAY,
   groupLines,
   movementPaths,
   objectiveCloseLines,
@@ -276,6 +277,23 @@ describe('event formatting', () => {
   it('says when an attack ended because a shot destroyed its target first', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: TARGET_GONE }, ctx);
     expect(l).toMatchObject({ category: 'orders', weight: 2, tone: 'neutral', text: "Your Spearman didn't attack: its target was destroyed first. Needs orders." });
+  });
+
+  it('says when an attacker held because going round the enemies in front would walk it away', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => 'Bern' });
+    expect(l).toMatchObject({ category: 'orders', weight: 2, tone: 'neutral', text: 'Your Spearman held: enemies block the way to Bern. Needs orders.' });
+    expect(l.details).toEqual(['An attack never walks away from its target. Attack the enemy in the way, or give a new order.']);
+    const near = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => '2 tiles NE of Bern' });
+    expect(near.text).toBe('Your Spearman held: enemies block the way to its target, 2 tiles NE of Bern. Needs orders.');
+    const unknown = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => null });
+    expect(unknown.text).toBe('Your Spearman held: enemies block the way to its target. Needs orders.');
+    const theirs = formatEvent({ type: 'MoveBlocked', unit: 9, owner: 3, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => 'Bern' });
+    expect(theirs.weight).toBe(0);
+    expect(theirs.details).toEqual([]);
   });
 
   it('reports an Outrider escape as the order result', () => {

@@ -1937,7 +1937,7 @@ mod tests {
         // Non-resource terrain improvements (rules 82: #526) shift this fixed tape so the seat is eliminated before T100 (`vp_t100: null`, no win).
         // Tech prerequisite branches & rolling two-era foundation (rules 84: #441) shift this fixed tape so the seat survives to T100 with 0 VP (`vp_t100: 0`, no win).
         // Balance batch (rules 87: #731) raises T100 VP to 2 with no win.
-        // A melee winner taking a retreating defender's tile (rules 89) leaves three cities at T50 and T62 and no VP at T100.
+        // A melee winner taking a retreating defender's tile (rules 90) leaves three cities at T50 and T62 and no VP at T100.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1986,7 +1986,7 @@ mod tests {
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) turns the rules-71 benchmark into a T178 elimination win.
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
         // Balance batch (rules 87: #731) moves T62 to 5 cities and T100 to 2 VP with no win.
-        // A melee winner taking a retreating defender's tile (rules 89) moves T62 back to 4 cities.
+        // A melee winner taking a retreating defender's tile (rules 90) moves T62 back to 4 cities.
         assert_eq!(
             first_map_game(false),
             json!({

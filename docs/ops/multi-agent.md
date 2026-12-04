@@ -146,6 +146,8 @@ Split parallel work across disjoint lanes whenever possible:
 | `lane:ui` | `app/`, Playwright E2E specs, rendering performance, art wiring | Parallel across distinct screens or components. |
 | `lane:docs` | `docs/`, `.claude/skills/`, audits, cross-model PR reviews | Parallel. Learnings always go in their own file (`docs/learnings/<YYYY-MM>/<DD>-<slug>.md`) so PRs never conflict on `docs/learnings.md`. |
 
+**Visual & UI verification prerequisite (mandatory):** Before **claiming** any task that changes UI, layout, map rendering, or art, an agent must verify its environment has the live-render toolchain installed (`wasm32-unknown-unknown`, `wasm-pack`/`wasm-bindgen`, Playwright, and Chromium/Chrome — install missing tools rather than skipping browser checks; if an environment genuinely cannot run headless Chromium, do not claim it or hand off via `status:handoff`). After claiming and implementing, and **before marking the PR Ready for review**, build the running app and visually inspect headless-Chromium screenshots (`1000×600`, `1440×900`, and relevant map zoom levels) to iterate and catch flaws. Isolated contact sheets or unit tests alone are not sufficient for visual sign-off.
+
 **Context note (Design Doc):** The private Design Doc is only readable in sessions that have the docs connector. Tasks that depend on unsettled design decisions either run in a session with that connector, have the relevant excerpt pasted into the issue brief first, or escalate via `needs-human`.
 
 ## Labels
@@ -361,7 +363,7 @@ Whenever the maintainer asks an agent directly in chat to make a change to the r
 ### Normal parallel claim (`agent:ready`)
 1. Pick an unclaimed issue in a lane that does not collide with open PRs.
 2. Swap `agent:ready` -> `claimed:<agent>`, comment `Claiming on branch <agent>/<slug>.`, and open a **Draft PR** immediately with `author:<agent>` and `Refs #<issue>` (or `Fixes #<issue>` when ready).
-3. Implement, run the checks for what you changed (`CONTRIBUTING.md` + `python3 tools/gates/check.py HEAD --base origin/master --checks-only`), push, wait for `ci-ok` to pass, mark **Ready for review**, and swap `claimed:<agent>` -> `needs-review` (keeping `author:<agent>`). For UI/art PRs in an environment capable of running the rendered UI/art check, also post the genuine specialist-only verdict (`legatum-ui-reviewer: PASS` / `legatum-art-reviewer: PASS`) upfront alongside `needs-review`.
+3. Implement and run the checks for what you changed (`CONTRIBUTING.md` + `python3 tools/gates/check.py HEAD --base origin/master --checks-only`) — for any UI, map-rendering, or art PR, build the running app and visually inspect live headless-Chromium screenshots (`1000×600`, `1440×900`, and relevant zooms) to iterate and fix flaws first (hand off via `status:handoff` if the environment cannot run headless Chromium). Push the tested commit, wait for `ci-ok` to pass, mark **Ready for review**, swap `claimed:<agent>` -> `needs-review` (keeping `author:<agent>`), and for UI/art PRs post the genuine head-bound specialist verdict (`legatum-ui-reviewer: PASS` / `legatum-art-reviewer: PASS`) alongside `needs-review`.
 
 ### Parallel bake-off (`mode:bakeoff`)
 Use when approach matters more than typing speed (hard debugging, novel architecture, tricky AI strategy, UX redesign):

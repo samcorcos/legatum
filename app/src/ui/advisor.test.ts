@@ -27,6 +27,15 @@ async function opening() {
   return { view, city, unit, build, tech, plan, ctx };
 }
 
+describe('welcome', () => {
+  it('teaches how to move the map before anything else', async () => {
+    const { view, ctx } = await opening();
+    view.turn = 1;
+    expect(advisorSuggestion(ctx(), [], [])).toMatchObject({ id: 'welcome', detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.' });
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])).toMatchObject({ id: 'welcome', detail: 'Drag to move the map. Pinch to zoom.' });
+  });
+});
+
 describe('one decision at a time', () => {
   it('teaches a new era from the Hard plan once, with its exact build and research unlocks', async () => {
     const { view, city, ctx } = await opening();
