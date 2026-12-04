@@ -852,7 +852,8 @@ export function availableToFaction(faction: Faction, item: ProductionItem): bool
   if (item.kind === 'Improvement') return true;
   const b = item.building;
   if (factionExcludedBuilding(faction, b)) return false;
-  return isGreatWork(b) || b === 'Agoge' || b === 'YamRelayStation' || b === 'ImperialDiwan' || b === 'WallsOfConstantinople' || buildingStatsFor(faction, b).cityStrength > 0
+  return isGreatWork(b) || b === 'Agoge' || b === 'YamRelayStation' || b === 'ImperialDiwan' || b === 'WallsOfConstantinople'
+    || b === 'AirDefence' || b === 'UpgradeWalls' || buildingStatsFor(faction, b).cityStrength > 0
     || Object.values(buildingStatsFor(faction, b).yields).some((n) => !!n);
 }
 

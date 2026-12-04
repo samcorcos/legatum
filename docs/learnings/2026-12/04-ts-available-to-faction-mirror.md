@@ -1,0 +1,3 @@
+# The app's copy of "available to faction" drifted from core
+
+`availableToFaction` in `app/src/data.ts` is a hand-written mirror of core `data::available_to_faction_rules`. Core lists buildings that are useful without yields or city strength (Upgrade Walls, Air Defence); the app's copy missed both. The city panel uses that check to sort "not yet" from "never", so an unavailable Upgrade Walls vanished from the building list and its ordinary reason ("Build Walls first.") was printed as "Unavailable by faction rule". When core adds a building with no yields and no city strength, add it to both lists.

@@ -125,6 +125,15 @@ describe('faction-accurate items', () => {
     expect(factionUnavailableReason(walls, 'Mongols')).toBe('The Mongols never build Walls');
   });
 
+  it('counts Upgrade Walls and Air Defence as buildable for everyone else, like core', async () => {
+    const { availableToPlayer } = await import('./data');
+    for (const faction of ['Byzantium', 'Rome', 'Switzerland'] as const) {
+      expect(availableToPlayer(faction, { kind: 'Building', building: 'UpgradeWalls' })).toBe(true);
+      expect(availableToPlayer(faction, { kind: 'Building', building: 'AirDefence' })).toBe(true);
+    }
+    expect(availableToPlayer('Mongols', { kind: 'Building', building: 'AirDefence' })).toBe(true);
+  });
+
   it('names and describes the Byzantium buildings as ordinary ones, with city Science', async () => {
     const { availableToFaction, buildingStatsFor } = await import('./data');
     const lab = { kind: 'Building', building: 'Library' } as const;
