@@ -1751,16 +1751,17 @@ fn ranged_target_uses_exact_kill_odds_instead_of_uncapped_base_damage() {
 
 #[test]
 fn ranged_target_weighs_kill_odds_by_the_threat_removed() {
-    // Not kill-first: an 85% kill on a Pikeman, which would hit our Archer far harder, removes
-    // more expected threat than a certain kill on a Spearman with the same HP.
+    // A possible kill on the Pikeman removes more expected threat. Both targets share the
+    // same HP, but a surviving Pikeman hits the Archer harder than a surviving Spearman.
     let view = ViewBuilder::new(20, 16)
         .unit(1, ME, UnitKind::Archer, off(8, 8))
         .unit_hp(50, ENEMY, UnitKind::Spearman, off(9, 8), 20)
-        .unit_hp(51, ENEMY, UnitKind::Pikeman, off(8, 9), 18)
+        .unit_hp(51, ENEMY, UnitKind::Pikeman, off(8, 9), 20)
         .build();
     let a = forecast_attack_mode(&view, UnitId(1), off(9, 8), AttackMode::Ranged).unwrap();
     let b = forecast_attack_mode(&view, UnitId(1), off(8, 9), AttackMode::Ranged).unwrap();
-    assert_eq!((a.win_chance, b.win_chance), (100, 85));
+    assert_eq!(a.win_chance, 100, "the Spearman is a certain kill");
+    assert!((1..100).contains(&b.win_chance), "the Pikeman may survive");
     assert_eq!(
         order_for(&scripted(&view), 1),
         Some(&Order::RangedAttack {

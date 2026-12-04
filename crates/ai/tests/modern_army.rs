@@ -80,7 +80,19 @@ fn swiss_t141_stops_ordering_spearmen_with_modern_army() {
 
 #[test]
 fn swiss_t150_refits_obsolete_spearmen_from_reserved_gold() {
-    let view = view(150);
+    let mut view = view(150);
+    // A higher buy quote makes the refit the better investment under either strength curve.
+    for detail in view
+        .cities
+        .iter_mut()
+        .filter_map(|city| city.detail.as_mut())
+    {
+        for option in &mut detail.options {
+            if let Some(cost) = &mut option.buy_cost {
+                *cost *= 3;
+            }
+        }
+    }
     let legacy = orders(&view, 150, 0);
     let modern = orders(&view, 150, 1);
     assert!(

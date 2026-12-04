@@ -210,19 +210,36 @@ fn late_invasion_prepares_for_a_visible_peace_army_without_spending_in_the_old_p
 
 #[test]
 fn threat_counts_strength_squared_so_an_era_lead_outweighs_numbers() {
-    // One Phalangite (25) outweighs one Spearman (20) by more than its linear 25%.
+    // A full-health Phalangite's era advantage is squared, then rounded down.
     let one_new = view(0, &[(50, UnitKind::Phalangite, Hex::new(9, 6), 100)]);
     let one_old = view(0, &[(50, UnitKind::Spearman, Hex::new(9, 6), 100)]);
     let new = planner(&one_new, 100).door_fronts()[0].threat;
     let old = planner(&one_old, 100).door_fronts()[0].threat;
-    assert!(new * 100 > old * 150, "{new} vs {old}");
+    let strength = legatum_core::data::unit_stats(UnitKind::Phalangite).strength;
+    assert_eq!(old, 20);
+    assert_eq!(new, strength * strength / old);
+    assert!(new > strength);
     // The weight scales the threat.
     assert_eq!(planner(&one_new, 200).door_fronts()[0].threat, 2 * new);
 }
 
 #[test]
 fn the_door_buys_the_best_unit_once_and_only_while_short() {
-    let v = view(800, &army(3, Hex::new(9, 6)));
+    let mut v = view(800, &army(3, Hex::new(9, 6)));
+    // A foothold without access to horses still has to choose between older and newer infantry.
+    v.cities[0]
+        .detail
+        .as_mut()
+        .unwrap()
+        .options
+        .retain(|option| {
+            matches!(
+                option.item,
+                ProductionItem::Unit {
+                    unit: UnitKind::Spearman | UnitKind::Phalangite
+                }
+            )
+        });
     let mut old = planner(&v, 100);
     old.decisions.siege_survival_clock = 0;
     old.decisions.production_threat_agreement = 1;

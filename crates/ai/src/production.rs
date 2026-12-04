@@ -330,6 +330,8 @@ mod purchase_scorer_tests {
         v.cities[0].walls = true;
         v.cities[0].star_fort = true;
         v.cities[0].strength = 93;
+        // The shield is still substantial, but no longer offsets the whole approaching force.
+        v.cities[0].hp = v.cities[0].max_hp / 2;
         v.cities[0]
             .detail
             .as_mut()
@@ -7752,7 +7754,7 @@ mod bombardment_purchase_tests {
         d.producing = Some(other);
         for o in &mut d.options {
             if o.item == other {
-                o.production_stored = o.cost * 3 / 4;
+                o.production_stored = o.cost - 1;
                 o.production_banked = 0;
             }
         }
