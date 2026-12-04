@@ -533,6 +533,8 @@ dialog.diplomacy-takeover::backdrop {
 .trade-cell-value { font: 700 15px/1.2 var(--num-font, var(--sans)); color: var(--ink); }
 .trade-cell.gain .trade-cell-value, .trade-cell.free .trade-cell-value { color: var(--good); }
 .trade-cell.gain.trade-cell-btn { border-color: color-mix(in srgb, var(--good) 60%, var(--control-border)); }
+.trade-cell.cost .trade-cell-value { color: var(--spend, var(--ink)); }
+.trade-cell.cost.trade-cell-btn { border-color: color-mix(in srgb, var(--spend, var(--ink)) 50%, var(--control-border)); }
 .trade-cell.muted .trade-cell-value { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .trade-cell-detail { font-size: 12px; line-height: 1.3; color: var(--ink-2); max-width: 26ch; }
 .trade-cell.queued { flex-direction: row; align-items: center; gap: 10px; }

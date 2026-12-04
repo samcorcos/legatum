@@ -1,5 +1,8 @@
 /* The deal table: agreement chips, two sides of terms, and their live answer. */
-.dt-card { max-height: calc(100vh - 120px); overflow-y: auto; }
+.dt-card { display: flex; flex-direction: column; max-height: calc(100vh - 120px); overflow: hidden; }
+/* The terms scroll; the footer (their answer, the buttons) sits below them, never over them. */
+.dt-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: clamp(12px, 1.8vh, 18px); padding-right: 2px; }
+.dt-foot { flex: none; }
 .dt-label { font: 700 11px/1.25 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .dt-agreement { display: grid; gap: 8px; }
 .dt-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -34,6 +37,6 @@
 .dt-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 @media (max-height: 640px) { .dt-side { min-height: 96px; padding: 8px 12px; } .dt-kind { min-height: 38px; padding: 6px 10px; } .dt-verdict { padding: 8px 12px; } }
 @media (max-width: 680px) { .dt-sides { grid-template-columns: 1fr; } }
-/* The footer (answer window and buttons) stays in reach while the terms scroll (1000x600). */
-.dt-card { padding-bottom: 0; }
-.dt-card > .pt-deal-foot { position: sticky; bottom: 0; z-index: 1; padding-bottom: clamp(14px, 2.2vh, 22px); background: var(--panel); }
+/* A disabled button says so without relying on opacity (entrance animations can hold it at 1). */
+.pt-deal-card .pt-actions .btn:disabled { color: var(--ink-2); background: transparent; border: 1px dashed var(--control-border); cursor: not-allowed; filter: none; }
+@media (max-height: 640px) { .dt-card .pt-deal-sub { display: none; } .dt-foot .pt-deal-window { font-size: 12px; } }

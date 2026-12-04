@@ -128,6 +128,9 @@ it('one grid: every met empire’s price for each agreement, read from their sid
   // At Peace already: Peace is not on offer, and the reason stands in place.
   expect(cellOf(1, 'Peace').tagName).toBe('SPAN');
   expect(cellOf(1, 'Peace').textContent).toContain('Already at Peace.');
+  // A refusal is said in place, not offered as a button to a deal they turn down.
+  expect(cellOf(2, 'OpenBorders').tagName).toBe('SPAN');
+  expect(cellOf(2, 'OpenBorders').textContent).toBe('Refuses');
 });
 
 it('a price opens the deal table filled in with it, and Propose deal queues that offer', async () => {

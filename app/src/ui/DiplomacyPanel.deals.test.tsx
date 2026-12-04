@@ -178,10 +178,14 @@ it('the live answer: below their price they want more; What would it take? fills
   expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 0);
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
   expect(verdict()!.textContent).toBe('Athens wants more. They accept if you pay 60 Gold.');
+  // The primary follows their answer: What would it take? while they want more, Propose once they accept.
+  expect(inTable('What would it take?')!.classList.contains('primary')).toBe(true);
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('60');
   expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
   expect(verdict()!.textContent).toContain('Athens accepts these terms.');
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Gold a turn on the table is part of the price they quote; a new term starts at what you can spare.
   addTo('deal-you-give', '+ Gold a turn');
   expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 1);
@@ -201,6 +205,7 @@ it('a refusal or a lapse says so, whatever the Gold, and leaves the terms alone'
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
   expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now, whatever the Gold.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
+  expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
   expect(verdict()!.textContent).toBe('Athens won’t answer any Alliance offer this turn.');
 });

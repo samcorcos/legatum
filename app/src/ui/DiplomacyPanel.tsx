@@ -235,7 +235,8 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
   const rows = useTradeRows(view, orders);
   useEffect(() => { setGiving(false); }, [team, view.turn]);
   const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} />;
-  const kind = firstDealKind(view, team);
+  // Make a deal opens on the first agreement they would take, else the first that can be offered.
+  const kind = TRADE_TREATIES.find((k) => rows.get(k)?.find((r) => r.team === team)?.status === 'willing') ?? firstDealKind(view, team);
   const name = empireTitle(view, team);
   const openDeal = (k: TreatyKind | null, gold: number | null) => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: k, ...(gold !== null ? { gold } : {}) } });
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
@@ -283,7 +284,7 @@ function Unavailable({ actions, view, team }: { actions: DiplomaticAction[]; vie
   const byReason = new Map<string, string[]>();
   // An offer that waits on another open offer says whose answer it waits for, and by when.
   const reasonOf = (a: DiplomaticAction) => a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team) ?? a.blocked_reason : a.blocked_reason!;
-  for (const a of actions.filter((a) => !war || a.order.type !== 'DeclareWar')) byReason.set(reasonOf(a), [...(byReason.get(reasonOf(a)) ?? []), actionLabel(a, view)]);
+  for (const a of actions.filter((a) => !war || a.order.type !== 'DeclareWar')) byReason.set(reasonOf(a), [...(byReason.get(reasonOf(a)) ?? []), a.order.type === 'ProposeTreaty' ? treatyLabel(a.order.kind) : actionLabel(a, view)]);
   return <>
     {war && <div className="diplomacy-action diplomacy-unavailable"><button className="btn" disabled aria-label={actionLabel(war, view)}>{actionLabel(war, view)}</button><p className="muted"><Amounts text={war.blocked_reason!} /></p></div>}
     {[...byReason].map(([reason, labels]) => <p className="muted diplomacy-unavailable" key={reason}>Not now: {labels.join(', ')}. <Amounts text={reason} /></p>)}

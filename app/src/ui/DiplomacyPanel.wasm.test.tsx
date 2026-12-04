@@ -136,6 +136,6 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.querySelector('.betrayal-line')?.textContent).toMatch(/^\s*Broke an alliance on turn \d+: your team won't ally until turn \d+\s*$/);
     refresh(client);
-    expect([...container.querySelectorAll('.diplomacy-unavailable')].map((p) => p.textContent).join(' ')).toMatch(/Offer Alliance\. .+ won't ally with .+ until turn \d+: betrayed on turn \d+/);
+    expect([...container.querySelectorAll('.diplomacy-unavailable')].map((p) => p.textContent).join(' ')).toMatch(/Not now: Alliance\. .+ won't ally with .+ until turn \d+: betrayed on turn \d+/);
   });
 });

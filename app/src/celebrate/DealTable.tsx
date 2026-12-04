@@ -126,12 +126,16 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const joins = joinWarText(action, view);
   const replaces = action && !action.blocked_reason ? replacesText(view, orders, action.order) : null;
   const canAsk = quote.status === 'done' && quote.quote.acceptable && !quote.quote.no_answer;
+  // The primary follows their answer: What would it take? when they want more, nothing filled when they refuse.
+  const answer = quote.status !== 'done' ? null : canAsk ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
+  const proposeTone = answer === 'more' || answer === 'no' ? 'quiet' : 'primary';
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
     <Top view={view} team={team} kicker={`Deal with ${name}`} extraFacts={armies ? [armies] : []} />
     <main className="pt-terms-main">
       <People view={view} team={view.team} own />
       <section className="pt-deal-card dt-card" aria-label={`Deal with ${name}`}>
+        <div className="dt-scroll">
         <div className="pt-deal-head dt-head">
           <h1>Deal with {name}</h1>
           <p className="pt-deal-sub">You have {freeGold(view, rest)} Gold free · +{freeGpt(view, rest)} a turn</p>
@@ -165,20 +169,20 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold > 0 ? null : (n) => setGold(-n)} onGpt={gpt > 0 ? null : (n) => setGpt(-n)}
             startGold={50} startGpt={5} />
         </div> : <p className="pt-deal-none">This game has no Gold in deals.</p>}
+        </div>
 
+        <footer className="pt-deal-foot dt-foot">
         {[goldForecast, gptForecast].map((f, i) => f && (f.error
           ? <p key={i} className="order-error dt-forecast" role="alert" data-testid="deal-forecast"><Amounts text={f.error} /></p>
           : <p key={i} className={`dt-forecast ${f.tone}`} data-testid="deal-forecast"><Amounts text={f.text} /></p>))}
 
         {kind && !engineBlocked && <Verdict view={view} team={team} kind={kind} gold={gold} gpt={gpt} quote={quote} retry={retry} />}
-
-        <footer className="pt-deal-foot">
           {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}
           {replaces && <p className="dt-note" data-testid="deal-replaces">{replaces}</p>}
           <div className="pt-actions">
             <button ref={cancel} className="btn quiet" onClick={close}>Cancel</button>
-            {deals && <button type="button" className="btn quiet" data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
-            <button ref={send} className="btn primary" data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
+            {deals && <button type="button" className={`btn ${answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
+            <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
           {action && !engineBlocked && <p className="pt-deal-window">Sent when you end the turn. {name} has up to 3 turns to answer; if they accept, it starts on turn {action.effective_turn}.</p>}
         </footer>

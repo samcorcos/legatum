@@ -26,7 +26,7 @@ export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 
   if (row.status === 'wont_pay') return { tone: 'muted', headline: 'Won’t pay Gold', detail: row.reason ?? undefined };
   if (row.status === 'human') return { tone: 'muted', headline: 'Human player', detail: 'Make a deal to ask' };
   if (row.status === 'no_answer') return { tone: 'muted', headline: 'No answer', detail: row.reason ?? undefined };
-  if (row.status === 'refused') return { tone: 'muted', headline: 'Refuses', detail: row.reason ?? undefined };
+  if (row.status === 'refused') return { tone: 'muted', headline: 'Refuses' };
   if (row.status === 'no_quotes' && row.reason === ASKING_FOR_PRICE) return { tone: 'muted', headline: ASKING_FOR_PRICE };
   if (row.status === 'no_quotes' && row.reason === NO_HOST_REPLY) return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
   if (row.status === 'no_quotes') return { tone: 'muted', headline: 'No price', detail: row.reason ?? undefined };
@@ -49,7 +49,8 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
       <button type="button" className="trade-cancel" aria-label={`Cancel the ${treatyLabel(kind)} offer to ${empire}`} onClick={cancel}>Cancel</button>
     </span>;
   }
-  const open = row.canOpenDeal || row.canQuickOffer;
+  // A refusal or a lapse is said in place: a button would only open a deal they turn down.
+  const open = (row.canOpenDeal || row.canQuickOffer) && row.status !== 'refused' && row.status !== 'no_answer';
   const detail = price.detail ? <span className="trade-cell-detail"><Amounts text={price.detail} /></span> : null;
   if (!open) {
     return <span className={`trade-cell ${price.tone}`} data-testid="trade-cell" data-status={row.status}>

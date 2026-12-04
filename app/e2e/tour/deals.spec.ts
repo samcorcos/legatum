@@ -26,6 +26,16 @@ function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => 
   return coreFixture(s);
 }
 
+/** Nothing covers the middle of `el` (a sticky footer over the terms would; `toBeVisible` misses it). */
+async function expectUncovered(el: import('@playwright/test').Locator) {
+  await el.scrollIntoViewIfNeeded();
+  expect(await el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (node === hit || node.contains(hit));
+  }), 'nothing covers it').toBe(true);
+}
+
 async function openDiplomacy(page: import('@playwright/test').Page) {
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: true, diplomacyTeam: 1 }));
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
@@ -50,12 +60,15 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await you.getByRole('button', { name: '10 Gold less' }).click();
     await expect(table.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept. You have 120 Gold.');
     await expect(table.getByTestId('deal-verdict')).toBeVisible();
+    await expectUncovered(table.getByTestId('deal-verdict'));
+    await expectUncovered(they.getByRole('button', { name: '+ Gold a turn', exact: true }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1-deal-table-you-pay');
 
     // More Gold than the treasury holds: Propose is disabled with the reason in place.
     await you.getByRole('spinbutton').fill('200');
     await expect(table.getByTestId('deal-forecast')).toHaveText('You have 120 Gold, so offer at most 120.');
+    await expectUncovered(table.getByTestId('deal-forecast'));
     await expect(table.getByTestId('deal-propose')).toBeDisabled();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1c-offer-cant-pay');
@@ -76,6 +89,11 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd2-open-borders-offer-queued');
 
+    await panel.getByRole('tab', { name: 'Quick deals' }).click();
+    await expect(panel.getByTestId('quick-trade')).toBeVisible();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'd2b-quick-deals');
+    await panel.getByRole('tab', { name: 'Empires' }).click();
     await panel.getByTestId('give-gold-open').click();
     const gift = panel.getByTestId('rival-gift');
     await gift.scrollIntoViewIfNeeded();
@@ -160,7 +178,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
     await expect(row.getByTestId('offer-outcome')).toHaveText(`Rejected your Alliance offer · turn ${TURN - 1}`);
-    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Offer Alliance, Offer Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
+    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd8-offer-waits-rejected-row');

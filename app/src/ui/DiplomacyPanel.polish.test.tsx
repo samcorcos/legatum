@@ -76,7 +76,7 @@ describe('an offer waiting for an answer', () => {
     const them = possessiveName(empireTitle(view, 1));
     expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
-      .toBe(`Not now: Offer Alliance, Offer Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
+      .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.textContent).not.toContain('outstanding proposal');
   });
 
