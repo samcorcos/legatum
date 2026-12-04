@@ -466,7 +466,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
  * One battle as a report line that answers "who hit what, where, from where, and what it cost":
  * "Hollow Crown's Archer bombarded your Archer at Beacon from 2 tiles NE: −35 HP (65 left)".
  * Melee lines also carry what happens next (G18, G21): an attack whose defender survived ends the
- * attacker's order ("Needs orders"), and a unit hit while pulling back either got away or was stopped.
+ * attacker's order ("Needs orders"), and a unit hit while pulling back either got away (the attacker takes its tile) or was stopped.
  */
 /**
  * A Fighter on guard met an air strike (core `air::resolve_ranged_phase`): the strike did not land and the two
@@ -535,20 +535,24 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     return line('combat', text, { ...base, hp: [toDef] });
   }
 
-  // G21: a melee hit on a unit pulling back. A survivor completes its move.
+  // G21: a melee hit on a unit pulling back. A survivor completes its move, and its attacker takes the tile it left.
   if (both && e.defender_leaving && d.kind === 'Unit' && involved) {
     const events = ctx.events ?? [];
     const reached = events.slice(events.indexOf(e) + 1)
       .flatMap((x) => (x.type === 'UnitMoved' && x.unit === d.unit && x.to ? [x.to] : [])).at(-1) ?? null;
     const place = reached ? (ctx.place?.(reached) ?? 'this tile') : null;
-    details.push('Hit while pulling back: no fortification bonus. A unit that survives completes its move.');
+    const advanced = events.slice(events.indexOf(e) + 1)
+      .some((x) => x.type === 'UnitMoved' && x.unit === e.attacker && x.to?.q === e.at.q && x.to?.r === e.at.r);
+    details.push(reached
+      ? `Hit while pulling back: no fortification bonus. It finished its move${advanced ? ', and the attacker took its old tile' : ''}.`
+      : 'Hit while pulling back: no fortification bonus. Its way was blocked, so it kept its tile.');
     if (mine(d.owner)) {
       return line('combat', `${cap(defName)} was hit by ${lower(atk)}${from} while pulling back (${toDef.text}) and ${place ? `reached ${place}` : 'was stopped'}`, {
         ...base, at: reached ?? e.at, hp: [toDef],
       });
     }
     const name = unitName(ctx, d.unit, d.owner, d.unit_kind);
-    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text}); it ${reached ? 'got away' : 'was stopped'} with ${e.defender_hp_after} health. Needs orders.`, {
+    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text})${advanced ? ' and moved into its tile' : ''}. The ${name} ${reached ? 'got away' : 'was stopped'} with ${e.defender_hp_after} health. Needs orders.`, {
       ...base, hp: [toDef],
     });
   }

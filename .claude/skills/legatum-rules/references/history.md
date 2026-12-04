@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 91 (2026-12-04).** A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in with 0 moves left (`rules/movement.rs` step 5, the departing enemy is a dependency like a departing friend; `combat.md`). If the defender's step fails, it holds the tile and the attacker stays. Before 91 the attacker stayed put unless it killed. Version-90 saves are refused like any other mismatched version.
+
 **Rules 90 (2026-12-04).** A peaceful unit or city still blocks a path where it did before, and an attacker can take a legal detour around it. Only a hostile occupant on a closer tile can trigger the hold added in Rules 89 (`movement.rs::next_step`). Save shape is unchanged.
 
 **Rules 89 (2026-12-04).** An attack on a hostile city or unit never walks away from its target to go around the enemies in front of it: when its route is blocked and the only way round starts with a step farther from the target while an enemy holds a closer tile, the attacker holds, keeps its order and needs orders (`movement.rs::next_step`, `MoveBlocked` reason `ENEMIES_IN_THE_WAY`; `movement.md`). Detours round terrain are unchanged. Save shape is unchanged.

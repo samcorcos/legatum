@@ -86,7 +86,8 @@ pub mod rules;
 /// 88: The Athenian Lyceum gives +5 Science (was +6); cost (70 Production) and the Library it replaces (+3 Science) are unchanged. Raise the Warbands waits `goals::WILD_COOLDOWN_TURNS` (10) after each call (`Player::wild_called_turn`, optional, omitted when `None`).
 /// 89: An attack on a hostile city or unit never walks away from its target to go round the enemies in front of it: when the only way round starts with a step farther from the target while an enemy holds a closer tile, the attacker holds, keeps its order and needs orders (`MoveBlocked` reason `movement::ENEMIES_IN_THE_WAY`). Save shape is unchanged.
 /// 90: Only a hostile occupant triggers the attack detour hold. Neutral blockers still affect pathfinding. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 90;
+/// 91: A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in (`rules/movement.rs` step 5: the departing enemy is a dependency, like a departing friend). If the defender's step fails it holds the tile. Before 91 the attacker stayed put unless it killed. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 91;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
