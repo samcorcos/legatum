@@ -82,6 +82,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
     }
+    case 'buyItem': {
+      const card = productionCard(target.value);
+      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
+      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.btn-buy') ?? null;
+    }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');

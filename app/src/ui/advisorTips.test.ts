@@ -429,3 +429,44 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
   });
 });
+
+describe('upgrade and buy tips follow the Hard plan', () => {
+  it('points at a unit the Hard plan upgrades, then the Upgrade button, only when it is affordable', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const city = mine(v);
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    unit.kind = 'Spearman';
+    const to = 'Phalangite' as const;
+    Object.assign(unit, { upgrade_to: to, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: null, upgrade_supply_blocker: null });
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.economy = { ...v.economy, gold: 100 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
+    const name = itemName({ kind: 'Unit', unit: unit.kind }, 'Athens'), next = itemName({ kind: 'Unit', unit: to }, 'Athens');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:upgrade', title: `Upgrade your ${name}`,
+      why: `Your ${name} can upgrade to ${next} for 60 Gold. It keeps its promotions.`,
+      steps: [{ target: { kind: 'tile', hex: unit.pos } }, { instruction: `Click Upgrade to ${next}.`, key: 'U', target: { kind: 'control', name: 'upgrade' } }] });
+    // Not without the plan, not when already ordered, not when short of Gold.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+    v.economy = { ...v.economy, gold: 50 };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+  });
+
+  it('names what the Hard plan would buy when Gold piles up', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const city = mine(v);
+    v.economy = { ...v.economy, gold: 300 };
+    const option = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker)!;
+    const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
+    const name = itemName(option.item, 'Athens');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', title: 'Spend your Gold',
+      why: `You have 300 Gold. Buy ${name} in ${city.name} instead of saving it.`,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
+    // A purchase already ordered this turn: nothing to nag about.
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
+  });
+});

@@ -8,6 +8,7 @@ import { distance, hexAt, hexEq } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { fixClause } from '../resources';
+import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer } from '../empires';
 import { ownerName } from '../barbarians';
@@ -22,7 +23,7 @@ import { freeGold } from '../deals';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, offer: 1, garrison: 25, defender: 20, siege: 25, support: 0 } as const;
+export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -336,10 +337,27 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
-function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null): Tip | null {
+function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there.
   if (v.turn < 10 || gold < 250 || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
+  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  // What the Hard plan would buy for this seat, when the city can buy it now.
+  const buy = plan?.flatMap((o) => {
+    if (o.type !== 'BuyItem') return [];
+    const city = ownCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
+    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && !x.resource_blocker);
+    return city && option ? [{ city, item: o.item }] : [];
+  })[0];
+  if (buy) {
+    const name = itemName(buy.item, faction);
+    return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
+      why: `You have ${gold} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
+      current: selection?.kind === 'city' && selection.id === buy.city.id ? 1 : 0,
+      steps: [{ instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
+        { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }] };
+  }
   // Point at your first city (usually the capital); what to buy there is the player's call.
   const city = ownCities(v)[0];
   if (!city) return null;
@@ -347,6 +365,29 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     why: `You have ${gold} Gold. Spend it on a unit, building or tile instead of saving it.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) }, { instruction: 'Buy what it needs most.', target: null }] };
+}
+
+/**
+ * The Hard plan upgrades one of your units and you can afford it now (core `rules::units::upgrade`). The upgrade
+ * button sits in the unit's Improve section, so players who never select an old unit never see it.
+ */
+function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const planned = (plan ?? []).flatMap((o) => (o.type === 'UpgradeUnit' ? [o.unit] : []));
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  for (const id of planned) {
+    const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
+    if (!unit || orders.some((o) => 'unit' in o && o.unit === id)) continue;
+    const check = upgradeCheck(unit, v, v.economy.gold);
+    if (!check || check.blocker || check.cost == null) continue;
+    const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
+    const more = planned.length - 1;
+    return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
+      why: `Your ${name} can upgrade to ${to} for ${check.cost} Gold. It keeps its promotions.${more > 0 ? ` ${more} more ${more === 1 ? 'unit' : 'units'} can upgrade too.` : ''}`,
+      current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
+      steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
+        { instruction: `${click(touch)} Upgrade to ${to}.`, key: touch ? undefined : 'U', target: { kind: 'control', name: 'upgrade' } }] };
+  }
+  return null;
 }
 
 /** Byzantium: a rival city it can buy now with the Gold it has (core `buy_city`), cheapest first. */
@@ -391,7 +432,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
-  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
+  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
