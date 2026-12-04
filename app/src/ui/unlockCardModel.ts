@@ -234,7 +234,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
-  const why = revealed ? `From next turn, ${revealed[1]} deposits show on your map.` : up
+  const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
     ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded in your territory for Gold, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length
       ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded in your territory for Gold, keeping their experience.`
