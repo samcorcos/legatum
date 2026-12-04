@@ -296,3 +296,43 @@ fn at_peace_a_legal_surprise_war_opens_the_way_to_the_goal_camp() {
     calm.diplomacy.actions = vec![declaration(TeamId(2))];
     assert!(run(&calm, 100).is_empty());
 }
+
+fn watch(v: &PlayerView, gene: i32) -> Vec<Order> {
+    let mut p = planner(v, gene);
+    let army: Vec<&UnitView> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.watch_wild_camps(&army);
+    p.orders
+}
+
+#[test]
+fn before_the_hold_free_units_take_post_near_the_nearest_celtic_camp() {
+    // Two VP short of the target: one more goal call would start the hold.
+    let v = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(5, 6))
+        .unit(71, ME, UnitKind::Spearman, off(3, 6))
+        .build();
+    let orders = watch(&v, 100);
+    let camp = off(CAMP.0, CAMP.1);
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if (WATCH_POST_MIN..=WATCH_POST_MAX).contains(&to.distance(camp))),
+        "{orders:?}"
+    );
+    assert!(
+        ordered(&orders, 71).is_none(),
+        "the city's garrison stays: {orders:?}"
+    );
+    assert_valid(&v, &orders);
+    assert!(watch(&v, 0).is_empty(), "gene off: nothing");
+    // Far from the target: no watch.
+    let far = holding_celts(4, None)
+        .unit(70, ME, UnitKind::Spearman, off(5, 6))
+        .build();
+    assert!(watch(&far, 100).is_empty());
+}

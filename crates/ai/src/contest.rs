@@ -11,7 +11,8 @@
 //! (today: a camp the Celts' goal needs, `PlayerView::barbarian_camps` and the Celts' public
 //! `vp_sources`), it prices the removal with the win estimate (`winchance`): our chance with
 //! the rival's hold broken at the turn the force clears the source, less our chance now. A
-//! Celtic camp comes back with the next call of the Wild, so a cleared camp restarts the hold
+//! Celtic camp comes back with the next call of the Wild (after its 10-turn wait, public through
+//! `PlayerPublic::wild_called_turn`), so a cleared camp restarts the hold
 //! rather than ending the goal; the value is the countdown it resets. The force is sized to win
 //! the fight at the camp (a guard never heals and never leaves), from units that arrive before
 //! the hold completes, and each unit's own job is priced the same way: the holder that keeps an
@@ -36,6 +37,15 @@ const CONTEST_MIN_HP: i32 = 50;
 const CONTEST_MAX_FORCE: usize = 4;
 /// Turns of march considered at most (a hold lasts `data::VP_HOLD_TURNS`).
 const CONTEST_MAX_TURNS: i32 = 8;
+/// Units posted near a Celtic city before its hold (`watch_wild_camps`).
+const WATCH_UNITS: usize = 2;
+/// A camp counts for the watched city within this many tiles of it.
+const WATCH_CITY_RADIUS: i32 = 4;
+/// The post: this close to the camp (or city) and no closer than `WATCH_POST_MIN`.
+const WATCH_POST_MAX: i32 = 4;
+const WATCH_POST_MIN: i32 = 2;
+/// Units this far from the post at most are sent.
+const WATCH_REACH: i32 = 14;
 /// Chance (percent) that a front city the visible attack takes empty is lost, as `capture_hold`.
 const FALL_PERCENT: i32 = 90;
 
@@ -121,6 +131,96 @@ impl Planner<'_> {
         }
     }
 
+    /// Gene `contest_hold`, before the hold: while a rival Celts scores Raise the Warbands and
+    /// stands within the goal's VP of its target, up to `WATCH_UNITS` free units take post near
+    /// its city nearest us, at the camp known there or, with none known, the city itself (its
+    /// camp stands on the far edge of the city's land): they see the camp and are a turn or two
+    /// from it when clearing it would break a hold (`contest_vp_sources`). Units standing in an
+    /// own city stay home. Hard only.
+    pub(crate) fn watch_wild_camps(&mut self, army: &[&UnitView]) {
+        if self.decisions.contest_hold == 0 || !self.hard_defense() {
+            return;
+        }
+        let v = self.view();
+        let mut posts: Vec<(Hex, i32)> = Vec::new();
+        for p in v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.faction == Faction::Celts && v.team_of(p.id) != v.team)
+        {
+            let Some(goal) = p
+                .vp_sources
+                .iter()
+                .find(|(src, _)| matches!(src, VpSource::FactionGoal { of } if *of == p.id))
+                .map(|(_, vp)| *vp as i32)
+            else {
+                continue;
+            };
+            let team = v.team_of(p.id);
+            let Some(standing) = v.standings.iter().find(|s| s.team == team) else {
+                continue;
+            };
+            let margin = standing.vp as i32 - standing.target as i32;
+            if margin < -goal || goal <= margin {
+                continue;
+            }
+            let Some(city) = v
+                .cities
+                .iter()
+                .filter(|c| c.owner == p.id)
+                .filter_map(|c| {
+                    let near = self.ctx.nearest_own_city(c.pos)?.pos.distance(c.pos);
+                    Some((near, c.id, c.pos))
+                })
+                .min()
+            else {
+                continue;
+            };
+            let target = v
+                .barbarian_camps
+                .iter()
+                .filter(|c| {
+                    c.pos.distance(city.2) <= WATCH_CITY_RADIUS
+                        && v.tile(c.pos).and_then(|t| t.owner) == Some(p.id)
+                })
+                .map(|c| c.pos)
+                .min_by_key(|h| (h.distance(city.2), *h))
+                .unwrap_or(city.2);
+            posts.push((target, city.0));
+        }
+        let mut taken: Vec<legatum_core::UnitId> = Vec::new();
+        for (target, _) in posts {
+            let mut units: Vec<&UnitView> = self
+                .free(army)
+                .into_iter()
+                .filter(|u| !self.contest_units.contains(&u.id) && !taken.contains(&u.id))
+                .filter(|u| u.hp >= CONTEST_MIN_HP && u.max_moves > 0)
+                .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                .filter(|u| u.pos.distance(target) <= WATCH_REACH)
+                .collect();
+            units.sort_by_key(|u| (u.pos.distance(target), u.id));
+            for u in units.into_iter().take(WATCH_UNITS) {
+                taken.push(u.id);
+                if u.pos.distance(target) <= WATCH_POST_MAX {
+                    self.contest_units.insert(u.id);
+                    self.hold_or_upgrade(u);
+                    continue;
+                }
+                let post = target
+                    .within(WATCH_POST_MAX)
+                    .into_iter()
+                    .filter(|h| h.distance(target) >= WATCH_POST_MIN)
+                    .filter(|h| self.ctx.move_cost(*h).is_some() && self.free_tile_for(u, *h))
+                    .filter(|h| self.ctx.reachable(u.pos, *h))
+                    .min_by_key(|h| (h.distance(u.pos), *h));
+                if let Some(h) = post {
+                    self.contest_units.insert(u.id);
+                    self.go_to(u, h);
+                }
+            }
+        }
+    }
+
     /// Known camps a rival Celts' Raise the Warbands needs, while that team holds its target (or
     /// is projected at it) with no more than the goal's VP to spare. At War with the Celts the
     /// force walks in; at Peace (no armed unit may enter their land) the removal needs a legal
@@ -129,9 +229,11 @@ impl Planner<'_> {
     pub(crate) fn denial_sources(&self) -> Vec<DenialSource> {
         let v = self.view();
         let mut out = Vec::new();
-        for p in v.players.iter().filter(|p| {
-            p.alive && p.faction == Faction::Celts && v.team_of(p.id) != v.team
-        }) {
+        for p in v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.faction == Faction::Celts && v.team_of(p.id) != v.team)
+        {
             let team = v.team_of(p.id);
             let needs_war = !v.at_war(v.me, p.id);
             if needs_war
@@ -156,6 +258,13 @@ impl Planner<'_> {
             if margin < 0 || goal <= margin {
                 continue;
             }
+            // A cleared camp comes back only when the Celts may call again before the hold would
+            // complete (public: the turn of their last call); otherwise the goal's VP are lost.
+            let hold_left = crate::hold::rival_hold_of(v, team)
+                .map_or(data::VP_HOLD_TURNS as i32, |h| h.turns_left as i32);
+            let restorable = p.wild_called_turn.is_none_or(|called| {
+                called + legatum_core::goals::WILD_COOLDOWN_TURNS < v.turn + hold_left as u32
+            });
             let cities: Vec<&CityView> = v.cities.iter().filter(|c| c.owner == p.id).collect();
             let camps: Vec<Hex> = v
                 .barbarian_camps
@@ -179,7 +288,7 @@ impl Planner<'_> {
                     team,
                     vp: goal,
                     breaks: 100 / shared as i32,
-                    restorable: true,
+                    restorable,
                     needs_war,
                 });
             }
