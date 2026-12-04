@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
-import { AUTOSAVE_KEY, readAutosave, useGame, type SaveFile } from './store';
-import { autosavesSettled, resetAutosaveStoreForTests } from './platform/autosaveStore';
+import { AUTOSAVE_KEY, parseAutosave, useGame, type SaveFile } from './store';
+import { autosavesSettled, listAutosaves, resetAutosaveStoreForTests } from './platform/autosaveStore';
 
 vi.mock('./client', async (orig) => ({
   ...(await orig<typeof import('./client')>()),
@@ -41,19 +41,17 @@ const saved = (savedAt: string, turn: number): SaveFile => ({
 });
 const newer = saved('2026-09-26T12:00:00Z', 1);
 
-it('reads a valid autosave', async () => {
-  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(newer) });
-  expect(await readAutosave()).toEqual(newer);
+it('reads a valid autosave', () => {
+  expect(parseAutosave(JSON.stringify(newer))).toEqual(newer);
 });
 
-it.each(['not JSON', '{"format":"legatum-save"}', JSON.stringify({ ...newer, savedAt: 'invalid' })])('ignores a corrupt autosave: %s', async (bad) => {
-  vi.stubGlobal('localStorage', { getItem: () => bad });
-  expect(await readAutosave()).toBeNull();
+it.each(['not JSON', '{"format":"legatum-save"}', JSON.stringify({ ...newer, savedAt: 'invalid' })])('ignores a corrupt autosave: %s', (bad) => {
+  expect(parseAutosave(bad)).toBeNull();
 });
 
-it('returns null when localStorage throws', async () => {
+it('lists no autosaves when localStorage throws', async () => {
   vi.stubGlobal('localStorage', { getItem: () => { throw new Error('Storage blocked'); } });
-  expect(await readAutosave()).toBeNull();
+  expect(await listAutosaves()).toEqual([]);
 });
 
 it('refuses another rules version on load without changing the stored save', async () => {

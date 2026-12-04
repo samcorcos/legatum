@@ -34,8 +34,12 @@ impl Planner<'_> {
         self.ctx.own_cities.len() as i32 - self.factories_missing() as i32
     }
 
+    fn foundry_goal_target(&self) -> i32 {
+        (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES)
+    }
+
     fn foundries_to_goal(&self) -> i32 {
-        (data::GERMANY_GOAL_CITIES - self.foundries_held_or_bought()).max(0)
+        (self.foundry_goal_target() - self.foundries_held_or_bought()).max(0)
     }
 
     pub(crate) fn expansion_room(&self) -> bool {
@@ -50,7 +54,7 @@ impl Planner<'_> {
         })
     }
 
-    /// Germany's Five Ruhr Foundries goal scores (an ablation can switch it off).
+    /// Germany's Ruhr Foundries goal scores (an ablation can switch it off).
     pub(crate) fn germany_goal_on(&self) -> bool {
         !goals::rule_switched_off(self.view().rule_experiments, goals::GoalRule::Factories)
     }
@@ -74,7 +78,7 @@ impl Planner<'_> {
                 .contains(&legatum_core::TechId::IronWorking)
     }
 
-    /// The goal value of expansion before five Foundry cities, as a negative cost.
+    /// The goal value of expansion before the minimum Foundry cities, as a negative cost.
     /// It grows with the completed share; ordinary city value remains in the caller.
     pub(crate) fn factory_goal_expansion_cost(&self) -> i32 {
         if !self.forge_open() || self.ctx.own_cities.len() as i32 >= data::GERMANY_GOAL_CITIES {
@@ -171,7 +175,8 @@ impl Planner<'_> {
         self.faction == Faction::Germany
             && self.germany_goal_on()
             && building == BuildingKind::Forge
-            && self.foundries_held_or_bought() == data::GERMANY_GOAL_CITIES - 1
+            && self.ctx.own_cities.len() as i32 >= data::GERMANY_GOAL_CITIES
+            && self.foundries_held_or_bought() == self.foundry_goal_target() - 1
             && self
                 .ctx
                 .own_cities
@@ -179,8 +184,8 @@ impl Planner<'_> {
                 .any(|c| c.id == city.id && !self.city_has_factory(c))
     }
 
-    /// A held goal is certain to fall if Germany has exactly five cities. With more
-    /// cities, price the smaller chance that the target is one of exactly five Foundries.
+    /// A held goal is certain to fall if Germany has exactly `GERMANY_GOAL_CITIES` cities. With
+    /// more cities, taking one moves Germany closer to the threshold.
     pub(crate) fn forge_denial_value(&self, city: &CityView) -> i32 {
         if city
             .detail

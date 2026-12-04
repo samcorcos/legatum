@@ -4616,7 +4616,7 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // Before five Foundry cities, expansion helps Germany's goal.
+                    // Before 4 cities, expansion helps Germany reach its Foundry goal minimum.
                     // The negative cost adds a bounded value to ordinary settlement.
                     let value = (value - self.factory_goal_expansion_cost()).max(0);
                     gates.value = value;

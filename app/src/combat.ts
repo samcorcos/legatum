@@ -43,20 +43,8 @@ export const CITY_HEAL = RULES.cityHeal;
 /** Integer division truncating toward zero, like Rust. */
 export const idiv = (a: number, b: number) => Math.trunc(a / b);
 
-export function baseDamage(own: number, other: number): number {
-  return projection({ op: 'baseDamage', own, other });
-}
-
 export function damage(own: number, other: number, rollPct: number): number {
   return projection({ op: 'damage', own, other, roll: rollPct });
-}
-
-/**
- * Core `combat::carried_share`: a hit that kills a layer of a city's defence carries only its
- * unused share (`leftover / damage`) of what the same attack would deal to the next layer.
- */
-export function carriedShare(direct: number, leftover: number, damage: number): number {
-  return projection({ op: 'carriedShare', direct, leftover, damage });
 }
 
 export function breakdown(): Breakdown {

@@ -507,6 +507,28 @@ mod automatic_garrison_tests {
         }
     }
 
+    /// `PlayerView::units` also lists next turn's attackers on tiles out of sight; the engine
+    /// refuses a shot at a tile the team cannot see.
+    #[test]
+    fn a_ranged_unit_does_not_shoot_at_a_tile_out_of_sight() {
+        let home = crate::fixture::off(5, 5);
+        let enemy = crate::fixture::off(6, 5);
+        let mut view = crate::fixture::ViewBuilder::new(12, 12)
+            .city(1, crate::fixture::ME, home, 3)
+            .unit(10, crate::fixture::ME, UnitKind::Archer, home)
+            .unit(20, crate::fixture::ENEMY, UnitKind::Spearman, enemy)
+            .build();
+        let faction = view.faction_of(view.me);
+        let shot = |view: &PlayerView| {
+            scripted::Planner::new(view, knobs::Knobs::for_faction(faction), faction, 0)
+                .best_shot(&view.units[0], &std::collections::BTreeMap::new())
+        };
+        assert_eq!(shot(&view), Some(enemy));
+        let i = view.index(enemy).unwrap();
+        view.tiles[i].visible = false;
+        assert_eq!(shot(&view), None);
+    }
+
     /// With a barbarian and a rival both in range, a Celtic auto-fire takes the rival.
     #[test]
     fn celtic_auto_fire_still_takes_a_rival_beside_a_barbarian() {

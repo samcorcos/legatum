@@ -1936,13 +1936,14 @@ mod tests {
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) returns T100 VP to 0 with no win.
         // Non-resource terrain improvements (rules 82: #526) shift this fixed tape so the seat is eliminated before T100 (`vp_t100: null`, no win).
         // Tech prerequisite branches & rolling two-era foundation (rules 84: #441) shift this fixed tape so the seat survives to T100 with 0 VP (`vp_t100: 0`, no win).
+        // Balance batch (rules 87: #731) raises T100 VP to 2 with no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 0,
+                "vp_t100": 2,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
@@ -1983,13 +1984,14 @@ mod tests {
         // Balance batch (rules 71: Sparta melee-only heal, Mongols Siege & horse discount, Jet/Stealth Bomber range) gives the seat two VP at T100 with no win.
         // Stopping obsolete early-era unit queuing and queue thrashing (#609) turns the rules-71 benchmark into a T178 elimination win.
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
+        // Balance batch (rules 87: #731) moves T62 to 5 cities and T100 to 2 VP with no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
-                "cities_t62": 4,
-                "vp_t100": 0,
+                "cities_t62": 5,
+                "vp_t100": 2,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,

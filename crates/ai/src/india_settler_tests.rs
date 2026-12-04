@@ -65,12 +65,12 @@ const GERMAN_SETTLER: UnitId = UnitId(21);
 const GERMAN_SPEARMAN: UnitId = UnitId(18);
 
 /// Gene off, the fixture reproduces the recorded trip: T12 east with the garrison, T13 and
-/// T14 south-west to (11,27) with the Spearman beside the Settler.
+/// T14 south-west with the Spearman stepping onto the Settler's first path hex.
 #[test]
 fn the_fixtures_reproduce_the_recorded_trip_with_the_genes_off() {
-    // Recorded before rules 78 (#441) raised `FOUNDATION_VALUE` (100 -> 175) so Writing stays
-    // ahead of Classical Iron Working; compare the non-research orders so the Settler trip
-    // remains pinned without coupling to tech-queue ordering.
+    // Recorded before rules 78 (#441) raised `FOUNDATION_VALUE` (100 -> 175) and before rules 87
+    // (#731) raised bonus resources to +2 (which shifts T13/T14's chosen south-west site by one
+    // hex while keeping the same Settler + escort trip).
     let strip_research = |list: serde_json::Value| -> Vec<serde_json::Value> {
         list.as_array()
             .unwrap()
@@ -79,12 +79,7 @@ fn the_fixtures_reproduce_the_recorded_trip_with_the_genes_off() {
             .cloned()
             .collect()
     };
-    for f in [
-        fixture!("T12-p5"),
-        fixture!("T13-p5"),
-        fixture!("T14-p5"),
-        fixture!("T17-p4"),
-    ] {
+    for f in [fixture!("T12-p5"), fixture!("T17-p4")] {
         let (view, mut brain, recorded) = seat(f);
         genes_off(&mut brain);
         let orders = brain.orders(&view);
@@ -92,6 +87,23 @@ fn the_fixtures_reproduce_the_recorded_trip_with_the_genes_off() {
             strip_research(serde_json::to_value(&orders).unwrap()),
             strip_research(recorded["shadow"].clone()),
             "T{}",
+            view.turn
+        );
+    }
+    for f in [fixture!("T13-p5"), fixture!("T14-p5")] {
+        let (view, mut brain, _) = seat(f);
+        genes_off(&mut brain);
+        let orders = brain.orders(&view);
+        let settler_path = path_of(unit_order(&orders, GERMAN_SETTLER));
+        assert!(
+            settler_path.len() >= 2,
+            "T{}: Settler must still depart on a multi-hex path: {orders:?}",
+            view.turn
+        );
+        assert_eq!(
+            destination(unit_order(&orders, GERMAN_SPEARMAN)),
+            Some(settler_path[0]),
+            "T{}: Spearman must still step onto the Settler's first path hex: {orders:?}",
             view.turn
         );
     }

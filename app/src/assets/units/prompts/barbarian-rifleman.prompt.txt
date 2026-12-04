@@ -1,0 +1,5 @@
+Model: Gemini image generation (Antigravity generate_image), 2026-12-02
+Reference: barbarian-rifleman-panel.png (repainted in wide lunging aiming stance for distinct silhouette vs barbarian-crossbowman)
+Pipeline: tools/art/unit-art.py --edge-key
+
+Hand-painted tabletop wargame miniature in the exact same painting style, warm lighting, and pale cream circular miniature base as the reference, isolated on a completely flat solid pure magenta (#FF00FF) studio background with zero drop shadow outside the base. Subject: a nineteenth-century frontier irregular rifleman in a WIDE LUNGING AIMING STANCE facing left-three-quarters (NOT standing straight upright), legs braced wide apart, leaning forward with his long breech-loading rifle shouldered and aimed horizontally to the left, wearing a wide-brimmed dark slouch hat, a windswept dark-charcoal duster coat billowing behind him to the right, a vivid blood-red neckerchief, and a leather cartridge belt. Wide horizontal silhouette completely distinct from a narrow upright standing figure. Zero pink or magenta anywhere on the figure or base.

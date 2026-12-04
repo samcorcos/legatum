@@ -2,7 +2,7 @@ import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
-import { warmDiplomacyArt, warmSmallArt } from '../artWarm';
+import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isEliminated, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -183,7 +183,7 @@ export function GameScreen() {
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
-      if (v) warmDiplomacyArt(v);
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);

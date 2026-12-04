@@ -1,0 +1,5 @@
+Model: Gemini image generation (Antigravity generate_image), 2026-12-02
+Reference: barbarian-infantry-panel.png (repainted lying flat prone behind submachine gun for distinct silhouette vs barbarian-scout, barbarian-rifleman, and pikeman)
+Pipeline: tools/art/unit-art.py --edge-key
+
+Hand-painted tabletop wargame miniature in the exact same painting style, warm lighting, and pale cream circular miniature base as the reference, isolated on a completely flat solid pure magenta (#FF00FF) studio background with zero drop shadow outside the base. Subject: a Second World War-era partisan guerrilla LYING FLAT PRONE ON HIS STOMACH on the circular miniature base, braced on his elbows and aiming a submachine gun forward to the right across the base, legs stretched out flat behind him, wearing a dark charcoal-olive scavenged field coat, vivid blood-red neckerchief, soft field cap, and muddy boots. Very low flat horizontal prone silhouette completely distinct from kneeling or standing figures. Zero pink or magenta anywhere on the figure or base.

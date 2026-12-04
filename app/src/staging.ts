@@ -28,6 +28,8 @@ interface StagingSeat {
   difficulty: AiDifficulty;
   /** Training (saved as `search`); servers from before it existed omit it (read as off). */
   search?: boolean;
+  /** Hard (experimental) (saved as `experimental`); omitted when off. */
+  experimental?: boolean;
 }
 
 export interface StagingConfig {
@@ -95,7 +97,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
-    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
+    seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}), ...(s.kind === 'ai' && levelOf(l) === 'HardExperimental' ? { experimental: true } : {}) })),
   };
 }
 
@@ -107,7 +109,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
   const mapSize = (Object.keys(MAP_SIZES) as MapSizeId[]).find((k) => MAP_SIZES[k].width === c.width && MAP_SIZES[k].height === c.height) ?? { width: c.width, height: c.height };
   const aiLevels = c.seats.filter((s) => s.kind === 'ai').map((s) => levelOf(s));
   // Older online rooms could mix seat levels. Use their hardest AI level throughout.
-  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, Training: 3 };
+  const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, HardExperimental: 3, Training: 4 };
   const level = aiLevels.reduce<AiLevel>((hardest, current) => rank[current] > rank[hardest] ? current : hardest, aiLevels[0] ?? 'Hard');
   return setDifficulty({
     mode: 'host',
@@ -118,7 +120,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
     ...levelFields(level),
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
-      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}) };
+      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}), ...(levelOf(s) === 'HardExperimental' ? { experimental: true } : {}) };
     }),
   }, level);
 }
@@ -144,6 +146,18 @@ export function canTakeSeat(st: StagingState, seat: number): boolean {
   return st.config.seats[seat]?.kind === 'open' && !st.occupants[seat];
 }
 
+// Core `host/staging.rs::clean_name`: whitespace (Rust `char::is_whitespace`) becomes a space, then
+// controls and invisible format characters are removed.
+const NAME_SPACE = /[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/;
+const NAME_HIDDEN = /[\0-\x1F\x7F-\x9F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/;
+
+/** The name the room stores for a typed one (core `host/staging.rs::name`): spaces collapsed, invisible characters removed, at most 80 characters, "Player" if nothing is left. */
+export function storedName(typed: string): string {
+  const spaced = Array.from(typed, (c) => (NAME_SPACE.test(c) ? ' ' : c)).filter((c) => !NAME_HIDDEN.test(c)).join('');
+  const cleaned = Array.from(spaced.split(' ').filter(Boolean).join(' ')).slice(0, 80).join('').trim();
+  return cleaned || 'Player';
+}
+
 /** The exact local edit must be acknowledged, then the live snapshot must agree with it. */
 export function settingsAcknowledged(config: StagingConfig, acknowledged: StagingConfig | null, state: StagingState | null): boolean {
   const host = state?.occupants[0];
@@ -156,7 +170,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&
     seed === state?.seed && canon(settings) === canon(state?.config) &&
-    host.name === (config.seats[0].name.trim() || 'Player') && host.faction === config.seats[0].faction;
+    host.name === storedName(config.seats[0].name) && host.faction === config.seats[0].faction;
 }
 
 // ---- Host calls (only the host's own in-tab connection can make them) ----

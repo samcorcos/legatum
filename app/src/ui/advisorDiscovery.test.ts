@@ -97,7 +97,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
       id: 'tileImprovements',
       title: 'Improve your tiles',
-      why: 'Improving a tile raises its yields. Improvements upgrade with technology.',
+      why: 'Improving a tile adds +1 to its yields. A bonus resource gives more.',
       steps: [{ target: { name: 'build' } }],
     });
     // Terrain improvements auto-select their tile on click, so the lesson is a single Build step.

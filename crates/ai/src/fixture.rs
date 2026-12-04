@@ -156,6 +156,7 @@ impl ViewBuilder {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
                 alive: true,
                 vp: 0,
                 vp_sources: Vec::new(),

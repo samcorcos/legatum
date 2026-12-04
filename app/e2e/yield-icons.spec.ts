@@ -85,7 +85,7 @@ for (const size of SIZES) test.describe(`yield icons ${size.width}x${size.height
     if (!before) {
       await expect(node.locator('.era-unlock-gain .amt[data-amount="Science"]')).toHaveCount(1);
       await expect(page.locator('.research-unlock .amt[data-amount="Production"]').first()).toBeVisible();
-      expect(await bareAmounts(page, '.era-unlock-label, .era-cost, .research-unlock p, .research-detail p')).toEqual([]);
+      expect(await bareAmounts(page, '.era-unlock-label, .research-unlock p, .research-detail p')).toEqual([]);
     }
     await shoot(page, 'tech-tree', size, dialog);
   });

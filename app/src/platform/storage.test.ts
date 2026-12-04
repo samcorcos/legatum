@@ -4,14 +4,12 @@ import {
   localGet,
   localRemove,
   localSet,
-  resetStorageStatsForTests,
   safeGetItem,
   safeRemoveItem,
   safeSetItem,
   sessionGet,
   sessionRemove,
   sessionSet,
-  storageQuotaExceededCount,
 } from './storage';
 
 function makeMemoryStorage(): Storage {
@@ -29,7 +27,6 @@ function makeMemoryStorage(): Storage {
 describe('platform/storage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    resetStorageStatsForTests();
   });
 
   it('reads, writes, and removes values in local and session storage', () => {
@@ -63,7 +60,6 @@ describe('platform/storage', () => {
 
     const res = localSet('big', 'x'.repeat(1024));
     expect(res).toEqual({ ok: false, quotaExceeded: true });
-    expect(storageQuotaExceededCount()).toBe(1);
   });
 
   it('degrades cleanly on SecurityError or blocked storage getters', () => {
@@ -77,7 +73,6 @@ describe('platform/storage', () => {
     expect(safeGetItem('local', 'k')).toBeNull();
     expect(safeSetItem('local', 'k', 'v')).toEqual({ ok: false, quotaExceeded: false });
     expect(safeRemoveItem('local', 'k')).toBe(false);
-    expect(storageQuotaExceededCount()).toBe(0);
   });
 
   it('degrades cleanly when storage is undefined or getter throws', () => {

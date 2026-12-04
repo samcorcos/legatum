@@ -115,7 +115,7 @@ describe.skipIf(!available)('WASM improvement behavior', () => {
     const items = v.cities[0].detail!.options.filter((o) => o.item.kind === 'Improvement');
     // Wheat twice and Copper; the Iron is hidden and the Cattle is not owned.
     expect(items.map((o) => o.item)).toEqual([farm(5, 4), mine(6, 4), farm(7, 4)]);
-    expect(option(v, farm(5, 4))!.improvement).toMatchObject({ gain: { food: 1, production: 0, gold: 0, science: 0 }, upgrade: { name: 'Irrigated Farm', tech: 'CropRotation' } });
+    expect(option(v, farm(5, 4))!.improvement).toMatchObject({ gain: { food: 2, production: 0, gold: 0, science: 0 }, upgrade: { name: 'Irrigated Farm', tech: 'CropRotation' } });
     expect(option(v, mine(6, 4))!.improvement).toMatchObject({ gain: { gold: 2 }, upgrade: { name: 'Deep Mine' } });
     expect(option(v, farm(5, 4))!.cost).toBe(30);
     expect(option(v, mine(6, 4))!.cost).toBe(40);

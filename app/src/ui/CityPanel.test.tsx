@@ -649,9 +649,9 @@ it('lists the Improvements group by tile and lights the hovered tile on the map'
   // Only the Wheat: the Iron is hidden until IronWorking, so it can't be targeted.
   expect(group.querySelectorAll('.production-choice').length).toBe(1);
   expect(group.textContent).toMatch(/Farm, Wheat1\u00a0tile\u00a0(N|NE|E|SE|S|SW|W|NW)/);
-  expect(group.textContent).toContain('+1 Food when built');
+  expect(group.textContent).toContain('+2 Food when built');
   // The card's own line says what it adds, not a generic sentence (user, 2026-11-01).
-  expect(group.querySelector('.prod-effect')!.getAttribute('title')).toBe('+1 Food');
+  expect(group.querySelector('.prod-effect')!.getAttribute('title')).toBe('+2 Food');
   expect(group.textContent).toContain('Later: Irrigated Farm with Crop Rotation, +1 Food');
   expect(group.textContent).not.toContain('Food · unlocks');
   expect(group.textContent).toContain('No upkeep');

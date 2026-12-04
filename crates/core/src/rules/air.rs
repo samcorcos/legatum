@@ -2242,6 +2242,7 @@ mod tests {
                     is_human: false,
                     difficulty: Default::default(),
                     search: false,
+                    experimental: false,
                 })
                 .collect(),
             turn_limit: Some(150),

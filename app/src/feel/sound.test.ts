@@ -252,7 +252,6 @@ describe('playback', () => {
     haptics.feel.commit();
     const [src] = sources;
     expect(src.start).toHaveBeenCalledWith(0, 44 / 44100);
-    expect(sound.soundLatencyMs()).toBe(15);
   });
 
   it('shares the haptics debounce, then accepts a separate action', async () => {

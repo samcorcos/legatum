@@ -332,6 +332,12 @@ pub(crate) fn pick_free_techs(
 ) -> Vec<TechId> {
     let initial_known: std::collections::BTreeSet<TechId> =
         view.research.known.iter().copied().collect();
+    let allowed: Option<std::collections::BTreeSet<TechId>> = view
+        .actions
+        .free_techs
+        .as_ref()
+        .filter(|f| !f.choices.is_empty())
+        .map(|f| f.choices.iter().copied().collect());
     let mut picks: Vec<TechId> = Vec::new();
     // Free techs must each be immediately researchable against the empire's known set when
     // validated (`actions::validate_action`).
@@ -340,6 +346,7 @@ pub(crate) fn pick_free_techs(
             .iter()
             .copied()
             .filter(|t| !picks.contains(t))
+            .filter(|t| allowed.as_ref().is_none_or(|a| a.contains(t)))
             .filter(|t| legatum_core::eras::researchable_with(&initial_known, *t))
             .max_by_key(|t| (value(*t), data::tech_stats(*t).cost, std::cmp::Reverse(*t)));
         let Some(tech) = best else { break };

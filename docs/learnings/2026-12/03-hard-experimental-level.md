@@ -1,0 +1,5 @@
+# Hard (experimental) as a player level (2026-12-03)
+
+- **A level is an app id plus core flags.** `AiLevel` ids are not labels: `HardExperimental` is Hard with `PlayerSetup::experimental`, shown as "Hard (experimental)" through `LEVEL_LABEL` (`app/src/lobby.ts`). Any code or test that matched a level with `/^Hard/` now matches two radios; the e2e specs use `/^Hard(?! \(experimental\))/` for plain Hard.
+- **`levelFields` must clear every other level's flag.** It returns `search` and `experimental` on every level, so switching the game-wide level back to Hard drops the flag from every AI seat.
+- **The experimental seat needs no rules bump.** The flag is `skip_serializing_if` false on `PlayerSetup`, so saves, tapes and state hashes without it are unchanged; `make_brain` reads it and wraps Hard in `SearchBrain` with `SearchConfig::experimental_full()`. The seat's 40-turn duel hash differs from plain Hard's and replays exactly (`session.rs` test `an_experimental_seat_plays_the_search_stack_and_replays_exactly`).

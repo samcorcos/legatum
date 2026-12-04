@@ -2,7 +2,7 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   AUTOSAVE_DB, AUTOSAVE_SLOTS, LEGACY_AUTOSAVE_KEY, SKIPPED_SLOTS_KEY, autosavesSettled, listAutosaves, listCampaignTurns, readAutosaveText, readPendingOrders,
-  resetAutosaveStoreForTests, skipAutosave, writeAutosave, writePendingOrders, type AutosaveDraft,
+  resetAutosaveStoreForTests, writeAutosave, writePendingOrders, type AutosaveDraft,
 } from './autosaveStore';
 
 class MemoryStorage {
@@ -163,9 +163,8 @@ it('asks the browser to keep the data once per game, after the first successful 
 it('hides a slot the player stepped back from until a newer save lands', async () => {
   await writeAutosave(draft(1));
   await writeAutosave(draft(2));
-  skipAutosave('game-a:2');
+  local.setItem(SKIPPED_SLOTS_KEY, JSON.stringify(['game-a:2'])); // as the crash screen's step back writes it
   expect(await turns()).toEqual([1]);
-  expect(JSON.parse(local.getItem(SKIPPED_SLOTS_KEY)!)).toEqual(['game-a:2']);
   await writeAutosave(draft(2));
   expect(await turns()).toEqual([2, 1]);
 });

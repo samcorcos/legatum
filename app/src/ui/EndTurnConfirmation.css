@@ -20,8 +20,6 @@ dialog.end-turn-confirmation {
 .war-prompt-label { font: 600 10px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--label-color); }
 .war-prompt-for-you ul { max-height: none; margin: 4px 0 0; padding-left: 20px; }
 .war-prompt-for-you li { margin: 4px 0; line-height: 1.4; }
-.war-prompt-disabled { display: flex; flex-direction: column; gap: 3px; max-width: 100%; }
-.war-prompt-disabled p { margin: 0; font-size: 13px; line-height: 1.3; }
 /* The target's leader beside the decision: engraved portrait (crest pinned) over a red ribbon. */
 dialog.war-prompt { width: min(600px, calc(100vw - 32px)); }
 .war-prompt-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; }

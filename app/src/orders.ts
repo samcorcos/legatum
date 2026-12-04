@@ -79,12 +79,6 @@ export function pendingUnitOrder(orders: Order[], unit: UnitId): Order | undefin
   return orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === unit);
 }
 
-/** A direct replacement keeps the purchase independent of the construction choice. */
-export function setProduction(orders: Order[], city: CityId, item: ProductionItem, current: ProductionItem | null): Order[] {
-  const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
-  return sameItem(item, current) ? rest : [...rest, { type: 'SetProduction', city, item }];
-}
-
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
   const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
   const buy = rest.findIndex((o) => isPurchase(o, city));
@@ -137,19 +131,6 @@ export function toggleBuyTile(orders: Order[], city: CityId, tile: Hex): Order[]
   const same = pendingTile(orders, city);
   const rest = orders.filter((o) => !isPurchase(o, city));
   return same && hexEq(same.tile, tile) ? rest : [...rest, { type: 'BuyTile', city, tile }];
-}
-
-export function hasBuy(orders: Order[], city: CityId): boolean {
-  return orders.some((o) => isPurchase(o, city));
-}
-
-export function setResearch(orders: Order[], tech: TechId, current: TechId | null): Order[] {
-  const rest = orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue');
-  return tech === current ? rest : [...rest, { type: 'SetResearch', tech }];
-}
-
-export function pendingResearch(orders: Order[]): TechId | null {
-  return pendingResearchQueue(orders)?.[0] ?? null;
 }
 
 /** null means no edit; [] is an explicit clear, never a fallback to current. */

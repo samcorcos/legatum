@@ -149,10 +149,22 @@ const SCREENS = [
     const oversize = await page.evaluate((dpr) => [...document.images]
       .filter((i) => i.getClientRects().length && i.naturalWidth && i.clientWidth && i.naturalWidth > 2.5 * i.clientWidth * dpr && i.naturalWidth > 128)
       .map((i) => ({ file: i.currentSrc.split('/').pop(), natural: i.naturalWidth, shown: i.clientWidth })), dpr);
-    const fetched = log.filter((r) => !r.url.startsWith('data:') && !r.url.startsWith('blob:'));
+    // A picture counts toward the screen only if the screen shows it (an <img> on the page, or a CSS background):
+    // the app's background art warm-up (artWarm.ts) keeps fetching while a screen is open, and those files are not
+    // the screen's cost. They are reported apart, as `background_images`.
+    const shown = new Set(await page.evaluate(() => {
+      const urls = [...document.images].filter((i) => i.isConnected).map((i) => i.currentSrc || i.src);
+      for (const el of document.querySelectorAll('dialog[open] *, [role="dialog"] *, [data-testid] *')) {
+        const m = /url\("?([^")]+)"?\)/.exec(getComputedStyle(el).backgroundImage);
+        if (m) urls.push(new URL(m[1], location.href).href);
+      }
+      return urls;
+    }));
+    const all = log.filter((r) => !r.url.startsWith('data:') && !r.url.startsWith('blob:'));
+    const fetched = all.filter((r) => r.type !== 'image' || shown.has(r.url));
     const images = fetched.filter((r) => r.type === 'image');
     result.screens[screen.name] = {
-      requests: fetched.length, images: images.length, kb: Math.round(fetched.reduce((a, r) => a + r.bytes, 0) / 1024),
+      requests: fetched.length, images: images.length, background_images: all.length - fetched.length, kb: Math.round(fetched.reduce((a, r) => a + r.bytes, 0) / 1024),
       settle_ms: settled ?? 30000, largest_kb: Math.round(Math.max(0, ...fetched.map((r) => r.bytes)) / 1024),
       ...(process.argv.includes('--files') ? { files: fetched.map((r) => [r.url.split('/').pop(), Math.round(r.bytes / 1024)]) } : {}),
       oversize: oversize.length, oversize_examples: [...new Map(oversize.map((o) => [o.file, o])).values()].slice(0, 5),

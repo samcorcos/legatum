@@ -13,7 +13,10 @@
 //! and exists only as a flagged diagnostic upper bound: no shipped seat may use it.
 
 mod determinize;
+pub mod joint_tactics;
 pub mod tactics;
+pub mod value_fn;
+pub mod win_plan;
 
 pub use determinize::{Prior, prior_map};
 pub use determinize::{calibrate_economy, chance_in, determinize};
@@ -113,6 +116,23 @@ pub struct SearchConfig {
     /// `y`: a win chance a third below the last search's reopens the plan decision.
     #[serde(default)]
     pub collapse: bool,
+    /// `jt`: Layer 2 Joint-Army Tactical Search (Portfolio Greedy Search + coordinate descent
+    /// on PlayerView-only local tactical arenas across all active combat theaters).
+    #[serde(default)]
+    pub joint_tactics: bool,
+    /// `jtb=`: Stage 1+2 search rollout budget per turn for `joint_tactics` (0 = default 140,
+    /// split across up to 2 theaters with a floor of 24/theater; Stage 3 confirmation runs up to
+    /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
+    #[serde(default)]
+    pub joint_tactics_budget: u16,
+    /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
+    /// O(cities*K) macro production scoring, strictly PlayerView-only).
+    #[serde(default)]
+    pub value_fn: bool,
+    /// `wp`: Layer 1 Strategic Win-Plan & Macro Lookahead (explicit win-path commitment,
+    /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
+    #[serde(default)]
+    pub win_plan: bool,
 }
 
 fn one() -> u8 {
@@ -146,11 +166,48 @@ impl Default for SearchConfig {
             proxy_rivals: 0,
             composites: 0,
             collapse: false,
+            joint_tactics: false,
+            joint_tactics_budget: 0,
+            value_fn: false,
+            win_plan: false,
         }
     }
 }
 
 impl SearchConfig {
+    /// Opt-in Hard (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
+    /// fronts (no macro plan rollouts), strictly PlayerView-only and budgeted for WASM.
+    pub fn experimental_tactics() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            ..Self::default()
+        }
+    }
+
+    /// Opt-in Hard (experimental) Layer 2 + Layer 3 config: Joint-Army Tactical Search
+    /// calibrated with the offline-fitted Position Value Function + macro production scorer.
+    pub fn experimental_value_fn() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            value_fn: true,
+            ..Self::default()
+        }
+    }
+
+    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
+    /// Joint-Army Tactical Search, and Calibrated Position Value Function.
+    pub fn experimental_full() -> Self {
+        Self {
+            candidates: 0,
+            joint_tactics: true,
+            value_fn: true,
+            win_plan: true,
+            ..Self::default()
+        }
+    }
+
     /// The Hard+Search difficulty in the app, whose engine runs on one thread (WASM): the plan
     /// layer priced by the win-chance weights fitted for this player count, and a budget that
     /// keeps a search turn near a second (pillar 7). The budget depends on the player count
@@ -210,10 +267,14 @@ impl SearchConfig {
                 "a" => c.proxy_rivals = num()?.min(16) as u8,
                 "c" => c.composites = num()?.min(64) as u8,
                 "y" => c.collapse = true,
+                "jt" => c.joint_tactics = true,
+                "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
+                "vf" => c.value_fn = true,
+                "wp" => c.win_plan = true,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -277,6 +338,18 @@ impl SearchConfig {
         }
         if self.collapse {
             s += "-y";
+        }
+        if self.joint_tactics {
+            s += "-jt";
+            if self.joint_tactics_budget > 0 {
+                s += &format!("{}", self.joint_tactics_budget);
+            }
+        }
+        if self.value_fn {
+            s += "-vf";
+        }
+        if self.win_plan {
+            s += "-wp";
         }
         if self.omniscient {
             s += "-omniscient";

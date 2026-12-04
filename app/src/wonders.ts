@@ -17,13 +17,6 @@ export const WONDER_INFO: Record<Wonder, { name: string; slug: string; terrain: 
   GreatBarrierReef: { name: 'Great Barrier Reef', slug: 'great-barrier-reef', terrain: ['Coast'], yield: 'science' },
 };
 
-export function wonderBonus(wonder: Wonder, base: Yields): Yields {
-  const out = { food: 0, production: 0, gold: 0, science: 0 };
-  const key = WONDER_INFO[wonder].yield;
-  out[key] = Math.max(0, Math.floor((base[key] + 3) / 4));
-  return out;
-}
-
 export function wonderReward(wonder: Wonder): { gold: number; science: number } {
   return ['MountFuji', 'GrandCanyon', 'HaLongBay', 'GreatBarrierReef'].includes(wonder)
     ? { gold: 0, science: 50 } : { gold: 80, science: 0 };

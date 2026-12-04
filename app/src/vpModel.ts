@@ -192,22 +192,6 @@ const ERA_ICON = 'milestone-six-techs';
 /** An era shows in the race once some empire has entered or scored it; a future era nobody has reached is only on the objectives sheet. */
 const eraInRace = (s: Source) => s.owners.length > 0 || (s.era?.entered.length ?? 0) > 0;
 
-/** Who holds a source, in words: "Yours", "Nobody yet", "Not yet", a name, "2 empires". */
-export function ownWords(model: Pick<VpModel, 'empires'>, s: Source): string {
-  const short = (name: string) => (name.length > 11 ? name.split(' ')[0] : name);
-  if (s.own === 'open') return s.kind === 'goal' ? (s.held ? 'Nobody yet' : 'Not yet') : 'Nobody yet';
-  if (s.kind === 'goal' && s.held) return s.own === 'mine' ? 'Yours · held' : short(model.empires.find((x) => x.id === s.owners[0])!.name);
-  if (s.kind === 'goal') return s.own === 'mine' ? 'Yours · done' : 'Done';
-  if (s.kind === 'era' && s.own === 'mine' && s.owners.length === 1 && s.owners[0] === model.empires.find((e) => e.isMe)?.id) return 'Scored';
-  // A shared work names its holders: "You and Mongols", "Yours and 2 more", "Mongols, Byzantium", "5 empires".
-  const names = s.owners.map((id) => model.empires.find((x) => x.id === id)!).sort((a, b) => Number(b.isMine) - Number(a.isMine));
-  if (s.own === 'mine') {
-    if (names.length === 1) return 'Yours';
-    return names.length === 2 ? `You and ${short(names[1].name)}` : `Yours and ${names.length - 1} more`;
-  }
-  return names.length === 1 ? short(names[0].name) : names.length === 2 ? `${short(names[0].name)}, ${short(names[1].name)}` : `${names.length} empires`;
-}
-
 export function buildVpModel(view: PlayerView): VpModel {
   const me = view.me;
   const alive = livingPlayers(view);

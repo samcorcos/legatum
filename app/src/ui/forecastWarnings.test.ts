@@ -6,7 +6,7 @@ import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
-import { BUILT_IN_SIEGE_NOTE, builtInSiege, canHaveSiege, itemName } from '../data';
+import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
 import { forecastModel } from './ForecastCard';
 import { Game } from '../wasm-pkg/legatum.js';
 import { loadWasmModule } from '../wasmClient';
@@ -452,13 +452,11 @@ describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28)',
   it('Industrial and later land units cover their own era tier; earlier ones need to buy it', () => {
     for (const kind of ['Rifleman', 'Cavalry', 'FieldCannon', 'Infantry', 'Tank', 'Artillery'] as const) {
       expect(builtInSiege(kind), kind).toBe(true);
-      expect(canHaveSiege(kind), kind).toBe(false);
       expect(siegeCover(kind, false, []), kind).toBe(kind === 'Infantry' || kind === 'Tank' || kind === 'Artillery' ? 6 : 4);
       expect(wallDamagePercent(3, siegeCover(kind, false, [])), kind).toBe(100);
     }
     for (const kind of ['Spearman', 'Musketman', 'Arquebusier', 'Cuirassier'] as const) {
       expect(builtInSiege(kind), kind).toBe(false);
-      expect(canHaveSiege(kind), kind).toBe(true);
       expect(siegeCover(kind, false, ['Mathematics', 'Machinery', 'Metallurgy']), kind).toBe(0);
       expect(siegeCover(kind, true, ['Mathematics', 'Machinery']), kind).toBe(2);
     }

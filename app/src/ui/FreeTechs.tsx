@@ -79,7 +79,7 @@ export function FreeTechsPrompt() {
   // A broadcast from an empire you haven't met: no portrait, people or motto, only "an unknown empire".
   const hidden = !!from && unmetPlayer(view, from.id);
   const n = freeTechTarget(view);
-  const captured = free.captured != null ? view.cities.find((c) => c.id === free.captured)?.name ?? 'a city' : null;
+  const captured = free.captured != null && free.choices?.length ? view.cities.find((c) => c.id === free.captured)?.name ?? 'a city' : null;
   return <div className="alarm-screen ally signal" role="alertdialog" aria-modal="true" aria-labelledby={title} data-game-overlay data-testid="free-techs-prompt" data-armed={armed ? '' : undefined}>
     <div className="alarm-sheet">
       <div className="alarm-crests portraits solo" aria-hidden="true" style={{ ['--pc' as string]: playerInk(from?.id ?? view.me) }}>
@@ -91,7 +91,7 @@ export function FreeTechsPrompt() {
       </div>
       <div className="alarm-title">
         <h1 id={title}>Choose {n} {n === 1 ? 'technology' : 'technologies'}</h1>
-        {captured && <p className="alarm-empire">You captured {captured} from Athens: choose one free technology.</p>}
+        {captured && <p className="alarm-empire">You captured {captured} from Athens: choose one free technology Athens knows.</p>}
         {from && !captured && <p className="alarm-empire">{hidden ? 'An unknown empire' : empireTitle(view, from.team)} shared its learning: every rival gains {free.pending} free {free.pending === 1 ? 'technology' : 'technologies'} of its own choice.</p>}
         {from && !hidden && <p className="alarm-motto">“{FACTION_INFO[from.faction].motto}”</p>}
       </div>
@@ -104,7 +104,7 @@ export function FreeTechsPrompt() {
       <div className="alarm-body">
         <ul className="alarm-facts free-techs-facts">
           <li className="alarm-fact good strong"><Icon name="ui-trend-up" size={12} className="ui-mark" /> They are free: no Science is spent, and they take effect when this turn ends.</li>
-          <li className="alarm-fact neutral">Pick any technology whose prerequisites you have met. Nothing is chosen for you.</li>
+          <li className="alarm-fact neutral">{captured ? 'Pick any technology Athens knows whose prerequisites you have met. Nothing is chosen for you.' : 'Pick any technology whose prerequisites you have met. Nothing is chosen for you.'}</li>
           <li className="alarm-fact neutral">The offer stays until you choose: it is listed under "Next" every turn.</li>
         </ul>
       </div>
@@ -139,6 +139,7 @@ export function FreeTechPicker() {
   const research = view.research;
   const from = free.from !== null ? view.players.find((p) => p.id === free.from) : undefined;
   const hidden = !!from && unmetPlayer(view, from.id);
+  const allowed = free.captured != null && free.choices?.length ? free.choices : null;
   const target = freeTechTarget(view);
   const left = target - chosen.length;
   const cost = (t: TechId) => view.research.catalog.find((o) => o.tech === t)?.cost.total ?? null;
@@ -159,7 +160,7 @@ export function FreeTechPicker() {
       {from && !hidden && <PortraitRoundel faction={from.faction} size={44} color={playerColor(from.id)} />}
       <div>
         <h2 id={title}>Choose {target} free {target === 1 ? 'technology' : 'technologies'}</h2>
-        <p>{free.captured != null ? 'Spoils of a captured Athenian city. ' : from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Choose from any technology whose prerequisites you have met.</p>
+        <p>{allowed ? 'Spoils of a captured Athenian city. Choose a technology Athens knows.' : `${from ? `From ${hidden ? 'an unknown empire’s' : possessive(empireOfPlayer(view, from.id))} broadcast. ` : ''}Choose from any technology whose prerequisites you have met.`}</p>
       </div>
       <div className="ftp-count" role="status" aria-live="polite">
         <span className="ftp-pips" aria-hidden="true">{Array.from({ length: target }, (_, i) => <i key={i} className={i < chosen.length ? 'on' : ''} />)}</span>
@@ -173,21 +174,21 @@ export function FreeTechPicker() {
         return <section key={era} className="ftp-era" aria-label={`${eraName(era)} era`}>
           <h3>{eraName(era)} era <span className="muted">· {era === research.era ? `${research.era_known} of ${research.era_total} known` : `${knownInEra} known · open by branch`}</span></h3>
           <div className="ftp-list">
-            {eraTechs.map(({ tech: t }) => {
-              const state = pickState(research, chosen, t);
+            {eraTechs.map(({ tech: t, researchable }) => {
+              const state = pickState(research, chosen, t, allowed);
               const full = state === 'open' && chosen.length >= target;
               const price = cost(t);
               return <button key={t} className={`ftp-tech ${state}${full ? ' full' : ''}`} aria-pressed={state === 'chosen'} aria-disabled={state === 'known' || state === 'blocked' || full}
                 data-tech={t} data-state={state}
                 title={state === 'known' ? 'Already known' : full ? `You have chosen ${target}: unchoose one first` : undefined}
-                onClick={() => { if (state !== 'known' && state !== 'blocked') setChosen((c) => togglePick(research, c, t, target)); }}>
+                onClick={() => { if (state !== 'known' && state !== 'blocked') setChosen((c) => togglePick(research, c, t, target, allowed)); }}>
                 <span className="ftp-mark" aria-hidden="true">
                   {state === 'chosen' ? <b>{chosen.indexOf(t) + 1}</b> : state === 'known' ? <Icon name="ui-check" size={12} /> : <b>{eraNumeral(era)}</b>}
                 </span>
                 <span className="ftp-name">{TECH_NAME[t]}</span>
                 <span className="ftp-note">
                   {state === 'known' ? 'Known'
-                    : state === 'blocked' ? 'Learn its earlier technologies first'
+                    : state === 'blocked' ? (allowed && researchable ? 'Not known by Athens' : 'Learn its earlier technologies first')
                     : <>{price !== null && <s><Amount n={price} unit="Science" /></s>} free</>}
                 </span>
               </button>;

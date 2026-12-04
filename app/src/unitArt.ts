@@ -92,23 +92,10 @@ export function miniatureImage(kind: UnitKind, faction?: Faction): HTMLImageElem
 }
 
 /**
- * Barbarians' own painted raiders (`barbarian-<slug>`) where one exists (Spearman, Pikeman, Musketman, Archer, Crossbowman,
- * Scout). Any other kind the camps field keeps its ordinary figure on the barbarian base.
+ * Barbarians' own painted raiders (`barbarian-<slug>`) for every kind with a matching painting.
+ * Any other kind keeps its ordinary figure on the barbarian base.
  */
 export const barbarianArtSlug = (kind: UnitKind): string => miniatures.has(`barbarian-${UNIT_ART[kind]}`) ? `barbarian-${UNIT_ART[kind]}` : UNIT_ART[kind];
-
-/**
- * The miniature URL a map draws for a unit: a barbarian's own raider, else the art of its owner's faction. Every map renderer picks unit art through this, never
- * through a seat's colour faction (art review, PR 139).
- */
-export function mapUnitMiniatureUrl(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string | null {
-  return miniatures.get(mapUnitArtSlug(u, factionOf, barbarian)) ?? null;
-}
-
-/** The art slug behind mapUnitMiniatureUrl. */
-function mapUnitArtSlug(u: { kind: UnitKind; owner: number }, factionOf: ReadonlyMap<number, Faction>, barbarian: boolean): string {
-  return barbarian ? barbarianArtSlug(u.kind) : unitArtSlug(u.kind, factionOf.get(u.owner));
-}
 
 /** A barbarian's painted miniature (256 px) once loaded. */
 export function barbarianMiniatureImage(kind: UnitKind): HTMLImageElement | null {
@@ -122,11 +109,12 @@ export function roundelImage(kind: UnitKind, faction: Faction | undefined, color
   const key = `r|${slug}|${color}`;
   if (!images.has(key)) {
     const svg = roundels.get(slug);
-    if (!svg || typeof URL === 'undefined' || typeof Blob === 'undefined') {
+    if (!svg) {
       images.set(key, null);
       return null;
     }
-    return load(key, URL.createObjectURL(new Blob([svg.replace(/currentColor/g, color)], { type: 'image/svg+xml' })));
+    // A data: URL, not a blob: one: the site's Content-Security-Policy allows `img-src 'self' data:` only.
+    return load(key, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/currentColor/g, color))}`);
   }
   return load(key, undefined);
 }

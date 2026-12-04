@@ -37,6 +37,13 @@ pub struct PlayerSetup {
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Hard (experimental): this Hard AI plays the opt-in search stack
+    /// (`legatum_ai::search::SearchConfig::experimental_full`: win plan, joint army tactics and
+    /// the fitted position value), deciding only from its own view. An AI choice, not a rule: it
+    /// changes only which orders the seat submits. Ignored unless the seat is an AI at Hard
+    /// without `search`. Omitted when false, so saves, tapes and hashes are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +131,7 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             },
             PlayerSetup {
                 name: "Player 2".into(),
@@ -132,6 +140,7 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             },
         ];
         // Keep existing seeded rosters stable. Egypt and Rome enter AI seats when explicitly
@@ -149,6 +158,7 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             });
         }
         Self {
@@ -176,6 +186,7 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             })
             .collect();
         Self {
@@ -925,6 +936,10 @@ pub struct Player {
     /// (None for a broadcast), so the prompt names its real source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_techs_captured: Option<CityId>,
+    /// When non-empty, `Action::ChooseFreeTechs` may only pick from this set (technologies Athens
+    /// knew when its city was captured). Empty means unrestricted (e.g. Share the Learning).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub free_techs_pool: BTreeSet<TechId>,
     /// Sparta goal, Honour the Fallen: veterans retired in Agoge cities so far
     /// (`Action::RetireVeteran`). Progress is kept; the goal is done at
     /// `goals::SPARTA_RETIRE_COUNT`.
@@ -1137,6 +1152,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     free_techs_pending: 0,
     free_techs_from: None,
     free_techs_captured: None,
+    free_techs_pool: BTreeSet::new(),
     veterans_retired: 0,
     sakoku_turns: None,
     goal_rule: None,

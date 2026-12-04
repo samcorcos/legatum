@@ -193,8 +193,6 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-item { padding: 14px 0; border-top: 1px solid var(--rule); }
 .diplomacy-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .diplomacy-action span { font-size: 13px; }
-.diplomacy-select { display: flex; gap: 10px; align-items: center; }
-.diplomacy-select select { min-width: 0; flex: 1; padding: 8px; color: var(--ink); background: var(--panel); }
 
 /* Shared badges & victory-track rows */
 .relation-badge { border: 1px solid currentColor; background: transparent; color: var(--good); font-size: 10px; padding: 2px 5px; border-radius: 3px; cursor: pointer; }
@@ -202,16 +200,6 @@ dialog.diplomacy-takeover::backdrop {
 .relation-badge.alliance { color: var(--ink); border-color: var(--control-border); background-color: var(--panel-2); }
 .vp-foot { flex-wrap: wrap; gap: 8px; }
 .vp-foot .link + .link { margin-left: 12px; }
-
-/* Race-row crests open diplomacy. Keep the medallion's footprint so eight empires still fit
-   above the This Turn panel; a ring (not a 32px box) shows they are clickable before hover. */
-.vp-player.icon-btn { width: auto; height: auto; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--rule-2); }
-@media (hover: hover) {
-  .vp-player.icon-btn:hover {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-}
-.vp-player.icon-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ---- Decision-first inbox and empire identity ---- */
 .diplomacy-panel h4.diplomacy-section {
@@ -291,7 +279,6 @@ dialog.diplomacy-takeover::backdrop {
 /* Peace / Alliance / War: an action's consequences sit under its button, costs in red. */
 .diplomacy-action-lines { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }
 .diplomacy-action-lines .for-you-line { margin: 2px 0; line-height: 1.4; }
-.diplomacy-panel .diplomacy-cost { color: var(--bad); font-weight: 600; }
 .diplomacy-panel .diplomacy-protected { font-weight: 600; }
 /* A public betrayal record on the betrayer's row. */
 .diplomacy-panel .betrayal-line { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--bad); }

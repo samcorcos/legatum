@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, sameDiplomaticAction } from '../diplomacy';
+import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, DEAL_GOLD_STEP, DEAL_GPT_STEP, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, MAX_DEAL_GOLD, MAX_DEAL_GPT, offerGoldForecast, offerGptForecast, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -177,8 +177,10 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   const offerKind = action.order.type === 'ProposeTreaty' ? action.order.kind : null;
   const deal = offer ? clampDealGold(gold) : 0;
   const dealGpt = offer ? clampDealGpt(goldPerTurn) : 0;
-  // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent.
-  const short = (deal > 0 && deal > freeGold(view, orders)) || (dealGpt > 0 && dealGpt > freeGpt(view, orders));
+  // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent. It replaces any
+  // queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
+  const rest = withoutOrdersTo(view, orders, otherTeam(view, action.order));
+  const short = (deal > 0 && deal > freeGold(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
   const spends = queued || action.blocked_reason || short ? []
@@ -243,6 +245,7 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
   kinds?: TreatyKind[];
 }) {
   const client = useGame((s) => s.client);
+  const rest = withoutOrdersTo(view, orders, team);
   const mode: DealMode = gold > 0 ? 'pay' : gold < 0 ? 'ask' : 'none';
   const [last, setLast] = useState(50);
   const [note, setNote] = useState<string | null>(null);
@@ -276,13 +279,13 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
     } else if (next === 0) {
       setNote(`They would accept ${treaty} for no Gold now.`);
     } else {
-      const have = freeGold(view, orders);
+      const have = freeGold(view, rest);
       setNote(res.affordable && next <= have
         ? `They would accept ${treaty} for ${next} Gold now.`
         : `They would accept ${treaty} for ${next} Gold now (you have ${have} Gold).`);
     }
   };
-  const forecast = offerGoldForecast(view, gold, orders);
+  const forecast = offerGoldForecast(view, gold, rest);
   const groupId = useId();
 
   const gptMode: DealMode = goldPerTurn > 0 ? 'pay' : goldPerTurn < 0 ? 'ask' : 'none';
@@ -296,7 +299,7 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
     onGptChange(gptSign * a);
   };
   const pickGpt = (m: DealMode) => onGptChange?.(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (gptAmount || lastGpt));
-  const gptForecast = onGptChange ? offerGptForecast(view, goldPerTurn, orders) : null;
+  const gptForecast = onGptChange ? offerGptForecast(view, goldPerTurn, rest) : null;
   const gptGroupId = useId();
 
   return <div className="deal-gold" role="group" aria-labelledby={groupId} data-testid="deal-gold">

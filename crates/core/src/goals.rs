@@ -41,7 +41,7 @@ pub enum GoalRule {
     /// 81 replaced the Heir, whose saved name still loads).
     #[serde(alias = "Heir")]
     Walls,
-    /// Germany: own five Ruhr Foundries (Live).
+    /// Germany: Ruhr Foundry in every city, at least 4 cities (Live).
     Factories,
     /// Celts: a wild camp in every city (Live).
     Wild,
@@ -245,7 +245,10 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
         GoalRule::Sakoku => sakoku_holding(state, p),
         GoalRule::Diwan => diwan_holder(state, p) == Some(p),
         GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
-        GoalRule::Factories => factory_cities(state, p) >= data::GERMANY_GOAL_CITIES,
+        GoalRule::Factories => {
+            let cities = state.cities_of(p).count() as i32;
+            cities >= data::GERMANY_GOAL_CITIES && factory_cities(state, p) == cities
+        }
         GoalRule::Wild => {
             let (with_camp, owned) = wild_camp_cities(state, p);
             owned >= 1 && with_camp == owned
@@ -729,7 +732,8 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         }
         GoalRule::Factories => {
             let factories = factory_cities(state, p);
-            let target = data::GERMANY_GOAL_CITIES;
+            let cities = state.cities_of(p).count() as i32;
+            let target = cities.max(data::GERMANY_GOAL_CITIES);
             (
                 factories,
                 target,

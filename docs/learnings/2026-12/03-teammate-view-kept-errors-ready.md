@@ -1,0 +1,6 @@
+## 2026-12-03: A teammate's diplomacy cleared my "Fix order" marks and my Ready online
+
+- When a teammate adds or changes a diplomatic order, the host (`crates/wasm/src/host/mod.rs`, Orders handler) sends every connected teammate a fresh view for the same turn. `RemoteClient` reports it as neither a resync nor a reset, and the store's last view branch set `errors: [[]], ready: [false]`.
+- Effect: the "Fix order" marks vanished (the player could end the turn with orders the engine drops), and Ready could flip off locally while the host still held it. The host's seats snapshot is deduplicated per connection, so nothing restored Ready when the seats had not changed.
+- Fix (`app/src/store.ts`, `connectRemote` view listener): on a same-game, same-turn view keep `rc.validate(...)` (the host's last validation reply while the orders still match what was sent) and do not touch Ready; the seats snapshot owns it. A new turn always reaches the reset or `applyTurn` branch, which clear both. Tests in `app/src/store.remote.test.ts`.
+- Rule: in online play, within a turn local Ready follows only the host's seats snapshot (and the player's own toggle); a same-turn view message must not reset it. A new turn clears it.

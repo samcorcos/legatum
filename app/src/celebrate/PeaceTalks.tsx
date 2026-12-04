@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { clampDealGold, clampDealGpt, dealsOn, GPT_DEAL_TURNS, offerGoldForecast, offerGptForecast, withDealTerms } from '../deals';
-import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
+import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy, withoutOrdersTo } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { useGame } from '../store';
 import { pendingDecisions } from '../turnFlow';
@@ -180,8 +180,10 @@ function TermsPlate({ view, team, initialGold = 0, close }: { view: PlayerView; 
   const [goldPerTurn, setGoldPerTurn] = useState(0);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === team);
   const peaceAvailable = !!action && !action.blocked_reason;
-  const forecast = offerGoldForecast(view, gold, orders);
-  const gptForecast = offerGptForecast(view, goldPerTurn, orders);
+  // Sending replaces the order already queued to this team (`queueDiplomacy`), so its Gold is free.
+  const rest = withoutOrdersTo(view, orders, team);
+  const forecast = offerGoldForecast(view, gold, rest);
+  const gptForecast = offerGptForecast(view, goldPerTurn, rest);
   const engineBlocked = action?.blocked_reason ?? (!action ? 'Peace is unavailable now.' : null);
   const blocked = engineBlocked ?? forecast?.error ?? gptForecast?.error ?? null;
   const armies = armyLine(view, team);

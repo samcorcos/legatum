@@ -61,11 +61,6 @@ export function buildTracks(
   return rows;
 }
 
-/** The strongest rival (highest progress among other alive teams), or null. */
-export function leadingRival(tracks: TeamTrack[]): TeamTrack | null {
-  return tracks.find((t) => !t.isMine && t.alive) ?? null;
-}
-
 export interface TeamHold {
   team: TeamId;
   turnsHeld: number;
@@ -82,9 +77,4 @@ export function teamHold(standing: Pick<TeamStanding, 'team' | 'victory_hold'>):
   const h = standing.victory_hold;
   if (!h || h.turns_held < 1 || h.turns_needed < 1) return null;
   return { team: standing.team, turnsHeld: h.turns_held, turnsNeeded: h.turns_needed, left: Math.max(0, h.turns_needed - h.turns_held) };
-}
-
-/** Tick marks for a track, one per VP up to the target. */
-export function vpTicks(target: number): number[] {
-  return Array.from({ length: Math.max(0, target - 1) }, (_, i) => (i + 1) / target);
 }

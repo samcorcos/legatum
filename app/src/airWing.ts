@@ -6,9 +6,8 @@ import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange }
 import { distance, hexAt, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { isBarbarian, ownerName } from './barbarians';
-import { empireOfPlayer } from './empires';
 import { pendingAirOrder } from './orders';
-import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, TechId, UnitKind, UnitView } from './types';
+import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -37,26 +36,6 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
     hostile: spots.filter((s) => atWar(view, s.owner) || surprise(s)).map((s) => ({ ...s, surprise: surprise(s) })),
     peaceful: spots.filter((s) => !atWar(view, s.owner) && !surprise(s)),
   };
-}
-
-/** The empire at war with you that could send aircraft near this city, if one is known: a city in the Flight era or later within its era's longest strike (Biplane, Bomber or Stealth Bomber) of the Fighter's cover. Rival hangars are hidden, so this is a warning, not a sighting. */
-function airThreat(view: PlayerView, city: CityView): { empire: string; city: string; tiles: number } | null {
-  // 1-based eras (`PlayerPublic.era`): Biplanes from Flight's era, Bombers from Air Power's, Jet Bombers from Jet Engines', Stealth Bombers from Stealth Technology's.
-  const eraOf = (tech: TechId) => (view.research.catalog.find((t) => t.tech === tech)?.era ?? 0) + 1;
-  const flight = eraOf('Flight'), airPower = eraOf('AirPower'), jets = eraOf('JetEngines'), stealth = eraOf('StealthTechnology');
-  let best: { empire: string; city: string; tiles: number } | null = null;
-  for (const c of view.cities) {
-    if (c.owner === view.me || !atWar(view, c.owner) || !c.visible) continue;
-    const owner = view.players.find((p) => p.id === c.owner);
-    const tiles = distance(c.pos, city.pos);
-    const era = owner?.era ?? 0;
-    const unlimited = era >= stealth && hasUnlimitedAirRange('StealthBomber');
-    const reach = (era >= stealth ? strikeRange('StealthBomber') : era >= jets ? strikeRange('JetBomber') : era >= airPower ? strikeRange('Bomber') : strikeRange('Biplane'))
-      + (view.research.known.includes('StealthTechnology') ? guardRange('StealthFighter') : guardRange('Fighter'));
-    if (!owner || owner.era < flight || (!unlimited && tiles > reach)) continue;
-    if (!best || tiles < best.tiles) best = { empire: empireOfPlayer(view, c.owner), city: c.name, tiles };
-  }
-  return best;
 }
 
 /** What the player answered for the aircraft. `planes`: kept as they are for `turn` only. `asleep`: kept until an enemy comes in reach (any turn). */
@@ -138,14 +117,6 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   return unlimited
     ? 'No enemy unit or city is visible on the map.'
     : `No enemy unit or city is visible within ${range} tiles of ${city.name}.`;
-}
-
-/** The Fighter's guard line: whether enemy air power could reach this city (if known). */
-export function guardNote(view: PlayerView, city: CityView): string {
-  const threat = airThreat(view, city);
-  return threat
-    ? `${threat.empire} (${threat.city}, ${plural(threat.tiles, 'tile')} away) is at War with you and can build Bombers.`
-    : 'No empire at War with you has Bombers within reach. Enemy hangars are hidden, so this may change.';
 }
 
 /** Whether the aircraft still wants an answer this turn: nothing ordered, held or put to sleep (with a target in reach or not). */

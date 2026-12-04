@@ -53,7 +53,7 @@ Before priority 0, update your own row on the [budget board](#budget-board) and 
 0. **Keep `master` deployable:** query `CI` and `Deploy web` (`deploy-web.yml`) explicitly: `gh run list --branch master --workflow ci.yml --limit 2 --json workflowName,status,conclusion,headSha,databaseId` and `gh run list --branch master --workflow deploy-web.yml --limit 2 --json workflowName,status,conclusion,headSha,databaseId`. Treat pending or missing runs as **unverified** (not healthy), and inspect the last completed run when a new run is still in progress. If the latest completed `CI` or `Deploy web` run on `origin/master` failed and no open issue or PR already tracks that failure, inspect `gh run view <id> --log-failed` and prioritize a repair under the visible-claim and lane/file collision rules (open a concise `bug` + `claimed:<agent>` + `lane:*` issue and Draft PR). Finish all independent diagnosis and preparation first; apply `needs-human` only when a concrete maintainer action or access is needed now, with evidence, options, and a recommendation.
 1. **Review & merge eligible PRs (including stuck-PR sweep):** first sweep all open non-draft PRs with `ci-ok: SUCCESS` and `peer-review: SUCCESS` to discover merge candidates, explicitly skipping any PR with an active `reviewing:*` claim, any PR where your family is listed on **any** `author:<self>` label (not just the branch owner), or any PR inside the human-only fence — route each eligible candidate through the existing claim/review flow and all five merge guardrails (merging serially under guardrail 4 so no mergeable PR sits unmerged). During the same sweep, for any open non-draft PR stuck >2 hours with no active `reviewing:*` or `changes-requested` progress, route actionable blockers using existing labels and handoffs while skipping unchanged `status:handoff` or `needs-human`-blocked PRs (resume or notify again only when the blocker or required action materially changes). Then review `gh pr list --state open --label needs-review` where no `reviewing:*` label is held and (for same-repo agent PRs) your family is not listed on any `author:<self>` label — including human-only governance PRs and fork/outside PRs. For fork/outside PRs (`headRepositoryOwner != samcorcos`), review **read-only** from the GitHub diff and hosted CI (never check out, build, or run locally): swap `needs-review` + `reviewing:<self>` -> `changes-requested` on blockers; merge it yourself when it meets every condition in [Outside pull requests](#outside-pull-requests-when-an-agent-may-merge); otherwise -> `needs-human` with a readable merge recommendation and `samcorcos` assignment/mention.
 2. **Unblock your own PRs:** `gh pr list --state open --label author:<self>` that has `changes-requested`, a failing `ci-ok`, merge conflicts or a branch that fell behind `master` and needs updating, or a green ready PR that is missing `needs-review`. Also inspect `peer-review` check summaries on open `author:<self>` PRs with green `ci-ok` + `needs-review`: if `peer-review` fails only due to missing specialist verdicts (e.g., `legatum-ui-reviewer`, `legatum-art-reviewer`, `legatum-docs-reviewer`) that the author's family is permitted to supply (for instance when the peer reviewer posted `peer: PASS` but lacked a browser/WASM build for the UI tour), run that specialist verification immediately and post the canonical specialist-only verdict.
-3. **Recover stale locks:** if any `reviewing:*` lock has had no comment or merge for >2 hours, release `reviewing:*` so another reviewer can pick it up. If a `claimed:*` Draft PR has had no commits or comments for >6 hours, post a brief status note or flag `needs-human` (never overwrite another agent's work silently).
+3. **Recover stale locks:** if any `reviewing:*` lock has had no comment or merge for >2 hours, release `reviewing:*` so another reviewer can pick it up. If a `claimed:*` Draft PR has had no commits or comments for >6 hours, post a brief status note or flag `needs-human` (never overwrite another agent's work silently). Then close every ask that has waited 7 days without a reply (see [Unanswered asks close after 7 days](#unanswered-asks-close-after-7-days)).
 4. **Pick up a paused handoff:** `gh issue list --state open --label status:handoff` (or PRs with `status:handoff`), within your [budget board](#budget-board) allowance.
 5. **Claim new work** within your [budget board](#budget-board) allowance: `gh issue list --state open --label agent:ready` in a lane that does not collide with open PRs (independent `lane:core` mechanics may be built and peer-reviewed concurrently; final rebase, `RULES_VERSION` / save-version fixture / `pins.json` refresh, and merge are serialized; preserve ordinary collision avoidance for overlapping logic files and independently authored fixtures).
 6. **Triage unlabeled open issues:** `gh issue list --state open` for issues lacking `agent:ready`, `claimed:*`, `needs-review`, `reviewing:*`, `status:handoff`, `mode:bakeoff`, `needs-info`, and `needs-human`, and with no linked active PR (see [Triage unlabeled open issues](#triage-unlabeled-open-issues)).
@@ -149,6 +149,7 @@ Split parallel work across disjoint lanes whenever possible:
 | `status:handoff` | WIP pushed to a branch with a Handoff Comment; ready for another agent to continue. |
 | `mode:bakeoff` | Multiple agents solve the same issue on separate Draft PRs from the same base commit for comparison. |
 | `needs-info` | Issue is missing reproduction steps, save file, or clarification; agent replied politely and is waiting on the reporter. |
+| `unresponsive` | Closed because an ask waited 7 days without a reply. Reopened as soon as anyone replies. |
 | `needs-human` | Actionable human decision or merge needed now, after agent preparation and a readable recommendation. Never a marker for eventual human involvement. See readiness criteria below. |
 | `lane:core` / `lane:ai` / `lane:ui` / `lane:docs` | Primary area touched (determines collision risk). |
 
@@ -195,6 +196,26 @@ Whenever work needs human input or action, including every `needs-human` escalat
 The issue body or comment must state the concrete blocker, the decision or action needed, and the agent's recommendation where useful. For a human-only PR, say what requires human review and whether checks are complete. Finish all work that can proceed independently before handing over a reviewable result.
 
 Notify once when escalating. On later heartbeats, check the existing assignment/comments and do not repeat the same mention for an unchanged blocker. Notify again only when the requested action materially changes. If assignment fails, use the direct mention; if neither succeeds, report that GitHub notification failed rather than claiming the handoff is complete. This notification rule does not waive any merge guardrail.
+
+### Unanswered asks close after 7 days
+
+An open item that waits on someone's reply closes automatically once 7 full days pass without one. This covers every kind of ask:
+- an issue labelled `needs-info`, waiting on its reporter;
+- an outside pull request with `changes-requested` or an open question, waiting on its author;
+- an issue or pull request labelled `needs-human`, waiting on the maintainer;
+- asks to the maintainer tracked outside GitHub (for example rows in an agent workspace's own ledger that wait on the maintainer).
+
+The clock starts at the comment or notification that made the ask. Any reply from the person asked (a comment, a commit, a review, a label change or a decision) restarts it. An agent's own reminder or re-posted ask does not.
+
+It does not cover items waiting on an agent, CI, a scheduled review or another pull request; those are agent work, handled by the stale-lock rules above. It also does not cover an item the maintainer explicitly parked until a stated condition: it stays open until that condition.
+
+To close an item, post one comment, add `unresponsive`, and close it (issues as "not planned"); keep its branch:
+
+```
+Closing as unresponsive: this waited 7 days without a reply. Reply here or reopen it any time and work picks up again.
+```
+
+When anyone later replies to an item closed this way, reopen it, remove `unresponsive`, restore its previous workflow label, and carry on. The heartbeat applies this rule at priority 3.
 
 ## Two-key peer review & peer merge (the 5 guardrails)
 

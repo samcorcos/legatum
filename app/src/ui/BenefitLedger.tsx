@@ -22,7 +22,7 @@ export function benefitLine(entry: TechCardUnlock): string {
   if (entry.kind !== 'Effect') return label;
   return label
     .replace(/^Reveals (.+?) on the map(?: · .*)?$/, 'Reveals $1')
-    .replace(/^Farms and Pastures upgrade: .*\(\+1 Food\)$/, 'Farm/Pasture +1 Food')
+    .replace(/^Wheat Farms and Pastures upgrade: .*\(\+1 Food\)$/, 'Wheat Farm/Pasture +1 Food')
     .replace(/^Mines upgrade: .*\(\+1 Production\)$/, 'Mines +1 Production')
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
@@ -46,7 +46,7 @@ function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction
   const units = upgrade ? [upgrade.from, upgrade.to] : entry.upgrades.length === 1 ? [entry.upgrades[0].from, entry.upgrades[0].to] : entry.upgrades.map((u) => u.to);
   const pair = units.length
     ? units.map((unit) => unitCardUrl(unit, faction) ?? itemArtUrl({ kind: 'Unit', unit }, faction, 128))
-    : /^Farms and Pastures upgrade/.test(entry.label)
+    : /^Wheat Farms and Pastures upgrade/.test(entry.label)
       ? [slugUrl('improvement-irrigated-farm', 128), slugUrl('improvement-ranch', 128)]
       : null;
   const resource = entry.icon.startsWith('resource-') ? entry.icon.slice('resource-'.length) : null;

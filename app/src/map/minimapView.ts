@@ -4,7 +4,7 @@
 import { capitalMark } from '../capitalMark';
 import { goalCities } from '../goalCities';
 import type { Hex, PlayerId, PlayerView, Terrain, UnitKind } from '../types';
-import { DIRECTIONS, edgeCorners, fromOffset, hexAt, hexCorner, hexToPixel, neighbor, pixelToHex, tileIndex, toOffset } from '../hex';
+import { DIRECTIONS, edgeCorners, hexAt, hexCorner, hexToPixel, neighbor, tileIndex } from '../hex';
 import { HEX_SIZE, worldBounds } from './render';
 import { CAPITAL_GILT } from './sprites';
 import type { MapStyle } from './style';
@@ -87,8 +87,6 @@ export interface MinimapLayout {
   /** Minimap size in CSS px (the map's aspect ratio, inside the box). */
   w: number;
   h: number;
-  cols: number;
-  rows: number;
 }
 
 /**
@@ -99,7 +97,7 @@ export function minimapLayout(view: Pick<PlayerView, 'width' | 'height'>, maxW: 
   const b = worldBounds(view as PlayerView);
   const ww = b.maxX - b.minX, wh = b.maxY - b.minY;
   const scale = Math.min(maxW / ww, maxH / wh);
-  return { scale, minX: b.minX, minY: b.minY, w: Math.round(ww * scale), h: Math.round(wh * scale), cols: view.width, rows: view.height };
+  return { scale, minX: b.minX, minY: b.minY, w: Math.round(ww * scale), h: Math.round(wh * scale) };
 }
 
 export function worldToMini(l: MinimapLayout, x: number, y: number) {
@@ -108,13 +106,6 @@ export function worldToMini(l: MinimapLayout, x: number, y: number) {
 
 export function miniToWorld(l: MinimapLayout, mx: number, my: number) {
   return { x: mx / l.scale + l.minX, y: my / l.scale + l.minY };
-}
-
-/** The map hex under a minimap point, clamped onto the map (a click on the margin picks the edge tile). */
-export function miniToHex(l: MinimapLayout, mx: number, my: number): Hex {
-  const w = miniToWorld(l, Math.max(0, Math.min(l.w, mx)), Math.max(0, Math.min(l.h, my)));
-  const [c, r] = toOffset(pixelToHex(w.x, w.y, HEX_SIZE));
-  return fromOffset(Math.max(0, Math.min(l.cols - 1, c)), Math.max(0, Math.min(l.rows - 1, r)));
 }
 
 /** The main map's visible area on the minimap, in minimap CSS px (may extend past its edges). */

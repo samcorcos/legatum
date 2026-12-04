@@ -120,14 +120,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(researchFixture('India')), 2);
     await page.locator('.topbar .research-chip').click();
     const research = page.locator('dialog.tech-modal');
-    await expect(research.getByTestId('research-objectives')).toHaveCount(0);
     await expect(research.getByTestId('tech-tree')).toBeVisible();
     await shot(page, size, '90a-research-world-age-none');
     await page.evaluate((view) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       store.setState({ views: s.views!.map((x, i) => (i === s.seat ? view : x)) });
     }, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); }).then(withWorldAges));
-    await expect(research.getByTestId('research-objectives')).toHaveCount(0);
     await expect(research.getByTestId('tech-tree')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '90b-research-world-age-open');

@@ -7,6 +7,7 @@ import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
 import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { eraArt } from './celebrate/eraArt';
+import { techTreeArtUrls } from './ui/techTreeArt';
 import type { PlayerView } from './types';
 
 const AT_ONCE = 4;
@@ -53,6 +54,19 @@ export function warmSmallArt(): void {
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   started = true;
   void warmImages(smallArtUrls());
+}
+
+const treeWarmed = new Set<string>();
+/**
+ * Warm the tech tree's own paintings first, once per people: about sixty files, where the whole small-art set is
+ * several hundred and was still arriving when the tree first opened.
+ */
+export function warmTechTreeArt(view: PlayerView): void {
+  if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  if (!faction || !view.research || treeWarmed.has(faction)) return;
+  treeWarmed.add(faction);
+  void warmImages(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5));
 }
 
 /** Warm the pictures a peace or War plate may show after the game reaches the map. */

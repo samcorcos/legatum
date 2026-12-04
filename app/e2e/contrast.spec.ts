@@ -96,10 +96,16 @@ const GALLERY = `
   <div style="width:300px"><button class="cta"><span class="cta-label">End turn</span><span class="cta-sub">Everything is ready</span></button>
     <button class="cta" disabled><span class="cta-label">End turn</span><span class="cta-sub">Waiting</span></button>
     <button class="cta waiting"><span class="cta-label">Waiting for Bo</span><span class="cta-sub">You are ready</span></button></div>
-  <div style="position:relative;width:640px;height:140px">
-    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b></span><span class="tn-benefit">Workshop</span><span class="tn-foot">12 turns · Available now</span></button>
-    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b></span><span class="tn-foot">Researched</span></button>
-    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b></span><span class="tn-badge">1</span><span class="tn-foot">Researching · 12 turns</span></button>
+  <div style="position:relative;width:850px;height:140px">
+    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b><span class="tn-meta">12 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Workshop</span></span></span></button>
+    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked" style="left:630px;top:0;width:200px;height:126px"><span class="tn-head"><b>Feudalism</b><span class="tn-meta">120 Science</span></span><span class="tn-benefits"><span class="tn-chip"><span>Mill +3 Food</span></span></span></button>
+    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
+  </div>
+  <div style="position:relative;width:850px;height:140px">
+    <button class="tree-node available selected" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Writing</b><span class="tn-meta">8 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Library +3 Science</span></span></span></button>
+    <button class="tree-node known selected" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Currency</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked previewed" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Engineering</b><span class="tn-meta">48 Science</span></span><span class="tn-badge preview">3</span></button>
   </div>`;
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
@@ -189,7 +195,6 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await page.getByRole('button', { name: /^Research/ }).click();
   readings.push(...await auditContrast(page, 'research'));
   await page.locator('.tree-node[data-tech="Irrigation"]').click();
-  await page.getByTestId('research-now').click();
   await expect(page.locator('.tree-node[data-tech="Irrigation"][data-state="researching"]')).toHaveCount(1);
   readings.push(...await auditContrast(page, 'research chosen'));
   await page.getByRole('button', { name: 'Close research', exact: true }).click();

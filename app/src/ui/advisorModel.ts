@@ -235,10 +235,8 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   const title = names.length > 1 ? `Queue research: ${names.join(', then ')}` : names.length ? `Research ${names[0]}` : 'Choose research';
   const steps: AdvisorStep[] = [
     { instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, key: ctx.touch ? undefined : 'T', target: control('research') },
-    { instruction: names[0] ? `Select ${names[0]}, then choose Research.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
-    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: ctx.touch
-      ? `Select ${TECH_NAME[tech]}, then choose Add to queue.`
-      : `Select ${TECH_NAME[tech]}, then choose Add to queue.`, target: control('queueTech', tech) })),
+    { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
+    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[tech]} to queue it next.`, target: control('queueTech', tech) })),
   ];
   return { id: 'research', title, why: order && techs.length ? researchWhy({ type: 'SetResearch', tech: techs[0] }, ctx.view) : RESEARCH_FALLBACK,
     current: ctx.techOpen ? 1 + done : 0, steps };
@@ -364,10 +362,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? 'Queued technologies keep research moving. For a locked technology, review its missing prerequisites before choosing Queue path.' : 'Choose a technology to resume research.',
+      why: queue.length ? 'Queued technologies keep research moving. Clicking a later technology queues everything it needs first.' : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
-        { instruction: ctx.touch ? `Select ${TECH_NAME[nextTech]}, then choose Add to queue.`
-          : `Select ${TECH_NAME[nextTech]}, then choose Add to queue.`, target: control('queueTech', nextTech) }] };
+        { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[nextTech]} to queue it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
   if (pendingQueue?.length && choice?.type === 'SetResearchQueue' && !skipped.includes('research')) {

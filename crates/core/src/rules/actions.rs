@@ -188,12 +188,14 @@ pub fn broadcast_receivers(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
 }
 
 /// Technologies `p` could take as free picks right now: any unknown technology whose direct
-/// prerequisites and E - 2 era foundation are met.
+/// prerequisites and E - 2 era foundation are met, restricted to `free_techs_pool` when set.
 pub fn free_tech_choices(state: &GameState, p: PlayerId) -> Vec<TechId> {
+    let pool = &state.player(p).free_techs_pool;
     TechId::ALL
         .iter()
         .copied()
         .filter(|t| crate::economy::tech_available(state, p, *t))
+        .filter(|t| pool.is_empty() || pool.contains(t))
         .collect()
 }
 
@@ -259,6 +261,9 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
                 }
                 if !chosen.insert(*tech) {
                     return Err(format!("{name} is chosen more than once"));
+                }
+                if !p.free_techs_pool.is_empty() && !p.free_techs_pool.contains(tech) {
+                    return Err(format!("{name} is not among the free technologies offered"));
                 }
                 if !crate::eras::researchable(p, *tech) {
                     let msg = crate::eras::research_blocker(&p.techs, *tech)
@@ -441,6 +446,7 @@ fn broadcast(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
         r.free_techs_pending = r.free_techs_pending.saturating_add(grant);
         r.free_techs_from = Some(player);
         r.free_techs_captured = None;
+        r.free_techs_pool.clear();
         receivers.push(q);
     }
     events.push(Event::SignalBroadcast {
@@ -478,6 +484,23 @@ fn call_the_wild(state: &mut GameState, player: PlayerId, events: &mut Vec<Event
     });
 }
 
+/// Drop already-known techs from `free_techs_pool` and cap/clear any grant that can no longer be
+/// spent so a player never sees a stuck free-tech prompt.
+pub(crate) fn prune_free_techs(p: &mut crate::state::Player) {
+    if !p.free_techs_pool.is_empty() {
+        p.free_techs_pool.retain(|t| !p.techs.contains(t));
+        let remaining = p.free_techs_pool.len().min(usize::from(u8::MAX)) as u8;
+        p.free_techs_pending = p.free_techs_pending.min(remaining);
+    } else if crate::eras::all_researched(&p.techs) {
+        p.free_techs_pending = 0;
+    }
+    if p.free_techs_pending == 0 {
+        p.free_techs_from = None;
+        p.free_techs_captured = None;
+        p.free_techs_pool.clear();
+    }
+}
+
 fn choose_free_techs(
     state: &mut GameState,
     player: PlayerId,
@@ -489,15 +512,8 @@ fn choose_free_techs(
         crate::eras::learn(state, player, *tech, events);
     }
     let p = state.player_mut(player);
-    p.free_techs_pending -= techs.len() as u8;
-    // A grant that can no longer be spent (nothing left to learn) is dropped, never a stuck prompt.
-    if crate::eras::all_researched(&p.techs) {
-        p.free_techs_pending = 0;
-    }
-    if p.free_techs_pending == 0 {
-        p.free_techs_from = None;
-        p.free_techs_captured = None;
-    }
+    p.free_techs_pending = p.free_techs_pending.saturating_sub(techs.len() as u8);
+    prune_free_techs(p);
     events.push(Event::FreeTechsChosen {
         player,
         from,

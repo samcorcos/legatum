@@ -98,7 +98,8 @@ pub struct Metadata {
     pub complete_history: bool,
     pub parent_game_id: Option<String>,
     /// `training` for a game with a Training-mode AI seat (searched battles): it is training
-    /// data, kept out of the coach's "Hard in his seat" and verdict tables. Omitted otherwise.
+    /// data, kept out of the coach's "Hard in his seat" and verdict tables. `experimental` for a
+    /// game with a Hard (experimental) AI seat, which is not shipped Hard either. Omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
 }
@@ -317,14 +318,19 @@ impl Recording {
                 first_turn: state.turn,
                 complete_history: complete,
                 parent_game_id: None,
-                mode: state
-                    .setup
-                    .players
-                    .iter()
-                    .any(|p| {
-                        p.search && !p.is_human && p.difficulty == legatum_core::AiDifficulty::Hard
-                    })
-                    .then(|| "training".to_string()),
+                mode: {
+                    let hard_ai = |p: &&legatum_core::PlayerSetup| {
+                        !p.is_human && p.difficulty == legatum_core::AiDifficulty::Hard
+                    };
+                    let seats = || state.setup.players.iter().filter(hard_ai);
+                    if seats().any(|p| p.search) {
+                        Some("training".to_string())
+                    } else if seats().any(|p| p.experimental) {
+                        Some("experimental".to_string())
+                    } else {
+                        None
+                    }
+                },
             },
             tape: Tape {
                 version: TAPE_VERSION,

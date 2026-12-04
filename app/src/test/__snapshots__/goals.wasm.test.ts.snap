@@ -1073,9 +1073,9 @@ exports[`faction goal WASM behavior > every faction goal view agrees 1`] = `
 exports[`faction goal WASM behavior > every faction goal view agrees 2`] = `
 {
   "done": false,
-  "label": "0 of 5 Ruhr Foundries",
+  "label": "0 of 4 Ruhr Foundries",
   "live": true,
-  "target": 5,
+  "target": 4,
   "value": 0,
 }
 `;

@@ -52,7 +52,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);
     // The Foundry names the Forge's own number, never a bare difference; the Factory says what stays standing.
     expect(sentence('Germany', 'IronWorking')).toContain('Upgrade a Workshop to a Ruhr Foundry in a city of 4 or more: +6 Production. A Forge gives +3 Production');
-    expect(sentence('Germany', 'Industrialization')).toContain('Add a Factory to a Ruhr Foundry city of 6 or more: +5 Production. The city keeps its Ruhr Foundry, and it still counts for Five Ruhr Foundries');
+    expect(sentence('Germany', 'Industrialization')).toContain('Add a Factory to a Ruhr Foundry city of 6 or more: +5 Production. The city keeps its Ruhr Foundry, and it still counts for Ruhr Foundries');
     expect(sentence('Athens', 'Writing')).toEqual(['Build a Lyceum in any city: +6 Science. A Library costs 80 Production and gives +3 Science']);
     expect(sentence('Byzantium', 'Writing')).toEqual(['Build a Library in any city: +3 Science']);
     expect(sentence('India', 'Philosophy')).not.toContain('Build an Academy in any city: +3 Science');
@@ -75,7 +75,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('India', 'ReplaceableParts')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
     // A tech that upgrades an improvement says so, as an effect tile (no item behind it).
     const names = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.name);
-    expect(names('India', 'CropRotation')).toContain('Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
+    expect(names('India', 'CropRotation')).toContain('Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
     expect(names('Byzantium', 'IronWorking')).toContain('Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)');
     // The Mongols never raise Walls (rules 57): their Masonry card keeps its Quarry bonus and leaves Walls out.
     expect(names('Mongols', 'Masonry')).not.toEqual([]);

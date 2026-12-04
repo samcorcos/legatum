@@ -296,11 +296,6 @@
   gap: 2px;
   min-width: 0;
 }
-.fs-terms {
-  margin: 0;
-  font: 400 10.5px/1.2 var(--sans);
-  color: var(--muted);
-}
 
 /* Under the traits: the special unit and building cards, then the goal and its counter. A faction
    with one card puts the goal beside it; with two or three the cards take a row each side by side. */

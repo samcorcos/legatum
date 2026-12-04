@@ -41,7 +41,7 @@ export const AUTOSAVE_SLOTS = 10;
 export const PLAIN_SLOTS = 2;
 /** The single slot older builds wrote, and the fallback when there is no database. */
 export const LEGACY_AUTOSAVE_KEY = 'legatum.autosave.v1';
-/** Slots the player stepped back from ("Load the previous turn"): ids, hidden until a newer save lands. */
+/** Slots the player stepped back from (the crash screen's "Reload on the previous turn" writes them): ids, hidden until a newer save lands. */
 export const SKIPPED_SLOTS_KEY = 'legatum.autosave.skipped.v1';
 const ORDERS_FALLBACK_KEY = 'legatum.autosave.orders.v1';
 export const AUTOSAVE_DB = 'legatum-autosave-v1';
@@ -197,11 +197,6 @@ function readSkipped(): string[] {
   } catch {
     return [];
   }
-}
-
-/** "Load the previous turn": hide this slot so the one before it is the newest. It stays stored. */
-export function skipAutosave(id: string) {
-  try { localStorage.setItem(SKIPPED_SLOTS_KEY, JSON.stringify([...new Set([...readSkipped(), id])])); } catch { /* blocked */ }
 }
 
 const forgetLocal = (key: string) => { try { localStorage.removeItem(key); } catch { /* blocked */ } };

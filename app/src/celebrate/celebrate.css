@@ -111,8 +111,6 @@
 }
 
 .counter-flight-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
-/* A VP delta stays on its score line so it cannot sit on the track below it. */
-.vp-num .celebrate-delta { position: static; display: inline; margin-left: 2px; padding: 0; border: 0; background: transparent; transform: none; font-size: 10px; }
 /* Keep the VP gain below the standing inside its own block; the next objective line stays clear. */
 .race-headline .celebrate-delta { position: static; display: inline-block; margin: 4px 0 0 35px; transform: none; }
 

@@ -4,14 +4,11 @@ import {
   clearUnitOrder,
   describeOrder,
   errorsWhere,
-  hasBuy,
   nextUnitNeedingOrders,
   pendingProduction,
-  pendingResearch,
   pendingUnitOrder,
   removeOrderAt,
-  setProduction,
-  setResearch,
+  setProductionQueue,
   setUnitOrder,
   toggleBuy,
   toggleBuyTile,
@@ -71,24 +68,22 @@ describe('unit orders', () => {
 });
 
 describe('city orders', () => {
-  it('production replaces per city and choosing the current item cancels', () => {
+  it('production replaces per city', () => {
     const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
     const granary = { kind: 'Building', building: 'Granary' } as const;
     let o: Order[] = [];
-    o = setProduction(o, 7, spearman, null);
-    o = setProduction(o, 7, granary, null);
-    o = setProduction(o, 8, spearman, null);
+    o = setProductionQueue(o, 7, [spearman]);
+    o = setProductionQueue(o, 7, [granary]);
+    o = setProductionQueue(o, 8, [spearman]);
     expect(o).toHaveLength(2);
     expect(pendingProduction(o, 7)).toEqual(granary);
-    expect(setProduction(o, 7, spearman, spearman).filter((x) => x.type === 'SetProduction' && x.city === 7)).toHaveLength(0);
   });
 
   it('buy toggles and is at most one per city', () => {
     let o = toggleBuy([], 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(true);
+    expect(o).toEqual([{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }]);
     o = toggleBuy(o, 4, { kind: 'Unit', unit: 'Spearman' });
     o = toggleBuy(o, 3, { kind: 'Unit', unit: 'Spearman' });
-    expect(hasBuy(o, 3)).toBe(false);
     expect(o).toEqual([{ type: 'BuyItem', city: 4, item: { kind: 'Unit', unit: 'Spearman' } }]);
   });
 
@@ -97,7 +92,6 @@ describe('city orders', () => {
     const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
     let o = toggleBuyTile([], 3, tile);
     expect(o).toEqual([{ type: 'BuyTile', city: 3, tile }]);
-    expect(hasBuy(o, 3)).toBe(true);
     expect(pendingTile(o, 3)).toEqual({ type: 'BuyTile', city: 3, tile });
     // Another tile replaces it; an item replaces the tile; the tile replaces an item and a hire.
     o = toggleBuyTile(o, 3, { q: 4, r: 2 });
@@ -112,25 +106,16 @@ describe('city orders', () => {
   });
 
   it('changes production without changing the purchased item or its spending order', () => {
-    const granary = { kind: 'Building', building: 'Granary' } as const;
     const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
     const scout = { kind: 'Unit', unit: 'Scout' } as const;
-    const original: Order[] = [{ type: 'BuyItem', city: 7, item: { kind: 'Unit', unit: 'Spearman' } }, { type: 'BuyItem', city: 8, item: { kind: 'Unit', unit: 'Spearman' } }];
-    const changed = setProduction(original, 7, spearman, granary);
-    expect(changed).toEqual([...original, { type: 'SetProduction', city: 7, item: spearman }]);
-    const replaced = setProduction(changed, 7, scout, granary);
-    expect(replaced).toEqual([...original, { type: 'SetProduction', city: 7, item: scout }]);
-    expect(setProduction(replaced, 7, granary, granary)).toEqual(original);
-    expect(toggleBuy(changed, 7, { kind: 'Unit', unit: 'Spearman' })).toEqual([
-      { type: 'BuyItem', city: 8, item: { kind: 'Unit', unit: 'Spearman' } }, { type: 'SetProduction', city: 7, item: spearman },
+    const original: Order[] = [{ type: 'BuyItem', city: 7, item: spearman }, { type: 'BuyItem', city: 8, item: spearman }];
+    const changed = setProductionQueue(original, 7, [spearman]);
+    expect(changed).toEqual([{ type: 'SetProductionQueue', city: 7, queue: [spearman] }, ...original]);
+    const replaced = setProductionQueue(changed, 7, [scout]);
+    expect(replaced).toEqual([{ type: 'SetProductionQueue', city: 7, queue: [scout] }, ...original]);
+    expect(toggleBuy(replaced, 7, spearman)).toEqual([
+      { type: 'SetProductionQueue', city: 7, queue: [scout] }, { type: 'BuyItem', city: 8, item: spearman },
     ]);
-  });
-
-  it('research: single choice, current tech cancels', () => {
-    let o = setResearch([], 'Currency', null);
-    o = setResearch(o, 'BronzeWorking', null);
-    expect(pendingResearch(o)).toBe('BronzeWorking');
-    expect(setResearch(o, 'Feudalism', 'Feudalism')).toEqual([]);
   });
 
   it('removeOrderAt removes by index', () => {
