@@ -1,6 +1,5 @@
 import type { Faction } from '../types';
 import { itemArtUrl, slugUrl, unlockEntryArt } from '../unlockArt';
-import { resourceArtUrl } from '../icons';
 import { Amount, Amounts } from './Amounts';
 import { signedAmount, type AmountUnit } from './amountParts';
 import { Icon } from './bits';
@@ -49,8 +48,7 @@ function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction
     : /^Wheat Farms and Pastures upgrade/.test(entry.label)
       ? [slugUrl('improvement-irrigated-farm', 128), slugUrl('improvement-ranch', 128)]
       : null;
-  const resource = entry.icon.startsWith('resource-') ? entry.icon.slice('resource-'.length) : null;
-  const art = resource ? resourceArtUrl(resource, 64) : unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 128);
+  const art = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 128);
   return <span className={`era-unlock-art${pair ? ' pair' : ''}`} data-art={entry.kind.toLowerCase()} aria-hidden="true">
     {pair ? pair.map((url, i) => url && <img src={url} key={i} alt="" draggable={false} />)
       : art ? <img src={art} alt="" draggable={false} /> : <Icon name={entry.icon} size={28} />}

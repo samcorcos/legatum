@@ -936,6 +936,7 @@ impl Brain for OpeningBrain {
         view: &PlayerView,
         from_team: legatum_core::TeamId,
         kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
@@ -950,6 +951,7 @@ impl Brain for OpeningBrain {
                 view,
                 from_team,
                 kind,
+                gold_per_turn,
                 max_payer_gold,
                 max_receiver_gold,
             );
@@ -958,7 +960,13 @@ impl Brain for OpeningBrain {
         if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
             return crate::DealSuggestion::Refused;
         }
-        p.suggest_deal_gold(from_team, kind, max_payer_gold, max_receiver_gold)
+        p.suggest_deal_gold(
+            from_team,
+            kind,
+            gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {

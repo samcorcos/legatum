@@ -153,10 +153,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Byzantium/);
 
-    // Backdrop click closes and keeps the choice.
+    // The picker fills the window, so there is no backdrop to click; Close keeps the choice.
     await open();
+    expect(await stage.boundingBox()).toMatchObject({ x: 0, y: 0, width, height });
     await tile(/Mongols/).click();
-    await page.mouse.click(3, 3);
+    await close.click();
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
 

@@ -803,7 +803,7 @@ fn replacement_yields_and_india_food_penalty_precede_consumption() {
         (
             Faction::Athens,
             BuildingKind::Library,
-            Yields::new(16, 5, 1, 8),
+            Yields::new(16, 5, 1, 7),
         ),
         (
             Faction::Athens,

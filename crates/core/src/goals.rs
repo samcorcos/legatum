@@ -69,6 +69,8 @@ pub const SAKOKU_TURNS: i32 = 30;
 pub const SIGNAL_FREE_TECHS: u8 = 3;
 /// Sparta, Honour the Fallen: veterans to retire in an Agoge city.
 pub const SPARTA_RETIRE_COUNT: i32 = 3;
+/// Turns the Celts wait after raising the warbands before they can raise them again.
+pub const WILD_COOLDOWN_TURNS: u32 = 10;
 /// Sparta, Honour the Fallen: the promotion level a retiring veteran needs.
 pub const SPARTA_RETIRE_LEVEL: u8 = 3;
 

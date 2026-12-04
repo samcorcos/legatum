@@ -102,7 +102,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const card = page.locator('.city-panel .production-choice[data-item="b:Market"]');
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('office-city-upkeep')).toHaveText('City upkeep: saves 2 Gold a turn');
+    await expect(card.getByTestId('office-city-upkeep')).toHaveText('City upkeep: saves 3 Gold a turn');
     await parkMouse(page);
     await shot(page, size, '09-office-build-card');
     await card.locator('.tip-trigger, .prod-name, button').first().hover();

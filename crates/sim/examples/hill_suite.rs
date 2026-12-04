@@ -1413,20 +1413,20 @@ mod tests {
         );
         assert_eq!(wide["rivals"][0]["vp"], 0);
         assert_eq!(wide["rivals"][0]["science"], 16);
-        assert_eq!(wide["rivals"][0]["nominal_lyceum_city_base_edge"], 21);
+        assert_eq!(wide["rivals"][0]["nominal_lyceum_city_base_edge"], 14);
         assert!(wide["rivals"][0]["known_land_distance"].is_null());
 
         view.players[1].cities = 2;
         view.players[1].science = 65;
         let tall = science_trace_line(&view, &memory, &[]);
         assert_eq!(tall["rivals"][0]["science"], 65);
-        assert_eq!(tall["rivals"][0]["nominal_lyceum_city_base_edge"], 6);
+        assert_eq!(tall["rivals"][0]["nominal_lyceum_city_base_edge"], 4);
 
         view.players[1].cities = 1;
         view.players[1].science = 2;
         let weak = science_trace_line(&view, &memory, &[]);
         assert_eq!(weak["rivals"][0]["science"], 2);
-        assert_eq!(weak["rivals"][0]["nominal_lyceum_city_base_edge"], 3);
+        assert_eq!(weak["rivals"][0]["nominal_lyceum_city_base_edge"], 2);
 
         view.rule_experiments
             .faction_rules_off

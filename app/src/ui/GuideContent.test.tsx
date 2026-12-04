@@ -28,7 +28,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
-  expect(turns).toContain('Open Diplomacy → Trade to compare Buy and Sell quotes across every met empire at once.');
+  expect(turns).toContain('Quick deals</b> in Diplomacy shows every met empire’s price for each agreement');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -94,7 +94,7 @@ it('names every scoring category and the current-era research queue controls', (
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
   expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
-  expect(controls).toContain('Shift+click researches it first');
+  expect(controls).not.toContain('Shift+click researches');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {

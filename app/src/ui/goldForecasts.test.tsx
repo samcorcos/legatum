@@ -4,10 +4,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { freeGold } from '../deals';
+import { freeGold, offerGoldForecast } from '../deals';
+import { withoutOrdersTo } from '../diplomacy';
 import { GiftControl, giftForecast } from './GiveGold';
 import { buyChoice } from './CityBuy';
-import { DealGold } from './DiplomacyPanel';
 import type { CityView, Order, PlayerView } from '../types';
 
 const breakdown = { total: 400, parts: [['Starting price', 400]] as [string, number][] };
@@ -60,10 +60,11 @@ describe('an offer to a team with an offer queued', () => {
 
   it('does not count the Gold of the offer it replaces', () => {
     const queued: Order[] = [{ type: 'ProposeTreaty', to: 2, kind: 'Alliance', gold: 100 }];
-    act(() => root.render(<DealGold view={view(150)} orders={queued} gold={100} onChange={() => {}} team={2} />));
-    const forecast = container.querySelector('[data-testid=deal-forecast]')!;
-    expect(forecast.textContent).toContain('You have 150 Gold');
-    expect(forecast.getAttribute('role')).toBeNull();
+    // The deal table forecasts from the orders the new offer leaves standing.
+    const v = view(150);
+    const forecast = offerGoldForecast(v, 100, withoutOrdersTo(v, queued, 2))!;
+    expect(forecast.text).toContain('You have 150 Gold');
+    expect(forecast.error).toBeUndefined();
   });
 
   it('a queued gift says what arrives after this turn\'s purchases', () => {

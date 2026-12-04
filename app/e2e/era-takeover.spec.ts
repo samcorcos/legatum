@@ -212,7 +212,8 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await page.keyboard.press('Enter');
     await expect(takeover(page)).toHaveCount(0);
     await expect(page.locator('dialog.tech-modal[open]')).toBeVisible();
-    await expect(page.locator('dialog.tech-modal').getByTestId('era-badge')).toContainText('Classical era');
+    // The tree marks the era you are in: the new one.
+    await expect(page.locator('dialog.tech-modal .tree-era.current .tree-era-head')).toContainText('Classical');
   });
 
   test('the Classical era opens with its film: it fills the screen, Skip is plain to see, any key ends it and leaves the card', async ({ page }) => {

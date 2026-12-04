@@ -101,7 +101,6 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 /* Expanded row. */
 .sl-row-detail td { padding: 0 8px 10px 20px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--panel-3) 45%, var(--panel)); }
 .sl-detail { display: grid; gap: 6px; padding: 4px 6px 2px; }
-.sl-detail-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
 .sl-detail-rule { margin: 0; font: 500 12px/1.35 var(--sans); color: var(--ink); }
 .sl-detail-fine { font-weight: 400; color: var(--muted); }
 .sl-detail-note { margin: 3px 0 0; font: 400 11px/1.35 var(--sans); color: var(--ink-2); }

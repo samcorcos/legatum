@@ -53,8 +53,6 @@ const GALLERY = `
     <button class="btn big quiet" disabled>Quit</button>
   </div></div>
   <div class="cx-group">
-    <span class="vp-label"><button class="relation-badge alliance">Alliance</button>
-      <button class="relation-badge alliance" disabled>Alliance</button></span>
     <button class="btn">Button</button><button class="btn" disabled>Button</button>
     <button class="btn primary">Primary <span class="kbd">P</span></button><button class="btn primary" disabled>Primary <span class="kbd">P</span></button>
     <button class="btn quiet">Quiet</button><button class="btn quiet" disabled>Quiet</button>
@@ -66,7 +64,7 @@ const GALLERY = `
     <span><button class="act primary">Found City <span class="kbd">B</span></button></span>
     <span><button class="act primary" disabled>Found City <span class="kbd">B</span></button></span>
     <span><button class="act primary active">Attack <span class="kbd">A</span></button></span>
-    <span><button class="act">Hold <span class="kbd">F</span></button></span><span><button class="act" disabled>Upgrade <span class="act-sub">80 Gold</span></button></span>
+    <span><button class="act">Hold <span class="kbd">F</span></button></span><span><button class="act" disabled>Upgrade</button></span>
     <span><button class="act active">Ranged</button></span><span><button class="act quiet">Skip <span class="kbd">Space</span></button></span>
     <span><button class="act quiet" disabled>Skip</button></span><span><button class="act danger quiet">Disband</button></span><span><button class="act danger" disabled>Disband</button></span>
   </div>
@@ -129,9 +127,6 @@ test(`${look}: every button variant keeps AA label contrast in every state, disa
   }, GALLERY);
   const readings = await auditContrast(page, 'gallery');
   await report(testInfo, `${look}-gallery`, readings);
-  // Alliance/accepted-call badges use the same paired tokens in Atlas.
-  expect(readings.filter((r) => r.where.includes('.relation-badge.alliance')).map((r) => r.state))
-    .toEqual(expect.arrayContaining(['default', 'hover', 'focus-visible', 'active', 'disabled']));
   // Every variant was measured, disabled ones included.
   expect(readings.filter((r) => r.state === 'disabled').length).toBeGreaterThan(20);
   expect(failures(readings)).toEqual([]);

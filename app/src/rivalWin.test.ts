@@ -27,6 +27,8 @@ describe('rivalWin', () => {
     expect(r).toMatchObject({ team: 1, vp: 8, target: 10, left: 2 });
     expect(rivalLine(v, r)).toMatch(/ are 2 VP from winning\.$/);
     expect(rivalLine(at(1, 10), rivalWin(at(1, 10), 1)!)).toMatch(/ have 10 VP and are holding it\.$/);
+    // Past its target, the line names the VP it has, not the target.
+    expect(rivalLine(at(1, 12), rivalWin(at(1, 12), 1)!)).toMatch(/ have 12 VP and are holding it\.$/);
   });
 
   it('names who is at war with them, you first, and omits the line when nobody is', () => {

@@ -521,6 +521,7 @@ impl Planner<'_> {
         &mut self,
         from_team: TeamId,
         kind: TreatyKind,
+        gold_per_turn: i32,
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> DealSuggestion {
@@ -589,7 +590,7 @@ impl Planner<'_> {
                     respond_by: v.turn + 1,
                     relation_version: 0,
                     gold,
-                    gold_per_turn: 0,
+                    gold_per_turn,
                     consents: Vec::new(),
                     needs: vec![v.team],
                     required_teams: vec![from_team, v.team],
@@ -836,7 +837,7 @@ mod tests {
         let cap = p.truce_cap(); // 33% of 500 = 165
         assert_eq!(cap, 165);
 
-        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500);
         assert_eq!(
             suggestion,
             DealSuggestion::Accepted {
@@ -865,7 +866,7 @@ mod tests {
         // Respects receiver treasury cap when AI has less liquid Gold than truce_cap.
         let mut p2 = planner(&v);
         assert_eq!(
-            p2.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 80),
+            p2.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 80),
             DealSuggestion::Accepted {
                 gold: -80,
                 affordable: true,
@@ -898,7 +899,7 @@ mod tests {
         // tribute = 25% of 500 = 125; AI refuses while pays_us * 2 < 125, so min is 63.
         assert_eq!(p.tribute(enemy), 125);
 
-        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500);
+        let suggestion = p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500);
         let DealSuggestion::Accepted { gold, affordable } = suggestion else {
             panic!("expected Accepted, got {suggestion:?}");
         };
@@ -928,7 +929,7 @@ mod tests {
         // Reports affordable: false when proposer cannot afford the threshold.
         let mut p2 = make_planner();
         assert_eq!(
-            p2.suggest_deal_gold(enemy, TreatyKind::Peace, gold - 1, 500),
+            p2.suggest_deal_gold(enemy, TreatyKind::Peace, 0, gold - 1, 500),
             DealSuggestion::Accepted {
                 gold,
                 affordable: false,
@@ -945,7 +946,7 @@ mod tests {
         let mut p = planner(&v);
         assert!(!p.wants_peace(enemy));
         assert_eq!(
-            p.suggest_deal_gold(enemy, TreatyKind::Peace, 500, 500),
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
             DealSuggestion::Refused
         );
     }
@@ -980,12 +981,23 @@ mod tests {
         let mut p = planner(&v);
         assert!(!p.borders_threat(other, Threat::Open));
         assert_eq!(
-            p.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            p.suggest_deal_gold(other, TreatyKind::OpenBorders, 0, 500, 500),
             DealSuggestion::Accepted {
                 gold: 1,
                 affordable: true,
             }
         );
+
+        // Gold a turn already in the offer counts toward the price: the proposer paying 1 Gold a
+        // turn needs less lump Gold, so the quote and the live answer agree on mixed offers.
+        let DealSuggestion::Accepted { gold: with_gpt, .. } =
+            p.suggest_deal_gold(other, TreatyKind::OpenBorders, 1, 500, 500)
+        else {
+            panic!("Open Borders with Gold a turn should still be acceptable");
+        };
+        // 1 Gold a turn (worth 8 lump Gold to the AI) covers the 1 Gold price; the AI does not
+        // hand Gold back on top, so the lump price drops to nothing.
+        assert_eq!(with_gpt, 0);
 
         // Threatening neighbour (military unit next to our city) -> Refused at any Gold.
         let mut s_threat = peace_state();
@@ -1000,7 +1012,7 @@ mod tests {
         let mut p_threat = planner(&v_threat);
         assert!(p_threat.borders_threat(other, Threat::Open));
         assert_eq!(
-            p_threat.suggest_deal_gold(other, TreatyKind::OpenBorders, 500, 500),
+            p_threat.suggest_deal_gold(other, TreatyKind::OpenBorders, 0, 500, 500),
             DealSuggestion::Refused
         );
     }
@@ -1112,7 +1124,7 @@ mod tests {
 
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
-        let suggestion = brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 500, 500);
+        let suggestion = brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 0, 500, 500);
         let DealSuggestion::Accepted { gold, affordable } = suggestion else {
             panic!("expected Accepted, got {suggestion:?}");
         };
@@ -1160,7 +1172,7 @@ mod tests {
             ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
         let DealSuggestion::Accepted {
             gold: gold_alone, ..
-        } = brain.suggest_deal_gold(&v_alone, TeamId(1), TreatyKind::Alliance, 999, 500)
+        } = brain.suggest_deal_gold(&v_alone, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
             panic!("expected Alliance quote without competing offer");
         };
@@ -1172,7 +1184,7 @@ mod tests {
         let DealSuggestion::Accepted {
             gold: gold_competing,
             ..
-        } = brain.suggest_deal_gold(&v_competing, TeamId(1), TreatyKind::Alliance, 999, 500)
+        } = brain.suggest_deal_gold(&v_competing, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
             panic!("expected Alliance quote with competing offer");
         };
@@ -1241,7 +1253,7 @@ mod tests {
 
         let opening = make_opening();
         assert_eq!(
-            opening.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500),
+            opening.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
             DealSuggestion::Refused,
             "rushing opening strips accepted Alliances so quote must return Refused"
         );
@@ -1299,7 +1311,7 @@ mod tests {
         let brain =
             ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
         let DealSuggestion::Accepted { gold, .. } =
-            brain.suggest_deal_gold(&v_ai_betrayed, TeamId(1), TreatyKind::Alliance, 999, 500)
+            brain.suggest_deal_gold(&v_ai_betrayed, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
             panic!("AI must still quote incoming Alliance when AI betrayed the sender");
         };
@@ -1337,6 +1349,7 @@ mod tests {
                 &player_view(&s_dup, PlayerId(0)),
                 TeamId(1),
                 TreatyKind::Alliance,
+                0,
                 999,
                 500
             ),
@@ -1364,6 +1377,7 @@ mod tests {
                 &v_sender_betrayed,
                 TeamId(1),
                 TreatyKind::Alliance,
+                0,
                 999,
                 500
             ),
@@ -1412,7 +1426,7 @@ mod tests {
             AiDifficulty::Easy,
         );
         assert_eq!(
-            brain_lapsed.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500),
+            brain_lapsed.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
             DealSuggestion::NoAnswer,
             "Easy quote must return NoAnswer when seeded lapse drops the response order"
         );
@@ -1443,7 +1457,7 @@ mod tests {
             AiDifficulty::Easy,
         );
         let DealSuggestion::Accepted { gold, .. } =
-            brain_kept.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 999, 500)
+            brain_kept.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
             panic!("Easy quote must return Accepted on a non-lapsed seed");
         };

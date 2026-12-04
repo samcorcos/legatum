@@ -6,11 +6,11 @@ import './GoldStepper.css';
 
 /**
  * `value` is the box's text, so a caller may let it be empty or out of range and say why beside it
- * (Give Gold), or clamp it as it changes (the offer field). The steppers move by `step` within
+ * (Give Gold), or keep its own text and clamp a typed amount (the offer field). The steppers move by `step` within
  * `min`..`max`.
  */
-export function GoldStepper({ value, onChange, min = 1, max, step = 10, label }: {
-  value: string; onChange: (text: string) => void; min?: number; max: number; step?: number; label: string;
+export function GoldStepper({ value, onChange, onBlur, min = 1, max, step = 10, label }: {
+  value: string; onChange: (text: string) => void; onBlur?: () => void; min?: number; max: number; step?: number; label: string;
 }) {
   const n = Number(value);
   const at = Number.isFinite(n) && value.trim() !== '' ? Math.trunc(n) : min;
@@ -18,7 +18,7 @@ export function GoldStepper({ value, onChange, min = 1, max, step = 10, label }:
   return <span className="gold-stepper">
     <button type="button" className="gold-step" aria-label={`${step} Gold less`} disabled={at <= min} onClick={() => move(-step)}>−</button>
     <input type="number" inputMode="numeric" min={min} max={Math.max(min, max)} step={step} value={value} aria-label={label}
-      onChange={(e) => onChange(e.target.value)} />
+      onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
     <button type="button" className="gold-step" aria-label={`${step} Gold more`} disabled={at >= max} onClick={() => move(step)}>+</button>
     <Icon name="yield-gold" size={14} color={YIELD_COLORS.gold} />
   </span>;
