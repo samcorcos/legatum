@@ -87,4 +87,4 @@ Each source is a transparent square PNG master. The B (ink-and-wash) masters car
 
 > Transparent square PNG game-map art master. Draw the subject as an engraved atlas landmark embedded into the ground across one or two adjoining hexes: fine sepia contours, controlled cross-hatching, muted watercolor wash, readable at small map zoom, and terrain visible around and through the landmark. Serious historical atlas style with a warm parchment-compatible palette. Isolated art with genuine transparent background. No buildings, people, hex outline, frame, cast shadow, sticker, text, labels or UI.
 
-The mobile portrait comparison sheet shows the painted card vignette and map landmark side by side for every wonder. The app serves the 512 px A art to the tile card and discovery notice and the 128 px B art to the strategic map.
+The mobile portrait comparison sheet shows the painted card vignette and map landmark side by side for every wonder. The app serves the 512 px A art to the tile card and discovery notice, the 512 px B art (`-b-512.png`) to the strategic map, and 128 px B derivatives (`-b-128.png`) to compact UI thumbnails.

@@ -94,3 +94,34 @@ it('every painted improvement\'s opaque pixels stay inside ART_SPAN_W x ART_SPAN
     expect(spanH, `${file} height span`).toBeLessThanOrEqual(ART_SPAN_H);
   }
 });
+
+it('painted improvements fade in their own ground tone with no pale deckle rim', async () => {
+  const { alphaOf } = await import('../test/pngAlpha');
+  const { readdirSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const dir = resolve(__dirname, '../assets/improvements');
+  const masters = readdirSync(dir).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png') && !f.endsWith('-128.png'));
+  for (const file of masters) {
+    const { width, height, alpha, rgba } = alphaOf(resolve(dir, file));
+    const opaque = (x: number, y: number) => x >= 0 && x < width && y >= 0 && y < height && alpha[y * width + x] >= 180;
+    let rimSum = 0, rimN = 0, intSum = 0, intN = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!opaque(x, y)) continue;
+        // A pixel is on the opaque rim if any pixel within radius 6 is non-opaque.
+        let isRim = false;
+        for (let dy = -6; dy <= 6 && !isRim; dy += 3) {
+          for (let dx = -6; dx <= 6; dx += 3) {
+            if (!opaque(x + dx, y + dy)) { isRim = true; break; }
+          }
+        }
+        const o = (y * width + x) * 4;
+        const lum = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+        if (isRim) { rimSum += lum; rimN++; } else { intSum += lum; intN++; }
+      }
+    }
+    const rimMean = rimSum / Math.max(1, rimN);
+    const intMean = intSum / Math.max(1, intN);
+    expect(rimMean - intMean, `${file} rim (${rimMean.toFixed(1)}) vs interior (${intMean.toFixed(1)})`).toBeLessThanOrEqual(20);
+  }
+});

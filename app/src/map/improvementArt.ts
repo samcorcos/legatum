@@ -182,6 +182,58 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
+let unitScratch: HTMLCanvasElement | null = null;
+
+/** Draw an improvement with a softly feathered elliptical pocket under a resting unit counter (no hard box cutout). */
+function drawFeatheredUnderUnit(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  ax: number,
+  ay: number,
+  drawSize: number,
+  tileX: number,
+  tileY: number,
+  f: { x: number; y: number; w: number; h: number },
+  dpr: number,
+): void {
+  const px = Math.max(2, Math.ceil(drawSize * dpr));
+  unitScratch ??= document.createElement('canvas');
+  if (unitScratch.width !== px || unitScratch.height !== px) {
+    unitScratch.width = px;
+    unitScratch.height = px;
+  }
+  const g = unitScratch.getContext('2d');
+  if (!g) {
+    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+    return;
+  }
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, px, px);
+  g.scale(dpr, dpr);
+  g.drawImage(img, 0, 0, drawSize, drawSize);
+  // Elliptical radial gradient centred on the unit counter's footprint in improvement-local coords.
+  const cx = tileX + f.x + f.w / 2 - (ax - drawSize / 2);
+  const cy = tileY + f.y + f.h / 2 - (ay - drawSize / 2);
+  const rx = Math.max(1, f.w * 0.56);
+  const ry = Math.max(1, f.h * 0.56);
+  g.globalCompositeOperation = 'destination-out';
+  g.translate(cx, cy);
+  g.scale(rx, ry);
+  const grad = g.createRadialGradient(0, 0, 0.45, 0, 0, 1.15);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, 1.15, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  ctx.drawImage(unitScratch, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+}
+
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
   const r = HEX_SIZE * cam.zoom;
@@ -213,15 +265,12 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
     const n = units.get(i) ?? 0;
-    if (n) {
+    if (n && typeof document !== 'undefined') {
       const f = counterFootprint(r, n, cities.has(i));
-      ctx.beginPath();
-      ctx.rect(x - size, y - size, size * 2, size * 2);
-      if (typeof ctx.roundRect === 'function') ctx.roundRect(x + f.x, y + f.y, f.w, f.h, f.r);
-      else ctx.rect(x + f.x, y + f.y, f.w, f.h);
-      ctx.clip('evenodd');
+      drawFeatheredUnderUnit(ctx, img, ax, ay, drawSize, x, y, f, dpr);
+    } else {
+      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     }
-    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
       ctx.fillStyle = 'rgba(42, 22, 16, 0.34)';
