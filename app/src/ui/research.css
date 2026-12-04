@@ -197,11 +197,12 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-plan li small { margin-left: 6px; color: var(--ink-2); }
 .tree-action { flex: none; border-top: 1px solid var(--rule-2); padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; font: 12px/1.4 var(--sans); }
 .tree-action .btn { width: 100%; white-space: normal; min-height: 40px; }
+.tree-action:empty { display: none; }
 /* Short windows: a status and one button share a row, giving the details above more room. */
 @media (max-height: 700px) {
   .tree-action { padding-block: 8px; }
   .tree-action:has(> b):not(:has(.btn + .btn)) { flex-direction: row; align-items: center; }
-  .tree-action:has(> b) > b { flex: 1; }
+  .tree-action:has(> b) > b { flex: 1; white-space: nowrap; }
   .tree-action:has(> b) .btn { width: auto; min-height: 34px; }
 }
 .tree-note { flex: none; padding: 5px 24px; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
