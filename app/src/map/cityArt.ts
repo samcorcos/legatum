@@ -142,28 +142,26 @@ export function isBuildingConstantinopleWalls(view: PlayerView, c: CityView): bo
     || (c.owner === view.me && c.detail?.producing?.kind === 'Building' && c.detail.producing.building === 'WallsOfConstantinople');
 }
 
-/** Shared wall ring / footings stem resolver used by both `TerrainCache` and moment animations (`cityRing`). */
-export function resolveWallRing(era: number, bastion: boolean, constantinople: boolean, building: boolean): string | null {
-  if (building) {
-    if (constantinople && (has('constantinople-walls-footings', 128) || has('constantinople-walls-footings', 512))) {
-      return 'constantinople-walls-footings';
-    }
-    return footingsStem(era, bastion);
-  }
-  if (constantinople && (has('constantinople-walls', 128) || has('constantinople-walls', 512))) {
-    return 'constantinople-walls';
-  }
-  return wallStem(era, bastion);
+/** Shared wall ring / footings stem resolver used by both the terrain cache and moment animations. */
+export function resolveWallRing(era: number, bastion: boolean, constantinople: boolean, building: boolean, tier?: CityTier): string | null {
+  const dedicated = 'constantinople-walls' + (building ? '-footings' : '');
+  const base = constantinople && (has(dedicated, 128) || has(dedicated, 512))
+    ? dedicated
+    : building ? footingsStem(era, bastion) : wallStem(era, bastion);
+  if (!base || !tier) return base;
+  const sized = `${base}-${tier}`;
+  return has(sized, 128) || has(sized, 512) ? sized : base;
 }
 
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
 export function cityRing(view: PlayerView, c: CityView): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
   const bastion = owner?.faction === 'Switzerland';
-  if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false);
+  const tier = cityTier(c.population);
+  if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false, tier);
   const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
   if (!wallSite) return null;
-  return resolveWallRing(ringEraOf(1), bastion, isBuildingConstantinopleWalls(view, c), true);
+  return resolveWallRing(ringEraOf(1), bastion, isBuildingConstantinopleWalls(view, c), true, tier);
 }
 
 /** Shared far-zoom mark for a tier (not era-specific). */
