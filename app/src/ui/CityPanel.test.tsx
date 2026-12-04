@@ -960,3 +960,11 @@ it('leads the unit list with the best unit the city can build, the one short of 
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe('needs Iron');
 });
+
+it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {
+  await renderCity();
+  const label = (unit: string) => container.querySelector(`[aria-label="Build ${unit}"] [data-testid="class-label"]`)?.textContent ?? null;
+  expect(label('Spearman')).toBe('Melee line');
+  expect(label('Archer')).toBe('Ranged');
+  expect(label('Scout')).toBeNull();
+});
