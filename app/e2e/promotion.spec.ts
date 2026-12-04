@@ -50,18 +50,18 @@ test('the unit panel shows level, XP and promoted strength; enemies show their l
   await select(page, setup.pikeman);
   const rank = page.locator('.unit-panel .up-rank');
   await expect(rank).toContainText('Level 3 · +30%');
-  await expect(rank).toContainText('102/150 XP');
+  await expect(rank).toContainText('102/150 Experience');
   await expect(rank.locator('.rank-insignia g')).toHaveCount(3);
   // Pikeman base 32 (the Medieval step of the era curve), +30%: 32 * 130 / 100 = 41 (rounded down).
   await expect(page.locator('.unit-panel .up-stat', { hasText: 'Strength' }).locator('b')).toHaveText('41');
 
   await select(page, setup.archer);
-  await expect(page.locator('.unit-panel .up-rank')).toContainText('49/90 XP');
+  await expect(page.locator('.unit-panel .up-rank')).toContainText('49/90 Experience');
   await expect(page.locator('.unit-panel .up-stat', { has: page.locator('.lbl', { hasText: /^Ranged$/ }) }).locator('b')).toContainText('18');
 
   await select(page, setup.enemy);
   await expect(page.locator('.unit-panel .up-rank')).toHaveText(/Level 2 · \+20%/);
-  await expect(page.locator('.unit-panel .up-rank')).not.toContainText('XP');
+  await expect(page.locator('.unit-panel .up-rank')).not.toContainText('Experience');
 });
 
 test('the combat forecast shows each side\'s promotion as its own line', async ({ page }) => {

@@ -20,6 +20,8 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bXP\b/, reason: 'gamer abbreviation; the game says experience (2026-12-04)', instead: '"experience" ("12/30 Experience" in a stat)', source: true },
+  { pattern: /\bmovement points?\b|\bmove cost\b/i, reason: 'the game counts moves (2026-12-04)', instead: '"moves", "costs 2 moves"', source: true },
   { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
   { pattern: /\b(?:no|without|takes? no) retaliation\b/i, reason: 'gamer jargon a new player does not know (plain-language review, 2026-12-04)', instead: '"the target can\'t hit back"', source: true },
   { pattern: /\bcan't hit back and do\b/i, reason: 'wrong subject: the targets do not deal the damage (UI review, 2026-12-04)', instead: 'two sentences, the attacker as subject', source: true },

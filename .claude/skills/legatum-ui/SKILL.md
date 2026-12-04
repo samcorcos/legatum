@@ -231,6 +231,8 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | Buy a city | Byzantium's instant end-of-turn purchase of a bordering rival's non-capital city ("Buy <City> (N Gold)", "The Gold goes to <Seller>.") | bid, escrow, overbid, bribe |
 | melee units | the Melee line class (Warrior, Spearman and their upgrades); "Melee line" in the class name | foot soldiers, infantry as a class (a copy test bans "foot soldier"; plain-language review 2026-11-25) |
 | level | a unit's promotion level ("level 4 or higher") | rank, promotion tier |
+| experience | what a unit earns in fights toward its next level ("12/30 Experience", "gain experience 50% faster") | XP (copy lint) |
+| moves | a unit's movement per turn and a tile's cost ("Moves per turn", "Costs 2 moves") | movement points, move cost (copy lint) |
 | next to | a neighbouring tile ("an enemy next to the city") | adjacent (copy lint) |
 | can't hit back | a ranged or air attack takes no damage in return | no retaliation, without retaliation (copy lint) |
 | room for the new unit | a free tile in or next to the city where a finished unit appears | spawn tile (copy lint) |

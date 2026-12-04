@@ -216,7 +216,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
         </Tip>
-        <Tip content={`Movement points per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
+        <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
           <b>
             {unit.moves_left}/{unit.max_moves}
@@ -360,11 +360,11 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
   const next = unit.xp_next ?? null;
   const elite = level === 6 || next !== null && level === 5;
   const p = RULES.promotion;
-  const rule = `Each fight it survives earns XP: more against stronger enemies and double that for a kill, plus ${p.meleeXp} for melee or ${p.rangedXp} for ranged fire, plus ${p.initiatorXp} for attacking (at most ${p.unitFightCap}). Fights with barbarians give XP only until the first promotion, at ${p.xp[0]} XP. Attacking a city earns ${p.cityAttackXp}, and the attack that breaks it ${p.cityDefeatedXp}. Each level adds ${STRENGTH_PERCENT}% to the unit's strength (melee and ranged), up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}. Spartan military units start at level 1 and earn XP ${p.spartaXpPercent - 100}% faster. Upgrades keep promotions. Aircraft earn XP the same way from strikes and interceptions, and keep it when they rebase.`;
-  const progress = !own ? null : next !== null ? `${next - unit.xp!} XP to level ${level + 1}.` : `${unit.xp} XP. Maximum level.`;
+  const rule = `Each fight it survives earns experience: more against stronger enemies and double that for a kill, plus ${p.meleeXp} for melee or ${p.rangedXp} for ranged fire, plus ${p.initiatorXp} for attacking (at most ${p.unitFightCap}). Fights with barbarians give experience only until the first promotion, at ${p.xp[0]} experience. Attacking a city earns ${p.cityAttackXp}, and the attack that breaks it ${p.cityDefeatedXp}. Each level adds ${STRENGTH_PERCENT}% to the unit's strength (melee and ranged), up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}. Spartan military units start at level 1 and earn experience ${p.spartaXpPercent - 100}% faster. Upgrades keep promotions. Aircraft earn experience the same way from strikes and interceptions, and keep it when they rebase.`;
+  const progress = !own ? null : next !== null ? `${next - unit.xp!} more experience to reach level ${level + 1}.` : `${unit.xp} experience. Maximum level.`;
   const topRank = isTopRank(faction, level);
   const name = topRank && faction === 'Sparta' ? 'Spartan Veteran' : topRank ? 'Veteran' : level ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : 'Not promoted';
-  const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} XP` : `${unit.xp} XP · max level` : '';
+  const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} Experience` : `${unit.xp} Experience · max level` : '';
   const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {progress}</p><p>{rule}</p></>;
   if (inline) return <Tip as="span" className="up-rank-inline" content={tip}>{name}{detail && ` · ${detail}`}</Tip>;
   return (
