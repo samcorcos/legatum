@@ -70,7 +70,7 @@ export function GameMenu() {
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
     ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
   const onlineConnected = useGame((s) => s.net?.conn === 'open');
-  const archivedSeconds = useMemo(() => archivePlaySeconds(client?.archive?.()), [client, turn]);
+  const archivedSeconds = useMemo(() => client?.kind === 'remote' ? 0 : archivePlaySeconds(client?.archive?.()), [client, turn]);
   useEffect(() => {
     if (kind === 'remote' && !onlineKey) {
       setActiveSeconds(0);

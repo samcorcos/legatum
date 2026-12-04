@@ -61,14 +61,15 @@ function readPlaySeconds(storage: Storage, key: string) {
   return Number.isSafeInteger(total) && total >= 0 ? total : 0;
 }
 
-export function savedOnlinePlaySeconds(key: string) {
+function savedOnlinePlaySeconds(key: string) {
   try { return readPlaySeconds(window.localStorage, key); } catch { return 0; }
 }
 
 export function startActivePlayClock(onlineKey?: string) {
   const now = () => performance.now();
   let playing = !onlineKey;
-  const clock = new ActivePlayClock(playing && document.hasFocus() && !document.hidden);
+  const visible = () => document.visibilityState === 'visible';
+  const clock = new ActivePlayClock(playing && visible() && document.hasFocus());
   const sessionId = playSessionId();
   activeSession = { clock, sessionId, online: onlineKey !== undefined };
   let saved = onlineKey ? savedOnlinePlaySeconds(onlineKey) : 0;
@@ -87,9 +88,12 @@ export function startActivePlayClock(onlineKey?: string) {
     } catch { /* Keep the unpersisted time on the running clock. */ }
   };
   const input = () => { if (playing) clock.input(now()); };
-  const focus = () => clock.setFocused(playing && !document.hidden && document.hasFocus(), now());
+  const focus = () => clock.setFocused(playing && visible(), now());
   const blur = () => { clock.setFocused(false, now()); persist(); };
-  const visibility = () => document.hidden ? blur() : focus();
+  const visibility = () => {
+    if (visible()) clock.setFocused(playing && document.hasFocus(), now());
+    else blur();
+  };
   for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input'] as const) window.addEventListener(type, input, { passive: true });
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
@@ -97,7 +101,7 @@ export function startActivePlayClock(onlineKey?: string) {
   const saveTimer = onlineKey ? window.setInterval(persist, 30_000) : undefined;
   if (onlineKey) {
     window.addEventListener('pagehide', blur);
-    window.addEventListener('pageshow', focus);
+    window.addEventListener('pageshow', visibility);
   }
   return {
     sessionId,
@@ -105,7 +109,7 @@ export function startActivePlayClock(onlineKey?: string) {
     setPlaying(enabled: boolean) {
       if (playing === enabled) return;
       playing = enabled;
-      if (enabled) focus();
+      if (enabled) visibility();
       else blur();
     },
     dispose() {
@@ -116,9 +120,8 @@ export function startActivePlayClock(onlineKey?: string) {
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', blur);
-      window.removeEventListener('pageshow', focus);
-      // Solo's existing turn bookkeeping can outlive the menu during a screen transition.
-      if (onlineKey && activeSession?.clock === clock) activeSession = null;
+      window.removeEventListener('pageshow', visibility);
+      if (activeSession?.clock === clock) activeSession = null;
     },
   };
 }
