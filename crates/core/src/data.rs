@@ -939,7 +939,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
-            ("Units can equip Siege: it covers Walls level I", Siege),
+            ("Units can equip Siege: full damage to Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
         IronWorking => &[
@@ -952,7 +952,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Feudalism => &[("Phalangites can upgrade to Pikemen", Other)],
         Machinery => &[
             ("Composite Archers can upgrade to Crossbowmen", Other),
-            ("Siege covers Walls up to level II", Siege),
+            ("Siege: full damage to Walls up to level II", Siege),
             ("+1 Production per Workshop family", Production),
             (
                 "Can build Lumber Mills on Forest (+1 Production)",
@@ -972,7 +972,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Metallurgy => &[
             ("Knights can upgrade to Cuirassiers", HorseUpgrade),
-            ("Siege covers Walls up to level III", Siege),
+            ("Siege: full damage to Walls up to level III", Siege),
         ],
         MilitaryEngineering => &[("Upgrade Gold costs -50%", Other)],
         PrintingPress => &[

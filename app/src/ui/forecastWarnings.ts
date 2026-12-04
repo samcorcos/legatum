@@ -218,22 +218,25 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
  * has Siege. An Industrial or later land unit has Siege built in at its own era tier. `siegeTier` is the viewer's own siege tier (core `data::siege_tier`), so the hint to buy Siege is shown only to a
  * player who knows Mathematics. Null when the target has no Walls.
  */
-/** The tech whose Siege covers the next Walls level, keyed by the level bought Siege covers now. */
+/** The tech whose Siege reaches the next Walls level, keyed by the level bought Siege covers now. */
 const NEXT_SIEGE_TECH: Record<number, string> = { 1: 'Machinery', 2: 'Metallurgy' };
 
 export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: string, siegeTier: number, dealt = 0): { text: string; tone: 'good' | 'plain' } | null {
   const w = f.walls;
   if (!w) return null;
   const level = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][w.tier] ?? String(w.tier);
-  const cover = `Siege covers up to level ${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][w.covered] ?? String(w.covered)}`;
+  const coveredLevel = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][w.covered] ?? String(w.covered);
   const damage = w.percent >= 100 ? 'full damage' : `${w.percent}% damage`;
   // Bought Siege still short of these Walls: name the tech that covers the next level.
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
-  const next = nextTech ? ` ${nextTech} covers level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
+  const next = nextTech ? ` ${nextTech} reaches level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
   // The before → after sits in the defender's Walls row; this line keeps only the chance to break them.
   const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) > 0 ? ` ${w.break_chance}% chance to break them.` : '';
-  if (w.covered > 0) return { text: `Walls ${level}: ${w.built_in ? 'built-in ' : ''}${cover}, so ${damage} to ${cityName}'s Walls.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+  const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
+  if (w.covered > 0) return { text: w.percent >= 100
+    ? `Walls ${level}: ${siege} does full damage to ${cityName}'s Walls.${bar}`
+    : `Walls ${level}: ${siege} does full damage only up to level ${coveredLevel}, so ${damage} to ${cityName}'s Walls.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;
   return {
     text: `Walls ${level} take this hit at half damage${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
