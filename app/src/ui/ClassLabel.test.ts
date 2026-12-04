@@ -6,8 +6,8 @@ it('names the class and what it beats for each side of the triangle', () => {
   expect(classWord('Knight')).toBe('Mounted');
   expect(classWord('Pikeman')).toBe('Melee line');
   expect(classWord('Settler')).toBeNull();
-  expect(classSentence('Arquebusier')).toMatch(/^Ranged\. Shoots the melee line/);
-  expect(classSentence('Pikeman')).toMatch(/^Melee line\. Holds off mounted units/);
+  expect(classSentence('Arquebusier')).toBe('Ranged. Beats the melee line; weak to mounted units.');
+  expect(classSentence('Pikeman')).toBe('Melee line. Beats mounted units; weak to ranged units.');
   expect(classSentence('Tank')).toMatch(/No class bonuses/);
   expect(classSentence('Scout')).toBeNull();
 });

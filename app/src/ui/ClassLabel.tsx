@@ -1,6 +1,5 @@
-import { attacksInMelee, CLASS_NAME, RULES, unitClass, unitEraTier, unitStatsFor } from '../data';
-import type { Faction, UnitKind } from '../types';
-import { unitMatchup } from './unlockCardModel';
+import { CLASS_NAME, RULES, unitClass, unitEraTier } from '../data';
+import type { UnitClass, UnitKind } from '../types';
 
 /** The unit's class word ("Ranged"), or null for Scouts and civilians. */
 export const classWord = (kind: UnitKind): string | null => {
@@ -8,14 +7,20 @@ export const classWord = (kind: UnitKind): string | null => {
   return cls ? CLASS_NAME[cls] : null;
 };
 
-/** The class and what it beats, one sentence for a production tooltip: "Ranged. Shoots the melee line from range ...". */
-export function classSentence(kind: UnitKind, faction?: Faction): string | null {
+/** The triangle in card words: what each class beats and is weak to. Bonus numbers live in How to Play. */
+const LINE: Partial<Record<UnitClass, string>> = {
+  Melee: 'Beats mounted units; weak to ranged units.',
+  Ranged: 'Beats the melee line; weak to mounted units.',
+  Mounted: 'Beats ranged units; weak to the melee line.',
+};
+
+/** The class and its matchup, one short line for a build card's tooltip: "Ranged. Beats the melee line; weak to mounted units." */
+export function classSentence(kind: UnitKind): string | null {
   const cls = unitClass(kind);
   if (!cls) return null;
-  // A mounted unit that also shoots (the Keshig): its arrows fight as ranged.
-  const bow = !!faction && unitStatsFor(faction, kind).ranged > 0 && attacksInMelee(kind);
-  const matchup = unitMatchup(cls, bow, unitEraTier(kind) >= RULES.triangleEndsAtEraTier);
-  return matchup ? `${CLASS_NAME[cls]}. ${matchup.line}` : null;
+  // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`).
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. No class bonuses from the World War era.`;
+  return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
 }
 
 /** The class as a small tracked label under a unit's name, so a list of units reads by role (Melee line, Ranged, Mounted). */

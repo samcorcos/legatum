@@ -46,7 +46,7 @@ for (const size of SIZES) {
     await page.screenshot({ path: path.join(SHOTS, `list-${size.width}x${size.height}.png`), animations: 'disabled' });
     await ranged.locator('.prod').hover();
     const tip = page.locator('[role="tooltip"]:not([hidden])');
-    await expect(tip).toContainText('Ranged. Shoots the melee line');
+    await expect(tip).toContainText('Ranged. Beats the melee line; weak to mounted units.');
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SHOTS, `tooltip-${size.width}x${size.height}.png`), animations: 'disabled' });
   });
