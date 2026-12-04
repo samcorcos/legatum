@@ -2408,7 +2408,7 @@ export const useGame = create<State>((set, get) => {
           if (seq === turnSeq) observerStepping = false;
           if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
           stopObserverPlayback();
-          set({ error: `Could not resolve turn: ${String(e)}` });
+          set({ error: `Could not end the turn: ${String(e)}` });
         });
         return;
       }
@@ -2417,7 +2417,7 @@ export const useGame = create<State>((set, get) => {
         result = client.endTurn({});
       } catch (e) {
         stopObserverPlayback();
-        set({ error: `Could not resolve turn: ${String(e)}` });
+        set({ error: `Could not end the turn: ${String(e)}` });
         return;
       }
       const nextView = readObserverView(client, observer.perspective);

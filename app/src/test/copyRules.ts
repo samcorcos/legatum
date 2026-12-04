@@ -22,6 +22,8 @@ export interface CopyRule {
 export const BANNED: CopyRule[] = [
   { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
   { pattern: /\b(?:no|without|takes? no) retaliation\b/i, reason: 'gamer jargon a new player does not know (plain-language review, 2026-12-04)', instead: '"the target can\'t hit back"', source: true },
+  { pattern: /\bcan't hit back and do\b/i, reason: 'wrong subject: the targets do not deal the damage (UI review, 2026-12-04)', instead: 'two sentences, the attacker as subject', source: true },
+  { pattern: /\bresolve turn\b|\bresolves after\b/i, reason: 'engine-speak (plain-language review, 2026-12-04)', instead: '"end the turn" / "happens after"', source: true },
   { pattern: /\bmeeting engagement\b/i, reason: 'military jargon (plain-language review, 2026-12-04)', instead: '"Both units were moving and met head-on"', source: true },
   { pattern: /\bat this boundary\b|\boutstanding proposal\b|\bthis pair\b/i, reason: 'engine-speak for offers (plain-language review, 2026-12-04)', instead: '"You already have an open offer with them"', source: true },
   { pattern: /\badjacent\b/i, reason: 'formal word; players say "next to" (plain-language review, 2026-12-04)', instead: '"next to"' },

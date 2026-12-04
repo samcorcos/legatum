@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(
             plane_hp(&next, plane),
             Some(100),
-            "the target took no damage back"
+            "the attacker took no damage"
         );
         assert!(
             next.units
@@ -1185,7 +1185,7 @@ mod tests {
         assert_eq!(
             plane_hp(&next, mine),
             Some(100),
-            "the target took no damage back"
+            "the attacker took no damage"
         );
         assert!(
             events

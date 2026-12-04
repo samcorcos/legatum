@@ -118,7 +118,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
     : state.kind === 'ready'
-      ? (fighter ? "Strike a target that can't hit back (its own strength, no city bonus), or stay on guard to intercept. A Fighter that strikes does not intercept this turn." : `Strike a target that can't hit back, with +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
+      ? (fighter ? "Strike: the target can't hit back (its own strength, no city bonus). Or stay on guard to intercept. A Fighter that strikes does not intercept this turn." : `Strike: the target can't hit back, and the strike gets +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
       : state.kind === 'guard'
         ? (asleep ? `Waiting on guard: it intercepts enemy air strikes and wakes when an enemy is within ${range} tiles.`
           : heldNow ? `On guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city${plane.kind === 'StealthFighter' ? ', Stealth Bombers included' : ', except a Stealth Bomber’s strike'}.`

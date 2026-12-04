@@ -2771,7 +2771,7 @@ mod tests {
             // "From where?": each shot names the shooter's tile.
             let shooter = if *attacker == a { hex(3, 3) } else { hex(5, 3) };
             assert_eq!(*attacker_at, Some(shooter));
-            assert_eq!(*damage_to_attacker, 0, "the target took no damage back");
+            assert_eq!(*damage_to_attacker, 0, "the attacker took no damage");
             // Both computed from full-HP snapshot strengths.
             assert_eq!(attacker_strength.total, 15);
             assert_eq!(defender_strength.total, 8);
@@ -2951,7 +2951,7 @@ mod tests {
         apply_fights(&mut s, &[later], &mut events);
         assert_eq!(
             s.units[&attackers[0]].hp, 93,
-            "later stage takes no damage back"
+            "later stage attacker takes no damage"
         );
     }
 

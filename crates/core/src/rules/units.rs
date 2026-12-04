@@ -789,7 +789,7 @@ fn check_automation(
             || !super::movement::can_step(moves, u.max_moves, cost)
         {
             return Err(
-                "auto-explore route must start next to the unit and fit this turn's moves".into(),
+                "auto-explore route must move one tile at a time without revisiting and fit this turn's moves".into(),
             );
         }
         // Adjacent routes must use the mover's same border/egress rule. Checking

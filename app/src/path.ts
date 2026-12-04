@@ -273,7 +273,7 @@ export function routeRiskText(view: PlayerView, risk: RouteRisk): string {
   const empire = owner ? empireOfPlayer(view, owner.id) : null;
   const whose = risk.unit.owner === view.me ? 'your' : empire ? (empire.endsWith('s') ? `${empire}'` : `${empire}'s`) : "an ally's";
   const Whose = `${whose[0].toUpperCase()}${whose.slice(1)}`;
-  const kind = risk.unit.military ? 'military units' : 'civilian units';
+  const kind = risk.unit.military ? 'military units' : 'civilians';
   if (risk.destination) return `${Whose} ${name} is already on that tile. Two ${kind} can't share a tile, so this unit stops next to it.`;
   if (risk.reserved && risk.persistent && !risk.detour) return `${Whose} ${name} is stopping on this tile this turn, so this unit waits behind it.`;
   if (risk.reserved) return risk.detour
