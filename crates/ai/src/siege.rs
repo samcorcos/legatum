@@ -705,11 +705,17 @@ mod tests {
                 assert_eq!(moved.hp, 100);
             }
             let (next, _) = legatum_core::resolve_turn(&next, &tape[1]);
-            assert_eq!(
-                next.units.contains_key(&UnitId(97)),
-                weight > 0,
-                "the Phalangite survives the recorded reply only with the arrival price"
-            );
+            let survivor = next.units.get(&UnitId(97));
+            if weight > 0 {
+                assert_eq!(survivor.map(|unit| unit.hp), Some(100));
+            } else {
+                // The flatter curve leaves the exposed unit alive after the recorded
+                // reply. It still takes damage that the protected approach avoids.
+                assert!(
+                    survivor.is_none_or(|unit| unit.hp < 100),
+                    "the recorded reply damages the isolated Phalangite: {survivor:?}"
+                );
+            }
         }
     }
 

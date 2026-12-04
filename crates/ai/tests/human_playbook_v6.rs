@@ -114,8 +114,10 @@ fn veteran_infantry_take_an_unguarded_city_without_waiting_for_archers() {
     }
     visibility::update_explored(&mut s);
     let city = s.city_at(at(12, 8)).unwrap().id;
-    // A mature, unwalled city is still a viable target for two healthy veterans.
-    s.cities.get_mut(&city).unwrap().population = 5;
+    // A damaged, unwalled city is a viable target for two healthy veterans.
+    let target = s.cities.get_mut(&city).unwrap();
+    target.population = 5;
+    target.hp = 140;
     // The same small force must wait at a walled target.
     let mut walled = s.clone();
     walled

@@ -10,6 +10,11 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
+## Rules 92: flat 20% military strength growth (2026-12-04)
+
+The three mixed AI tapes were regenerated. The fixed-order city strike tape first changes
+at turn 102. All four runner digests change. All 61 scenario state hashes stay the same.
+
 ## Rules 89: an attack never walks away from its target (2026-12-04)
 
 `LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` kept all three mixed-AI tapes, every fixed-order replay

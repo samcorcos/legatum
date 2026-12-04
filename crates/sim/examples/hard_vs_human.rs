@@ -1938,6 +1938,7 @@ mod tests {
         // Tech prerequisite branches & rolling two-era foundation (rules 84: #441) shift this fixed tape so the seat survives to T100 with 0 VP (`vp_t100: 0`, no win).
         // Balance batch (rules 87: #731) raises T100 VP to 2 with no win.
         // A melee winner taking a retreating defender's tile (rules 91) leaves three cities at T50 and T62 and no VP at T100.
+        // Flat era strength (rules 92, #819) wins by elimination on turn 136.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1946,9 +1947,9 @@ mod tests {
                 "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": false,
-                "win_turn": null,
-                "win_type": null,
+                "win": true,
+                "win_turn": 136,
+                "win_type": "elimination",
             })
         );
     }

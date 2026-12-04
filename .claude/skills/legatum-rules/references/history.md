@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 92 (2026-12-04).** The base military strength curve compounds by 20% each era (#819). Industrial Cavalry drops from 79 to 53 strength and the Future melee line drops from 161 to 86. Existing class bonuses, city modifiers and Siege rules still apply. Save shape is unchanged.
+
 **Rules 91 (2026-12-04).** A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in with 0 moves left (`rules/movement.rs` step 5, the departing enemy is a dependency like a departing friend; `combat.md`). If the defender's step fails, it holds the tile and the attacker stays. Before 91 the attacker stayed put unless it killed. Version-90 saves are refused like any other mismatched version.
 
 **Rules 90 (2026-12-04).** A peaceful unit or city still blocks a path where it did before, and an attacker can take a legal detour around it. Only a hostile occupant on a closer tile can trigger the hold added in Rules 89 (`movement.rs::next_step`). Save shape is unchanged.

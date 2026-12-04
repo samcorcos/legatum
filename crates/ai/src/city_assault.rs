@@ -779,7 +779,7 @@ mod tests {
             .unit(1, ME, UnitKind::Rifleman, Hex::new(9, 8))
             .unit(2, ME, UnitKind::Rifleman, Hex::new(10, 7))
             .unit_hp(50, ENEMY, UnitKind::Spearman, CITY, 5)
-            .unit_hp(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8), 65)
+            .unit_hp(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8), 55)
             .build();
         view.cities[0].hp = 0;
         let mut p = planner(&view);
