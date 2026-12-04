@@ -1021,12 +1021,32 @@ impl Host {
                 kind,
                 gold_per_turn,
             } => {
-                // Always the sender's own offer; a human or unknown `to` is "not acceptable".
-                if (to.0 as usize) >= game.session.state.players.len() {
-                    return Err(format!("no player {}", to.0));
-                }
-                let quote =
-                    crate::suggest_deal(&game.session, seat.player, to, kind, gold_per_turn);
+                // Bind the offer to this connection's seat. Use that seat's view to check
+                // contact and the same living AI representative the Diplomacy screen uses.
+                let from = seat.player;
+                let view = game.view(from);
+                let eligible = !view.finished
+                    && view.players.iter().any(|p| p.id == from && p.alive)
+                    && view.players.iter().find(|p| p.id == to).is_some_and(|p| {
+                        if !view.diplomacy.met.contains(&p.team) {
+                            return false;
+                        }
+                        let mut living =
+                            view.players.iter().filter(|q| q.team == p.team && q.alive);
+                        living.next().is_some_and(|q| q.id == to && !q.is_human)
+                            && living.all(|q| !q.is_human)
+                    });
+                let quote = if eligible {
+                    crate::suggest_deal(&game.session, from, to, kind, gold_per_turn)
+                } else {
+                    // Identical to an ordinary refusal, including for unknown player IDs.
+                    crate::DealSuggestionJson {
+                        acceptable: false,
+                        gold: 0,
+                        affordable: false,
+                        no_answer: false,
+                    }
+                };
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });
             }
             ClientMessage::MapPing { hex } => {
@@ -2281,8 +2301,17 @@ mod tests {
 
     #[test]
     fn a_deal_quote_answers_with_the_local_engine_quote_and_changes_nothing() {
-        use legatum_core::diplomacy::TreatyKind;
+        use legatum_core::{TeamId, diplomacy::TreatyKind};
         let mut host = two_seat_host();
+        let game = host.game.as_mut().unwrap();
+        let ai = PlayerId(2);
+        let team = game.session.state.team_of(ai);
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), team);
         let (a, receiver) = peer(&mut host);
         join_as(&mut host, a, 0, "Ada");
         let welcome = drain(&receiver)
@@ -2290,16 +2319,6 @@ mod tests {
             .find(|m| m["type"] == "welcome")
             .unwrap();
         assert_eq!(welcome["deal_quotes"], true);
-        let ai = {
-            let game = host.game.as_ref().unwrap();
-            game.session
-                .state
-                .players
-                .iter()
-                .find(|p| game.session.brain(p.id).is_some())
-                .map(|p| p.id)
-                .unwrap()
-        };
         let (hash, save) = {
             let game = host.game.as_ref().unwrap();
             (game.session.state.hash(), game.session.save_json())
@@ -2332,13 +2351,90 @@ mod tests {
         let game = host.game.as_ref().unwrap();
         assert_eq!(game.session.state.hash(), hash);
         assert_eq!(game.session.save_json(), save);
-        let bad = ClientMessage::DealQuote {
-            req_id: serde_json::json!(8),
-            to: PlayerId(200),
-            kind: TreatyKind::Peace,
-            gold_per_turn: 0,
+    }
+
+    #[test]
+    fn deal_quotes_use_the_requesting_seats_contact_and_ai_representative() {
+        use legatum_core::{PlayerView, TeamId, diplomacy::TreatyKind};
+
+        struct Quote;
+        impl legatum_ai::Brain for Quote {
+            fn plan(&mut self, _: &PlayerView) -> Vec<Order> {
+                Vec::new()
+            }
+
+            fn suggest_deal_gold(
+                &self,
+                _: &PlayerView,
+                from: TeamId,
+                _: TreatyKind,
+                gold_per_turn: i32,
+                _: i32,
+                _: i32,
+            ) -> legatum_ai::DealSuggestion {
+                legatum_ai::DealSuggestion::Accepted {
+                    gold: 10 * i32::from(from.0) + gold_per_turn,
+                    affordable: true,
+                }
+            }
+        }
+
+        let mut setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
+        setup.players[1].team = TeamId(6);
+        setup.players[3].team = TeamId(1);
+        setup.players[4].team = TeamId(0);
+        setup.players.pop();
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        let game = host.game.as_mut().unwrap();
+        let diplomacy = game.session.state.diplomacy.as_mut().unwrap();
+        diplomacy.contacts.as_mut().unwrap().clear();
+        diplomacy.meet(TeamId(6), TeamId(0));
+        diplomacy.meet(TeamId(6), TeamId(1));
+        for id in [2, 3, 4] {
+            game.session.replace_brain(PlayerId(id), Box::new(Quote));
+        }
+
+        let (local, local_messages) = peer(&mut host);
+        let (sender, guest_messages) = outbox::channel();
+        let guest = host.connect(sender, false).unwrap();
+        join_as(&mut host, local, 0, "Ada");
+        join_as(&mut host, guest, 1, "Grace");
+        drain(&local_messages);
+        drain(&guest_messages);
+
+        let mut ask = |connection, inbox, to| {
+            host.message(
+                connection,
+                ClientMessage::DealQuote {
+                    req_id: serde_json::json!(9),
+                    to: PlayerId(to),
+                    kind: TreatyKind::Alliance,
+                    gold_per_turn: 3,
+                },
+            )
+            .unwrap();
+            let answer = drain(inbox)
+                .into_iter()
+                .find(|m| m["type"] == "deal_quote")
+                .unwrap();
+            assert_eq!(answer["req_id"], 9);
+            answer["quote"].clone()
         };
-        assert!(host.message(a, bad).is_err());
+        assert_eq!(
+            ask(guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 63, "affordable": true})
+        );
+        let refused = serde_json::json!({"acceptable": false, "gold": 0, "affordable": false});
+        assert_eq!(ask(local, &local_messages, 2), refused, "unmet by caller");
+        for (target, reason) in [
+            (0, "human"),
+            (3, "other AI teammate"),
+            (4, "mixed team"),
+            (200, "unknown"),
+        ] {
+            assert_eq!(ask(guest, &guest_messages, target), refused, "{reason}");
+        }
     }
 
     #[test]
