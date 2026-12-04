@@ -168,7 +168,7 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   // The figure's centre sits a little above the hex centre so the base falls under the counter's footing.
   const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
   const ring = MINI.ring;
-  const shadedStone = mixInk(stone, 0.3);
+  const shadedStone = mixInk(stone, 0.46);
   const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
   g.beginPath(); g.ellipse(cx + 1, baseY + 1.6, baseRx + 3 + ring, baseRy + 2.4 + ring * 0.4, 0, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
   // The owner's colour as a firm ring, inked outside and in.
