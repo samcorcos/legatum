@@ -25,6 +25,7 @@ fn setup(seed: u64, w: i32, h: i32, players: usize) -> GameSetup {
                 is_human: i == 0,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             })
             .collect(),
         turn_limit: Some(150),

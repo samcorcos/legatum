@@ -116,13 +116,8 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       for (const c of hardClips) {
         const cb = c.el.getBoundingClientRect();
         const s = getComputedStyle(c.el);
-        // Relation badges have a transparent 5px hit target outside their painted inset frame.
-        // Judge the visible frame, while still catching a genuinely clipped badge label.
-        const badge = el.matches('.relation-badge') ? getComputedStyle(el) : null;
-        const top = b.top + (badge?.borderTopColor === 'rgba(0, 0, 0, 0)' ? parseFloat(badge.borderTopWidth) : 0);
-        const bottom = b.bottom - (badge?.borderBottomColor === 'rgba(0, 0, 0, 0)' ? parseFloat(badge.borderBottomWidth) : 0);
         const cutX = s.overflowX !== 'visible' && (b.left < cb.left - TOL || b.right > cb.right + TOL);
-        const cutY = s.overflowY !== 'visible' && (top < cb.top - TOL || bottom > cb.bottom + TOL);
+        const cutY = s.overflowY !== 'visible' && (b.top < cb.top - TOL || b.bottom > cb.bottom + TOL);
         // Entirely hidden elements (e.g. collapsed accordions using overflow) are not "cut".
         const inside = b.right > cb.left && b.left < cb.right && b.bottom > cb.top && b.top < cb.bottom;
         if ((cutX || cutY) && inside) {

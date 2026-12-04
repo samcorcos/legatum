@@ -10,6 +10,8 @@
 // copies, plus 64 px far marks).
 import { K } from './grid';
 import { makeCanvas, ctx2d, rnd, type AnyCanvas } from './noise';
+import { loadGroundArt } from './groundTerrain';
+import { loadTerrainLibrary } from './forest';
 
 export const TERRAIN_VARIANTS = ['current', 's2'] as const;
 export type TerrainVariant = (typeof TERRAIN_VARIANTS)[number];
@@ -30,9 +32,12 @@ export function setOrganic(on: boolean) { organic = on; }
 type Kind = 'Forest' | 'Hills' | 'Mountains';
 const DIR: Record<Kind, string> = { Forest: 'forests', Hills: 'hills', Mountains: 'mountains' };
 const FILES: Record<Kind, string[]> = {
-  Forest: ['forest-mixed-01', 'forest-mixed-02', 'forest-mixed-03', 'forest-tundra-conifers'],
-  Hills: ['downs-01', 'downs-02', 'downs-03', 'downs-04'],
-  Mountains: ['mountain-01', 'mountain-02', 'mountain-03', 'mountain-04'],
+  Forest: ['forest-mixed-01', 'forest-mixed-02', 'forest-mixed-03', 'forest-tundra-conifers',
+    'wood-conifer', 'wood-broadleaf', 'wood-mixed', 'wood-sparse', 'wood-scrub', 'wood-upland'],
+  Hills: ['downs-01', 'downs-02', 'downs-03', 'downs-04',
+    'downs-long', 'downs-rocky', 'downs-twin', 'downs-dry', 'downs-ridge', 'downs-knoll'],
+  Mountains: ['mountain-01', 'mountain-02', 'mountain-03', 'mountain-04', 'ridge-lone', 'ridge-left', 'ridge-double', 'ridge-triple', 'ridge-right', 'ridge-foothill',
+    'ridge-bed-01', 'ridge-bed-02', 'ridge-bed-03', 'ridge-bed-04'],
 };
 const FAR_FILES: Record<Kind, string> = { Forest: 'forest', Hills: 'downs', Mountains: 'mountain' };
 
@@ -68,6 +73,7 @@ const HILL_FIRM = '#c4ab80';
 
 /** Load the sprites the active variant needs. A no-op for `current`; await it before the first map draw. */
 export async function loadTerrainSprites(): Promise<void> {
+  await Promise.all([loadGroundArt(), loadTerrainLibrary()]);
   if (getTerrainVariant() === 'current') return;
   const jobs: Promise<void>[] = [];
   for (const kind of Object.keys(FILES) as Kind[]) {
@@ -77,7 +83,8 @@ export async function loadTerrainSprites(): Promise<void> {
           sprites.set(`${kind}:${idx}:${size}`, kind === 'Hills' && wantsOrganic() ? firmer(img) : img);
         }));
       }
-      jobs.push(load(`${base()}far/${FAR_FILES[kind]}-${idx + 1}.png`).then((img) => { sprites.set(`${kind}:${idx}:far`, img); }));
+      // The new near pieces collapse to the established four bold marks at far zoom.
+      jobs.push(load(`${base()}far/${FAR_FILES[kind]}-${idx % 4 + 1}.png`).then((img) => { sprites.set(`${kind}:${idx}:far`, img); }));
     });
   }
   await Promise.all(jobs);

@@ -82,7 +82,6 @@
 .advisor-count { flex-basis: 100%; color: var(--ink-2); font-size: 10px; }
 .advisor-ring.map-target { border: 0; border-radius: 0; box-shadow: none; color: var(--gilt); }
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
-dialog.tech-modal:has(.advisor-ring) .research-queue-cta .btn.primary { color: var(--ink); background: transparent; border-color: var(--rule-2); box-shadow: none; clip-path: none; }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
 @media (max-width: 600px) { .advisor-card { top: var(--story-top, 76px); left: var(--story-left, 8px); transform: none; } }

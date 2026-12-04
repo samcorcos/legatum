@@ -46,7 +46,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     return client;
   }
   function click(text: string) {
-    const scope = container.querySelector('[data-testid="war-takeover"], [data-testid="peace-talks"]') ?? container;
+    const scope = container.querySelector('[data-testid="war-takeover"], [data-testid="peace-talks"], [data-testid="deal-table"]') ?? container;
     const button = [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent)?.startsWith(text));
     expect(button).toBeDefined();
     act(() => button!.click());
@@ -73,8 +73,8 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
   it('delivers a peace offer and accepts it with visible guarantee dates', async () => {
     const client = await start();
     client.endTurn({ 0: [{ type: 'DeclareWar', against: 1 }] }); refresh(client);
-    click('Offer Peace');
-    click('Send terms to');
+    click('Make a deal');
+    click('Propose deal');
     const sent = useGame.getState().orders[0];
     expect(client.validate(0, sent)).toEqual([]);
     client.endTurn({ 0: sent }); refresh(client, 1);
@@ -114,12 +114,12 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.load(coreFixture(state));
     useGame.setState({ client, humans: [0, 1], views: [client.view(0), client.view(1)], seat: 0,
       orders: [[], []], errors: [[], []], ready: [false, false], diplomacyOpen: true, diplomacyTeam: 1 });
-    act(() => root.render(<><VpTrack /><DiplomacyPanel /></>));
-    const offer = [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.getAttribute('aria-label') === 'Offer Alliance')!;
-    expect(offer.querySelector('.cost-chip')).toBeNull();
-    expect(container.textContent).toContain(`Upkeep ${upkeep} Gold/turn`);
+    act(() => root.render(<><VpTrack /><DiplomacyPanel /><PeaceTalks /></>));
+    click('Make a deal');
+    click('Alliance');
+    expect(container.querySelector('[data-testid="deal-table"]')!.textContent).toContain(`Upkeep ${upkeep} Gold/turn`);
     expect(container.textContent).not.toContain('Net income');
-    click('Offer Alliance');
+    click('Propose deal');
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.textContent).toContain('India offers an Alliance');
     expect(container.querySelector('.offer-for-you')!.textContent).toContain(`Upkeep ${upkeep} Gold/turn`);
@@ -136,6 +136,6 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.querySelector('.betrayal-line')?.textContent).toMatch(/^\s*Broke an alliance on turn \d+: your team won't ally until turn \d+\s*$/);
     refresh(client);
-    expect([...container.querySelectorAll('.diplomacy-unavailable')].map((p) => p.textContent).join(' ')).toMatch(/Offer Alliance\. .+ won't ally with .+ until turn \d+: betrayed on turn \d+/);
+    expect([...container.querySelectorAll('.diplomacy-unavailable')].map((p) => p.textContent).join(' ')).toMatch(/Not now: Alliance\. .+ won't ally with .+ until turn \d+: betrayed on turn \d+/);
   });
 });

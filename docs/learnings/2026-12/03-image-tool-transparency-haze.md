@@ -1,0 +1,5 @@
+## 2026-12-03: painted cutouts come out cleaner on plain white than with the image tool's transparency
+
+- Cause: asked for a transparent PNG, the built-in image generation tool returned a sheet whose "empty" background was a semi-opaque grey-white haze (alpha about 3 to 200, no fully transparent pixel) with cream wash smudges, and a pale rim round every painted tree. Over green or dark map ground the rims and haze showed as halos.
+- Evidence: the first conifer sheet for the terrain primitive library (three tries, all hazy). Regenerated on a plain flat white background and keyed by colour distance from the sheet's border median, unmixing the soft edge colour, the same trees scattered at 36 px on green and dark ground showed no halos.
+- What changed: `tools/art/terrain_library_assets.py` keys white-background sheets itself and checks every sprite for transparent corners and an empty margin (LANCZOS ringing leaves alpha 1 to 3 at the 64 px edge, so it zeroes alpha below 4). For painted sprites with soft watercolour edges, prompt for a plain white background, not transparency.

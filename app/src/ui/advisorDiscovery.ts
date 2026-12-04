@@ -202,24 +202,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
-      const instruction = canQuote
-        ? (peaceOnly
-            ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, open Offer Peace, then use What would it take? to check their price.`
-                : `Click ${rivalName} in the right sidebar, open Offer Peace, then use What would it take? to check their price.`)
-            : (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then use What would it take? to check their price.`
-                : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
-        : (peaceOnly
-            ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`
-                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`)
-            : (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold a turn terms.`));
+      const instruction = ctx.touch
+        ? `Tap ${rivalName} in the rivals list, then Make a deal.`
+        : `Click ${rivalName} in the right sidebar, then Make a deal.`;
       const why = canQuote
-        ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
-        : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';
+        ? (peaceOnly
+            ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
+            : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.')
+        : 'Offer a treaty with Gold or Gold a turn on either side.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
@@ -233,12 +223,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     });
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
-        ? 'Open Diplomacy from the menu, then tap the Trade tab.'
-        : 'Click Diplomacy in the right sidebar, then open the Trade tab.';
+        ? 'Open Diplomacy from the menu, then tap Quick deals.'
+        : 'Click Diplomacy in the right sidebar, then open Quick deals.';
       return lesson(
         'quickTrade',
-        'Compare deals in Trade',
-        'The Trade tab ranks met empires by their lowest Buy price or highest Sell offer for Open Borders, Peace and Alliances.',
+        'Compare prices in Quick deals',
+        'Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. Click a price to open that deal.',
         [{ instruction, target: control('diplomacy') }],
         0,
       );

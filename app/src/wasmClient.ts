@@ -65,7 +65,7 @@ interface WasmGame {
   training_finish?(elapsedMs: number): string;
   training_game_id?(): string;
   why_review?(player: number, ordersJson: string, askedJson: string): string;
-  suggest_deal_gold?(from: number, to: number, kind: string): string;
+  suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
   free?(): void;
 }
 
@@ -351,11 +351,11 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(s);
   }
 
-  suggestDealGold(from: number, to: number, kind: TreatyKind): DealSuggestion {
+  suggestDealGold(from: number, to: number, kind: TreatyKind, goldPerTurn = 0): DealSuggestion {
     if (typeof this.g.suggest_deal_gold !== 'function') {
       return { acceptable: false, gold: 0, affordable: false };
     }
-    return JSON.parse(this.g.suggest_deal_gold(from, to, kind)) as DealSuggestion;
+    return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
   }
 
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {

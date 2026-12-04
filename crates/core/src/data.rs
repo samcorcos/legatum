@@ -1754,7 +1754,7 @@ pub fn building_stats_for_rules(
             s.cost = 70;
             // Keep the science lead in the base family: a population-gated University
             // should not be the prerequisite for a scientist's useful research window.
-            s.yields.science = 6;
+            s.yields.science = 5;
         }
         (Faction::Egypt, BuildingKind::Granary)
             if !off.contains(FactionRule::EgyptRoyalGranary) =>

@@ -944,6 +944,9 @@ pub struct PlayerPublic {
     /// Hard + Search uses rollouts; only meaningful for a Hard AI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Hard (experimental): the opt-in search AI (`PlayerSetup::experimental`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
     pub alive: bool,
     pub vp: u32,
     /// Every VP this empire scores, by typed source (`VpSource`).
@@ -1005,6 +1008,10 @@ pub struct PlayerPublic {
     /// Decadence, the percent cut from every yield of the empire's cities.
     #[serde(default)]
     pub decadence_percent: i32,
+    /// The turn this Celtic empire last raised the warbands (public: `Event::WildCalled`); the
+    /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wild_called_turn: Option<u32>,
 }
 
 fn capital_stands_default() -> bool {
@@ -1762,6 +1769,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             is_human: p.is_human,
             difficulty: state.setup.players[p.id.0 as usize].difficulty,
             search: state.setup.players[p.id.0 as usize].search,
+            experimental: state.setup.players[p.id.0 as usize].experimental,
             alive: p.alive,
             vp: scoring::vp_total(state, p.id),
             vp_sources: scoring::vp(state, p.id),
@@ -1799,6 +1807,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             power: scoring::power(state, p.id),
             lead_percent: scoring::lead_percent(state, p.id),
             decadence_percent: scoring::decadence_percent(state, p.id),
+            wild_called_turn: p.wild_called_turn,
         })
         .collect();
 
@@ -1918,6 +1927,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 is_human: p.is_human,
                 difficulty: state.setup.players[p.id.0 as usize].difficulty,
                 search: state.setup.players[p.id.0 as usize].search,
+                experimental: state.setup.players[p.id.0 as usize].experimental,
                 alive: p.alive,
                 vp: 0,
                 vp_sources: Vec::new(),
@@ -1939,6 +1949,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 power: 0,
                 lead_percent: 0,
                 decadence_percent: 0,
+                wild_called_turn: None,
             })
             .collect(),
         eras: Default::default(),

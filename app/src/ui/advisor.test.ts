@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
-import { neighbors } from '../hex';
+import { neighbors, tileIndex } from '../hex';
 import type { Order, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
@@ -479,6 +479,23 @@ describe('one decision at a time', () => {
     await client.newGame(await client.standardSetup('424242', 'Athens', 'India', 'Ada', 'Bo'));
     const plan = JSON.parse(advisor_orders(JSON.stringify(client.view(0)))) as Order[];
     expect(plan.some((o) => o.type === 'MoveUnit' || o.type === 'MoveUnitPath')).toBe(true);
+  });
+
+  it('skips a planned move that needs a War declaration it does not teach', async () => {
+    const { view, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos)[0];
+    view.tiles[tileIndex(to, view.width, view.height)].owner = rival.id;
+    const done: Order[] = [plan[0], plan[2]];
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const selected = (chosen: Order[]) => advisorSuggestion(ctx(done, { kind: 'unit', id: unit.id }, chosen), ['welcome'], []);
+    const own = selected([plan[0], plan[2]]);
+    expect(selected([{ type: 'DeclareWar', against: rival.team }, move])).toEqual(own);
+    expect(selected([move])).not.toEqual(own);
+    // Onto a peaceful rival's unit the right-click opens the Declare War dialog, so the move is still taught.
+    view.diplomacy!.legacy = false;
+    view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
+    expect(selected([{ type: 'DeclareWar', against: rival.team }, move])).not.toEqual(own);
   });
 });
 

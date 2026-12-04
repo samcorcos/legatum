@@ -1,7 +1,7 @@
 // Screen tour, the end of the game and the 8.9.4 features. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/post-game`. Shots land in test-results/screen-tour/<size>/post-game/.
 import { test, expect, soloContext } from '../fixtures';
-import { endPlanning } from '../turnActions';
+import { endPlanning, skipEndFilm } from '../turnActions';
 import { overlayBox } from '../overlayHelpers';
 import { coreFixture } from '../../src/test/coreFixture';
 import { gameOverCoreSave } from '../../src/test/gameOverFixture';
@@ -50,6 +50,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         const p = await context.newPage();
         const { game, turn } = postGameSave(fixture);
         await loadFixture(p, game, turn);
+        await skipEndFilm(p);
         const reveal = p.getByTestId('game-reveal');
         await expect(reveal).toBeVisible();
         // A click on the scene finishes the sequence (the standings land on their final numbers).

@@ -107,7 +107,6 @@
   .seat-remove { width: 44px; }
   .lobby-inner { padding-inline: 20px; }
   .lobby-body { grid-template-columns: minmax(0, 1fr); }
-  .faction-menu { max-width: calc(100vw - 40px); }
   .map-canvas { -webkit-touch-callout: none; }
   .toast { min-height: 44px; }
 }

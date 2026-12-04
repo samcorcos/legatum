@@ -145,6 +145,10 @@ export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: 
     || (endsOffers(q.order) && otherTeam(view, q.order) === other))?.order;
 }
 
+/** The orders a new diplomatic order to TEAM would keep: `queueDiplomacy` replaces the one already queued to it. */
+export const withoutOrdersTo = (view: PlayerView, orders: readonly Order[], team: TeamId | null | undefined): Order[] =>
+  team === null || team === undefined ? [...orders] : orders.filter((o) => otherTeam(view, o) !== team);
+
 /**
  * One diplomatic order per other team (core's rule), so a new one replaces the old. Declining an
  * offer from an empire this plan already declares War on (leaves, pays off) changes nothing:

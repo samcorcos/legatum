@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS, RULES, techCardEffectsFor } from './data';
 import type { BuildingKind, ImprovementKind, TechId } from './types';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES } from './resources';
 import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
 
 const BUILDINGS = Object.keys(RULES.buildingNames) as BuildingKind[];
@@ -54,6 +55,16 @@ describe('unlock art lookup', () => {
     expect(effectArtSlugOrUnit('RecursiveAi', 'Reveal the whole map to your team; units still need sight')).toEqual({ slug: 'effect-recursiveai-map' });
     expect(effectArtSlugOrUnit('RecursiveAi', '+20% Production in every city')).toEqual({ slug: 'effect-recursiveai' });
     expect(effectArtUrl('Irrigation', '+1 Food in every city', 'India', 256)).toMatch(/effect-irrigation-256/);
+  });
+
+  it('shows the resource a technology reveals', () => {
+    for (const resource of STRATEGIC_RESOURCES) {
+      const tech = RESOURCE_INFO[resource].revealedBy!;
+      const label = `Reveals ${resource} on the map`;
+      expect(effectArtUrl(tech, label, 'India', 64), resource).toMatch(new RegExp(`resources/${resource.toLowerCase()}-64`));
+      expect(effectArtUrl(tech, label, 'India', 128), resource).toMatch(new RegExp(`resources/${resource.toLowerCase()}-128`));
+    }
+    expect(effectArtUrl('Gunpowder', 'Reveals Iron on the map · your deposits supply twice as much', 'Germany', 64)).toMatch(/resources\/iron-64/);
   });
 
   it('serves the approved samples at every size and falls back to the generic building', () => {

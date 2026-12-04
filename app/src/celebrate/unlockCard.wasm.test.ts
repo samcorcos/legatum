@@ -53,7 +53,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     // The Foundry names the Forge's own number, never a bare difference; the Factory says what stays standing.
     expect(sentence('Germany', 'IronWorking')).toContain('Upgrade a Workshop to a Ruhr Foundry in a city of 4 or more: +6 Production. A Forge gives +3 Production');
     expect(sentence('Germany', 'Industrialization')).toContain('Add a Factory to a Ruhr Foundry city of 6 or more: +5 Production. The city keeps its Ruhr Foundry, and it still counts for Ruhr Foundries');
-    expect(sentence('Athens', 'Writing')).toEqual(['Build a Lyceum in any city: +6 Science. A Library costs 80 Production and gives +3 Science']);
+    expect(sentence('Athens', 'Writing')).toEqual(['Build a Lyceum in any city: +5 Science. A Library costs 80 Production and gives +3 Science']);
     expect(sentence('Byzantium', 'Writing')).toEqual(['Build a Library in any city: +3 Science']);
     expect(sentence('India', 'Philosophy')).not.toContain('Build an Academy in any city: +3 Science');
     // Byzantium researches like everyone; Philosophy still unlocks the Library of Alexandria.

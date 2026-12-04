@@ -266,6 +266,7 @@ pub trait Brain: Send {
         _view: &PlayerView,
         _from_team: legatum_core::TeamId,
         _kind: legatum_core::diplomacy::TreatyKind,
+        _gold_per_turn: i32,
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {

@@ -217,7 +217,7 @@ export interface State {
    * or city of a team at Peace, or (`unit` null) War was chosen from a foreign city's card.
    */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean } | null;
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'terms'; team: number; gold?: number } | { mode: 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -535,15 +535,6 @@ export function parseAutosave(raw: string | null): SaveFile | null {
   } catch {
     return null;
   }
-}
-
-/** The newest autosave that reads as a save, or null. */
-export async function readAutosave(): Promise<SaveFile | null> {
-  for (const record of await listAutosaves()) {
-    const save = parseAutosave(record.text);
-    if (save) return save;
-  }
-  return null;
 }
 
 /** The game now on screen: its autosaves share this id (autosaveStore.ts). Changes only when a new game or a file replaces it. */
@@ -1389,7 +1380,11 @@ export const useGame = create<State>((set, get) => {
             lastHash: null,
             busy: null,
           });
-        } else set({ views: next, orders, errors: [[]], ready: [false] });
+        } else {
+          // Same game and turn (a teammate's diplomacy): keep the host's last verdict on these
+          // orders (none after a reconnect, which clears it), and leave Ready to the seats snapshot.
+          set({ views: next, orders, errors: [rc.validate(view.me, orders[0])] });
+        }
       },
     });
     rc.connect();

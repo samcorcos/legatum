@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame, type TurnReport } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { empireTitle } from '../empires';
 import { hiddenEmpire, pendingOfferReason, possessiveName, recentOfferOutcomes, replacesText } from '../offerStatus';
 import type { Event, PeaceProposal, PlayerView } from '../types';
@@ -33,7 +34,6 @@ beforeEach(() => {
   useGame.setState(useGame.getInitialState(), true);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
-const button = (prefix: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(prefix));
 const render = () => act(() => root.render(<DiplomacyPanel />));
 const rowNames = () => [...container.querySelectorAll('.empire-pick-name')].map((e) => e.textContent);
 const unmet = (view: PlayerView, ...teams: number[]) => { view.diplomacy.met = view.diplomacy.met!.filter((t) => !teams.includes(t)); };
@@ -76,13 +76,13 @@ describe('an offer waiting for an answer', () => {
     const them = possessiveName(empireTitle(view, 1));
     expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
-      .toBe(`Not now: Offer Alliance, Offer Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
+      .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.textContent).not.toContain('outstanding proposal');
   });
 
   it('theirs: the offers point to the Inbox', async () => {
     const view = await start({ proposals: [{ id: 1, kind: 'Peace', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0 }] });
-    expect(pendingOfferReason(view, 1)).toBe(`${possessiveName(empireTitle(view, 1))} Peace offer waits for your answer in the Inbox, due turn 3.`);
+    expect(pendingOfferReason(view, 1)).toBe(`${possessiveName(empireTitle(view, 1))} Peace offer waits for your answer under Empires, due turn 3.`);
     expect(pendingOfferReason(view, 2)).toBeNull();
   });
 
@@ -132,19 +132,18 @@ describe('a turned-down or lapsed offer', () => {
 });
 
 describe('one diplomatic order per empire per turn', () => {
-  it('with an offer queued, the other buttons say they replace it', async () => {
+  it('with an offer queued, the other offers say they replace it', async () => {
     const view = await start();
-    render();
-    act(() => button('Offer Open Borders')!.click());
-    expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]);
-    const notes = [...container.querySelectorAll('.empire-detail .diplomacy-action')]
-      .flatMap((a) => a.querySelector('[data-testid=diplomacy-replaces]') ? [[a.querySelector('button')!.textContent, a.querySelector('[data-testid=diplomacy-replaces]')!.textContent]] : []);
-    expect(notes).toContainEqual(['Offer Alliance', ' Replaces your Open Borders offer']);
-    expect(notes.find(([b]) => b?.startsWith('Declare War'))?.[1]).toBe(' Replaces your Open Borders offer');
-    // The queued one itself says nothing of the kind.
-    expect(notes.some(([b]) => b?.startsWith('Offer Open Borders'))).toBe(false);
-    // Taking another offer replaces the queued one, as the note said.
-    act(() => button('Offer Alliance')!.click());
+    act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+    act(() => useGame.getState().editOrders(() => [{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]));
+    // The queued offer shows as queued in its price; Declare War says it replaces it.
+    expect(container.querySelector('[data-testid=leader-agree] [data-status=queued]')).not.toBeNull();
+    const war = [...container.querySelectorAll('.empire-detail .diplomacy-action')].find((a) => a.querySelector('button')?.textContent?.startsWith('Declare War'));
+    expect(war?.querySelector('[data-testid=diplomacy-replaces]')?.textContent).toBe(' Replaces your Open Borders offer');
+    // A deal for another agreement says so before it is proposed, and proposing it replaces the queued one.
+    act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Alliance' } }));
+    expect(container.querySelector('[data-testid=deal-replaces]')!.textContent).toBe('Replaces your Open Borders offer');
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid=deal-propose]')!.click());
     expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance' }]);
     expect(replacesText(view, useGame.getState().orders[0], { type: 'DeclareWar', against: 1 })).toBe('Replaces your Alliance offer');
     expect(replacesText(view, useGame.getState().orders[0], { type: 'DeclareWar', against: 2 })).toBeNull();

@@ -106,6 +106,15 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   return { gold, supply, entries, before, available };
 }
 
+/**
+ * The Gold left once this turn's purchases are paid. Core pays unit and Siege upgrades and city
+ * purchases before Byzantium's Buy a city and Gold gifts; aircraft upgrades come after both.
+ */
+export function goldAfterPurchases(view: PlayerView, orders: readonly Order[], errors: OrderError[] = []): number {
+  const paid = pendingSpend(view, [...orders], errors).entries.filter((entry) => phase(entry.order) < 2);
+  return view.economy.gold - paid.reduce((n, entry) => n + entry.gold, 0);
+}
+
 /** Recomputed only when the view or pending orders change, never by tooltip/UI renders. */
 export function purchasePreviews(client: GameClient | null, city: CityView, view: PlayerView, orders: Order[], errors: OrderError[]) {
   const purchase = orders.find((o) => isPurchase(o, city.id));

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
 import { parseAutosave, useGame } from './store';
-import { setProduction } from './orders';
+import { setProductionQueue } from './orders';
 import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
 
 vi.mock('./client', async (orig) => ({
@@ -46,7 +46,7 @@ const endTurn = async () => {
 const orderSomething = () => {
   const view = useGame.getState().views![0];
   const city = view.cities.find((c) => c.owner === view.me)!;
-  useGame.getState().editOrders((o) => setProduction(o, city.id, { kind: 'Unit', unit: 'Spearman' }, null));
+  useGame.getState().editOrders((o) => setProductionQueue(o, city.id, [{ kind: 'Unit', unit: 'Spearman' }]));
 };
 const kept = (turn: number) => readPendingOrders(campaignOf.id, turn);
 const campaignOf = { id: '' };

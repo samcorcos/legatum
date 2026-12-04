@@ -3,6 +3,7 @@ import { createServer } from 'vite';
 import { coreFixture } from '../src/test/coreFixture';
 import { hallFixture } from '../src/test/hallFixture';
 import { overlayBox } from './overlayHelpers';
+import { skipPeopleIntro } from './fixtures';
 
 const test = base.extend<{}, { devURL: string }>({
   devURL: [async ({}, use) => {
@@ -28,6 +29,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.addInitScript(skipPeopleIntro);
     await page.goto(`/?client=${process.env.LEGATUM_LENS_CLIENT ?? 'wasm'}`);
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await page.getByRole('button', { name: /^Start game/ }).click();

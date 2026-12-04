@@ -8,7 +8,7 @@ import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
-import { legalQueue, queueFirst, queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
+import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
 import './research.css';
 
 export function TechPanel() {
@@ -77,10 +77,9 @@ export function TechPanel() {
   };
   const remove = (tech: TechId) => { if (!locked) editQueue(removeFromQueue(r, queue, tech)); };
   // The tree's Queue: a later technology goes in behind every technology it waits for.
-  // Shift+click (as in Civ): the technology and its path go to the front instead.
-  const queueOnTree = (tech: TechId, first = false) => {
+  // Shift+click does the same: it adds to the end of the queue.
+  const queueOnTree = (tech: TechId) => {
     if (locked) return;
-    if (first) { const next = queueFirst(r, queue, tech); if (next.join() !== queue.join()) editQueue(next); return; }
     if (!queue.includes(tech)) editQueue(queueThrough(r, queue, tech));
   };
   const goalOrder = orders?.findLast((o) => o.type === 'SetResearchGoal');

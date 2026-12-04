@@ -20,6 +20,13 @@ const noHints = (p: Page) => p.addInitScript(() => {
 /** The people's introduction opens on a new game's first turn (PR 135); Begin closes it. */
 async function begin(page: Page) {
   const intro = page.getByTestId('people-intro');
+  // A new game opens with its film, then the people's introduction.
+  const film = page.getByTestId('opening-cinematic');
+  if (await film.isVisible().catch(() => false)) {
+    await film.getByRole('button', { name: /^Skip/ }).click();
+    await expect(film).toHaveCount(0);
+    await expect(intro).toBeVisible();
+  }
   if (await intro.isVisible().catch(() => false)) await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);
 }

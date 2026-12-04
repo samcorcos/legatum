@@ -9,6 +9,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { incomingOffers, proposalCounterparty } from '../diplomacy';
 import { pendingDecisions } from '../turnFlow';
 import type { PlayerView } from '../types';
@@ -29,7 +30,12 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 
 function show(view: PlayerView, extra: Partial<ReturnType<typeof useGame.getState>> = {}) {
   act(() => { useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, ...extra }); });
-  act(() => root.render(<DiplomacyPanel />));
+  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+}
+/** The deal table for `kind` with `team`, where an offer's consequences are listed before you send it. */
+function dealTable(team: number, kind: 'Alliance' | 'Peace') {
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind } }));
+  return container.querySelector('[data-testid=deal-table]')!;
 }
 const relation = (a: number, b: number) => client.debugState().diplomacy!.relations.find((r) => r.a === Math.min(a, b) && r.b === Math.max(a, b))!;
 
@@ -39,17 +45,17 @@ it('lists the ally who would join the war you are defending', () => {
   show(client.view(0), { diplomacyTeam: 1 });
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 1, enemy: 2 }]);
-  expect(container.querySelector('.empire-detail')!.textContent).toMatch(/would join your war against/);
-  expect(container.querySelector('.empire-detail')!.textContent).not.toMatch(/You would join the war/);
+  const table = dealTable(1, 'Alliance');
+  expect(table.textContent).toMatch(/would join your war against/);
+  expect(table.textContent).not.toMatch(/You would join the war/);
 });
 
 it('says which war you would join before you sign', () => {
   Object.assign(relation(1, 2), { state: 'War', war_id: 1, declarers: [2], effective_turn: 2 });
   client.debugState().diplomacy!.next_war_id = 1;
   show(client.view(0), { diplomacyTeam: 1 });
-  expect(container.querySelector('.empire-detail')!.textContent).toMatch(/Joins you to the war against/);
-  // Directly under the Offer Alliance button.
-  expect(container.querySelector('.empire-detail .diplomacy-action button[aria-label="Offer Alliance"] + [data-testid=join-war]')).not.toBeNull();
+  // Right under the Alliance's definition in the deal table, before any terms.
+  expect(dealTable(1, 'Alliance').querySelector('.dt-definition + [data-testid=join-war]')!.textContent).toMatch(/^Joins you to the war against/);
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 0, enemy: 2 }]);
 });
@@ -137,7 +143,7 @@ it('names the allied enemy on an outgoing Peace action', () => {
   const view = client.view(0);
   expect(view.diplomacy.actions.some((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 2)).toBe(true);
   show(view, { diplomacyTeam: 2 });
-  const text = container.querySelector('.empire-detail')!.textContent!;
+  const text = dealTable(2, 'Peace').textContent!;
   expect(text).toMatch(/Peace with .+: ends only your war with/);
   expect(text).toMatch(/Your war with .+ continues/);
 });

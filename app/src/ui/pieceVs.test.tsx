@@ -53,7 +53,7 @@ it('the hovercard block lists each difference with the standard item’s number'
   const block = text(renderToStaticMarkup(<PieceVsBlock comparison={c} />));
   expect(block).toContain('Replaces Library');
   expect(block).toContain('70 Production (Library: 80)');
-  expect(block).toContain('+6 Science (Library: +3)');
+  expect(block).toContain('+5 Science (Library: +3)');
 });
 
 it('no surface prints a text artifact for any piece', () => {

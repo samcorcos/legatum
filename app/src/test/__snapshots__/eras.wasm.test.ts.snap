@@ -55,7 +55,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
       "food": 0,
       "gold": 0,
       "production": 0,
-      "science": 6,
+      "science": 5,
     },
   },
   {
@@ -100,7 +100,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
       "food": 0,
       "gold": 0,
       "production": 0,
-      "science": 6,
+      "science": 5,
     },
   },
   {
@@ -195,7 +195,7 @@ exports[`eras: core behavior > Railways, Code of Laws, Printing Press and Walls 
       "food": 0,
       "gold": 0,
       "production": 0,
-      "science": 6,
+      "science": 5,
     },
     0,
   ],
@@ -1831,10 +1831,10 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 1`]
   ],
   "schedule": [
     {
-      "arrival_turn": 2,
+      "arrival_turn": 3,
       "cost": 28,
       "tech": "Currency",
-      "turns": 1,
+      "turns": 2,
     },
     {
       "arrival_turn": 6,
@@ -1843,7 +1843,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 1`]
       "turns": 5,
     },
   ],
-  "turns_left": 1,
+  "turns_left": 2,
 }
 `;
 
@@ -1923,7 +1923,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 1,
     "researchable": true,
     "tech": "Currency",
-    "turns": 1,
+    "turns": 2,
   },
   {
     "cost": {
@@ -1939,7 +1939,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": true,
     "tech": "Writing",
-    "turns": 2,
+    "turns": 3,
   },
   {
     "cost": {
@@ -1955,7 +1955,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Mathematics",
-    "turns": 3,
+    "turns": 4,
   },
   {
     "cost": {
@@ -1971,7 +1971,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Engineering",
-    "turns": 3,
+    "turns": 4,
   },
   {
     "cost": {
@@ -2019,7 +2019,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Philosophy",
-    "turns": 5,
+    "turns": 6,
   },
   {
     "cost": {
@@ -2035,7 +2035,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Feudalism",
-    "turns": 10,
+    "turns": 11,
   },
   {
     "cost": {
@@ -2051,7 +2051,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Machinery",
-    "turns": 10,
+    "turns": 11,
   },
   {
     "cost": {
@@ -2067,7 +2067,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Chivalry",
-    "turns": 11,
+    "turns": 12,
   },
   {
     "cost": {
@@ -2083,7 +2083,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Education",
-    "turns": 11,
+    "turns": 12,
   },
   {
     "cost": {
@@ -2099,7 +2099,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "CropRotation",
-    "turns": 12,
+    "turns": 13,
   },
   {
     "cost": {
@@ -2115,7 +2115,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Gunpowder",
-    "turns": 19,
+    "turns": 20,
   },
   {
     "cost": {
@@ -2131,7 +2131,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Metallurgy",
-    "turns": 19,
+    "turns": 21,
   },
   {
     "cost": {
@@ -2147,7 +2147,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "MilitaryEngineering",
-    "turns": 20,
+    "turns": 22,
   },
   {
     "cost": {
@@ -2163,7 +2163,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Banking",
-    "turns": 21,
+    "turns": 23,
   },
   {
     "cost": {
@@ -2179,7 +2179,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "PrintingPress",
-    "turns": 21,
+    "turns": 24,
   },
   {
     "cost": {
@@ -2195,7 +2195,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Rifling",
-    "turns": 30,
+    "turns": 33,
   },
   {
     "cost": {
@@ -2211,7 +2211,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "MilitaryScience",
-    "turns": 31,
+    "turns": 34,
   },
   {
     "cost": {
@@ -2227,7 +2227,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Cannonry",
-    "turns": 31,
+    "turns": 34,
   },
   {
     "cost": {
@@ -2243,7 +2243,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Industrialization",
-    "turns": 32,
+    "turns": 36,
   },
   {
     "cost": {
@@ -2259,7 +2259,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Railways",
-    "turns": 33,
+    "turns": 36,
   },
   {
     "cost": {
@@ -2275,7 +2275,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "ReplaceableParts",
-    "turns": 34,
+    "turns": 38,
   },
   {
     "cost": {
@@ -2291,7 +2291,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Combustion",
-    "turns": 35,
+    "turns": 38,
   },
   {
     "cost": {
@@ -2307,7 +2307,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Steel",
-    "turns": 35,
+    "turns": 39,
   },
   {
     "cost": {
@@ -2323,7 +2323,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Flight",
-    "turns": 37,
+    "turns": 40,
   },
   {
     "cost": {
@@ -2339,7 +2339,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Electricity",
-    "turns": 37,
+    "turns": 41,
   },
   {
     "cost": {
@@ -2355,7 +2355,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "MassMobilisation",
-    "turns": 45,
+    "turns": 49,
   },
   {
     "cost": {
@@ -2371,7 +2371,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Rocketry",
-    "turns": 46,
+    "turns": 50,
   },
   {
     "cost": {
@@ -2387,7 +2387,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "ArmouredWarfare",
-    "turns": 47,
+    "turns": 51,
   },
   {
     "cost": {
@@ -2403,7 +2403,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "AirPower",
-    "turns": 48,
+    "turns": 53,
   },
   {
     "cost": {
@@ -2419,7 +2419,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Electronics",
-    "turns": 49,
+    "turns": 54,
   },
   {
     "cost": {
@@ -2435,7 +2435,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "MechanisedWarfare",
-    "turns": 58,
+    "turns": 64,
   },
   {
     "cost": {
@@ -2451,7 +2451,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "CompositeArmour",
-    "turns": 60,
+    "turns": 66,
   },
   {
     "cost": {
@@ -2467,7 +2467,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "GuidedMissiles",
-    "turns": 61,
+    "turns": 67,
   },
   {
     "cost": {
@@ -2483,7 +2483,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "JetEngines",
-    "turns": 63,
+    "turns": 69,
   },
   {
     "cost": {
@@ -2499,7 +2499,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "GreenRevolution",
-    "turns": 64,
+    "turns": 71,
   },
   {
     "cost": {
@@ -2515,7 +2515,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "AutonomousSystems",
-    "turns": 75,
+    "turns": 83,
   },
   {
     "cost": {
@@ -2531,7 +2531,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "Robotics",
-    "turns": 77,
+    "turns": 85,
   },
   {
     "cost": {
@@ -2547,7 +2547,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "FusionPower",
-    "turns": 79,
+    "turns": 87,
   },
   {
     "cost": {
@@ -2563,7 +2563,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "StealthTechnology",
-    "turns": 81,
+    "turns": 89,
   },
   {
     "cost": {
@@ -2579,7 +2579,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     "known_by": 0,
     "researchable": false,
     "tech": "RecursiveAi",
-    "turns": 83,
+    "turns": 92,
   },
 ]
 `;

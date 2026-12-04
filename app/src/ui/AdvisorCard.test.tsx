@@ -72,11 +72,11 @@ it.each([false, true])('rings the card itself: a click on it queues the technolo
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
   expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
-  expect(onQueue).toHaveBeenCalledWith(tech, false);
+  expect(onQueue).toHaveBeenCalledWith(tech);
   expect(onResearch).not.toHaveBeenCalled();
   const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
   expect(pick(later.dataset.tech!)).toBe(later);
-  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech, false);
+  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
 it('rings the card itself for a research step, even when it is already queued', () => {

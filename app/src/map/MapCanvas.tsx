@@ -14,6 +14,7 @@ import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
+import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
@@ -480,7 +481,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
   const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .map-lenses')]
+    // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .map-lenses'), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -641,6 +643,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     onIconLoad(() => (dirty.current = true));
     onMapFeatureLoad(() => (dirty.current = true));
     const offCityArt = onCityArtLoad(() => (dirty.current = true));
+    const offRelief = onReliefLoad(() => (dirty.current = true));
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
@@ -696,6 +699,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       setMapProjector(null);
       unregister();
       offCityArt();
+      offRelief();
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();
@@ -756,7 +760,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let lastHoverBoxes: Rect[] = [];
     let lastFullT = 0;
     let flightDrawn = false;
-    // Whether the last drawn frame had anything for idle life to move (smoke, water) in view.
+    // Whether the last drawn frame had anything for idle life to move (water glints) in view.
     let idleInView = true;
     // The last frame left terrain chunks to paint and nothing else to draw (see `stepTerrain`).
     let terrainWaiting = false;

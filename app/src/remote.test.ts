@@ -26,6 +26,40 @@ function setup() {
 }
 
 describe('RemoteClient', () => {
+  it('asks the host "What would it take?" only when its welcome offers it, and matches replies by id', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[0].push({ type: 'view', view: view(4) });
+      expect(client.canQuoteDeals()).toBe(false);
+      await expect(client.requestDealGold(1, 4, 'Peace')).rejects.toThrow();
+
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true });
+      sockets[0].push({ type: 'view', view: view(4) });
+      expect(client.canQuoteDeals()).toBe(true);
+      const quote = client.requestDealGold(1, 4, 'Peace');
+      const ask = sockets[0].sent.at(-1)!;
+      expect(ask).toMatchObject({ type: 'deal_quote', to: 4, kind: 'Peace' });
+      sockets[0].push({ type: 'deal_quote', req_id: (ask.req_id as number) + 99, quote: { acceptable: false, gold: 0, affordable: false } });
+      sockets[0].push({ type: 'deal_quote', req_id: ask.req_id as number, quote: { acceptable: true, gold: 80, affordable: true } });
+      await expect(quote).resolves.toEqual({ acceptable: true, gold: 80, affordable: true });
+
+      const silent = client.requestDealGold(1, 4, 'Alliance');
+      vi.advanceTimersByTime(8000);
+      await expect(silent).rejects.toThrow('No answer from the host');
+
+      const dropped = client.requestDealGold(1, 4, 'Peace');
+      sockets[0].close();
+      await expect(dropped).rejects.toThrow('Not connected');
+      expect(client.canQuoteDeals()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('normalizes retired orders and drops unknown kinds from a server snapshot', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { client, sockets } = setup();

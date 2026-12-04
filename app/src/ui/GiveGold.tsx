@@ -10,7 +10,8 @@ import type { Order, PlayerId, PlayerView } from '../types';
 import { Amount } from './Amounts';
 import { PortraitRoundel } from './premium';
 import { GoldStepper } from './GoldStepper';
-import { GIFT_ARRIVES, freeGold } from '../deals';
+import { GIFT_ARRIVES, freeGold, promisedGold } from '../deals';
+import { goldAfterPurchases } from './productionPurchases';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 
 /** The short rule, shown under the control. */
@@ -63,6 +64,12 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const Cap = inSentence.charAt(0).toUpperCase() + inSentence.slice(1);
   const queued = orders.filter((o): o is Extract<Order, { type: 'GiveGold' }> => o.type === 'GiveGold' && o.to === to);
   const justQueued = useJustQueued(queued.length > 0);
+  const promised = queued.reduce((n, o) => n + o.amount, 0);
+  // Core moves gifts in list order after this turn's purchases and Buy a city, each capped at the Gold
+  // left then (`gifts::apply_gifts`): say what arrives.
+  const first = orders.findIndex((o) => o.type === 'GiveGold' && o.to === to);
+  const before = orders.filter((o, i) => o.type === 'BuyCity' || (o.type === 'GiveGold' && i < first));
+  const arrives = Math.min(promised, Math.max(0, goldAfterPurchases(view, orders) - promisedGold(view, before)));
   const free = freeGold(view, orders);
   // Text, so clearing the field leaves it empty instead of snapping to 0.
   const [text, setText] = useState(() => String(Math.min(defaultAmount, Math.max(0, free))));
@@ -72,7 +79,7 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const give = () => { if (valid) useGame.getState().editOrders((os) => [...os, { type: 'GiveGold', to, amount }]); };
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)));
   return queued.length > 0
-    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued}>you give <Amount n={queued.reduce((n, o) => n + o.amount, 0)} unit="Gold" /> to {inSentence} when you end the turn.</QueuedDiplomacyLine>
+    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued}>you give <Amount n={arrives} unit="Gold" /> to {inSentence} when you end the turn.{arrives < promised && <> Purchases are paid first, so not all <Amount n={promised} unit="Gold" />.</>}</QueuedDiplomacyLine>
     : <div className="gift-control">
         <GoldStepper value={text} onChange={setText} max={Math.max(1, free)} label={`Gold to give ${inSentence}`} />
         <button className="btn" disabled={!valid} onClick={give} data-testid="give-gold">Give Gold</button>

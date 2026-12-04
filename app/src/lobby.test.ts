@@ -43,12 +43,12 @@ function researchProfile(): Map<string, string> {
 }
 
 describe('the levels a player is offered', () => {
-  it('are exactly Easy, Normal and Hard', () => {
+  it('are exactly Easy, Normal, Hard and Hard (experimental)', () => {
     profile();
     expect(trainingOffered()).toBe(false);
-    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard']);
-    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard']);
-    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
     vi.stubGlobal('location', { search: '?training=1' });
     vi.stubGlobal('localStorage', undefined);
     expect(trainingOffered()).toBe(true); // Vitest runs as a development build.
@@ -58,7 +58,7 @@ describe('the levels a player is offered', () => {
     const store = { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined };
     expect(trainingSwitch(false, '?training=1', store)).toBe(false);
     expect(trainingSwitch(false, '', store)).toBe(false);
-    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
   });
 
   it('a development build offers Training only when asked, and remembers the answer', () => {
@@ -68,7 +68,7 @@ describe('the levels a player is offered', () => {
     expect(trainingSwitch(true, '?training=1', store)).toBe(true);
     expect(data.get(TRAINING_DEV_KEY)).toBe('1');
     expect(trainingSwitch(true, '', store)).toBe(true);
-    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'Training']);
+    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental', 'Training']);
     expect(trainingSwitch(true, '?training=0', store)).toBe(false);
     expect(trainingSwitch(true, '', store)).toBe(false);
     expect(trainingSwitch(true, '?training=1', null)).toBe(true);
@@ -264,6 +264,28 @@ describe('lobby', () => {
     // Plain Hard never writes the flag, and the flag alone (without Hard) is ignored.
     expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('search');
     expect(levelOf({ difficulty: 'Normal', search: true })).toBe('Normal');
+  });
+
+  it('Hard (experimental): Hard with the experimental flag, applied to AI seats, written to the setup only for it', () => {
+    profile();
+    let l = setDifficulty(newLobby('solo', '5'), 'HardExperimental');
+    expect(levelOf(l)).toBe('HardExperimental');
+    expect(l.slots.filter((s) => s.kind === 'ai').every((s) => levelOf(s) === 'HardExperimental')).toBe(true);
+    const s = buildSetup(l);
+    expect(s.players[0]).not.toHaveProperty('experimental');
+    expect(s.players[1]).toMatchObject({ difficulty: 'Hard', experimental: true });
+    expect(s.players[1]).not.toHaveProperty('search');
+    // A seat set back to plain Hard or Easy drops the flag.
+    l = setSlot(l, 2, levelFields('Hard'));
+    l = setSlot(l, 3, levelFields('Easy'));
+    const b = buildSetup(l);
+    expect(b.players[2]).toMatchObject({ difficulty: 'Hard' });
+    expect(b.players[2]).not.toHaveProperty('experimental');
+    expect(b.players[3]).not.toHaveProperty('experimental');
+    // Plain Hard (the default) never writes the flag, and the flag alone (without Hard) is ignored.
+    expect(levelOf(newLobby('solo', '6'))).toBe('Hard');
+    expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('experimental');
+    expect(levelOf({ difficulty: 'Normal', experimental: true })).toBe('Normal');
   });
 
   it('random factions come from the seed (same seed, same empires)', () => {

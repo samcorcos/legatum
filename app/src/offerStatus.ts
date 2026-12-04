@@ -40,7 +40,7 @@ export function pendingOfferReason(view: PlayerView, team: TeamId): string | nul
   const kind = treatyLabel(p.kind);
   return p.from === view.team
     ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn ${p.respond_by}.`
-    : `${possessiveName(them)} ${kind} offer waits for your answer in the Inbox, due turn ${p.respond_by}.`;
+    : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn ${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by another open offer between the pair. */

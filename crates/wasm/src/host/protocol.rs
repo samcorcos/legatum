@@ -1,4 +1,5 @@
 use super::staging::{FactionChoice, StagingState};
+use legatum_core::diplomacy::TreatyKind;
 use legatum_core::{
     AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Faction, Hex, Order,
     OrderError, PlayerId, PlayerView, TeamId, UnitId,
@@ -53,6 +54,17 @@ pub(crate) enum ClientMessage {
         mode: AttackMode,
         #[serde(default)]
         alongside: Vec<AlongsideAttack>,
+    },
+    /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
+    /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.
+    DealQuote {
+        req_id: Value,
+        to: PlayerId,
+        kind: TreatyKind,
+        /// The offer's 10-turn Gold a turn (positive: the sender pays). Only sent when the
+        /// host's `welcome` said `deal_quote_gpt`; older clients leave it out (none).
+        #[serde(default)]
+        gold_per_turn: i32,
     },
     Ping,
     /// A map ping for the sender's teammates (never stored in the game). Only sent when the
@@ -122,6 +134,12 @@ pub(crate) enum ServerMessage {
         /// before pings looks the same as one that has them switched off.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         map_pings: bool,
+        /// This host answers `deal_quote`. Omitted when false, like `map_pings`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quotes: bool,
+        /// This host's `deal_quote` counts the offer's Gold a turn (`gold_per_turn`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_gpt: bool,
     },
     SeatToken {
         seat: usize,
@@ -156,6 +174,10 @@ pub(crate) enum ServerMessage {
     Assault {
         req_id: Value,
         assault: Option<CityAssaultForecast>,
+    },
+    DealQuote {
+        req_id: Value,
+        quote: crate::DealSuggestionJson,
     },
     Error {
         #[serde(skip_serializing_if = "Option::is_none")]

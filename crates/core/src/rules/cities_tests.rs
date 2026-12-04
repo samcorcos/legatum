@@ -19,6 +19,7 @@ pub(crate) fn test_game(players: &[(Faction, u8)]) -> GameState {
                 is_human: false,
                 difficulty: Default::default(),
                 search: false,
+                experimental: false,
             })
             .collect(),
         turn_limit: Some(150),
