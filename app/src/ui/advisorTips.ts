@@ -7,7 +7,7 @@
 import { distance, hexAt, hexEq } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
-import { fixClause } from '../resources';
+import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer } from '../empires';
@@ -136,14 +136,15 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   // A unit that already breaks Walls, or one ordered to equip Siege this turn, means the player knows.
   if (mine.some(hasSiege) || orders.some((o) => o.type === 'UpgradeSiege')) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  const level = wallLevelLabel(target.walls_level ?? 1);
-  const halved = `${target.name} has Walls ${level}. Without Siege, your units do half damage to Walls.`;
+  const level = target.walls_level ?? 1;
+  const walls = `${target.name} has Walls ${wallLevelLabel(level)}.`;
   const key = `siege:${target.owner}`;
-  if (siegeTier(v.research.known) === 0) {
+  const reach = siegeTier(v.research.known);
+  if (reach === 0) {
     if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics')) return null;
     const open = v.research.available.some((t) => t.tech === 'Mathematics');
     return { key, kind: 'siege', title: `Research ${TECH_NAME.Mathematics} to break Walls`,
-      why: `${halved} ${TECH_NAME.Mathematics} lets you equip units with Siege for full damage.`,
+      why: `${walls} ${TECH_NAME.Mathematics} lets you equip Siege, which does more damage to Walls.`,
       steps: open
         ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
           { instruction: `${click(touch)} ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
@@ -153,8 +154,9 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const ready = byDistance.find((u) => u.siege_offer && !u.siege_offer.blocker);
   if (ready) {
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
+    // Siege below the city's level still helps, but only up to its own level is it full damage (rules, combat "Breakable Walls").
     return { key, kind: 'siege', title: 'Equip Siege to break Walls',
-      why: `${halved} Siege gives full damage. It uses 1 Iron, and the unit rests this turn.`,
+      why: reach >= level ? `${walls} Siege lets a unit do full damage to them.` : `${walls} Siege lets a unit do more damage to them, and full damage to Walls up to level ${wallLevelLabel(reach)}.`,
       current: selection?.kind === 'unit' && selection.id === ready.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
         { instruction: `${click(touch)} Siege under Improve.`, target: { kind: 'control', name: 'siege' } }] };
@@ -162,7 +164,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
   if (blockers.some((b) => b.includes('Iron'))) {
     return { key, kind: 'siege', title: 'Get Iron to equip Siege',
-      why: `${halved} Each unit needs 1 spare Iron to equip Siege.`,
+      why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
       steps: [{ instruction: fixClause('Iron', (v.supply?.find((s) => s.resource === 'Iron')?.supplied.total ?? 0) > 0, faction), target: null }] };
   }
   const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory'));
@@ -170,7 +172,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',
-      why: `${halved} Siege is equipped in your own territory, then the unit keeps it.`,
+      why: `${walls} Siege is equipped in your own territory.`,
       current: selection?.kind === 'unit' && selection.id === outside.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(outside.pos) },
         { instruction: touch ? `Tap ${home.name}, then tap it again to move there.` : `Right-click ${home.name} to move there.`, target: tile(home.pos) }] };
@@ -351,12 +353,13 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
   if (buy) {
-    const name = itemName(buy.item, faction);
+    const named = itemName(buy.item, faction);
+    const name = buy.item.kind === 'Unit' || buy.item.kind === 'Building' ? withArticle(named) : named;
     return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
       why: `You have ${gold} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
       current: selection?.kind === 'city' && selection.id === buy.city.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
-        { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }] };
+        { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }] };
   }
   // Point at your first city (usually the capital); what to buy there is the player's call.
   const city = ownCities(v)[0];
@@ -382,7 +385,7 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const more = planned.length - 1;
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
-      why: `Your ${name} can upgrade to ${to} for ${check.cost} Gold. It keeps its promotions.${more > 0 ? ` ${more} more ${more === 1 ? 'unit' : 'units'} can upgrade too.` : ''}`,
+      why: `Your ${name} can upgrade to ${to} for ${check.cost} Gold.${more > 0 ? ` ${more} more ${more === 1 ? 'unit' : 'units'} can upgrade too.` : ''}`,
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
         { instruction: `${click(touch)} Upgrade to ${to}.`, key: touch ? undefined : 'U', target: { kind: 'control', name: 'upgrade' } }] };

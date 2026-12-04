@@ -94,7 +94,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     {offer && <ImproveRow label="Siege" effect={`Full damage to Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
       icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
-      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it rests the unit this turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
+      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${siegeGold} Gold → ${siegeGold - offer.price.total} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>

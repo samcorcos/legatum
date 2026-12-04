@@ -393,7 +393,7 @@ describe('siege tip', () => {
     const research = strategyTip(v, {})!;
     expect(research.id).toBe(`tip:siege:${walled.owner}`);
     expect(research.title).toBe('Research Mathematics to break Walls');
-    expect(research.why).toBe('Walledton has Walls II. Without Siege, your units do half damage to Walls. Mathematics lets you equip units with Siege for full damage.');
+    expect(research.why).toBe('Walledton has Walls II. Mathematics lets you equip Siege, which does more damage to Walls.');
     expect(research.steps[0].target).toEqual({ kind: 'control', name: 'research' });
     // Already researching it: nothing to say.
     v.research.current = 'Mathematics';
@@ -403,9 +403,12 @@ describe('siege tip', () => {
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
     const equip = strategyTip(v, {})!;
     expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
-      why: 'Walledton has Walls II. Without Siege, your units do half damage to Walls. Siege gives full damage. It uses 1 Iron, and the unit rests this turn.' });
+      why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
     expect(equip.steps.map((s) => s.target)).toEqual([{ kind: 'tile', hex: unit.pos }, { kind: 'control', name: 'siege' }]);
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
+    // Siege that reaches the city's level does full damage to it.
+    v.research.known = [...v.research.known, 'Machinery'];
+    expect(strategyTip(v, {})!.why).toBe('Walledton has Walls II. Siege lets a unit do full damage to them.');
     // Ordered this turn, or already equipped: the player knows.
     expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeSiege', unit: unit.id }])?.id).not.toBe(`tip:siege:${walled.owner}`);
     unit.siege = true;
@@ -445,7 +448,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
     const name = itemName({ kind: 'Unit', unit: unit.kind }, 'Athens'), next = itemName({ kind: 'Unit', unit: to }, 'Athens');
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:upgrade', title: `Upgrade your ${name}`,
-      why: `Your ${name} can upgrade to ${next} for 60 Gold. It keeps its promotions.`,
+      why: `Your ${name} can upgrade to ${next} for 60 Gold.`,
       steps: [{ target: { kind: 'tile', hex: unit.pos } }, { instruction: `Click Upgrade to ${next}.`, key: 'U', target: { kind: 'control', name: 'upgrade' } }] });
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
@@ -463,7 +466,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
     const name = itemName(option.item, 'Athens');
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', title: 'Spend your Gold',
-      why: `You have 300 Gold. Buy ${name} in ${city.name} instead of saving it.`,
+      why: `You have 300 Gold. Buy ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} in ${city.name} instead of saving it.`,
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
