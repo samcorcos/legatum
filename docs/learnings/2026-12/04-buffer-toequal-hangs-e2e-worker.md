@@ -1,0 +1,6 @@
+## 2026-12-04: A failing `toEqual` on two screenshot Buffers hangs the Playwright worker past every timeout
+
+- The nightly e2e shard 4 sat 85 minutes in `celebrate.spec.ts` "reduced motion" until the 90-minute job limit cancelled it, with no failure line and no uploaded results. The test compared two canvas screenshots with `expect(buffer).toEqual(first)`. When they differ, the matcher builds a diff of two multi-megabyte Buffers; that runs in the worker's own thread, so neither the 45 s test timeout nor the job's step output fires.
+- Why they differed: since the painted terrain (#757) the map's first frame shows the soft stand-in layer and the sharp chunks arrive over the next few hundred ms. The old `waitForTimeout(800)` no longer covered it.
+- Fix: wait for `legatumMap.terrain` to report no missing chunks and no new renders before the pixel comparison, and compare with `buffer.equals(first)` so a failure reports in milliseconds.
+- Rule for specs: never `toEqual` two screenshot Buffers or other large binary blobs; compare with `.equals()` (or a pixel count) and a message. A stability check on the map should wait for the terrain cache to settle, not a fixed delay (`map-chunk-cache.spec.ts` `settle()` is the pattern).
