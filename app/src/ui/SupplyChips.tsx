@@ -1,6 +1,6 @@
 // Every revealed strategic supply has its own top-bar chip and breakdown.
 // Hover gives one line (what is at work and spare); a click opens the whole sum (pillar 5): what uses it, unit by
-// unit and building by building (each with Show to step through them on the map), what builds in progress hold,
+// unit and building by building (each with Show on map, which steps through a group), what builds in progress hold,
 // what is idle, what is spare and what the spare can still pay for, and which deposits supply it. A shortage shows
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
 import { useRef } from 'react';
@@ -89,11 +89,11 @@ export interface MissingNote { users: string; holders: string; target: Hex | nul
 /** "Musketmen, Arquebusiers, Cuirassiers or Banks": a list of users read as a choice. */
 const asChoice = (list: string): string => list.replace(/ and (?=[^,]*$)/, ' or ');
 
-/** What the spare supply can still pay for, under the Spare row: "Enough for 3 more, in any mix, of these: Musketmen, Arquebusiers or Banks." */
+/** What the spare supply can still pay for, under the Spare row: "Enough for 3 more of these, in any mix: Musketmen, Arquebusiers or Banks." */
 export function spareText(s: SupplyView, era: number | undefined, faction?: string): string {
   const users = era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction);
   const list = asChoice(users.replace(/^your /, ''));
-  if (s.spare > 0) return `Enough for ${s.spare === 1 ? 'one more' : `${s.spare} more, in any mix,`} of these: ${list}.`;
+  if (s.spare > 0) return `Enough for ${s.spare === 1 ? 'one more of these' : `${s.spare} more of these, in any mix`}: ${list}.`;
   return `None to spare for more ${list}. ${fixClause(s.resource, s.supplied.total > 0, faction)}`;
 }
 
@@ -111,7 +111,7 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   return <div className={`bd-row supply-user${className ? ` ${className}` : ''}`}>
     <span>{e.label}</span>
     <span className="supply-count">{e.count}</span>
-    <span className="supply-show-cell">{e.targets.length > 0 && <button type="button" className="link supply-show-map" onClick={show} title={many ? `Each click shows the next one (${e.targets.length} in all)` : undefined}>{many ? 'Show next' : 'Show'}</button>}</span>
+    <span className="supply-show-cell">{e.targets.length > 0 && <button type="button" className="link supply-show-map" onClick={show} aria-label={`Show ${many ? 'the next of your ' : ''}${e.label} on the map`} title={many ? `Each click shows the next one (${e.targets.length} in all)` : undefined}>{many ? 'Show next on map' : 'Show on map'}</button>}</span>
   </div>;
 }
 
@@ -138,7 +138,7 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
     {(users.length > 0 || held.length > 0) && <div className="bd supply-used">
       <div className="bd-subtitle">Where your {name} goes</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
-      {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={{ ...e, label: `Held for the ${e.label}` }} className="supply-held" />)}
+      {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={{ ...e, label: `Saved for the ${e.label}` }} className="supply-held" />)}
     </div>}
     {list.length > 0 && <div className="bd-note neg supply-idle-list">
       <div>Idle, newest first:</div>

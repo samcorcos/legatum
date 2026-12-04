@@ -173,7 +173,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(row).toHaveCount(1);
     await expect(tip).toContainText(/Enough for (?:one|\d+) more|None to spare for more/);
     await shot(page, `supply-where-${size.name}`);
-    await row.getByRole('button', { name: /^Show/ }).click();
+    await row.getByRole('button', { name: /^Show .* on the map$/ }).click();
     await expect.poll(() => page.evaluate(async () => {
       const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
       return useGame.getState().selection?.kind;

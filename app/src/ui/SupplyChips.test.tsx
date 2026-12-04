@@ -53,7 +53,7 @@ it('the tooltip lists deposits, what needs them, held builds and idle buildings 
   const html = renderToStaticMarkup(<SupplyTip s={iron({
     used: { total: 7, parts: [['Forge in Lugano', 1], ['Pikeman ×6', 6]] }, idle: ['Pikeman', 'Forge in Bern'], held: ['Forge in Bern'], spare: -2,
   })} />);
-  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Held for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
+  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
     expect(html).toContain(text);
   }
   expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
@@ -64,7 +64,7 @@ it('says what the spare can still pay for in the current era', () => {
   const classical = text(renderToStaticMarkup(<SupplyTip s={iron()} era={1} />));
   const medieval = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 3 })} era={2} />));
   expect(classical).toContain('Enough for one more of these: Phalangites, Composite Archers, Cataphracts, Forges or Siege.');
-  expect(medieval).toContain('Enough for 3 more, in any mix, of these: Pikemen, Crossbowmen, Knights, Universities, Forges or Siege.');
+  expect(medieval).toContain('Enough for 3 more of these, in any mix: Pikemen, Crossbowmen, Knights, Universities, Forges or Siege.');
   const none = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 0 })} era={2} />));
   expect(none).toContain('None to spare for more Pikemen, Crossbowmen, Knights, Universities, Forges or Siege. Bring another Iron deposit inside your borders');
 });
@@ -91,7 +91,7 @@ it('lists where the supply goes, unit by kind and building by city, each with a 
   host.innerHTML = renderToStaticMarkup(<SupplyTip s={s} used={{ users: used, held: heldEntries(view, s) }} view={view} era={2} />);
   expect(host.querySelector('.supply-used .bd-subtitle')!.textContent).toBe('Where your Iron goes');
   const rows = [...host.querySelectorAll('.supply-user')].map((r) => r.textContent);
-  expect(rows).toEqual(['Forge in Lugano1Show', 'Pikemen2Show next', 'Spearman with Siege1Show', 'Held for the Forge in Bern1Show']);
+  expect(rows).toEqual(['Forge in Lugano1Show on map', 'Pikemen2Show next on map', 'Spearman with Siege1Show on map', 'Saved for the Forge in Bern1Show on map']);
 });
 
 it('the top bar chip shows painted art from 24 px up, so Iron and Coal read apart without their names', () => {
