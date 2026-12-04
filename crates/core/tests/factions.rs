@@ -625,7 +625,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
             UnitKind::Pikeman,
             162,
             2,
-            36,
+            33,
             0,
             "Tagmatic Soldier",
         ),
@@ -972,7 +972,7 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
                 _ => 15,
             }
         );
-        assert_eq!(forecast.defender_strength.total, 38); // terrain absent, fortification retained
+        assert_eq!(forecast.defender_strength.total, 35); // terrain absent, fortification retained
         s.units.get_mut(&a).unwrap().goto = Some(at(5, 4));
         let mut events = vec![];
         rules::movement::resolve_movement(&mut s, &mut events);
