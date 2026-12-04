@@ -163,7 +163,7 @@ export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artiller
 /** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints SIEGE_RULE in full). */
 export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
-export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics reaches level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
+export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */
@@ -289,7 +289,7 @@ const TECH_BLURB: Record<TechId, string> = {
   Masonry: "Unlocks Walls and the Marib Dam; Quarries +1 Production",
   Currency: "Unlocks Market",
   Writing: "Unlocks Library",
-  Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can equip Siege using 1 Iron: full damage to Walls level I.`,
+  Mathematics: `Unlocks Phalangite; Spearmen can upgrade. Units can equip Siege using 1 Iron: full damage to Walls up to level I.`,
   Engineering: "Unlocks Roadworks and Composite Archer; Archers can upgrade",
   IronWorking: "Unlocks Forge and Cataphract. Mines on a resource improve; Horsemen can upgrade",
   CodeOfLaws: "Each city claims its best tile 2 tiles out",

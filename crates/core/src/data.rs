@@ -1205,8 +1205,7 @@ pub fn wall_level_label(level: u8) -> &'static str {
 
 /// What built-in Siege does, after the unit's name, in one wording for the order refusal, the
 /// rules reference and the app (`rules.generated.json` `siege.builtInNote`).
-pub const BUILT_IN_SIEGE_NOTE: &str =
-    "does full damage to Walls up to level IV in the Industrial era, one more level in each later era";
+pub const BUILT_IN_SIEGE_NOTE: &str = "does full damage to Walls up to level IV in the Industrial era, one more level in each later era";
 
 /// Land military units: not Scouts, not aircraft.
 fn land_military(kind: UnitKind) -> bool {
