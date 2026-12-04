@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bShift\+click (?:to research|researches)\b[^.]*\bfirst\b/i, reason: 'false: Shift+click adds to the end of the research queue, like a click (plain-language review, 2026-12-04)', instead: '"Research now" moves a queued technology first', source: true },
   { pattern: /\blit tiles?\b/i, reason: 'idiom: the map marks the tiles a pick can use by highlighting them (plain-language review, 2026-12-01)', instead: '"highlighted tile"', source: true },
   { pattern: /\b(?:Fight|Holding) cards\b/, reason: 'the World Age card families are named peaceful cards and war cards in the Guide (plain-language review, 2026-12-01)', instead: '"peaceful cards" / "war cards"', source: true },
   { pattern: /\bjoin the new game\b/i, reason: 'a hosted save carries on from its saved turn; it is not a new game (plain-language review, 2026-11-27)', instead: '"host this save online, then others join it"', source: true },
