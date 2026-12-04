@@ -11,7 +11,7 @@ import type { GoalPreview } from '../goalActions';
 import { itemIcon, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
-import { hexToPixel, tileIndex } from '../hex';
+import { hexToPixel, neighbors, tileIndex } from '../hex';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
 import type { PathStep } from '../path';
@@ -46,7 +46,7 @@ import { drawResourceIcons, medallionTop, resourceDetail, STACK_LIFT, type Cover
 import { drawRoads } from './roadArt';
 import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
-import { drawWonderArt, drawWonderBadges } from './wonderArt';
+import { drawBehindTowns, drawWonderArt, drawWonderBadges } from './wonderArt';
 import { deathPos, hpAt, type CombatPlan, type FxGhost } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
@@ -838,9 +838,30 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // ---- screen space ----
   screenT();
 
-  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below banners and units.
-  if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
-  else drawRoads(ctx, view, S2, hexPx, w, h);
+  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below towns/walls, banners and units.
+  const paintRoads = (ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
+    else drawRoads(ctx, view, S2, hexPx, w, h);
+    ctx.restore();
+  };
+  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
+    const roadTowns = new Set<number>();
+    for (const c of view.cities) {
+      const ct = tileIndex(c.pos, view.width, view.height);
+      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
+        roadTowns.add(ct);
+      }
+    }
+    if (roadTowns.size) {
+      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
+    } else {
+      paintRoads(ctx);
+    }
+  } else {
+    paintRoads(ctx);
+  }
   drawStationLand(ctx, view, S2, hexPx, w, h);
   // A closed country (Sakoku): its palisade border.
   drawClosedLand(ctx, view, S2, hexPx, w, h);
