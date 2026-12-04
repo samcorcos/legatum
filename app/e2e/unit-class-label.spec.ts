@@ -33,10 +33,12 @@ for (const size of SIZES) {
     await expect(label('Horseman')).toHaveText('Mounted');
     const ranged = panel.locator('.production-choice[data-item^="u:"]').filter({ has: page.locator('[data-testid="class-label"]', { hasText: /^Ranged$/ }) }).first();
     await expect(ranged).toBeVisible();
+    // The newer unit held back by its resource ("Arquebusier needs Niter") names its class too.
+    await expect(panel.locator('[data-better="u:Arquebusier"] [data-testid="class-label"]')).toHaveText('Ranged');
     await expect(panel.locator('.production-choice[data-item="u:Scout"] [data-testid="class-label"]')).toHaveCount(0);
     // The label sits inside the card: never past its edge.
     for (const el of await panel.locator('[data-testid="class-label"]').all()) {
-      const fits = await el.evaluate((n) => { const card = n.closest('.prod')!.getBoundingClientRect(), r = n.getBoundingClientRect(); return r.right <= card.right + 1 && r.left >= card.left - 1; });
+      const fits = await el.evaluate((n) => { const card = n.closest('.prod, .upgrade-line')!.getBoundingClientRect(), r = n.getBoundingClientRect(); return r.right <= card.right + 1 && r.left >= card.left - 1; });
       expect(fits).toBe(true);
     }
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
