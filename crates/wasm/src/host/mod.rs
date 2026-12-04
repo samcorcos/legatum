@@ -897,6 +897,8 @@ impl Host {
                 game_id: game.id.clone(),
                 orders: s.orders.clone(),
                 map_pings: true,
+                deal_quotes: true,
+                deal_quote_gpt: true,
             };
             let player = s.player;
             let view = ServerMessage::View {
@@ -1005,6 +1007,20 @@ impl Host {
                 let view = player_view(&game.session.state, seat.player);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
+            }
+            ClientMessage::DealQuote {
+                req_id,
+                to,
+                kind,
+                gold_per_turn,
+            } => {
+                // Always the sender's own offer; a human or unknown `to` is "not acceptable".
+                if (to.0 as usize) >= game.session.state.players.len() {
+                    return Err(format!("no player {}", to.0));
+                }
+                let quote =
+                    crate::suggest_deal(&game.session, seat.player, to, kind, gold_per_turn);
+                self.send(connection, &ServerMessage::DealQuote { req_id, quote });
             }
             ClientMessage::MapPing { hex } => {
                 // Team talk only: never stored, never sent to another team, off the queue of
@@ -2217,6 +2233,68 @@ mod tests {
             .find(|m| m["type"] == "welcome")
             .unwrap();
         assert_eq!(welcome["map_pings"], true);
+    }
+
+    #[test]
+    fn a_deal_quote_answers_with_the_local_engine_quote_and_changes_nothing() {
+        use legatum_core::diplomacy::TreatyKind;
+        let mut host = two_seat_host();
+        let (a, receiver) = peer(&mut host);
+        join_as(&mut host, a, 0, "Ada");
+        let welcome = drain(&receiver)
+            .into_iter()
+            .find(|m| m["type"] == "welcome")
+            .unwrap();
+        assert_eq!(welcome["deal_quotes"], true);
+        let ai = {
+            let game = host.game.as_ref().unwrap();
+            game.session
+                .state
+                .players
+                .iter()
+                .find(|p| game.session.brain(p.id).is_some())
+                .map(|p| p.id)
+                .unwrap()
+        };
+        let (hash, save) = {
+            let game = host.game.as_ref().unwrap();
+            (game.session.state.hash(), game.session.save_json())
+        };
+        for kind in [
+            TreatyKind::Peace,
+            TreatyKind::Alliance,
+            TreatyKind::OpenBorders,
+        ] {
+            host.message(
+                a,
+                ClientMessage::DealQuote {
+                    req_id: serde_json::json!(7),
+                    to: ai,
+                    kind,
+                    gold_per_turn: 0,
+                },
+            )
+            .unwrap();
+            let got: Vec<Value> = drain(&receiver)
+                .into_iter()
+                .filter(|m| m["type"] == "deal_quote")
+                .collect();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0]["req_id"], 7);
+            let game = host.game.as_ref().unwrap();
+            let local = crate::suggest_deal(&game.session, PlayerId(0), ai, kind, 0);
+            assert_eq!(got[0]["quote"], serde_json::to_value(&local).unwrap());
+        }
+        let game = host.game.as_ref().unwrap();
+        assert_eq!(game.session.state.hash(), hash);
+        assert_eq!(game.session.save_json(), save);
+        let bad = ClientMessage::DealQuote {
+            req_id: serde_json::json!(8),
+            to: PlayerId(200),
+            kind: TreatyKind::Peace,
+            gold_per_turn: 0,
+        };
+        assert!(host.message(a, bad).is_err());
     }
 
     #[test]

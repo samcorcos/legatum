@@ -139,7 +139,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     if (size.width === 1000) {
       expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
-      await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: 0/10 spare/total' })).toBeVisible();
+      await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: needs 12, supplies 10, so 2 buildings or units are idle. Click to see what uses it.' })).toBeVisible();
       await page.mouse.move(5, size.height / 2);
     }
     if (size.width === 1440) {

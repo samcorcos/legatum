@@ -1,3 +1,4 @@
+import { canQuoteDeal } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -265,7 +266,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: typeof client?.suggestDealGold === 'function', discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

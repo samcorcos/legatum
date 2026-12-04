@@ -28,7 +28,7 @@ const SHOTS = process.env.LEGATUM_SHOTS_DIR;
  * With `coal`, it also owns two Coal deposits and knows every technology up to the Renaissance plus
  * Industrialization (which reveals Coal), so it is in the Industrial era and Coal is its era resource.
  */
-async function ironScenario(page: Page, { coal = false, deposit = true }: { coal?: boolean; deposit?: boolean } = {}) {
+async function ironScenario(page: Page, { coal = false, deposit = true, ironUnits = false }: { coal?: boolean; deposit?: boolean; ironUnits?: boolean } = {}) {
   // Screenshots should show the resource UI without the advisor or the people's introduction.
   await page.addInitScript(skipPeopleIntro);
   await page.addInitScript(() => {
@@ -41,7 +41,7 @@ async function ironScenario(page: Page, { coal = false, deposit = true }: { coal
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
-  const city = await page.evaluate(async ({ coal, deposit }) => {
+  const city = await page.evaluate(async ({ coal, deposit, ironUnits }) => {
     const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
     const { eraTechs } = await import('/src/data.ts' as string) as typeof import('../src/data');
     const s = useGame.getState();
@@ -59,10 +59,12 @@ async function ironScenario(page: Page, { coal = false, deposit = true }: { coal
     const owned = state.map.tiles.map((t: { city: number | null }, i: number) => (t.city === capital.id && i !== centre ? i : -1)).filter((i: number) => i >= 0);
     if (deposit) state.map.tiles[owned[0]].resource = 'Iron';
     if (coal) for (const i of owned.slice(1, 3)) state.map.tiles[i].resource = 'Coal';
+    // Every unit the empire starts with that can fight becomes a Phalangite, which uses 1 Iron while it exists.
+    if (ironUnits) for (const u of Object.values(state.units as Record<string, { owner: number; kind: string }>)) if (u.owner === 0 && !['Settler', 'Scout'].includes(u.kind)) u.kind = 'Phalangite';
     const game = JSON.stringify(state).replace(/"__n(-?\d+)"/g, '$1');
     await s.loadSave({ format: 'legatum-save', version: 1, client: 'wasm', savedAt: '', turn: state.turn, names: ['Player 1'], game });
     return capital.id;
-  }, { coal, deposit });
+  }, { coal, deposit, ironUnits });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   return city;
@@ -155,6 +157,27 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await shot(page, `pikeman-uses-iron-${look}-${size.name}`);
 
     expect(errors).toEqual([]);
+  });
+
+  test('the Iron chip lists where the Iron goes, unit by kind, and Show selects each unit on the map', async ({ page }) => {
+    test.setTimeout(90_000);
+    await ironScenario(page, { ironUnits: true });
+    const chip = page.locator('.supply-stat.supply-iron');
+    await chip.hover();
+    await expect(page.locator('.tip-summary').filter({ hasText: 'Iron:' })).toContainText(/Iron: \d+ of \d+ at work, \d+ to spare\. Click to see what uses it\./);
+    await page.mouse.move(5, size.height / 2);
+    await chip.click();
+    const tip = page.locator('.supply-tip');
+    await expect(tip.locator('.supply-used .bd-title')).toHaveText('Where your Iron goes');
+    const row = tip.locator('.supply-user').filter({ hasText: /^Phalangites?\d/ });
+    await expect(row).toHaveCount(1);
+    await expect(tip).toContainText(/Enough for (?:one|\d+) more|Bring another Iron deposit/);
+    await shot(page, `supply-where-${size.name}`);
+    await row.getByRole('button', { name: /^Show .* on the map$/ }).click();
+    await expect.poll(() => page.evaluate(async () => {
+      const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
+      return useGame.getState().selection?.kind;
+    })).toBe('unit');
   });
 
   test('with no Iron supplied each Iron unit sits one line under the unit the city can build, saying it needs Iron', async ({ page }) => {

@@ -54,10 +54,10 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
-const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift-click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
+const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift+click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
-const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift-click adds to the queue. Greyed-out items show why they cannot start yet.';
+const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift+click adds to the queue. Greyed-out items show why they cannot start yet.';
 
 /**
  * Why reaching this population unlocks the item (legatum-ui: never let a change happen

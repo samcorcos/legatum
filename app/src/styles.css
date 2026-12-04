@@ -1081,6 +1081,13 @@ dialog.settings-modal {
 .supply-tip .supply-idle-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 0; }
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
+.supply-tip .supply-used { min-width: 0; }
+.supply-tip .supply-row-idle { font-weight: 600; }
+.supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
+.supply-tip .supply-user .supply-show-map { font-size: 13px; }
+.supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
+.supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
 @media (max-width: 1180px) {
   /* The icon names a healthy resource; an alert keeps its word. */

@@ -479,14 +479,14 @@ describe('feature discovery', () => {
       ],
     });
     expect(advice!.why).toContain('Open Borders');
-    expect(advice!.why).toContain('10-turn Gold per turn');
+    expect(advice!.why).toContain('Gold a turn');
     expect(advice!.why).toContain('What would it take?');
     expect(advice!.steps[0].instruction).toContain('right sidebar');
-    expect(advice!.steps[0].instruction).toContain('What would it take?');
-    expect(advice!.steps[0].instruction).not.toContain('Offer Peace');
+    expect(advice!.steps[0].instruction).toContain('Make a deal');
+    expect(advice!.why).not.toContain('Offer Peace');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
 
-    // For a wartime Peace-only rival, the guidance explicitly names Offer Peace before What would it take?.
+    // For a wartime Peace-only rival, the reason names Offer Peace and What would it take?.
     const peaceOnlyView = {
       ...view,
       diplomacy: {
@@ -497,15 +497,15 @@ describe('feature discovery', () => {
     const peaceAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceAdvice!.id).toBe('deals');
     expect(peaceAdvice!.steps).toHaveLength(1);
-    expect(peaceAdvice!.steps[0].instruction).toContain('Offer Peace');
-    expect(peaceAdvice!.steps[0].instruction).toContain('What would it take?');
+    expect(peaceAdvice!.why).toContain('Offer Peace');
+    expect(peaceAdvice!.why).toContain('What would it take?');
     const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
-    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Offer Peace');
-    expect(peaceTouchAdvice!.steps[0].instruction).toContain('What would it take?');
+    expect(peaceTouchAdvice!.steps[0].instruction).toContain('Make a deal');
+    expect(peaceTouchAdvice!.why).toContain('What would it take?');
     const peaceNoCapAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: false }, afterDiplomacy, [], {});
-    expect(peaceNoCapAdvice!.steps[0].instruction).toContain('Offer Peace');
-    expect(peaceNoCapAdvice!.steps[0].instruction).not.toContain('What would it take?');
+    expect(peaceNoCapAdvice!.steps[0].instruction).toContain('Make a deal');
+    expect(peaceNoCapAdvice!.why).not.toContain('What would it take?');
 
     // Without client quote capability (e.g. remote multiplayer), the deals lesson omits What would it take?.
     const noCapAdvice = discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDiplomacy, [], {});
@@ -579,14 +579,14 @@ describe('feature discovery', () => {
     const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
     expect(advice).toMatchObject({
       id: 'quickTrade',
-      title: 'Compare deals in Trade',
+      title: 'Compare prices in Quick deals',
       current: 0,
       acknowledge: true,
       steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
     });
-    expect(advice!.why).toContain('Trade tab');
-    expect(advice!.steps[0].instruction).toContain('Trade tab');
-    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap the Trade tab');
+    expect(advice!.why).toContain('Click a price to open that deal');
+    expect(advice!.steps[0].instruction).toContain('open Quick deals');
+    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

@@ -1,8 +1,8 @@
-// Deals (rules 61, `GameSetup::deals`): the diplomacy panel with an empire at Peace (the Gold field on
-// its offers and Offer Open Borders), an incoming Peace offer that asks for Gold, Give Gold to a met
+// Deals (rules 61, `GameSetup::deals`): the leader screen and the deal table with an empire at Peace
+// (Gold either way, and Open Borders), an incoming Peace offer that asks for Gold, Give Gold to a met
 // empire, Open Borders in force, and the turn report lines for a paid deal. Polish from live play: an empire
 // not met stays hidden, a waiting offer says whose answer it waits for, a turned-down offer stays on its row,
-// an offer button says which queued order it replaces, and the treaty-signing moment card.
+// a new deal says which queued order it replaces, and the treaty-signing moment card.
 // Run alone: `npx playwright test e2e/tour/deals`. Shots land in test-results/screen-tour/<size>/deals/.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -26,6 +26,15 @@ function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => 
   return coreFixture(s);
 }
 
+/** The middle of `el` is on screen without scrolling and nothing covers it (`toBeVisible` misses both). */
+async function expectUncovered(el: import('@playwright/test').Locator) {
+  expect(await el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (node === hit || node.contains(hit));
+  }), 'nothing covers it').toBe(true);
+}
+
 async function openDiplomacy(page: import('@playwright/test').Page) {
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: true, diplomacyTeam: 1 }));
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
@@ -36,44 +45,55 @@ async function openDiplomacy(page: import('@playwright/test').Page) {
 for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  test('an empire at Peace: Gold with the offer, Offer Open Borders, Give Gold', async ({ page }) => {
+  test('an empire at Peace: the leader screen, the deal table, Give Gold', async ({ page }) => {
     await loadFixture(page, dealsSave(), TURN);
     const panel = await openDiplomacy(page);
-    const field = panel.getByTestId('deal-gold');
-    await expect(field).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true })).toBeVisible();
-    await field.getByRole('button', { name: 'You pay', exact: true }).click();
-    await field.getByRole('button', { name: '10 Gold less' }).click();
-    await expect(field.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept. You have 120 Gold.');
-    await field.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await expect(panel.getByTestId('leader-agree')).toBeVisible();
     await page.mouse.move(4, size.height / 2);
-    await shot(page, size, 'd1-peace-gold-field');
-    await panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await shot(page, size, 'd1b-offer-open-borders');
+    await shot(page, size, 'd0-leader-screen');
+    await panel.getByTestId('make-deal').click();
+    const table = page.getByTestId('deal-table');
+    await expect(table.getByTestId('deal-kind-OpenBorders')).toHaveAttribute('aria-pressed', 'true');
+    const you = table.getByTestId('deal-you-give'), they = table.getByTestId('deal-they-give');
+    await you.getByRole('button', { name: '+ Gold', exact: true }).click();
+    await you.getByRole('button', { name: '10 Gold less' }).click();
+    await expect(table.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept. You have 120 Gold.');
+    await expect(table.getByTestId('deal-verdict')).toBeVisible();
+    await expectUncovered(table.getByTestId('deal-verdict'));
+    await expectUncovered(they.getByRole('button', { name: '+ Gold a turn', exact: true }));
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'd1-deal-table-you-pay');
 
-    // More Gold than the treasury holds: the offers are disabled with the reason in place.
-    await field.getByRole('spinbutton').fill('200');
-    await expect(field.getByTestId('deal-forecast')).toHaveText('You have 120 Gold, so offer at most 120.');
-    await field.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // More Gold than the treasury holds: Propose is disabled with the reason in place.
+    await you.getByRole('spinbutton').fill('200');
+    await expect(table.getByTestId('deal-forecast')).toHaveText('You have 120 Gold, so offer at most 120.');
+    await expectUncovered(table.getByTestId('deal-forecast'));
+    await expect(table.getByTestId('deal-propose')).toBeDisabled();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1c-offer-cant-pay');
-    await field.getByRole('spinbutton').fill('40');
+    await you.getByRole('button', { name: /^Remove/ }).click();
 
-    await field.getByRole('button', { name: 'You ask', exact: true }).click();
-    await expect(field.getByTestId('deal-forecast')).toHaveText('They pay you 40 Gold when they accept.');
-    await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).locator('[data-gain-chip]')).toContainText('+40');
-    await field.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // Asking them for Gold instead.
+    await they.getByRole('button', { name: '+ Gold', exact: true }).click();
+    await they.getByRole('button', { name: '10 Gold less' }).click();
+    await expect(table.getByTestId('deal-forecast')).toHaveText('They pay you 40 Gold when they accept.');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1d-you-ask');
-    await panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).click();
-    await expect(panel.getByRole('button', { name: 'Offer Open Borders', exact: true })).toHaveCount(0);
-    await expect(panel.getByTestId('diplomacy-queued')).toHaveText('Open Borders offer: sent when you end the turn. You ask them for 40 Gold. Cancel');
+    await table.getByTestId('deal-propose').click();
+    await expect(table).toHaveCount(0);
+    await expect(panel.getByTestId('leader-agree').locator('[data-status=queued]')).toContainText('Offer queued');
     const errors = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat], errors: s.errors[s.seat] }; });
     expect(errors.orders).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: -40 }]);
     expect.soft(errors.errors, 'the offer validates').toEqual([]);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd2-open-borders-offer-queued');
 
+    await panel.getByRole('tab', { name: 'Quick deals' }).click();
+    await expect(panel.getByTestId('quick-trade')).toBeVisible();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'd2b-quick-deals');
+    await panel.getByRole('tab', { name: 'Empires' }).click();
+    await panel.getByTestId('give-gold-open').click();
     const gift = panel.getByTestId('rival-gift');
     await gift.scrollIntoViewIfNeeded();
     await expect(gift.getByTestId('gift-forecast')).toContainText('You keep');
@@ -157,20 +177,23 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
     await expect(row.getByTestId('offer-outcome')).toHaveText(`Rejected your Alliance offer · turn ${TURN - 1}`);
-    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Offer Alliance, Offer Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
+    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd8-offer-waits-rejected-row');
   });
 
-  test('polish: with an offer queued, the other buttons say they replace it', async ({ page }) => {
+  test('polish: with an offer queued, the other offers say they replace it', async ({ page }) => {
     await loadFixture(page, dealsSave(), TURN);
     const panel = await openDiplomacy(page);
-    await panel.getByRole('button', { name: 'Offer Open Borders', exact: true }).click();
-    const alliance = panel.locator('.diplomacy-action', { has: page.getByRole('button', { name: 'Offer Alliance', exact: true }) });
-    await expect(alliance.getByTestId('diplomacy-replaces')).toHaveText('Replaces your Open Borders offer');
+    await panel.getByTestId('make-deal').click();
+    const table = page.getByTestId('deal-table');
+    await table.getByTestId('deal-propose').click();
+    await expect(table).toHaveCount(0);
     await expect(panel.locator('.diplomacy-hostile').getByTestId('diplomacy-replaces')).toHaveText('Replaces your Open Borders offer');
-    await alliance.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await panel.getByTestId('make-deal').click();
+    await table.getByTestId('deal-kind-Alliance').click();
+    await expect(table.getByTestId('deal-replaces')).toHaveText('Replaces your Open Borders offer');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd9-replaces-queued-offer');
   });

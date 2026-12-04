@@ -6,9 +6,13 @@ import { bordersOpen, clampDealGold, freeGold } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
-import type { DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
+
+/** Online Trade rows while the host's price is on its way, and when it never came. */
+export const ASKING_FOR_PRICE = 'Asking for a price…';
+export const NO_HOST_REPLY = 'No reply yet.';
 
 /** Currently tradeable treaty items in the engine, in player-facing order. */
 export const TRADE_TREATIES: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance'];
@@ -43,7 +47,16 @@ export interface TradeRow {
 }
 
 /**
- * The living AI seat to query for a team's deal valuation, matching `DealGold` in `DiplomacyPanel`.
+ * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
+ * engine at once (`suggestDealGold`); online games ask the host (`requestDealGold`).
+ */
+export function canQuoteDeal(client: Pick<GameClient, 'suggestDealGold' | 'requestDealGold' | 'canQuoteDeals'> | null | undefined): boolean {
+  if (typeof client?.suggestDealGold === 'function') return true;
+  return typeof client?.requestDealGold === 'function' && !!client.canQuoteDeals?.();
+}
+
+/**
+ * The living AI seat to query for a team's deal valuation, matching `useDealQuote` in `ui/dealQuotes.ts`.
  * Returns undefined if the team has no living members or any living human member.
  */
 export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['players'][number] | undefined {
@@ -51,22 +64,43 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
-function joinWarText(action: DiplomaticAction | undefined, view: PlayerView): string | null {
+/** The treaty offer we could send `team` now, if any. */
+export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
+  return view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
+}
+
+/** The agreement the deal table opens on: the asked one, else the first we can offer. */
+export function firstDealKind(view: PlayerView, team: TeamId): TreatyKind | null {
+  return TRADE_TREATIES.find((k) => { const a = proposeAction(view, team, k); return !!a && !a.blocked_reason; }) ?? null;
+}
+
+export function joinWarText(action: DiplomaticAction | undefined, view: PlayerView): string | null {
   if (!action || action.order.type !== 'ProposeTreaty' || action.order.kind !== 'Alliance') return null;
   const you = [...new Set((action.new_wars ?? []).filter((w) => w.team === view.team).map((w) => w.enemy))];
   if (!you.length) return null;
   return `Joins you to the war against ${you.map((t) => empireTitle(view, t)).join(' and ')}`;
 }
 
-function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
+/**
+ * Why an agreement can't be offered to `team` now, in the player's terms. A treaty that doesn't
+ * fit the relation ("Already at Peace.") says so first, before any refusal the core gives.
+ */
+export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
+  const misfit = relationMisfit(view, team, kind, relation);
+  if (misfit) return misfit;
   if (action?.blocked_reason) {
     return action.blocked_reason === OUTSTANDING
       ? pendingOfferReason(view, team) ?? action.blocked_reason
       : action.blocked_reason;
   }
+  return 'Not available right now.';
+}
+
+/** The treaty already holds, or the relation rules it out ("At War — make Peace first."); else null. */
+export function relationMisfit(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined): string | null {
   if (kind === 'OpenBorders') {
-    if (bordersOpen(view, team)) return 'Borders are already open.';
     if (relation?.state === 'Alliance') return 'Borders are already open through your Alliance.';
+    if (bordersOpen(view, team)) return 'Borders are already open.';
     if (relation?.state === 'War') return 'At War — make Peace first.';
   } else if (kind === 'Peace') {
     if (relation?.state === 'Alliance') return 'Already allied.';
@@ -75,7 +109,7 @@ function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, rel
     if (relation?.state === 'Alliance') return 'Already allied.';
     if (relation?.state === 'War') return 'At War — make Peace first.';
   }
-  return 'Not available right now.';
+  return null;
 }
 
 const BUY_RANK: Record<TradeRowStatus, number> = {
@@ -112,10 +146,12 @@ export function buildQuickTradeRows(
   client: Pick<GameClient, 'suggestDealGold'> | null | undefined,
   side: TradeSide,
   kind: TreatyKind,
+  /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
+  hostQuote?: (to: number) => DealSuggestion | null | undefined,
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
-  const canQuery = typeof client?.suggestDealGold === 'function';
+  const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows: TradeRow[] = metTeams.map((standing) => {
     const team = standing.team;
@@ -195,7 +231,24 @@ export function buildQuickTradeRows(
       };
     }
 
-    const quote = client.suggestDealGold!(view.me, aiTarget.id, kind);
+    const quote = typeof client?.suggestDealGold === 'function'
+      ? client.suggestDealGold(view.me, aiTarget.id, kind)
+      : hostQuote!(aiTarget.id);
+    if (!quote) {
+      return {
+        team,
+        relation,
+        status: 'no_quotes',
+        gold: null,
+        reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE,
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: !view.finished,
+        replaces,
+        joinWar,
+      };
+    }
     if (quote.no_answer) {
       return {
         team,

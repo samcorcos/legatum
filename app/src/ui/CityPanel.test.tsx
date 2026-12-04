@@ -417,7 +417,7 @@ it('explains a building once: the tile-focus context appears a single time, only
 });
 
 
-it('Build replaces the current item; Queue and Shift-click append without spending earned Production', async () => {
+it('Build replaces the current item; Queue and Shift+click append without spending earned Production', async () => {
   const { client, city } = await renderCity();
   const before = client.debugState().cities[0].prod;
   const button = (label: string) => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;

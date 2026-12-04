@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTION_GOAL, FACTIONS, GREAT_WORK_ICON, buildingIconName, itemIcon, unitIconName, UNIT_STATS } from './data';
+import { BUILDING_NAME, FACTION_GOAL, FACTIONS, GREAT_WORK_ICON, IMPROVEMENT_KINDS, buildingIconName, itemIcon, unitIconName, UNIT_STATS } from './data';
 import { iconUrl, resourceArtUrl } from './icons';
-import type { BuildingKind, UnitKind } from './types';
+import type { BuildingKind, ProductionItem, UnitKind } from './types';
 
 const UNITS = Object.keys(UNIT_STATS) as UnitKind[];
 const BUILDINGS = Object.keys(BUILDING_NAME) as BuildingKind[];
+const PROJECTS = ['Gold', 'Science', 'Food', 'Grow'] as const;
+const ORIGIN_HEX = { q: 0, r: 0 };
 
 describe('icon set', () => {
   it('provides prepared painted resource art at UI size', () => {
@@ -24,6 +26,24 @@ describe('icon set', () => {
   it('draws every unit and building, including each faction replacement', () => {
     for (const unit of UNITS) for (const faction of [undefined, ...FACTIONS]) expect(iconUrl(unitIconName(unit, faction)), `${faction ?? 'base'} ${unit}`).not.toBeNull();
     for (const building of BUILDINGS) for (const faction of [undefined, ...FACTIONS]) expect(iconUrl(buildingIconName(building, faction)), `${faction ?? 'base'} ${building}`).not.toBeNull();
+  });
+
+  it('resolves every legal ProductionItem via itemIcon() to an existing SVG', () => {
+    const items: ProductionItem[] = [
+      ...UNITS.map((unit): ProductionItem => ({ kind: 'Unit', unit })),
+      ...BUILDINGS.map((building): ProductionItem => ({ kind: 'Building', building })),
+      ...BUILDINGS.map((building): ProductionItem => ({ kind: 'Wonder', building, tile: ORIGIN_HEX })),
+      ...IMPROVEMENT_KINDS.map((improvement): ProductionItem => ({ kind: 'Improvement', improvement, tile: ORIGIN_HEX })),
+      ...PROJECTS.map((project): ProductionItem => ({ kind: 'Project', project })),
+    ];
+    for (const item of items) {
+      for (const faction of [undefined, ...FACTIONS]) {
+        const name = itemIcon(item, faction);
+        expect(iconUrl(name), `${faction ?? 'base'} ${JSON.stringify(item)} -> ${name}`).not.toBeNull();
+      }
+    }
+    const improvementUrls = IMPROVEMENT_KINDS.map((improvement) => iconUrl(itemIcon({ kind: 'Improvement', improvement, tile: ORIGIN_HEX })));
+    expect(new Set(improvementUrls).size).toBe(improvementUrls.length);
   });
 
   it('gives every unit and building tier its own drawing', () => {
