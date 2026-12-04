@@ -804,7 +804,7 @@ fn buy_requires_gold_population_and_spawn_room_before_movement() {
     assert!(
         validate_city_order(&s, P0, &buy)
             .unwrap_err()
-            .contains("spawn")
+            .contains("No room for the new unit")
     );
     let mut events = Vec::new();
     apply_city_orders(&mut s, P0, &[buy], &mut events);
