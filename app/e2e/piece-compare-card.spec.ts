@@ -80,7 +80,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     for (const c of [{ faction: 'Switzerland', tech: 'Masonry', unlock: 'Alpine Redoubt', says: ['Replaces Walls', '120 Production (Walls: 100)', '+15 city strength (Walls: +10)'] },
-      { faction: 'Athens', tech: 'Writing', unlock: 'Lyceum', says: ['Replaces Library', '70 Production (Library: 80)', '+6 Science (Library: +3)'] }]) {
+      { faction: 'Athens', tech: 'Writing', unlock: 'Lyceum', says: ['Replaces Library', '70 Production (Library: 80)', '+5 Science (Library: +3)'] }]) {
       await page.evaluate(async (faction) => {
         const file = '/src/test/pieceFixture.ts';
         const { pieceFixture, setTechOpen } = await import(/* @vite-ignore */ file);
