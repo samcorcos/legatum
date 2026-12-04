@@ -119,7 +119,7 @@ describe('city production warnings', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
-      'Build stalled: no free spawn tile in or beside the city. Move a blocking unit to make room.');
+      'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
   });
 

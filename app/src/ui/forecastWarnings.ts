@@ -395,5 +395,5 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
 export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): string {
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
-    : 'Capture requires surviving and clearing enemy units. If teammates enter together, the survivor with the most health captures; ties use a seeded coin toss. If a combined assault kills the garrison through overflow, its strongest attacker captures.';
+    : 'To capture the city, your unit must survive and no enemy units can be left in it. If teammates go in together, the one with the most health left takes it; a tie is decided by a coin toss. If a joint attack destroys the defenders, the strongest attacker takes it.';
 }

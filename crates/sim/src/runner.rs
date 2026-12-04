@@ -1909,7 +1909,7 @@ mod tests {
             },
             Event::OrderFailed {
                 player: PlayerId(0),
-                reason: "Ranged attack by unit 1 failed: No line of sight: mountain".into(),
+                reason: "Ranged attack by unit 1 failed: Can't see the target: mountain".into(),
             },
         ];
         let (mut metrics, mut cities, mut eliminations) = (Collector::default(), 0, Vec::new());

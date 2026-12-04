@@ -1882,7 +1882,7 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                         data::air_base_cap(&state.player(city.owner).techs)
                     )
                 } else {
-                    "No free spawn tile in or beside the city; move a blocking unit first".into()
+                    "No room for the new unit in or next to the city; move a unit out of the way first".into()
                 }
             }),
         ));
@@ -2322,7 +2322,8 @@ pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -
                 data::air_base_cap(&state.player(city.owner).techs)
             )
         } else {
-            "No free spawn tile in or beside the city; move a blocking unit first".into()
+            "No room for the new unit in or next to the city; move a unit out of the way first"
+                .into()
         });
     }
     None

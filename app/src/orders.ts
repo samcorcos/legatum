@@ -273,10 +273,10 @@ export function describeOrder(o: Order, view: PlayerView): string {
         const scope = peaceScope(view, proposal);
         const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`
           : `Decline ${scope.subject}; your wars continue.`;
-        return `${[label, scope.reason].filter(Boolean).join(' ')}${cost} · resolves turn ${view.turn + 1}`;
+        return `${[label, scope.reason].filter(Boolean).join(' ')}${cost} · takes effect turn ${view.turn + 1}`;
       }
-      return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · resolves turn ${view.turn + 1}`;
-    case 'WithdrawProposal': return `Withdraw ${kind} ${offer('to')} · resolves turn ${view.turn + 1}`;
+      return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · takes effect turn ${view.turn + 1}`;
+    case 'WithdrawProposal': return `Withdraw ${kind} ${offer('to')} · takes effect turn ${view.turn + 1}`;
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'auto-explore (automated)' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;

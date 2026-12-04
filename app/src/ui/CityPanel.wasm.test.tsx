@@ -138,7 +138,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     act(() => root.render(<CityPanel city={city} view={view} />));
     act(() => button('Queue Scout').click());
     expect(container.textContent).toContain('Stalled');
-    expect(container.textContent).toContain('no free spawn tile');
+    expect(container.textContent).toContain('no room for the new unit');
   });
 
   it.each([

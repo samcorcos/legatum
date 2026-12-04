@@ -228,9 +228,7 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
             // Opponents plan against the same frozen state. Both offers validate,
             // but only the canonical proposal ID can win this pair at the boundary.
             // This is simultaneous contention, not an invalid AI order.
-            .filter(|f| {
-                !f.contains("Another proposal won canonical proposal-ID order for this pair")
-            })
+            .filter(|f| !f.contains("Another offer between you went first"))
             // Barbarian raiders plan against the start-of-turn state: a shot at a tile whose
             // target moved or died the same turn is simultaneous contention, not an AI order.
             .filter(|f| {
@@ -246,8 +244,8 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
             // closed it) processed first in the boundary ends the offer, so an ally's answer planned
             // against the same frozen state finds it gone. Simultaneous contention, not an AI order.
             .filter(|f| {
-                !(f.contains("Proposal withdrawn or rejected at this boundary")
-                    || f.contains("Proposal already closed at this boundary"))
+                !(f.contains("The offer was withdrawn or turned down")
+                    || f.contains("The offer had already closed"))
             })
             .collect();
         assert!(
