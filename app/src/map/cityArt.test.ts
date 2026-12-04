@@ -109,12 +109,12 @@ describe('city art', () => {
     expect(baseCityStem('renaissance-metropolis-v3')).toBe('renaissance-metropolis');
     expect(baseCityStem('medieval-city')).toBe('medieval-city');
 
-    // Batch 1: ancient..renaissance × town..metropolis each have 3 variants (base, -v2, -v3).
-    const batch1Eras = [0, 1, 2, 3];
-    const batch1Tiers = ['town', 'city', 'metropolis'] as const;
-    for (const eraIdx of batch1Eras) {
+    // Batch 1 (ancient..renaissance) + Batch 2 (industrial, modern, future) × town..metropolis each have 3 variants (base, -v2, -v3).
+    const variantEras = [0, 1, 2, 3, 4, 6, 8];
+    const variantTiers = ['town', 'city', 'metropolis'] as const;
+    for (const eraIdx of variantEras) {
       const era = CITY_ERAS[eraIdx];
-      for (const tier of batch1Tiers) {
+      for (const tier of variantTiers) {
         const base = `${era}-${tier}`;
         const picked = [0, 1, 2, 3, 4, 5].map((id) => cityStem(eraIdx, tier, id));
         expect(picked).toEqual([base, `${base}-v2`, `${base}-v3`, base, `${base}-v2`, `${base}-v3`]);
@@ -149,8 +149,8 @@ describe('city art', () => {
 
     // Tiers/eras without variants fall back cleanly to the base stem for any cityId, and future variants inherit base scale.
     expect([0, 1, 2].map((id) => cityStem(0, 'hamlet', id))).toEqual(['ancient-hamlet', 'ancient-hamlet', 'ancient-hamlet']);
-    expect([0, 1, 2].map((id) => cityStem(4, 'city', id))).toEqual(['industrial-city', 'industrial-city', 'industrial-city']);
-    expect(cityDrawScale('industrial-city-v2')).toBe(cityDrawScale('industrial-city'));
+    expect([0, 1, 2].map((id) => cityStem(5, 'city', id))).toEqual(['machine-city', 'machine-city', 'machine-city']);
+    expect(cityDrawScale('machine-city-v2')).toBe(cityDrawScale('machine-city'));
 
     // Injectable exists: works cleanly with partial variant sets.
     const two = only('industrial-town', 'industrial-town-v2');
