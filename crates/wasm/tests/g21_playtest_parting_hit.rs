@@ -62,6 +62,6 @@ fn the_retreating_archer_is_hit_once_then_gets_away() {
     assert!(r.pos.distance(Hex { q: 25, r: 16 }) < start.distance(Hex { q: 25, r: 16 }));
     assert_eq!(
         next.units[&SPEARMAN].pos, start,
-        "the Spearman takes the tile the Archer left (rules 90)"
+        "the Spearman takes the tile the Archer left (rules 91)"
     );
 }

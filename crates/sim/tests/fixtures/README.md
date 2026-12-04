@@ -2371,7 +2371,7 @@ After integrating the Gold purchase and reserve changes on master, another box r
 The three mixed digests and nine fixed-order fixture tapes stayed unchanged. Both pin tests,
 all 12 determinism tests, and the plain Hard benchmark passed on the combined branch.
 
-## A melee winner takes the tile (rules 90, 2026-12-04)
+## A melee winner takes the tile (rules 91, 2026-12-04)
 
 A defender that survives a parting hit (G21) and completes its step away now leaves its tile to
 its melee attacker, which moves in. `tools/sim/repin.sh` moved all three mixed digests
