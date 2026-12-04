@@ -1,0 +1,1 @@
+Map improvement sprite derived from app/src/assets/unlocks/improvement-lumber-mill-256.png, fitted to 128x128 and 64x64 RGBA for Forest hexes (#798).

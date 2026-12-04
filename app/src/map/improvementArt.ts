@@ -46,7 +46,7 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 }
 
 export function missingImprovementArt(): string[] {
-  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'saltpetre-works', 'oil-well', 'quartz-mine']
+  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
     .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-64`));
 }
 
@@ -182,54 +182,6 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
-/** Procedural fallback for terrain improvements that do not yet have painted PNG art (Lumber Mill, Aquaculture). */
-function drawTerrainImprovement(
-  ctx: CanvasRenderingContext2D,
-  kind: ImprovementKind,
-  x: number,
-  y: number,
-  r: number,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  if (kind === 'LumberMill') {
-    // Small timber sawmill shed + stacked log pile nestled in a subtle forest clearing.
-    const s = r * 0.24;
-    ctx.fillStyle = 'rgba(128, 104, 68, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, s * 0.15, s * 1.25, s * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Mill roof
-    ctx.fillStyle = 'rgba(136, 92, 52, 0.76)';
-    ctx.fillRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
-    ctx.strokeStyle = 'rgba(76, 50, 28, 0.72)';
-    ctx.lineWidth = Math.max(1, r * 0.03);
-    ctx.strokeRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
-    // Stacked logs beside the shed
-    ctx.strokeStyle = 'rgba(110, 74, 40, 0.8)';
-    ctx.lineWidth = Math.max(1.2, r * 0.045);
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 3; k++) {
-      const ly = -s * 0.1 + k * s * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(s * 0.34, ly);
-      ctx.lineTo(s * 0.88, ly);
-      ctx.stroke();
-    }
-  } else if (kind === 'Aquaculture') {
-    // Small floating wooden-framed fish pens/nets on Coast water.
-    const s = r * 0.22;
-    ctx.strokeStyle = 'rgba(186, 154, 108, 0.76)';
-    ctx.fillStyle = 'rgba(44, 118, 148, 0.32)';
-    ctx.lineWidth = Math.max(1, r * 0.035);
-    for (const [ox, oy] of [[-s * 0.55, -s * 0.22], [s * 0.45, s * 0.18]]) {
-      ctx.fillRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
-      ctx.strokeRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
-    }
-  }
-  ctx.restore();
-}
-
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
   const r = HEX_SIZE * cam.zoom;
@@ -249,11 +201,10 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
     const stem = improvementStem(imp.kind, !!imp.upgraded);
-    const hasPainted = urls.has(stem);
     // Drawn at the towns' world scale (worldScale.json), so its sheds and fields match the houses beside it.
     const full = size * improvementWorldScale(stem);
-    const img = hasPainted ? improvementImage(stem, full * dpr) : null;
-    if (hasPainted && !img) continue;
+    const img = improvementImage(stem, full * dpr);
+    if (!img) continue;
     const layout = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
     if (!layout) continue;
     const ax = layout.x, ay = layout.y, drawSize = layout.size;
@@ -270,11 +221,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
       else ctx.rect(x + f.x, y + f.y, f.w, f.h);
       ctx.clip('evenodd');
     }
-    if (img) {
-      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
-    } else {
-      drawTerrainImprovement(ctx, imp.kind, ax, ay, drawSize / 1.7);
-    }
+    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
       ctx.fillStyle = 'rgba(42, 22, 16, 0.34)';

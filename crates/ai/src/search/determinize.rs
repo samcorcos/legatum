@@ -183,6 +183,8 @@ pub(crate) fn determinize_with(
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
+        // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
+        player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }
 
     // Rival treasuries (public) and technology, from public facts.

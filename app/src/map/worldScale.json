@@ -12,6 +12,8 @@
     "deep-mine": { "drawScale": 0.85, "measured": "sheds 7.7 world units at the old size; headframe about two and a half houses after scaling" },
     "saltpetre-works": { "drawScale": 0.45, "measured": "boiling shed 30.6 world units roof to base at the old size, more than four houses: now about two (held at 0.45, below which the close-up painting stops reading as a works; owed a repaint as a works seen from afar)" },
     "oil-well": { "drawScale": 0.6, "measured": "pump house 12 world units at the old size; derrick about two and a half houses after scaling" },
+    "lumber-mill": { "drawScale": 0.45, "measured": "sawmill 21.5 world units roof to base at the old size, about three houses: now about one and a half (held at 0.45 like the saltpetre works)" },
+    "aquaculture": { "drawScale": 0.65, "measured": "rowboat 3.6 world units long at the old size (about 2.3): pens and jetty now at the towns' scale" },
     "quartz-mine": { "drawScale": 0.8, "measured": "sheds about 5.7 world units at the old size" }
   },
   "minimumPaintingSpan": 0.55,
