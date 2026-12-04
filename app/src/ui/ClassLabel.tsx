@@ -23,7 +23,7 @@ export function classSentence(kind: UnitKind): string | null {
   return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
 }
 
-/** The class as a small tracked label next to a unit's name, so a list of units reads by role (Melee line, Ranged, Mounted). */
+/** The class as a small tracked label on a unit's production card, so a list of units reads by role (Melee line, Ranged, Mounted). */
 export function ClassLabel({ kind }: { kind: UnitKind }) {
   const cls = unitClass(kind);
   if (!cls) return null;
