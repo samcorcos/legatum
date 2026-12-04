@@ -165,6 +165,16 @@ pub fn wild_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     if state.player(p).faction != Faction::Celts {
         return Some("Only the Celts can raise the warbands".into());
     }
+    if let Some(called) = state.player(p).wild_called_turn {
+        let ready = called + goals::WILD_COOLDOWN_TURNS;
+        if state.turn < ready {
+            let wait = ready - state.turn;
+            return Some(format!(
+                "You can raise the warbands again in {wait} turn{}",
+                if wait == 1 { "" } else { "s" }
+            ));
+        }
+    }
     if state.cities_of(p).next().is_none() {
         return Some("Raising warbands needs a city to raise its camps in".into());
     }
@@ -478,6 +488,7 @@ fn retire_veteran(state: &mut GameState, player: PlayerId, unit: UnitId, events:
 
 fn call_the_wild(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
     let raised = crate::rules::barbarians::call_the_wild(state, player, events);
+    state.player_mut(player).wild_called_turn = Some(state.turn);
     events.push(Event::WildCalled {
         player,
         camps: raised.len() as u32,

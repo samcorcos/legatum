@@ -1670,7 +1670,7 @@
           "food": 0,
           "gold": 0,
           "production": 0,
-          "science": 6
+          "science": 5
         }
       },
       "MaribDam": {
@@ -10481,7 +10481,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 87,
+  "saveVersion": 88,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

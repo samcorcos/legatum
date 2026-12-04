@@ -29,7 +29,7 @@ stationary guard is not a valid endpoint (`barbarians.rs::beside,random_tile,rai
 Movement events store axial `Hex { q, r }`; the stopped-move sentence prints odd-row offset
 `column,row` from `Hex::to_offset` (`rules/movement.rs::stop_blocked_moves`).
 **Wild camps (Celts, Call the Wild)** are ordinary camps with `Camp::rite = Some(raiser)`: each raise
-(`barbarians::call_the_wild`, from `Action::CallTheWild`) puts one only in each Celtic city lacking a camp (`barbarians::rite_plan`)
+(`barbarians::call_the_wild`, from `Action::CallTheWild`) puts one only in each Celtic city lacking a camp (`barbarians::rite_plan`); after a call the Celts wait `goals::WILD_COOLDOWN_TURNS` (10) turns before the next (`Player::wild_called_turn`, `actions::wild_blocker`, Rules 88), so a rival who clears a camp keeps the goal's VP off for that long; a sack camp is not a call and ignores the wait
 (`tile.city == city`), on the farthest passable free tile (ties: the lowest hex; never the city's own tile, so
 `RITE_MIN_CITY_DISTANCE` = 1, which keeps a young city's one ring usable) and `RITE_MIN_CAMP_DISTANCE` = 2 from any camp, with a guard
 and a scout like any camp (`rite_plan` previews the exact tiles; a city with no valid tile gets none, and

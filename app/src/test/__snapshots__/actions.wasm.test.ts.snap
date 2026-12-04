@@ -284,7 +284,7 @@ exports[`one-time actions core behavior > calls the warbands the same way with b
   "sakoku": null,
   "swarm": null,
   "wild": {
-    "blocker": "No city needs a wild camp or has room for one: it needs a free tile of its territory, other than the city's own",
+    "blocker": "You can raise the warbands again in 9 turns",
     "cities": 2,
     "sites": [],
     "with_camp": 2,
@@ -478,7 +478,7 @@ exports[`one-time actions core behavior > calls the warbands the same way with b
   "sakoku": null,
   "swarm": null,
   "wild": {
-    "blocker": "No city needs a wild camp or has room for one: it needs a free tile of its territory, other than the city's own",
+    "blocker": "You can raise the warbands again in 9 turns",
     "cities": 2,
     "sites": [],
     "with_camp": 2,

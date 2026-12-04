@@ -2420,7 +2420,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 18,
-  "science": 31,
+  "science": 29,
 }
 `;
 
@@ -2929,7 +2929,7 @@ exports[`WASM purchase behavior > Full-tree quotes and faction effects match WAS
   "food": 23,
   "gold": 7,
   "production": 27,
-  "science": 31,
+  "science": 29,
 }
 `;
 
