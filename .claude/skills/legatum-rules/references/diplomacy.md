@@ -208,7 +208,7 @@ says whether it is on.
   keeps its own setup. Polish from live play (2026-11-25, all from the view and the session's turn reports, no core
   state; `app/src/offerStatus.ts`): while an offer between the pair is open, the empire's other offers read, where
   they would stand (above Give Gold), "Not now: Offer Alliance, Offer Open Borders. Waiting for Athens’ answer to your
-  Open Borders offer, due turn 6." (or "Athens’ Peace offer waits for your answer in the Inbox, due turn N.") in place
+  Open Borders offer, due turn 6." (or "Athens’ Peace offer waits for your answer under Empires, due turn N.") in place
   of core's "This pair already has an outstanding proposal"; our offer they rejected, let lapse or that was
   invalidated shows on their row for 5 turns ("Rejected your Open Borders offer · turn 5", "Didn’t answer your …",
   "Your Peace offer ended: War was declared · …"; `recentOfferOutcomes` over `reportHistory`, so only this session's
@@ -283,9 +283,9 @@ says whether it is on.
     verdict is exact for the terms on it. Local games ask the engine (`WasmClient::suggestDealGold`, memoised per terms);
     online games ask the host with `deal_quote` (`RemoteClient::requestDealGold`, 250 ms after the last edit), which runs
     the same `lib.rs::suggest_deal` for the sender's seat. A host whose `welcome` lacks `deal_quotes` gives no prices; one
-    that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This host can’t price Gold a turn."). Quick deals
+    that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
-    from the host." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical
+    yet." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
     player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a

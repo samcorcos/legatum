@@ -12,7 +12,7 @@ export type TradeSide = 'buy' | 'sell';
 
 /** Online Trade rows while the host's price is on its way, and when it never came. */
 export const ASKING_FOR_PRICE = 'Asking for a price…';
-export const NO_HOST_REPLY = 'No reply from the host.';
+export const NO_HOST_REPLY = 'No reply yet.';
 
 /** Currently tradeable treaty items in the engine, in player-facing order. */
 export const TRADE_TREATIES: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance'];

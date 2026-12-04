@@ -187,5 +187,5 @@ it('online games fill prices from the host as they arrive, asking once each', as
   expect(requestDealGold.mock.calls.length).toBe(asked);
   expect(cellOf(1, 'OpenBorders').textContent).toContain('+30 Gold');
   expect(cellOf(2, 'OpenBorders').textContent).toContain('No price yet');
-  expect(cellOf(2, 'OpenBorders').textContent).toContain('No reply from the host.');
+  expect(cellOf(2, 'OpenBorders').textContent).toContain('No reply yet.');
 });

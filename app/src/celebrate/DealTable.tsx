@@ -65,12 +65,12 @@ function Verdict({ view, team, kind, gold, gpt, quote, retry }: {
   const name = empireTitle(view, team);
   if (quote.status === 'none') {
     const text = quote.reason === 'human' ? `${name} is a player: they answer for themselves.`
-      : quote.reason === 'gpt' ? 'This host can’t price Gold a turn. Remove it to see their answer.'
+      : quote.reason === 'gpt' ? 'This game can’t price Gold a turn. Remove it to see their answer.'
         : null;
     return text ? <p className="dt-verdict muted" role="status" data-testid="deal-verdict">{text}</p> : null;
   }
   if (quote.status === 'asking') return <p className="dt-verdict muted" role="status" data-testid="deal-verdict">Asking {name}…</p>;
-  if (quote.status === 'failed') return <p className="dt-verdict muted" role="status" data-testid="deal-verdict">No reply from the host. <button type="button" className="dt-link" onClick={retry}>Ask again</button></p>;
+  if (quote.status === 'failed') return <p className="dt-verdict muted" role="status" data-testid="deal-verdict">No reply yet. <button type="button" className="dt-link" onClick={retry}>Ask again</button></p>;
   const q = quote.quote;
   const treaty = treatyLabel(kind);
   if (q.no_answer) return <p className="dt-verdict no" role="status" data-testid="deal-verdict" data-verdict="no">{name} won’t answer any {treaty} offer this turn.</p>;
@@ -180,7 +180,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className="btn quiet" data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
             <button ref={send} className="btn primary" data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window">Sent when you end the turn. {name} has up to 3 turns to answer. If they accept, it starts on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window">Sent when you end the turn. {name} has up to 3 turns to answer; if they accept, it starts on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

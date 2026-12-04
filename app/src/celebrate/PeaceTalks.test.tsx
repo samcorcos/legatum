@@ -85,7 +85,7 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
   render();
   expect(host.querySelector('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
   expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
-  expect(host.textContent).toContain('has up to 3 turns to answer.');
+  expect(host.textContent).toContain('has up to 3 turns to answer;');
   expect(document.activeElement?.textContent).toBe('Propose deal');
   // A new term starts at what you can spare; more than that is refused in place.
   addTo('deal-you-give', '+ Gold');
@@ -242,7 +242,7 @@ it('the live answer works in an online game by asking the host', async () => {
 
     // A host that can't price Gold a turn is not asked about it.
     addTo('deal-you-give', '+ Gold a turn');
-    expect(verdict()?.textContent).toBe('This host can’t price Gold a turn. Remove it to see their answer.');
+    expect(verdict()?.textContent).toBe('This game can’t price Gold a turn. Remove it to see their answer.');
     act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-you-give] .dt-remove')!.click());
     expect(verdict()?.textContent).toContain('They accept if you pay 80 Gold.');
 
@@ -254,7 +254,7 @@ it('the live answer works in an online game by asking the host', async () => {
     expect(gptOnTable).toBeGreaterThan(0);
     expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', gptOnTable);
     await act(async () => fail(new Error('No answer from the host')));
-    expect(verdict()?.textContent).toContain('No reply from the host.');
+    expect(verdict()?.textContent).toContain('No reply yet.');
     act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=deal-verdict] button')][0].click());
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(requestDealGold).toHaveBeenCalledTimes(3);

@@ -330,7 +330,7 @@ it('lists empires with mark, faction name, relation and VP, and collapses unusab
   // Team 1 has an outstanding proposal to us: its offers are one muted line, not disabled buttons.
   expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Offer'))).toBe(false);
   // Its reason says whose answer the offers wait for, and by when (not core's bare "outstanding proposal").
-  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Offer Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer in the Inbox, due turn 3.`);
+  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Offer Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer under Empires, due turn 3.`);
   act(() => (rows.find((r) => r !== open)!.querySelector('.empire-pick') as HTMLButtonElement).click());
   expect(useGame.getState().diplomacyTeam).not.toBe(1);
 });

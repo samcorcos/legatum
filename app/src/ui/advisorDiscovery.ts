@@ -207,8 +207,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : `Click ${rivalName} in the right sidebar, then Make a deal.`;
       const why = canQuote
         ? (peaceOnly
-            ? 'Offer Peace with Gold or Gold a turn on either side. What would it take? fills in the price they accept.'
-            : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. What would it take? fills in the price they accept.')
+            ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
+            : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.')
         : 'Offer a treaty with Gold or Gold a turn on either side.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
