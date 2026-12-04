@@ -203,10 +203,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
               {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>Research {TECH_NAME[choice]} now</button> : <b>Queued · {index + 1}</b>}
               <button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
             </>
-            : <p>Click its card to queue it.</p>}
+            : null}
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{branching ? 'Click a technology to queue it with what it needs. Lines show prerequisites.' : 'Complete every technology in an era to advance.'}</div>
+    <div className="tree-note">{branching ? 'Lines show prerequisites.' : 'Complete every technology in an era to advance.'}</div>
   </div>;
 }
