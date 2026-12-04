@@ -9,6 +9,7 @@ import type { BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, Un
 import { KESHIG_KIND, UNIT_NAME, pluralUnit } from './data';
 import { unitMidUrl, unitMiniatureUrl, unitThumbUrl } from './unitArt';
 import { resourceArtUrl } from './icons';
+import { STRATEGIC_RESOURCES } from './resources';
 
 export type UnlockArtSize = 64 | 128 | 256;
 
@@ -135,8 +136,8 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
 
 export function effectArtUrl(tech: TechId, label: string, faction: Faction | undefined, size: UnlockArtSize): string | null {
   // A resource reveal ("Reveals Niter on the map") shows the resource's own painting, like a unit row shows its unit.
-  const revealed = /^Reveals (Iron|Niter|Coal|Oil|Silicon) on the map/.exec(label);
-  if (revealed) return resourceArtUrl(revealed[1], size === 64 ? 64 : 256);
+  const revealed = STRATEGIC_RESOURCES.find((resource) => label.startsWith(`Reveals ${resource} on the map`));
+  if (revealed) return resourceArtUrl(revealed, size);
   const art = effectArtSlugOrUnit(tech, label);
   if (!art) return null;
   return 'unit' in art ? unitUrl(art.unit, faction, size) : slugUrl(art.slug, size);

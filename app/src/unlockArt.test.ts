@@ -62,7 +62,7 @@ describe('unlock art lookup', () => {
       const tech = RESOURCE_INFO[resource].revealedBy!;
       const label = `Reveals ${resource} on the map`;
       expect(effectArtUrl(tech, label, 'India', 64), resource).toMatch(new RegExp(`resources/${resource.toLowerCase()}-64`));
-      expect(effectArtUrl(tech, label, 'India', 128), resource).toMatch(new RegExp(`resources/${resource.toLowerCase()}-256`));
+      expect(effectArtUrl(tech, label, 'India', 128), resource).toMatch(new RegExp(`resources/${resource.toLowerCase()}-128`));
     }
     expect(effectArtUrl('Gunpowder', 'Reveals Iron on the map · your deposits supply twice as much', 'Germany', 64)).toMatch(/resources\/iron-64/);
   });
