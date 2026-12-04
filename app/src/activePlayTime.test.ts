@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { ActivePlayClock } from './activePlayTime';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { ActivePlayClock, onlinePlayTimeKey, resetActivePlayTurn, startActivePlayClock } from './activePlayTime';
 
 describe('active play clock', () => {
   it('counts focused time and caps an idle gap at three minutes', () => {
@@ -30,4 +31,51 @@ describe('active play clock', () => {
     clock.reset(35_000);
     expect(clock.seconds(40_000)).toBe(5);
   });
+});
+
+it('restores online play for the same game and seat, excluding disconnected time', () => {
+  let now = 0;
+  const timer = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  const key = onlinePlayTimeKey('game', 2);
+  localStorage.removeItem(key);
+  const input = () => window.dispatchEvent(new Event('pointerdown'));
+  const clock = startActivePlayClock(key);
+  try {
+    input();
+    now = 10_000;
+    expect(clock.seconds()).toBe(0);
+    clock.setPlaying(true);
+    input();
+    now = 50_000;
+    clock.setPlaying(false);
+    input();
+    now = 95_000;
+    expect(clock.seconds()).toBe(40);
+    clock.setPlaying(true);
+    input();
+    resetActivePlayTurn();
+    now = 135_000;
+    window.dispatchEvent(new Event('pagehide'));
+    expect(clock.seconds()).toBe(80);
+    expect(localStorage.getItem(key)).toBe('80');
+  } finally {
+    clock.dispose();
+    focus.mockRestore();
+    timer.mockRestore();
+  }
+
+  const restored = startActivePlayClock(key);
+  const otherSeat = startActivePlayClock(onlinePlayTimeKey('game', 1));
+  const newGame = startActivePlayClock(onlinePlayTimeKey('next-game', 2));
+  try {
+    expect(restored.seconds()).toBe(80);
+    expect(otherSeat.seconds()).toBe(0);
+    expect(newGame.seconds()).toBe(0);
+  } finally {
+    restored.dispose();
+    otherSeat.dispose();
+    newGame.dispose();
+    localStorage.removeItem(key);
+  }
 });
