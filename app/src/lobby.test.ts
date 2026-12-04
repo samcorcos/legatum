@@ -170,6 +170,44 @@ describe('lobby', () => {
     expect(problems(coop)).toEqual([]);
   });
 
+  it('presets keep every online human in the same reserved seat', () => {
+    let lobby = applyPreset(newLobby('host', '42'), 'teams');
+    lobby = setSlot(lobby, 0, { name: 'Host', faction: 'Sparta' });
+    lobby = setSlot(lobby, 1, { kind: 'closed' });
+    lobby = setSlot(setSlot(lobby, 5, { kind: 'human' }), 5, { name: 'Alice', faction: 'Athens' });
+    lobby = setSlot(setSlot(lobby, 7, { kind: 'human' }), 7, { name: 'Bob', faction: 'Byzantium' });
+    lobby = { ...lobby, mapSize: 'Small' };
+
+    for (const preset of ['ffa', 'teams', 'coop'] as const) {
+      const next = applyPreset(lobby, preset);
+      const humans = next.slots.flatMap((seat, i) => seat.kind === 'you' || seat.kind === 'human'
+        ? [[i, seat.kind, seat.name, seat.faction]]
+        : []);
+      expect(humans).toEqual([
+        [0, 'you', 'Host', 'Sparta'], [5, 'human', 'Alice', 'Athens'], [7, 'human', 'Bob', 'Byzantium'],
+      ]);
+      expect(problems(next)).toEqual([]);
+    }
+
+    const ffa = applyPreset(lobby, 'ffa');
+    expect(buildSetup(ffa).players).toHaveLength(4);
+    expect(ffa.mapSize).toBe('Small');
+    expect(teams(ffa).every((team) => team.slots.length === 1)).toBe(true);
+    expect(teams(applyPreset(lobby, 'coop'))[0].slots).toEqual([0, 5, 7]);
+  });
+
+  it('presets preserve the solo player and keep a compatible map size', () => {
+    const lobby = setMapSize(setSlot(newLobby('solo', '42'), 0, { name: 'Player', faction: 'India' }), 'Large');
+    for (const preset of ['ffa', 'teams', 'coop'] as const) {
+      const next = applyPreset(lobby, preset);
+      expect(next.slots[0]).toMatchObject({ kind: 'you', name: 'Player', faction: 'India' });
+      expect(next.mapSize).toBe('Large');
+      expect(buildSetup(next).players).toHaveLength(8);
+    }
+    const coop = applyPreset(lobby, 'coop');
+    expect(coop.slots[1]).toMatchObject({ kind: 'ai', team: coop.slots[0].team });
+  });
+
   it('teams preset: four teams of two; a team of three needs three solo targets', () => {
     let l = applyPreset(newLobby('solo', '1'), 'teams');
     expect(teams(l).map((t) => t.slots.length)).toEqual([2, 2, 2, 2]);

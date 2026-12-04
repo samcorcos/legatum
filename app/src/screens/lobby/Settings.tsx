@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { applyPreset, offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { applyPreset, offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId, type PresetId } from '../../lobby';
 import { randomSeed } from './randomSeed';
 
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'Plans ahead', Training: 'Research tool' };
@@ -12,7 +12,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; sub?: string; tip?: string; description?: string }[];
+  options: { id: T; label: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -25,7 +25,7 @@ function Segmented<T extends string>({
             role="radio"
             aria-checked={value === o.id}
             title={o.tip}
-            disabled={!onChange && value !== o.id}
+            disabled={o.disabled || (!onChange && value !== o.id)}
             className={value === o.id ? 'on' : ''}
             onClick={() => onChange?.(o.id)}
           >
@@ -62,12 +62,12 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <h3>Game settings</h3>
       </div>
       {onChange && (
-        <Segmented label="Preset" value={lobby.preset} options={[
+        <Segmented<PresetId> label="Preset" value={lobby.preset} options={[
           { id: 'ffa', label: 'Free-for-all' },
           { id: 'teams', label: 'Teams' },
           { id: 'coop', label: 'Co-op' },
-          ...(lobby.preset === 'custom' ? [{ id: 'custom' as const, label: 'Custom' }] : []),
-        ]} onChange={(preset) => { if (preset !== 'custom') onChange(applyPreset(lobby, preset)); }} />
+          ...(lobby.preset === 'custom' ? [{ id: 'custom' as const, label: 'Custom', disabled: true }] : []),
+        ]} onChange={(preset) => { if (preset !== 'custom' && preset !== lobby.preset) onChange(applyPreset(lobby, preset)); }} />
       )}
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
         onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />

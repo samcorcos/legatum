@@ -172,31 +172,46 @@ function ai(i: number, team: number, level: AiLevel): Slot {
 }
 
 /**
- * Rebuild the seats for a preset, keeping the humans' names and factions. Free-for-all has the
- * map size's default number of empires; Teams (four teams of two) and Co-op (two humans and six
- * AIs) keep all eight seats, since their structure needs them.
+ * Rebuild the AI seats and teams for a preset while keeping people in their existing seats.
+ * Online reservations are tied to those seat indices. Free-for-all fills to the map's default
+ * empire count, while Teams and Co-op fill all eight seats.
  */
 export function applyPreset(l: Lobby, preset: PresetId): Lobby {
   if (preset === 'custom') return { ...l, preset };
-  const humans = l.mode === 'solo' ? (l.observer ? 0 : 1) : 2;
-  const keep = l.slots.filter((s) => humanKind(s.kind));
-  const slots: Slot[] = [];
-  const seats = preset === 'ffa' ? MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default : MAX_PLAYERS;
-  for (let i = 0; i < seats; i++) {
-    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : i < Math.max(2, humans) ? 0 : i - Math.max(2, humans) + 1;
-    if (i < humans) {
-      const prev = keep[i];
-      const kind: SlotKind = i === 0 ? 'you' : 'human';
-      slots.push({
-        kind,
-        name: prev?.name ?? defaultName(kind, i),
-        faction: prev?.faction ?? (FACTIONS[i % FACTIONS.length] as Faction),
-        team,
-        difficulty: l.difficulty,
-      });
-    } else slots.push(ai(i, team, levelOf(l)));
+  const humanSeats = new Map<number, Slot>();
+  for (const [i, seat] of l.slots.entries()) {
+    if (humanKind(seat.kind)) humanSeats.set(i, seat);
   }
-  return { ...l, preset, slots, mapSize: typeof l.mapSize === 'string' ? recommendedSize(slots.length) : l.mapSize };
+  if (l.slots.length === 0) {
+    const humans = l.mode === 'host' ? 2 : Number(!l.observer);
+    for (let i = 0; i < humans; i++) {
+      const kind = i === 0 ? 'you' : 'human';
+      humanSeats.set(i, { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty });
+    }
+  }
+
+  const mapId = typeof l.mapSize === 'string' ? l.mapSize : 'Standard';
+  const active = preset === 'ffa' ? Math.max(MAP_SIZES[mapId].default, humanSeats.size) : MAX_PLAYERS;
+  const seats = Math.max(active, ...Array.from(humanSeats.keys(), (i) => i + 1));
+  const level = levelOf(l);
+  const coopAllies = Math.max(0, 2 - humanSeats.size);
+  const aiTarget = active - humanSeats.size;
+  const slots: Slot[] = [];
+  let aiSeats = 0;
+  for (let i = 0; i < seats; i++) {
+    const human = humanSeats.get(i);
+    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : human ? 0 : Math.max(0, aiSeats - coopAllies + 1);
+    if (human) {
+      slots.push({ ...human, team });
+    } else if (aiSeats < aiTarget) {
+      slots.push(ai(i, team, level));
+      aiSeats++;
+    } else {
+      slots.push({ kind: 'closed', name: '', faction: 'Random', team, difficulty: l.difficulty });
+    }
+  }
+  const mapSize = typeof l.mapSize !== 'string' || sizeFits(l.mapSize, active) ? l.mapSize : recommendedSize(active);
+  return { ...l, preset, slots, mapSize };
 }
 
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
