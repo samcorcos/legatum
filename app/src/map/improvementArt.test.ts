@@ -49,3 +49,18 @@ it('uses paintings at normal zoom and the existing badge tier farther out', () =
   expect(improvementDetail(21.9)).toBe('badge');
   expect(improvementSize(45)).toBeLessThan(92); // smaller than the standard city miniature (CITY_WORLD)
 });
+
+it('draws every painted improvement at the towns\' world scale, never larger than its hex-filling size', async () => {
+  const { improvementWorldScale } = await import('./worldScale');
+  const { default: data } = await import('./worldScale.json');
+  const { readdirSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const stems = readdirSync(resolve(__dirname, '../assets/improvements')).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png')).map((f) => f.replace('.png', ''));
+  for (const stem of stems) {
+    expect(Object.keys(data.improvements), `${stem} needs its measured world scale`).toContain(stem);
+    expect(improvementWorldScale(stem)).toBeGreaterThan(0);
+    expect(improvementWorldScale(stem)).toBeLessThanOrEqual(1);
+  }
+  // The saltpetre works' shed was more than four houses tall at the hex-filling size.
+  expect(improvementWorldScale('saltpetre-works')).toBeLessThanOrEqual(0.5);
+});

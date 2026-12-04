@@ -1,0 +1,33 @@
+{
+  "method": "One world scale for every painted building on the map, anchored on the towns (cityScale.json): an ordinary house stands about 7 world units from roof to base, a storey about 1.8, a door about 1.5 and a person about 1 (a hex is 36 world units in radius). For each painting, an ordinary building, storey, door, person or animal in it was measured on the master at its old draw size, and drawScale shrinks the whole painting until those match the towns. Monumental subjects (a colonnade, a derrick, a launch tower) may stand two to four houses tall, but their doors, windows and people keep the town scale. Never above 1: nothing grows past the size it had. minimumPaintingSpan keeps a world wonder readable inside its own hex and no smaller than a town at the opening zoom, so a wonder still outranks an improvement; the paintings held there are owed repaints at the town scale.",
+  "storeyWorld": 1.8,
+  "improvements": {
+    "farm": { "drawScale": 0.8, "measured": "haystacks about one house tall at the old size; field strips now sit inside the hex" },
+    "irrigated-farm": { "drawScale": 0.8, "measured": "as the farm" },
+    "pasture": { "drawScale": 0.8, "measured": "cattle about 1.9 world units tall at the old size (about 1.5)" },
+    "ranch": { "drawScale": 0.8, "measured": "barn 8.1 world units roof to base at the old size, cattle 2.4" },
+    "quarry": { "drawScale": 0.8, "measured": "cut blocks and benches at the farm's ground scale" },
+    "deep-quarry": { "drawScale": 0.8, "measured": "crane about two houses tall after scaling" },
+    "mine": { "drawScale": 0.8, "measured": "shed and adit framing about one house tall after scaling (the adit opening itself is still oversized: repaint)" },
+    "deep-mine": { "drawScale": 0.85, "measured": "sheds 7.7 world units at the old size; headframe about two and a half houses after scaling" },
+    "saltpetre-works": { "drawScale": 0.45, "measured": "boiling shed 30.6 world units roof to base at the old size, more than four houses: now about two (held at 0.45, below which the close-up painting stops reading as a works; owed a repaint as a works seen from afar)" },
+    "oil-well": { "drawScale": 0.6, "measured": "pump house 12 world units at the old size; derrick about two and a half houses after scaling" },
+    "lumber-mill": { "drawScale": 0.45, "measured": "sawmill 21.5 world units roof to base at the old size, about three houses: now about one and a half (held at 0.45 like the saltpetre works)" },
+    "aquaculture": { "drawScale": 0.65, "measured": "rowboat 3.6 world units long at the old size (about 2.3): pens and jetty now at the towns' scale" },
+    "quartz-mine": { "drawScale": 0.8, "measured": "sheds about 5.7 world units at the old size" }
+  },
+  "minimumPaintingSpan": 0.55,
+  "landmarks": {
+    "building-bletchleypark": { "drawScale": 0.55, "measured": "three-storey mansion 26 world units tall at the old size: now about two houses" },
+    "building-fab18": { "drawScale": 0.55, "measured": "fab hall 25 world units tall at the old size" },
+    "building-grandcanal": { "drawScale": 0.55, "measured": "canal-side houses 4.2 world units a storey at the old size (2.3x the towns); held at the minimum, now about 1.3x" },
+    "building-greatlibrary": { "drawScale": 0.55, "measured": "visitors on the steps 1.8 world units tall at the old size; colonnade now about one and a half houses" },
+    "building-highlandparkfordplant": { "drawScale": 0.55, "measured": "factory storeys 6 world units at the old size (3x the towns); held at the minimum, now about 1.6x" },
+    "building-kennedyspacecenter": { "drawScale": 0.6, "measured": "assembly hall and launch tower are truly monumental; doors and vehicles at the town scale after scaling" },
+    "building-maribdam": { "drawScale": 0.55, "measured": "sluice gates and palms against the towns' trees" },
+    "building-suezcanal": { "drawScale": 0.55, "measured": "harbour houses and lighthouse 2.2x the towns' storeys at the old size; held at the minimum, now about 1.2x" },
+    "building-venetianarsenal": { "drawScale": 0.55, "measured": "gate towers 25 world units at the old size: now about two houses" },
+    "goal-royaltomb": { "drawScale": 0.55, "measured": "temple doorways about twice the towns' doors at the old size" }
+  },
+  "defaultLandmarkScale": 0.55
+}

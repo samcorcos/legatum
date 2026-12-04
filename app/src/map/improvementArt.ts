@@ -7,6 +7,7 @@ import type { ImprovementKind, PlayerView } from '../types';
 import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } from './grid';
 import { tileIndex } from '../hex';
 import type { Camera } from './render';
+import { improvementWorldScale } from './worldScale';
 
 const ART_MIN = 22;
 
@@ -101,8 +102,7 @@ export const MIN_IMPROVEMENT_SCALE = 0.5;
  * (e.g. NE/NW tiles under an own-city banner at normal zoom 0.9–1.25): we omit the painting rather than
  * drawing it hidden under the banner, while the tile's yield cluster and hover card still show the improvement.
  */
-export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } | null {
-  const full = improvementSize(r);
+export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[], full = improvementSize(r)): { x: number; y: number; size: number } | null {
   if (!covers.length) return { x, y, size: full };
   const gap = 2;
   const clear = (cx: number, cy: number, size: number) => {
@@ -114,7 +114,8 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
   const hexTop = y - r * 0.92, hexBot = y + r * 0.94;
   const hexBox: Rect = { x: x - r, y: hexTop, w: r * 2, h: hexBot - hexTop };
   const near = covers.filter((c) => rectsOverlap(hexBox, c, gap));
-  const minSize = full * MIN_IMPROVEMENT_SCALE;
+  // A painting already drawn small for the world scale is not shrunk further (never a speck).
+  const minSize = Math.min(full, improvementSize(r) * MIN_IMPROVEMENT_SCALE);
 
   let best: { x: number; y: number; size: number } | null = null;
   const consider = (cx: number, cy: number, size: number) => {
@@ -200,12 +201,14 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
     const stem = improvementStem(imp.kind, !!imp.upgraded);
-    const img = improvementImage(stem, size * dpr);
+    // Drawn at the towns' world scale (worldScale.json), so its sheds and fields match the houses beside it.
+    const full = size * improvementWorldScale(stem);
+    const img = improvementImage(stem, full * dpr);
     if (!img) continue;
-    const layout = covers.length ? improvementLayout(x, y, r, covers) : { x, y, size };
+    const layout = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
     if (!layout) continue;
     const ax = layout.x, ay = layout.y, drawSize = layout.size;
-    if (drawSize < size && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
+    if (drawSize < full && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);

@@ -10,7 +10,7 @@ The user (2026-10-24): "all payoff / investment / building / conquering etc mome
 - **Treaties and wars:** a small wax seal pressed in quietly over each capital (a ring for Peace, linked rings for an Alliance, a cross for War).
 - **Roads** run out from the city that laid them.
 - **Units:** a soft band of light passes over a promoted or upgraded unit; marching units stride and leave a little dust.
-- **Idle life:** smoke over towns of city size and up and glints on the water, redrawn at 15 fps.
+- **Idle life:** glints on the water, redrawn at a low fixed rate (8 fps). Ambient town smoke was removed on 2026-12-04: smoke over a city only means damage.
 - **Cards:** the technology unlock card's seal settles in and its painted unlocks wash in; the era takeover lays its painting in as an ink wash, with parallax and the rule drawn out.
 - **Great Work landmarks (`landmarks.ts`):** a finished Great Work stands on its chosen tile, with an icon badge when zoomed out. The public city view also exposes an unfinished work and its stage.
 

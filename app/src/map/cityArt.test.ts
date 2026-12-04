@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
@@ -102,6 +102,61 @@ describe('city art', () => {
     expect(cityStem(-3, 'hamlet')).toBe('ancient-hamlet');
     expect(cityStem(99, 'metropolis')).toBe('future-metropolis');
     expect(cityStem(Number.NaN, 'town')).toBe('ancient-town');
+  });
+
+  it('selects painted variants deterministically by cityId, falls back cleanly, and preserves scale and geometry', () => {
+    expect(baseCityStem('ancient-town-v2')).toBe('ancient-town');
+    expect(baseCityStem('renaissance-metropolis-v3')).toBe('renaissance-metropolis');
+    expect(baseCityStem('medieval-city')).toBe('medieval-city');
+
+    // Batch 1: ancient..renaissance × town..metropolis each have 3 variants (base, -v2, -v3).
+    const batch1Eras = [0, 1, 2, 3];
+    const batch1Tiers = ['town', 'city', 'metropolis'] as const;
+    for (const eraIdx of batch1Eras) {
+      const era = CITY_ERAS[eraIdx];
+      for (const tier of batch1Tiers) {
+        const base = `${era}-${tier}`;
+        const picked = [0, 1, 2, 3, 4, 5].map((id) => cityStem(eraIdx, tier, id));
+        expect(picked).toEqual([base, `${base}-v2`, `${base}-v3`, base, `${base}-v2`, `${base}-v3`]);
+        expect(cityStem(eraIdx, tier, -1)).toBe(`${base}-v3`);
+        expect(cityStem(eraIdx, tier, Number.NaN)).toBe(base);
+        for (const v of [`${base}-v2`, `${base}-v3`]) {
+          expect(cityDrawScale(v), v).toBe(cityDrawScale(base));
+          expect(cityUrl(v, 512), `${v} 512`).toBeTruthy();
+          expect(cityUrl(v, 128), `${v} 128`).toBeTruthy();
+          expect(cityUrl(v, 64), `${v} 64`).toBeTruthy();
+          // Verify transparent corners and roof clearance below the city banner.
+          const png = alphaOf(fileURLToPath(new URL(`../assets/cities/${v}.png`, import.meta.url)));
+          expect(png.width).toBe(512);
+          expect(png.height).toBe(512);
+          expect(png.alpha[0], `${v} top-left corner`).toBe(0);
+          expect(png.alpha[png.width - 1], `${v} top-right corner`).toBe(0);
+          expect(png.alpha[(png.height - 1) * png.width], `${v} bottom-left corner`).toBe(0);
+          expect(png.alpha[png.height * png.width - 1], `${v} bottom-right corner`).toBe(0);
+          let left = png.width, right = -1, top = png.height;
+          for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) {
+            if (png.alpha[y * png.width + x] < 128) continue;
+            left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y);
+          }
+          const scale = cityDrawScale(v);
+          const roofTop = cityDrawDrop() + (top - CITY_GROUND.middle) * CITY_WORLD / png.height * scale;
+          expect(roofTop, `${v} roof and banner`).toBeGreaterThan(-cityBannerRise(scale));
+          const walledW = ((right - left + 1) / png.width) * WALLED_TOWN_SCALE * CITY_WORLD * wallDrawScale(scale);
+          expect(walledW / HEX_W, `${v} walled width`).toBeLessThanOrEqual(1.4);
+        }
+      }
+    }
+
+    // Tiers/eras without variants fall back cleanly to the base stem for any cityId, and future variants inherit base scale.
+    expect([0, 1, 2].map((id) => cityStem(0, 'hamlet', id))).toEqual(['ancient-hamlet', 'ancient-hamlet', 'ancient-hamlet']);
+    expect([0, 1, 2].map((id) => cityStem(4, 'city', id))).toEqual(['industrial-city', 'industrial-city', 'industrial-city']);
+    expect(cityDrawScale('industrial-city-v2')).toBe(cityDrawScale('industrial-city'));
+
+    // Injectable exists: works cleanly with partial variant sets.
+    const two = only('industrial-town', 'industrial-town-v2');
+    expect([0, 1, 2, 3].map((id) => cityStem(4, 'town', id, two))).toEqual([
+      'industrial-town', 'industrial-town-v2', 'industrial-town', 'industrial-town-v2',
+    ]);
   });
 
   it('wall overlays: each era owns its art, with a star fort for the Alpine Redoubt', () => {

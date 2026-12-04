@@ -94,189 +94,101 @@ const tabButton = (name: string) =>
     (b) => b.textContent?.trim() === name,
   );
 
-const tradeRows = () => [...container.querySelectorAll<HTMLLIElement>('[data-testid="trade-row"]')];
+const tradeRows = () => [...container.querySelectorAll<HTMLTableRowElement>('[data-testid="trade-row"]')];
+const rowOf = (team: number) => tradeRows().find((r) => Number(r.dataset.team) === team)!;
+/** The grid's cell for `team` and `kind`, in the column order Open Borders, Peace, Alliance. */
+const cellOf = (team: number, kind: TreatyKind) =>
+  rowOf(team).querySelectorAll<HTMLElement>('[data-testid="trade-cell"]')[['OpenBorders', 'Peace', 'Alliance'].indexOf(kind)];
+const table = () => document.querySelector<HTMLElement>('[data-testid=deal-table]');
 
-it('shows Trade tab when deals are enabled and hides it when deals are off', async () => {
+it('shows Quick deals when deals are enabled and hides it when deals are off', async () => {
   await start({ deals: false });
   render();
-  expect(tabButton('Trade')).toBeUndefined();
-
+  expect(tabButton('Quick deals')).toBeUndefined();
   act(() => root.unmount());
   root = createRoot(container);
   await start({ deals: true });
   render();
-  expect(tabButton('Trade')).toBeTruthy();
+  expect(tabButton('Quick deals')).toBeTruthy();
 });
 
-it('ranks met empires in Buy mode by lowest Gold cost and allows one-click Offer and Cancel', async () => {
-  const { view } = await start({
-    gold: 100,
-    quotes: (_from, to, kind) => {
-      if (kind !== 'OpenBorders') return { acceptable: false, gold: 0, affordable: false };
-      const team = view.players.find((p) => p.id === to)?.team;
-      if (team === 1) return { acceptable: true, gold: 60, affordable: true }; // You pay 60
-      if (team === 2) return { acceptable: true, gold: -30, affordable: true }; // They pay 30
-      if (team === 3) return { acceptable: true, gold: 0, affordable: true }; // Free
-      if (team === 4) return { acceptable: true, gold: 180, affordable: false }; // Unaffordable
-      if (team === 5) return { acceptable: false, gold: 0, affordable: false, no_answer: true };
-      return { acceptable: false, gold: 0, affordable: false };
-    },
+it('one grid: every met empire’s price for each agreement, read from their side', async () => {
+  const { view, suggestDealGold } = await start({
+    quotes: (_f, to, kind) => kind === 'OpenBorders' && view.players.find((p) => p.id === to)!.team === 1
+      ? { acceptable: true, gold: -25, affordable: true }
+      : kind === 'Alliance' ? { acceptable: true, gold: 120, affordable: true } : { acceptable: false, gold: 0, affordable: false },
   });
   render();
+  act(() => tabButton('Quick deals')!.click());
+  expect(container.querySelector('[data-testid=quick-trade]')!.textContent).toContain('Click a price to open that deal.');
+  expect(suggestDealGold.mock.calls.some(([, , kind]) => kind === 'Alliance')).toBe(true);
+  expect(cellOf(1, 'OpenBorders').textContent).toContain('+25 Gold');
+  expect(cellOf(1, 'OpenBorders').textContent).toContain('They pay you');
+  expect(cellOf(1, 'Alliance').textContent).toContain('−120 Gold');
+  // At Peace already: Peace is not on offer, and the reason stands in place.
+  expect(cellOf(1, 'Peace').tagName).toBe('SPAN');
+  expect(cellOf(1, 'Peace').textContent).toContain('Already at Peace.');
+  // A refusal is said in place, not offered as a button to a deal they turn down.
+  expect(cellOf(2, 'OpenBorders').tagName).toBe('SPAN');
+  expect(cellOf(2, 'OpenBorders').textContent).toBe('Refuses');
+});
 
-  act(() => tabButton('Trade')!.click());
-  expect(container.querySelector('[data-testid="quick-trade"]')).toBeTruthy();
-
-  const rows = tradeRows();
-  const teamOrder = rows.map((r) => Number(r.dataset.team));
-  // Expected Buy ranking: team 2 (-30) -> team 3 (0) -> team 1 (+60) -> team 4 (unaffordable +180) -> team 5 (no_answer) -> refused
-  expect(teamOrder.slice(0, 5)).toEqual([2, 3, 1, 4, 5]);
-  expect(rows[0].querySelector('[data-testid="trade-price"]')?.textContent).toContain('+30 Gold');
-  expect(rows[1].querySelector('[data-testid="trade-price"]')?.textContent).toContain('Free');
-  expect(rows[2].querySelector('[data-testid="trade-price"]')?.textContent).toContain('60 Gold');
-  expect(rows[3].dataset.status).toBe('unaffordable');
-  expect(rows[4].dataset.status).toBe('no_answer');
-
-  // One-click Offer on team 2 queues ProposeTreaty with gold: -30.
-  act(() => (rows[0].querySelector('[data-testid="trade-offer"]') as HTMLButtonElement).click());
-  expect(useGame.getState().orders[0]).toEqual([
-    { type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: -30 },
-  ]);
-  expect(container.querySelector('[data-testid="trade-queued"]')?.textContent).toContain('You ask 30 Gold');
-
-  // Cancel removes the queued order.
-  act(() => (container.querySelector('[data-testid="trade-queued"] button') as HTMLButtonElement).click());
+it('a price opens the deal table filled in with it, and Propose deal queues that offer', async () => {
+  await start({ quotes: (_f, _t, kind) => kind === 'Alliance' ? { acceptable: true, gold: 60, affordable: true } : { acceptable: false, gold: 0, affordable: false } });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => (cellOf(1, 'Alliance') as HTMLButtonElement).click());
+  expect(table()).toBeTruthy();
+  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('60');
+  expect(table()!.querySelector('[data-testid=deal-verdict]')!.getAttribute('data-verdict')).toBe('yes');
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-propose]')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 60 }]);
+  // The cell now shows the queued offer, with its own Cancel.
+  expect(cellOf(1, 'Alliance').dataset.status).toBe('queued');
+  act(() => cellOf(1, 'Alliance').querySelector<HTMLButtonElement>('button')!.click());
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
-it('ranks buyers in Sell mode by highest Gold offer and shows empty-buyers banner when none will pay', async () => {
-  const { view } = await start({
-    gold: 100,
-    quotes: (_from, to, kind) => {
-      if (kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
-      const team = view.players.find((p) => p.id === to)?.team;
-      if (team === 1) return { acceptable: true, gold: -20, affordable: true };
-      if (team === 2) return { acceptable: true, gold: -70, affordable: true };
-      if (team === 3) return { acceptable: true, gold: 0, affordable: true };
-      return { acceptable: false, gold: 0, affordable: false };
-    },
-  });
-  render();
-
-  act(() => tabButton('Trade')!.click());
-  act(() => (container.querySelector('[data-testid="trade-side-sell"]') as HTMLButtonElement).click());
-
-  const rows = tradeRows();
-  // Highest Gold offer first: team 2 (+70), then team 1 (+20), then wont_pay team 3 (Free)
-  expect(rows.slice(0, 3).map((r) => Number(r.dataset.team))).toEqual([2, 1, 3]);
-  expect(rows[0].dataset.status).toBe('willing');
-  expect(rows[1].dataset.status).toBe('willing');
-  expect(rows[2].dataset.status).toBe('wont_pay');
-  expect(rows[2].querySelector('[data-testid="trade-price"]')?.textContent).toContain('Accepts for free');
-
-  // Switch to Alliance where nobody pays Gold -> empty buyers banner appears.
-  act(() => (container.querySelector('[data-testid="trade-kind-Alliance"]') as HTMLButtonElement).click());
-  expect(container.querySelector('[data-testid="trade-no-buyers"]')?.textContent).toContain(
-    'No quoted offers pay Gold for Alliance right now.',
-  );
-});
-
-it('Adjust opens the Inbox deal builder pre-filled with the quoted Gold', async () => {
-  const { view } = await start({
-    gold: 200,
-    quotes: (_from, to, kind) => {
-      const team = view.players.find((p) => p.id === to)?.team;
-      if (team === 2 && kind === 'OpenBorders') return { acceptable: true, gold: 45, affordable: true };
-      return { acceptable: false, gold: 0, affordable: false };
-    },
-  });
-  render();
-
-  act(() => tabButton('Trade')!.click());
-  const row = tradeRows().find((r) => Number(r.dataset.team) === 2)!;
-  act(() => (row.querySelector('[data-testid="trade-open"]') as HTMLButtonElement).click());
-
-  expect(tabButton('Inbox')?.getAttribute('aria-selected')).toBe('true');
-  expect(useGame.getState().diplomacyTeam).toBe(2);
-  expect(
-    container.querySelector<HTMLInputElement>('[data-testid="deal-gold"] input[aria-label="Gold you pay"]')?.value,
-  ).toBe('45');
-});
-
-it('Peace trade opens Peace Talks pre-filled with the quoted Gold', async () => {
-  const { view } = await start({
-    gold: 200,
-    warWith: [1],
-    quotes: (_from, to, kind) => {
-      const team = view.players.find((p) => p.id === to)?.team;
-      if (team === 1 && kind === 'Peace') return { acceptable: true, gold: -55, affordable: true };
-      return { acceptable: false, gold: 0, affordable: false };
-    },
-  });
+it('at War, the Peace price opens the deal table on Peace', async () => {
+  await start({ warWith: [1], quotes: (_f, _t, kind) => kind === 'Peace' ? { acceptable: true, gold: -40, affordable: true } : { acceptable: false, gold: 0, affordable: false } });
   render(true);
-
-  act(() => tabButton('Trade')!.click());
-  act(() => (container.querySelector('[data-testid="trade-kind-Peace"]') as HTMLButtonElement).click());
-
-  const row = tradeRows().find((r) => Number(r.dataset.team) === 1)!;
-  expect(row.dataset.status).toBe('willing');
-  act(() => (row.querySelector('[data-testid="trade-offer"]') as HTMLButtonElement).click());
-
-  expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'terms', team: 1, gold: -55 });
-  expect(container.querySelector('[data-testid="peace-talks"]')?.textContent).toContain('55 Gold');
+  act(() => tabButton('Quick deals')!.click());
+  act(() => (cellOf(1, 'Peace') as HTMLButtonElement).click());
+  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('40');
 });
 
-it('hides unmet empires from the Trade list and counts them in the footer', async () => {
+it('hides unmet empires from the grid and counts them in the footer', async () => {
   await start({ unmet: [2, 3] });
   render();
-  act(() => tabButton('Trade')!.click());
-
+  act(() => tabButton('Quick deals')!.click());
   const teams = tradeRows().map((r) => Number(r.dataset.team));
   expect(teams).not.toContain(2);
   expect(teams).not.toContain(3);
   expect(container.querySelector('[data-testid="trade-unmet"]')?.textContent).toContain('2 empires not met yet');
 });
 
-it('allows offering an affordable replacement deal to the same empire', async () => {
-  const { view } = await start({
-    gold: 100,
-    quotes: (_from, to, kind) => {
-      const team = view.players.find((p) => p.id === to)?.team;
-      if (team === 1 && kind === 'OpenBorders') return { acceptable: true, gold: 80, affordable: true };
-      if (team === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
-      return { acceptable: false, gold: 0, affordable: false };
-    },
+it('online games fill prices from the host as they arrive, asking once each', async () => {
+  const { view } = await start({ gold: 100 });
+  const pending = new Map<string, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }>();
+  const requestDealGold = vi.fn((_from: number, to: number, kind: TreatyKind) =>
+    new Promise<DealSuggestion>((resolve, reject) => { pending.set(`${to}:${kind}`, { resolve, reject }); }));
+  const online = Object.assign(Object.create(Object.getPrototypeOf(useGame.getState().client)), useGame.getState().client, {
+    suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => true,
   });
-  useGame.setState({
-    orders: [[{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 }]],
-  });
+  useGame.setState({ client: online });
   render();
-
-  act(() => tabButton('Trade')!.click());
-  act(() => (container.querySelector('[data-testid="trade-kind-Alliance"]') as HTMLButtonElement).click());
-
-  const row = tradeRows().find((r) => Number(r.dataset.team) === 1)!;
-  expect(row.dataset.status).toBe('willing');
-  expect(row.querySelector('[data-testid="trade-offer"]')).toBeTruthy();
-
-  act(() => (row.querySelector('[data-testid="trade-offer"]') as HTMLButtonElement).click());
-  expect(useGame.getState().orders[0]).toEqual([
-    { type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 50 },
-  ]);
-});
-
-it('does not claim unavailable or human quotes are refusals in Sell mode', async () => {
-  await start({ gold: 100 });
-  const currentClient = useGame.getState().client!;
-  useGame.setState({
-    client: Object.assign(Object.create(Object.getPrototypeOf(currentClient)), currentClient, { suggestDealGold: undefined }),
-  });
-  render();
-
-  act(() => tabButton('Trade')!.click());
-  act(() => (container.querySelector('[data-testid="trade-side-sell"]') as HTMLButtonElement).click());
-
-  const banner = container.querySelector('[data-testid="trade-no-buyers"]')?.textContent ?? '';
-  expect(banner).toContain('No quoted offers pay Gold for Open Borders right now.');
-  expect(banner).not.toContain('No met empire will pay Gold');
+  act(() => tabButton('Quick deals')!.click());
+  const team1 = view.players.find((p) => p.team === 1)!.id;
+  const team2 = view.players.find((p) => p.team === 2)!.id;
+  expect(requestDealGold.mock.calls.every(([from]) => from === view.me)).toBe(true);
+  const asked = requestDealGold.mock.calls.length;
+  expect(cellOf(1, 'OpenBorders').textContent).toContain('Asking for a price…');
+  await act(async () => pending.get(`${team1}:OpenBorders`)!.resolve({ acceptable: true, gold: -30, affordable: true }));
+  await act(async () => pending.get(`${team2}:OpenBorders`)!.reject(new Error('No answer from the host')));
+  expect(requestDealGold.mock.calls.length).toBe(asked);
+  expect(cellOf(1, 'OpenBorders').textContent).toContain('+30 Gold');
+  expect(cellOf(2, 'OpenBorders').textContent).toContain('No price yet');
+  expect(cellOf(2, 'OpenBorders').textContent).toContain('No reply yet.');
 });

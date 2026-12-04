@@ -19,9 +19,15 @@ export const CITY_ERAS = ['ancient', 'classical', 'medieval', 'renaissance', 'in
 export const CITY_TIERS = ['hamlet', 'town', 'city', 'metropolis'] as const;
 export type CityTier = (typeof CITY_TIERS)[number];
 
+/** Strip a `-v2`, `-v3`, ... variant suffix so painted variants share their base sprite's scale entry. */
+export function baseCityStem(stem: string): string {
+  return stem.replace(/-v\d+$/, '');
+}
+
 /** Scale of a detailed town's 512 px master. Far marks have separate geometry. */
 export function cityDrawScale(stem: string | null): number {
-  const base = cityScaleData.sprites[stem as keyof typeof cityScaleData.sprites]?.scale;
+  const key = stem ? baseCityStem(stem) : stem;
+  const base = cityScaleData.sprites[key as keyof typeof cityScaleData.sprites]?.scale;
   return base === undefined ? 1 : base * cityScaleData.globalScaleFactor;
 }
 
@@ -70,18 +76,45 @@ function nearest<T>(list: readonly T[], index: number, ok: (item: T) => boolean)
   return null;
 }
 
-/** The sprite stem (`medieval-city`) for an era and tier, falling back to the nearest era that has the size, then the nearest size. `exists` is injectable for tests. */
-export function cityStem(era: number, tier: CityTier, exists: Has = has): string | null {
+/** Maximum numbered variants probed after the base sprite (`-v2` .. `-vN`). */
+const MAX_CITY_VARIANTS = 8;
+
+/**
+ * The sprite stem (`medieval-city`, or `medieval-city-v2` / `-v3` when `cityId` is given and variants exist)
+ * for an era and tier, falling back to the nearest era that has the size, then the nearest size.
+ * `exists` is injectable for tests.
+ */
+export function cityStem(era: number, tier: CityTier, cityId?: number, exists?: Has): string | null;
+export function cityStem(era: number, tier: CityTier, exists: Has): string | null;
+export function cityStem(era: number, tier: CityTier, cityIdOrExists?: number | Has, maybeExists: Has = has): string | null {
+  const cityId = typeof cityIdOrExists === 'number' ? cityIdOrExists : undefined;
+  const exists = typeof cityIdOrExists === 'function' ? cityIdOrExists : maybeExists;
   const e = clampEra(era);
   const t = CITY_TIERS.indexOf(tier);
-  const eraHas = (name: string, k: number) => exists(`${name}-${CITY_TIERS[k]}`, 128) || exists(`${name}-${CITY_TIERS[k]}`, 512);
-  if (eraHas(CITY_ERAS[e], t)) return `${CITY_ERAS[e]}-${tier}`;
-  const sameSize = nearest(CITY_ERAS, e, (name) => eraHas(name, t));
-  if (sameSize) return `${sameSize}-${tier}`;
-  const size = nearest(CITY_TIERS, t, (name) => eraHas(CITY_ERAS[e], CITY_TIERS.indexOf(name)));
-  if (size) return `${CITY_ERAS[e]}-${size}`;
-  for (const name of CITY_ERAS) for (const sz of CITY_TIERS) if (eraHas(name, CITY_TIERS.indexOf(sz))) return `${name}-${sz}`;
-  return null;
+  const hasStem = (stem: string) => exists(stem, 128) || exists(stem, 512);
+  const eraHas = (name: string, k: number) => hasStem(`${name}-${CITY_TIERS[k]}`);
+  let base: string | null = null;
+  if (eraHas(CITY_ERAS[e], t)) base = `${CITY_ERAS[e]}-${tier}`;
+  else {
+    const sameSize = nearest(CITY_ERAS, e, (name) => eraHas(name, t));
+    if (sameSize) base = `${sameSize}-${tier}`;
+    else {
+      const size = nearest(CITY_TIERS, t, (name) => eraHas(CITY_ERAS[e], CITY_TIERS.indexOf(name)));
+      if (size) base = `${CITY_ERAS[e]}-${size}`;
+      else {
+        outer: for (const name of CITY_ERAS) for (const sz of CITY_TIERS) if (eraHas(name, CITY_TIERS.indexOf(sz))) { base = `${name}-${sz}`; break outer; }
+      }
+    }
+  }
+  if (!base || cityId === undefined || !Number.isFinite(cityId)) return base;
+  const variants = [base];
+  for (let v = 2; v <= MAX_CITY_VARIANTS; v++) {
+    const candidate = `${base}-v${v}`;
+    if (hasStem(candidate)) variants.push(candidate);
+  }
+  if (variants.length === 1) return base;
+  const idx = ((Math.trunc(cityId) % variants.length) + variants.length) % variants.length;
+  return variants[idx];
 }
 
 /** The wall overlay stem for an era: the era's own, else the nearest finished one (World War, Modern and Future share the last). */

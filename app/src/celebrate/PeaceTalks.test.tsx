@@ -72,47 +72,48 @@ it('focuses Decide later so Return defers an incoming offer without answering it
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: true });
 });
 
-it('offers only signed one-time Gold, caps it, quotes the 3-turn answer window, and refuses an unaffordable payment', () => {
+const inTable = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=deal-table] button')].find((b) => b.textContent?.startsWith(label));
+const addTo = (id: 'deal-you-give' | 'deal-they-give', what: '+ Gold' | '+ Gold a turn') =>
+  act(() => [...host.querySelectorAll<HTMLButtonElement>(`[data-testid=${id}] .dt-add-btn`)].find((b) => b.textContent === what)!.click());
+
+it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answer window, and an unaffordable payment refused', () => {
   client.debugState().diplomacy!.proposals = [];
   client.debugState().setup.deals = true;
   client.debugState().players[0].gold = 30;
   const view = client.view(0);
-  useGame.setState({ views: [view], diplomacyTakeover: { mode: 'terms', team: 1 } });
+  useGame.setState({ views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
   render();
-  expect(host.textContent).toContain('10-turn Peace');
-  expect(host.textContent).toContain('If they accept, Peace starts the following turn.');
-  expect(host.textContent).not.toContain('starts next turn');
+  expect(host.querySelector('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
   expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
-  expect(host.textContent).toContain(`has up to 3 turns to answer (by turn ${view.turn + 3}).`);
-  expect(document.activeElement?.textContent).toMatch(/^Send terms to /);
-  press('You pay');
-  expect(host.querySelector('.pt-deal-summary')?.textContent).toContain('50 Gold');
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.max).toBe('999');
+  expect(host.textContent).toContain('has up to 3 turns to answer;');
+  expect(document.activeElement?.textContent).toBe('Propose deal');
+  // A new term starts at what you can spare; more than that is refused in place.
+  addTo('deal-you-give', '+ Gold');
+  expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')?.value).toBe('30');
+  expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')?.max).toBe('999');
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-you-give] button[aria-label="10 Gold more"]')!.click());
   expect(host.textContent?.match(/You have 30 Gold, so offer at most 30\./g)).toHaveLength(1);
-  expect(host.querySelector('.pt-deal-foot .pt-blocked')).toBeNull();
-  expect([...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith('Send terms'))!.disabled).toBe(true);
-  for (let i = 0; i < 3; i++) act(() => host.querySelector<HTMLButtonElement>('button[aria-label="10 Gold less"]')!.click());
+  expect(inTable('Propose deal')!.disabled).toBe(true);
+  for (let i = 0; i < 2; i++) act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-you-give] button[aria-label="10 Gold less"]')!.click());
   expect(host.textContent).not.toContain('offer at most');
-  press('Send terms');
+  act(() => inTable('Propose deal')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 20 });
   act(() => useGame.getState().editOrders(() => []));
-  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'terms', team: 1 } }));
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
   render();
-  press('You ask');
-  expect(host.querySelector('.pt-deal-summary')?.textContent).toContain('50 Gold');
-  press('Send terms');
+  addTo('deal-they-give', '+ Gold');
+  act(() => inTable('Propose deal')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: -50 });
 });
 
-it('shows the core refusal on Peace terms, disables sending, and focuses Cancel instead of disabled Send', () => {
+it('shows the core refusal on the deal table, disables sending, and focuses Cancel instead of disabled Propose', () => {
   const view = useGame.getState().views![0];
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1);
   expect(action?.blocked_reason).toContain('outstanding proposal');
-  useGame.setState({ diplomacyTakeover: { mode: 'terms', team: 1 } });
+  useGame.setState({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
   render();
-  expect(host.textContent).toContain('outstanding proposal');
-  const send = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith('Send terms'))!;
-  const cancel = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!;
+  const send = inTable('Propose deal')!;
+  const cancel = inTable('Cancel')!;
   expect(send.disabled).toBe(true);
   expect(document.activeElement).toBe(cancel);
 });
@@ -176,98 +177,98 @@ it('the War plate names defenders and calls, and keeps Peace on Return', () => {
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Declare War')).toBe(false);
 });
 
-it('What would it take? queries AI threshold, fills exact Gold, and stays hidden for human empires', () => {
+it('the live answer and What would it take? follow their price, and stay quiet for a human empire', () => {
   client.debugState().diplomacy!.proposals = [];
   client.debugState().setup.deals = true;
   client.debugState().players[0].gold = 100;
-  // Team 1 has AI player 2 in standardSetup (players 0 & 1 are human on team 0).
   const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
-  expect(aiPlayer.isHuman).toBe(false);
-
-  const suggestDealGold = vi.fn();
+  let price = { acceptable: true, gold: 40, affordable: true } as { acceptable: boolean; gold: number; affordable: boolean; no_answer?: boolean };
+  const suggestDealGold = vi.fn(() => price);
   const stubClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold });
   const view = client.view(0);
-  useGame.setState({ client: stubClient, views: [view], diplomacyTakeover: { mode: 'terms', team: 1 } });
+  useGame.setState({ client: stubClient, views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
   render();
+  const verdict = () => host.querySelector('[data-testid=deal-verdict]');
+  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
+  expect(verdict()?.textContent).toBe('Athens wants more. They accept if you pay 40 Gold.');
+  act(() => inTable('What would it take?')!.click());
+  expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')?.value).toBe('40');
+  expect(verdict()?.getAttribute('data-verdict')).toBe('yes');
 
-  const askButton = () => host.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"]');
-  expect(askButton()?.textContent).toBe('What would it take?');
+  // They would pay: What would it take? moves the Gold to their side.
+  price = { acceptable: true, gold: -120, affordable: true };
+  act(() => useGame.setState({ views: [{ ...view }] }));
+  expect(verdict()?.textContent).toContain('they pay you up to 120 Gold');
+  act(() => inTable('What would it take?')!.click());
+  expect(host.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')?.value).toBe('120');
+  expect(verdict()?.getAttribute('data-verdict')).toBe('yes');
 
-  // 1) Human must pay 40 Gold -> selects You pay + 40 Gold.
-  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 40, affordable: true });
-  act(() => askButton()!.click());
-  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace');
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.value).toBe('40');
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 40 Gold now.');
+  // A refusal at any Gold disables the button and says so.
+  price = { acceptable: false, gold: 0, affordable: false };
+  act(() => useGame.setState({ views: [{ ...view }] }));
+  expect(verdict()?.textContent).toBe('Athens refuses Peace right now, whatever the Gold.');
+  expect(inTable('What would it take?')!.disabled).toBe(true);
 
-  // 2) AI will pay up to 120 Gold -> selects You ask + 120 Gold.
-  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: -120, affordable: true });
-  act(() => askButton()!.click());
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you ask for"]')?.value).toBe('120');
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would pay up to 120 Gold for Peace now.');
-
-  // 3) AI accepts with no Gold -> selects No Gold.
-  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 0, affordable: true });
-  act(() => askButton()!.click());
-  expect(host.querySelector('input[aria-label^="Gold you"]')).toBeNull();
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for no Gold now.');
-
-  // 4) AI refuses at any Gold -> shows refusal status.
-  suggestDealGold.mockReturnValueOnce({ acceptable: false, gold: 0, affordable: false });
-  act(() => askButton()!.click());
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would not accept Peace right now.');
-
-  // 5) Legal treaty remains quotable even when the player cannot afford a positive Gold quote.
-  const lowGoldView = { ...view, economy: { ...view.economy, gold: 10 } };
-  act(() => useGame.setState({ views: [lowGoldView] }));
-  expect(askButton()).not.toBeNull();
-  suggestDealGold.mockReturnValueOnce({ acceptable: true, gold: 40, affordable: false });
-  act(() => askButton()!.click());
-  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 40 Gold now (you have 10 Gold).');
-
-  // 6) Blocked Peace treaty (e.g. outstanding offer) hides the quote button.
-  const blockedView = {
-    ...view,
-    diplomacy: {
-      ...view.diplomacy,
-      actions: view.diplomacy.actions.map((a) =>
-        a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1
-          ? { ...a, blocked_reason: 'This pair already has an outstanding proposal' }
-          : a),
-    },
-  };
-  act(() => useGame.setState({ views: [blockedView] }));
-  expect(askButton()).toBeNull();
-
-  // 7) Human empire -> button is hidden.
-  const humanView = {
-    ...view,
-    players: view.players.map((p) => (p.team === 1 ? { ...p, is_human: true } : p)),
-  };
+  // A human empire answers for itself.
+  const humanView = { ...view, players: view.players.map((p) => (p.team === 1 ? { ...p, is_human: true } : p)) };
   act(() => useGame.setState({ views: [humanView] }));
-  expect(askButton()).toBeNull();
+  expect(verdict()?.textContent).toBe('Athens is a player: they answer for themselves.');
+  expect(inTable('What would it take?')!.disabled).toBe(true);
 });
 
-it('keeps high-contrast dark ink on PeaceTalks deal-gold, forecast, and suggestion text', async () => {
+it('the live answer works in an online game by asking the host', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    client.debugState().diplomacy!.proposals = [];
+    client.debugState().setup.deals = true;
+    client.debugState().players[0].gold = 100;
+    const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
+    let answer: (q: { acceptable: boolean; gold: number; affordable: boolean }) => void = () => {};
+    let fail: (e: Error) => void = () => {};
+    const requestDealGold = vi.fn(() => new Promise((resolve, reject) => { answer = resolve; fail = reject; }));
+    let gpt = false;
+    const online = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+      suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => true, canQuoteDealGpt: () => gpt,
+    });
+    const view = client.view(0);
+    useGame.setState({ client: online, views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
+    render();
+    const verdict = () => host.querySelector('[data-testid=deal-verdict]');
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
+    expect(verdict()?.textContent).toBe('Asking Athens…');
+    await act(async () => answer({ acceptable: true, gold: 80, affordable: true }));
+    expect(verdict()?.textContent).toBe('Athens wants more. They accept if you pay 80 Gold.');
+
+    // A host that can't price Gold a turn is not asked about it.
+    addTo('deal-you-give', '+ Gold a turn');
+    expect(verdict()?.textContent).toBe('This game can’t price Gold a turn. Remove it to see their answer.');
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-you-give] .dt-remove')!.click());
+    expect(verdict()?.textContent).toContain('They accept if you pay 80 Gold.');
+
+    // No reply: say so, and ask again on request.
+    gpt = true;
+    addTo('deal-you-give', '+ Gold a turn');
+    await act(async () => { vi.advanceTimersByTime(300); });
+    const gptOnTable = Number(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value);
+    expect(gptOnTable).toBeGreaterThan(0);
+    expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', gptOnTable);
+    await act(async () => fail(new Error('No answer from the host')));
+    expect(verdict()?.textContent).toContain('No reply yet.');
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=deal-verdict] button')][0].click());
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(requestDealGold).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps dark ink on the deal table’s parchment card', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
-  const peaceTalksCss = readFileSync(resolve(process.cwd(), 'src/celebrate/peaceTalks.css'), 'utf8');
-  const diplomacyCss = readFileSync(resolve(process.cwd(), 'src/ui/DiplomacyPanel.css'), 'utf8');
-
-  const rules = (css: string) =>
-    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]+)\}/g)]
-      .map((m) => ({ selector: m[1].trim(), body: m[2].trim() }));
-
-  const ptRules = rules(peaceTalksCss);
-  const creamOnCard = ptRules.filter(
-    (r) => /\.(deal-gold|deal-forecast|deal-suggestion|order-error)\b/.test(r.selector)
-      && /color:\s*var\(--panel(?:-2)?\)/.test(r.body),
-  );
-  expect(creamOnCard).toEqual([]);
-  expect(ptRules.find((r) => r.selector === '.pt-add .deal-gold .deal-forecast')?.body).toMatch(/\bcolor:\s*var\(--ink\)/);
-  expect(ptRules.find((r) => r.selector === '.pt-add .deal-gold .order-error')?.body).toMatch(/\bcolor:\s*var\(--bad\)/);
-
-  const diploRules = rules(diplomacyCss);
-  expect(diploRules.find((r) => r.selector === '.deal-suggestion')?.body).toMatch(/\bcolor:\s*var\(--ink\)/);
-  expect(diploRules.find((r) => r.selector === '.deal-suggest + .deal-suggest')?.body).toMatch(/\bmargin-left:\s*0\b/);
+  const css = readFileSync(resolve(process.cwd(), 'src/celebrate/dealTable.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}@]+)\{([^{}]+)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2].trim() }));
+  // The card is parchment: no text on it is painted in the cream --panel colour.
+  expect(rules.filter((r) => /(^|[\s,;{])color:\s*var\(--panel(?:-2)?\)/.test(r.body))).toEqual([]);
+  expect(rules.find((r) => r.selector === '.dt-verdict')?.body).toMatch(/\bcolor:\s*var\(--ink\)/);
 });

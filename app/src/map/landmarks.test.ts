@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LANDMARK_REF_ZOOM, markLabelSize, markRects, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarksOf, shortLabel } from './landmarks';
+import { LANDMARK_REF_ZOOM, markLabelSize, markRects, townCover, landmarkArtUrl, landmarkBox, landmarkBoxes, landmarkCore, landmarkScaleOf, landmarksOf, shortLabel } from './landmarks';
+import { landmarkWorldScale } from './worldScale';
+import worldScale from './worldScale.json';
 import { UNPAINTED_WONDERS, itemArtUrl } from '../unlockArt';
 import { GREAT_WORKS } from '../data';
 import { CITY_WORLD } from './terrain';
@@ -20,18 +22,36 @@ function view(sites: { tile: Hex; building: BuildingKind; owner: number; of: num
 }
 
 describe('constructed wonder landmarks', () => {
-  it('gives every painted Great Work at least the width of a normal-zoom city and moves clear of a banner', () => {
+  it('draws every Great Work at the towns\' world scale, inside its own hex, and moves clear of a banner', () => {
     const zoom = 0.9;
     const hexPx = HEX_SIZE * zoom;
     const centre = { x: 200, y: 200 };
     const ordinary = landmarkBox(centre, hexPx);
-    // The Yam Relay Station is the narrowest painting: 224 of its 256 source pixels.
-    expect(ordinary.s * (224 / 256)).toBeGreaterThanOrEqual(CITY_WORLD * zoom);
+    // No painting is wider than its hex (it used to be 1.5 hexes, its houses two to three times the towns') and none
+    // smaller than the readable minimum. Every measured painting is listed in worldScale.json.
+    const hexWidth = hexPx * Math.sqrt(3);
+    for (const slug of Object.keys(worldScale.landmarks)) {
+      const s = hexPx * 3 * landmarkWorldScale(slug);
+      expect(s * 0.95, slug).toBeLessThanOrEqual(hexWidth * 1.1);
+      expect(s, slug).toBeGreaterThanOrEqual(hexPx * 3 * worldScale.minimumPaintingSpan);
+    }
+    expect(ordinary.s).toBeLessThan(CITY_WORLD * zoom);
+    for (const file of readdirSync(resolve(__dirname, '../assets/landmarks'))) {
+      const slug = file.replace(/-256\.png$/, '');
+      expect(Object.keys(worldScale.landmarks), `${slug} needs its measured world scale`).toContain(slug);
+    }
     const banner = { x: ordinary.x + 20, y: ordinary.y, w: 70, h: 25 };
+    const overlap = (b: { x: number; y: number; s: number }) => Math.max(0, Math.min(b.x + b.s, banner.x + banner.w) - Math.max(b.x, banner.x))
+      * Math.max(0, Math.min(b.y + b.s, banner.y + banner.h) - Math.max(b.y, banner.y));
+    // It steps away from the banner, but only within its own hex: the nudge scales with the painting.
     const placed = landmarkBox(centre, hexPx, [banner]);
-    const overlap = Math.max(0, Math.min(placed.x + placed.s, banner.x + banner.w) - Math.max(placed.x, banner.x))
-      * Math.max(0, Math.min(placed.y + placed.s, banner.y + banner.h) - Math.max(placed.y, banner.y));
-    expect(overlap).toBe(0);
+    expect(overlap(placed)).toBeLessThan(overlap(ordinary));
+    for (const building of ['KennedySpaceCenter', 'GrandCanal'] as const) {
+      const k = landmarkScaleOf(building), moved = landmarkBox(centre, hexPx, [banner], building);
+      const dx = moved.x + moved.s / 2 - centre.x;
+      expect(Math.abs(dx), building).toBeLessThanOrEqual(0.75 * hexPx * k + 1e-9);
+      expect(moved.s, building).toBeCloseTo(hexPx * 3 * k);
+    }
   });
   it('draws each public wonder at its stored tile, including a rival holder', () => {
     const a = { q: 3, r: 4 }, b = { q: 6, r: 5 };
@@ -101,7 +121,7 @@ describe('constructed wonder landmarks', () => {
       const hexPx = HEX_SIZE * zoom;
       const c = toScreen(world);
       const b = landmarkBoxes([{ tile: 9, hex }], toScreen, hexPx, [banner]).get(9)!;
-      expect(b.s).toBeCloseTo(hexPx * 3);
+      expect(b.s).toBeCloseTo(hexPx * 3 * landmarkScaleOf(undefined));
       return [Math.round((b.x - (c.x - b.s / 2)) / hexPx * 100) / 100, Math.round((b.y - (c.y - b.s * 0.36)) / hexPx * 100) / 100];
     };
     const at = spotOf(LANDMARK_REF_ZOOM, world.x, world.y);

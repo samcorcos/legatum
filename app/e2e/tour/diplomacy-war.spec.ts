@@ -90,17 +90,27 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     } finally { await war.close(); }
   });
 
-  test('peace terms use the full-screen plate', async ({ page }) => {
+  test('peace terms use the full-screen deal table', async ({ page }) => {
     const state = diplomacyState(16, { met: true });
     const relation = state.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!;
     Object.assign(relation, { state: 'War', war_id: 1, effective_turn: 10, version: 1, declarers: [1] });
     state.diplomacy!.next_war_id = 1;
+    state.setup.deals = true;
     await loadFixture(page, coreFixture(state), 16);
     await page.getByRole('button', { name: /^Diplomacy/ }).click();
-    await page.getByRole('button', { name: /^Offer Peace/ }).click();
-    const terms = page.getByTestId('peace-talks');
-    await expect(terms).toContainText('You give');
-    await expect(terms).toContainText('You demand');
+    await page.getByTestId('make-deal').click();
+    const terms = page.getByTestId('deal-table');
+    await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
+    await expect(terms.getByTestId('deal-you-give')).toBeVisible();
+    await expect(terms.getByTestId('deal-they-give')).toBeVisible();
+    // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.
+    for (const el of [terms.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold', exact: true }), terms.getByTestId('deal-verdict')]) {
+      expect(await el.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && (node === hit || node.contains(hit));
+      }), 'on screen and uncovered').toBe(true);
+    }
     await shot(page, size, '16b-peace-terms');
   });
 

@@ -107,7 +107,7 @@ it('the Cities count is your cities; known foreign cities are counted separately
   expect(host.querySelectorAll('.city-list-items button')).toHaveLength(mine + 1);
 });
 
-it('Shift-click and Queue keep the city open to continue editing the plan', () => {
+it('Shift+click and Queue keep the city open to continue editing the plan', () => {
   const selection = useGame.getState().selection;
   choose(1, true);
   expect(useGame.getState().selection).toEqual(selection);
