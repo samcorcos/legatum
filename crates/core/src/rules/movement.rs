@@ -2979,13 +2979,35 @@ mod tests {
         assert_eq!(*damage_to_defender, combat::damage(20, 25, *attacker_roll));
         assert_ne!(pos(&next, b), hex(4, 4), "not pinned: it got away");
         assert!(pos(&next, b).distance(hex(6, 4)) < hex(4, 4).distance(hex(6, 4)));
-        assert_eq!(pos(&next, a), hex(4, 4), "the winner takes the vacated tile");
+        assert_eq!(
+            pos(&next, a),
+            hex(4, 4),
+            "the winner takes the vacated tile"
+        );
         assert_eq!(next.units[&a].moves_left, 0, "it fought: no moves left");
         assert!(!events.iter().any(|e| matches!(
             e,
             Event::MoveBlocked { unit, .. } if *unit == b
         )));
         assert_eq!(next.units[&a].goto, None, "one attack per order (G18)");
+    }
+
+    #[test]
+    fn a_swap_is_still_a_meeting_and_both_survivors_stay() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 4));
+        let b = unit(&mut s, 1, UnitKind::Spearman, hex(4, 4));
+        goto(&mut s, a, hex(4, 4));
+        goto(&mut s, b, hex(3, 4));
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert!(
+            battles(&events)
+                .iter()
+                .all(|e| matches!(e, Event::Battle { meeting: true, .. }))
+        );
+        if next.units.contains_key(&a) && next.units.contains_key(&b) {
+            assert_eq!((pos(&next, a), pos(&next, b)), (hex(3, 4), hex(4, 4)));
+        }
     }
 
     #[test]
@@ -3000,7 +3022,11 @@ mod tests {
         let (next, _) = resolve_units(&s, &no_orders());
         assert_eq!(pos(&next, b), hex(4, 4), "its retreat was blocked");
         assert_eq!(pos(&next, c), hex(5, 4));
-        assert_eq!(pos(&next, a), hex(3, 4), "the tile is still held: no advance");
+        assert_eq!(
+            pos(&next, a),
+            hex(3, 4),
+            "the tile is still held: no advance"
+        );
     }
 
     #[test]
@@ -3234,6 +3260,7 @@ mod tests {
         assert_eq!(next.units[&g].hp, 100);
         assert_eq!(pos(&next, g), hex(6, 4));
         assert!(next.cities[&c].hp < data::CITY_HP);
+        assert_eq!(pos(&next, a), hex(4, 4), "a city with HP is not entered");
         // At 0 HP the leaving garrison is the defender instead and takes a parting hit (G21).
         s.cities.get_mut(&c).unwrap().hp = 0;
         let (next, events) = resolve_units(&s, &no_orders());
