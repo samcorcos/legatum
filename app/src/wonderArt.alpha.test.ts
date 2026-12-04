@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The natural-wonder art is shown as a plain <img> with no mask (the tile card and discovery card use the
-// `-a-512` vignette, lists and the map the `-b-128` sprite), so every PNG must carry real alpha. The `-a`
+// `-a-512` vignette, lists and the map the `-b-512` sprite), so every PNG must carry real alpha. The `-a`
 // vignettes shipped as paintings on an opaque black square and drew a black box on the parchment tile card
 // until 2026-11-21 (keyed by tools/art/wonder-vignette-key.py); the `-b` sprites did the same in build 8.8.
 import { readdirSync } from 'node:fs';
