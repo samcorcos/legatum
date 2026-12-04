@@ -52,8 +52,8 @@ test('the unit panel shows level, XP and promoted strength; enemies show their l
   await expect(rank).toContainText('Level 3 · +30%');
   await expect(rank).toContainText('102/150 XP');
   await expect(rank.locator('.rank-insignia g')).toHaveCount(3);
-  // Pikeman base 32 (the Medieval step of the era curve), +30%: 32 * 130 / 100 = 41 (rounded down).
-  await expect(page.locator('.unit-panel .up-stat', { hasText: 'Strength' }).locator('b')).toHaveText('41');
+  // Pikeman base 29 (the Medieval step of the era curve), +30%: 29 * 130 / 100 = 37 (rounded down).
+  await expect(page.locator('.unit-panel .up-stat', { hasText: 'Strength' }).locator('b')).toHaveText('37');
 
   await select(page, setup.archer);
   await expect(page.locator('.unit-panel .up-rank')).toContainText('49/90 XP');

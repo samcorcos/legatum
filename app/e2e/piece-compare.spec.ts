@@ -29,7 +29,7 @@ const SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Switzerland: ['(Walls: 100)', '(Walls: +10)', '+50% of its strength against mounted units'],
   India: ['Revenue Office replaces Market', '+3 Gold', 'sends all its Gold to your treasury', 'War Elephant replaces Knight', '(Knight: 42)'],
   Rome: ['50 health'],
-  Byzantium: ['(Pikeman: 152)', '(Pikeman: 32)'],
+  Byzantium: ['(Pikeman: 152)', '(Pikeman: 29)'],
   Germany: ['Ruhr Foundry replaces Forge', '(Forge: +3)', 'Panzer replaces Tank', '(Tank: 5)'],
   Celts: ['Gaesatae replaces Phalangite', '+8 strength when attacking.', '−5 strength when defending.'],
   Mongols: ['(Cataphract: 150)', '(Cataphract: 0)', 'Shoots or charges each turn, never both'],
