@@ -378,7 +378,7 @@ export interface State {
   exitToTitle(): void;
   /** Reopen a finished game's report after it was closed to look at the map. */
   openGameReport(): void;
-  /** Resume a won single-player game after victory ("One more turn"). */
+  /** Resume a won game after victory ("One more turn"): a local single-human game, or the online host for everyone. */
   continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;

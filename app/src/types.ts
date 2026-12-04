@@ -1076,7 +1076,7 @@ export interface PlayerView {
   standings: TeamStanding[];
   winner: TeamId | null;
   finished: boolean;
-  /** True once a single-player game has been resumed after victory ("One more turn"). */
+  /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
