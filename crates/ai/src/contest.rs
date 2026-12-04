@@ -201,7 +201,7 @@ impl Planner<'_> {
             units.sort_by_key(|u| (u.pos.distance(target), u.id));
             for u in units.into_iter().take(WATCH_UNITS) {
                 taken.push(u.id);
-                if u.pos.distance(target) <= WATCH_POST_MAX {
+                if (WATCH_POST_MIN..=WATCH_POST_MAX).contains(&u.pos.distance(target)) {
                     self.contest_units.insert(u.id);
                     self.hold_or_upgrade(u);
                     continue;

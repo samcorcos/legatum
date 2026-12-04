@@ -336,3 +336,36 @@ fn before_the_hold_free_units_take_post_near_the_nearest_celtic_camp() {
         .build();
     assert!(watch(&far, 100).is_empty());
 }
+
+#[test]
+fn a_watcher_too_close_to_the_camp_steps_back_to_a_post() {
+    let camp = off(CAMP.0, CAMP.1);
+    let v = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(CAMP.0 - 1, CAMP.1))
+        .unit(71, ME, UnitKind::Spearman, off(CAMP.0 - 3, CAMP.1))
+        .build();
+    assert_eq!(
+        v.units
+            .iter()
+            .find(|u| u.id == UnitId(70))
+            .unwrap()
+            .pos
+            .distance(camp),
+        1
+    );
+    let orders = watch(&v, 100);
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if (WATCH_POST_MIN..=WATCH_POST_MAX).contains(&to.distance(camp))),
+        "{orders:?}"
+    );
+    // Already at a post: it holds (no move away).
+    assert!(
+        !matches!(
+            ordered(&orders, 71),
+            Some(Order::MoveUnit { .. } | Order::MoveUnitPath { .. })
+        ),
+        "{orders:?}"
+    );
+    assert_valid(&v, &orders);
+}
