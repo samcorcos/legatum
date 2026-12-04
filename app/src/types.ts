@@ -978,6 +978,8 @@ interface WildView {
   /** Cities with a camp in their territory now, and cities owned. */
   with_camp: number;
   cities: number;
+  /** Turn of the last call; omitted before the first. */
+  called_turn?: number;
 }
 
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */

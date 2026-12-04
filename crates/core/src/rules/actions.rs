@@ -663,6 +663,10 @@ pub struct WildView {
     /// Cities with a camp in their territory now, and cities owned.
     pub with_camp: i32,
     pub cities: i32,
+    /// The turn of the last call (`Player::wild_called_turn`), so a seat's search keeps its own
+    /// wait; omitted before the first call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called_turn: Option<u32>,
 }
 
 /// The viewer's one-time actions (their own view only).
@@ -793,6 +797,7 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
                 .collect(),
             with_camp,
             cities,
+            called_turn: player.wild_called_turn,
         });
     }
     if player.free_techs_pending > 0 {
