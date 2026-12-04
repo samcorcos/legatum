@@ -3,6 +3,9 @@
 /* The terms scroll; the footer (their answer, the buttons) sits below them, never over them. */
 .dt-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: clamp(12px, 1.8vh, 18px); padding-right: 2px; }
 .dt-foot { flex: none; }
+.dt-explain { display: grid; gap: 8px; }
+/* A fade at the bottom edge says there is more below; at the end it sits under the content. */
+.dt-scroll::after { content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin-top: -10px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 0%, transparent), var(--panel)); }
 .dt-label { font: 700 11px/1.25 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .dt-agreement { display: grid; gap: 8px; }
 .dt-kinds { display: flex; flex-wrap: wrap; gap: 8px; }

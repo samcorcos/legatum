@@ -26,9 +26,8 @@ function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => 
   return coreFixture(s);
 }
 
-/** Nothing covers the middle of `el` (a sticky footer over the terms would; `toBeVisible` misses it). */
+/** The middle of `el` is on screen without scrolling and nothing covers it (`toBeVisible` misses both). */
 async function expectUncovered(el: import('@playwright/test').Locator) {
-  await el.scrollIntoViewIfNeeded();
   expect(await el.evaluate((node) => {
     const r = node.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

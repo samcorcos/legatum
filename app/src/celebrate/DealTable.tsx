@@ -156,9 +156,6 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
               </button>;
             })}
           </div>
-          {kind && <p className="dt-definition"><strong>{treatyLabel(kind)}:</strong> {treatyDefinition(kind)}</p>}
-          {joins && <p className="dt-note" data-testid="join-war">{joins}.</p>}
-          {consequences.length > 0 && <Terms items={consequences} className="dt-consequences" />}
         </div>
 
         {deals ? <div className="dt-sides">
@@ -169,6 +166,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold > 0 ? null : (n) => setGold(-n)} onGpt={gpt > 0 ? null : (n) => setGpt(-n)}
             startGold={50} startGpt={5} />
         </div> : <p className="pt-deal-none">This game has no Gold in deals.</p>}
+
+        {/* What the agreement means comes after the terms you edit. */}
+        {kind && <div className="dt-explain">
+            {kind && <p className="dt-definition"><strong>{treatyLabel(kind)}:</strong> {treatyDefinition(kind)}</p>}
+            {joins && <p className="dt-note" data-testid="join-war">{joins}.</p>}
+            {consequences.length > 0 && <Terms items={consequences} className="dt-consequences" />}
+        </div>}
         </div>
 
         <footer className="pt-deal-foot dt-foot">

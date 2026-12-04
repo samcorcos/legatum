@@ -103,6 +103,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
     await expect(terms.getByTestId('deal-you-give')).toBeVisible();
     await expect(terms.getByTestId('deal-they-give')).toBeVisible();
+    // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.
+    for (const el of [terms.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold', exact: true }), terms.getByTestId('deal-verdict')]) {
+      expect(await el.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && (node === hit || node.contains(hit));
+      }), 'on screen and uncovered').toBe(true);
+    }
     await shot(page, size, '16b-peace-terms');
   });
 
