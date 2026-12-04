@@ -478,9 +478,10 @@ dialog.diplomacy-takeover::backdrop {
 }
 .deal-mode.on { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); }
 @media (hover: hover) {
-  .deal-mode:not(.on):hover { background: var(--panel-2); color: var(--ink); border-color: var(--ink); }
+  .deal-mode:not(.on):not(:disabled):hover { background: var(--panel-2); color: var(--ink); border-color: var(--ink); }
   .deal-mode.on:hover { background: var(--primary-bg); color: var(--primary-ink); filter: brightness(1.08); }
 }
+.deal-mode:disabled { opacity: 0.55; cursor: progress; }
 .deal-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deal-gold-modes .gold-stepper { margin-left: 4px; }
 .deal-forecast { margin: 6px 0 0; font-size: 13px; }
@@ -493,6 +494,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-gpt-deal.cost .for-you-mark { color: var(--danger); font-weight: 700; }
 .diplomacy-gpt-deal.gain .for-you-mark { color: var(--good); font-weight: 700; }
 .deal-suggestion { font-weight: 600; color: var(--ink); }
+.deal-suggestion.failed { color: var(--bad); }
 .deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .deal-gift-title { margin: 0; font-size: 13px; }
 .deal-gift .muted { margin: 4px 0 0; font-size: 12px; }

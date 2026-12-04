@@ -10,6 +10,10 @@ import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Tea
 
 export type TradeSide = 'buy' | 'sell';
 
+/** Online Trade rows while the host's price is on its way, and when it never came. */
+export const ASKING_FOR_PRICE = 'Asking for a price…';
+export const NO_HOST_REPLY = 'No reply from the host.';
+
 /** Currently tradeable treaty items in the engine, in player-facing order. */
 export const TRADE_TREATIES: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance'];
 
@@ -215,7 +219,7 @@ export function buildQuickTradeRows(
         relation,
         status: 'no_quotes',
         gold: null,
-        reason: quote === null ? 'No reply from the host.' : 'Asking for a price…',
+        reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE,
         action,
         queuedOrder: undefined,
         canQuickOffer: false,

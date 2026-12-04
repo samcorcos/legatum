@@ -268,6 +268,7 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
   const mode: DealMode = gold > 0 ? 'pay' : gold < 0 ? 'ask' : 'none';
   const [last, setLast] = useState(50);
   const [note, setNote] = useState<string | null>(null);
+  const [noteFailed, setNoteFailed] = useState(false);
   useEffect(() => { setNote(null); }, [team, view.turn]);
   const amount = Math.abs(gold);
   const sign = mode === 'ask' ? -1 : 1;
@@ -290,11 +291,12 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
     setAsking(true);
     client.requestDealGold(view.me, aiTarget.id, kind).then(
       (res) => { if (seq === askSeq.current) { setAsking(false); show(kind, res); } },
-      () => { if (seq === askSeq.current) { setAsking(false); setNote('No reply from the host. Try again.'); } },
+      () => { if (seq === askSeq.current) { setAsking(false); setNote('No reply from the host. Try again.'); setNoteFailed(true); } },
     );
   };
   const show = (kind: TreatyKind, res: DealSuggestion) => {
     const treaty = treatyLabel(kind);
+    setNoteFailed(false);
     onGptChange?.(0);
     if (res.no_answer) {
       onChange(0, null);
@@ -348,11 +350,11 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
       {mode !== 'none' && <GoldStepper value={goldText} onChange={set} onBlur={settleGold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} label={mode === 'pay' ? 'Gold you pay' : 'Gold you ask for'} />}
       {canAsk && kinds.map((kind) => (
         <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" data-treaty-kind={kind} disabled={asking} onClick={() => { void ask(kind); }}>
-          {kinds.length > 1 ? `What would it take? (${treatyLabel(kind)})` : 'What would it take?'}
+          {asking ? 'Asking the host…' : kinds.length > 1 ? `What would it take? (${treatyLabel(kind)})` : 'What would it take?'}
         </button>
       ))}
     </div>
-    {note && <p className="deal-forecast deal-suggestion" role="status" data-testid="deal-suggestion"><Amounts text={note} /></p>}
+    {note && <p className={`deal-forecast deal-suggestion${noteFailed ? ' failed' : ''}`} role="status" data-testid="deal-suggestion"><Amounts text={note} /></p>}
     {forecast && (forecast.error
       ? <p className="order-error deal-forecast" role="alert" data-testid="deal-forecast"><Amounts text={forecast.error} /></p>
       : <p className={`deal-forecast ${forecast.tone}`} data-testid="deal-forecast"><Amounts text={forecast.text} /></p>)}

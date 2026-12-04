@@ -273,6 +273,7 @@ it('What would it take? works in an online game by asking the host', async () =>
   act(() => askButton()!.click());
   expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace');
   expect(askButton()!.disabled).toBe(true);
+  expect(askButton()!.textContent).toBe('Asking the host…');
   await act(async () => answer({ acceptable: true, gold: 80, affordable: true }));
   expect(askButton()!.disabled).toBe(false);
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.value).toBe('80');
@@ -281,6 +282,7 @@ it('What would it take? works in an online game by asking the host', async () =>
   act(() => askButton()!.click());
   await act(async () => fail(new Error('No answer from the host')));
   expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('No reply from the host. Try again.');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.classList.contains('failed')).toBe(true);
 });
 
 it('keeps high-contrast dark ink on PeaceTalks deal-gold, forecast, and suggestion text', async () => {

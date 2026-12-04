@@ -297,7 +297,7 @@ it('online games fill Trade prices from the host as they arrive', async () => {
   expect(requestDealGold).toHaveBeenCalled();
   expect(requestDealGold.mock.calls.every(([from, , kind]) => from === view.me && kind === 'OpenBorders')).toBe(true);
   const asked = requestDealGold.mock.calls.length;
-  expect(tradeRows().every((r) => r.textContent?.includes('Asking for a price…') || r.dataset.status !== 'no_quotes')).toBe(true);
+  expect(tradeRows().filter((r) => r.dataset.status === 'no_quotes').every((r) => r.textContent?.includes('Asking for a price…') && !r.textContent?.includes('No live quote'))).toBe(true);
 
   const [first, second] = [...pending.keys()];
   await act(async () => pending.get(first)!.resolve({ acceptable: true, gold: -30, affordable: true }));
@@ -305,5 +305,10 @@ it('online games fill Trade prices from the host as they arrive', async () => {
   expect(requestDealGold.mock.calls.length).toBe(asked); // nothing is asked twice
   const row = (id: number) => tradeRows().find((r) => Number(r.dataset.team) === teamOf(id))!;
   expect(row(first).querySelector('[data-testid="trade-price"]')?.textContent).toContain('+30 Gold');
+  expect(row(second).textContent).toContain('No price yet');
   expect(row(second).textContent).toContain('No reply from the host.');
+  // A failed ask is asked again after switching treaties and back.
+  act(() => (container.querySelector('[data-testid="trade-kind-Peace"]') as HTMLButtonElement).click());
+  act(() => (container.querySelector('[data-testid="trade-kind-OpenBorders"]') as HTMLButtonElement).click());
+  expect(requestDealGold.mock.calls.filter(([, to, kind]) => to === second && kind === 'OpenBorders')).toHaveLength(2);
 });

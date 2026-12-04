@@ -3,7 +3,7 @@ import { aiLevel } from '../aiLevel';
 import { bordersOpen, clampDealGold, freeGold, withDealGold } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
-import { aiDealTarget, buildQuickTradeRows, canQuoteDeal, TRADE_TREATIES, type TradeRow, type TradeSide } from '../quickTrade';
+import { aiDealTarget, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type TradeRow, type TradeSide } from '../quickTrade';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { allianceTerms, treatyDefinition } from '../treaties';
@@ -35,7 +35,8 @@ function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number) => Dea
       asked.current.add(k);
       client.requestDealGold(view.me, to, kind).then(
         (q) => setQuotes((m) => new Map(m).set(k, q)),
-        () => setQuotes((m) => new Map(m).set(k, null)),
+        // Forget the ask, so switching treaties and back asks again.
+        () => { asked.current.delete(k); setQuotes((m) => new Map(m).set(k, null)); },
       );
     }
   }, [online, client, view, kind]);
@@ -66,6 +67,12 @@ function priceSummary(row: TradeRow, side: TradeSide): { tone: 'gain' | 'cost' |
   }
   if (row.status === 'refused') {
     return { tone: 'muted', headline: 'Refuses', detail: row.reason ?? undefined };
+  }
+  if (row.status === 'no_quotes' && row.reason === ASKING_FOR_PRICE) {
+    return { tone: 'muted', headline: ASKING_FOR_PRICE };
+  }
+  if (row.status === 'no_quotes' && row.reason === NO_HOST_REPLY) {
+    return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
   }
   if (row.status === 'no_quotes') {
     return { tone: 'muted', headline: 'No live quote', detail: row.reason ?? undefined };
