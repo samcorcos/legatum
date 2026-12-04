@@ -140,8 +140,18 @@ export function footingsStem(era: number, bastion: boolean): string | null {
 export function cityRing(view: PlayerView, c: CityView): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
   const bastion = owner?.faction === 'Switzerland';
-  if (c.visible && c.walls) return wallStem(ringEraOf(c.walls_level ?? 1), bastion);
-  return sitesOf(view).some((s) => s.walls && s.city === c.id) ? footingsStem(ringEraOf(1), bastion) : null;
+  if (c.visible && c.walls) {
+    if (c.constantinople_walls && (has('constantinople-walls', 128) || has('constantinople-walls', 512))) return 'constantinople-walls';
+    return wallStem(ringEraOf(c.walls_level ?? 1), bastion);
+  }
+  const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
+  if (!wallSite) return null;
+  const buildingConstantinople = Boolean(c.constantinople_walls_stage)
+    || (c.owner === view.me && c.detail?.producing?.kind === 'Building' && c.detail.producing.building === 'WallsOfConstantinople');
+  if (buildingConstantinople && (has('constantinople-walls-footings', 128) || has('constantinople-walls-footings', 512))) {
+    return 'constantinople-walls-footings';
+  }
+  return footingsStem(ringEraOf(1), bastion);
 }
 
 /** Shared far-zoom mark for a tier (not era-specific). */
@@ -236,8 +246,8 @@ export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
  */
 export const WALLED_TOWN_SCALE = 0.78;
-/** Keep the ring within 1.4 hex widths; its enclosed town shrinks with it above the cap. */
-export const wallDrawScale = (townScale: number) => Math.min(1, townScale / WALLED_TOWN_SCALE);
+/** Keep the ring within 1.7 hex widths (unwalled metropolises are ~1.46); Cities keep full scale and Metropolises grow past them. */
+export const wallDrawScale = (townScale: number) => Math.min(1.22, townScale / WALLED_TOWN_SCALE);
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;
 /**
