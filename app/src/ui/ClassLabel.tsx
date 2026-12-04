@@ -17,7 +17,7 @@ const LINE: Partial<Record<UnitClass, string>> = {
 /** The class and its matchup, one short line for a build card's tooltip: "Ranged. Beats the melee line; weak to mounted units." */
 export function classSentence(kind: UnitKind): string | null {
   const cls = unitClass(kind);
-  if (!cls) return null;
+  if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`).
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. No class bonuses from the World War era.`;
   return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
