@@ -337,7 +337,7 @@ export function GoalActionDialog() {
             : kind === 'SakokuReopen'
               ? <ForYouLine tone="cost">{sakoku?.holding ? <><Amount sign="−" n={vp} unit="VP" /> now, and the </> : 'The '}{sakoku?.turns ?? 0} turns already closed are lost: closing again starts the count at zero.</ForYouLine>
               : kind === 'CallTheWild'
-            ? <ForYouLine tone="gain"><Amount sign="+" n={vp} unit="VP" />, held while every city has a camp ({wild!.with_camp} of {wild!.cities} do now) and lost the turn one is cleared. Call again to raise another camp in every city.</ForYouLine>
+            ? <ForYouLine tone="gain"><Amount sign="+" n={vp} unit="VP" />, held while every city has a camp ({wild!.with_camp} of {wild!.cities} do now) and lost the turn one is cleared. After this call, you wait 10 turns to call again.</ForYouLine>
             : kind === 'RetireVeteran'
               ? <ForYouLine tone="gain">{progress && progress.after >= progress.target
                 ? <><Amount sign="+" n={vp} unit="VP" />, kept for good: this is the last veteran owed.</>
