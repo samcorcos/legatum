@@ -1,0 +1,1 @@
+Map improvement sprite edited from aquaculture unlock painting: floating circular net pens, plank walkways, work barge, and rowboat isolated on transparent background for Coast water hexes, fitted to 128x128 and 64x64 RGBA (#798).
