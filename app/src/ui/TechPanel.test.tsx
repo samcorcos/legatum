@@ -97,18 +97,20 @@ it('a click several eras ahead queues every technology on the way, never refuses
   expect(container.querySelector('[data-testid="tree-refusal"]')).toBeNull();
   for (const [i, t] of q.entries()) expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe(String(i + 1));
 });
-it('Shift+click researches a technology first, with its path ahead of the rest of the queue', async () => {
+it('Shift+click adds a technology to the end of the queue, never the front', async () => {
   const v = await game(); render(createElement(TechPanel));
   const [a, b] = v.research.available.map((t) => t.tech);
-  select(a); select(b);
-  expect(queue()).toEqual([a, b]);
+  select(a);
   act(() => node(b).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
-  expect(queue()).toEqual([b, a]);
+  expect(queue()).toEqual([a, b]);
+  // Shift+click on a technology already queued leaves the order alone.
+  act(() => node(b).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(queue()).toEqual([a, b]);
   const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
   act(() => node(future).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
-  const q = queue(), at = q.indexOf(future);
-  expect(at).toBeGreaterThan(0);
-  expect(q.slice(at + 1)).toEqual([b, a].filter((t) => !q.slice(0, at).includes(t)));
+  const q = queue();
+  expect(q.slice(0, 2)).toEqual([a, b]);
+  expect(q.at(-1)).toBe(future);
 });
 it('hovering a card previews the order a click would give its path, and the toolbar says when it finishes', async () => {
   const v = await game(); render(createElement(TechPanel));
