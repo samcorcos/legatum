@@ -14,7 +14,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 ## Sizes and verification
 
-- The user's laptop window is about 1000x600 CSS pixels: the primary desktop size, not an edge case. Verify at 1000x600 and 1440x900 (and phone width for layout changes) with headless Playwright screenshots, never the app's browser pane.
+- The user's laptop window is about 1000x600 CSS pixels: the primary desktop size, not an edge case. Ensure the live-render toolchain (`wasm32-unknown-unknown`, `wasm-pack`/`wasm-bindgen`, Playwright, Chromium/Chrome) is installed, build the running app, and visually inspect headless Playwright screenshots at 1000x600 and 1440x900 (and phone width for layout changes, plus relevant map zooms) for feedback and iteration **before** marking any UI or visual PR ready — never rely on unit tests or isolated contact sheets alone, and never use the app's browser pane. If an environment cannot run headless Chromium, hand off (`status:handoff`) rather than shipping unverified UI.
 - An advisor card about a tile must not cover that tile at 1000x600.
 - An advisor card never slides over the Victory race sidebar or an open unit or city panel: its edges are the free map's, not the window's. It leaves its usual slot only for something in its own column; a tile off to the side never moves it (UI review, PR 672).
 - At heights under 700px, a queued Research slot shows the full technology name and arrival turn; empty slots shrink before filled ones are cut off (UI review, PR 672).
