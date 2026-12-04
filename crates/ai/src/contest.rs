@@ -441,8 +441,20 @@ impl Planner<'_> {
                     .flatten()
             })
         };
+        // Once the declaration opens their land, today's land regions (which leave closed
+        // territory out) no longer bound the march; occupancy and reservations still do.
+        let enterable = |h: Hex| {
+            if h == to {
+                return true;
+            }
+            if opened.is_none() || h == u.pos {
+                return self.free_tile_for(u, h);
+            }
+            v.index(h)
+                .is_some_and(|i| !self.ctx.occupied[i] && !self.mil_dest.contains(&h))
+        };
         let path = legatum_core::path::find_path(self.movement_map(), u.pos, to, |h| {
-            cost_of(h).filter(|_| h == to || self.free_tile_for(u, h))
+            cost_of(h).filter(|_| enterable(h))
         })?;
         let cost: i32 = path.iter().map(|h| cost_of(*h).unwrap_or(1).max(1)).sum();
         let moves = u.max_moves.max(1);

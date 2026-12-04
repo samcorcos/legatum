@@ -369,3 +369,30 @@ fn a_watcher_too_close_to_the_camp_steps_back_to_a_post() {
     );
     assert_valid(&v, &orders);
 }
+
+#[test]
+fn a_surprise_war_counts_the_march_across_closed_celtic_land_to_an_interior_camp() {
+    // One tile farther into Celtic land than `CAMP`: the march must cross a tile that is closed
+    // until the declaration opens it.
+    let camp = off(CAMP.0 + 1, CAMP.1);
+    let mut v = holding_celts(10, Some(4))
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    v.barbarian_camps[0].pos = camp;
+    v.diplomacy.legacy = false;
+    v.diplomacy.actions = vec![declaration(TeamId(2))];
+    let orders = run(&v, 100);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar { against, breach: false } if *against == TeamId(2)
+        )),
+        "{orders:?}"
+    );
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if to.distance(camp) < off(8, 6).distance(camp)),
+        "{orders:?}"
+    );
+    assert_valid(&v, &orders);
+}
