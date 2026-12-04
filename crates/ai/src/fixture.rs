@@ -438,6 +438,7 @@ impl ViewBuilder {
             siege_offer: None,
             sight: None,
             resting_heal: None,
+            disband_saves: None,
             id: UnitId(id),
             owner,
             kind,

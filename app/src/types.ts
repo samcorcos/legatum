@@ -350,6 +350,8 @@ export interface UnitView {
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
+  /** Own units only: Gold a turn of upkeep that disbanding this unit saves (0 when it pays none). */
+  disband_saves?: number;
   /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
   pillage?: PillagePreview | null;
 }

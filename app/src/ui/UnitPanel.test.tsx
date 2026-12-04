@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { improvementReason, upgradeGain } from './UnitImprovements';
-import { UnitPanel, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
+import { UnitPanel, disbandTip, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { tileIndex } from '../hex';
@@ -66,6 +66,20 @@ it.each([
   const check = upgradeCheck(unit, view, view.economy.gold)!;
   expect(check.blocker).toBe(blocker);
   expect(check.needs.map((n) => `${n.label} ${n.met ? '✓' : '✗'}`)).toEqual(needs);
+});
+
+it('says how much Gold a turn disbanding saves, from the engine', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
+  const view = client.view(0);
+  // Turn 1: every own unit is in the free allowance or pays no upkeep, so the engine says 0.
+  const own = view.units.filter((u) => u.owner === view.me);
+  expect(own.length).toBeGreaterThan(0);
+  expect(own.every((u) => u.disband_saves === 0)).toBe(true);
+  expect(view.units.filter((u) => u.owner !== view.me).every((u) => u.disband_saves === undefined)).toBe(true);
+  expect(disbandTip(0)).toBe('Remove this unit permanently. It costs no upkeep, so no Gold is saved.');
+  expect(disbandTip(3)).toBe('Remove this unit permanently. Saves 3 Gold a turn.');
+  expect(disbandTip(undefined)).toBe('Remove this unit permanently.');
 });
 
 it('offers the newest researched upgrade for the summed step price', async () => {

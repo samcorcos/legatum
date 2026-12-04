@@ -52,6 +52,12 @@ import { clearRetire, pendingRetire, retireEntry } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
+/** The Disband tooltip: the Gold a turn the engine says this unit's upkeep frees. */
+export function disbandTip(saves: number | undefined): string {
+  if (saves === undefined) return 'Remove this unit permanently.';
+  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep, so no Gold is saved.';
+}
+
 export const siegeCityHint = (bonus: number) => `+${bonus} ranged strength against city health. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. Ranged fire cannot capture.`;
 
 /** Whether this Roman veteran founds the Colonia Victrix where he stands (core `goals::known_colonia_site`, through the settle site), cached per view. */
@@ -304,7 +310,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <UnitImprovements unit={unit} view={view} check={upgrade} primary={leads && !coloniaHere ? improvePrimary : null} pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
-            {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip="Remove this unit permanently (saves upkeep)." quiet />}
+            {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}
             {pending && <Action label="Cancel order" hotkey="⌫" onClick={cancelSelected} quiet tip="Take back the order you gave this unit." />}
           </div>
         </div>

@@ -403,6 +403,10 @@ pub struct UnitView {
     pub siege_offer: Option<SiegeOffer>,
     pub sight: Option<i32>,
     pub resting_heal: Option<Breakdown>,
+    /// Own units only: Gold per turn of upkeep disbanding this unit saves (0 for units that pay
+    /// none, such as Scouts and Settlers, or while it sits in the free allowance).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disband_saves: Option<i32>,
     /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pillage: Option<PillagePreview>,
@@ -2034,6 +2038,8 @@ pub fn player_view_cached(
         .map(|income| forecast::forecast_cities(state, me, income));
     let military_units = forecasts.as_ref().map_or(0, |f| f.military_units);
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
+    // Counted against the forecast's unit total, like a build card's upkeep preview.
+    let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let supply = (!map_only).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
@@ -2135,7 +2141,7 @@ pub fn player_view_cached(
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
         })
-        .map(|u| unit_view(state, me, u, supply.as_ref()))
+        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves))
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
@@ -2537,7 +2543,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
     view.units = state
         .units
         .values()
-        .map(|u| unit_view(state, u.owner, u, None))
+        .map(|u| unit_view(state, u.owner, u, None, None))
         .collect();
     view.barbarian_camps = state
         .barbarians
@@ -2658,6 +2664,8 @@ fn unit_view(
     me: PlayerId,
     u: &Unit,
     supply: Option<&crate::resources::ViewSupply>,
+    // The viewer's saving for disbanding one upkeep-paying unit; None leaves it off the view.
+    disband_saves: Option<i32>,
 ) -> UnitView {
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
@@ -2736,6 +2744,9 @@ fn unit_view(
                 )
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
+        disband_saves: own
+            .then(|| disband_saves.map(|g| if data::pays_upkeep(u.kind) { g } else { 0 }))
+            .flatten(),
         pillage: own
             .then(|| crate::rules::units::pillage_preview(state, me, u))
             .flatten(),
@@ -3279,6 +3290,28 @@ pub(crate) mod tests {
 
     fn city(view: &PlayerView, id: CityId) -> Option<&CityView> {
         view.cities.iter().find(|c| c.id == id)
+    }
+
+    #[test]
+    fn disband_saves_is_the_upkeep_one_unit_fewer_would_save() {
+        let mut s = test_state(40, 24);
+        add_city(&mut s, P0, at(2, 3), 1);
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(6, 6));
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(7, 6));
+        let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(8, 6));
+        let saves = |s: &GameState, id| unit(&player_view(s, P0), id).unwrap().disband_saves;
+        // Both Spearmen sit in the free allowance; a Scout never pays upkeep.
+        assert_eq!(saves(&s, a), Some(0));
+        assert_eq!(saves(&s, scout), Some(0));
+        // A third Spearman is paid for at Switzerland's rate, so any one of them saves it.
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(9, 6));
+        assert_eq!(saves(&s, a), Some(3));
+        assert_eq!(saves(&s, scout), Some(0));
+        s.players[0].faction = Faction::Byzantium;
+        assert_eq!(saves(&s, a), Some(1));
+        // Never shown on another empire's units.
+        let foreign = spawn_unit(&mut s, P1, UnitKind::Spearman, at(10, 6));
+        assert_eq!(saves(&s, foreign), None);
     }
 
     #[test]
