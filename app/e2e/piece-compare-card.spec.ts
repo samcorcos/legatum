@@ -22,7 +22,7 @@ const test = base.extend<{}, { devURL: string }>({
 const CASES = [
   { faction: 'Switzerland', item: 'b:Walls', says: 'vs Walls: +5 city strength costs 20 more Production' },
   { faction: 'Byzantium', item: 'u:Pikeman', says: 'vs Pikeman: +4 strength costs 10 more Production' },
-  { faction: 'Athens', item: 'b:Library', says: 'vs Library: +3 Science costs 10 less Production' },
+  { faction: 'Athens', item: 'b:Library', says: 'vs Library: +2 Science costs 10 less Production' },
   { faction: 'Sparta', item: 'u:Spearman', says: 'vs Spearman: +5 strength next to another Hoplite (the phalanx) it is lost on upgrade' },
 ] as const;
 

@@ -201,6 +201,8 @@
   .moment-card.unlock[data-dense] .unlock-text { grid-column: 2; grid-row: 2; gap: 1px; }
   .moment-card.unlock[data-dense] .unlock-name { font-size: 19px; }
   .moment-card.unlock[data-dense] .unlock-tile.effect .unlock-name { font-size: 14px; }
+  /* A rule row has a small vignette and one line of text, so it needs less height than a unit or a wonder (Machinery: five rows). */
+  .moment-card.unlock[data-dense] .unlock-tile.effect > :is(.unlock-art, .unlock-art-pair, .unlock-frame) { width: 38px; height: 38px; justify-self: center; }
 }
 @media (max-width: 960px) {
   .moment-card.unlock { max-height: calc(100dvh - 54px - 16px); border-image: var(--frame-image); }
