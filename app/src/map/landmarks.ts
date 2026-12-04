@@ -372,8 +372,12 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
         ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, tx, ty);
         continue;
       }
-      const size = Math.max(9, Math.min(13, hexPx * .24));
-      ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      // The name fits across its own hex: a long one steps down in size (never under 8 px) rather than run into the next hex.
+      let size = Math.max(9, Math.min(13, hexPx * .24));
+      ctx.font = `600 ${size}px Georgia, serif`;
+      const fit = hexPx * Math.sqrt(3) * .9, wide = ctx.measureText(label).width;
+      if (wide > fit) { size = Math.max(8, size * fit / wide); ctx.font = `600 ${size}px Georgia, serif`; }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       // Over the painting's base, never below its own hex's lower edge, with the seal labels' vellum halo.
       const x = b.x + b.s / 2, y = Math.min(b.y + b.s * .9, c.y + hexPx * .8);
       ctx.lineWidth = 2.5; ctx.strokeStyle = ATLAS.tone.vellum; ctx.lineJoin = 'round'; ctx.strokeText(label, x, y);

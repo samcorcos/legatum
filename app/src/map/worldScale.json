@@ -26,7 +26,7 @@
     "building-kennedyspacecenter": { "drawScale": 0.6, "measured": "assembly hall and launch tower are truly monumental; doors and vehicles at the town scale after scaling" },
     "building-maribdam": { "drawScale": 0.55, "measured": "sluice gates and palms against the towns' trees" },
     "building-suezcanal": { "drawScale": 0.55, "measured": "harbour houses and lighthouse 2.2x the towns' storeys at the old size; held at the minimum, now about 1.2x" },
-    "building-venetianarsenal": { "drawScale": 0.55, "measured": "gate towers 25 world units at the old size: now about one and a half houses" },
+    "building-venetianarsenal": { "drawScale": 0.55, "measured": "gate towers 25 world units at the old size: now about two houses" },
     "goal-royaltomb": { "drawScale": 0.55, "measured": "temple doorways about twice the towns' doors at the old size" }
   },
   "defaultLandmarkScale": 0.55
