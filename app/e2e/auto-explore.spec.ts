@@ -89,8 +89,9 @@ test('E toggles auto-explore on a military unit, and it moves on the next turn',
     const start = JSON.stringify((await newestGameState<any>(page)).units['0'].pos);
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
+    // The autosave is written after the turn number changes, so wait for the resolved turn's save.
+    await expect.poll(async () => JSON.stringify((await newestGameState<any>(page)).units['0'].pos)).not.toBe(start);
     const after = (await newestGameState<any>(page)).units['0'];
-    expect(JSON.stringify(after.pos)).not.toBe(start);
     expect(after.kind).toBe('Spearman');
     expect(after.automation).toBe('Explore');
   } finally { await context.close(); }

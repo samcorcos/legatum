@@ -152,29 +152,28 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await loadFixture(p3, freeTechsCoreSave(), 91);
       const prompt = p3.getByTestId('free-techs-prompt');
       await expect(prompt).toHaveAttribute('data-armed', '');
-      await expect(prompt).toContainText('Choose 2 technologies');
+      await expect(prompt).toContainText('Choose 3 technologies');
       await p3.mouse.move(5, size.height / 2);
       await shot(p3, size, '89-free-techs-prompt');
-      await prompt.getByRole('button', { name: /^Choose 2 technologies/ }).click();
+      await prompt.getByRole('button', { name: /^Choose 3 technologies/ }).click();
       await expect(prompt).toHaveCount(0);
       const picker = p3.getByTestId('free-tech-picker');
       await expect(picker).toBeVisible();
-      await expect(picker.getByRole('button', { name: /^Take 2 technologies/ })).toBeDisabled();
-      await picker.locator('.ftp-tech.open').first().click();
-      await picker.locator('.ftp-tech.open').first().click();
+      await expect(picker.getByRole('button', { name: /^Take 3 technologies/ })).toBeDisabled();
+      for (let i = 0; i < 3; i++) await picker.locator('.ftp-tech.open').first().click();
       await p3.mouse.move(5, size.height / 2);
       await shot(p3, size, '90-free-tech-picker');
-      await expect(picker.getByRole('button', { name: /^Take 2 technologies/ })).toBeEnabled();
-      await picker.getByRole('button', { name: /^Take 2 technologies/ }).click();
+      await expect(picker.getByRole('button', { name: /^Take 3 technologies/ })).toBeEnabled();
+      await picker.getByRole('button', { name: /^Take 3 technologies/ }).click();
       await expect(picker).toHaveCount(0);
       const { orders } = await p3.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat] }; });
       expect(orders[0]).toMatchObject({ type: 'Action', action: { action: 'ChooseFreeTechs' } });
       await endPlanning(p3);
       await expect(p3.getByTestId('turn-number')).toHaveText('92');
       const known = await p3.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].research.known.length; });
-      expect(known).toBe(5); // three known plus the two free picks (two of the era's five were unknown)
-      // Three were granted but only two were left in the Ancient era: finishing it enters the Classical era, where the third is still owed.
-      await expect(p3.getByTestId('free-techs-prompt')).toContainText('Choose 1 technology');
+      expect(known).toBe(6); // three known plus all three free picks: Masonry, Writing and Iron Working are open
+      // All three granted picks were spent at once, so nothing is still owed.
+      await expect(p3.getByTestId('free-techs-prompt')).toHaveCount(0);
     } finally { await rival.close(); }
   });
 

@@ -4,6 +4,7 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
 import { endPlanning } from './turnActions';
+import { skipPeopleIntro } from './fixtures';
 
 const test = base.extend<{}, { devURL: string }>({
   devURL: [async ({}, use) => {
@@ -28,7 +29,8 @@ const SHOTS = process.env.LEGATUM_SHOTS_DIR;
  * Industrialization (which reveals Coal), so it is in the Industrial era and Coal is its era resource.
  */
 async function ironScenario(page: Page, { coal = false, deposit = true }: { coal?: boolean; deposit?: boolean } = {}) {
-  // Screenshots should show the resource UI without the advisor.
+  // Screenshots should show the resource UI without the advisor or the people's introduction.
+  await page.addInitScript(skipPeopleIntro);
   await page.addInitScript(() => {
     if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   });

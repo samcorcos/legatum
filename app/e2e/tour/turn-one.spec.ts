@@ -324,7 +324,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const group = page.getByTestId('improvements-group');
     await group.scrollIntoViewIfNeeded();
     await expect(group).toBeVisible();
-    await expect(group).toContainText('6 resource tiles unimproved');
+    await expect(group).toContainText('6 tiles to improve');
     // An upgraded row: the number already includes the known upgrade, so the line doesn't say "known".
     const firstImprovement = group.locator('.production-choice').first();
     await firstImprovement.locator('.production-more > summary').click();
