@@ -407,6 +407,9 @@ describe('event formatting', () => {
       { ...moved, unit: 9, owner: 2 }], ctx);
     expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health); it got away with 20 health. Needs orders.');
     expect(theirs[0].tone).toBe('good');
+    const advanced = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
+      { ...moved, unit: 9, owner: 2 }, { ...moved, unit: 7, owner: 0, from: { q: 2, r: 1 }, to: { q: 3, r: 1 } }], ctx);
+    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and took its tile; it got away with 20 health. Needs orders.');
     expect(formatEvents([{ ...leaving, attacker_at: { q: 4, r: 1 } }], ctx)[0].text)
       .toBe("Your Archer was hit by Hollow Crown's Scout from 1 tile E while pulling back (−38 health) and was stopped");
   });
