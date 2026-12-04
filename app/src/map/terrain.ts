@@ -8,7 +8,7 @@
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, footingsStem, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
@@ -249,6 +249,8 @@ const NO_HOLD: TerrainHold = { towns: new Set(), walls: new Set(), pop: new Map(
 
 interface Wall {
   bastion: boolean;
+  /** Dedicated Theodosian double-wall ring (Walls of Constantinople). */
+  constantinople: boolean;
   /** Which era's ring art to paint (0 Ancient .. 8 Future): one ring per Walls level, level I the Ancient ring. */
   ring: number;
   /** Walls under construction: the painted footings, not the finished ring. */
@@ -391,14 +393,16 @@ export class TerrainCache {
       cityAt.set(i, c);
       if (c.visible && c.walls) {
         const bastion = view.players.find((p) => p.id === c.owner)?.faction === 'Switzerland';
-        wallAt.set(i, { bastion, building: false, ring: ringEraOf(c.walls_level ?? 1) });
+        wallAt.set(i, { bastion, constantinople: Boolean(c.constantinople_walls), building: false, ring: ringEraOf(c.walls_level ?? 1) });
       }
     }
     for (const site of sitesOf(view)) {
       if (!site.walls || wallAt.has(site.tile)) continue;
       const bastion = view.players.find((p) => p.id === site.owner)?.faction === 'Switzerland';
-      // Walls being built become level I: their footings are the Ancient ring's.
-      wallAt.set(site.tile, { bastion, building: true, ring: ringEraOf(1) });
+      const city = cityAt.get(site.tile);
+      const constantinople = Boolean(city && isBuildingConstantinopleWalls(view, city));
+      // Walls being built become level I: their footings are the Ancient ring's (or Constantinople's).
+      wallAt.set(site.tile, { bastion, constantinople, building: true, ring: ringEraOf(1) });
     }
     let regions: Regions | null = null;
     if (this.organic) regions = computeRegions(this.w, this.h, (i) => (view.tiles[i].explored ? organicKind(view.tiles[i].terrain) : null));
@@ -421,9 +425,12 @@ export class TerrainCache {
         (wallAt.get(i)?.building ? 1 << 20 : 0) |
         (c ? cityEraSig(ownerEra.get(c.owner) ?? 0) : 0) |
         (regions ? organicSig(regions, i) << 25 : 0);
-      // The ring's level has no room in the packed signature, so it is compared on its own.
-      const ring = wallAt.get(i)?.ring ?? -1;
-      if (s === this.sig[i] && ring === (this.wallAt.get(i)?.ring ?? -1)) continue;
+      // The ring's level and special ring identity have no room in the packed signature, so they are compared on their own.
+      const prevWall = this.wallAt.get(i);
+      const nextWall = wallAt.get(i);
+      const ring = nextWall?.ring ?? -1;
+      const constantinople = Boolean(nextWall?.constantinople);
+      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople)) continue;
       if (landChanged(this.sig[i], s)) land = true;
       this.sig[i] = s;
       dirty = true;
@@ -2082,13 +2089,13 @@ export class TerrainCache {
   }
 
   /**
-   * The wall ring a town shows: finished Walls drawn by their level (`ringEraOf`), else the footings of Walls being built (also while a
-   * finishing moment holds the finished ring back), else none.
+   * The wall ring a town shows: finished Walls drawn by their level (`ringEraOf`) or dedicated special ring (`constantinople-walls`),
+   * else the footings of Walls being built (also while a finishing moment holds the finished ring back), else none.
    */
-  private ringStem(i: number): string | null {
+  ringStem(i: number): string | null {
     const wall = this.wallAt.get(i);
     if (!wall) return null;
-    return wall.building || this.hold.walls.has(i) ? footingsStem(wall.ring, wall.bastion) : wallStem(wall.ring, wall.bastion);
+    return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i));
   }
 
   /**
