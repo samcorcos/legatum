@@ -202,7 +202,7 @@ export function applyPreset(l: Lobby, preset: PresetId): Lobby {
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
   const base: Lobby = { mode, preset: 'custom', slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') };
-  const lobby = applyPreset(base, mode === 'solo' ? 'ffa' : 'coop');
+  const lobby = applyPreset(base, 'ffa');
   rememberDifficulty(lobby);
   return lobby;
 }
