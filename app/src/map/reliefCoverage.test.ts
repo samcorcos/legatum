@@ -62,4 +62,17 @@ describe('relief coverage', () => {
       for (const [c, r] of cells) expect(coverage(ps, at(c, r), 'rgba', 40), `hill ${c},${r} in ${cells.length}-tile group`).toBeGreaterThan(0.6);
     }
   });
+
+  it('keeps a hill grassy beside a mountain range', () => {
+    const mountains = [at(7, 7), at(8, 7), at(7, 8)];
+    const hill = at(8, 8);
+    const terrainAt = (i: number): Terrain => {
+      if (mountains.includes(i)) return 'Mountains';
+      return i === hill ? 'Hills' : 'Grassland';
+    };
+    const ps = buildRelief({ w: W, h: H, terrainAt });
+    expect(coverage(ps, hill, 'rock', 70)).toBeLessThan(0.05);
+    expect(coverage(ps, hill, 'rgba', 40)).toBeGreaterThan(0.6);
+    for (const tile of mountains) expect(coverage(ps, tile, 'rock', 70)).toBeGreaterThan(0.8);
+  });
 });
