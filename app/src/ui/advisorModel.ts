@@ -4,7 +4,7 @@ import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { WALLS_HP_PER_LEVEL } from '../combat';
-import { isThreat } from '../diplomacy';
+import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
@@ -70,7 +70,8 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
   if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') return false;
   const owner = v.tiles[tileIndex(o.to, v.width, v.height)]?.owner;
   const team = owner == null ? undefined : v.players.find((p) => p.id === owner)?.team;
-  return team !== undefined && plan.some((d) => d.type === 'DeclareWar' && d.against === team);
+  // A move onto a peaceful rival's unit or city still teaches itself: right-clicking it opens the Declare War dialog.
+  return team !== undefined && !peacefulAt(v, o.to) && plan.some((d) => d.type === 'DeclareWar' && d.against === team);
 }
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;

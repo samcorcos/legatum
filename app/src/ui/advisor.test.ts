@@ -492,6 +492,10 @@ describe('one decision at a time', () => {
     const own = selected([plan[0], plan[2]]);
     expect(selected([{ type: 'DeclareWar', against: rival.team }, move])).toEqual(own);
     expect(selected([move])).not.toEqual(own);
+    // Onto a peaceful rival's unit the right-click opens the Declare War dialog, so the move is still taught.
+    view.diplomacy!.legacy = false;
+    view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
+    expect(selected([{ type: 'DeclareWar', against: rival.team }, move])).not.toEqual(own);
   });
 });
 
