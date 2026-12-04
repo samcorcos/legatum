@@ -4099,7 +4099,9 @@ dialog.gameover::backdrop {
 .prod-icons { position: relative; display: block; width: 20px; height: 20px; }
 /* A painted miniature is 30 px wide: the slot and its grid column match, so a wide figure (Bombard, Bomber) never runs into the name. */
 .prod-icons:has(> .item-art) { width: 30px; }
-.production-choice .prod:has(> .prod-icons > .item-art) { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 6px; }
+/* A card whose miniature sits straight in the button (an unavailable building) gets the same three columns: the generic 4-column
+   template's empty arrow column would take 17 px from the name ("Walls of Constantinople" spilled at 1000x600). */
+.production-choice .prod:is(:has(> .prod-icons > .item-art), :has(> .item-art)) { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 6px; }
 /* The ⓘ beside a card with a rich tooltip costs 26 px + 4 of a 300 px card; at 1000x600 a long word ("Roadworks") must still fit its name column whole. */
 .production-choice > .tip-trigger:has(> .tip-info) { gap: 2px; }
 .production-choice > .tip-trigger > .tip-info { flex-basis: 24px; }
