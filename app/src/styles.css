@@ -1640,12 +1640,6 @@ dialog.settings-modal {
 .act.primary.active {
   box-shadow: inset 0 0 0 2px var(--primary-bg), inset 0 0 0 3px var(--primary-rule);
 }
-.act-sub {
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  color: var(--muted);
-}
 .up-hints {
   position: absolute;
   left: 0;
@@ -4246,7 +4240,7 @@ dialog.gameover::backdrop {
   box-shadow: none;
   cursor: not-allowed;
 }
-:root :is(.btn, .act, .btn-buy, .prod, .cta):disabled :is(.btn-sub, .act-sub, .cta-sub, .kbd, .prod-name, .prod-cost, .prod-effect, .prod-turns) {
+:root :is(.btn, .act, .btn-buy, .prod, .cta):disabled :is(.btn-sub, .cta-sub, .kbd, .prod-name, .prod-cost, .prod-effect, .prod-turns) {
   color: var(--muted);
   background: transparent;
   border-color: var(--rule-2);
