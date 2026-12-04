@@ -62,7 +62,7 @@ export function drawConstructionSites(ctx: CanvasRenderingContext2D, view: Playe
       const name = buildingIconName(site.building);
       const icon = tintedIcon(name, ink, Math.ceil(r * 1.3 * dpr));
       if (icon) ctx.drawImage(icon, p.x - r * .65, p.y - r * .65, r * 1.3, r * 1.3);
-    } else drawSite(ctx, site, boxes.get(site.tile) ?? landmarkBox(p, hexPx), k, view.players.find(pl => pl.id === site.owner)?.faction);
+    } else drawSite(ctx, site, boxes.get(site.tile) ?? landmarkBox(p, hexPx, [], site.building), k, view.players.find(pl => pl.id === site.owner)?.faction);
   }
   ctx.restore();
 }

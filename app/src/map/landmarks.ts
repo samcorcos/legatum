@@ -11,6 +11,7 @@ import { improvementSize } from './improvementArt';
 import { ATLAS } from './style';
 import { cityDrawDrop, cityArtFootprint } from './cityArt';
 import { CITY_WORLD } from './terrain';
+import { landmarkWorldScale } from './worldScale';
 
 export interface Landmark { city: number; owner: number; building: BuildingKind; tile: number; hex: Hex }
 
@@ -213,9 +214,20 @@ export function referenceMarkContext(view: PlayerView): MarkContext {
 /** The zoom the footprint is chosen at (the opening zoom), so zooming and panning never move a wonder. */
 export const LANDMARK_REF_ZOOM = 0.9;
 
-function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [number, number]) {
-  const s = hexPx * 3;
-  return { x: c.x - s / 2 + spot[0] * hexPx, y: c.y - s * 0.36 + spot[1] * hexPx, s };
+/** The old painting box was 3 hex radii wide, which drew a wonder's houses two to three times the towns' (worldScale.json). */
+const OLD_BOX = 3;
+/** The painting's ground centre sits this far below its hex centre (× hex radius), clear of a banner above the hex. */
+const GROUND_DROP = 0.1;
+
+/** A wonder's box at the towns' world scale (`k` from worldScale.json): its painting's centre near its hex centre, nudged by `spot`. */
+function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [number, number], k = landmarkWorldScale(null)) {
+  const s = hexPx * OLD_BOX * k;
+  return { x: c.x - s / 2 + spot[0] * hexPx, y: c.y + GROUND_DROP * hexPx - s / 2 + spot[1] * hexPx, s };
+}
+
+/** The world-scale factor for a work's painting (its slug's measured scale). */
+export function landmarkScaleOf(building: BuildingKind | undefined): number {
+  return landmarkWorldScale(building ? buildingArtSlug(building) : null);
 }
 
 /** A city's painted town and its walls (`cityArtFootprint`: the full ground oval, roofs and walls), for a hex centre on screen. */
@@ -225,19 +237,20 @@ export function townCover(c: { x: number; y: number }, hexPx: number): Rect {
 }
 
 /** Which of SPOTS keeps the painting clearest of `covers` (banners and earlier landmarks, never moving units). */
-function landmarkSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[]) {
+function landmarkSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[], k: number) {
   const overlap = (a: Rect, r: Rect) =>
     Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
   // Whole-box overlap keeps clear of banners; the solid core counts twice more so the facade stays clear.
   const covered = (b: ReturnType<typeof boxAt>) => covers.reduce((sum, r) => sum + overlap({ x: b.x, y: b.y, w: b.s, h: b.s }, r) + 2 * overlap(landmarkCore(b), r), 0);
-  let best = SPOTS[0], least = covered(boxAt(c, hexPx, best));
-  for (const spot of SPOTS.slice(1)) { const n = covered(boxAt(c, hexPx, spot)); if (n < least) { best = spot; least = n; } }
+  let best = SPOTS[0], least = covered(boxAt(c, hexPx, best, k));
+  for (const spot of SPOTS.slice(1)) { const n = covered(boxAt(c, hexPx, spot, k)); if (n < least) { best = spot; least = n; } }
   return best;
 }
 
-/** Each world wonder fills at least the city's painted footprint on its own wonder tile. */
-export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = []): { x: number; y: number; s: number; mark?: { spot: number; label: number | null; lift: number } } {
-  return boxAt(c, hexPx, landmarkSpot(c, hexPx, covers));
+/** A world wonder's painting on its own tile, at the towns' world scale (`building` picks its measured scale). */
+export function landmarkBox(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[] = [], building?: BuildingKind): { x: number; y: number; s: number; mark?: { spot: number; label: number | null; lift: number } } {
+  const k = landmarkScaleOf(building);
+  return boxAt(c, hexPx, landmarkSpot(c, hexPx, covers, k), k);
 }
 
 export type LandmarkBox = ReturnType<typeof landmarkBox>;
@@ -247,7 +260,7 @@ export type LandmarkBox = ReturnType<typeof landmarkBox>;
  * LANDMARK_REF_ZOOM against `refCovers` (every banner on the map, in world units × LANDMARK_REF_ZOOM), then scaled to the
  * camera: banners keep a near-fixed pixel size, so choosing at the live zoom made a wonder hop a hex as the player zoomed.
  */
-export function landmarkBoxes(sites: readonly { tile: number; hex: Hex }[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, refCovers: readonly Rect[], marks: MarkContext = { covers: [], labels: new Map() }): Map<number, LandmarkBox> {
+export function landmarkBoxes(sites: readonly { tile: number; hex: Hex; building?: BuildingKind }[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, refCovers: readonly Rect[], marks: MarkContext = { covers: [], labels: new Map() }): Map<number, LandmarkBox> {
   const boxes = new Map<number, LandmarkBox>();
   const covers = [...refCovers];
   const refPx = HEX_SIZE * LANDMARK_REF_ZOOM;
@@ -256,11 +269,12 @@ export function landmarkBoxes(sites: readonly { tile: number; hex: Hex }[], toSc
     if (boxes.has(site.tile)) continue;
     const world = hexToPixel(site.hex, HEX_SIZE);
     const ref = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
-    const spot = landmarkSpot(ref, refPx, covers);
-    const core = landmarkCore(boxAt(ref, refPx, spot));
+    const k = landmarkScaleOf(site.building);
+    const spot = landmarkSpot(ref, refPx, covers, k);
+    const core = landmarkCore(boxAt(ref, refPx, spot, k));
     covers.push(core);
     placed.push({ tile: site.tile, ref, core });
-    boxes.set(site.tile, boxAt(toScreen(world), hexPx, spot));
+    boxes.set(site.tile, boxAt(toScreen(world), hexPx, spot, k));
   }
   // An unpainted work's seal and label, once every painting has its place: clear of the banners, the furniture around
   // it (`referenceMarkContext`), every other landmark's painting and the seals placed before it.
@@ -328,7 +342,7 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
     else {
       const faction = view.players.find((p) => p.id === l.owner)?.faction;
       const img = landmarkImage(l.building, faction);
-      const b = boxes.get(l.tile) ?? landmarkBox(c, hexPx);
+      const b = boxes.get(l.tile) ?? landmarkBox(c, hexPx, [], l.building);
       // A work not yet painted stands as its far-tier badge, sized to the painting's footprint (placeholder until its
       // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
       const unpainted = !landmarkArtUrl(l.building, faction);

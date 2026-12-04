@@ -5,7 +5,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // unit tokens and city banners. Tokens, banners and text are drawn in screen space so they stay
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
-import type { CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { itemIcon, sameItem } from '../data';
@@ -308,7 +308,7 @@ interface ViewRenderCache {
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
   ownAirByCity: Map<number, NonNullable<PlayerView['aircraft']>>;
-  staticLandmarks: { tile: number; hex: Hex }[];
+  staticLandmarks: { tile: number; hex: Hex; building?: BuildingKind }[];
   sortedLabels: MapLabel[] | null;
   unitOrder: { selectedUnit: number | null; selectedAir: number | null; airUnit: UnitView | null; order: UnitView[] } | null;
   banners: {
@@ -474,7 +474,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     fixedLandmarkBoxes = lbc.boxes;
   } else {
     const landmarkSites = moments
-      ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at }))]
+      ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at, building: b.item.kind === 'Building' || b.item.kind === 'Wonder' ? b.item.building : undefined }))]
       : vc.staticLandmarks;
     // Landmarks use a fixed footprint chosen from every banner at one reference zoom (never these screen covers, never moving units).
     fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege), referenceMarkContext(view));

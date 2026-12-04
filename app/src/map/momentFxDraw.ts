@@ -258,7 +258,7 @@ function drawBuild(ctx: CanvasRenderingContext2D, b: FxBuild, t: number, v: Mome
     era: v.eraOf(b.owner), k, stage: constructionStage(k), seed: b.seed, walls: b.walls };
   // Walls footings are the town's own art: the terrain cache draws them, behind and in front of the town.
   if (b.walls) return;
-  const box = v.landmarkBoxes?.get(b.tile) ?? landmarkBox(centre, v.hexPx);
+  const box = v.landmarkBoxes?.get(b.tile) ?? landmarkBox(centre, v.hexPx, [], site.building);
   const crossed = constructionStage(b.from) !== constructionStage(b.to);
   if (!crossed) drawSite(ctx, site, box, k, v.factionOf(b.owner));
   else {
