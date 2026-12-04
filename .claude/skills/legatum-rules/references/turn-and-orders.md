@@ -46,8 +46,8 @@ at War with X"); otherwise "X is not on your team" as before. `GoldGiven` is the
 (`event_visibility.rs`). The AI gives Gold only with deals on (Hard's coalition Gold, `diplomacy.md` "Deals").
 
 **One order per unit per turn.** A unit is marked `acted` after its order; a second order for it is
-rejected. The UI never offers a multi-step per-unit queue. A unit that attacked stays where it fought (a melee winner that kills advances into the
-defender's tile, §4) and needs new orders next turn (`rules/units.rs::validate_unit_order`: "already has an order this turn (one per unit)"; Guide combat entry, `app/src/ui/GuideContent.tsx`).
+rejected. The UI never offers a multi-step per-unit queue. A unit that attacked stays where it fought (a melee winner advances into the defender's tile when the defender dies or completes a step away, rules 91;
+§4) and needs new orders next turn (`rules/units.rs::validate_unit_order`: "already has an order this turn (one per unit)"; Guide combat entry, `app/src/ui/GuideContent.tsx`).
 **Idle orders: two, `SleepUnit` (with an optional `until_healed`, below) and `SkipUnit` (user, 2026-10-20; before that `HoldUnit`, `SleepUnit`, `SkipUnit`, `HealUnit` and `WakeUnit`; recorded use in his 24 games: Hold 221, Skip 265, Heal 98).** Player-facing names: military units say **Fortify**; civilians (including Scouts, Settlers, Military Engineers and Heirs) say **Wait**. Both names use the same `SleepUnit` order and F key. `SkipUnit` remains **Skip this turn** (Space).
 `SkipUnit` does nothing this turn: it clears the destination, automation and any Sleep, and the unit asks for orders again next turn. `SleepUnit` is the one
 standing order for every unit: it clears the destination and automation, keeps the unit where it is and out of the order cycle until it is woken, given another order,

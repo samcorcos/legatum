@@ -2370,3 +2370,13 @@ After integrating the Gold purchase and reserve changes on master, another box r
 160-turn scripted Hard digest from `7677945178084151405` to `4008255431853945247`.
 The three mixed digests and nine fixed-order fixture tapes stayed unchanged. Both pin tests,
 all 12 determinism tests, and the plain Hard benchmark passed on the combined branch.
+
+## A melee winner takes the tile (rules 91, 2026-12-04)
+
+A defender that survives a parting hit (G21) and completes its step away now leaves its tile to
+its melee attacker, which moves in. `tools/sim/repin.sh` moved all three mixed digests
+(`5467970746042645796`, `14821706493693682988`, `4756912425275756598` to
+`16586479312169526776`, `15428638147926203240`, `13411455120148351712`) and the 160-turn
+scripted Hard digest (`6292167868778333876` to `15589448934232548621`). The three 40-turn tapes
+were regenerated; the nine fixed-order fixture tapes kept their per-turn hashes. Both pin tests
+and all 12 determinism tests passed.
