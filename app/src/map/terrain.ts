@@ -2059,7 +2059,7 @@ export class TerrainCache {
     const tier = cityTier(this.hold.pop.get(i) ?? ci.population);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    const stem = far ? markStem(tier) : cityStem(era, tier);
+    const stem = far ? markStem(tier) : cityStem(era, tier, ci.id);
     const townScale = far ? 1 : cityDrawScale(stem);
     const ringScale = wallDrawScale(townScale);
     const drop = far ? CITY_DROP : cityDrawDrop();

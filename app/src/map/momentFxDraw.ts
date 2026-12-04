@@ -176,8 +176,8 @@ function townBox(c: Pt, zoom: number, scale = 1, drop = CITY_DROP) {
   return { x: c.x - (CITY_GROUND.x0 + CITY_GROUND.x1) / 2 * k * zoom * scale, y: c.y + (-CITY_GROUND.middle * k * scale + drop) * zoom, s: CITY_WORLD * zoom * scale };
 }
 
-function townSprite(era: number, pop: number, far: boolean, px: number): { img: HTMLImageElement; key: string } | null {
-  const stem = far ? markStem(cityTier(pop)) : cityStem(era, cityTier(pop));
+function townSprite(era: number, pop: number, far: boolean, px: number, cityId?: number): { img: HTMLImageElement; key: string } | null {
+  const stem = far ? markStem(cityTier(pop)) : cityStem(era, cityTier(pop), cityId);
   if (!stem) return null;
   const size = spriteSize(px);
   const img = cityImage(stem, size);
@@ -196,7 +196,7 @@ function drawFound(ctx: CanvasRenderingContext2D, f: FxFound, t: number, v: Mome
   const box = townBox(v.toScreen(worldOf(f.at)), v.zoom, scale, v.far ? CITY_DROP : cityDrawDrop());
   const progress = clamp01(dt / FOUND.done);
   const phase = progress < .22 ? 1 : progress < .48 ? 2 : progress < .76 ? 3 : 4;
-  const image = phase < 4 ? stageImage(stem, phase, box.s * v.dpr) : townSprite(v.eraOf(f.owner), pop, v.far, box.s * v.dpr)?.img;
+  const image = phase < 4 ? stageImage(stem, phase, box.s * v.dpr) : townSprite(v.eraOf(f.owner), pop, v.far, box.s * v.dpr, f.city)?.img;
   if (image) ctx.drawImage(image, box.x, box.y, box.s, box.s);
 }
 
@@ -289,13 +289,13 @@ function drawGrow(ctx: CanvasRenderingContext2D, g: FxGrow, t: number, v: Moment
   if (!city) return;
   const c = v.toScreen(worldOf(g.at));
   // A walled town grows inside its ring, as the terrain cache draws it, with the near wall kept in front.
-  const stem = cityStem(v.eraOf(city.owner), cityTier(city.population));
+  const stem = cityStem(v.eraOf(city.owner), cityTier(city.population), g.city);
   const townScale = v.far ? 1 : cityDrawScale(stem);
   const ringScale = wallDrawScale(townScale);
   const drop = v.far ? CITY_DROP : cityDrawDrop();
   const px = townBox(c, v.zoom, v.far ? 1 : ringScale).s * v.dpr;
   const ring = !v.far && city.ring ? cityImage(city.ring, spriteSize(px)) : null;
-  const sprite = townSprite(v.eraOf(city.owner), city.population, v.far, px);
+  const sprite = townSprite(v.eraOf(city.owner), city.population, v.far, px, g.city);
   if (!sprite) return;
   // Clipped to the ring's court like the cached town (`walledTown`, drawn in the ring's full frame); unclipped and scaled until the ring loads.
   const fitted = ring ? walledTown(sprite.img, ring) : null;
@@ -447,12 +447,12 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   if (dt < 0 || dt > WALLS_MS || v.far) return;
   const city = v.city(x.city);
   if (!city?.ring) return;
-  const stem = cityStem(v.eraOf(city.owner), cityTier(city.population));
+  const stem = cityStem(v.eraOf(city.owner), cityTier(city.population), x.city);
   const scale = wallDrawScale(cityDrawScale(stem));
   const box = townBox(v.toScreen(worldOf(x.at)), v.zoom, scale, cityDrawDrop());
   const ring = cityImage(city.ring, spriteSize(box.s * v.dpr));
   if (!ring) return;
-  const town = townSprite(v.eraOf(city.owner), city.population, false, box.s * v.dpr)?.img ?? null;
+  const town = townSprite(v.eraOf(city.owner), city.population, false, box.s * v.dpr, x.city)?.img ?? null;
   const light = litRing(ring, town);
   if (!light) return;
   const k = dt / WALLS_MS;
