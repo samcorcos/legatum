@@ -360,7 +360,7 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
   const next = unit.xp_next ?? null;
   const elite = level === 6 || next !== null && level === 5;
   const p = RULES.promotion;
-  const rule = `Each fight it survives earns experience: more against stronger enemies and double that for a kill, plus ${p.meleeXp} for melee or ${p.rangedXp} for ranged fire, plus ${p.initiatorXp} for attacking (at most ${p.unitFightCap}). Fights with barbarians give experience only until the first promotion, at ${p.xp[0]} experience. Attacking a city earns ${p.cityAttackXp}, and the attack that breaks it ${p.cityDefeatedXp}. Each level adds ${STRENGTH_PERCENT}% to the unit's strength (melee and ranged), up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}. Spartan military units start at level 1 and earn experience ${p.spartaXpPercent - 100}% faster. Upgrades keep promotions. Aircraft earn experience the same way from strikes and interceptions, and keep it when they rebase.`;
+  const rule = `Surviving a fight earns experience. Each level adds ${STRENGTH_PERCENT}% strength, up to level ${elite ? p.spartaMaxLevel : MAX_LEVEL}.`;
   const progress = !own ? null : next !== null ? `${next - unit.xp!} more experience to reach level ${level + 1}.` : `${unit.xp} experience. Maximum level.`;
   const topRank = isTopRank(faction, level);
   const name = topRank && faction === 'Sparta' ? 'Spartan Veteran' : topRank ? 'Veteran' : level ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : 'Not promoted';
