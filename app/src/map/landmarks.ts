@@ -222,7 +222,8 @@ const GROUND_DROP = 0.1;
 /** A wonder's box at the towns' world scale (`k` from worldScale.json): its painting's centre near its hex centre, nudged by `spot`. */
 function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [number, number], k = landmarkWorldScale(null)) {
   const s = hexPx * OLD_BOX * k;
-  return { x: c.x - s / 2 + spot[0] * hexPx, y: c.y + GROUND_DROP * hexPx - s / 2 + spot[1] * hexPx, s };
+  // The nudge scales with the painting, so a nudged wonder still stands in its own hex.
+  return { x: c.x - s / 2 + spot[0] * hexPx * k, y: c.y + GROUND_DROP * hexPx - s / 2 + spot[1] * hexPx * k, s };
 }
 
 /** The world-scale factor for a work's painting (its slug's measured scale). */
@@ -350,12 +351,14 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       // An unpainted work: its seal beside the unit counter's place (`markSpot`); its label only while no unit stands on
       // the hex, at a comfortable zoom, and where the reference layout found it clear.
       const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, 0, 0, b.mark?.lift ?? 0) : null;
-      // Seals and their labels have their own pass, above resource medallions and farms (`drawLandmarkSeals`).
-      if (!!mark !== seals) continue;
-      if (labels !== true) {
-        if (img) ctx.drawImage(img, b.x, b.y, b.s, b.s);
-        else if (mark) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);
+      // Paintings belong to the early pass; seals and every label to the late one (`drawLandmarkSeals`), above resource
+      // medallions and farms, so a neighbour's medallion never cuts a wonder's name.
+      if (!seals) {
+        if (!mark && img && labels !== true) ctx.drawImage(img, b.x, b.y, b.s, b.s);
+        continue;
       }
+      if (!mark && !img) continue;
+      if (mark && labels !== true) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
       if (mark) {
@@ -371,10 +374,9 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       }
       const size = Math.max(9, Math.min(13, hexPx * .24));
       ctx.font = `600 ${size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      const x = b.x + b.s / 2, y = b.y + b.s * .98;
-      const half = Math.min(b.s * .4, ctx.measureText(label).width * .55);
-      ctx.strokeStyle = ATLAS.tone.gold; ctx.lineWidth = .8;
-      ctx.beginPath(); ctx.moveTo(x - half, y - size * 1.3); ctx.lineTo(x + half, y - size * 1.3); ctx.stroke();
+      // Over the painting's base, never below its own hex's lower edge, with the seal labels' vellum halo.
+      const x = b.x + b.s / 2, y = Math.min(b.y + b.s * .9, c.y + hexPx * .8);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = ATLAS.tone.vellum; ctx.lineJoin = 'round'; ctx.strokeText(label, x, y);
       ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, x, y);
     }
   }

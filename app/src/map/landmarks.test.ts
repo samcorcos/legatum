@@ -41,10 +41,17 @@ describe('constructed wonder landmarks', () => {
       expect(Object.keys(worldScale.landmarks), `${slug} needs its measured world scale`).toContain(slug);
     }
     const banner = { x: ordinary.x + 20, y: ordinary.y, w: 70, h: 25 };
+    const overlap = (b: { x: number; y: number; s: number }) => Math.max(0, Math.min(b.x + b.s, banner.x + banner.w) - Math.max(b.x, banner.x))
+      * Math.max(0, Math.min(b.y + b.s, banner.y + banner.h) - Math.max(b.y, banner.y));
+    // It steps away from the banner, but only within its own hex: the nudge scales with the painting.
     const placed = landmarkBox(centre, hexPx, [banner]);
-    const overlap = Math.max(0, Math.min(placed.x + placed.s, banner.x + banner.w) - Math.max(placed.x, banner.x))
-      * Math.max(0, Math.min(placed.y + placed.s, banner.y + banner.h) - Math.max(placed.y, banner.y));
-    expect(overlap).toBe(0);
+    expect(overlap(placed)).toBeLessThan(overlap(ordinary));
+    for (const building of ['KennedySpaceCenter', 'GrandCanal'] as const) {
+      const k = landmarkScaleOf(building), moved = landmarkBox(centre, hexPx, [banner], building);
+      const dx = moved.x + moved.s / 2 - centre.x;
+      expect(Math.abs(dx), building).toBeLessThanOrEqual(0.75 * hexPx * k + 1e-9);
+      expect(moved.s, building).toBeCloseTo(hexPx * 3 * k);
+    }
   });
   it('draws each public wonder at its stored tile, including a rival holder', () => {
     const a = { q: 3, r: 4 }, b = { q: 6, r: 5 };

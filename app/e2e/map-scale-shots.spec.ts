@@ -10,9 +10,11 @@ import { improvementCity } from '../src/test/improvementsFixture';
 import { idxOf } from '../src/test/fixtureEngine';
 import { ring } from '../src/hex';
 import type { useGame } from '../src/store';
-import type { Resource, TechId, Terrain } from '../src/types';
+import type { BuildingKind, Resource, TechId, Terrain } from '../src/types';
 
 const output = process.env.MAP_SCALE_SHOTS;
+/** The world wonder to stand beside the town (MAP_SCALE_WONDER, default the Grand Canal). */
+const wonder = (process.env.MAP_SCALE_WONDER ?? 'GrandCanal') as BuildingKind;
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void } };
 
 const test = base.extend<{}, { devURL: string }>({
@@ -46,12 +48,12 @@ function scene() {
   put(r1[5], 'Plains', 'Oil', true);
   put(r2[2], 'Hills', 'Stone', true);
   put(r2[6], 'Plains', 'Wheat', true);
-  // The Grand Canal on the remaining ring-1 tile, as in a real game.
+  // The wonder on the remaining ring-1 tile, as in a real game.
   const tile = idxOf(s, r1[3]);
   s.terrain[tile] = 'Grassland';
-  c.buildings.push('GrandCanal');
+  c.buildings.push(wonder);
   s.landmark = Array(s.terrain.length).fill(null);
-  s.landmark[tile] = { building: 'GrandCanal', city: c.id, of: c.owner };
+  s.landmark[tile] = { building: wonder, city: c.id, of: c.owner };
   // The wonder's tile is left clear so its painting reads whole; one unit stands in the town.
   for (const u of s.units) if (u.pos.q === r1[3].q && u.pos.r === r1[3].r) u.pos = { ...r2[9] };
   const mine = s.units.find((u) => u.owner === c.owner);
@@ -91,6 +93,6 @@ test('map world scale: town, wonder, improvements and a unit', async ({ page }) 
       w.legatumMap.redraw();
     }, { at, zoom });
     await page.waitForTimeout(1200);
-    await page.screenshot({ path: path.join(output!, `scale-${name}.png`), clip: { x: 300, y: 120, width: 840, height: 620 }, animations: 'disabled' });
+    await page.screenshot({ path: path.join(output!, `scale-${wonder}-${name}.png`), clip: { x: 300, y: 120, width: 840, height: 620 }, animations: 'disabled' });
   }
 });

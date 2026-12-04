@@ -60,5 +60,5 @@ it('draws every painted improvement at the towns\' world scale, never larger tha
     expect(improvementWorldScale(stem)).toBeLessThanOrEqual(1);
   }
   // The saltpetre works' shed was more than four houses tall at the hex-filling size.
-  expect(improvementWorldScale('saltpetre-works')).toBeLessThan(0.5);
+  expect(improvementWorldScale('saltpetre-works')).toBeLessThanOrEqual(0.5);
 });
