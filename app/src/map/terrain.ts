@@ -306,7 +306,7 @@ export class TerrainCache {
   private edgeSum: Int32Array;
   private soft: { color: Soft; relief: Soft; shallow: Soft; under: Soft | null; ground: Map<GroundKind, Soft>; groundExtent: Soft } | null = null;
   // Scratch canvases reused by every chunk.
-  private scratch: { land: AnyCanvas; ground: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
+  private scratch: { land: AnyCanvas; ground: AnyCanvas; rock: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
   private patterns = new Map<string, CanvasPattern | null>();
   readonly bounds: { minX: number; minY: number; maxX: number; maxY: number };
   /** Milliseconds spent rendering chunks in the last frame (for the perf hook). */
@@ -533,8 +533,12 @@ export class TerrainCache {
     const rects: [number, number, number, number][] = [];
     for (const p of got) if (this.reliefWant.has(p.sig)) this.addRelief(p, rects);
     this.retireRelief(rects);
+    if (!rects.length) return false;
+    // The chunk in flight was painted from the old relief: left to land, it would show a range cut off at its
+    // edge (a hard-edged box of bare ground beside the rock), and landing marks it fresh, so it never repaints.
+    this.cancelJob();
     this.staleNear(rects);
-    return rects.length > 0;
+    return true;
   }
 
   /** The rock detail tile as a pattern in world units (ROCK_DETAIL_TEXELS texels each). */
@@ -1097,6 +1101,7 @@ export class TerrainCache {
       this.scratch = {
         land: makeCanvas(CHUNK, CHUNK),
         ground: makeCanvas(CHUNK, CHUNK),
+        rock: makeCanvas(CHUNK, CHUNK),
         mask: makeCanvas(CHUNK, CHUNK),
         lines: makeCanvas(CHUNK, CHUNK),
         band: makeCanvas(CHUNK + 2 * PAD, CHUNK + 2 * PAD),
@@ -1382,8 +1387,19 @@ export class TerrainCache {
           gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
           gg.fillStyle = detail;
           gg.fillRect(x0, y0, cw, cw);
+          // Cut to the union of every range's rock at once. One destination-in per range kept only where they all
+          // overlap (each also clears outside its own box), so a chunk reached by two ranges lost its detail in a
+          // hard-edged box and a range broke at the chunk edge.
+          const rg = ctx2d(sc.rock);
+          rg.setTransform(1, 0, 0, 1, 0, 0);
+          rg.globalAlpha = 1;
+          rg.globalCompositeOperation = 'source-over';
+          rg.clearRect(0, 0, CHUNK, CHUNK);
+          rg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          for (const { patch: p, rock } of hit) rg.drawImage(rock as CanvasImageSource, p.x0, p.y0, p.w / p.scale, p.h / p.scale);
+          gg.setTransform(1, 0, 0, 1, 0, 0);
           gg.globalCompositeOperation = 'destination-in';
-          for (const { patch: p, rock } of hit) gg.drawImage(rock as CanvasImageSource, p.x0, p.y0, p.w / p.scale, p.h / p.scale);
+          gg.drawImage(sc.rock as CanvasImageSource, 0, 0);
           gg.globalCompositeOperation = 'source-over';
           lg.setTransform(1, 0, 0, 1, 0, 0);
           lg.globalCompositeOperation = 'multiply';
