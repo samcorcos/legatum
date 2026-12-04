@@ -111,7 +111,11 @@ reaches no brain and no existing field changes. Four unit tests cover the classi
 
 ## Reproduce
 
+Fetch the measured commit's history from the merged pull request before running the replay.
+The squash merge does not bring that commit into the history of `master`.
+
 ```sh
+git fetch --no-tags origin refs/pull/652/head
 docs/sim-results/ai-quality/multifront-war-cap/replay.sh /tmp/multifront-replay
 ```
 
