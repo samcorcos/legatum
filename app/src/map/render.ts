@@ -51,7 +51,7 @@ import { deathPos, hpAt, type CombatPlan, type FxGhost } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
-import { drawChimneySmoke, drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
@@ -156,7 +156,7 @@ export interface RenderInput {
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
   fx?: { plan: CombatPlan; t: number } | null;
-  /** Idle life (idleLife.ts): smoke over the bigger towns and glints on the water, at `time`. */
+  /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */
   moments?: { plan: MomentPlan; t: number; hold: MomentHold } | null;
@@ -438,7 +438,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const cityBar = (c: CityView) => bannerBarOf(c, cityHp(c), cityWalls(c), Math.max(c.walls_max_hp ?? 0, fxNow?.plan.wallBars.get(c.id)?.max ?? 0));
   const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
-  let idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
+  const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
   const siege = inp.siege ?? NO_SIEGE;
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
@@ -530,7 +530,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  if (idleView) idleLive += drawChimneySmoke(ctx, view, idleT, idleView, moments ? (tile) => moments.hold.towns.has(tile) : undefined);
   if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
