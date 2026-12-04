@@ -119,7 +119,7 @@ describe('city production warnings', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
-      'Build stalled: no free spawn tile in or beside the city. Move a blocking unit to make room.');
+      'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
   });
 
@@ -158,9 +158,9 @@ describe('city production warnings', () => {
 it('explains city entry for ranged units even when using a move attack', async () => {
   const { cityEntryWarning } = await import('./forecastWarnings');
   expect(cityEntryWarning({ kind: 'Archer' })).toBe("Ranged units can't capture cities; move a melee unit in to take it.");
-  expect(cityEntryWarning({ kind: 'Spearman' })).toContain('most health');
+  expect(cityEntryWarning({ kind: 'Spearman' })).toContain('clear every enemy unit');
   // A Keshig charges and captures; only its shot cannot.
-  expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('most health');
+  expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('clear every enemy unit');
   expect(cityEntryWarning({ kind: 'Cataphract' }, true)).toBe("A shot can't take a city. Charge it to capture it.");
 });
 

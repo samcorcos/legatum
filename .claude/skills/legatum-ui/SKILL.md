@@ -191,6 +191,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 - **A number the player can change is never stated as fixed (user, 2026-11-22, on the title screen's "You against five AI empires": "it could be more or less than that"):** say the range ("1 to 7 AI empires", built from the constants) or show the live count; "five" is only true as "five by default".
 - **Numbers first, in the player's terms:** "+1 Gold for every 2 population", not "per complete pair of population". "Up to 100 health", not "(max 100)". "At least 1 move", not "(minimum 1)".
 - **Rates side by side use one form (plain-language review, 2026-11-22):** two or more rates in a sentence are all percentages or all words, in the same order as the things they rate: "turn 50% and 25% of a city's Production into Gold and Science. Other empires get 25% and 10%", never "half and a quarter … a quarter and 10%".
+- **A refusal says the rule in everyday words, then what to do (plain-language review, 2026-12-04: a new player could not follow the move warning "Your Spearman stays on that tile: this unit can't end its move on it and stops beside it").** Name the rule the way a person would say it ("Two military units can't share a tile"), then the outcome or the fix. Never describe only what the engine does to the unit.
 - **No mechanics-speak or code terms,** unless the game teaches the word: floor, rounded down, complete, held (for Gold: say "in your treasury"), accrue, tick, live or permanent VP source, base (strength, cost), adjusted, multiplier, stage, view, excepted, retain, provided that, mutually exclusive, Σ, max/min, i.e./e.g. A rounding rule is never worth a clause: state the number or say "about".
 - **In-theme words for mechanics:** interest (Swiss Gold from the treasury), tribute (bought peace), levy (Byzantine armies), the agoge, a vow (Sakoku). Lore may be colourful; rules lines are plain.
 - **Every rule fits one plain sentence** (user, `legatum-design`). If a rule needs a paragraph of exceptions to say, flag it as a design smell rather than writing the paragraph.
@@ -230,6 +231,10 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | Buy a city | Byzantium's instant end-of-turn purchase of a bordering rival's non-capital city ("Buy <City> (N Gold)", "The Gold goes to <Seller>.") | bid, escrow, overbid, bribe |
 | melee units | the Melee line class (Warrior, Spearman and their upgrades); "Melee line" in the class name | foot soldiers, infantry as a class (a copy test bans "foot soldier"; plain-language review 2026-11-25) |
 | level | a unit's promotion level ("level 4 or higher") | rank, promotion tier |
+| next to | a neighbouring tile ("an enemy next to the city") | adjacent (copy lint) |
+| can't hit back | a ranged or air attack takes no damage in return | no retaliation, without retaliation (copy lint) |
+| room for the new unit | a free tile in or next to the city where a finished unit appears | spawn tile (copy lint) |
+| takes effect turn N / when you end the turn | when an order or offer happens | resolves turn N, when the turn resolves (copy lint) |
 | technology | in rules text; "tech diffusion" is the one fixed phrase | techs |
 | British spelling | defence, labour, centre, armour, honour, colour, favour | defense, labor, center (in player text; code identifiers may differ) |
 

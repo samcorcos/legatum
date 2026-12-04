@@ -393,7 +393,7 @@ export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Factio
   return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? (faction === 'Switzerland' ? ` + ${at(15)} Alpine Redoubt` : ` + ${at(10)} Walls`) : ''}, less damage. The city's strength, population bonus and Walls bonus depend on its owner's era. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
 }
 
-export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is adjacent. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
+export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
 /** The Walls bar, in the board-game voice: the short rule (the Guide has the rest). */
 /** The Walls bar's rule, naming the build item the player actually sees (Rome's "Repair Castrum", UI review PR 212). */
 export const wallsBarRule = (repairItem = 'Upgrade Walls'): string => `Hits land on the Walls first. Walls never heal; ${repairItem} repairs them.`;
@@ -407,7 +407,7 @@ export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Prod
 export function cityHealStatus(city: CityView): { blocked: boolean; text: string } | null {
   const d = city.detail;
   if (!d || city.hp >= city.max_hp) return null;
-  if (d.heal_blocked) return { blocked: true, text: 'Not healing: an enemy military unit is adjacent' };
+  if (d.heal_blocked) return { blocked: true, text: 'Not healing: an enemy military unit is next to it' };
   const turns = d.turns_to_heal ?? Math.ceil((city.max_hp - city.hp) / CITY_HEAL);
   return { blocked: false, text: `Heals +${CITY_HEAL} a turn · full ${turns <= 1 ? 'next turn' : `in ${turns} turns`}` };
 }
@@ -454,7 +454,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
     players: [e.attacker_owner, d.owner],
     details: [
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-      `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). No retaliation.`,
+      `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). The target couldn't hit back.`,
       CITY_STRIKE_RULE,
     ],
     weight: mine(e.attacker_owner) || mine(d.owner) ? 2 : 1,
@@ -518,9 +518,9 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const toAtk = hpLoss(e.damage_to_attacker, e.attacker_owner, d.owner, mine);
   const details = [`Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
     e.ranged
-      ? `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). Ranged: no retaliation.`
+      ? `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). A ranged attack, so the target couldn't hit back.`
       : `Dealt ${e.damage_to_defender} (roll ${e.attacker_roll}%), took ${e.damage_to_attacker} (roll ${e.defender_roll}%).`];
-  if (e.meeting) details.push('Meeting engagement: both were moving, so no terrain or fortify bonus.');
+  if (e.meeting) details.push('Both units were moving and met head-on, so neither got a terrain or fortify bonus.');
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
     at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner],
@@ -877,13 +877,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
               ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
-              : 'No treaty stood between them, so War took effect at once and attacks ordered with it resolved this turn.'],
+              : 'No treaty stood between them, so the war began at once and the attacks they ordered took place this turn.'],
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);
       return diplomacyLine(`War: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
         weight: 2, tone: onYou ? 'bad' : 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
-          `Turn ${r.effective_turn - 1} resolved under Peace. Both teams can plan before the first combat in turn ${r.effective_turn}.`],
+          `Turn ${r.effective_turn - 1} played out at Peace. Both teams can plan before the first combat in turn ${r.effective_turn}.`],
       });
     }
     case 'WarJoined': {
@@ -1095,9 +1095,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'Bounce':
-      return line('movement', `${e.units.length} units contested ${location(ctx, e.tile)} and all stayed put`, {
+      return line('movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were`, {
         at: e.tile,
-        details: ['Friendly units stepping into the same tile bounce; their destinations are kept.'],
+        details: ['They couldn\'t all fit on that tile, so none of them moved in. Each keeps its destination.'],
       });
     case 'Battle': return battleLine(e, ctx, mine);
     case 'UnitDestroyed': {
@@ -1701,7 +1701,7 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
   if (skipped) {
     const [, city, item, why, kept] = skipped;
     return { city, text: kept
-      ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/; move a blocking unit first$/, '')}. It stays in the queue and starts by itself once it can.`
+      ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/; move a unit out of the way first$/, '')}. It stays in the queue and starts by itself once it can.`
       : `${city} dropped ${item} from its plan: ${plainBlocker(why)}.` };
   }
   return null;

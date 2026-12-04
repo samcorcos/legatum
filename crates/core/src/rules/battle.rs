@@ -1176,9 +1176,15 @@ pub fn ranged_target(
         let at = los::blocker(u.pos, target, |h| state.map.get(h).map(|t| t.terrain)).unwrap();
         let terrain = state.map.get(at).map(|t| t.terrain);
         let mut options = if terrain == Some(Terrain::Mountains) {
-            vec!["Move adjacent".to_string(), "around it".to_string()]
+            vec![
+                "Move next to the target".to_string(),
+                "go around the Mountains".to_string(),
+            ]
         } else {
-            vec!["Fire from a hill".to_string(), "move adjacent".to_string()]
+            vec![
+                "Fire from a hill".to_string(),
+                "move next to the target".to_string(),
+            ]
         };
         if let Some(c) = state
             .cities
@@ -1191,7 +1197,7 @@ pub fn ranged_target(
         let comma = if options.len() > 1 { "," } else { "" };
         let remedy = format!("{}{comma} or {last}.", options.join(", "));
         return Err(format!(
-            "No line of sight: the {:?} at ({}, {}) blocks the shot. {remedy}",
+            "This unit can't shoot past the {:?} at ({}, {}). {remedy}",
             terrain.unwrap_or(Terrain::Mountains),
             at.q,
             at.r
@@ -2765,7 +2771,7 @@ mod tests {
             // "From where?": each shot names the shooter's tile.
             let shooter = if *attacker == a { hex(3, 3) } else { hex(5, 3) };
             assert_eq!(*attacker_at, Some(shooter));
-            assert_eq!(*damage_to_attacker, 0, "no retaliation");
+            assert_eq!(*damage_to_attacker, 0, "the attacker took no damage");
             // Both computed from full-HP snapshot strengths.
             assert_eq!(attacker_strength.total, 15);
             assert_eq!(defender_strength.total, 8);
@@ -2945,7 +2951,7 @@ mod tests {
         apply_fights(&mut s, &[later], &mut events);
         assert_eq!(
             s.units[&attackers[0]].hp, 93,
-            "later stage gets no retaliation"
+            "later stage attacker takes no damage"
         );
     }
 

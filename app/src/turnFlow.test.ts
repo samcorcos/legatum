@@ -182,8 +182,8 @@ it('incoming offers lead the decision cycle; only a valid team response clears t
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
   const response: Order = { type: 'RespondToProposal', proposal: 30, accept: true };
   // Named by the empire that sent it, never by the internal offer id.
-  expect(describeOrder(response, view)).toMatch(/^Accept Alliance offer from [A-Z][^#]+ · resolves turn \d+$/);
-  expect(describeOrder({ type: 'WithdrawProposal', proposal: 31 }, view)).toMatch(/^Withdraw Alliance offer to [A-Z][^#]+ · resolves turn \d+$/);
+  expect(describeOrder(response, view)).toMatch(/^Accept Alliance offer from [A-Z][^#]+ · takes effect turn \d+$/);
+  expect(describeOrder({ type: 'WithdrawProposal', proposal: 31 }, view)).toMatch(/^Withdraw Alliance offer to [A-Z][^#]+ · takes effect turn \d+$/);
   expect(pendingDecisions(view, [response])[0].kind).toBe('unit');
   expect(pendingDecisions(view, [response], [{ index: 0, message: 'Invalid' }])[0].kind).toBe('diplomacy');
   view.players.push({ ...view.players[0], id: 9 });
@@ -251,7 +251,7 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   expect(pendingDecisions(view, [])).toContainEqual(decision);
   city.population = 2;
   city.detail!.production_queue = [{ kind: 'Unit', unit: 'Spearman' }];
-  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name}: queue waiting (Spearman has no free spawn tile)` });
+  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name}: queue waiting (no room for the Spearman)` });
   city.detail!.production_queue = [];
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `Choose what ${city.name} builds` });
 });

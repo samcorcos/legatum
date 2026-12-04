@@ -972,7 +972,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 .iter()
                 .any(|p| pair(p.from, p.to) == pair(team, other))
             {
-                return Err("This pair already has an outstanding proposal".into());
+                return Err("You already have an open offer with them".into());
             }
         }
         Order::RespondToProposal {
@@ -1166,7 +1166,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
                     gpt_committed = gpt_committed.saturating_add(out_gpt);
                     if gpt_committed > gpt_cap {
                         return Err(format!(
-                            "Total Gold/turn offers ({gpt_committed} Gold/turn) exceed your net income ({gpt_cap} Gold/turn)"
+                            "Your Gold-a-turn offers add up to {gpt_committed} Gold a turn, more than your income of {gpt_cap} Gold a turn"
                         ));
                     }
                 }
@@ -1956,7 +1956,7 @@ pub fn resolve_boundary(
         } else {
             events.push(Event::OrderFailed {
                 player,
-                reason: "Proposal already closed at this boundary".into(),
+                reason: "The offer had already closed".into(),
             });
         }
     }
@@ -2194,7 +2194,7 @@ pub fn resolve_boundary(
                 let Some(i) = d.proposals.iter().position(|p| p.id == proposal) else {
                     events.push(Event::OrderFailed {
                         player,
-                        reason: "Proposal withdrawn or rejected at this boundary".into(),
+                        reason: "The offer was withdrawn or turned down".into(),
                     });
                     continue;
                 };
@@ -2384,8 +2384,7 @@ pub fn resolve_boundary(
                 {
                     events.push(Event::OrderFailed {
                         player,
-                        reason: "Another proposal won canonical proposal-ID order for this pair"
-                            .into(),
+                        reason: "Another offer between you went first".into(),
                     });
                     continue;
                 }

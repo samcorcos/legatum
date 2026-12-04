@@ -151,7 +151,7 @@ export const CLASS_NAME: Record<UnitClass, string> = { Melee: 'Melee line', Rang
 /** What each class does, in plain words (the triangle, with the numbers). */
 export const CLASS_NOTE: Record<UnitClass, string> = {
   Melee: `Beats mounted: +${CLASS_BONUS_PERCENT}% strength against mounted units, attacking or defending.`,
-  Ranged: 'Beats the melee line: strikes from range with no retaliation.',
+  Ranged: "Beats the melee line: strikes from range, and the target can't hit back.",
   Mounted: `Beats ranged: +${CLASS_BONUS_PERCENT}% strength charging ranged units. Horses have −${MOUNTED_CITY_PENALTY_PERCENT}% strength charging a city.`,
   Air: 'Based in a city; strikes from the air.',
 };
@@ -194,11 +194,11 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Infantry: { summary: 'World War infantry; takes cities without class bonuses', blurb: 'The infantry of the World War era. No class bonuses from here on.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: `Modern infantry in armoured carriers: ${RULES.mechanisedInfantryMoves} moves, so it keeps up with a Tank. Takes cities.` },
   HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: `A four-legged armed autonomous robot on the melee line. Mechanised Infantry upgrades to it. No class bonuses from the World War era on.` },
-  Archer: { summary: 'Strikes from 2 tiles away without retaliation', blurb: 'Strikes from 2 tiles away, with no retaliation.' },
-  CompositeArcher: { summary: 'Strikes from 2 tiles away without retaliation', blurb: 'Classical composite bow. Strikes from 2 tiles away, with no retaliation.' },
-  Crossbowman: { summary: 'Strikes from 2 tiles away without retaliation', blurb: 'Medieval crossbow line. Strikes from 2 tiles away, with no retaliation.' },
-  Arquebusier: { summary: 'Strikes from 2 tiles away without retaliation', blurb: 'Renaissance gunpowder shooters. Strike from 2 tiles away, with no retaliation.' },
-  FieldCannon: { summary: 'Strikes from 2 tiles away without retaliation', blurb: 'Industrial gun line. Strikes from 2 tiles away, with no retaliation.' },
+  Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },
+  CompositeArcher: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
+  Crossbowman: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
+  Arquebusier: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Renaissance gunpowder shooters. Strike from 2 tiles away, and the target can't hit back." },
+  FieldCannon: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege covers Walls up to level V.' },
   Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'World War gun line. Fires over terrain at visible targets. Its built-in Siege covers Walls up to level VI.' },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege covers Walls up to level VII.` },
@@ -212,13 +212,13 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: `Armour of the World War era. ${TANK_MOVES} moves. No class bonuses from the World War era on.` },
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: `Armour of the Modern era, stronger than the Tank. ${TANK_MOVES} moves. No class bonuses.` },
   AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: `Unmanned armour of the Future era. ${AUTONOMOUS_ARMOUR_MOVES} moves. No class bonuses.` },
-  Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards ${RULES.biplaneGuardRange}`, blurb: `Its strikes take no retaliation and do ${RULES.biplaneCityDamagePercent}% damage to city health. Lives in a city's hangar, never on the map.` },
-  Fighter: { summary: `Guards ${RULES.fighterRange} tiles against air strikes, or strikes up to ${RULES.fighterStrikeRange} tiles away`, blurb: `Its strikes take no retaliation. Lives in a city's hangar, never on the map.` },
-  JetFighter: { summary: `Guards ${RULES.fighterRange} tiles against air strikes, or strikes up to ${RULES.jetFighterStrikeRange} tiles away`, blurb: `Its strikes take no retaliation. Lives in a city's hangar, never on the map.` },
-  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Strikes with no retaliation and +${siegeBonusOf('Bomber')} against city health. Lives in a city's hangar, never on the map.` },
-  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Strikes with no retaliation and +${siegeBonusOf('JetBomber')} against city health. Lives in a city's hangar, never on the map.` },
+  Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards ${RULES.biplaneGuardRange}`, blurb: `Its targets can't hit back. Against a city's health it does ${RULES.biplaneCityDamagePercent}% of the damage. Lives in a city's hangar, never on the map.` },
+  Fighter: { summary: `Guards ${RULES.fighterRange} tiles against air strikes, or strikes up to ${RULES.fighterStrikeRange} tiles away`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
+  JetFighter: { summary: `Guards ${RULES.fighterRange} tiles against air strikes, or strikes up to ${RULES.jetFighterStrikeRange} tiles away`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
+  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Lives in a city's hangar, never on the map.` },
+  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Lives in a city's hangar, never on the map.` },
   StealthFighter: { summary: 'Strikes up to 7 tiles away; guards 5 tiles around its city', blurb: `The only aircraft that stops a Stealth Bomber. Lives in a city's hangar, never on the map.` },
-  StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Strikes with no retaliation and +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
+  StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
 };
 
 export const UNIT_STATS = Object.fromEntries(

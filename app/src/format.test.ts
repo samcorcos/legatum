@@ -462,10 +462,10 @@ describe('event formatting', () => {
   it('marks ranged and meeting engagements', () => {
     const r = formatEvent({ ...battle, ranged: true, defender_hp_after: 40 }, ctx);
     expect(r.text).toContain('bombarded');
-    expect(r.details[1]).toContain('no retaliation');
+    expect(r.details[1]).toContain("couldn't hit back");
     const m = formatEvent({ ...battle, meeting: true, defender_hp_after: 40 }, ctx);
     expect(m.text).toContain('clashed with');
-    expect(m.details.join(' ')).toContain('Meeting engagement');
+    expect(m.details.join(' ')).toContain('met head-on');
   });
 
   it('reports a unit that reached its own city first, and how the fight there ended', () => {
@@ -734,8 +734,8 @@ it('reads a city that had to stop or skip a build as city news with what happens
     text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production stays banked for the Settler. Choose a new build.' });
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Settler: Settler needs population 2 (currently 1)' }, cities).text)
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
-  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No free spawn tile in or beside the city; move a blocking unit first; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Spearman is waiting: no free spawn tile in or beside the city. It stays in the queue and starts by itself once it can.");
+  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit in or next to the city; move a unit out of the way first; kept in queue' }, cities).text)
+    .toBe("Hymnal's queued Spearman is waiting: no room for the new unit in or next to the city. It stays in the queue and starts by itself once it can.");
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
 });

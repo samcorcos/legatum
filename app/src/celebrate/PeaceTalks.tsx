@@ -190,7 +190,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   }, [onClose]);
   const lead = empireMembers(view, team)[0];
   const lines = action && !action.blocked_reason ? [
-    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn resolve this turn.' : `War begins turn ${action.effective_turn}.`),
+    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? ['Costs no Gold.'] : []),

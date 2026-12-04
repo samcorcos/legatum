@@ -118,7 +118,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
     : state.kind === 'ready'
-      ? (fighter ? 'Strike with no retaliation (its own strength, no city bonus), or stay on guard to intercept. A Fighter that strikes does not intercept this turn.' : `Strike with no retaliation, +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
+      ? (fighter ? "Strike with its own strength (no city bonus), and the target can't hit back. Or stay on guard to intercept." : `Strike: the target can't hit back, and the strike gets +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
       : state.kind === 'guard'
         ? (asleep ? `Waiting on guard: it intercepts enemy air strikes and wakes when an enemy is within ${range} tiles.`
           : heldNow ? `On guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city${plane.kind === 'StealthFighter' ? ', Stealth Bombers included' : ', except a Stealth Bomber’s strike'}.`
@@ -173,7 +173,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Range</span>
           <b>{unlimited ? 'Map' : range}</b>
         </Tip>
-        <Tip content={`Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. Strikes take no retaliation.`} className="up-stat">
+        <Tip content={`Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
           <b>{stats.ranged}</b>
         </Tip>
@@ -189,7 +189,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       {!observerActive && <div className="actions">
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
-          tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} A strike takes no retaliation.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
+          tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
           reason={reconWhy ?? undefined}
           onClick={() => (shown === 'recon' ? setAir(null, null) : setAir(plane.id, 'recon'))}
@@ -235,7 +235,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <b>{t.name}</b>
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
                 <span className="air-forecast">{t.peace ? 'At Peace: Declare War and strike'
-                  : !t.forecast ? 'War declared this turn: it resolves after the declaration'
+                  : !t.forecast ? 'War declared this turn: the strike happens once the war begins'
                   : t.forecast.air_defence ? <>Air Defence meets it and the strike does not land: <Amounts text={`about −${t.forecast.air_defence.expected_damage_to_attacker} health`} /> to your {name}{t.forecast.air_defence.loss_chance > 0 ? ` · ${t.forecast.air_defence.loss_chance}% to lose it` : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
                   : t.forecast.win_chance >= 100 ? 'Destroys it' : <><Amounts text={`about −${t.forecast.expected_damage_to_defender} health`} />{t.forecast.win_chance > 0 ? ` · ${t.forecast.win_chance}% to destroy it` : ''}{t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>

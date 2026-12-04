@@ -153,14 +153,21 @@ describe('lobby', () => {
     expect(problems(l)).toEqual([]);
   });
 
-  it('online hosting defaults to co-op vs AI: the humans share a team with a two-empire target', () => {
+  it('online hosting defaults to free-for-all: every seat starts on its own team, and co-op remains opt-in', () => {
     const l = newLobby('host', '42');
-    expect(l.preset).toBe('coop');
-    const t = teams(l);
+    expect(l.preset).toBe('ffa');
+    expect(l.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai']);
+    expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
+    expect(teams(l).every((x) => x.target === teamTarget(1))).toBe(true);
+    expect(problems(l)).toEqual([]);
+
+    const coop = applyPreset(l, 'coop');
+    expect(coop.preset).toBe('coop');
+    const t = teams(coop);
     expect(t[0].slots).toEqual([0, 1]);
     expect(t[0].target).toBe(teamTarget(2));
     expect(t.slice(1).every((x) => x.target === teamTarget(1))).toBe(true);
-    expect(problems(l)).toEqual([]);
+    expect(problems(coop)).toEqual([]);
   });
 
   it('teams preset: four teams of two; a team of three needs three solo targets', () => {
@@ -218,6 +225,7 @@ describe('lobby', () => {
     expect(problems(l)).toEqual([]);
     l = setSlot(setSlot(l, 1, { kind: 'ai' }), 2, { kind: 'ai' });
     expect(problems(l)).toEqual([]);
+    while (l.slots.length < 8) l = addSlot(l);
     for (let i = 1; i < 8; i++) l = setSlot(l, i, { kind: 'human' });
     expect(problems(l)).toEqual([]);
     expect(buildSetup(l).players.filter((p) => p.is_human)).toHaveLength(8);
@@ -357,7 +365,7 @@ describe('lobby', () => {
       expect(ffa('Large').slots).toHaveLength(8);
       expect(applyPreset(newLobby('solo', '1'), 'teams').slots).toHaveLength(8);
       expect(applyPreset(newLobby('solo', '1'), 'coop').slots).toHaveLength(8);
-      const coop = newLobby('host', '1');
+      const coop = applyPreset(newLobby('host', '1'), 'coop');
       expect(coop.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai', 'ai', 'ai']);
     });
 
@@ -387,7 +395,7 @@ describe('lobby', () => {
     });
 
     it('never removes a human seat', () => {
-      let l = newLobby('host', '1');
+      let l = applyPreset(newLobby('host', '1'), 'coop');
       l = setSlot(l, 7, { kind: 'human' });
       l = setSlot(l, 6, { kind: 'human' });
       const s = setMapSize(l, 'Small');
@@ -397,7 +405,7 @@ describe('lobby', () => {
     });
 
     it('co-op keeps the humans on one team against at least one other team', () => {
-      const s = setMapSize(newLobby('host', '1'), 'Small');
+      const s = setMapSize(applyPreset(newLobby('host', '1'), 'coop'), 'Small');
       expect(count(s)).toBe(4);
       expect(teams(s)[0].slots).toEqual([0, 1]);
       expect(problems(s)).toEqual([]);

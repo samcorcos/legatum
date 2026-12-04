@@ -195,7 +195,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             <PlayerBadge id={unit.owner} /> {ownerName(view, unit.owner)}
             {teammate && <span className="muted"> · teammate</span>}
             {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-            {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Every military miniature wears this numeral on its base, so a newer unit of the same class reads apart on the map.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+            {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Every military unit shows this numeral on its base, so you can tell newer units from older ones on the map.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
           </div>
           {cityHere && <p className="up-city" data-testid="unit-open-city">In {cityHere.name}<span aria-hidden="true"> · </span><button className="link" onClick={() => { useGame.getState().select({ kind: 'city', id: cityHere.id }); feel.select(); }}>Open city</button></p>}
           {unit.military && <PromotionLine unit={unit} faction={owner?.faction} />}
@@ -239,7 +239,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </Tip>
         )}
         {unit.ranged > 0 && (
-          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}. Ranged attacks take no retaliation.`} className="up-stat">
+          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}. The target of a ranged attack can't hit back.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Ranged</span>
             <b>
               {unit.ranged + strengthBonus(unit.ranged, level)} <span className="muted">r{unit.range}</span>
@@ -256,7 +256,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           {canFound && (
             <Action label={foundLabel} hotkey="B" primary={coloniaHere || (leads && roleAction)} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
-              tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Combat resolves first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
+              tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
           {canFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
@@ -305,7 +305,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
             {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip="Remove this unit permanently (saves upkeep)." quiet />}
-            {pending && <Action label="Cancel order" hotkey="⌫" onClick={cancelSelected} quiet tip="Clear this unit's pending order." />}
+            {pending && <Action label="Cancel order" hotkey="⌫" onClick={cancelSelected} quiet tip="Take back the order you gave this unit." />}
           </div>
         </div>
       )}

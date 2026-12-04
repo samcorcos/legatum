@@ -304,7 +304,7 @@ it('shows a damaged city healing 20 a turn, and says why when an enemy is adjace
   expect(heal.classList.contains('paused')).toBe(false);
   Object.assign(city.detail!, { heal_blocked: true });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is adjacent');
+  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is next to it');
   expect(container.querySelector('[data-testid="city-heal"]')!.classList.contains('paused')).toBe(true);
 });
 

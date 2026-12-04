@@ -796,7 +796,11 @@ mod tests {
             next.units.get(&victim).is_none_or(|u| u.hp < 100),
             "the strike landed"
         );
-        assert_eq!(plane_hp(&next, plane), Some(100), "no retaliation");
+        assert_eq!(
+            plane_hp(&next, plane),
+            Some(100),
+            "the attacker took no damage"
+        );
         assert!(
             next.units
                 .values()
@@ -1178,7 +1182,11 @@ mod tests {
         calm.aircraft.retain(|p| p.id != guard);
         let (next, events) = resolve_tactical_turn(&calm, &strike(mine, hex(5, 5)));
         assert!(next.units.get(&victim).is_none_or(|u| u.hp < 100));
-        assert_eq!(plane_hp(&next, mine), Some(100), "no retaliation");
+        assert_eq!(
+            plane_hp(&next, mine),
+            Some(100),
+            "the attacker took no damage"
+        );
         assert!(
             events
                 .iter()

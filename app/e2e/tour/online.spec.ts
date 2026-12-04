@@ -261,6 +261,8 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     const small = host.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ });
     await small.click();
     await setMapSeed(host, '20240926');
+    await expect(host.getByLabel('Seat 2 team', { exact: true })).toHaveValue('1');
+    await host.getByLabel('Seat 2 team', { exact: true }).selectOption('0');
     await host.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0; });
 
     await multiplayer(guest);

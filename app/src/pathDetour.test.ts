@@ -77,9 +77,9 @@ describe('Tessitura attack at turn 38', () => {
     const result = previewRoute(view, from, target, orders, 3);
     expect(result.path).toEqual([gap, target]);
     expect(result.risk).toMatchObject({ hex: gap, unit: { id: 26 }, stays: false });
-    expect(routeRiskText(view, result.risk!)).toBe('Path may be blocked by your Spartan Hoplite: it must move out first.');
+    expect(routeRiskText(view, result.risk!)).toBe('Your Spartan Hoplite is in the way. This unit gets through only if it moves away first.');
     const parked = previewRoute(view, from, target, [], 3);
     expect(parked.path?.[0]).not.toEqual(gap);
-    expect(routeRiskText(view, parked.risk!)).toBe('Direct path blocked by your Spartan Hoplite, which stays put this turn: taking a longer route.');
+    expect(routeRiskText(view, parked.risk!)).toBe('Your Spartan Hoplite is in the way and stays there this turn, so this unit takes a longer route.');
   });
 });

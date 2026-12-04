@@ -711,7 +711,7 @@ fn check_known_path(
     let mut seen = BTreeSet::from([from]);
     for &h in path {
         if prev.distance(h) != 1 || !seen.insert(h) {
-            return Err("route must use adjacent tiles without loops".into());
+            return Err("route must step between neighbouring tiles without loops".into());
         }
         if view
             .tile(h)
@@ -788,7 +788,9 @@ fn check_automation(
             || !visited.insert(to)
             || !super::movement::can_step(moves, u.max_moves, cost)
         {
-            return Err("auto-explore route must be adjacent and fit this turn's moves".into());
+            return Err(
+                "auto-explore route must move one tile at a time without revisiting and fit this turn's moves".into(),
+            );
         }
         // Adjacent routes must use the mover's same border/egress rule. Checking
         // can_enter alone would forbid legal steps out of newly closed territory.

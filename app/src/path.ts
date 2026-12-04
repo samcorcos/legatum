@@ -266,21 +266,23 @@ export interface RouteRisk {
   destination?: boolean;
 }
 
-/** The route warning, from the viewer's side: "Path may be blocked by your Spearman". */
+/** The route warning, from the viewer's side: "Your Spearman is in the way. ...". */
 export function routeRiskText(view: PlayerView, risk: RouteRisk): string {
   const owner = view.players?.find((p) => p.id === risk.unit.owner);
   const name = itemName({ kind: 'Unit', unit: risk.unit.kind }, owner?.faction);
-  const whose = risk.unit.owner === view.me ? 'your' : `${owner ? empireOfPlayer(view, owner.id) : 'an ally'}'s`;
+  const empire = owner ? empireOfPlayer(view, owner.id) : null;
+  const whose = risk.unit.owner === view.me ? 'your' : empire ? (empire.endsWith('s') ? `${empire}'` : `${empire}'s`) : "an ally's";
   const Whose = `${whose[0].toUpperCase()}${whose.slice(1)}`;
-  if (risk.destination) return `${Whose} ${name} stays on that tile: this unit can't end its move on it and stops beside it.`;
-  if (risk.reserved && risk.persistent && !risk.detour) return `Path blocked by ${whose} ${name}, which stops on this tile this turn: this unit waits behind it.`;
+  const kind = risk.unit.military ? 'military units' : 'civilians';
+  if (risk.destination) return `${Whose} ${name} is already on that tile. Two ${kind} can't share a tile, so this unit stops next to it.`;
+  if (risk.reserved && risk.persistent && !risk.detour) return `${Whose} ${name} is stopping on this tile this turn, so this unit waits behind it.`;
   if (risk.reserved) return risk.detour
     ? `${Whose} ${name} is using the direct path this turn, so this unit takes another route.`
     : `${FOLLOW_NOTE} ${whose} ${name}.`;
-  if (risk.detour) return `Direct path blocked by ${whose} ${name}, which stays put this turn: taking a longer route.`;
+  if (risk.detour) return `${Whose} ${name} is in the way and stays there this turn, so this unit takes a longer route.`;
   return risk.stays
-    ? `Path blocked by ${whose} ${name}, which stays put this turn: this unit waits behind it.`
-    : `Path may be blocked by ${whose} ${name}: it must move out first.`;
+    ? `${Whose} ${name} is in the way and stays there this turn, so this unit waits behind it.`
+    : `${Whose} ${name} is in the way. This unit gets through only if it moves away first.`;
 }
 
 const FOLLOW_NOTE = 'Moves through this tile right behind';

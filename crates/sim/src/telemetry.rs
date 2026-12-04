@@ -374,7 +374,7 @@ impl Collector {
             }
             Event::OrderFailed { player, reason }
                 if reason.starts_with("Ranged attack by unit ")
-                    && reason.contains("No line of sight:") =>
+                    && reason.contains("can't shoot past the") =>
             {
                 self.investments
                     .entry(player.0)

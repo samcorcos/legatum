@@ -44,7 +44,7 @@ export function VpTrack() {
   const relationOf = (row: VpRow): RowRelation | null => {
     if (observer.active && observer.perspective === 'god') return null;
     if (row.isMine) return null;
-    if (declaredOn(row.team)) return { kind: 'war', declared: true, text: 'War declared', title: 'Your declaration of War, pending until the turn resolves' };
+    if (declaredOn(row.team)) return { kind: 'war', declared: true, text: 'War declared', title: 'Your declaration of War, which takes effect when the turn ends' };
     const relation = relationWith(view, row.team);
     const state = relation?.state ?? 'War';
     const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);
