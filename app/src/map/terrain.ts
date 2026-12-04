@@ -432,11 +432,12 @@ export class TerrainCache {
       const nextWall = wallAt.get(i);
       const ring = nextWall?.ring ?? -1;
       const constantinople = Boolean(nextWall?.constantinople);
-      const hasMill = t.explored && t.improvement?.kind === 'LumberMill' && !t.improvement.pillaged;
-      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && hasMill === this.lumberMill.has(i)) continue;
+      const mills = (this.lumberMill ??= new Set<number>());
+      const hasMill = Boolean(t.explored && t.improvement?.kind === 'LumberMill' && !t.improvement.pillaged);
+      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && hasMill === mills.has(i)) continue;
       if (landChanged(this.sig[i], s)) land = true;
       this.sig[i] = s;
-      if (hasMill) this.lumberMill.add(i); else this.lumberMill.delete(i);
+      if (hasMill) mills.add(i); else mills.delete(i);
       dirty = true;
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
@@ -2008,12 +2009,13 @@ export class TerrainCache {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    const gladeR = HEX_SIZE * 0.48;
     for (const k of picked) {
       const tr = forest.trees[k];
       if (this.lumberMill.has(tr.tile)) {
         const dx = tr.x - centerX(tr.tile, this.w);
         const dy = tr.y - centerY(tr.tile, this.w);
+        const ang = Math.atan2(dy, dx);
+        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + tr.tile * 1.7));
         if (dx * dx + dy * dy < gladeR * gladeR) continue;
       }
       drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
@@ -2036,7 +2038,6 @@ export class TerrainCache {
     picked.sort((a, b) => a - b);
     const side = organicSide(far);
     const S = this.style;
-    const gladeR = HEX_SIZE * 0.48;
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
@@ -2045,6 +2046,8 @@ export class TerrainCache {
       if (e.kind === 'Forest' && this.lumberMill.has(e.tile)) {
         const dx = e.x - centerX(e.tile, this.w);
         const dy = e.y - centerY(e.tile, this.w);
+        const ang = Math.atan2(dy, dx);
+        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + e.tile * 1.7));
         if (dx * dx + dy * dy < gladeR * gladeR) continue;
       }
       const t = this.tiles[e.tile];
