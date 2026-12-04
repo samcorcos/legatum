@@ -3260,7 +3260,11 @@ mod tests {
         assert_eq!(next.units[&g].hp, 100);
         assert_eq!(pos(&next, g), hex(6, 4));
         assert!(next.cities[&c].hp < data::CITY_HP);
-        assert_eq!(pos(&next, a), hex(4, 4), "a city with health left is not entered");
+        assert_eq!(
+            pos(&next, a),
+            hex(4, 4),
+            "a city with health left is not entered"
+        );
         // At 0 HP the leaving garrison is the defender instead and takes a parting hit (G21).
         s.cities.get_mut(&c).unwrap().hp = 0;
         let (next, events) = resolve_units(&s, &no_orders());
