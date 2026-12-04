@@ -56,7 +56,7 @@ export function canQuoteDeal(client: Pick<GameClient, 'suggestDealGold' | 'reque
 }
 
 /**
- * The living AI seat to query for a team's deal valuation, matching `DealGold` in `DiplomacyPanel`.
+ * The living AI seat to query for a team's deal valuation, matching `useDealQuote` in `ui/dealQuotes.ts`.
  * Returns undefined if the team has no living members or any living human member.
  */
 export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['players'][number] | undefined {
@@ -64,22 +64,43 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
-function joinWarText(action: DiplomaticAction | undefined, view: PlayerView): string | null {
+/** The treaty offer we could send `team` now, if any. */
+export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
+  return view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
+}
+
+/** The agreement the deal table opens on: the asked one, else the first we can offer. */
+export function firstDealKind(view: PlayerView, team: TeamId): TreatyKind | null {
+  return TRADE_TREATIES.find((k) => { const a = proposeAction(view, team, k); return !!a && !a.blocked_reason; }) ?? null;
+}
+
+export function joinWarText(action: DiplomaticAction | undefined, view: PlayerView): string | null {
   if (!action || action.order.type !== 'ProposeTreaty' || action.order.kind !== 'Alliance') return null;
   const you = [...new Set((action.new_wars ?? []).filter((w) => w.team === view.team).map((w) => w.enemy))];
   if (!you.length) return null;
   return `Joins you to the war against ${you.map((t) => empireTitle(view, t)).join(' and ')}`;
 }
 
-function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
+/**
+ * Why an agreement can't be offered to `team` now, in the player's terms. A treaty that doesn't
+ * fit the relation ("Already at Peace.") says so first, before any refusal the core gives.
+ */
+export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
+  const misfit = relationMisfit(view, team, kind, relation);
+  if (misfit) return misfit;
   if (action?.blocked_reason) {
     return action.blocked_reason === OUTSTANDING
       ? pendingOfferReason(view, team) ?? action.blocked_reason
       : action.blocked_reason;
   }
+  return 'Not available right now.';
+}
+
+/** The treaty already holds, or the relation rules it out ("At War — make Peace first."); else null. */
+export function relationMisfit(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined): string | null {
   if (kind === 'OpenBorders') {
-    if (bordersOpen(view, team)) return 'Borders are already open.';
     if (relation?.state === 'Alliance') return 'Borders are already open through your Alliance.';
+    if (bordersOpen(view, team)) return 'Borders are already open.';
     if (relation?.state === 'War') return 'At War — make Peace first.';
   } else if (kind === 'Peace') {
     if (relation?.state === 'Alliance') return 'Already allied.';
@@ -88,7 +109,7 @@ function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, rel
     if (relation?.state === 'Alliance') return 'Already allied.';
     if (relation?.state === 'War') return 'At War — make Peace first.';
   }
-  return 'Not available right now.';
+  return null;
 }
 
 const BUY_RANK: Record<TradeRowStatus, number> = {

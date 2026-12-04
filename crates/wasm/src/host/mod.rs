@@ -898,6 +898,7 @@ impl Host {
                 orders: s.orders.clone(),
                 map_pings: true,
                 deal_quotes: true,
+                deal_quote_gpt: true,
             };
             let player = s.player;
             let view = ServerMessage::View {
@@ -1007,12 +1008,18 @@ impl Host {
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
             }
-            ClientMessage::DealQuote { req_id, to, kind } => {
+            ClientMessage::DealQuote {
+                req_id,
+                to,
+                kind,
+                gold_per_turn,
+            } => {
                 // Always the sender's own offer; a human or unknown `to` is "not acceptable".
                 if (to.0 as usize) >= game.session.state.players.len() {
                     return Err(format!("no player {}", to.0));
                 }
-                let quote = crate::suggest_deal(&game.session, seat.player, to, kind);
+                let quote =
+                    crate::suggest_deal(&game.session, seat.player, to, kind, gold_per_turn);
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });
             }
             ClientMessage::MapPing { hex } => {
@@ -2264,6 +2271,7 @@ mod tests {
                     req_id: serde_json::json!(7),
                     to: ai,
                     kind,
+                    gold_per_turn: 0,
                 },
             )
             .unwrap();
@@ -2274,7 +2282,7 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0]["req_id"], 7);
             let game = host.game.as_ref().unwrap();
-            let local = crate::suggest_deal(&game.session, PlayerId(0), ai, kind);
+            let local = crate::suggest_deal(&game.session, PlayerId(0), ai, kind, 0);
             assert_eq!(got[0]["quote"], serde_json::to_value(&local).unwrap());
         }
         let game = host.game.as_ref().unwrap();
@@ -2284,6 +2292,7 @@ mod tests {
             req_id: serde_json::json!(8),
             to: PlayerId(200),
             kind: TreatyKind::Peace,
+            gold_per_turn: 0,
         };
         assert!(host.message(a, bad).is_err());
     }

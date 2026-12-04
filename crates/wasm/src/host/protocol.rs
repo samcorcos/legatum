@@ -61,6 +61,10 @@ pub(crate) enum ClientMessage {
         req_id: Value,
         to: PlayerId,
         kind: TreatyKind,
+        /// The offer's 10-turn Gold a turn (positive: the sender pays). Only sent when the
+        /// host's `welcome` said `deal_quote_gpt`; older clients leave it out (none).
+        #[serde(default)]
+        gold_per_turn: i32,
     },
     Ping,
     /// A map ping for the sender's teammates (never stored in the game). Only sent when the
@@ -133,6 +137,9 @@ pub(crate) enum ServerMessage {
         /// This host answers `deal_quote`. Omitted when false, like `map_pings`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quotes: bool,
+        /// This host's `deal_quote` counts the offer's Gold a turn (`gold_per_turn`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_gpt: bool,
     },
     SeatToken {
         seat: usize,

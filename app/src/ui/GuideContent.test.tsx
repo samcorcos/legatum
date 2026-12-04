@@ -28,7 +28,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
-  expect(turns).toContain('Open Diplomacy → Trade to compare Buy and Sell quotes across every met empire at once.');
+  expect(turns).toContain('Quick deals</b> in Diplomacy shows every met empire’s price for each agreement');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });

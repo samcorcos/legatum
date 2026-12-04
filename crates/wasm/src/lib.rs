@@ -812,21 +812,30 @@ impl Game {
     }
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes an incoming treaty
-    /// offer of `kind_str` from `from` acceptable. Reads only `to`'s fogged `PlayerView`.
+    /// offer of `kind_str` from `from` acceptable, with `gold_per_turn` (signed like the Gold:
+    /// positive, `from` pays) already in the offer. Reads only `to`'s fogged `PlayerView`.
     pub fn suggest_deal_gold_json(
         &self,
         from: u8,
         to: u8,
         kind_str: &str,
+        gold_per_turn: i32,
     ) -> Result<String, String> {
         let from_id = self.check_player(from)?;
         let to_id = self.check_player(to)?;
         let kind = parse_treaty_kind(kind_str)?;
-        to_json(&suggest_deal(&self.session, from_id, to_id, kind))
+        to_json(&suggest_deal(
+            &self.session,
+            from_id,
+            to_id,
+            kind,
+            gold_per_turn,
+        ))
     }
 }
 
-/// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable.
+/// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
+/// given the offer's `gold_per_turn` (positive: `from` pays it).
 /// Reads only `to`'s fogged `PlayerView`; a human `to` gives "not acceptable". Shared by the local
 /// engine and the online host (`deal_quote`), so both give the same answer.
 pub(crate) fn suggest_deal(
@@ -834,6 +843,7 @@ pub(crate) fn suggest_deal(
     from_id: PlayerId,
     to_id: PlayerId,
     kind: legatum_core::diplomacy::TreatyKind,
+    gold_per_turn: i32,
 ) -> DealSuggestionJson {
     let Some(brain) = session.brain(to_id) else {
         return DealSuggestionJson {
@@ -852,7 +862,17 @@ pub(crate) fn suggest_deal(
         .map_or(0, |p| p.gold)
         .max(0);
     let max_receiver_gold = ai_view.economy.gold.max(0);
-    match brain.suggest_deal_gold(&ai_view, from_team, kind, max_payer_gold, max_receiver_gold) {
+    match brain.suggest_deal_gold(
+        &ai_view,
+        from_team,
+        kind,
+        gold_per_turn.clamp(
+            -legatum_core::diplomacy::MAX_DEAL_GPT,
+            legatum_core::diplomacy::MAX_DEAL_GPT,
+        ),
+        max_payer_gold,
+        max_receiver_gold,
+    ) {
         legatum_ai::DealSuggestion::Accepted { gold, affordable } => DealSuggestionJson {
             acceptable: true,
             gold,
@@ -1299,9 +1319,18 @@ impl Game {
     }
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
-    /// `from` acceptable (`{ acceptable, gold, affordable }`). Uses `to`'s fogged view only.
-    pub fn suggest_deal_gold(&self, from: u8, to: u8, kind: &str) -> Result<String, JsError> {
-        js(guard(|| self.suggest_deal_gold_json(from, to, kind)))
+    /// `from` acceptable (`{ acceptable, gold, affordable }`), given the offer's 10-turn Gold a
+    /// turn (`gold_per_turn`, signed like the Gold; omitted = none). Uses `to`'s fogged view only.
+    pub fn suggest_deal_gold(
+        &self,
+        from: u8,
+        to: u8,
+        kind: &str,
+        gold_per_turn: Option<i32>,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.suggest_deal_gold_json(from, to, kind, gold_per_turn.unwrap_or(0))
+        }))
     }
 
     /// Per-seat planning time of the last End Turn (measurement builds, `seat-timing`).
@@ -1436,16 +1465,16 @@ mod tests {
 
         // Target is human player 1 -> returns refused (not an AI).
         let human: Value =
-            serde_json::from_str(&game.suggest_deal_gold_json(0, 1, "OpenBorders").unwrap())
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 1, "OpenBorders", 0).unwrap())
                 .unwrap();
         assert_eq!(human["acceptable"], Value::Bool(false));
         assert_eq!(human["gold"], Value::from(0));
         assert_eq!(human["affordable"], Value::Bool(false));
 
         // Target is AI player 2 -> returns valid deterministic JSON for both plain and quoted kind.
-        let ai_plain = game.suggest_deal_gold_json(0, 2, "OpenBorders").unwrap();
+        let ai_plain = game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap();
         let ai_quoted = game
-            .suggest_deal_gold_json(0, 2, "\"OpenBorders\"")
+            .suggest_deal_gold_json(0, 2, "\"OpenBorders\"", 0)
             .unwrap();
         assert_eq!(ai_plain, ai_quoted);
         let parsed: Value = serde_json::from_str(&ai_plain).unwrap();
@@ -1457,8 +1486,8 @@ mod tests {
         assert_eq!(game.session.state_hash(), before_hash);
 
         // Invalid inputs return Err.
-        assert!(game.suggest_deal_gold_json(0, 2, "InvalidKind").is_err());
-        assert!(game.suggest_deal_gold_json(99, 2, "Peace").is_err());
+        assert!(game.suggest_deal_gold_json(0, 2, "InvalidKind", 0).is_err());
+        assert!(game.suggest_deal_gold_json(99, 2, "Peace", 0).is_err());
     }
 
     #[test]

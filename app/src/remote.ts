@@ -57,14 +57,14 @@ export type ClientMsg =
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
-  | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind }
+  | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
   /** Team map ping; sent only when the host's welcome said `map_pings`. */
   | { type: 'map_ping'; hex: Hex };
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean }
   | { type: 'view'; view: PlayerView }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
@@ -357,6 +357,8 @@ export class RemoteClient implements GameClient {
   private hostPings = false;
   /** The host said it answers "What would it take?" (`deal_quote`). */
   private hostDealQuotes = false;
+  /** The host's quote counts an offer's Gold a turn (`deal_quote_gpt`). */
+  private hostDealQuoteGpt = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(
@@ -542,6 +544,7 @@ export class RemoteClient implements GameClient {
         this.gameId = msg.game_id;
         this.hostPings = msg.map_pings === true;
         this.hostDealQuotes = msg.deal_quotes === true;
+        this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
         this.attempts = 0;
         // Restore the server snapshot with the following view, before enabling Ready.
         this.welcomeOrders = decodeOrders(msg.orders);
@@ -699,9 +702,17 @@ export class RemoteClient implements GameClient {
     return this.hostDealQuotes && this.state === 'open';
   }
 
-  /** Ask the host what Gold AI player `to` would accept for this seat's `kind` offer. */
-  requestDealGold(_from: number, to: number, kind: TreatyKind): Promise<DealSuggestion> {
-    if (!this.canQuoteDeals()) return Promise.reject(new Error('The host cannot answer that'));
+  /** Whether the host's quote counts an offer's Gold a turn. */
+  canQuoteDealGpt(): boolean {
+    return this.canQuoteDeals() && this.hostDealQuoteGpt;
+  }
+
+  /**
+   * Ask the host what Gold AI player `to` would accept for this seat's `kind` offer, given its Gold
+   * a turn. A host that cannot count Gold a turn is never asked about an offer that carries it.
+   */
+  requestDealGold(_from: number, to: number, kind: TreatyKind, goldPerTurn = 0): Promise<DealSuggestion> {
+    if (!this.canQuoteDeals() || (goldPerTurn !== 0 && !this.hostDealQuoteGpt)) return Promise.reject(new Error('The host cannot answer that'));
     const req_id = this.nextReq++;
     return new Promise((resolve, reject) => {
       const timer = this.timers.set(() => {
@@ -709,7 +720,7 @@ export class RemoteClient implements GameClient {
         reject(new Error('No answer from the host'));
       }, DEAL_QUOTE_TIMEOUT_MS);
       this.dealQuotes.set(req_id, { resolve, reject, timer });
-      if (!this.send({ type: 'deal_quote', req_id, to, kind })) {
+      if (!this.send(goldPerTurn !== 0 ? { type: 'deal_quote', req_id, to, kind, gold_per_turn: goldPerTurn } : { type: 'deal_quote', req_id, to, kind })) {
         this.dealQuotes.delete(req_id);
         this.timers.clear(timer);
         reject(new Error('Not connected'));
