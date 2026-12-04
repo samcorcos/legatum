@@ -6,7 +6,7 @@ import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, improvementName, 
 import { WALLS_HP_PER_LEVEL } from '../combat';
 import { isThreat } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, tileIndex } from '../hex';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -61,6 +61,17 @@ export interface AdvisorContext {
 const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
+/**
+ * A planned move into the land of a team the same plan declares War on this turn (core G20; the Hard contest pass
+ * clearing a Celtic goal camp). The advisor does not teach that declaration, and the move alone is refused at Peace,
+ * so the unit gets its own advice instead.
+ */
+function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
+  if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') return false;
+  const owner = v.tiles[tileIndex(o.to, v.width, v.height)]?.owner;
+  const team = owner == null ? undefined : v.players.find((p) => p.id === owner)?.team;
+  return team !== undefined && plan.some((d) => d.type === 'DeclareWar' && d.against === team);
+}
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 // Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
@@ -441,7 +452,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (skipped.includes(`unit:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
-      const choice = plan?.find((o) => 'unit' in o && o.unit === unit.id);
+      const planned = plan?.find((o) => 'unit' in o && o.unit === unit.id);
+      const choice = planned && opensWar(v, plan!, planned) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return suggestion;
