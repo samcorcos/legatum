@@ -288,7 +288,7 @@ says whether it is on.
     `WasmClient::suggestDealGold`; online games ask the host with the `deal_quote` message, `RemoteClient::requestDealGold`,
     which runs the same `lib.rs::suggest_deal` for the sender's seat; hidden for human rivals and on hosts whose `welcome`
     lacks `deal_quotes`). The Trade tab (`QuickTradeView`) uses the same quotes, asked once per AI empire, treaty and turn
-    online ("Asking for a price…" until the host replies). Validates the hypothetical
+    online ("Asking for a price…" until the host replies, then "No price yet / No reply from the host." if it never does; switching treaty and back asks again; the Deal button reads "Asking the host…" while it waits). Validates the hypothetical
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
     player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
