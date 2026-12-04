@@ -44,8 +44,8 @@
 //!    hit where it stands, without fortification (terrain still counts), and if it survives it
 //!    completes its step; its melee attacker then advances into the vacated tile (a winner
 //!    takes the tile, 2026-12-04). Outrider is the exception when melee began beyond adjacency: a
-//!    pre-Modern horse that steps away evades the attack. Its attacker stays put unless it kills
-//!    it. A civilian that a hostile
+//!    pre-Modern horse that steps away evades the attack, and its attacker does not follow it.
+//!    A civilian that a hostile
 //!    military unit steps onto is still pinned and captured: a capture is its hit.
 //! 4. **Damage.** Every fight is computed from the snapshot and all damage is applied together,
 //!    so mutual kills happen. Every unit that attacked (including meeting participants) has its

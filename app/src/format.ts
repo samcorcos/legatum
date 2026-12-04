@@ -533,21 +533,24 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     return line('combat', text, { ...base, hp: [toDef] });
   }
 
-  // G21: a melee hit on a unit pulling back. A survivor completes its move, and the attacker takes the tile it left.
+  // G21: a melee hit on a unit pulling back. A survivor completes its move, and its attacker takes the tile it left.
   if (both && e.defender_leaving && d.kind === 'Unit' && involved) {
     const events = ctx.events ?? [];
     const reached = events.slice(events.indexOf(e) + 1)
       .flatMap((x) => (x.type === 'UnitMoved' && x.unit === d.unit && x.to ? [x.to] : [])).at(-1) ?? null;
     const place = reached ? (ctx.place?.(reached) ?? 'this tile') : null;
-    details.push('Hit while pulling back: no fortification bonus. A unit that survives completes its move, and the attacker moves into the tile it left.');
+    const advanced = events.slice(events.indexOf(e) + 1)
+      .some((x) => x.type === 'UnitMoved' && x.unit === e.attacker && x.to?.q === e.at.q && x.to?.r === e.at.r);
+    details.push(reached
+      ? `Hit while pulling back: no fortification bonus. It finished its move${advanced ? ', and the attacker took its old tile' : ''}.`
+      : 'Hit while pulling back: no fortification bonus. Its way was blocked, so it kept its tile.');
     if (mine(d.owner)) {
       return line('combat', `${cap(defName)} was hit by ${lower(atk)}${from} while pulling back (${toDef.text}) and ${place ? `reached ${place}` : 'was stopped'}`, {
         ...base, at: reached ?? e.at, hp: [toDef],
       });
     }
     const name = unitName(ctx, d.unit, d.owner, d.unit_kind);
-    const advanced = events.slice(events.indexOf(e) + 1).some((x) => x.type === 'UnitMoved' && x.unit === e.attacker);
-    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text})${advanced ? ' and took its tile' : ''}; it ${reached ? 'got away' : 'was stopped'} with ${e.defender_hp_after} health. Needs orders.`, {
+    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text})${advanced ? ' and moved into its tile' : ''}. The ${name} ${reached ? 'got away' : 'was stopped'} with ${e.defender_hp_after} health. Needs orders.`, {
       ...base, hp: [toDef],
     });
   }
