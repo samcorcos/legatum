@@ -375,7 +375,7 @@ fn siege_forecast_and_resolution_hit_the_city_while_it_shields_its_garrison() {
     visibility::update_explored(&mut s);
     // Civ 6: the city absorbs the shot and its garrison is safe.
     let f = forecast_attack_mode(&player_view(&s, P), a, target, AttackMode::Ranged).unwrap();
-    assert_eq!(f.attacker_strength.total, 31);
+    assert_eq!(f.attacker_strength.total, 28);
     assert_eq!(
         f.defender_strength.total, 33,
         "10 + 8 population + 15 Bastion; level II adds to the Walls bar, not strength"
@@ -387,7 +387,7 @@ fn siege_forecast_and_resolution_hit_the_city_while_it_shields_its_garrison() {
     // At 0 HP the garrison is the target.
     s.cities.get_mut(&c).unwrap().hp = 0;
     let f = forecast_attack_mode(&player_view(&s, P), a, target, AttackMode::Ranged).unwrap();
-    assert_eq!(f.attacker_strength.total, 31);
+    assert_eq!(f.attacker_strength.total, 28);
     assert!(f.garrison.as_ref().is_some_and(|g| !g.shielded));
     let at_garrison =
         battle::plan_fight(&s, 0, a, battle::Target::Unit(g), battle::FightKind::Ranged);
@@ -431,7 +431,7 @@ fn crossbowmen_keep_celts_stats_and_paid_upgrades_do_not_move_or_fire() {
     let st = data::unit_stats_for(Faction::Celts, UnitKind::CompositeArcher);
     assert_eq!(
         (st.cost, st.strength, st.ranged, st.range, st.moves),
-        (168, 14, 22, 2, 2)
+        (168, 14, 21, 2, 2)
     );
     // The Celts use the ordinary archery line.
     let st = data::unit_stats_for(Faction::Celts, UnitKind::Crossbowman);

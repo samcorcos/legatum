@@ -32,7 +32,7 @@ ranged attacks (no retaliation), the wall strike (once per turn), meeting engage
 still fights once, and they do not spend the counterattack). The result is the same whatever
 order the orders were submitted in.
 
-**Ranged**: no retaliation; range 1-2; the Bomber's +36 vs. cities (`data::siege_city_bonus`, design 20 on the era curve). Resolves entirely before
+**Ranged**: no retaliation; range 1-2; the Bomber's +24 vs. cities (`data::siege_city_bonus`, design 20 on the era curve). Resolves entirely before
 movement/melee. **A shot fights as the ranged class** (`combat::fight_class`, `fight_class_bonus`, used by
 `rules/battle.rs::plan_fight_on` and `forecast.rs::forecast_attack_mode`; mirrored in `app/src/combat.ts`): a
 mounted unit firing its bow (the Keshig) gets no class bonus for the shot, a melee-line target gets none against it
@@ -59,8 +59,8 @@ function decides what an attack on a hostile city's tile damages:
 - **City HP > 0:** every attack on the tile (ranged or melee) is aimed at the city: its Walls bar first (halved unless the attacker has Siege), then its HP at full rate.
   Melee retaliation uses the city's own strength:
   `combat::city_defense_for_rules` = 10 + 2 × population + Walls (10; Swiss Alpine Redoubt
-  15; none once breached or when Siege covers level I), each line scaled to its owner's era by `data::era_scaled` (x1.00 Ancient, 1.00 Classical,
-  0.96 Classical, 1.00 Medieval, 1.16 Renaissance, 1.39 Industrial, 1.51 Machine Age, 1.78 World War, 2.14 Modern, 2.88 Future (`MELEE_LINE` over `DESIGN_MELEE_LINE`); the argument is the owner's 0-based era,
+  15; none once breached or when Siege covers level I), each line scaled to its owner's era by `data::era_scaled` (approximately x1.00 Ancient, 0.92 Classical,
+  0.91 Medieval, 0.92 Renaissance, 0.93 Industrial, 1.02 Machine Age, 1.20 World War, 1.44 Modern, 1.54 Future (`MELEE_LINE` over `DESIGN_MELEE_LINE`); the argument is the owner's 0-based era,
   public in the view), − (200 − HP)/20, plus the opt-in `frontier-cities`/`wall-masonry` levers. **There
   is no garrison bonus:** the garrison adds nothing to city strength; it is a second layer. A stage
   that takes the city to 0 HP captures only if its overflow also kills the garrison (below).
@@ -180,8 +180,8 @@ function decides what an attack on a hostile city's tile damages:
     dead and a melee attacker took part (the usual captor choice). A supporter killed this way
     counts as a kill for Spartan healing and Flower Wars by everyone who hit its city's tile that
     round.
-  - **Worked example** (`rules/reinforcement_tests.rs::rifleman_worked_example_prints_turn_by_turn`,
-    average rolls): a walled size-5 Industrial city with a Rifleman garrison, three enemy
+  - **Historical worked example, before the flat 20% era curve** (`rules/reinforcement_tests.rs::rifleman_worked_example_prints_turn_by_turn`,
+    average rolls; these turn counts are not current-curve predictions): a walled size-5 Industrial city with a Rifleman garrison, three enemy
     Riflemen assaulting it. Alone, the garrison falls on turn 2. With three Riflemen supporting
     it every turn, the city holds and the three attackers are dead by turn 3 (under the old rule
     the supporters went in one at a time and the city fell on turn 5). With three more enemy

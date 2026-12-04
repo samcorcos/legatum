@@ -153,16 +153,16 @@ fn each_modern_unit_upgrades_from_its_world_war_unit_and_on_to_the_future_or_ste
 fn the_modern_units_stand_about_a_fifth_above_the_world_war_ones() {
     use UnitKind as U;
     let s = data::unit_stats;
-    assert_eq!(s(U::MechanisedInfantry).strength, 107);
-    assert_eq!(s(U::Infantry).strength, 89);
-    assert_eq!(s(U::MainBattleTank).strength, 113);
+    assert_eq!(s(U::MechanisedInfantry).strength, 72);
+    assert_eq!(s(U::Infantry).strength, 60);
+    assert_eq!(s(U::MainBattleTank).strength, 76);
     assert_eq!(
         (s(U::RocketArtillery).strength, s(U::RocketArtillery).ranged),
-        (92, 118)
+        (62, 79)
     );
-    assert_eq!(s(U::JetFighter).strength, 124);
-    assert_eq!(s(U::JetFighter).ranged, 124);
-    assert_eq!(s(U::JetBomber).ranged, 137);
+    assert_eq!(s(U::JetFighter).strength, 84);
+    assert_eq!(s(U::JetFighter).ranged, 84);
+    assert_eq!(s(U::JetBomber).ranged, 92);
     for (modern, old) in [
         (U::MechanisedInfantry, U::Infantry),
         (U::MainBattleTank, U::Tank),
@@ -174,8 +174,8 @@ fn the_modern_units_stand_about_a_fifth_above_the_world_war_ones() {
         let percent = power(modern) * 100 / power(old);
         assert!((118..=122).contains(&percent), "{modern:?} {percent}%");
     }
-    // The Future moved up one era step with its era: 50% over the Modern line, not over the World War one.
-    assert_eq!(s(U::HunterKiller).strength, 161);
+    // The Future melee line compounds another 20% from Modern before rounding.
+    assert_eq!(s(U::HunterKiller).strength, 86);
 }
 
 #[test]

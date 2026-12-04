@@ -1359,8 +1359,8 @@ mod tests {
             (80..=120).map(|r| combat::damage(20, 20, r)).sum::<i32>() / 41
         );
 
-        // Pikeman (32 on the era curve) vs Spearman at 40 HP on hills, fortified +6: 20 + 5 + 6 - 6 = 25.
-        // Difference 7 -> kills when the roll is high enough: 51%.
+        // Pikeman (29 on the era curve) vs Spearman at 40 HP on hills, fortified +6: 20 + 5 + 6 - 6 = 25.
+        // Difference 4 -> kills on rolls of 115 through 120: 14%.
         let mut s = test_state(24, 16);
         let a = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 5));
         let d = spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
@@ -1379,12 +1379,12 @@ mod tests {
                 ("Wounded".to_string(), -6),
             ]
         );
-        assert_eq!((f.win_chance, f.loss_chance), (51, 0));
+        assert_eq!((f.win_chance, f.loss_chance), (14, 0));
         assert_eq!(
-            f.expected_damage_to_defender, 37,
+            f.expected_damage_to_defender, 34,
             "capped at the 40 health left"
         );
-        assert_eq!(f.expected_damage_to_attacker, 22);
+        assert_eq!(f.expected_damage_to_attacker, 25);
         assert_eq!((f.attacker_hp, f.defender_hp), (100, 40));
 
         // Wounded Scout (70 HP: 5 - 3 = 2) into a Spearman: dies when the roll >= 113: 8/41 = 19%.
