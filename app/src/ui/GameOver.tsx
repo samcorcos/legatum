@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canResolveToEnd, isEliminated, useGame } from '../store';
 import { canStepBack } from '../observer';
+import { hostingHere } from '../remote';
 import { buildTracks, type TeamTrack } from '../vp';
 import { closeTips } from './Tip';
 import { FACTION_INFO } from '../data';
@@ -117,14 +118,15 @@ export function GameOver() {
   const winner = tracks.find((t) => t.team === view.winner);
   const won = !observerActive && !defeated && view.winner === view.team;
   const draw = !defeated && view.finished && view.winner === null;
-  const canContinue = !observerActive
-    && client?.kind === 'wasm'
-    && typeof client.continueAfterVictory === 'function'
-    && view.finished
-    && !view.continued_after_victory
-    && won
-    && !isEliminated(view)
-    && view.players.filter((p) => p.is_human).length === 1;
+  const resumable = !observerActive && view.finished && !view.continued_after_victory;
+  // Online, the host continues for everyone, whichever living human's team won.
+  const canContinue = resumable && (client?.kind === 'wasm'
+    ? typeof client.continueAfterVictory === 'function'
+      && won
+      && !isEliminated(view)
+      && view.players.filter((p) => p.is_human).length === 1
+    : client?.kind === 'remote' && hostingHere()
+      && view.players.some((p) => p.is_human && p.alive && p.team === view.winner));
   const mine = tracks.find((t) => t.isMine);
   const chronicleWon = pg && view.history?.chronicle?.find((c) => c.kind === 'Won');
   const gameWon = reportWon ?? (chronicleWon && chronicleWon.kind === 'Won' ? chronicleWon.reason : undefined);

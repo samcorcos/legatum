@@ -1033,41 +1033,39 @@ impl GameState {
         self.dice_seed.unwrap_or(self.setup.seed)
     }
 
-    /// Whether this game can resume after victory ("One more turn"): a finished single-player
-    /// game won by its living human seat that has not already continued.
+    /// Whether this game can resume after victory ("One more turn"): a finished game won by a
+    /// team with a living human seat, that has not already continued. Games with several human
+    /// seats qualify too (an online host continues for everyone).
     pub fn can_continue_after_victory(&self) -> bool {
-        if !self.finished || self.continued_after_victory {
-            return false;
-        }
-        let mut humans = self.players.iter().filter(|p| p.is_human);
-        let Some(human) = humans.next() else {
-            return false;
-        };
-        if humans.next().is_some() {
-            return false;
-        }
-        human.alive && self.winner == Some(human.team)
+        self.continue_refusal().is_none()
     }
 
-    /// Resume a won single-player game after victory ("One more turn"). Preserves `winner`,
-    /// sets `continued_after_victory = true`, and clears `finished` so normal turns resume
-    /// without re-triggering victory or turn-limit termination.
-    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+    fn continue_refusal(&self) -> Option<&'static str> {
         if self.continued_after_victory {
-            return Err("the game is already continuing after victory".into());
+            return Some("the game is already continuing after victory");
         }
         if !self.finished {
-            return Err("the game is not finished".into());
+            return Some("the game is not finished");
         }
-        let mut humans = self.players.iter().filter(|p| p.is_human);
-        let Some(human) = humans.next() else {
-            return Err("only single-player games can continue after victory".into());
+        let Some(winner) = self.winner else {
+            return Some("only a living victor can continue after victory");
         };
-        if humans.next().is_some() {
-            return Err("only single-player games can continue after victory".into());
+        if !self
+            .players
+            .iter()
+            .any(|p| p.is_human && p.alive && p.team == winner)
+        {
+            return Some("only a living victor can continue after victory");
         }
-        if !human.alive || self.winner != Some(human.team) {
-            return Err("only a living victor can continue after victory".into());
+        None
+    }
+
+    /// Resume a won game after victory ("One more turn"). Preserves `winner`, sets
+    /// `continued_after_victory = true`, and clears `finished` so normal turns resume without
+    /// re-triggering victory or turn-limit termination.
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        if let Some(refusal) = self.continue_refusal() {
+            return Err(refusal.into());
         }
         self.continued_after_victory = true;
         self.finished = false;
