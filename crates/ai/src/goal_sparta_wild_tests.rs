@@ -356,6 +356,7 @@ fn celts(turn: u32, vp: u32, target: u32, with_camp: i32, held: bool, room: bool
         ],
         with_camp,
         cities: 2,
+        called_turn: None,
     });
     v
 }

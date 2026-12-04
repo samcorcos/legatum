@@ -962,6 +962,10 @@ pub struct Player {
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub cities_bought: u32,
+    /// The turn the Celts last raised the warbands (`Action::CallTheWild`); the call waits
+    /// `goals::WILD_COOLDOWN_TURNS` after it (`actions::wild_blocker`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wild_called_turn: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1159,6 +1163,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
     cities_bought: 0,
+    wild_called_turn: None,
 });
 
 impl GameState {

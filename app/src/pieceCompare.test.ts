@@ -43,9 +43,9 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(pieceComparison('Mongols', keshig, { now: 51, was: 51 })!.diffs.map((d) => d.id)).not.toContain('cost');
   });
 
-  it('Athens: the Lyceum is cheaper and doubles the Library’s Science', () => {
-    expect(lines('Athens')).toEqual(['70 Production (Library: 80)', '+6 Science (Library: +3)']);
-    expect(summaryText(compare('Athens'))).toBe('vs Library: +3 Science, costs 10 less Production');
+  it('Athens: the Lyceum is cheaper and gives more Science than the Library', () => {
+    expect(lines('Athens')).toEqual(['70 Production (Library: 80)', '+5 Science (Library: +3)']);
+    expect(summaryText(compare('Athens'))).toBe('vs Library: +2 Science, costs 10 less Production');
   });
 
   it('Sparta: the Hoplite fights stronger beside another Hoplite, and loses that on upgrade', () => {

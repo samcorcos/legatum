@@ -1,17 +1,14 @@
 // Idle life: a held frame of the map is never dead (trailer research, 2026-10-24: "something moves in every frame").
-// Smoke curls from the chimneys of the bigger towns and light glints on the water now and then. Subtle by design: low
-// contrast, slow, sparse, and only on tiles in view. The map loop redraws for it at IDLE_FPS, not every frame, only while
-// something in view can move, and the Map animations toggle and reduced motion turn it off (MapCanvas).
+// Light glints on the water now and then. Subtle by design: low contrast, slow, sparse, and only on tiles in view.
+// No ambient town smoke: smoke over a city always means it is damaged (smoulder.ts). The map loop redraws for idle
+// life at IDLE_FPS, not every frame, only while water in view can glint, and the Map animations toggle and reduced
+// motion turn it off (MapCanvas).
 import type { PlayerView } from '../types';
-import { cloud } from './combatFxDraw';
 import { rnd, type Pt } from './combatFx';
 import { centerX, centerY } from './grid';
-import { cityTier } from './cityArt';
-import { tileIndex } from '../hex';
 
 /** How often the map redraws for idle life alone. */
 export const IDLE_FPS = 8;
-const SMOKE_PERIOD = 3400;
 const GLINT_PERIOD = 5200;
 const GLINT_MS = 700;
 const WATER = new Set(['Ocean', 'Coast']);
@@ -45,10 +42,10 @@ function glintAt(i: number, t: number): number | null {
 export interface Box { x: number; y: number; w: number; h: number }
 
 /**
- * Where idle life paints at `t` (CSS px): each glinting water tile, and the smoke above each smoking town. An idle tick
+ * Where idle life paints at `t` (CSS px): each glinting water tile. An idle tick
  * repaints only these boxes and the last tick's (MapCanvas), instead of the whole map.
  */
-export function idleBoxes(view: PlayerView, t: number, v: IdleView, skip?: (tile: number) => boolean): Box[] {
+export function idleBoxes(view: PlayerView, t: number, v: IdleView): Box[] {
   if (v.far) return [];
   const R = v.hexPx;
   const out: Box[] = [];
@@ -57,24 +54,6 @@ export function idleBoxes(view: PlayerView, t: number, v: IdleView, skip?: (tile
     if (c.x < -R || c.x > v.w + R || c.y < -R || c.y > v.h + R || glintAt(wt.index, t) === null) continue;
     // The strokes sit within 0.45 R of the centre across and 0.35 R down, plus up to 0.28 R of stroke and its width.
     out.push({ x: c.x - R * 0.85, y: c.y - R * 0.5, w: R * 1.7, h: R * 1.0 });
-  }
-  for (const c of smokingTowns(view, v, skip)) {
-    // Wisps start within 0.45 R of the town and drift up and right as they swell.
-    out.push({ x: c.x - R * 1.0, y: c.y - R * 1.9, w: R * 2.3, h: R * 2.2 });
-  }
-  return out;
-}
-
-function smokingTowns(view: PlayerView, v: IdleView, skip?: (tile: number) => boolean): { x: number; y: number; id: number; wisps: number }[] {
-  const R = v.hexPx;
-  const out: { x: number; y: number; id: number; wisps: number }[] = [];
-  for (const c of view.cities) {
-    if (!c.visible || cityTier(c.population) === 'hamlet' || cityTier(c.population) === 'town') continue;
-    const tile = tileIndex(c.pos, view.width, view.height);
-    if (skip?.(tile)) continue;
-    const p = v.toScreen({ x: centerX(tile, view.width), y: centerY(tile, view.width) });
-    if (p.x < -R * 2 || p.x > v.w + R * 2 || p.y < -R * 3 || p.y > v.h + R) continue;
-    out.push({ x: p.x, y: p.y, id: c.id, wisps: cityTier(c.population) === 'metropolis' ? 3 : 2 });
   }
   return out;
 }
@@ -108,29 +87,4 @@ export function drawWaterGlints(ctx: CanvasRenderingContext2D, view: PlayerView,
   }
   ctx.restore();
   return candidates;
-}
-
-/** Chimney smoke over towns of city size and up: two or three engraved wisps rising and thinning, out of step town to town. */
-/** Returns how many towns in view smoke (0: nothing for idle life to animate here). */
-export function drawChimneySmoke(ctx: CanvasRenderingContext2D, view: PlayerView, t: number, v: IdleView, skip?: (tile: number) => boolean): number {
-  if (v.far) return 0;
-  let towns = 0;
-  const R = v.hexPx;
-  ctx.save();
-  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-  for (const { x: px, y: py, id, wisps } of smokingTowns(view, v, skip)) {
-    const p = { x: px, y: py }, c = { id };
-    towns++;
-    for (let k = 0; k < wisps; k++) {
-      const seed = c.id * 31 + k * 7;
-      const offset = rnd(seed, 1) * SMOKE_PERIOD;
-      const cycle = Math.floor((t + offset) / SMOKE_PERIOD);
-      const t0 = cycle * SMOKE_PERIOD - offset;
-      const x = p.x + (rnd(seed, 2) - 0.5) * R * 0.9;
-      const y = p.y - R * (0.35 + rnd(seed, 3) * 0.2);
-      cloud(ctx, 'smoke', seed + cycle, t, t0, SMOKE_PERIOD * 0.8, x, y, 2, R * 0.05, R * 0.13, R * 0.08, { x: R * 0.25, y: -R * 0.7 }, 0.32);
-    }
-  }
-  ctx.restore();
-  return towns;
 }

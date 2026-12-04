@@ -13,7 +13,7 @@ describe('faction content and setup', () => {
     expect(foundry).toContain('Needs Iron');
     const lyceum = itemDescription(FACTION_PIECES.Athens.item, 'Athens');
     expect(lyceum).toContain('70 Production');
-    expect(lyceum).toContain('+6 Science');
+    expect(lyceum).toContain('+5 Science');
     const revenueOffice = itemDescription(FACTION_PIECES.India.item, 'India');
     expect(revenueOffice).toContain('60 Production');
     expect(revenueOffice).toContain('+3 Gold');

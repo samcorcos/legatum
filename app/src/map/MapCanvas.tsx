@@ -759,7 +759,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let lastHoverBoxes: Rect[] = [];
     let lastFullT = 0;
     let flightDrawn = false;
-    // Whether the last drawn frame had anything for idle life to move (smoke, water) in view.
+    // Whether the last drawn frame had anything for idle life to move (water glints) in view.
     let idleInView = true;
     // The last frame left terrain chunks to paint and nothing else to draw (see `stepTerrain`).
     let terrainWaiting = false;

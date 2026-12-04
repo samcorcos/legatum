@@ -183,7 +183,7 @@ fn family_inheritance_preserves_faction_identity() {
     );
     assert_eq!(
         data::building_family_yields(Faction::Athens, BuildingKind::University).science,
-        10
+        9
     );
     assert_eq!(
         data::building_family_yields(Faction::Athens, BuildingKind::Bank).gold,

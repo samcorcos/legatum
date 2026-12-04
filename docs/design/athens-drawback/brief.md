@@ -20,7 +20,7 @@ Where Athens's VP comes from (census, per seat): Great Works 1.16 (highest of al
 
 ## Rejected for Athens (do not re-propose)
 - **"School of Hellas"** (rivals research techs Athens knows faster): the designer: "it basically just means 'any game athens is in, everyone researches faster.' it lifts all boats that doesn't affect competition." A drawback must change the competition around Athens: cost Athens relative to its rivals, or give rivals a lever they can pull against it. A table-wide effect that applies whether or not anyone engages with Athens fails.
-- Plain number nerfs (Lyceum +5 instead of +6, etc.): pillar 8 says deepen drawbacks, don't weaken strengths, and number tweaks feel samey.
+- Plain number nerfs (Lyceum +5 instead of +6, etc.; superseded for the Lyceum by the Rules 88 exception recorded in `legatum-factions`, which set it to +5): pillar 8 says deepen drawbacks, don't weaken strengths, and number tweaks feel samey.
 - The Delian League is parked for a possible future faction.
 
 ## What we want

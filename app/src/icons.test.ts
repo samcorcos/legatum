@@ -15,7 +15,7 @@ describe('icon set', () => {
     for (const resource of PAINTED) {
       expect(resourceArtUrl(resource), resource).toContain(`/assets/resources/${resource.toLowerCase()}-64`);
       // The map sprite path takes the capitalised Resource value too (1010c: the map drew no medallions).
-      for (const size of [32, 64, 256] as const) expect(resourceArtUrl(resource, size), `${resource} ${size}`).toContain(`/assets/resources/${resource.toLowerCase()}-${size}`);
+      for (const size of [32, 64, 128, 256] as const) expect(resourceArtUrl(resource, size), `${resource} ${size}`).toContain(`/assets/resources/${resource.toLowerCase()}-${size}`);
     }
     // Older views and saves retain the old resource name until core migrates them.
     for (const size of [32, 64, 256] as const) expect(resourceArtUrl('Silicon', size)).toContain(`/assets/resources/silicon-${size}`);

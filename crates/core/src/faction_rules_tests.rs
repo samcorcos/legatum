@@ -802,7 +802,7 @@ fn athens_lyceum_off_is_an_ordinary_library() {
     let control = data::building_stats_for(Faction::Athens, BuildingKind::Library);
     let ablated = rules.building_stats_for(Faction::Athens, BuildingKind::Library);
     let ordinary = data::building_stats(BuildingKind::Library);
-    assert_eq!((control.cost, control.yields.science), (70, 6));
+    assert_eq!((control.cost, control.yields.science), (70, 5));
     assert_eq!(
         (ablated.cost, ablated.yields.science),
         (ordinary.cost, ordinary.yields.science)

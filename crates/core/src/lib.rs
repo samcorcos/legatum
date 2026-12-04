@@ -83,7 +83,8 @@ pub mod rules;
 /// 85: Simplified Byzantium Buy a city (#712): `Order::BuyCity { city }` buys a bordering rival non-capital city at the end of the turn for its public price, paying the seller in full; each prior city Byzantium has bought adds `+50%` (`buy_city::PRIOR_PURCHASE_PERCENT`) to future purchases (`Player::cities_bought`). Overbid tiers, the 3-turn escrow countdown (`Player::city_offer`, `PlayerView::city_offers`), price-raising cancellation, and the 10% fail fee are removed; `Event::CityBought` replaces `CityOfferMade`/`CityOfferEnded`.
 /// 86: The game history records two more series per empire for the post-game report: `EmpireHistory::production` (Production the cities made that turn) and `EmpireHistory::territory` (tiles owned after the turn), both omitted when empty. A series added after a game's record began stays empty for that game rather than restarting the record. No rule changes.
 /// 87: Balance batch (#731): Germany's live goal requires a Ruhr Foundry in every city with at least 4 cities (`GERMANY_GOAL_CITIES = 4`); capturing an Athenian city grants a free technology only if Athens knows a technology the captor lacks, restricted to that pool (`Player::free_techs_pool`); bare non-resource terrain improvements yield +1 with no auto-upgrade or Railways bonus while bonus resources (Wheat, Cattle, Stone, Copper) yield +2 base and +3 upgraded; city upkeep starts past 5 free cities (`CITY_UPKEEP_FREE = 5`) and caps at 5 Gold/city (`CITY_UPKEEP_RATE_CAP = 5`).
-pub const RULES_VERSION: u32 = 87;
+/// 88: The Athenian Lyceum gives +5 Science (was +6); cost (70 Production) and the Library it replaces (+3 Science) are unchanged. Raise the Warbands waits `goals::WILD_COOLDOWN_TURNS` (10) after each call (`Player::wild_called_turn`, optional, omitted when `None`).
+pub const RULES_VERSION: u32 = 88;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
