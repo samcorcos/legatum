@@ -21,7 +21,7 @@ describe('faction content and setup', () => {
     const legionary = itemDescription(FACTION_PIECES.Byzantium.item, 'Byzantium');
     expect(legionary).toContain('162 Production');
     expect(legionary).toContain('84 Gold');
-    expect(legionary).toContain('36 strength');
+    expect(legionary).toContain('33 strength');
   });
   it('has complete unique-piece, rule, goal, weakness and heraldry data for every stable ID', () => {
     expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome']);

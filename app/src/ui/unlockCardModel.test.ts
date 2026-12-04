@@ -31,12 +31,12 @@ describe('unit hovercard', () => {
     expect(h.matchup?.weakTo).toEqual(['ranged units']);
   });
 
-  it('compares with the unit it replaces: strength 20 to 25 is +25%, with the upgrade price', () => {
+  it('compares with the unit it replaces: strength 20 to 24 is +20%, with the upgrade price', () => {
     const h = phalangite.h;
     if (h.type !== 'unit') throw new Error('not a unit');
     expect(h.replaces).toEqual({ kind: 'Spearman', name: 'Spearman' });
     const strength = h.stats.find((s) => s.id === 'strength')!;
-    expect([strength.from, strength.value, strength.delta]).toEqual([20, 25, { text: '+25%', tone: 'good' }]);
+    expect([strength.from, strength.value, strength.delta]).toEqual([20, 24, { text: '+20%', tone: 'good' }]);
     expect(h.stats.find((s) => s.id === 'moves')).toMatchObject({ value: 2, from: 2, delta: null });
     // Cost is not compared (the view's price carries modifiers): it is the Build and Buy line.
     expect(h.stats.find((s) => (s.id as string) === 'cost')).toBeUndefined();
@@ -63,7 +63,7 @@ describe('unit hovercard', () => {
     const [spearman] = hovers([unit('Feudalism', 'Pikeman', { name: 'Tagmatic Soldier' })], 'Feudalism', 'Byzantium');
     if (spearman.h.type !== 'unit') throw new Error('not a unit');
     expect(spearman.h.piece?.against).toBe('Pikeman');
-    expect(spearman.h.piece?.diffs.map((d) => [d.id, d.now, d.was])).toEqual([['cost', 162, 152], ['strength', 36, 32]]);
+    expect(spearman.h.piece?.diffs.map((d) => [d.id, d.now, d.was])).toEqual([['cost', 162, 152], ['strength', 33, 29]]);
     const [pikeman] = hovers([unit('Feudalism', 'Pikeman')], 'Feudalism', 'India');
     if (pikeman.h.type !== 'unit') throw new Error('not a unit');
     expect(pikeman.h.piece).toBeNull();

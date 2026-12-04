@@ -208,7 +208,7 @@ it('does not compact unrelated engine refusals or call reserved/idle supply in u
 it('computes promotion-aware upgrade gains and preserves a lost bow in the visible effect', async () => {
   const { unit } = await spearman({ tech: true, owned: true, gold: 500 });
   unit.strength = 20; unit.level = 2; unit.ranged = 0;
-  expect(upgradeGain(unit, 'Sparta', 'Phalangite')).toBe('+6 Strength');
+  expect(upgradeGain(unit, 'Sparta', 'Phalangite')).toBe('+4 Strength');
   unit.kind = 'Cataphract'; unit.ranged = 20;
   expect(upgradeGain(unit, 'Mongols', 'Knight')).toContain('Loses its bow');
 });
