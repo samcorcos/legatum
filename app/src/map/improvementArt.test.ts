@@ -67,3 +67,30 @@ it('draws every painted improvement at the towns\' world scale, never larger tha
   expect(improvementWorldScale('saltpetre-works')).toBeGreaterThanOrEqual(0.85);
   expect(improvementWorldScale('lumber-mill')).toBeGreaterThanOrEqual(0.85);
 });
+
+it('every painted improvement\'s opaque pixels stay inside ART_SPAN_W x ART_SPAN_H for banner clearance', async () => {
+  const { ART_SPAN_W, ART_SPAN_H } = await import('./improvementArt');
+  const { alphaOf } = await import('../test/pngAlpha');
+  const { readdirSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const dir = resolve(__dirname, '../assets/improvements');
+  const masters = readdirSync(dir).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png') && !f.endsWith('-128.png'));
+  for (const file of masters) {
+    const { width, height, alpha } = alphaOf(resolve(dir, file));
+    let x0 = width, x1 = -1, y0 = height, y1 = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (alpha[y * width + x] >= 32) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    const spanW = (x1 - x0 + 1) / width;
+    const spanH = (y1 - y0 + 1) / height;
+    expect(spanW, `${file} width span`).toBeLessThanOrEqual(ART_SPAN_W);
+    expect(spanH, `${file} height span`).toBeLessThanOrEqual(ART_SPAN_H);
+  }
+});

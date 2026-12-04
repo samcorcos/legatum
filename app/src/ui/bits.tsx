@@ -113,7 +113,7 @@ export function YieldSourceTable({ yields, k, context = true }: { yields: CityYi
         const wonder = wonderOfLabel(s.label);
         return (
           <div className={`bd-row${wonder ? ' bd-wonder' : ''}`} key={i} data-wonder={wonder ?? undefined}>
-            <span>{wonder ? <><img src={wonderArt(wonder, 'b')} width={24} height={24} alt="" />{wonderLineLabel(wonder)}</> : s.label}</span>
+            <span>{wonder ? <><img src={wonderArt(wonder, 'b', 128)} width={24} height={24} alt="" />{wonderLineLabel(wonder)}</> : s.label}</span>
             <span className={s.yields[k] < 0 ? 'neg' : ''}>{signed(s.yields[k])}{wonder && <> <YieldIcon k={k} size={12} /></>}</span>
           </div>
         );

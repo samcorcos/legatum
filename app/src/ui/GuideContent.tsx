@@ -214,7 +214,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <dl className="guide-definitions" aria-label="The eight natural wonders">
         {WONDERS.map((w) => (
           <div key={w}>
-            <dt><img src={wonderArt(w, 'b')} width={26} height={26} alt="" /> {WONDER_INFO[w].name}</dt>
+            <dt><img src={wonderArt(w, 'b', 128)} width={26} height={26} alt="" /> {WONDER_INFO[w].name}</dt>
             <dd><div>+{WONDER_PERCENT}% {wonderYieldWord(w)}<YieldIcon k={WONDER_INFO[w].yield} size={13} /> to the owning city</div><div>Discovery reward: <Amounts text={wonderRewardText(w)} /></div><div className="muted">Found on {WONDER_INFO[w].terrain[0] === 'Coast' ? 'the coast' : WONDER_INFO[w].terrain[0]}</div></dd>
           </div>
         ))}

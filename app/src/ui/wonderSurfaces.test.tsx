@@ -34,7 +34,7 @@ it("the city's Science breakdown has a named wonder line: its painting, 'Grand C
   const { host, unmount } = mount(<YieldSourceTable yields={yields} k="science" />);
   const row = host.querySelector('[data-wonder="GrandCanyon"]')!;
   expect(row.textContent).toBe('Grand Canyon +25%+3 ');
-  expect(row.querySelector('img')?.getAttribute('src')).toContain('grand-canyon-b-512.png');
+  expect(row.querySelector('img')?.getAttribute('src')).toContain('grand-canyon-b-128.png');
   expect(row.querySelector('.yield-icon')).not.toBeNull();
   // Other yields do not list it.
   unmount();

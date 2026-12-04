@@ -998,7 +998,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {ownedWonders.length > 0 && <div className="cp-wonders" data-testid="city-wonders">
         {ownedWonders.map((w) => (
           <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={<div className="bd"><div className="bd-note">{wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.</div></div>}>
-            <img src={wonderArt(w.wonder, 'b')} width={26} height={26} alt="" />
+            <img src={wonderArt(w.wonder, 'b', 128)} width={26} height={26} alt="" />
             <span><b>{WONDER_INFO[w.wonder].name}</b> +{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? <> (<b>+{w.amount}</b> <YieldIcon k={WONDER_INFO[w.wonder].yield} size={13} />)</> : null}</span>
           </Tip>
         ))}

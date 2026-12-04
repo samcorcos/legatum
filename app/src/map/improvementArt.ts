@@ -70,7 +70,7 @@ export function improvementSize(hexPixels: number): number {
 
 /** Opaque pixel span of painted improvement sprites as a fraction of drawn `size` (measured across assets/improvements/*.png). */
 export const ART_SPAN_W = 0.92;
-export const ART_SPAN_H = 0.7;
+export const ART_SPAN_H = 0.8;
 
 const SQRT3_2 = Math.sqrt(3) / 2;
 
