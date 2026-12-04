@@ -282,7 +282,9 @@ says whether it is on.
     as 8 lump Gold, `gpt_lump_equivalent`) and binary-searches the lump Gold at which the AI accepts, so the deal table's
     verdict is exact for the terms on it. Local games ask the engine (`WasmClient::suggestDealGold`, memoised per terms);
     online games ask the host with `deal_quote` (`RemoteClient::requestDealGold`, 250 ms after the last edit), which runs
-    the same `lib.rs::suggest_deal` for the sender's seat. A host whose `welcome` lacks `deal_quotes` gives no prices; one
+    the same `lib.rs::suggest_deal` for the sender's seat. The host only prices a living, all-AI team that the sender's
+    view shows as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host
+    whose `welcome` lacks `deal_quotes` gives no prices; one
     that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
     yet." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical
