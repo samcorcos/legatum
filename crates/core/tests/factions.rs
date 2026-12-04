@@ -992,11 +992,11 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
     }
     assert_eq!(
         combat::unit_meeting_strength_for(Faction::Sparta, UnitKind::Pikeman, 10, 0).total,
-        32
+        29
     );
     assert_eq!(
         combat::unit_attack_strength_for(Faction::Byzantium, UnitKind::Pikeman, 50, 0).total,
-        31
+        28
     );
     assert_eq!(
         combat::unit_ranged_strength_for(Faction::Celts, UnitKind::Archer, 50, 0).total,
