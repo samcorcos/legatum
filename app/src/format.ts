@@ -1093,7 +1093,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'Bounce':
       return line('movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were`, {
         at: e.tile,
-        details: ['Two military units, or two civilians, can\'t share a tile, so none of them moved in. Each keeps its destination.'],
+        details: ['They could not all fit on that tile, so none of them moved in. Each keeps its destination.'],
       });
     case 'Battle': return battleLine(e, ctx, mine);
     case 'UnitDestroyed': {
