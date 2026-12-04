@@ -8,6 +8,7 @@ import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } fro
 import { tileIndex } from '../hex';
 import type { Camera } from './render';
 import { improvementWorldScale } from './worldScale';
+import { drawImprovementLandscape } from './improvementLandscape';
 
 const ART_MIN = 22;
 
@@ -236,6 +237,7 @@ function drawFeatheredUnderUnit(
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
+  drawImprovementLandscape(ctx, view, cam, width, height, dpr);
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return [];
   const W = view.width;

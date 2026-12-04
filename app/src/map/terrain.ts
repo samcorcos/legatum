@@ -278,6 +278,8 @@ export class TerrainCache {
   private wallAt = new Map<number, Wall>();
   /** Each empire's current era, 0-based (public): a city is painted in its owner's era. */
   private ownerEra = new Map<number, number>();
+  /** Explored tiles with a standing Lumber Mill: forest canopy clears a small glade around each mill. */
+  private lumberMill = new Set<number>();
   private artEpoch = 0;
   private chunks = new Map<string, Chunk>();
   /** Multiplier on the forest, hill and mountain art (sprites and region wash): 1, or `ART_FADE` under a lens that paints its own tint and icons. */
@@ -430,9 +432,11 @@ export class TerrainCache {
       const nextWall = wallAt.get(i);
       const ring = nextWall?.ring ?? -1;
       const constantinople = Boolean(nextWall?.constantinople);
-      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople)) continue;
+      const hasMill = t.explored && t.improvement?.kind === 'LumberMill' && !t.improvement.pillaged;
+      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && hasMill === this.lumberMill.has(i)) continue;
       if (landChanged(this.sig[i], s)) land = true;
       this.sig[i] = s;
+      if (hasMill) this.lumberMill.add(i); else this.lumberMill.delete(i);
       dirty = true;
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
@@ -2004,8 +2008,14 @@ export class TerrainCache {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
+    const gladeR = HEX_SIZE * 0.48;
     for (const k of picked) {
       const tr = forest.trees[k];
+      if (this.lumberMill.has(tr.tile)) {
+        const dx = tr.x - centerX(tr.tile, this.w);
+        const dy = tr.y - centerY(tr.tile, this.w);
+        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      }
       drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
     }
     g.restore();
@@ -2026,11 +2036,17 @@ export class TerrainCache {
     picked.sort((a, b) => a - b);
     const side = organicSide(far);
     const S = this.style;
+    const gladeR = HEX_SIZE * 0.48;
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
       const e = plan.elems[k];
+      if (e.kind === 'Forest' && this.lumberMill.has(e.tile)) {
+        const dx = e.x - centerX(e.tile, this.w);
+        const dy = e.y - centerY(e.tile, this.w);
+        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      }
       const t = this.tiles[e.tile];
       drawOrganicSprite(g, e.kind, e.sprite, far, e.x, e.y, side * e.scale, s, (t.visible ? 1 : S.fog.glyph) * this.artFade);
     }
