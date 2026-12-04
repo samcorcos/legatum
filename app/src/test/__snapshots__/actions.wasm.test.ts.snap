@@ -285,6 +285,7 @@ exports[`one-time actions core behavior > calls the warbands the same way with b
   "swarm": null,
   "wild": {
     "blocker": "You can raise the warbands again in 9 turns",
+    "called_turn": 1,
     "cities": 2,
     "sites": [],
     "with_camp": 2,
@@ -479,6 +480,7 @@ exports[`one-time actions core behavior > calls the warbands the same way with b
   "swarm": null,
   "wild": {
     "blocker": "You can raise the warbands again in 9 turns",
+    "called_turn": 1,
     "cities": 2,
     "sites": [],
     "with_camp": 2,
