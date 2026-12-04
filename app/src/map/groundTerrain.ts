@@ -3,6 +3,8 @@ import { rnd } from './noise';
 
 export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
 export const GROUND_KINDS: GroundKind[] = ['Grassland', 'Plains', 'Desert'];
+export type ImprovementGroundKind = 'farm' | 'irrigated-farm' | 'pasture';
+export const IMPROVEMENT_GROUND_KINDS: ImprovementGroundKind[] = ['farm', 'irrigated-farm', 'pasture'];
 const root = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/ground/`;
 const images = new Map<string, HTMLImageElement>();
 
@@ -44,6 +46,9 @@ export async function loadGroundArt(): Promise<void> {
     const file = kind === 'Plains' ? 'texture-1024.png' : 'texture-variety-1024.png';
     jobs.push(load(`${root()}${dir}/${file}`).then((img) => { images.set(`${kind}:texture`, img); }));
   }
+  for (const kind of IMPROVEMENT_GROUND_KINDS) {
+    jobs.push(load(`${root()}improvements/${kind}-512.png`).then((img) => { images.set(`imp:${kind}`, img); }));
+  }
   for (const [name, url] of [
     ['tree', 'plains/256/tree-no-patch.png'],
     ['dune', 'desert/256/desert-1.png'],
@@ -52,6 +57,7 @@ export async function loadGroundArt(): Promise<void> {
 }
 
 export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
+export function improvementGroundTexture(kind: ImprovementGroundKind): HTMLImageElement | undefined { return images.get(`imp:${kind}`); }
 
 /** Context is translated to the tile centre and scaled to radius-27 coordinates. */
 export function drawGroundFeature(

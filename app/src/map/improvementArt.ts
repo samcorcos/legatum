@@ -8,7 +8,6 @@ import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } fro
 import { tileIndex } from '../hex';
 import type { Camera } from './render';
 import { improvementWorldScale } from './worldScale';
-import { drawImprovementLandscape, drawIrrigationCanals } from './improvementLandscape';
 
 const ART_MIN = 22;
 
@@ -37,20 +36,15 @@ const images = new Map<string, HTMLImageElement>();
 const feathered = new Map<string, HTMLCanvasElement>();
 const listeners = new Set<() => void>();
 
-/** Inner/outer radial feather radii (fraction of sprite half-width) so outer vignette rims melt
- *  seamlessly into the contiguous landscape layer while keeping central miniatures crisp. */
+/** Gentle outer-rim feather (fraction of sprite half-width) so painted sprites stay crisp in the center
+ *  while their outermost vignette rim blends softly into the baked TerrainCache improvement ground. */
 function featherProfile(stem: string): [number, number] | null {
   switch (stem) {
     case 'farm':
-      return [0.36, 0.78];
     case 'irrigated-farm':
-      return [0.38, 0.78];
     case 'pasture':
-      return [0.42, 0.76];
     case 'ranch':
-      return [0.48, 0.82];
     case 'lumber-mill':
-      return [0.56, 0.88];
     case 'mine':
     case 'deep-mine':
     case 'quarry':
@@ -58,7 +52,7 @@ function featherProfile(stem: string): [number, number] | null {
     case 'saltpetre-works':
     case 'quartz-mine':
     case 'oil-well':
-      return [0.52, 0.86];
+      return [0.64, 0.94];
     default:
       return null;
   }
@@ -298,8 +292,6 @@ function drawFeatheredUnderUnit(
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
-  drawImprovementLandscape(ctx, view, cam, width, height, dpr);
-  drawIrrigationCanals(ctx, view, cam, width, height, dpr);
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return [];
   const W = view.width;
