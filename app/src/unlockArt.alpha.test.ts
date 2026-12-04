@@ -5,7 +5,11 @@ import { alphaOf } from './test/pngAlpha';
 
 const dir = new URL('./assets/construction/', import.meta.url).pathname;
 const sources = [
-  ...['building-greatlibrary', 'building-yamrelaystation'].map(stem => ({ stem, base: 1254, sizes: [null, 256, 128] })),
+  ...[
+    'building-greatlibrary', 'building-maribdam', 'building-grandcanal', 'building-venetianarsenal',
+    'building-suezcanal', 'building-highlandparkfordplant', 'building-bletchleypark',
+    'building-kennedyspacecenter', 'building-fab18', 'building-yamrelaystation',
+  ].map(stem => ({ stem, base: 1254, sizes: [null, 256, 128] })),
   ...['ancient', 'classical', 'medieval', 'renaissance', 'industrial', 'modern', 'future'].map(era => ({ stem: `${era}-hamlet`, base: 512, sizes: [null, 128, 64] })),
   ...['ancient', 'classical', 'medieval', 'renaissance', 'industrial'].map(era => ({ stem: `${era}-walls`, base: 512, sizes: [null, 128, 64], stages: [1] })),
 ];

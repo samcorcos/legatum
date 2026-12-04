@@ -1,14 +1,17 @@
 # Great Work construction stills
 
-The Library of Alexandria (`building-greatlibrary`) has three approved,
-transparent construction stills: footings, lower courses, then a roofless
-shell. Its finished fourth frame lives in
-`../../../../docs/design/unlock-art/masters/` as `building-greatlibrary.png`.
-The `-256` and `-128` files are Lanczos downscales of each 1254 px stage. The
-other eight world wonders of the roster approved in #499 have no stages yet (tracked in #687); a
-wonder under construction without stages shows its icon. The stages of the
-retired Pyramids, Hagia Sophia, Grand Bazaar, Royal Arsenal, Eiffel Tower and
-ITER were removed with them (git history keeps them and their prompts).
+All nine tile-placed world wonders of the `#499` roster (`building-greatlibrary`,
+`building-maribdam`, `building-grandcanal`, `building-venetianarsenal`,
+`building-suezcanal`, `building-highlandparkfordplant`, `building-bletchleypark`,
+`building-kennedyspacecenter`, and `building-fab18`) have three transparent
+construction stills (`stage1` footings/earthworks, `stage2` half-built structure,
+`stage3` nearly complete/scaffolding). The `-256` and `-128` files are Lanczos
+downscales of each 1254 px stage. The eight newer wonders' stages were added in
+`#792` as image edits of each finished master, keyed, fitted via
+`docs/design/unlock-art/masters/wonder-fit.json`, and graded with
+`tools/art/wonder-art.py stage`. The stages of the retired Pyramids, Hagia Sophia,
+Grand Bazaar, Royal Arsenal, Eiffel Tower and ITER were removed with them (git
+history keeps them and their prompts).
 
 The stages were image edits of their finished masters, with their construction
 prompts saved beside each full-size image. The designer approved the Great
