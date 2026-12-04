@@ -8,17 +8,8 @@ pub const CITY_HP: i32 = 200;
 pub const CITY_BASE_STRENGTH: i32 = 10;
 pub const CITY_STRENGTH_PER_POP: i32 = 2;
 
-/// How much stronger each era's melee line is than the one before, in percent (user, 2026-10-19:
-/// the curve accelerates, each step 5 points bigger than the last: 25, 30, 35, 40, 45, 50). The
-/// melee line is `ANCIENT_MELEE_STRENGTH` grown by these steps, so the early steps are small
-/// (+5 for a 20-strength Spearman) and the late ones huge (+45 from Modern to Future), and a unit
-/// two or more eras ahead is decisive. The numbers to tune. Index 0 is Ancient to Classical.
-/// The Machine Age (user, 2026-11-14) splits the old 45% Industrial-to-Modern step in two,
-/// 21% then 20% (1.21 x 1.20 = 1.45), so every World War and Future strength was unchanged. The
-/// Modern era (user, 2026-11-14) adds a 20% step after the World War era (the era first called
-/// Modern): its units stand about 20% above the World War unit of the same line, and the Future,
-/// one step on, keeps its 50% over the era before it.
-pub const ERA_STEP_PERCENT: [i32; CURVE_ERAS - 1] = [25, 30, 35, 40, 21, 20, 20, 50];
+/// Each era adds 20% to the unrounded melee strength of the one before it.
+pub const ERA_STEP_PERCENT: [i32; CURVE_ERAS - 1] = [20; CURVE_ERAS - 1];
 /// The Ancient melee line, the anchor the curve grows from.
 pub const ANCIENT_MELEE_STRENGTH: i32 = 20;
 /// Number of eras (`eras::ERA_COUNT`), for the curve tables.
@@ -26,7 +17,7 @@ const CURVE_ERAS: usize = crate::eras::ERA_COUNT;
 
 /// The melee line's strength in each era: `ANCIENT_MELEE_STRENGTH` grown by `ERA_STEP_PERCENT`
 /// step by step from the exact (unrounded) product, then rounded to the nearest whole number
-/// (a .5 rounds down): 20, 25, 32, 44, 61, 74, 89, 107, 161.
+/// (a .5 rounds down): 20, 24, 29, 35, 41, 50, 60, 72, 86.
 pub const MELEE_LINE: [i32; CURVE_ERAS] = melee_line();
 
 const fn melee_line() -> [i32; CURVE_ERAS] {
