@@ -46,7 +46,7 @@ The set is **solid silhouettes with knocked-out detail** (the majority of the or
 | `unit-legionary.svg` | Rome's Phalangite replacement, the Legionary: a tall curved scutum with its boss beside an upright pilum. |
 
 ## Tile improvements
-Built by a city on a resource tile (`itemIcon` resolves `improvement-<kind>`); the picker rows use them (the map shows an improvement as land art, or as a ring badge when zoomed out).
+Built by a city on an eligible tile (`itemIcon` resolves `improvement-<kind>`); the picker rows use them (the map shows an improvement as land art, or as a ring badge when zoomed out).
 
 | File | Description |
 | --- | --- |
