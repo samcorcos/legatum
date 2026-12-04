@@ -300,6 +300,6 @@ says whether it is on.
     Peace right now.") since wars, treasuries or other offers can change before the AI answers next turn. Gated on legal
     treaty availability (separately from player Gold affordability) and kept bound to the quoted treaty in `EmpireActions`
     through stepper/input/mode edits until cleared to No Gold, replaced by another quote, or queued. Taught in the
-    reachable single-step `deals` advisor card (`advisorDiscovery.ts`) when `canQuoteDeal` is true and an eligible AI
+    reachable single-step `deals` advisor card (`advisorDiscovery.ts`) when `canSuggestDeal` (set from `quickTrade.ts::canQuoteDeal(client)`: local engine, or an online host that sent `deal_quotes`) is true and an eligible AI
     rival has a legal treaty offer.
 - **Tests:** `crates/core/tests/deals.rs`.
