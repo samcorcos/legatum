@@ -1082,7 +1082,7 @@ dialog.settings-modal {
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
 .supply-tip .supply-used { min-width: 0; }
-.supply-tip .bd-subtitle { font: var(--display-weight) 15px/1.3 var(--display); padding-bottom: 3px; margin-bottom: 2px; border-bottom: 1px solid var(--rule-2); }
+.supply-tip .supply-row-idle { font-weight: 600; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
 .supply-tip .supply-user .supply-show-map { font-size: 13px; }

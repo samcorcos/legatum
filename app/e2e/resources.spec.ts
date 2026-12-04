@@ -168,10 +168,10 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await page.mouse.move(5, size.height / 2);
     await chip.click();
     const tip = page.locator('.supply-tip');
-    await expect(tip.locator('.bd-subtitle')).toHaveText('Where your Iron goes');
+    await expect(tip.locator('.supply-used .bd-title')).toHaveText('Where your Iron goes');
     const row = tip.locator('.supply-user').filter({ hasText: /^Phalangites?\d/ });
     await expect(row).toHaveCount(1);
-    await expect(tip).toContainText(/Enough for (?:one|\d+) more|None to spare for more/);
+    await expect(tip).toContainText(/Enough for (?:one|\d+) more|Bring another Iron deposit/);
     await shot(page, `supply-where-${size.name}`);
     await row.getByRole('button', { name: /^Show .* on the map$/ }).click();
     await expect.poll(() => page.evaluate(async () => {

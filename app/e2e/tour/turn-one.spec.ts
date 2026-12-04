@@ -469,15 +469,24 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(tip).not.toContainText(/in use|users?\b/);
     await expect(tip).toContainText(/Iron(?: with a Mine)?, (?:\d+ tiles? [NESW]+ of |in your land)/);
     await expect(tip).toContainText('Forge in');
-    await expect(tip).toContainText('Idle, newest first');
-    // Every idle entry can be found on the map.
-    await expect(tip.getByRole('button', { name: 'Show on map' }).first()).toBeVisible();
+    // Idle buildings and units are counted on their own row of "Where your Iron goes", and every row can be found on the map.
+    await expect(tip.locator('.supply-user .supply-row-idle').first()).toHaveText(/^, \d+ idle$/);
+    await expect(tip.getByRole('button', { name: /^Show .* on the map$/ }).first()).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98a-supply-chip-shortage');
     await page.keyboard.press('Escape');
     // Esc closes the tooltip and leaves a focus frame on the chip.
     await expect(tip).toBeHidden();
     await expect(page.locator('.supply-stat.supply-iron[data-esc-focus]')).toHaveCount(1);
+    await page.locator('.supply-stat.supply-iron').click();
+    // Show on map leaves the breakdown open and lands what it shows beside it, never under it.
+    const unitRow = tip.locator('.supply-user').filter({ hasNot: page.locator('text=/ in /') }).first();
+    await unitRow.getByRole('button', { name: /^Show .* on the map$/ }).click();
+    await expect(tip).toBeVisible();
+    await page.waitForTimeout(900);
+    await shot(page, size, '98a2-supply-show-on-map');
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
     // An idle unit shows the strength it fights with, what it lost and why; the map marks it with the alert badge.
     const idleUnit = await page.evaluate(() => { const st = (window as unknown as GameWindow).legatum.getState(), v = st.views![st.seat]; return v.units.find((u) => u.unsupplied)?.id ?? -1; });
     expect(idleUnit).toBeGreaterThan(-1);

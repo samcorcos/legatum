@@ -64,9 +64,9 @@ it('says what the spare can still pay for in the current era', () => {
   const classical = text(renderToStaticMarkup(<SupplyTip s={iron()} era={1} />));
   const medieval = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 3 })} era={2} />));
   expect(classical).toContain('Enough for one more of these: Phalangites, Composite Archers, Cataphracts, Forges or Siege.');
-  expect(medieval).toContain('Enough for 3 more of these, in any mix: Pikemen, Crossbowmen, Knights, Universities, Forges or Siege.');
+  expect(medieval).toContain('Enough for 3 more Pikemen, Crossbowmen, Knights, Universities, Forges or Siege, in any mix.');
   const none = text(renderToStaticMarkup(<SupplyTip s={iron({ spare: 0 })} era={2} />));
-  expect(none).toContain('None to spare for more Pikemen, Crossbowmen, Knights, Universities, Forges or Siege. Bring another Iron deposit inside your borders');
+  expect(none).toContain('Spare0Bring another Iron deposit inside your borders');
 });
 
 it('lists where the supply goes, unit by kind and building by city, each with a way to show it on the map', () => {
@@ -89,9 +89,18 @@ it('lists where the supply goes, unit by kind and building by city, each with a 
   expect(heldEntries(view, s)[0].targets).toEqual([{ kind: 'city', id: 1, hex: { q: 2, r: 2 } }]);
   const host = document.createElement('div');
   host.innerHTML = renderToStaticMarkup(<SupplyTip s={s} used={{ users: used, held: heldEntries(view, s) }} view={view} era={2} />);
-  expect(host.querySelector('.supply-used .bd-subtitle')!.textContent).toBe('Where your Iron goes');
+  expect(host.querySelector('.supply-used .bd-title')!.textContent).toBe('Where your Iron goes');
   const rows = [...host.querySelectorAll('.supply-user')].map((r) => r.textContent);
   expect(rows).toEqual(['Forge in Lugano1Show on map', 'Pikemen2Show next on map', 'Spearman with Siege1Show on map', 'Saved for the Forge in Bern1Show on map']);
+  // In a shortage, the idle ones are counted on their own row (and found first), not in a second list.
+  const short = usedEntries({ ...view, units: view.units.map((u) => (u.id === 11 ? { ...u, unsupplied: 'Iron' } : u)) } as PlayerView, { ...s, idle: ['Pikeman'], spare: -1 });
+  expect(short[1]).toMatchObject({ label: 'Pikemen', idle: 1 });
+  expect(short[1].targets[0].id).toBe(11);
+  host.innerHTML = renderToStaticMarkup(<SupplyTip s={{ ...s, idle: ['Pikeman'], spare: -1 }} used={{ users: short, held: [] }} view={view} era={2} />);
+  expect(host.querySelector('.supply-user')!.parentElement!.textContent).toContain('Pikemen, 1 idle2');
+  expect(host.textContent).not.toContain('Idle, newest first');
+  host.innerHTML = renderToStaticMarkup(<SupplyTip s={iron({ used: { total: 0, parts: [] } })} used={{ users: [], held: [] }} view={view} />);
+  expect(host.textContent).toContain('Nothing uses your Iron yet.');
 });
 
 it('the top bar chip shows painted art from 24 px up, so Iron and Coal read apart without their names', () => {

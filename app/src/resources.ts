@@ -51,12 +51,12 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
   if (resource === 'Iron') return era === 1
     ? `Phalangites, Composite Archers, Cataphracts, ${forges} and Siege`
     : era === 2 ? `Pikemen, Crossbowmen, Knights, Universities, ${forges} and Siege`
-      : `${forges}, Universities, Siege and older Iron units`;
-  if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers, Cuirassiers and Banks' : 'Banks and older gunpowder units';
-  if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and older Industrial units';
+      : `${forges}, Universities, Siege and Iron units from earlier eras`;
+  if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers, Cuirassiers and Banks' : 'Banks and gunpowder units from earlier eras';
+  if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
   if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks and Biplanes'
     : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers and Research Labs'
-      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers and Research Labs' : 'Research Labs and older Oil units';
+      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers and Research Labs' : 'Research Labs and Oil units from earlier eras';
   if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft';
   return 'bonus Gold on a worked Copper tile';
 }
@@ -143,7 +143,7 @@ export function idleEntries(view: PlayerView, s: SupplyView): IdleEntry[] {
 export type SupplyTarget = { kind: 'unit' | 'air' | 'city'; id: number; hex: Hex };
 
 /** One line of what uses a supply: "Musketmen" (3) or "Bank in Bern" (1), with each user to step through on the map. */
-export interface UsedEntry { label: string; count: number; targets: SupplyTarget[] }
+export interface UsedEntry { label: string; count: number; targets: SupplyTarget[]; /** How many of these are idle for lack of supply. */ idle?: number }
 
 /**
  * The core's "needed" lines ("Bank in Bern": 1, "Musketman ×3": 3, "Spearman with Siege": 1) as the player reads
@@ -157,14 +157,17 @@ export function usedEntries(view: PlayerView, s: SupplyView): UsedEntry[] {
   const units = view.units.filter((u) => u.owner === view.me).sort((a, b) => a.id - b.id);
   const aircraft = (view.aircraft ?? []).filter((a) => a.owner === view.me).sort((a, b) => a.id - b.id);
   const taken = new Set<string>();
+  const idleOf = (label: string) => (s.idle ?? []).filter((x) => x === label).length;
   return s.used.parts.map(([raw, count]) => {
     const city = cities.find((c) => raw.endsWith(` in ${c.name}`));
-    if (city) return { label: raw, count, targets: [{ kind: 'city', id: city.id, hex: city.pos }] };
+    if (city) return { label: raw, count, idle: idleOf(raw), targets: [{ kind: 'city', id: city.id, hex: city.pos }] };
     const base = raw.replace(/ ×\d+$/, '');
     const siege = base.endsWith(' with Siege');
     const unitName = siege ? base.slice(0, -' with Siege'.length) : base;
     const targets: SupplyTarget[] = [];
-    for (const u of units) {
+    // Idle units first, so Show on map finds the ones short of supply before the rest.
+    const ordered = [...units].sort((a, b) => Number(b.unsupplied === s.resource) - Number(a.unsupplied === s.resource));
+    for (const u of ordered) {
       if (targets.length >= count) break;
       const key = `${siege ? 's' : 'u'}${u.id}`;
       if (taken.has(key) || !!u.siege !== siege || name(u.kind as UnitKind) !== unitName) continue;
@@ -180,7 +183,7 @@ export function usedEntries(view: PlayerView, s: SupplyView): UsedEntry[] {
       taken.add(`a${a.id}`);
       targets.push({ kind: 'air', id: a.id, hex: hangar.pos });
     }
-    return { label: `${count === 1 ? unitName : pluralUnit(unitName)}${siege ? ' with Siege' : ''}`, count, targets };
+    return { label: `${count === 1 ? unitName : pluralUnit(unitName)}${siege ? ' with Siege' : ''}`, count, idle: idleOf(base.replace(/ ×\d+$/, '')), targets };
   });
 }
 

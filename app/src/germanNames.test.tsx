@@ -22,8 +22,8 @@ it('the supply users name the viewer\'s Forge-slot building', () => {
   expect(resourceUsers('Iron', 'Germany')).toBe('your Classical and Medieval units, Ruhr Foundries and Universities');
   expect(resourceUsers('Iron', 'India')).toBe('your Classical and Medieval units, Forges and Universities');
   expect(resourceUsersThisEra('Iron', 2, 'Germany')).toBe('Pikemen, Crossbowmen, Knights, Universities, Ruhr Foundries and Siege');
-  expect(resourceUsersThisEra('Iron', 3, 'Germany')).toBe('Ruhr Foundries, Universities, Siege and older Iron units');
-  expect(resourceUsersThisEra('Iron', 3)).toBe('Forges, Universities, Siege and older Iron units');
+  expect(resourceUsersThisEra('Iron', 3, 'Germany')).toBe('Ruhr Foundries, Universities, Siege and Iron units from earlier eras');
+  expect(resourceUsersThisEra('Iron', 3)).toBe('Forges, Universities, Siege and Iron units from earlier eras');
   expect(missingText('Iron', 'Germany')).toContain('Ruhr Foundries');
   expect(missingText('Iron')).toContain('Forges');
 });
@@ -53,7 +53,7 @@ it('the supply breakdown shows the German doubling as its own row, so no number 
   expect(html).toContain('with a Mine');
   expect(html).toMatch(/with a Mine[^|]*\|3\|/);
   expect(html).toContain('Germany: deposits supply double|+3|');
-  expect(html).toContain('Total|6|');
+  expect(html).toContain('Total supplied|6|');
   const india = renderToStaticMarkup(<SupplyTip s={iron()} view={view('India')} />);
   expect(india).not.toContain('deposits supply double');
 });
