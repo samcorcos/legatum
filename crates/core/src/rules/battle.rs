@@ -1178,7 +1178,7 @@ pub fn ranged_target(
         let mut options = if terrain == Some(Terrain::Mountains) {
             vec![
                 "Move next to the target".to_string(),
-                "around it".to_string(),
+                "go around the Mountains".to_string(),
             ]
         } else {
             vec![
@@ -1197,7 +1197,7 @@ pub fn ranged_target(
         let comma = if options.len() > 1 { "," } else { "" };
         let remedy = format!("{}{comma} or {last}.", options.join(", "));
         return Err(format!(
-            "Can't see the target: the {:?} at ({}, {}) blocks the shot. {remedy}",
+            "This unit can't shoot past the {:?} at ({}, {}). {remedy}",
             terrain.unwrap_or(Terrain::Mountains),
             at.q,
             at.r
