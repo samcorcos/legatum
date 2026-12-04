@@ -251,3 +251,48 @@ fn a_guard_that_cannot_die_before_the_hold_completes_is_not_attacked() {
         "several turns of shots and one to walk in: {turns}"
     );
 }
+
+fn declaration(against: TeamId) -> legatum_core::diplomacy::DiplomaticAction {
+    legatum_core::diplomacy::DiplomaticAction {
+        order: Order::DeclareWar {
+            against,
+            breach: false,
+        },
+        effective_turn: 150,
+        cost: 0,
+        upkeep: 0,
+        betrayal: false,
+        new_wars: Vec::new(),
+        calls: Vec::new(),
+        also_agree: Vec::new(),
+        blocked_reason: None,
+    }
+}
+
+#[test]
+fn at_peace_a_legal_surprise_war_opens_the_way_to_the_goal_camp() {
+    let mut v = holding_celts(10, Some(4))
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    v.diplomacy.legacy = false;
+    // No legal declaration (a treaty forbids it): nothing is sent.
+    assert!(run(&v, 100).is_empty());
+    v.diplomacy.actions = vec![declaration(TeamId(2))];
+    let orders = run(&v, 100);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar { against, breach: false } if *against == TeamId(2)
+        )),
+        "{orders:?}"
+    );
+    assert!(heads_to_camp(&orders, 70), "{orders:?}");
+    assert_valid(&v, &orders);
+    // Not holding its target: no war for the camp.
+    let mut calm = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    calm.diplomacy.legacy = false;
+    calm.diplomacy.actions = vec![declaration(TeamId(2))];
+    assert!(run(&calm, 100).is_empty());
+}

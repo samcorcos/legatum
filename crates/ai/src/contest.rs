@@ -50,6 +50,9 @@ pub(crate) struct DenialSource {
     pub breaks: i32,
     /// The source comes back by the owner's own action next turn (the Wild's re-call).
     pub restorable: bool,
+    /// We are at Peace with the owner: removing it takes a surprise declaration of War this
+    /// turn (at Peace no armed unit may enter its land).
+    pub needs_war: bool,
 }
 
 /// One unit's part in a removal.
@@ -103,23 +106,40 @@ impl Planner<'_> {
                 }
             }
             if let Some((_, s, force)) = best {
+                if s.needs_war
+                    && !self.orders.iter().any(
+                        |o| matches!(o, legatum_core::Order::DeclareWar { against, .. } if *against == s.team),
+                    )
+                {
+                    self.orders.push(legatum_core::Order::DeclareWar {
+                        against: s.team,
+                        breach: false,
+                    });
+                }
                 self.send_denial_force(&s, &force);
             }
         }
     }
 
     /// Known camps a rival Celts' Raise the Warbands needs, while that team holds its target (or
-    /// is projected at it) with no more than the goal's VP to spare, and we are at War with the
-    /// Celts (at Peace no armed unit may enter their land).
+    /// is projected at it) with no more than the goal's VP to spare. At War with the Celts the
+    /// force walks in; at Peace (no armed unit may enter their land) the removal needs a legal
+    /// surprise declaration this turn, which the multi-front rule never blocks against a team
+    /// holding a victory countdown.
     pub(crate) fn denial_sources(&self) -> Vec<DenialSource> {
         let v = self.view();
         let mut out = Vec::new();
         for p in v.players.iter().filter(|p| {
-            p.alive
-                && p.faction == Faction::Celts
-                && v.team_of(p.id) != v.team
-                && v.at_war(v.me, p.id)
+            p.alive && p.faction == Faction::Celts && v.team_of(p.id) != v.team
         }) {
+            let team = v.team_of(p.id);
+            let needs_war = !v.at_war(v.me, p.id);
+            if needs_war
+                && (!crate::opportunity::legal_declaration(v, team)
+                    || self.multifront_war_blocked(team))
+            {
+                continue;
+            }
             let Some(goal) = p
                 .vp_sources
                 .iter()
@@ -128,7 +148,6 @@ impl Planner<'_> {
             else {
                 continue;
             };
-            let team = v.team_of(p.id);
             let Some(standing) = v.standings.iter().find(|s| s.team == team) else {
                 continue;
             };
@@ -161,6 +180,7 @@ impl Planner<'_> {
                     vp: goal,
                     breaks: 100 / shared as i32,
                     restorable: true,
+                    needs_war,
                 });
             }
         }
@@ -225,10 +245,10 @@ impl Planner<'_> {
             .free(army)
             .into_iter()
             .filter(|u| u.hp >= CONTEST_MIN_HP && u.max_moves > 0)
-            .filter(|u| self.ctx.reachable(u.pos, s.pos))
+            .filter(|u| s.needs_war || self.ctx.reachable(u.pos, s.pos))
             .filter(|u| u.pos.distance(s.pos) <= CONTEST_MAX_TURNS * u.max_moves.max(1))
             .filter_map(|u| {
-                let turns = self.march_turns_to(u, s.pos)?;
+                let turns = self.march_turns_to(u, s.pos, s.needs_war.then_some(s.team))?;
                 (turns <= CONTEST_MAX_TURNS).then_some(Recruit { unit: u, turns })
             })
             .collect();
@@ -297,19 +317,25 @@ impl Planner<'_> {
     }
 
     /// Turns for `u` to walk to `to` on known land it may enter, routing around friendly units.
-    fn march_turns_to(&self, u: &UnitView, to: Hex) -> Option<i32> {
+    /// `opened`: a team whose land the walk may also cross (a War we declare this turn).
+    fn march_turns_to(&self, u: &UnitView, to: Hex, opened: Option<TeamId>) -> Option<i32> {
         if u.pos == to {
             return Some(0);
         }
+        let v = self.view();
+        let cost_of = |h: Hex| {
+            self.ctx.move_cost(h).or_else(|| {
+                let t = v.tile(h).filter(|t| t.explored)?;
+                let owner = t.owner?;
+                (Some(v.team_of(owner)) == opened)
+                    .then(|| t.move_cost())
+                    .flatten()
+            })
+        };
         let path = legatum_core::path::find_path(self.movement_map(), u.pos, to, |h| {
-            self.ctx
-                .move_cost(h)
-                .filter(|_| h == to || self.free_tile_for(u, h))
+            cost_of(h).filter(|_| h == to || self.free_tile_for(u, h))
         })?;
-        let cost: i32 = path
-            .iter()
-            .map(|h| self.ctx.move_cost(*h).unwrap_or(1).max(1))
-            .sum();
+        let cost: i32 = path.iter().map(|h| cost_of(*h).unwrap_or(1).max(1)).sum();
         let moves = u.max_moves.max(1);
         Some((cost + moves - 1) / moves)
     }
@@ -368,7 +394,18 @@ impl Planner<'_> {
             // The late straggler hold (`gather_hold`) would stop the walk short of the Celtic
             // cities' fire: the removal is worth that fire.
             self.contest_units.insert(u.id);
-            if !guarded {
+            if !guarded && s.needs_war {
+                // Our own planning map still reads their land as closed at Peace; the move
+                // resolves after this submission's surprise declaration opens it (G20).
+                self.mil_dest.insert(s.pos);
+                self.unit_order(
+                    u.id,
+                    legatum_core::Order::MoveUnit {
+                        unit: u.id,
+                        to: s.pos,
+                    },
+                );
+            } else if !guarded {
                 self.go_to(u, s.pos);
             } else if crate::composition::shooter_only(u.kind, u.ranged) {
                 self.contest_shot(u, s.pos);
