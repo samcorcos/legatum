@@ -6,7 +6,7 @@ import { bordersOpen, clampDealGold, freeGold } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
-import type { DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
 
@@ -40,6 +40,15 @@ export interface TradeRow {
   canOpenDeal: boolean;
   replaces: string | null;
   joinWar: string | null;
+}
+
+/**
+ * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
+ * engine at once (`suggestDealGold`); online games ask the host (`requestDealGold`).
+ */
+export function canQuoteDeal(client: Pick<GameClient, 'suggestDealGold' | 'requestDealGold' | 'canQuoteDeals'> | null | undefined): boolean {
+  if (typeof client?.suggestDealGold === 'function') return true;
+  return typeof client?.requestDealGold === 'function' && !!client.canQuoteDeals?.();
 }
 
 /**
@@ -112,10 +121,12 @@ export function buildQuickTradeRows(
   client: Pick<GameClient, 'suggestDealGold'> | null | undefined,
   side: TradeSide,
   kind: TreatyKind,
+  /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
+  hostQuote?: (to: number) => DealSuggestion | null | undefined,
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
-  const canQuery = typeof client?.suggestDealGold === 'function';
+  const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows: TradeRow[] = metTeams.map((standing) => {
     const team = standing.team;
@@ -195,7 +206,24 @@ export function buildQuickTradeRows(
       };
     }
 
-    const quote = client.suggestDealGold!(view.me, aiTarget.id, kind);
+    const quote = typeof client?.suggestDealGold === 'function'
+      ? client.suggestDealGold(view.me, aiTarget.id, kind)
+      : hostQuote!(aiTarget.id);
+    if (!quote) {
+      return {
+        team,
+        relation,
+        status: 'no_quotes',
+        gold: null,
+        reason: quote === null ? 'No reply from the host.' : 'Asking for a price…',
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: !view.finished,
+        replaces,
+        joinWar,
+      };
+    }
     if (quote.no_answer) {
       return {
         team,

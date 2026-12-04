@@ -248,6 +248,41 @@ it('What would it take? queries AI threshold, fills exact Gold, and stays hidden
   expect(askButton()).toBeNull();
 });
 
+it('What would it take? works in an online game by asking the host', async () => {
+  client.debugState().diplomacy!.proposals = [];
+  client.debugState().setup.deals = true;
+  client.debugState().players[0].gold = 100;
+  const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
+  let canQuote = false;
+  let answer: (q: { acceptable: boolean; gold: number; affordable: boolean }) => void = () => {};
+  let fail: (e: Error) => void = () => {};
+  const requestDealGold = vi.fn(() => new Promise((resolve, reject) => { answer = resolve; fail = reject; }));
+  // An online client: no local engine quote, so it asks the host.
+  const online = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+    suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => canQuote,
+  });
+  const view = client.view(0);
+  useGame.setState({ client: online, views: [view], diplomacyTakeover: { mode: 'terms', team: 1 } });
+  render();
+  const askButton = () => host.querySelector<HTMLButtonElement>('[data-testid="deal-suggest"]');
+  // A host that cannot answer keeps the button hidden.
+  expect(askButton()).toBeNull();
+
+  canQuote = true;
+  act(() => useGame.setState({ views: [{ ...view }] }));
+  act(() => askButton()!.click());
+  expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace');
+  expect(askButton()!.disabled).toBe(true);
+  await act(async () => answer({ acceptable: true, gold: 80, affordable: true }));
+  expect(askButton()!.disabled).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Gold you pay"]')?.value).toBe('80');
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('They would accept Peace for 80 Gold now.');
+
+  act(() => askButton()!.click());
+  await act(async () => fail(new Error('No answer from the host')));
+  expect(host.querySelector('[data-testid="deal-suggestion"]')?.textContent).toBe('No reply from the host. Try again.');
+});
+
 it('keeps high-contrast dark ink on PeaceTalks deal-gold, forecast, and suggestion text', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');

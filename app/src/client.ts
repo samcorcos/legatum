@@ -71,6 +71,10 @@ export interface GameClient {
   assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
   /** Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from`. */
   suggestDealGold?(from: number, to: number, kind: TreatyKind): DealSuggestion;
+  /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
+  requestDealGold?(from: number, to: number, kind: TreatyKind): Promise<DealSuggestion>;
+  /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */
+  canQuoteDeals?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only. */

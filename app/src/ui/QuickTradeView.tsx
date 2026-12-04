@@ -1,19 +1,46 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiLevel } from '../aiLevel';
 import { bordersOpen, clampDealGold, freeGold, withDealGold } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
-import { buildQuickTradeRows, TRADE_TREATIES, type TradeRow, type TradeSide } from '../quickTrade';
+import { aiDealTarget, buildQuickTradeRows, canQuoteDeal, TRADE_TREATIES, type TradeRow, type TradeSide } from '../quickTrade';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { allianceTerms, treatyDefinition } from '../treaties';
-import type { Order, PlayerView, TeamId, TreatyKind } from '../types';
+import type { DealSuggestion, Order, PlayerView, TeamId, TreatyKind } from '../types';
 import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
 import { Icon } from './bits';
 import { EmpireMark } from './EmpireIdentity';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { TreatyEmblem } from './ringMedallion';
+
+/**
+ * Online games: ask the host once per AI empire, treaty and turn, and show each price as it
+ * arrives. Returns undefined in local games (they ask the engine directly) and when the host
+ * cannot answer.
+ */
+function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number) => DealSuggestion | null | undefined) | undefined {
+  const client = useGame((s) => s.client);
+  const online = !!client && typeof client.suggestDealGold !== 'function' && canQuoteDeal(client);
+  // A quote, or null when the host did not reply. Keys carry the turn, so old answers never show.
+  const [quotes, setQuotes] = useState<ReadonlyMap<string, DealSuggestion | null>>(new Map());
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!online || !client?.requestDealGold) return;
+    for (const s of view.standings) {
+      const to = s.team === view.team ? undefined : aiDealTarget(view, s.team)?.id;
+      const k = `${view.turn}:${kind}:${to}`;
+      if (to === undefined || asked.current.has(k)) continue;
+      asked.current.add(k);
+      client.requestDealGold(view.me, to, kind).then(
+        (q) => setQuotes((m) => new Map(m).set(k, q)),
+        () => setQuotes((m) => new Map(m).set(k, null)),
+      );
+    }
+  }, [online, client, view, kind]);
+  return useMemo(() => (online ? (to: number) => quotes.get(`${view.turn}:${kind}:${to}`) : undefined), [online, quotes, view.turn, kind]);
+}
 
 function priceSummary(row: TradeRow, side: TradeSide): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
   if (row.status === 'willing' && row.gold !== null) {
@@ -206,9 +233,10 @@ export function QuickTradeView({
   const [kind, setKind] = useState<TreatyKind>('OpenBorders');
   useEffect(() => { useAdvisor.getState().markSeen('quickTrade', view.turn); }, [view.turn]);
   const have = freeGold(view, orders);
+  const hostQuote = useHostQuotes(view, kind);
   const rows = useMemo(
-    () => buildQuickTradeRows(view, orders, client, side, kind),
-    [view, orders, client, side, kind],
+    () => buildQuickTradeRows(view, orders, client, side, kind, hostQuote),
+    [view, orders, client, side, kind, hostQuote],
   );
   const willingCount = rows.filter((r) => r.status === 'willing').length;
   const queuedCount = rows.filter((r) => r.status === 'queued').length;

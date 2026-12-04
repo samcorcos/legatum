@@ -280,3 +280,30 @@ it('does not claim unavailable or human quotes are refusals in Sell mode', async
   expect(banner).toContain('No quoted offers pay Gold for Open Borders right now.');
   expect(banner).not.toContain('No met empire will pay Gold');
 });
+
+it('online games fill Trade prices from the host as they arrive', async () => {
+  const { view } = await start({ gold: 100 });
+  const pending = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }>();
+  const requestDealGold = vi.fn((_from: number, to: number, _kind: TreatyKind) =>
+    new Promise<DealSuggestion>((resolve, reject) => { pending.set(to, { resolve, reject }); }));
+  // An online client: no local engine quotes, so it asks the host.
+  const online = Object.assign(Object.create(Object.getPrototypeOf(useGame.getState().client)), useGame.getState().client, {
+    suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => true,
+  });
+  useGame.setState({ client: online });
+  render();
+  act(() => tabButton('Trade')!.click());
+  const teamOf = (id: number) => view.players.find((p) => p.id === id)!.team;
+  expect(requestDealGold).toHaveBeenCalled();
+  expect(requestDealGold.mock.calls.every(([from, , kind]) => from === view.me && kind === 'OpenBorders')).toBe(true);
+  const asked = requestDealGold.mock.calls.length;
+  expect(tradeRows().every((r) => r.textContent?.includes('Asking for a price…') || r.dataset.status !== 'no_quotes')).toBe(true);
+
+  const [first, second] = [...pending.keys()];
+  await act(async () => pending.get(first)!.resolve({ acceptable: true, gold: -30, affordable: true }));
+  await act(async () => pending.get(second)!.reject(new Error('No answer from the host')));
+  expect(requestDealGold.mock.calls.length).toBe(asked); // nothing is asked twice
+  const row = (id: number) => tradeRows().find((r) => Number(r.dataset.team) === teamOf(id))!;
+  expect(row(first).querySelector('[data-testid="trade-price"]')?.textContent).toContain('+30 Gold');
+  expect(row(second).textContent).toContain('No reply from the host.');
+});

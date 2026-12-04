@@ -3,7 +3,7 @@ import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, DEAL_GOLD_STEP, DEAL_GPT_STEP, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, MAX_DEAL_GOLD, MAX_DEAL_GPT, offerGoldForecast, offerGptForecast, sentOfferGold, withDealTerms } from '../deals';
-import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
+import type { DealSuggestion, DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { GoldStepper } from './GoldStepper';
@@ -28,7 +28,7 @@ import { aiLevel } from '../aiLevel';
 import { publicRelationsModel } from '../relations';
 import { peaceScope, peaceScopeForAction } from '../peaceScope';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { aiDealTarget } from '../quickTrade';
+import { aiDealTarget, canQuoteDeal } from '../quickTrade';
 import { QuickTradeView } from './QuickTradeView';
 
 const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
@@ -275,12 +275,27 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
   const set = (text: string) => { const a = typedAmount(text, MAX_DEAL_GOLD); setGoldText(a === null ? text : String(a)); setNote(null); if (a !== null) { setLast(a); onChange(sign * a); } };
   const pick = (m: DealMode) => { setNote(null); onChange(m === 'none' ? 0 : (m === 'ask' ? -1 : 1) * (amount || last)); };
   const aiTarget = team !== undefined ? aiDealTarget(view, team) : undefined;
-  const canAsk = !!aiTarget && kinds.length > 0 && typeof client?.suggestDealGold === 'function' && !view.finished;
+  const canAsk = !!aiTarget && kinds.length > 0 && canQuoteDeal(client) && !view.finished;
+  // Online games ask the host, so the answer arrives later: a reply for an older ask, another
+  // empire or an earlier turn is dropped.
+  const askSeq = useRef(0);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { askSeq.current++; setAsking(false); }, [team, view.turn]);
   const ask = (kind: TreatyKind) => {
-    if (!aiTarget || !client?.suggestDealGold) return;
-    onGptChange?.(0);
-    const res = client.suggestDealGold(view.me, aiTarget.id, kind);
+    if (!aiTarget || !client) return;
+    const seq = ++askSeq.current;
+    // A local game answers at once; an online game asks the host.
+    if (typeof client.suggestDealGold === 'function') { show(kind, client.suggestDealGold(view.me, aiTarget.id, kind)); return; }
+    if (typeof client.requestDealGold !== 'function') return;
+    setAsking(true);
+    client.requestDealGold(view.me, aiTarget.id, kind).then(
+      (res) => { if (seq === askSeq.current) { setAsking(false); show(kind, res); } },
+      () => { if (seq === askSeq.current) { setAsking(false); setNote('No reply from the host. Try again.'); } },
+    );
+  };
+  const show = (kind: TreatyKind, res: DealSuggestion) => {
     const treaty = treatyLabel(kind);
+    onGptChange?.(0);
     if (res.no_answer) {
       onChange(0, null);
       setNote(`They would not answer ${treaty} right now.`);
@@ -332,7 +347,7 @@ export function DealGold({ view, orders, gold, onChange, goldPerTurn = 0, onGptC
         <button key={m} type="button" className={`deal-mode${mode === m ? ' on' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)}>{text}</button>)}
       {mode !== 'none' && <GoldStepper value={goldText} onChange={set} onBlur={settleGold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} label={mode === 'pay' ? 'Gold you pay' : 'Gold you ask for'} />}
       {canAsk && kinds.map((kind) => (
-        <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" data-treaty-kind={kind} onClick={() => ask(kind)}>
+        <button key={kind} type="button" className="deal-mode deal-suggest" data-testid="deal-suggest" data-treaty-kind={kind} disabled={asking} onClick={() => { void ask(kind); }}>
           {kinds.length > 1 ? `What would it take? (${treatyLabel(kind)})` : 'What would it take?'}
         </button>
       ))}

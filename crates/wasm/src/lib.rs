@@ -822,55 +822,60 @@ impl Game {
         let from_id = self.check_player(from)?;
         let to_id = self.check_player(to)?;
         let kind = parse_treaty_kind(kind_str)?;
-        let Some(brain) = self.session.brain(to_id) else {
-            return to_json(&DealSuggestionJson {
-                acceptable: false,
-                gold: 0,
-                affordable: false,
-                no_answer: false,
-            });
-        };
-        let ai_view = player_view(&self.session.state, to_id);
-        let from_team = ai_view.team_of(from_id);
-        let max_payer_gold = ai_view
-            .players
-            .iter()
-            .find(|p| p.id == from_id)
-            .map_or(0, |p| p.gold)
-            .max(0);
-        let max_receiver_gold = ai_view.economy.gold.max(0);
-        let payload = match brain.suggest_deal_gold(
-            &ai_view,
-            from_team,
-            kind,
-            max_payer_gold,
-            max_receiver_gold,
-        ) {
-            legatum_ai::DealSuggestion::Accepted { gold, affordable } => DealSuggestionJson {
-                acceptable: true,
-                gold,
-                affordable,
-                no_answer: false,
-            },
-            legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
-                acceptable: false,
-                gold: 0,
-                affordable: false,
-                no_answer: false,
-            },
-            legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
-                acceptable: false,
-                gold: 0,
-                affordable: false,
-                no_answer: true,
-            },
-        };
-        to_json(&payload)
+        to_json(&suggest_deal(&self.session, from_id, to_id, kind))
     }
 }
 
-#[derive(Serialize)]
-struct DealSuggestionJson {
+/// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable.
+/// Reads only `to`'s fogged `PlayerView`; a human `to` gives "not acceptable". Shared by the local
+/// engine and the online host (`deal_quote`), so both give the same answer.
+pub(crate) fn suggest_deal(
+    session: &Session,
+    from_id: PlayerId,
+    to_id: PlayerId,
+    kind: legatum_core::diplomacy::TreatyKind,
+) -> DealSuggestionJson {
+    let Some(brain) = session.brain(to_id) else {
+        return DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+        };
+    };
+    let ai_view = player_view(&session.state, to_id);
+    let from_team = ai_view.team_of(from_id);
+    let max_payer_gold = ai_view
+        .players
+        .iter()
+        .find(|p| p.id == from_id)
+        .map_or(0, |p| p.gold)
+        .max(0);
+    let max_receiver_gold = ai_view.economy.gold.max(0);
+    match brain.suggest_deal_gold(&ai_view, from_team, kind, max_payer_gold, max_receiver_gold) {
+        legatum_ai::DealSuggestion::Accepted { gold, affordable } => DealSuggestionJson {
+            acceptable: true,
+            gold,
+            affordable,
+            no_answer: false,
+        },
+        legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+        },
+        legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: true,
+        },
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct DealSuggestionJson {
     acceptable: bool,
     gold: i32,
     affordable: bool,
