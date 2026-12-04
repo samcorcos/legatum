@@ -862,7 +862,10 @@ fn the_celts_hold_two_vp_while_every_city_has_a_camp_and_lose_them_when_one_is_c
     let g = goals::view(&after, A).unwrap();
     assert_eq!((g.value, g.target, g.done), (1, 2, false));
     // The call waits 10 turns after the last one, so the VP stay lost until then.
-    let called_on = after.player(A).wild_called_turn.expect("the call is recorded");
+    let called_on = after
+        .player(A)
+        .wild_called_turn
+        .expect("the call is recorded");
     let wait = called_on + goals::WILD_COOLDOWN_TURNS - after.turn;
     let errs = validate_orders(&after, A, &[act(Action::CallTheWild)]);
     assert_eq!(errs.len(), 1);
