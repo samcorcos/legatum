@@ -317,6 +317,10 @@ fn aim_at(state: &mut GameState, unit: UnitId, at: Hex) {
 /// hostile left on its tile.
 pub(crate) const TARGET_GONE: &str = "its target was destroyed before it could attack";
 
+/// MoveBlocked reason for an attacker held in place because the only way round the enemies in
+/// front of it leads away from its target (`next_step`). It keeps its order and needs orders.
+pub(crate) const ENEMIES_IN_THE_WAY: &str = "enemies block the way to its target";
+
 /// The enemy an attack order on `at` goes for when its first target is gone: a visible hostile
 /// unit there, military before civilian, then the lowest id (as `units::explicit_attack_target`
 /// picks). None when the tile holds a city (that is an attack on the city) or nothing hostile.
@@ -790,6 +794,9 @@ const BIT_OPEN: u8 = 1 << 5;
 struct RoundRouting {
     flags: BTreeMap<(PlayerId, bool), Vec<u8>>,
     exits: BTreeMap<PlayerId, Vec<i32>>,
+    /// Attackers held this round because the only way round the enemies in front of them
+    /// leads away from their target (`next_step`).
+    held: BTreeSet<UnitId>,
 }
 
 impl RoundRouting {
@@ -989,6 +996,13 @@ fn next_step(
     if u.path_stop_on_block {
         return None;
     }
+    // An attack on a hostile city, or on a unit, never walks away from its target to go round
+    // the enemies in front of it: the unit holds and keeps its order.
+    let attacking = military
+        && (u.attack_target.is_some()
+            || state
+                .city_at(goto)
+                .is_some_and(|c| hostile(state, owner, c.owner)));
     let route = path::route_around_friends_indexed(
         &state.map,
         pos,
@@ -1003,6 +1017,23 @@ fn next_step(
     );
     // A blocked confirmation becomes an ordinary goto, including across save/load.
     state.units.get_mut(&unit).expect("mover").path.clear();
+    let closer = pos.distance(goto);
+    if attacking
+        && route
+            .as_ref()
+            .and_then(|r| r.first())
+            .is_some_and(|step| step.distance(goto) > closer)
+        && pos.neighbors().into_iter().any(|nb| {
+            nb.distance(goto) < closer
+                && state
+                    .map
+                    .index(nb)
+                    .is_some_and(|ni| flags[ni] & BIT_AVOID != 0 && cost(start_idx, ni).is_some())
+        })
+    {
+        routing.held.insert(unit);
+        return None;
+    }
     route
 }
 
@@ -1450,15 +1481,18 @@ fn movement_round(
                 owner: u.owner,
                 at: u.pos,
                 toward: u.path.first().copied().unwrap_or(goto),
-                reason: if u.path_stop_on_block {
+                reason: if routing.held.contains(&id) {
+                    ENEMIES_IN_THE_WAY
+                } else if u.path_stop_on_block {
                     "confirmed route is blocked"
                 } else {
                     "no route to the destination"
                 }
                 .into(),
             });
+            let held = routing.held.contains(&id);
             let u = state.units.get_mut(&id).expect("unit");
-            if u.path_stop_on_block {
+            if u.path_stop_on_block || held {
                 u.needs_orders = true;
             } else {
                 u.goto = None;
@@ -3509,6 +3543,10 @@ mod tests {
 #[cfg(test)]
 #[path = "movement_contention_tests.rs"]
 mod contention_tests;
+
+#[cfg(test)]
+#[path = "attack_detour_tests.rs"]
+mod attack_detour_tests;
 
 #[cfg(test)]
 #[path = "pursuit_tests.rs"]

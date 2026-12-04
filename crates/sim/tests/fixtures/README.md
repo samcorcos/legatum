@@ -10,6 +10,13 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
+## Rules 89: an attack never walks away from its target (2026-12-04)
+
+`LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` kept all three mixed-AI tapes, every fixed-order replay
+hash and every runner digest in `pins.json`: no pinned game hits an attacker whose only way round
+the enemies in front starts with a step away from its target. Only `save_version` moved in the
+current-rule fixtures. The pin tests and all 12 determinism tests passed.
+
 ## Rules 53: Humble the mighty counts the top rival when you lead (2026-11-22)
 
 `LEGATUM_REPIN_THREADS=2 tools/sim/repin.sh` on `claude/review-rules-51` merged with `origin/master`

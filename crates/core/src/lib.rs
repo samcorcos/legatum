@@ -84,7 +84,8 @@ pub mod rules;
 /// 86: The game history records two more series per empire for the post-game report: `EmpireHistory::production` (Production the cities made that turn) and `EmpireHistory::territory` (tiles owned after the turn), both omitted when empty. A series added after a game's record began stays empty for that game rather than restarting the record. No rule changes.
 /// 87: Balance batch (#731): Germany's live goal requires a Ruhr Foundry in every city with at least 4 cities (`GERMANY_GOAL_CITIES = 4`); capturing an Athenian city grants a free technology only if Athens knows a technology the captor lacks, restricted to that pool (`Player::free_techs_pool`); bare non-resource terrain improvements yield +1 with no auto-upgrade or Railways bonus while bonus resources (Wheat, Cattle, Stone, Copper) yield +2 base and +3 upgraded; city upkeep starts past 5 free cities (`CITY_UPKEEP_FREE = 5`) and caps at 5 Gold/city (`CITY_UPKEEP_RATE_CAP = 5`).
 /// 88: The Athenian Lyceum gives +5 Science (was +6); cost (70 Production) and the Library it replaces (+3 Science) are unchanged. Raise the Warbands waits `goals::WILD_COOLDOWN_TURNS` (10) after each call (`Player::wild_called_turn`, optional, omitted when `None`).
-pub const RULES_VERSION: u32 = 88;
+/// 89: An attack on a hostile city or unit never walks away from its target to go round the enemies in front of it: when the only way round starts with a step farther from the target while an enemy holds a closer tile, the attacker holds, keeps its order and needs orders (`MoveBlocked` reason `movement::ENEMIES_IN_THE_WAY`). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 89;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
