@@ -1028,12 +1028,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
         });
       }
-      // An attack never walks away from its target to go round the enemies in front of it.
+      // An attack never walks away from its target to go around the enemies in front of it.
       if (e.reason === ENEMIES_IN_THE_WAY) {
-        const target = e.toward ? location(ctx, e.toward) : 'its target';
+        const place = e.toward ? ctx.place?.(e.toward) : null;
+        const target = !place ? 'its target' : place.includes(' of ') ? `its target, ${place}` : place;
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} held: enemies block the way to ${target}. Needs orders.`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
-          details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'],
+          ...(mine(e.owner) ? { details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'] } : {}),
         });
       }
       // A friend held a tile on the route (core `stayed_reason`): name it, from the viewer's side.
