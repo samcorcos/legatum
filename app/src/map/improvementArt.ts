@@ -47,11 +47,11 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 
 export function missingImprovementArt(): string[] {
   return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
-    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-64`));
+    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 
 function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | null {
-  const key = deviceWidth <= 80 ? `${stem}-64` : stem;
+  const key = deviceWidth <= 80 ? `${stem}-64` : deviceWidth <= 128 ? `${stem}-128` : stem;
   const hit = images.get(key);
   if (hit) return hit.complete && hit.naturalWidth > 0 ? hit : null;
   const url = urls.get(key);
