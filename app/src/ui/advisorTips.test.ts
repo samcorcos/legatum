@@ -370,3 +370,62 @@ describe('situational tips', () => {
     expect(advisorSuggestion(ctx, ['welcome', 'report', 'howToWin'], ['tip:gold'])?.id).not.toBe('tip:gold');
   });
 });
+
+describe('siege tip', () => {
+  /** At war with a rival whose walled city stands 4 tiles from one of your land units. */
+  async function besieging() {
+    const v = await game(40);
+    const r = rival(v), city = mine(v);
+    v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [v.team] }];
+    v.players.forEach((p) => { p.army = 20; });
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    const at = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)!;
+    const walled = { ...city, id: city.id + 500, owner: r.id, name: 'Walledton', pos: at, walls: true, walls_level: 2, walls_breached: false, detail: null };
+    v.cities.push(walled);
+    v.research.known = v.research.known.filter((t) => t !== 'Mathematics');
+    return { v, unit, walled, city };
+  }
+
+  it('points at Mathematics first, then at the Siege button, and stops once a unit has Siege', async () => {
+    const { v, unit, walled } = await besieging();
+    v.research.current = null; v.research.queue = [];
+    const research = strategyTip(v, {})!;
+    expect(research.id).toBe(`tip:siege:${walled.owner}`);
+    expect(research.title).toBe('Research Mathematics to break Walls');
+    expect(research.why).toBe('Walledton has Walls II. Without Siege, your units do half damage to Walls. Mathematics lets you equip units with Siege for full damage.');
+    expect(research.steps[0].target).toEqual({ kind: 'control', name: 'research' });
+    // Already researching it: nothing to say.
+    v.research.current = 'Mathematics';
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    v.research.current = null;
+    v.research.known = [...v.research.known, 'Mathematics'];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    const equip = strategyTip(v, {})!;
+    expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
+      why: 'Walledton has Walls II. Without Siege, your units do half damage to Walls. Siege gives full damage. It uses 1 Iron, and the unit rests this turn.' });
+    expect(equip.steps.map((s) => s.target)).toEqual([{ kind: 'tile', hex: unit.pos }, { kind: 'control', name: 'siege' }]);
+    expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
+    // Ordered this turn, or already equipped: the player knows.
+    expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeSiege', unit: unit.id }])?.id).not.toBe(`tip:siege:${walled.owner}`);
+    unit.siege = true;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+
+  it('names the missing Iron or the trip home, and stays quiet at peace, far away or once the Walls fall', async () => {
+    const { v, unit, walled, city } = await besieging();
+    v.research.known = [...v.research.known, 'Mathematics'];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet.' };
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege' });
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
+    walled.walls_breached = true;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    walled.walls_breached = false;
+    walled.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 12)!;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    walled.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)!;
+    v.diplomacy.relations = [];
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+});

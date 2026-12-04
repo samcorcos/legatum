@@ -1560,8 +1560,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'SiegeBought':
       return line('economy', e.gold > 0
-        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: its attacks on a city ignore enemy Walls`
-        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: its attacks on a city ignore enemy Walls`, {
+        ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: full damage to Walls`
+        : `${unitLabel(ctx, e.unit, e.owner)} equipped Siege: full damage to Walls`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

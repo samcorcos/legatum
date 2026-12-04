@@ -395,7 +395,7 @@ const SIEGE_REACH = ['', 'I', 'II', 'III'];
 
 /** What Siege does for this unit today: its owner's technology sets how high it reaches (core `data::siege_tier`); a rival's is private. The rule itself is `SIEGE_RULE`. An Industrial or later unit has it built in (core `data::built_in_siege`). */
 function siegeNote(view: PlayerView, unit: UnitView): string {
-  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: covers Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))} when it attacks a city.`;
+  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: full damage to Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))}.`;
   const tier = unit.owner === view.me ? siegeTier(view.research.known) : 0;
-  return tier > 1 ? `Siege: covers Walls up to level ${SIEGE_REACH[tier]} when it attacks a city.` : 'Siege: covers Walls up to level I when it attacks a city.';
+  return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
 }

@@ -147,7 +147,7 @@ for (const size of SIZES) test.describe(`wall levels UI ${size.name}`, () => {
     await p.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'guide-walls-levels');
-    const s = guide.locator('.guide-page p', { hasText: 'ignores enemy Walls up to a set level' });
+    const s = guide.locator('.guide-page p', { hasText: 'does full damage to Walls up to a set level' });
     await s.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await shot(page, size, 'guide-siege-levels');
   });

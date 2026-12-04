@@ -5,7 +5,9 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq } from '../hex';
-import { attacksInMelee, buildingStatsFor, itemKey, itemName, sameItem, UNIT_STATS } from '../data';
+import { attacksInMelee, buildingStatsFor, builtInSiege, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { siegeTier } from '../combat';
+import { fixClause } from '../resources';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer } from '../empires';
 import { ownerName } from '../barbarians';
@@ -20,7 +22,7 @@ import { freeGold } from '../deals';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, offer: 1, garrison: 25, defender: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, offer: 1, garrison: 25, defender: 20, siege: 25, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -107,6 +109,72 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
       { instruction: canHealHere ? city ? `Use Heal, or move toward ${city.name}.` : 'Use Heal or move into your territory.'
         : city ? touch ? `Tap ${city.name}, then tap it again to move there.` : `Right-click ${city.name} to move there.` : 'Move into your territory to heal.',
         target: canHealHere ? { kind: 'control', name: 'heal' } : city ? tile(city.pos) : null }] };
+}
+
+/** A walled enemy city this close to one of your land units, or to one of your cities, is a siege you are facing. */
+export const SIEGE_TIP_RANGE = 8;
+const landMilitary = (u: UnitView) => u.military && u.kind !== 'Scout' && unitClass(u.kind) !== 'Air';
+const hasSiege = (u: UnitView) => !!u.siege || builtInSiege(u.kind);
+
+/**
+ * At war beside a walled enemy city with no unit that can break Walls (rules, combat "Breakable Walls"): units without
+ * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, using 1
+ * Iron, and is easy to miss because it sits under the unit's Improve section. The tip names the step that is missing:
+ * Mathematics, a unit to equip, Iron, or a unit back in your territory.
+ */
+function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+  const mine = v.units.filter((u) => u.owner === v.me && landMilitary(u) && u.hp > 0);
+  if (!mine.length) return null;
+  const cities = ownCities(v);
+  const walled = v.cities.filter((c) => c.walls && !c.walls_breached && c.owner !== v.me && rivalTeam(v, c.owner) && atWar(v, c.owner)
+    && (mine.some((u) => distance(u.pos, c.pos) <= SIEGE_TIP_RANGE) || cities.some((own) => distance(own.pos, c.pos) <= SIEGE_TIP_RANGE)));
+  // Nearest walled city to your army first.
+  const near = (c: CityView) => Math.min(...mine.map((u) => distance(u.pos, c.pos)));
+  const target = [...walled].sort((a, b) => near(a) - near(b) || a.id - b.id)[0];
+  if (!target) return null;
+  // A unit that already breaks Walls, or one ordered to equip Siege this turn, means the player knows.
+  if (mine.some(hasSiege) || orders.some((o) => o.type === 'UpgradeSiege')) return null;
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  const level = wallLevelLabel(target.walls_level ?? 1);
+  const halved = `${target.name} has Walls ${level}. Without Siege, your units do half damage to Walls.`;
+  const key = `siege:${target.owner}`;
+  if (siegeTier(v.research.known) === 0) {
+    if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics')) return null;
+    const open = v.research.available.some((t) => t.tech === 'Mathematics');
+    return { key, kind: 'siege', title: `Research ${TECH_NAME.Mathematics} to break Walls`,
+      why: `${halved} ${TECH_NAME.Mathematics} lets you equip units with Siege for full damage.`,
+      steps: open
+        ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
+          { instruction: `${click(touch)} ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
+        : [{ instruction: `${click(touch)} Research and plan a path to ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'research' } }] };
+  }
+  const byDistance = [...mine].sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
+  const ready = byDistance.find((u) => u.siege_offer && !u.siege_offer.blocker);
+  if (ready) {
+    const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
+    return { key, kind: 'siege', title: 'Equip Siege to break Walls',
+      why: `${halved} Siege gives full damage. It uses 1 Iron, and the unit rests this turn.`,
+      current: selection?.kind === 'unit' && selection.id === ready.id ? 1 : 0,
+      steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
+        { instruction: `${click(touch)} Siege under Improve.`, target: { kind: 'control', name: 'siege' } }] };
+  }
+  const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
+  if (blockers.some((b) => b.includes('Iron'))) {
+    return { key, kind: 'siege', title: 'Get Iron to equip Siege',
+      why: `${halved} Each unit needs 1 spare Iron to equip Siege.`,
+      steps: [{ instruction: fixClause('Iron', (v.supply?.find((s) => s.resource === 'Iron')?.supplied.total ?? 0) > 0, faction), target: null }] };
+  }
+  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory'));
+  const home = outside && nearest(cities, outside.pos);
+  if (outside && home) {
+    const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
+    return { key, kind: 'siege', title: 'Equip Siege at home',
+      why: `${halved} Siege is equipped in your own territory, then the unit keeps it.`,
+      current: selection?.kind === 'unit' && selection.id === outside.id ? 1 : 0,
+      steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(outside.pos) },
+        { instruction: touch ? `Tap ${home.name}, then tap it again to move there.` : `Right-click ${home.name} to move there.`, target: tile(home.pos) }] };
+  }
+  return null;
 }
 
 function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
@@ -323,7 +391,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
-  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
+  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), buyTip(view, touch, selection, orders), goldTip(view, touch, selection)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
