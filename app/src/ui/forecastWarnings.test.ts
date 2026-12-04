@@ -444,7 +444,7 @@ describe('wallsLine', () => {
   it('an Industrial unit says its Siege is built in, in core\'s words (designer, 2026-10-28)', () => {
     const builtIn = { walls: { tier: 1, covered: 4, percent: 100, built_in: true } } as unknown as BattleForecast;
     expect(wallsLine(builtIn, 'Athens', 'Rifleman', 0, 36)).toEqual({ text: "Walls I: built-in Siege does full damage to Athens's Walls.", tone: 'good' });
-    expect(BUILT_IN_SIEGE_NOTE).toBe('covers Walls through level IV in the Industrial era, one more level in each later era');
+    expect(BUILT_IN_SIEGE_NOTE).toBe('does full damage to Walls up to level IV in the Industrial era, one more level in each later era');
   });
 });
 

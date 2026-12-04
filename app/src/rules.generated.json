@@ -10486,7 +10486,7 @@
   "siege": {
     "baseGold": 0,
     "builtInEra": 4,
-    "builtInNote": "covers Walls through level IV in the Industrial era, one more level in each later era",
+    "builtInNote": "does full damage to Walls up to level IV in the Industrial era, one more level in each later era",
     "usesIron": true
   },
   "signalFreeTechs": 3,
