@@ -65,5 +65,5 @@ export function shotBlockReason(view: PlayerView, from: Hex, to: Hex, kind?: Uni
   if (ownUnwalledCity) options.push(`build Walls in ${ownUnwalledCity.name}`);
   const remedy = `${options.slice(0, -1).join(', ')}${options.length > 2 ? ',' : ''} or ${options[options.length - 1]}.`;
   const place = placeName(view, at, Infinity);
-  return `This unit can't shoot past the ${terrain} ${place ? place.includes(' of ') ? place : `at ${place}` : 'on this tile'}. ${remedy}`;
+  return `This unit can't shoot past the ${terrain} ${place ? place.includes(' of ') ? place : `at ${place}` : 'in the way'}. ${remedy}`;
 }
