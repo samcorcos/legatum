@@ -54,6 +54,8 @@ Built by a city on a resource tile (`itemIcon` resolves `improvement-<kind>`); t
 | `improvement-pasture.svg` | A post-and-rail fence with pointed posts. |
 | `improvement-quarry.svg` | A stepped rock face cut into terraces, with a squared block lying beside it. |
 | `improvement-mine.svg` | A hill with a timbered arched adit cut into it. |
+| `improvement-lumbermill.svg` | A toothed circular saw blade rising above a timber sawmill bench. |
+| `improvement-aquaculture.svg` | A fish silhouette swimming over two wave bands. |
 
 ## Buildings
 Every tier of a family has its own drawing that keeps one cue of the base building (the Library family is the tools of learning: scroll, mortarboard, microscope; the Granary family is storing and milling grain).
