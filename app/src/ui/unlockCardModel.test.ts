@@ -126,6 +126,12 @@ describe('effect hovercard', () => {
     expect(irrigation.h.icon).toBe('yield-food');
     expect(irrigation.h.why).toMatch(/[Ee]very city/);
   });
+
+  it('the Siege line on a tech card says what Siege does', () => {
+    const siege = hovers([], 'Machinery').find((x) => /^Siege covers Walls/.test(x.e.label))!;
+    if (siege.h.type !== 'effect') throw new Error('not an effect');
+    expect(siege.h.why).toBe('Without Siege, attacks do half damage to Walls. Units with Siege now do full damage to Walls up to this level.');
+  });
 });
 
 describe('every unlock sells itself', () => {

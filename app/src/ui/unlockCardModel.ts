@@ -216,6 +216,7 @@ export function parseUpgradeDetail(text: string): { from: string; to: string; fr
 const EFFECT_WHY: [RegExp, string][] = [
   [/^\+(\d+) (Food|Production|Gold|Science) in every city/, 'Every city you own gets it at once, however many you have: it rewards a wide empire.'],
   [/claims its best (?:available ring-2 tile|tile 2 tiles out)/, 'Existing cities gain a tile now; later cities gain one when founded.'],
+  [/^Siege covers Walls up to level/, 'Without Siege, attacks do half damage to Walls. Units with Siege now do full damage to Walls up to this level.'],
   [/Upgrade Gold costs/, 'Every unit upgrade costs less Gold, so an old army modernises cheaply.'],
   [/Units that start a turn on a road get/, 'Armies on roads cover much more ground each turn.'],
   [/Each (.+) gains \+(\d+)/, 'A bigger yield from a building you already have: no new construction.'],
