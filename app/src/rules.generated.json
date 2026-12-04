@@ -21806,6 +21806,7 @@
   },
   "wallsBaseHp": 100,
   "wallsHpPerLevel": 50,
+  "wildCooldownTurns": 10,
   "woundImmunity": {
     "Athens": [],
     "Aztecs": [],

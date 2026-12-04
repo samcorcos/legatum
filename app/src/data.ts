@@ -666,9 +666,9 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
     name: 'Raise the Warbands', live: goalLive('Celts'), icon: 'ui-camp', action: 'Raise the Warbands',
     rule: () => 'Raise the Warbands to keep a warband camp in the territory of every city you own',
     ask: () => 'Keep a warband camp in the territory of each of your cities',
-    detail: () => `Raise a warband camp in the territory of each Celtic city. You can do it again 10 turns later. Barbarians don't attack the Celts, so the camps raid your rivals only. You hold the VP while every city has one`,
+    detail: () => `Raise a warband camp in the territory of each Celtic city. You can do it again ${RULES.wildCooldownTurns} turns later. Barbarians don't attack the Celts, so the camps raid your rivals only. You hold the VP while every city has one`,
     sheet: () => `Keep a warband camp in the territory of every city you own to hold ${goalVp('Celts')} VP`,
-    liveNote: 'You lose the VP in any turn a city has no warband camp, and regain it when every city has one again. After you raise the warbands, you wait 10 turns to raise them again',
+    liveNote: `You lose the VP in any turn a city has no warband camp, and regain it when every city has one again. After you raise the warbands, you wait ${RULES.wildCooldownTurns} turns to raise them again`,
   },
   Mongols: {
     name: 'The Yam Network', live: goalLive('Mongols'), held: goalHeld('Mongols'), heldItem: 'the Yam Relay Station', icon: 'building-yamrelaystation',
