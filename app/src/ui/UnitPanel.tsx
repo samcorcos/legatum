@@ -55,7 +55,7 @@ import { RankMark } from './RankMark';
 /** The Disband tooltip: the Gold a turn the engine says this unit's upkeep frees. */
 export function disbandTip(saves: number | undefined): string {
   if (saves === undefined) return 'Remove this unit permanently.';
-  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep, so no Gold is saved.';
+  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep.';
 }
 
 export const siegeCityHint = (bonus: number) => `+${bonus} ranged strength against city health. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. Ranged fire cannot capture.`;

@@ -77,7 +77,7 @@ it('says how much Gold a turn disbanding saves, from the engine', async () => {
   expect(own.length).toBeGreaterThan(0);
   expect(own.every((u) => u.disband_saves === 0)).toBe(true);
   expect(view.units.filter((u) => u.owner !== view.me).every((u) => u.disband_saves === undefined)).toBe(true);
-  expect(disbandTip(0)).toBe('Remove this unit permanently. It costs no upkeep, so no Gold is saved.');
+  expect(disbandTip(0)).toBe('Remove this unit permanently. It costs no upkeep.');
   expect(disbandTip(3)).toBe('Remove this unit permanently. Saves 3 Gold a turn.');
   expect(disbandTip(undefined)).toBe('Remove this unit permanently.');
 });
