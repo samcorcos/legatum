@@ -14,7 +14,7 @@ import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from '
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
-import { drawGroundFeature, groundTexture, GROUND_KINDS, type GroundKind } from './groundTerrain';
+import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -257,6 +257,29 @@ interface Wall {
   building: boolean;
 }
 
+const IMP_NONE = 0;
+const IMP_FARM = 1;
+const IMP_IRRIGATED = 2;
+const IMP_PASTURE = 3;
+const IMP_LUMBER = 4;
+
+const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
+  [IMP_FARM, 'farm'],
+  [IMP_IRRIGATED, 'irrigated-farm'],
+  [IMP_PASTURE, 'pasture'],
+];
+
+/** Compact per-tile improvement ground code baked into TerrainCache chunks (0 = none). */
+export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
+  if (!t.explored || !t.improvement || t.improvement.pillaged) return IMP_NONE;
+  switch (t.improvement.kind) {
+    case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
+    case 'Pasture': return IMP_PASTURE;
+    case 'LumberMill': return IMP_LUMBER;
+    default: return IMP_NONE;
+  }
+}
+
 export class TerrainCache {
   readonly w: number;
   readonly h: number;
@@ -278,6 +301,8 @@ export class TerrainCache {
   private wallAt = new Map<number, Wall>();
   /** Each empire's current era, 0-based (public): a city is painted in its owner's era. */
   private ownerEra = new Map<number, number>();
+  /** Per-tile improvement ground code (0=none, 1=farm, 2=irrigated-farm, 3=pasture, 4=lumber-mill) baked into chunks. */
+  private impGround: Uint8Array;
   private artEpoch = 0;
   private chunks = new Map<string, Chunk>();
   /** Multiplier on the forest, hill and mountain art (sprites and region wash): 1, or `ART_FADE` under a lens that paints its own tint and icons. */
@@ -350,6 +375,7 @@ export class TerrainCache {
     this.style = style;
     this.dpr = dpr;
     this.sig = new Int32Array(this.w * this.h).fill(-1);
+    this.impGround = new Uint8Array(this.w * this.h);
     this.bounds = {
       minX: -HEX_W / 2,
       minY: -HEX_SIZE,
@@ -430,9 +456,12 @@ export class TerrainCache {
       const nextWall = wallAt.get(i);
       const ring = nextWall?.ring ?? -1;
       const constantinople = Boolean(nextWall?.constantinople);
-      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople)) continue;
+      const imp = improvementGroundCode(t);
+      const prevImp = this.impGround ? this.impGround[i] : 0;
+      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && imp === prevImp) continue;
       if (landChanged(this.sig[i], s)) land = true;
       this.sig[i] = s;
+      if (this.impGround) this.impGround[i] = imp;
       dirty = true;
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
@@ -1358,6 +1387,65 @@ export class TerrainCache {
         lg.globalAlpha = 0.9 * this.artFade;
         lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
       }
+      // Painted improvement ground (farmland, irrigated valleys, grazed pastures) baked into chunks
+      // at near/normal zoom; far tier stays a clean glyph view.
+      if (!isFar(HEX_SIZE * zoom) && this.impGround.length) {
+        const rg = ctx2d(sc.rock);
+        const discR = HEX_SIZE * 1.15;
+        for (const [code, kind] of IMP_GROUND_LAYERS) {
+          const texture = improvementGroundTexture(kind);
+          if (!texture) continue;
+          let any = false;
+          for (const i of tiles) {
+            if (this.impGround[i] === code) { any = true; break; }
+          }
+          if (!any) continue;
+          // 1. Soft radial union mask on sc.rock: adjacent matching hexes sum smoothly to 1.0 across
+          //    shared edges while outer edges feather softly into open terrain (no hard outlines or pale rings).
+          rg.setTransform(1, 0, 0, 1, 0, 0);
+          rg.globalAlpha = 1;
+          rg.globalCompositeOperation = 'source-over';
+          rg.clearRect(0, 0, CHUNK, CHUNK);
+          rg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          for (const i of tiles) {
+            if (this.impGround[i] !== code) continue;
+            const cx = centerX(i, this.w);
+            const cy = centerY(i, this.w);
+            const grad = rg.createRadialGradient(cx, cy, discR * 0.56, cx, cy, discR);
+            grad.addColorStop(0, 'rgba(0,0,0,1)');
+            grad.addColorStop(0.55, 'rgba(0,0,0,0.58)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            rg.fillStyle = grad;
+            rg.beginPath();
+            rg.arc(cx, cy, discR, 0, Math.PI * 2);
+            rg.fill();
+          }
+          rg.globalCompositeOperation = 'destination-in';
+          this.drawSoft(rg, this.soft!.groundExtent, x0, y0, cw);
+
+          // 2. World-space tiled painted watercolor texture cut to the soft union mask.
+          gg.setTransform(1, 0, 0, 1, 0, 0);
+          gg.globalAlpha = 1;
+          gg.globalCompositeOperation = 'source-over';
+          gg.clearRect(0, 0, CHUNK, CHUNK);
+          gg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+          const pattern = this.pattern(gg, `imp:${kind}`, () => texture);
+          if (!pattern) continue;
+          if (typeof DOMMatrix !== 'undefined' && typeof pattern.setTransform === 'function') {
+            pattern.setTransform(new DOMMatrix().scale(0.42));
+          }
+          gg.fillStyle = pattern;
+          gg.fillRect(x0, y0, cw, cw);
+          gg.setTransform(1, 0, 0, 1, 0, 0);
+          gg.globalCompositeOperation = 'destination-in';
+          gg.drawImage(sc.rock as CanvasImageSource, 0, 0);
+
+          lg.setTransform(1, 0, 0, 1, 0, 0);
+          lg.globalCompositeOperation = 'source-over';
+          lg.globalAlpha = 0.86 * this.artFade;
+          lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
+        }
+      }
       lg.globalAlpha = 1;
       lg.setTransform(1, 0, 0, 1, 0, 0);
       if (this.soft!.under) {
@@ -2006,6 +2094,13 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
       const tr = forest.trees[k];
+      if (this.impGround[tr.tile] === IMP_LUMBER) {
+        const dx = tr.x - centerX(tr.tile, this.w);
+        const dy = tr.y - centerY(tr.tile, this.w);
+        const ang = Math.atan2(dy, dx);
+        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + tr.tile * 1.7));
+        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      }
       drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
     }
     g.restore();
@@ -2031,6 +2126,13 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
       const e = plan.elems[k];
+      if (e.kind === 'Forest' && this.impGround[e.tile] === IMP_LUMBER) {
+        const dx = e.x - centerX(e.tile, this.w);
+        const dy = e.y - centerY(e.tile, this.w);
+        const ang = Math.atan2(dy, dx);
+        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + e.tile * 1.7));
+        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      }
       const t = this.tiles[e.tile];
       drawOrganicSprite(g, e.kind, e.sprite, far, e.x, e.y, side * e.scale, s, (t.visible ? 1 : S.fog.glyph) * this.artFade);
     }

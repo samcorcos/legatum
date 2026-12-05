@@ -10,11 +10,11 @@ import { siegeTier } from '../combat';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
-import { empireOfPlayer } from '../empires';
+import { empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { ownerName } from '../barbarians';
-import { atWar, isThreat } from '../diplomacy';
+import { atWar, isThreat, relationWith } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, Resource, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, Resource, TeamId, TeamStanding, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -23,7 +23,7 @@ import { freeGold } from '../deals';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, support: 0 } as const;
+export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -393,6 +393,71 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   return null;
 }
 
+const teamArmy = (v: PlayerView, team: TeamId) => v.players.filter((p) => p.alive && p.team === team).reduce((n, p) => n + (p.army ?? 0), 0);
+const teamsAtWar = (v: PlayerView, a: TeamId, b: TeamId) => !!v.diplomacy?.relations.some((r) => ((r.a === a && r.b === b) || (r.a === b && r.b === a)) && r.state === 'War');
+/** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
+const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
+  orders.some((o) => (o.type === 'ProposeTreaty' && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
+    || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team))
+  || (v.diplomacy?.proposals ?? []).some((p) => (p.from === v.team && p.to === team) || (p.from === team && p.to === v.team));
+/** The race leader other than your team, once it holds half its VP target (the public VP track). An empire you
+ * haven't met stays unnamed, as in the Victory race, so it gives no reason here. */
+function raceLeader(v: PlayerView): TeamStanding | null {
+  const lead = v.standings.filter((s) => s.team !== v.team && isTeamAlive(v, s.team))
+    .sort((a, b) => b.vp * a.target - a.vp * b.target)[0];
+  return lead && lead.vp * 2 >= lead.target && !unmetTeam(v, lead.team) ? lead : null;
+}
+// "Race leader: Mongols" reads right for singular and plural empire names alike.
+const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v, s.team)}, ${s.vp} of ${s.target} VP.`;
+// One step, as the deals lesson: the card hides while Diplomacy is open, so a second step there would never show.
+const diplomacyStep = (touch: boolean, team: TeamId, name: string, then: string): AdvisorStep[] => [
+  { instruction: touch ? `Open Diplomacy from the menu and tap ${name}, then ${then}.` : `Click ${name} in the rivals list, then ${then}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } }];
+
+/** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
+function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Peace'
+    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to));
+  if (!offer) return null;
+  const name = empireTitle(v, offer.to);
+  const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
+  const leader = raceLeader(v);
+  const why = theirs > mine
+    ? `Army points: ${name} ${theirs}, you ${mine}. Peace keeps your cities safe while you rebuild.`
+    : leader && leader.team !== offer.to
+      ? `${leads(v, leader)} Peace with ${name} frees your army to stop ${empireTitle(v, leader.team)}.`
+      : `Peace with ${name} frees your army and lets your cities grow.`;
+  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why, steps: diplomacyStep(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Peace`) };
+}
+
+/** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
+function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
+    && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to));
+  if (!offer) return null;
+  const name = empireTitle(v, offer.to);
+  const leader = raceLeader(v);
+  const why = leader && leader.team !== offer.to
+    ? `${leads(v, leader)} Ally with ${name} so you can stop ${empireTitle(v, leader.team)} together.`
+    : `Allies defend each other at once. ${name} would help you if you are attacked.`;
+  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why, steps: diplomacyStep(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Alliance`) };
+}
+
+/** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
+function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const leader = raceLeader(v);
+  if (!leader) return null;
+  for (const o of plan ?? []) {
+    if (o.type !== 'GiveGold') continue;
+    const team = v.players.find((p) => p.id === o.to && p.alive)?.team;
+    if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
+    const name = empireTitle(v, team);
+    return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
+      why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting ${empireTitle(v, leader.team)}.`,
+      steps: diplomacyStep(touch, team, name, `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`) };
+  }
+  return null;
+}
+
 /** Byzantium: a rival city it can buy now with the Gold it has (core `buy_city`), cheapest first. */
 function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   if (queuedBuy(orders)) return null;
@@ -435,7 +500,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
-  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan), allyTip(view, touch, orders, plan), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };

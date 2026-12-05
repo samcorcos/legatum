@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest';
+import { IMPROVEMENT_GROUND_KINDS } from './groundTerrain';
+import { improvementGroundCode, TerrainCache } from './terrain';
+import type { TileView } from '../types';
+
+function tile(overrides: Partial<TileView> = {}): TileView {
+  return {
+    explored: true,
+    visible: true,
+    terrain: 'Grassland',
+    ruin: false,
+    owner: 0,
+    ...overrides,
+  };
+}
+
+describe('TerrainCache painted improvement ground', () => {
+  it('lists the painted ground texture kinds for contiguous land improvements', () => {
+    expect(IMPROVEMENT_GROUND_KINDS).toEqual(['farm', 'irrigated-farm', 'pasture']);
+  });
+
+  it('classifies explored standing improvements into distinct ground codes and ignores pillaged/unexplored tiles', () => {
+    const none = improvementGroundCode(tile());
+    const farm = improvementGroundCode(tile({ improvement: { kind: 'Farm', upgraded: false } }));
+    const irrigated = improvementGroundCode(tile({ improvement: { kind: 'Farm', upgraded: true } }));
+    const pasture = improvementGroundCode(tile({ improvement: { kind: 'Pasture', upgraded: false } }));
+    const ranch = improvementGroundCode(tile({ improvement: { kind: 'Pasture', upgraded: true } }));
+    const mill = improvementGroundCode(tile({ terrain: 'Forest', improvement: { kind: 'LumberMill', upgraded: false } }));
+
+    expect(none).toBe(0);
+    expect(new Set([farm, irrigated, pasture, mill]).size).toBe(4);
+    expect(ranch).toBe(pasture);
+
+    // Pillaged or unexplored improvements never paint a thriving ground patch or clear a glade.
+    expect(improvementGroundCode(tile({ improvement: { kind: 'Farm', upgraded: true, pillaged: true } }))).toBe(0);
+    expect(improvementGroundCode(tile({ explored: false, improvement: { kind: 'Farm', upgraded: false } }))).toBe(0);
+    expect(improvementGroundCode(tile({ terrain: 'Forest', improvement: { kind: 'LumberMill', upgraded: false, pillaged: true } }))).toBe(0);
+  });
+
+  it('invalidates TerrainCache chunks when a tile builds, upgrades, or loses an improvement', () => {
+    const staleNear = vi.fn();
+    const cache = {
+      w: 2,
+      h: 2,
+      organic: false,
+      tiles: [] as TileView[],
+      cityAt: new Map(),
+      wallAt: new Map(),
+      ownerEra: new Map(),
+      sig: new Int32Array(4),
+      impGround: new Uint8Array(4),
+      hold: { towns: new Set<number>(), walls: new Set<number>(), pop: new Map(), era: new Map(), owner: new Map(), sig: '' },
+      cancelJob: vi.fn(),
+      rebuildRelief: vi.fn(),
+      rebuildFields: vi.fn(),
+      staleNear,
+    };
+    const makeView = (imp?: TileView['improvement']) => ({
+      width: 2,
+      height: 2,
+      me: 0,
+      players: [{ id: 0, faction: 'Athens', era: 0 }],
+      tiles: [tile({ improvement: imp ?? null }), tile(), tile(), tile()],
+      cities: [],
+    });
+
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView() as never);
+    staleNear.mockClear();
+
+    // Building a Farm dirties the chunk.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Farm', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(1);
+
+    // Unchanged state does not dirty the chunk.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Farm', upgraded: false }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(1);
+
+    // Upgrading to Irrigated Farm dirties the chunk.
+    TerrainCache.prototype.update.call(cache as unknown as TerrainCache, makeView({ kind: 'Farm', upgraded: true }) as never);
+    expect(staleNear).toHaveBeenCalledTimes(2);
+  });
+});
