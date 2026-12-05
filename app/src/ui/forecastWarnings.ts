@@ -95,9 +95,8 @@ export function occupationTileLine(view: PlayerView, unit: UnitView): string | n
  */
 export function attackerRisk(f: BattleForecast, unitName: string): string | null {
   if (f.ranged) return null;
-  const worst = damage(f.defender_strength.total, f.attacker_strength.total, 120);
-  if (f.loss_chance <= 0 && worst < f.attacker_hp) return null;
-  return `Your ${unitName} could be destroyed (${f.loss_chance > 0 ? `${f.loss_chance}%` : 'under 1%'} chance).`;
+  if (f.loss_chance <= 0) return null;
+  return `Your ${unitName} will be destroyed.`;
 }
 
 /**
@@ -108,10 +107,10 @@ export function attackerRisk(f: BattleForecast, unitName: string): string | null
 export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName: string, fire?: number): { text: string; details: string; deadly: boolean } | null {
   const cs = f.city_strike;
   if (!cs) return null;
-  const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 120) >= f.attacker_hp;
+  const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
-    text: `${cityName} will fire back: about −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', and it could destroy it' : ''}. It fires at the weakest unit in range.`,
-    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; rolls 80–120%, before movement, separate from the attack above.`,
+    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the weakest unit in range.`,
+    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
     deadly,
   };
 }
@@ -192,8 +191,8 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     rows.push({ key: 'garrison', label: `${garrisonName ?? 'Garrison'} garrison`, hp: g.hp, after: g.hp_after, ...(g.destroyed_chance > 0 ? { note: g.destroyed_chance >= 100 ? 'destroyed' : `${g.destroyed_chance}% destroyed` } : {}) });
   }
   const left = g && g.hp_after > 0
-    ? `its ${garrisonName ?? 'garrison'} survives with about ${g.hp_after} health`
-    : a.city_hp_after > 0 ? `${cityName} keeps about ${a.city_hp_after} health` : '';
+    ? `its ${garrisonName ?? 'garrison'} survives with ${g.hp_after} health`
+    : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {

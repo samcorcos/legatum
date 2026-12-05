@@ -79,34 +79,27 @@ export function forecastHeadline(p: {
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
-  // A walled city's loss names its Walls: "Berlin's Walls about 9" (and its health, once a hit gets past them).
-  const theirs = walls > 0 ? `${target} loses about ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
+  // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
+  const theirs = walls > 0 ? `${target} loses ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
   const detail = walls > 0
     ? p.youLose > theyTotal
-      ? `You take more damage: you lose about ${p.youLose} health, ${theirs}.`
-      : `You deal more damage: ${theirs}; you lose about ${p.youLose} health.`
+      ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
+      : `You deal more damage: ${theirs}; you lose ${p.youLose} health.`
     : p.youLose <= 0
-    ? `You deal more damage: ${target} loses about ${p.theyLose} health, you none.`
+    ? `You deal more damage: ${target} loses ${p.theyLose} health, you none.`
     : p.youLose > p.theyLose
-      ? `You take more damage: you lose about ${p.youLose} health, ${target} about ${p.theyLose}.`
+      ? `You take more damage: you lose ${p.youLose} health, ${target} ${p.theyLose}.`
       : p.theyLose > p.youLose
-        ? `You deal more damage: ${target} loses about ${p.theyLose} health, you about ${p.youLose}.`
-        : `An even trade: you each lose about ${p.youLose} health.`;
-  // Outcome words follow fixed thresholds, the same for a win and a loss: 100% "will", 60%+ "will likely".
-  if (p.loss >= 40 && p.loss >= p.win) {
-    // An average HP left would read as surviving beside a likely loss: the loss line gives only what the target takes.
-    const lossDetail = p.youLose > p.theyLose ? `${target[0].toUpperCase()}${target.slice(1)} loses only about ${p.theyLose} health.` : detail;
-    const title = p.loss >= 100 ? `Your ${p.unitLabel} will be destroyed` : p.loss >= 60 ? `Your ${p.unitLabel} will likely be destroyed` : `Your ${p.unitLabel} could be destroyed`;
-    return { kind: 'loss', tone: 'bad', tradeTone, detail: lossDetail, title };
+        ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
+        : `An even trade: you each lose ${p.youLose} health.`;
+  // Combat has no roll (rules 98): each chance is 0 or 100, so the outcome is certain.
+  if (p.loss >= 100 && p.win < 100) {
+    // The loss line gives only what the target takes: an HP left would read as surviving.
+    const lossDetail = p.youLose > p.theyLose ? `${target[0].toUpperCase()}${target.slice(1)} loses only ${p.theyLose} health.` : detail;
+    return { kind: 'loss', tone: 'bad', tradeTone, detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
   if (p.win >= 100) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will ${action}` };
-  if (p.win >= 60) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will likely ${action}` };
-  if (p.win >= 40) return { kind: 'win', tone: 'good', tradeTone, detail, title: `Good chance to ${action}` };
-  if (p.win >= 20) return { kind: 'win', tone: 'even', tradeTone, detail, title: `Some chance to ${action}` };
-  if (p.win > 0) return { kind: 'win', tone: 'even', tradeTone, detail, title: `Small chance to ${action}` };
-  const title = p.cityName && /capture|0 health/.test(p.winLabel)
-    ? `${p.cityName} holds this turn`
-    : p.loss > 0 ? 'Both units will likely survive' : 'Both units survive';
+  const title = p.cityName && /capture|0 health/.test(p.winLabel) ? `${p.cityName} holds this turn` : 'Both units survive';
   return { kind: 'survive', tone: 'even', tradeTone, detail, title };
 }
 
@@ -146,9 +139,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const dealt = fire?.dealt ?? f.expected_damage_to_defender;
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
   const risk = fire
-    ? fire.canDie ? `Your ${unitLabel} could be destroyed (${fire.loss > 0 ? `${fire.loss}%` : 'under 1%'} chance, city fire included).` : null
+    ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
     : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} could be destroyed (${loss}% chance, counterattack split ${attackers} ways).` : null
+      ? loss > 0 ? `Your ${unitLabel} will be destroyed (counterattack split ${attackers} ways).` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
@@ -182,7 +175,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: you take about −${sharedCounter} instead of −${fullCounter}.` : null,
+    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: you take −${sharedCounter} instead of −${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
@@ -247,10 +240,10 @@ export function FortifyLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   const pointer = m.win === 0 && !!m.aftermath;
   return (
     <div className="forecast-shield forecast-fortify" data-testid="forecast-fortify">
-      The odds assume the {m.defName} stays fortified (+{fortify.bonus} strength).
+      This assumes the {m.defName} stays fortified (+{fortify.bonus} strength).
       {fires && (pointer
-        ? ` Firing loses it: chance above.`
-        : ` If it fires first, it loses that bonus: then you have a ${fortify.win}% chance to destroy it.`)}
+        ? ` Firing loses it: see above.`
+        : fortify.win >= 100 ? ` If it fires first, it loses that bonus, and then you destroy it.` : ` If it fires first, it loses that bonus.`)}
     </div>
   );
 }
@@ -261,21 +254,6 @@ export function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof
     && !view.rule_experiments?.faction_rules_off?.includes('sparta_kill_heal')
     && unitClass(unit.kind) === 'Melee'
     && !!m.defUnit?.military && !(m.city && m.city.hp > 0);
-}
-
-/** The two chances, in words. When neither side can be destroyed the headline already says so, and a row of 0% only confuses. */
-function OddsRow({ m }: { m: ReturnType<typeof forecastModel> }) {
-  if (m.win === 0 && m.loss === 0) return null;
-  return (
-    <div className="forecast-odds">
-      <div>
-        <b className="good">{m.win}%</b> chance to {winAction(m.winLabel, m.defName, m.city?.name ?? null)}
-      </div>
-      <div>
-        <b className={m.loss > 0 ? 'bad' : ''}>{m.loss}%</b> chance to lose your {m.unitLabel}
-      </div>
-    </div>
-  );
 }
 
 /** Civ-style combat preview shown when hovering an enemy with a military unit selected. */
@@ -377,12 +355,11 @@ export function ForecastCard({
       {m.counterText && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{m.counterText}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
       {fire && city && strike && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">
-        City fire: {city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, about −{fire.fire} health to your {m.unitLabel}{strike.deadly ? ', and it could destroy it' : ''}. <span className="forecast-included">Included in your unit’s health loss above.</span>
+        City fire: {city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{fire.fire} health to your {m.unitLabel}{strike.deadly ? ', which destroys it' : ''}. <span className="forecast-included">Included in your unit’s health loss above.</span>
       </div>}
       {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
       {bowNote && <div className="forecast-shield forecast-bow-note" data-testid="forecast-shot-why">{bowNote}</div>}
       {m.risk && <div className="forecast-risk bad" role="alert">{m.risk}</div>}
-      <OddsRow m={m} />
       <FortifyLine m={m} />
       <div className="forecast-bd">
         <BreakdownTable b={f.attacker_strength} title="Your strength" />
@@ -426,12 +403,8 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
       </div>
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
-      {(m.win > 0 || m.loss > 0) && <div className="forecast-summary-line muted">
-        <span><b className="good">{m.win}%</b> chance to {winAction(m.winLabel, m.defName, m.city?.name ?? null)}</span>
-        <span><b className={m.loss > 0 ? 'bad' : ''}>{m.loss}%</b> chance to lose your {m.unitLabel}</span>
-      </div>}
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
-      {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">The odds assume the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
+      {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view)!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view)!.capture}</div>}
       {m.city && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !(view.players.find((p) => p.id === unit.owner)?.faction === 'Celts' && m.city.founder !== unit.owner) && captureUpkeepForecast(view) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
       {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
@@ -439,7 +412,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
       {m.city && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
-      {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, about −{m.fire.fire} health</div>}
+      {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
     </div>
   );

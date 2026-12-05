@@ -452,7 +452,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
     players: [e.attacker_owner, d.owner],
     details: [
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-      `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). The target couldn't hit back.`,
+      `Dealt ${e.damage_to_defender} damage. The target couldn't hit back.`,
       CITY_STRIKE_RULE,
     ],
     weight: mine(e.attacker_owner) || mine(d.owner) ? 2 : 1,
@@ -516,8 +516,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const toAtk = hpLoss(e.damage_to_attacker, e.attacker_owner, d.owner, mine);
   const details = [`Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
     e.ranged
-      ? `Dealt ${e.damage_to_defender} damage (roll ${e.attacker_roll}%). A ranged attack, so the target couldn't hit back.`
-      : `Dealt ${e.damage_to_defender} (roll ${e.attacker_roll}%), took ${e.damage_to_attacker} (roll ${e.defender_roll}%).`];
+      ? `Dealt ${e.damage_to_defender} damage. A ranged attack, so the target couldn't hit back.`
+      : `Dealt ${e.damage_to_defender}, took ${e.damage_to_attacker}.`];
   if (e.meeting) details.push('Both units were moving and met head-on, so neither got a terrain or fortify bonus.');
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {

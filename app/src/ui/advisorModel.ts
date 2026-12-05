@@ -190,7 +190,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
-      if (odds !== undefined && odds !== null) return `You have about a ${odds}% chance to win this battle.`;
+      if (odds !== undefined && odds !== null) return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);
