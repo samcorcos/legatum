@@ -61,7 +61,7 @@ afterEach(async () => {
 const openButtons = () => [...container.querySelectorAll<HTMLButtonElement>('button.open-seat')];
 
 function connectGame() {
-  rememberSeat({ seat: 0, name: 'Host', gameId: 'g1', token: 'host-token' });
+  rememberSeat({ seat: 0, name: 'Host', gameId: 'g1', token: 'host-token', room: '' });
   useGame.getState().joinSeat(0, 'Host');
   sockets[0].open();
   sockets[0].push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
@@ -215,7 +215,7 @@ it('a guest picks their own faction in their own seat row', async () => {
 it('after a restart, the game list offers this device its kept seat back without the host opening it', async () => {
   setServerBase('https://relay.example/rooms/r1');
   try {
-    rememberSeat({ seat: 1, name: 'Alice', gameId: 'g1', token: 'alice-token' });
+    rememberSeat({ seat: 1, name: 'Alice', gameId: 'g1', token: 'alice-token', room: 'https://relay.example/rooms/r1' });
     sessionStorage.clear(); // The restart: the tab's own copy is gone, the device's kept copy is not.
     expect(keptSeat('https://relay.example/rooms/r1')).toMatchObject({ seat: 1, token: 'alice-token' });
     expect(keptSeat('https://relay.example/rooms/other')).toBeNull();
