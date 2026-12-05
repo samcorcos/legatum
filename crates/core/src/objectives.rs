@@ -292,11 +292,11 @@ impl Objective {
                 }
             ),
             (Objective::Breach, Price::Captures { cities }) => format!(
-                "Breach: capture {} with Walls, or whose Walls your team broke during this war",
+                "Breach: capture {} with Walls",
                 plural(cities, "a city", "cities")
             ),
             (_, Price::Captures { cities }) => format!(
-                "Humble the mighty: capture {} from an empire ahead of you on VP or, if you lead, from the rival with the most VP",
+                "Humble the mighty: capture {} from a rival ahead of you on VP",
                 plural(cities, "a city", "cities")
             ),
         }
@@ -571,7 +571,7 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                 }
                 if !candidates.contains(id) {
                     return Some(format!(
-                        "Only your own soldiers with {level} promotions or more can retire for a Triumph"
+                        "Only your own units with {level} promotions or more can retire for a Triumph"
                     ));
                 }
             }

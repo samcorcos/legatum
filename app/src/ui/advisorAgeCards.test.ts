@@ -75,8 +75,8 @@ describe('a card that is open but not affordable', () => {
   });
 
   it('gives the engine’s own reason for any other card', () => {
-    const view = ageView({ paid: [3], progress: [{ era: 2, blocker: 'Only your own soldiers with 3 promotions or more can retire for a Triumph' }] });
-    expect(tip(view)!.why).toBe('Only your own soldiers with 3 promotions or more can retire for a Triumph. It is worth 1 VP.');
+    const view = ageView({ paid: [3], progress: [{ era: 2, blocker: 'Only your own units with 3 promotions or more can retire for a Triumph' }] });
+    expect(tip(view)!.why).toBe('Only your own units with 3 promotions or more can retire for a Triumph. It is worth 1 VP.');
   });
 
   it('says nothing when every card is paid', () => {

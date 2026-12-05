@@ -44,7 +44,7 @@ for (const size of SIZES) test.describe(`ui fix 1103 ${size.name}`, () => {
     // One card per Age, as a real game draws: Breach for Age II, the Tribute for Age III.
     await stage(page, (v) => {
       v.eras = v.eras!.filter((e) => e.era === 2 || e.era === 3);
-      v.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a city with Walls, or whose Walls your team broke during this war', target: 1, price: { price: 'Captures', cities: 1 }, objective: { kind: 'Breach' } }];
+      v.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a city with Walls', target: 1, price: { price: 'Captures', cities: 1 }, objective: { kind: 'Breach' } }];
       v.eras[1].objectives = [{ slot: 0, family: 'Pay', name: 'Tribute', vp: 1, text: 'Tribute: pay 450 Gold', target: 450, price: { price: 'Gold', amount: 450 }, next_price: { price: 'Gold', amount: 600 }, objective: { kind: 'Tribute' } }];
       for (const e of v.eras) e.scored_by = [];
       v.objective_progress = [

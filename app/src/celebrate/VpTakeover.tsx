@@ -47,12 +47,12 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
     });
     return () => running.forEach((a) => a.cancel());
   }, [moment.id, reduced, card.total, card.amount, card.target]);
-  const points = card.amount === 1 ? 'Victory point' : 'Victory points';
+  const points = 'VP scored';
   return <div ref={root} key={moment.id} className={`era-takeover vp-takeover ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true"
     aria-label={`${points}: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} data-testid="vp-takeover" data-amount={card.amount} data-total={card.total}>
     <div className="vp-body">
       <div className="vp-main">
-        <div className="vp-kicker">{points}{card.teammate ? ` · scored by ${card.teammate}` : ''}</div>
+        <div className="vp-kicker">{points}{card.teammate ? ` · ${card.teammate}` : ''}</div>
         <h2 className="vp-title">{card.name}</h2>
         <div className="vp-count">
           <span className="vp-seal" aria-hidden="true"><i>+{card.amount}</i></span>

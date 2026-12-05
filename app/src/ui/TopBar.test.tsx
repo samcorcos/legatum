@@ -181,6 +181,17 @@ it('says "1 point ready" beside your VP only while an Age card can be paid, and 
   expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
 });
 
+it('names the newest open Age card and your count while nothing can be paid yet', () => {
+  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
+  for (const p of view.objective_progress) { p.ready = false; if (p.era === 2) { p.current = 300; p.blocker = 'The Tribute costs 450 Gold; you have 300'; } }
+  act(() => useGame.setState({ views: [view] }));
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
+  const chip = container.querySelector<HTMLButtonElement>('[data-testid=age-card-chip]')!;
+  expect(chip).not.toBeNull();
+  expect(chip.getAttribute('aria-label')).toMatch(/card: .+\. Show the card$/);
+});
+
 it('says "2 points ready" for a later Age\'s card', () => {
   const view = withV2(structuredClone(useGame.getState().views![0]), { era: 6, scored: [2, 3, 4, 5], progress: { '6:0': [3, 3] } });
   act(() => useGame.setState({ views: [view] }));

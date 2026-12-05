@@ -55,7 +55,6 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     await page.addInitScript((save) => {
       localStorage.setItem('legatum.autosave.v1', save);
       localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      localStorage.setItem('legatum.era-hud-open.v1', '1');
     }, save);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();

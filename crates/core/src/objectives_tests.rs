@@ -1367,11 +1367,12 @@ fn peace_rebuild_and_third_party_capture_do_not_falsely_score_breach() {
 }
 
 #[test]
-fn breach_text_explains_standing_and_broken_walls_during_war() {
-    let text = Objective::Breach.text(2, 2, 100);
-    assert!(
-        text.contains("Walls") && text.contains("broke during this war"),
-        "Breach text should explain both standing Walls and continuing eligibility after breaking Walls: {text}"
+fn breach_text_is_the_short_rule() {
+    // The card says the short rule; the Guide holds the detail about Walls broken earlier in
+    // the same war.
+    assert_eq!(
+        Objective::Breach.text(2, 2, 100),
+        "Breach: capture a city with Walls"
     );
 }
 

@@ -277,7 +277,7 @@ export function MomentLane() {
         </footer>
       </article>}
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `Victory point. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;
 }

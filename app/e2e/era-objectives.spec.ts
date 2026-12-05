@@ -110,6 +110,12 @@ for (const size of SIZES) {
       await stage(page, { era: 2, scored: [], progress: { '2:0': [300, 450], '2:1': [0, 1], '2:2': [0, 1] } });
       const hud = page.getByTestId('era-hud');
       await expect(hud.getByTestId('age-card')).toHaveCount(1);
+      // A card you cannot pay yet is still named in view without scrolling: the top bar's quiet chip.
+      await expect(page.getByTestId('age-card-chip')).toBeInViewport();
+      // The newest open Age is face up; an older card is a tab that turns it up, with your own count on it.
+      await hud.getByTestId('age-card-tab').filter({ hasText: 'Tribute' }).click();
+      await expect(hud.getByTestId('age-card')).toHaveCount(1);
+      await expect(hud.getByTestId('age-card').locator('.agc-name')).toHaveText('Tribute');
       await expect(hud).toContainText('300 of 450 Gold');
       await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
       await expect(page.getByTestId('objective-sheet')).toBeVisible();

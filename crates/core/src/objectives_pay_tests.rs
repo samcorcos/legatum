@@ -554,8 +554,7 @@ fn a_triumph_refuses_a_wrong_count_a_repeat_and_units_that_may_not_retire() {
     );
     for wrong in [green, foreign, scout, settler, UnitId(9_999)] {
         assert!(
-            refusal(&s, pay_with(2, &[a, wrong]))
-                .contains("Only your own soldiers with 3 promotions"),
+            refusal(&s, pay_with(2, &[a, wrong])).contains("Only your own units with 3 promotions"),
             "{wrong:?}"
         );
     }

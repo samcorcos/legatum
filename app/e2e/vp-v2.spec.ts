@@ -70,7 +70,7 @@ for (const size of SIZES) {
       const era2 = sheet.locator('.sl-row[data-row="era-2"]');
       await expect(era2.locator('.sl-status')).toContainText('open to every empire');
       if (await era2.locator('button').getAttribute('aria-expanded') === 'false') await era2.locator('button').click();
-      await expect(sheet.locator('#sl-detail-era-2')).toContainText('2 of 4');
+      await expect(sheet.locator('#sl-detail-era-2')).toContainText('300 of 450 Gold');
       await expect(sheet.locator('#sl-detail-era-2 .vh-marker')).toHaveCount(1);
       await expect(sheet).not.toContainText(/fastest|recommend|suggest/i);
       const fit = await sheet.evaluate((el) => {
@@ -90,7 +90,7 @@ for (const size of SIZES) {
       // Six Ages have begun in the staged view.
       await expect(sheet.locator('.sl-row.k-era')).toHaveCount(6);
       const future = sheet.locator('.sl-row[data-row="era-7"]');
-      await expect(future.locator('.sl-name')).toContainText('Future');
+      await expect(future.locator('.sl-name')).toContainText('World War');
       const futureButton = future.locator('button');
       if (await futureButton.getAttribute('aria-expanded') === 'false') await futureButton.click();
       await expect(sheet.locator('#sl-detail-era-7 .vh-obj')).toHaveCount(3);

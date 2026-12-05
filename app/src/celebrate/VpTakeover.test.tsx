@@ -52,7 +52,7 @@ describe('a victory point gained', () => {
   it('a rise in the score that no event explains still gets a takeover, but only across a real turn', () => {
     const before = ageView({ turn: 117, vp: [3, 5, 6] });
     const [m] = momentsForTurn([], 0, before, ageView({ vp: [4, 5, 6] }));
-    expect(m.vp).toMatchObject({ amount: 1, total: 4, name: 'Victory point' });
+    expect(m.vp).toMatchObject({ amount: 1, total: 4, name: 'VP scored' });
     expect(momentsForTurn([], 0, ageView({ vp: [3, 5, 6] }), ageView({ vp: [4, 5, 6] }))).toEqual([]);
     // A point the events explain is not told twice.
     expect(momentsForTurn([paid()], 0, before, after()).filter((x) => x.vp)).toHaveLength(1);
@@ -107,12 +107,12 @@ describe('the takeover on screen', () => {
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const moment = (): Moment => momentsForTurn([paid()], 0, null, after())[0];
 
-  it('says Victory point, +1, how, the count and the next point, with one primary that continues', () => {
+  it('says VP scored, +1, how, the count and the next point, with one primary that continues', () => {
     const dismiss = vi.fn();
     act(() => root.render(<VpTakeover moment={moment()} dismiss={dismiss} />));
     const el = host.querySelector('[data-testid="vp-takeover"]')!;
     expect(el.getAttribute('role')).toBe('dialog');
-    expect(el.querySelector('.vp-kicker')!.textContent).toBe('Victory point');
+    expect(el.querySelector('.vp-kicker')!.textContent).toBe('VP scored');
     expect(el.querySelector('.vp-seal')!.textContent).toBe('+1');
     expect(el.querySelector('[data-testid="vp-total"]')!.textContent).toBe('4 of 10 to win');
     expect(el.querySelector('[data-testid="vp-how"]')!.textContent).toBe('Medieval Age card. You paid 450 Gold.');

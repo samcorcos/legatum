@@ -103,7 +103,7 @@ export function PayPlate({ view, card, titleId, descriptionId, onConfirm, onClos
       </div>
       <div className="agp-col agp-get" data-testid="age-pay-gain">
         <span className="agp-label">You get</span>
-        <b className="agp-big"><VpHex vp={card.vp} size={26} /> {card.vp === 1 ? 'Victory point' : 'Victory points'}</b>
+        <b className="agp-big"><VpHex vp={card.vp} size={26} /> VP</b>
         <dl>
           <div><dt>Your VP</dt><dd className="pos">{vp.now} → {vp.after} of {vp.target}</dd></div>
           <div><dt>Can it be lost?</dt><dd>No</dd></div>

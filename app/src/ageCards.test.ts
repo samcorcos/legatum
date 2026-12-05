@@ -16,7 +16,7 @@ async function baseView(): Promise<PlayerView> {
 describe('Age card wording', () => {
   it('names a card and says its rule as a sentence', () => {
     expect(cardName('Tribute: pay 320 Gold')).toBe('Tribute');
-    expect(cardName('Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP')).toBe('Humble the mighty');
+    expect(cardName('Humble the mighty: capture a city from a rival ahead of you on VP')).toBe('Humble the mighty');
     expect(cardNameAndAsk('Tribute: pay 320 Gold')).toBe('Tribute, pay 320 Gold');
     expect(cardAsk('Tribute: pay 320 Gold')).toBe('Pay 320 Gold.');
     expect(cardAsk('Treatise: spend 360 Science. Research waits until it is paid')).toBe('Spend 360 Science. Research waits until it is paid.');

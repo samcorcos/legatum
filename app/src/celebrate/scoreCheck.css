@@ -93,7 +93,7 @@
 .sc-board > :only-child { grid-column: 1 / -1; }
 .sc-newcard { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 11px; background: var(--field); border: 2px solid var(--gilt, #8f6f1c); outline: 0;
   box-shadow: 0 0 0 3px rgb(143 111 28 / .3), 0 0 16px rgb(230 195 110 / .55), 0 8px 26px rgb(0 0 0 / .45); }
-.sc-nc-eyebrow { display: flex; justify-content: space-between; gap: 10px; font: 700 10.5px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.sc-nc-eyebrow { display: flex; justify-content: space-between; gap: 10px; font: 700 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .sc-nc-eyebrow span + span { color: #7a5a12; white-space: nowrap; }
 .sc-newcard h3 { margin: 1px 0 0; font: 700 clamp(22px, 4.6vh, 30px)/1.05 var(--display); letter-spacing: .01em; }
 .sc-newcard p { margin: 0; font: 500 14px/1.4 var(--sans); font-variant-numeric: lining-nums; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -103,7 +103,7 @@
 .sc-rise { font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
 .sc-older { display: flex; flex-direction: column; min-width: 0; padding: 4px 16px 8px; }
 .sc-older-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--rule); font: 400 12.5px/1.35 var(--sans); }
-.sc-older-head { padding: 6px 0 5px; border-bottom: 2px solid var(--ink); font: 700 10.5px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.sc-older-head { padding: 6px 0 5px; border-bottom: 2px solid var(--ink); font: 700 11px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 .sc-older-name { display: flex; align-items: baseline; gap: 0 8px; min-width: 0; white-space: nowrap; }
 .sc-older-name b { font: 700 17px/1.15 var(--display); }
 .sc-older-name b { flex: none; }
@@ -125,9 +125,9 @@
   .sc-older { padding-bottom: 6px; }
   /* The board takes the room the sheet's Age row had and more: each way to score keeps one line of detail, and the full text is its hover. */
   .sc-how small { -webkit-line-clamp: 1; }
-  .sc-legend { padding-block: 4px 5px; }
-  /* With the advisor's note in the foot, the key gives way: the note says how to read the boxes. */
-  .score-check[data-coach] .sc-legend { display: none; }
+  /* The Age board takes the key's room on a short screen: filled and open boxes read without it. */
+  .sc-legend { display: none; }
+  .score-check[data-coach] .sc-newcard p { -webkit-line-clamp: 1; }
   .score-check[data-coach] .sc-row { padding-block: 3px; }
   .score-check[data-coach] .sc-standing { margin-top: 3px; }
 }

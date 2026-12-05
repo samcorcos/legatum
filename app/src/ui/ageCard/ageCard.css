@@ -87,6 +87,8 @@
 .vp-ready-chip { display: inline-flex; align-items: center; gap: 7px; align-self: center; height: 26px; margin-right: 10px; padding: 0 10px 0 4px; white-space: nowrap; color: inherit; background: color-mix(in srgb, var(--gilt) 14%, transparent); border: 1px solid var(--gilt); box-shadow: 0 0 9px color-mix(in srgb, var(--gilt) 50%, transparent); font: 600 12.5px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; cursor: pointer; }
 .vp-ready-chip .agc-hex { background: var(--gilt); color: #fffaf0; }
 .vp-ready-chip em { font-style: normal; font-weight: 700; }
+.vp-ready-chip.quiet { background: transparent; border-color: var(--rule-2); box-shadow: none; font-weight: 500; }
+.vp-ready-chip.quiet .agc-hex { background: var(--ink-2); }
 @media (hover: hover) { .vp-ready-chip:hover { background: color-mix(in srgb, var(--gilt) 24%, transparent); } }
 @media (min-width: 701px) {
   /* A crowded bar keeps the call ("1 point ready"); the count is in the Victory race beside it. */

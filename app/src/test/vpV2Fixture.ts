@@ -10,8 +10,8 @@ import type { AgeCardKind, AgePrice, EraView, Faction, ObjectiveProgress, Object
 const card = (slot: number, kind: AgeCardKind, vp: number, text: string, target: number, price: AgePrice, next?: AgePrice): ObjectiveView => ({
   slot, family: kind === 'Breach' || kind === 'HumbleTheMighty' ? 'Fight' : 'Pay', name: text.split(':')[0], text, target, vp, price, ...(next ? { next_price: next } : {}), objective: { kind },
 });
-const HUMBLE = 'Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP';
-const BREACH = 'Breach: capture a city with Walls, or whose Walls your team broke during this war';
+const HUMBLE = 'Humble the mighty: capture a city from a rival ahead of you on VP';
+const BREACH = 'Breach: capture a city with Walls';
 const V2_ERAS: EraView[] = [
   {
     era: 2, name: 'Classical', entered_by: [], scored_by: [],
@@ -132,7 +132,7 @@ export function withWorldAges(base: PlayerView): PlayerView {
   }));
   view.objective_progress = [
     { era: 2, slot: 0, current: 468, target: 450, entered: true, era_scored: false, ready: true },
-    { era: 3, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false, blocker: 'Only your own soldiers with 3 promotions or more can retire for a Triumph' },
+    { era: 3, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false, blocker: 'Only your own units with 3 promotions or more can retire for a Triumph' },
   ];
   return view;
 }
