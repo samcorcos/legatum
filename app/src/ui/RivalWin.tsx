@@ -15,7 +15,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
   const againstYou = pact.target === view.team;
   return <>
     <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their army points near you' : 'Army points near them'} plain />
-    <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} ({againstYou ? 'your' : 'their'} army points).</div>
+    <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as {againstYou ? 'you have' : 'they have'}.</div>
     <div className="bd-note">{pactReachRule(againstYou)}</div>
   </>;
 }

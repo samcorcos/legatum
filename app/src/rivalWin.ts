@@ -132,7 +132,7 @@ export function pactFigure(pact: PactView): string {
 export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number][]; total: number; need: number } | null {
   if (!pact.parts?.length) return null;
   const name = (t: TeamId) => (t === view.team ? 'You' : headNameIfMet(view, t).replace(/^the /, 'The '));
-  const far = (d?: number) => (d === undefined ? 'no city' : `${d} tile${d === 1 ? '' : 's'} away`);
+  const far = (d?: number) => (d === undefined ? 'no city in range' : `${d} tile${d === 1 ? '' : 's'} away`);
   return {
     rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')} army points, ${far(p.distance)}`, p.points]),
     total: pact.strength,
