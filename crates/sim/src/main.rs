@@ -61,6 +61,9 @@ struct Cli {
     #[arg(long, default_value_t = 8, value_parser = clap::value_parser!(u8).range(2..=8),
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     players: u8,
+    /// Enable Gold-bearing diplomatic deals, matching the web lobby (default off preserves old sims).
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    deals: bool,
     /// Map preset: small 40x26, medium 48x32, large 60x40.
     #[arg(long, value_enum, default_value_t = lobby::MapSize::Medium,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -540,6 +543,7 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     });
     Ok(lobby::Config {
         players,
+        deals: cli.deals,
         map_size: cli.map_size,
         factions,
         rotate_factions: cli.rotate_factions,
@@ -1092,6 +1096,10 @@ mod tests {
         assert_eq!(lobby_options(&default).unwrap().players, 8);
         assert_eq!(default.map_size, lobby::MapSize::Medium);
         assert!(!default.mirror);
+        assert!(!lobby_options(&default).unwrap().deals);
+        let deals = Cli::try_parse_from(["sim", "--deals"]).unwrap();
+        assert!(lobby_options(&deals).unwrap().deals);
+        assert!(Cli::try_parse_from(["sim", "--deals", "--replay", "example.json"]).is_err());
         for players in 2..=8 {
             for size in ["small", "medium", "large"] {
                 let cli = Cli::try_parse_from([
