@@ -10,6 +10,8 @@
 //! with a bonus for a kill and for chipping a city whose capture is in play; the forecast supplies
 //! the numbers, so a Bomber prefers soft or dear targets over a wall of armour.
 
+use legatum_core::objectives::Price;
+use legatum_core::orders::Action;
 use legatum_core::{AttackMode, Order, PlayerView, TechId, UnitKind, data, forecast_attack_mode};
 use std::collections::BTreeMap;
 
@@ -290,9 +292,32 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .iter()
                 .find(|p| p.id == *proposal)
                 .map_or(0, |p| (-p.gold).max(0)),
+            Order::Action {
+                action: Action::PayAgeCard { era, .. },
+            } => age_card_gold(view, *era),
             _ => 0,
         })
         .sum()
+}
+
+/// Gold a payment of the viewer's open Age card of `era` takes: a Tribute's price today.
+/// Every other card is paid in something else.
+fn age_card_gold(view: &PlayerView, era: u8) -> i32 {
+    view.objective_progress
+        .iter()
+        .find(|p| p.era == era && p.entered && !p.era_scored)
+        .and_then(|p| {
+            view.eras
+                .iter()
+                .find(|e| e.era == era)?
+                .objectives
+                .iter()
+                .find(|o| o.slot == p.slot)
+        })
+        .map_or(0, |card| match card.price {
+            Some(Price::Gold { amount }) => amount as i32,
+            _ => 0,
+        })
 }
 
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
@@ -932,6 +957,87 @@ mod tests {
                 to: None,
             }],
             "at 240 Gold, ground + air leaves 40 Gold (4 turns of runway)"
+        );
+    }
+
+    #[test]
+    fn aircraft_upgrade_leaves_the_gold_a_queued_tribute_takes() {
+        use legatum_core::objectives::Objective;
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(220)
+            .build();
+        view.economy.gold_per_turn.total = -10;
+        upgradable(&mut view.aircraft[0], UnitKind::Fighter, 100);
+        crate::fixture::age_card(&mut view, 1, Objective::Tribute, 1, 1);
+        let tribute = age_card_gold(&view, 1);
+        assert!(tribute > 0, "the Tribute card has a Gold price");
+        view.economy.gold = 140 + tribute;
+
+        let pay = [Order::Action {
+            action: Action::PayAgeCard {
+                era: 1,
+                units: Vec::new(),
+            },
+        }];
+        assert_eq!(planned_gold_spent(&view, &pay), tribute);
+        let upgrade = vec![Order::UpgradeAircraft {
+            plane: UnitId(30),
+            to: None,
+        }];
+        assert_eq!(
+            air_orders_with_commitments(&view, true, true, &[]),
+            upgrade,
+            "without the Tribute the upgrade leaves 4 turns of runway"
+        );
+        view.economy.gold = 120 + tribute;
+        assert!(
+            air_orders_with_commitments(&view, true, true, &pay).is_empty(),
+            "the Tribute leaves 120 Gold, so the upgrade would leave 20 (2 turns < 4)"
+        );
+        view.economy.gold = 140 + tribute;
+        assert_eq!(
+            air_orders_with_commitments(&view, true, true, &pay),
+            upgrade,
+            "140 Gold after the Tribute pays for the upgrade and 4 turns of runway"
+        );
+    }
+
+    #[test]
+    fn only_a_gold_priced_age_card_counts_as_gold_spent() {
+        use legatum_core::objectives::Objective;
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, off(5, 8), 3)
+            .gold(500)
+            .build();
+        crate::fixture::age_card(&mut view, 1, Objective::Treatise, 1, 1);
+        let pay = |era| {
+            [Order::Action {
+                action: Action::PayAgeCard {
+                    era,
+                    units: Vec::new(),
+                },
+            }]
+        };
+        assert_eq!(
+            planned_gold_spent(&view, &pay(1)),
+            0,
+            "a Treatise costs Science"
+        );
+        assert_eq!(
+            planned_gold_spent(&view, &pay(2)),
+            0,
+            "no open card of Age 2"
+        );
+        crate::fixture::age_card(&mut view, 2, Objective::Tribute, 1, 1);
+        assert!(planned_gold_spent(&view, &pay(2)) > 0);
+        view.objective_progress[1].era_scored = true;
+        assert_eq!(
+            planned_gold_spent(&view, &pay(2)),
+            0,
+            "a scored card takes nothing"
         );
     }
 
