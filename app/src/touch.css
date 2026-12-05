@@ -172,9 +172,12 @@
   .topbar .research-phone-tech { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 11px/1.2 var(--sans); color: var(--ink); }
   .topbar .research-chip.needs .research-label { color: var(--accent); }
   .topbar .tb-right { flex: 0 0 auto; min-width: 0; }
-  .topbar .turn { padding: 0 6px; gap: 2px; flex-direction: column; align-items: center; justify-content: center; min-width: 46px; height: 100%; }
+  .topbar .turn { padding: 0 6px; gap: 2px; flex-direction: column; align-items: center; justify-content: center; min-width: 58px; height: 100%; }
+  .topbar .turn-year { font: 600 14px/1 var(--display); }
+  .topbar .turn-sep { display: none; }
+  .topbar .turn-meta { gap: 3px; }
   .topbar .turn-label { font-size: 9px; letter-spacing: .04em; }
-  .topbar .turn b { font: 600 20px/1 var(--num-font); }
+  .topbar .turn-number { font-size: 10px; }
   .topbar .menu { padding: 0 4px; }
   .topbar .menu > button { padding: 4px 6px; min-width: 48px; letter-spacing: .04em; }
   .topbar .net { position: absolute; right: 8px; top: var(--hud-height, 52px); font-size: 10px; }
