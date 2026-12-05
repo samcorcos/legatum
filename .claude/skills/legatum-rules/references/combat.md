@@ -7,8 +7,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## 4. Combat
 
-**Formula**: `base_damage = round(30·e^((own_str−other_str)/25))` from the table `combat::DAMAGE_TABLE` (the strength gap is clamped to ±50, so base damage runs from 4 to 222), × an independent roll per side in
-**80–120%**, attacker first. Strength = base + promotion + terrain defense (defender only) +
+**Formula**: `base_damage = round(30·e^((own_str−other_str)/25))` from the table `combat::DAMAGE_TABLE` (the strength gap is clamped to ±50, so base damage runs from 4 to 222), with no roll: combat is deterministic (rules 98; until rules 97 each side rolled
+80–120%, a Civ 6 carry-over from the first engine commit that no decision ever chose), so the same fight always deals the same damage and the forecast is exact (chances are 0 or 100). Strength = base + promotion + terrain defense (defender only) +
 fortify (defender only) − wounded penalty (missing-HP/10 units, /20 cities, unless faction
 `ignores_wounds`). `UNIT_HP=100`, `CITY_HP=200`.
 
@@ -106,7 +106,7 @@ function decides what an attack on a hostile city's tile damages:
   stepping out of the city that round is not reached. The garrison's defence takes the same
   terrain, fortification, promotion, wound, phalanx and resource-shortage modifiers as direct
   combat (`rules/battle.rs::unit_defense_on`); a Plains Pikeman without Iron defends at 24.
-- **The forecast shows the whole fight** (user, 2026-10-19, T187 Lugano; `forecast/assault.rs::forecast_city_assault`, `CityAssaultForecast`, surfaced through `GameClient.assault` and the wasm/online `assault` call, never TS rules): one card with the city's HP before and after, the garrison's HP after the overflow (with `AssaultGarrison::carried`, the expected HP lost to the carried part of the hit that empties the city, shown as a note on the city's row, "carries −M to the garrison"), the chance the city is captured this turn, and your unit's HP, **pooling every attack of yours queued on the same city** (`AlongsideAttack`). It runs the stages as resolution does (ranged stage, then the melee round: hits one by one on the city HP, the hit that empties it carrying its unused share to the garrison (`CarriedShare`), a fallen city's garrison taking hits directly), with the primary attacker's and defender's independent rolls varied over 80-120% and the other queued attacks at 100%. A melee attacker the city's own shot would destroy is left out of that roll. A shot alone never captures (`can_capture` false). The headline "Decisive" follows the capture chance, not the city's HP alone.
+- **The forecast shows the whole fight** (user, 2026-10-19, T187 Lugano; `forecast/assault.rs::forecast_city_assault`, `CityAssaultForecast`, surfaced through `GameClient.assault` and the wasm/online `assault` call, never TS rules): one card with the city's HP before and after, the garrison's HP after the overflow (with `AssaultGarrison::carried`, the expected HP lost to the carried part of the hit that empties the city, shown as a note on the city's row, "carries −M to the garrison"), the chance the city is captured this turn, and your unit's HP, **pooling every attack of yours queued on the same city** (`AlongsideAttack`). It runs the stages as resolution does (ranged stage, then the melee round: hits one by one on the city HP, the hit that empties it carrying its unused share to the garrison (`CarriedShare`), a fallen city's garrison taking hits directly), with every attack at its exact damage (rules 98; earlier the primary attacker's and defender's rolls varied over 80-120%). A melee attacker the city's own shot would destroy is left out of that roll. A shot alone never captures (`can_capture` false). The headline "Decisive" follows the capture chance, not the city's HP alone.
   Attack strength uses the same city modifiers as resolution, including the mounted charge penalty. The melee stage splits one counterattack among its attackers; capture requires at least one melee attacker to survive it (`combat::attack_strength_rules`, `forecast/assault.rs::run`).
 - **Phase order:** ranged fire resolves before movement. Its overflow can damage or kill the
   garrison but never captures; a later melee stage can then fight the exposed garrison or walk
@@ -183,7 +183,7 @@ function decides what an attack on a hostile city's tile damages:
     most enters as the new garrison (`UnitMoved`, `CityReinforced`; enemy claimants get
     `MoveBlocked` "the city was reinforced"). Soak (`battle::soak`, designer 2026-11-15: "a
     warrior in the late game might have the most HP, but they can't absorb it") is the unit's HP
-    over the damage the worst of the round's attackers deals it at an average roll, on the city's
+    over the damage the worst of the round's attackers deals it (exact since rules 98), on the city's
     terrain, unfortified; ties to the lowest unit id. A full-HP Spearman loses to a 45-HP Rifleman
     against Riflemen. The same ranking picks which unit enters an empty attacked city first
     (the "goes first" bullet above).
