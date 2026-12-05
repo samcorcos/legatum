@@ -78,7 +78,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const warTurn = rival.declare && 'action' in rival.declare ? rival.declare.action.effective_turn : null;
   const warStarts = warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`;
   const drop = (team: number, type: 'DeclareWar' | 'ProposeTreaty') => editOrders((list) => list.filter((o) => !(o.type === type && (o.type === 'DeclareWar' ? o.against === team : o.to === team && o.kind === 'Alliance'))));
-  // The coalition pact (rules 94): with nobody to ally with yet, Join the coalition is a pledge, and every member declares
+  // The coalition pact (rules 95): with nobody to ally with yet, Join the coalition is a pledge, and every member declares
   // War together once their armies in reach match the leader's. Declaring War alone stays a second button.
   const pact = pactAgainst(view, rival.team);
   const member = !!pact?.members.includes(view.team);

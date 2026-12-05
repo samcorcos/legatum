@@ -862,7 +862,7 @@ export interface WarCall {
 /** Why a coalition launched (core `diplomacy::pact::LaunchReason`). */
 export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
 export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
-/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 94): standing, or open to start. */
+/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 95): standing, or open to start. */
 export interface PactView {
   target: TeamId;
   members: TeamId[];
@@ -877,7 +877,7 @@ export interface PactView {
   join_blocked?: string;
 }
 export interface DiplomacyView {
-  /** The coalition against the race leader (rules 94). Omitted when there is none and nobody leads by enough. */
+  /** The coalition against the race leader (rules 95). Omitted when there is none and nobody leads by enough. */
   pact?: PactView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
@@ -1230,7 +1230,7 @@ export type Order =
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
   | { type: 'BuyCity'; city: CityId }
-  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 94). */
+  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 95). */
   | { type: 'Coalition'; against: TeamId; join: boolean };
 
 /**

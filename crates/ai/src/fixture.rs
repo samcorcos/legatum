@@ -791,7 +791,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
                     | Order::BuyItem { city: id, .. } if id == city)));
             }
-            // Coalition pact (rules 94): only a pledge the view says is open to us.
+            // Coalition pact (rules 95): only a pledge the view says is open to us.
             Order::Coalition { against, join } => {
                 let pact = view.diplomacy.pact.as_ref().expect("a coalition to pledge to");
                 assert!(pact.target == *against);

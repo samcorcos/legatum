@@ -34,7 +34,7 @@ pub enum Order {
         gold_per_turn: i32,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
-    /// target (rules 94, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
+    /// target (rules 95, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
     Coalition {
         against: TeamId,
         join: bool,

@@ -1,4 +1,4 @@
-//! The coalition pact (rules 94): empires pledge to fight the race leader together.
+//! The coalition pact (rules 95): empires pledge to fight the race leader together.
 //!
 //! A pact is single-purpose and scoped to one target: the team the race panel names (one close
 //! to winning, or the race leader once it leads the next team by `PACT_LEAD` VP). Joining costs
@@ -551,7 +551,7 @@ mod tests {
 
     #[test]
     fn members_strong_enough_together_declare_war_in_the_same_turn() {
-        let mut state = race();
+        let state = race();
         let (mut next, _) = turn(&state, &[join(A), join(B)]);
         // Armies as they stand when the next turn resolves (a turn can disband or move units).
         army(&mut next, LEADER, 13, 4);

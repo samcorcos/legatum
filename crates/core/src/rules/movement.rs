@@ -181,7 +181,7 @@ pub fn resolve_movement_with_paths(
     let turn_start = turn_start.unwrap_or(&fallback);
     let mut stopped = BTreeSet::new();
     let mut round = 0u64;
-    let mut pursuit = start_pursuits(state, awaiting_war, turn_start, &mut stopped, events);
+    let mut pursuit = start_pursuits(state, awaiting_war, turn_start, &mut stopped);
     // A move onto a city of a team declared on this turn holds until War opens its borders.
     for id in awaiting_war {
         if state
@@ -315,10 +315,6 @@ fn aim_at(state: &mut GameState, unit: UnitId, at: Hex) {
     }
 }
 
-/// MoveBlocked reason for an attack whose target was destroyed before movement, with nothing
-/// hostile left on its tile.
-pub(crate) const TARGET_GONE: &str = "its target was destroyed before it could attack";
-
 /// MoveBlocked reason for an attacker held in place because the only way round the enemies in
 /// front of it leads away from its target (`next_step`). It keeps its order and needs orders.
 pub(crate) const ENEMIES_IN_THE_WAY: &str = "enemies block the way to its target";
@@ -426,7 +422,6 @@ fn start_pursuits(
     awaiting_war: &BTreeSet<UnitId>,
     turn_start: &BTreeMap<UnitId, Hex>,
     stopped: &mut BTreeSet<UnitId>,
-    events: &mut Vec<Event>,
 ) -> Pursuit {
     let mut p = Pursuit::default();
     let ids: Vec<UnitId> = state
@@ -454,18 +449,24 @@ fn start_pursuits(
         };
         let u = &state.units[&id];
         let Some(t) = state.units.get(&target).filter(|_| u.goto.is_some()) else {
-            // The target died before movement (ranged fire, disbanding) and nothing hostile is
-            // left on its tile: the order ends, and says so.
-            if let Some(toward) = u.goto {
-                events.push(Event::MoveBlocked {
-                    unit: id,
-                    owner,
-                    at: u.pos,
-                    toward,
-                    reason: TARGET_GONE.into(),
+            // The target died this turn before movement (ranged fire) and nothing hostile is left
+            // on its tile: the attack becomes a move onto that tile, as a winner takes the tile
+            // (rules 94: a Musketman sent at a camp's guard that a shot killed first still clears
+            // the camp). A target already gone at turn start (a pursuit kept over a turn while
+            // War waited) voids the order, and a charge on a unit never becomes an attack on a
+            // city founded on its tile.
+            let moves_in = turn_start.contains_key(&target)
+                && u.goto.is_some_and(|at| {
+                    !state
+                        .cities
+                        .values()
+                        .any(|c| c.pos == at && !state.same_team(owner, c.owner))
                 });
+            if moves_in {
+                state.units.get_mut(&id).expect("pursuer").attack_target = None;
+            } else {
+                void_pursuit(state, id);
             }
-            void_pursuit(state, id);
             continue;
         };
         let escapes = if let (Some(a), Some(d)) = (turn_start.get(&id), turn_start.get(&target)) {
