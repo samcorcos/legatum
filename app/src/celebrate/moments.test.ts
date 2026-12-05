@@ -67,7 +67,7 @@ describe('VP v2 moments', () => {
     const after = withV2(view, { era: 2, scored: [2] });
     after.eras = after.eras!.filter((e) => e.era === 2);
     after.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } }];
-    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city', vp: 1, how: 'Captured a city with Walls' }], 0, view, state)[0];
+    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city', vp: 1, how: 'Captured a city through its Walls' }], 0, view, state)[0];
     expect(score(after).details).toEqual(['Breach. You captured a city with Walls.']);
     expect(score(after).vp).toMatchObject({ name: 'Breach', how: 'Classical Age card. You captured a city with Walls.' });
     const more = structuredClone(after);

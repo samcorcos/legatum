@@ -718,6 +718,57 @@ fn a_levy_needs_a_deposit_and_units_that_use_it() {
 }
 
 #[test]
+fn a_hangared_aircraft_does_not_count_toward_a_levy() {
+    // Two Pikemen on the map and one craft in a hangar that uses the same resource: the Levy
+    // still counts two units.
+    let (mut s, _) = levy_game(6, 2);
+    let city = capital(&s, P0);
+    s.aircraft.push(crate::state::Aircraft {
+        id: UnitId(9_000),
+        kind: UnitKind::Pikeman,
+        city,
+        hp: 100,
+        xp: 0,
+    });
+    assert_eq!(
+        refusal(&s, pay(6)),
+        "The Levy needs 3 units that use a strategic resource; you have 2"
+    );
+    let line = &crate::player_view(&s, P0).objective_progress;
+    let line = line.iter().find(|l| l.era == 6).unwrap();
+    assert_eq!((line.current, line.units_hit), (2, 2));
+}
+
+#[test]
+fn a_tribute_is_checked_against_the_gold_the_turns_purchases_leave() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    let city = capital(&s, P0);
+    for i in 0..s.map.len() {
+        s.player_mut(P0).explored.set(i);
+    }
+    let tile = s
+        .map
+        .hexes()
+        .find(|h| crate::rules::cities::buy_tile_blocker(&s, &s.cities[&city], *h).is_none())
+        .expect("a tile the capital can buy");
+    let price = crate::rules::cities::tile_price(&s.cities[&city], tile);
+    assert!(price > 0);
+    let buy = Order::BuyTile { city, tile };
+    // Enough for either, not for both: the purchase comes first, so the Tribute is refused.
+    s.player_mut(P0).gold = 320;
+    let errs = errors(&s, &[buy.clone(), pay(2)]);
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].index, 1);
+    assert!(errs[0].message.starts_with("The Tribute costs 320 Gold"));
+    // Enough for both: both stand, and the turn resolves them.
+    s.player_mut(P0).gold = 320 + price;
+    assert!(errors(&s, &[buy.clone(), pay(2)]).is_empty());
+    let (_, events) = turn(&s, vec![buy, pay(2)]);
+    assert_eq!(scores(&events, P0).len(), 1);
+    assert!(failures(&events, P0).is_empty());
+}
+
+#[test]
 fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
     let (mut s, units) = levy_game(6, 2);
     assert_eq!(

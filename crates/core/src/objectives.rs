@@ -411,10 +411,12 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
         .copied()
         .filter(|r| supply_before_levy(state, p, *r) > 0)
         .collect();
+    // Units on the map only: a hangared aircraft shares the unit id space but is not one.
     crate::resources::current_users(state, p)
         .into_iter()
         .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
+            matches!(user, crate::resources::SupplyUser::Unit { unit } if state.units.contains_key(unit))
+                && held.contains(r)
         })
         .count() as u32
 }
@@ -974,10 +976,10 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
             };
             if captures(state, p, era, card) >= u32::from(cities) {
                 let how = match (card, cities) {
-                    (Objective::Breach, 1) => "Captured a city with Walls".to_string(),
-                    (Objective::Breach, n) => format!("Captured {n} cities with Walls"),
-                    (_, 1) => "Captured a city from an empire ahead on VP".to_string(),
-                    (_, n) => format!("Captured {n} cities from empires ahead on VP"),
+                    (Objective::Breach, 1) => "Captured a city through its Walls".to_string(),
+                    (Objective::Breach, n) => format!("Captured {n} cities through their Walls"),
+                    (_, 1) => "Captured a city from a leading rival".to_string(),
+                    (_, n) => format!("Captured {n} cities from leading rivals"),
                 };
                 score(state, p, era, how, events);
                 break;
