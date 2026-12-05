@@ -32,6 +32,8 @@ import { CapitalNote, CapitalStarGlyph, KickerDot } from './CapitalStar';
 import { capitalLine, capitalMark, replacementKickerLine } from '../capitalMark';
 import { hallCardText, hallStands } from './goalText';
 import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../goalCities';
+import { ClassLabel, classSentence, classWord } from './ClassLabel';
+import './CityPanel.css';
 import { isPermanentlyUnavailable, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
@@ -54,10 +56,10 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
-const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift-click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
+const BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again; it never moves to another item. Production not yet assigned (overflow, or stored while idle) joins whatever starts next. + Queue or Shift+click adds to the queue. Greyed-out items can\'t be built here yet: hover one for why.';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
-const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift-click adds to the queue. Greyed-out items show why they cannot start yet.';
+const EGYPT_BUILD_RULE = 'Build replaces the current item. Its progress stays banked with it in this city and resumes when you build it again. Surplus Food builds ordinary buildings; their progress never moves to another item and excess progress is lost. Unassigned Production joins units, Settlers, improvements and wonders, but never an ordinary building. + Queue or Shift+click adds to the queue. Greyed-out items show why they cannot start yet.';
 
 /**
  * Why reaching this population unlocks the item (legatum-ui: never let a change happen
@@ -572,7 +574,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         onChange={(event) => { setPhoneChoice(event.target.value); feel.select(); }}>
         {/* The current build says so, so the closed picker names what the city is making (playtest-6 M2). */}
         {d.options.map((o) => <option key={itemKey(o.item)} value={itemKey(o.item)} disabled={!!o.resource_blocker && !sameItem(o.item, producing)}>
-          {sameItem(o.item, producing) ? 'Building: ' : ''}{itemName(o.item, owner?.faction)} · {o.item.kind === 'Project' ? projectRate(o.item, o.yields) : `${o.turns > 0 ? `${o.turns} turns` : 'No output'} · ${costInFactionYield(owner?.faction ?? 'India', o.cost)} ${costYield(owner?.faction ?? 'India')}`}{o.supply_need ? ` · ${needText(o.supply_need)}` : ''}{o.resource_blocker && !sameItem(o.item, producing) ? ` · ${o.resource_blocker}` : ''}
+          {sameItem(o.item, producing) ? 'Building: ' : ''}{itemName(o.item, owner?.faction)}{o.item.kind === 'Unit' && classWord(o.item.unit) ? ` (${classWord(o.item.unit)})` : ''} · {o.item.kind === 'Project' ? projectRate(o.item, o.yields) : `${o.turns > 0 ? `${o.turns} turns` : 'No output'} · ${costInFactionYield(owner?.faction ?? 'India', o.cost)} ${costYield(owner?.faction ?? 'India')}`}{o.supply_need ? ` · ${needText(o.supply_need)}` : ''}{o.resource_blocker && !sameItem(o.item, producing) ? ` · ${o.resource_blocker}` : ''}
         </option>)}
       </select>
       <button className="btn primary" data-primary-action disabled={view.finished || !choice || choiceBlocked}
@@ -677,6 +679,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const detail = [fullCopy, effect, hallDetail, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
     const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')} · one in the world${rivalBuilders.length ? `, also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase;
+    const costLine = <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>;
+    const turnLine = <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
     const card = <>
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
         aria-disabled={resourceBlocked || undefined}
@@ -687,8 +691,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
-        <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>
-        <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>
+        {o.item.kind === 'Unit' && classWord(o.item.unit)
+          ? <span className="prod-unit-facts">{costLine}<ClassLabel kind={o.item.unit} />{turnLine}</span>
+          : <>{costLine}{turnLine}</>}
         {o.item.kind === 'Unit' && o.item.unit === 'Settler' && cityUpkeepForecast(view) ? <span className="prod-upkeep paid" data-testid="settler-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></span>
           : o.item.kind === 'Unit' && <span className={`prod-upkeep ${o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}><Amounts text={upkeepText(o.upkeep)} />{o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn`} /></span>}</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
@@ -699,7 +704,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     </>;
     return <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
-      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
+      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
       <div className="production-secondary">
         <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -735,9 +740,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const headOnly = queue.length === 0;
     const flashed = flash?.key === key && flash.city === city.id;
     return <div className="upgrade-line unit-better" key={key} data-better={key}>
-      <Tip as="span" className="upgrade-detail" placement="right" summary={o.resource_blocker!} content={<p><Amounts text={`${o.resource_blocker} ${itemDescription(o.item, owner?.faction)}`} /></p>}>
+      <Tip as="span" className="upgrade-detail" placement="right" summary={o.resource_blocker!} content={<><p><Amounts text={`${o.resource_blocker} ${itemDescription(o.item, owner?.faction)}`} /></p>{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence">{classSentence(o.item.unit)}</p>}</>}>
         <ItemArt item={o.item} faction={owner?.faction} size={14} />
-        <span>{o.supply_need ? <ResourceReason text={short} resource={o.supply_need} /> : short}</span>
+        <span>{o.supply_need ? <ResourceReason text={short} resource={o.supply_need} /> : short}{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}</span>
       </Tip>
       <button className="upgrade-queue" aria-label={`Queue ${name}`} disabled={view.finished || headOnly || queue.length >= 50}
         title={headOnly ? 'Nothing to queue behind yet. Start another build first.' : `Add to the end of the queue. It starts when you have spare ${o.supply_need ?? 'supply'}.`}
@@ -752,10 +757,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const buyReason = wallsOnly ? "Walls must be built with Production; they can't be bought." : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     return <div className="production-choice unavailable" key={key} data-item={key} data-unavailable="true">
-      <Tip as="div" placement="right" summary={why.full} content={<p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>}>
+      <Tip as="div" placement="right" summary={why.full} content={<><p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
           <ItemArt item={u.item} faction={owner?.faction} size={20} />
-          <span className="prod-name">{name}</span>
+          <span className="prod-name">{u.item.kind === 'Unit' && classWord(u.item.unit) ? <><span className="prod-what">{name}</span><ClassLabel kind={u.item.unit} /></> : name}</span>
           {/* One statement of why not: a clicked card says it in red below, so the grey line steps aside. */}
           <span className="prod-cost">{u.reason.startsWith('Already built') || hallStands(u.reason) ? <><Icon name="ui-check" size={11} className="ui-mark" /> Built</> : u.production_banked > 0 ? <span className="prod-progress">{u.production_banked}/{u.cost} banked</span> : <>{costInFactionYield(owner?.faction ?? 'India', u.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>
           <span className="prod-go">{u.reason.startsWith('Already built') || hallStands(u.reason) ? 'Built' : isPermanentlyUnavailable(u, faction) ? 'Never available' : 'Not yet'}</span>
@@ -997,7 +1002,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {ownedWonders.length > 0 && <div className="cp-wonders" data-testid="city-wonders">
         {ownedWonders.map((w) => (
           <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={<div className="bd"><div className="bd-note">{wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.</div></div>}>
-            <img src={wonderArt(w.wonder, 'b')} width={26} height={26} alt="" />
+            <img src={wonderArt(w.wonder, 'b', 128)} width={26} height={26} alt="" />
             <span><b>{WONDER_INFO[w.wonder].name}</b> +{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? <> (<b>+{w.amount}</b> <YieldIcon k={WONDER_INFO[w.wonder].yield} size={13} />)</> : null}</span>
           </Tip>
         ))}

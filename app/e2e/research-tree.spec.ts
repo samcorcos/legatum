@@ -114,11 +114,9 @@ for (const size of SIZES) {
     expect(queued.length).toBeGreaterThan(3);
     for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
     await shot(page, size, '04-path-queued');
-    // Shift+click: a technology and its path jump to the front, the rest keeping order behind.
+    // Shift+click adds to the end like a click; on a technology already queued it changes nothing.
     await node('Engineering').click({ modifiers: ['Shift'] });
-    const first = (await plan(page)).queue;
-    // Its whole path was already queued in the player's order, so nothing moves and research carries on.
-    expect(first).toEqual(queued);
+    expect((await plan(page)).queue).toEqual(queued);
     // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
     if (size.width >= 1000) {
       const before = await scroller.evaluate((el) => el.clientWidth);

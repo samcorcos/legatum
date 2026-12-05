@@ -18,6 +18,8 @@ async function startOnline(host: Page, guest: Page) {
   await small.click();
   await expect(small).toBeChecked();
   await setMapSeed(host, '9001');
+  await expect(host.getByLabel('Seat 2 team', { exact: true })).toHaveValue('1');
+  await host.getByLabel('Seat 2 team', { exact: true }).selectOption('0');
 
   await guest.goto('/?client=wasm');
   await guest.getByRole('button', { name: /^Multiplayer/ }).click();

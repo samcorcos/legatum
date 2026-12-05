@@ -5,6 +5,7 @@ import type { Event, Faction, PlayerView, ProductionItem } from './types';
 import { BUILDING_KINDS, TECHS, UNIT_KINDS } from './data';
 import { withV2 } from './test/vpV2Fixture';
 import {
+  cityStrengthRule,
   contextFromViews,
   filterLines,
   formatBreakdown,
@@ -14,6 +15,7 @@ import {
   PEACE_BLOCK_PREFIX,
   OUTMATCHED_PREFIX,
   TARGET_GONE,
+  ENEMIES_IN_THE_WAY,
   groupLines,
   movementPaths,
   objectiveCloseLines,
@@ -277,6 +279,23 @@ describe('event formatting', () => {
     expect(l).toMatchObject({ category: 'orders', weight: 2, tone: 'neutral', text: "Your Spearman didn't attack: its target was destroyed first. Needs orders." });
   });
 
+  it('says when an attacker held because going round the enemies in front would walk it away', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => 'Bern' });
+    expect(l).toMatchObject({ category: 'orders', weight: 2, tone: 'neutral', text: 'Your Spearman held: enemies block the way to Bern. Needs orders.' });
+    expect(l.details).toEqual(['An attack never walks away from its target. Attack the enemy in the way, or give a new order.']);
+    const near = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => '2 tiles NE of Bern' });
+    expect(near.text).toBe('Your Spearman held: enemies block the way to its target, 2 tiles NE of Bern. Needs orders.');
+    const unknown = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => null });
+    expect(unknown.text).toBe('Your Spearman held: enemies block the way to its target. Needs orders.');
+    const theirs = formatEvent({ type: 'MoveBlocked', unit: 9, owner: 3, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: ENEMIES_IN_THE_WAY },
+      { ...ctx, place: () => 'Bern' });
+    expect(theirs.weight).toBe(0);
+    expect(theirs.details).toEqual([]);
+  });
+
   it('reports an Outrider escape as the order result', () => {
     const reason = 'The Swiss Horseman rode away before your Spearman reached it.';
     const result = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, ctx);
@@ -404,8 +423,15 @@ describe('event formatting', () => {
     expect(lines[0].details.join(' ')).toContain('no fortification');
     const theirs = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
       { ...moved, unit: 9, owner: 2 }], ctx);
-    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health); it got away with 20 health. Needs orders.');
+    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer got away with 20 health. Needs orders.');
     expect(theirs[0].tone).toBe('good');
+    const advanced = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
+      { ...moved, unit: 9, owner: 2 }, { ...moved, unit: 7, owner: 0, from: { q: 2, r: 1 }, to: { q: 3, r: 1 } }], ctx);
+    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and moved into its tile. The Archer got away with 20 health. Needs orders.');
+    expect(advanced[0].details.join(' ')).toContain('It finished its move, and the attacker took its old tile.');
+    const stopped = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } }], ctx);
+    expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped with 20 health. Needs orders.');
+    expect(stopped[0].details.join(' ')).toContain('Its way was blocked, so it kept its tile.');
     expect(formatEvents([{ ...leaving, attacker_at: { q: 4, r: 1 } }], ctx)[0].text)
       .toBe("Your Archer was hit by Hollow Crown's Scout from 1 tile E while pulling back (−38 health) and was stopped");
   });
@@ -436,10 +462,10 @@ describe('event formatting', () => {
   it('marks ranged and meeting engagements', () => {
     const r = formatEvent({ ...battle, ranged: true, defender_hp_after: 40 }, ctx);
     expect(r.text).toContain('bombarded');
-    expect(r.details[1]).toContain('no retaliation');
+    expect(r.details[1]).toContain("couldn't hit back");
     const m = formatEvent({ ...battle, meeting: true, defender_hp_after: 40 }, ctx);
     expect(m.text).toContain('clashed with');
-    expect(m.details.join(' ')).toContain('Meeting engagement');
+    expect(m.details.join(' ')).toContain('met head-on');
   });
 
   it('reports a unit that reached its own city first, and how the fight there ended', () => {
@@ -708,8 +734,8 @@ it('reads a city that had to stop or skip a build as city news with what happens
     text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production stays banked for the Settler. Choose a new build.' });
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Settler: Settler needs population 2 (currently 1)' }, cities).text)
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
-  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No free spawn tile in or beside the city; move a blocking unit first; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Spearman is waiting: no free spawn tile in or beside the city. It stays in the queue and starts by itself once it can.");
+  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit in or next to the city; move a unit out of the way first; kept in queue' }, cities).text)
+    .toBe("Hymnal's queued Spearman is waiting: no room for the new unit in or next to the city. It stays in the queue and starts by itself once it can.");
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
 });
@@ -897,4 +923,11 @@ it('the Royal Tomb standing wears its engraved emblem on the report line, for it
   const stands = (player: number): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Egypt', vp: 2 });
   expect(formatEvents([stands(2)], c).find((l) => l.category === 'victory')).toMatchObject({ icon: 'emblem-tomb' });
   expect(formatEvents([stands(0)], own).find((l) => l.category === 'victory')).toMatchObject({ icon: 'emblem-tomb' });
+});
+
+it('city strength counts City, Population and Walls only: Walls upgrades add to the Walls bar, not strength (core city_defense_covered_rules, rules 62)', () => {
+  const wallsIII = { walls: true, walls_level: 3 };
+  const rule = cityStrengthRule(wallsIII, 'Rome');
+  expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Walls, less damage\./);
+  expect(rule).not.toMatch(/upgrade/);
 });

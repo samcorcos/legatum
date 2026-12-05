@@ -80,7 +80,7 @@ for (const size of SIZES) {
       await expect(inbox.locator('.empire-pick')).toHaveCount(0);
       const line = inbox.getByTestId('unmet-empires');
       await expect(line).toContainText('1 empire not met yet');
-      await expect(inbox.getByRole('button', { name: /Offer Alliance/ })).toHaveCount(0);
+      await expect(inbox.getByTestId('make-deal')).toHaveCount(0);
       await line.scrollIntoViewIfNeeded();
       await shot(page, size.name, '08-not-met');
     });

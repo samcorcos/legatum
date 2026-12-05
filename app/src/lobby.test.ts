@@ -43,12 +43,12 @@ function researchProfile(): Map<string, string> {
 }
 
 describe('the levels a player is offered', () => {
-  it('are exactly Easy, Normal and Hard', () => {
+  it('are exactly Easy, Normal, Hard and Hard (experimental)', () => {
     profile();
     expect(trainingOffered()).toBe(false);
-    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard']);
-    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard']);
-    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
     vi.stubGlobal('location', { search: '?training=1' });
     vi.stubGlobal('localStorage', undefined);
     expect(trainingOffered()).toBe(true); // Vitest runs as a development build.
@@ -58,7 +58,7 @@ describe('the levels a player is offered', () => {
     const store = { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined };
     expect(trainingSwitch(false, '?training=1', store)).toBe(false);
     expect(trainingSwitch(false, '', store)).toBe(false);
-    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
   });
 
   it('a development build offers Training only when asked, and remembers the answer', () => {
@@ -68,7 +68,7 @@ describe('the levels a player is offered', () => {
     expect(trainingSwitch(true, '?training=1', store)).toBe(true);
     expect(data.get(TRAINING_DEV_KEY)).toBe('1');
     expect(trainingSwitch(true, '', store)).toBe(true);
-    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'Training']);
+    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental', 'Training']);
     expect(trainingSwitch(true, '?training=0', store)).toBe(false);
     expect(trainingSwitch(true, '', store)).toBe(false);
     expect(trainingSwitch(true, '?training=1', null)).toBe(true);
@@ -153,14 +153,59 @@ describe('lobby', () => {
     expect(problems(l)).toEqual([]);
   });
 
-  it('online hosting defaults to co-op vs AI: the humans share a team with a two-empire target', () => {
+  it('online hosting defaults to free-for-all: every seat starts on its own team, and co-op remains opt-in', () => {
     const l = newLobby('host', '42');
-    expect(l.preset).toBe('coop');
-    const t = teams(l);
+    expect(l.preset).toBe('ffa');
+    expect(l.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai']);
+    expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
+    expect(teams(l).every((x) => x.target === teamTarget(1))).toBe(true);
+    expect(problems(l)).toEqual([]);
+
+    const coop = applyPreset(l, 'coop');
+    expect(coop.preset).toBe('coop');
+    const t = teams(coop);
     expect(t[0].slots).toEqual([0, 1]);
     expect(t[0].target).toBe(teamTarget(2));
     expect(t.slice(1).every((x) => x.target === teamTarget(1))).toBe(true);
-    expect(problems(l)).toEqual([]);
+    expect(problems(coop)).toEqual([]);
+  });
+
+  it('presets keep every online human in the same reserved seat', () => {
+    let lobby = applyPreset(newLobby('host', '42'), 'teams');
+    lobby = setSlot(lobby, 0, { name: 'Host', faction: 'Sparta' });
+    lobby = setSlot(lobby, 1, { kind: 'closed' });
+    lobby = setSlot(setSlot(lobby, 5, { kind: 'human' }), 5, { name: 'Alice', faction: 'Athens' });
+    lobby = setSlot(setSlot(lobby, 7, { kind: 'human' }), 7, { name: 'Bob', faction: 'Byzantium' });
+    lobby = { ...lobby, mapSize: 'Small' };
+
+    for (const preset of ['ffa', 'teams', 'coop'] as const) {
+      const next = applyPreset(lobby, preset);
+      const humans = next.slots.flatMap((seat, i) => seat.kind === 'you' || seat.kind === 'human'
+        ? [[i, seat.kind, seat.name, seat.faction]]
+        : []);
+      expect(humans).toEqual([
+        [0, 'you', 'Host', 'Sparta'], [5, 'human', 'Alice', 'Athens'], [7, 'human', 'Bob', 'Byzantium'],
+      ]);
+      expect(problems(next)).toEqual([]);
+    }
+
+    const ffa = applyPreset(lobby, 'ffa');
+    expect(buildSetup(ffa).players).toHaveLength(4);
+    expect(ffa.mapSize).toBe('Small');
+    expect(teams(ffa).every((team) => team.slots.length === 1)).toBe(true);
+    expect(teams(applyPreset(lobby, 'coop'))[0].slots).toEqual([0, 5, 7]);
+  });
+
+  it('presets preserve the solo player and keep a compatible map size', () => {
+    const lobby = setMapSize(setSlot(newLobby('solo', '42'), 0, { name: 'Player', faction: 'India' }), 'Large');
+    for (const preset of ['ffa', 'teams', 'coop'] as const) {
+      const next = applyPreset(lobby, preset);
+      expect(next.slots[0]).toMatchObject({ kind: 'you', name: 'Player', faction: 'India' });
+      expect(next.mapSize).toBe('Large');
+      expect(buildSetup(next).players).toHaveLength(8);
+    }
+    const coop = applyPreset(lobby, 'coop');
+    expect(coop.slots[1]).toMatchObject({ kind: 'ai', team: coop.slots[0].team });
   });
 
   it('teams preset: four teams of two; a team of three needs three solo targets', () => {
@@ -218,6 +263,7 @@ describe('lobby', () => {
     expect(problems(l)).toEqual([]);
     l = setSlot(setSlot(l, 1, { kind: 'ai' }), 2, { kind: 'ai' });
     expect(problems(l)).toEqual([]);
+    while (l.slots.length < 8) l = addSlot(l);
     for (let i = 1; i < 8; i++) l = setSlot(l, i, { kind: 'human' });
     expect(problems(l)).toEqual([]);
     expect(buildSetup(l).players.filter((p) => p.is_human)).toHaveLength(8);
@@ -264,6 +310,28 @@ describe('lobby', () => {
     // Plain Hard never writes the flag, and the flag alone (without Hard) is ignored.
     expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('search');
     expect(levelOf({ difficulty: 'Normal', search: true })).toBe('Normal');
+  });
+
+  it('Hard (experimental): Hard with the experimental flag, applied to AI seats, written to the setup only for it', () => {
+    profile();
+    let l = setDifficulty(newLobby('solo', '5'), 'HardExperimental');
+    expect(levelOf(l)).toBe('HardExperimental');
+    expect(l.slots.filter((s) => s.kind === 'ai').every((s) => levelOf(s) === 'HardExperimental')).toBe(true);
+    const s = buildSetup(l);
+    expect(s.players[0]).not.toHaveProperty('experimental');
+    expect(s.players[1]).toMatchObject({ difficulty: 'Hard', experimental: true });
+    expect(s.players[1]).not.toHaveProperty('search');
+    // A seat set back to plain Hard or Easy drops the flag.
+    l = setSlot(l, 2, levelFields('Hard'));
+    l = setSlot(l, 3, levelFields('Easy'));
+    const b = buildSetup(l);
+    expect(b.players[2]).toMatchObject({ difficulty: 'Hard' });
+    expect(b.players[2]).not.toHaveProperty('experimental');
+    expect(b.players[3]).not.toHaveProperty('experimental');
+    // Plain Hard (the default) never writes the flag, and the flag alone (without Hard) is ignored.
+    expect(levelOf(newLobby('solo', '6'))).toBe('Hard');
+    expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('experimental');
+    expect(levelOf({ difficulty: 'Normal', experimental: true })).toBe('Normal');
   });
 
   it('random factions come from the seed (same seed, same empires)', () => {
@@ -335,7 +403,7 @@ describe('lobby', () => {
       expect(ffa('Large').slots).toHaveLength(8);
       expect(applyPreset(newLobby('solo', '1'), 'teams').slots).toHaveLength(8);
       expect(applyPreset(newLobby('solo', '1'), 'coop').slots).toHaveLength(8);
-      const coop = newLobby('host', '1');
+      const coop = applyPreset(newLobby('host', '1'), 'coop');
       expect(coop.slots.map((s) => s.kind)).toEqual(['you', 'human', 'ai', 'ai', 'ai', 'ai', 'ai', 'ai']);
     });
 
@@ -365,7 +433,7 @@ describe('lobby', () => {
     });
 
     it('never removes a human seat', () => {
-      let l = newLobby('host', '1');
+      let l = applyPreset(newLobby('host', '1'), 'coop');
       l = setSlot(l, 7, { kind: 'human' });
       l = setSlot(l, 6, { kind: 'human' });
       const s = setMapSize(l, 'Small');
@@ -375,7 +443,7 @@ describe('lobby', () => {
     });
 
     it('co-op keeps the humans on one team against at least one other team', () => {
-      const s = setMapSize(newLobby('host', '1'), 'Small');
+      const s = setMapSize(applyPreset(newLobby('host', '1'), 'coop'), 'Small');
       expect(count(s)).toBe(4);
       expect(teams(s)[0].slots).toEqual([0, 1]);
       expect(problems(s)).toEqual([]);

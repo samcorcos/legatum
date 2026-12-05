@@ -339,6 +339,7 @@ fn ui_rules_match_core() {
         "coloniaLevel": goals::COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
         "tombTurns": goals::TOMB_TURNS,
+        "wildCooldownTurns": goals::WILD_COOLDOWN_TURNS,
         "buyCity": {
             "base": legatum_core::buy_city::BASE,
             "perPopulation": legatum_core::buy_city::PER_POP,

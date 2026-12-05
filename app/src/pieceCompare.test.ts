@@ -17,7 +17,7 @@ describe('what a faction piece does differently from the item it replaces', () =
   });
 
   it('Byzantium: the Tagmatic Soldier hits harder and costs more than a Pikeman, and moves alike', () => {
-    expect(lines('Byzantium')).toEqual(['162 Production (Pikeman: 152)', '36 strength (Pikeman: 32)']);
+    expect(lines('Byzantium')).toEqual(['162 Production (Pikeman: 152)', '33 strength (Pikeman: 29)']);
     expect(compare('Byzantium').diffs.map((d) => d.id)).not.toContain('moves');
   });
 
@@ -43,9 +43,9 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(pieceComparison('Mongols', keshig, { now: 51, was: 51 })!.diffs.map((d) => d.id)).not.toContain('cost');
   });
 
-  it('Athens: the Lyceum is cheaper and doubles the Library’s Science', () => {
-    expect(lines('Athens')).toEqual(['70 Production (Library: 80)', '+6 Science (Library: +3)']);
-    expect(summaryText(compare('Athens'))).toBe('vs Library: +3 Science, costs 10 less Production');
+  it('Athens: the Lyceum is cheaper and gives more Science than the Library', () => {
+    expect(lines('Athens')).toEqual(['70 Production (Library: 80)', '+5 Science (Library: +3)']);
+    expect(summaryText(compare('Athens'))).toBe('vs Library: +2 Science, costs 10 less Production');
   });
 
   it('Sparta: the Hoplite fights stronger beside another Hoplite, and loses that on upgrade', () => {

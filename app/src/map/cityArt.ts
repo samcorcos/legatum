@@ -19,9 +19,15 @@ export const CITY_ERAS = ['ancient', 'classical', 'medieval', 'renaissance', 'in
 export const CITY_TIERS = ['hamlet', 'town', 'city', 'metropolis'] as const;
 export type CityTier = (typeof CITY_TIERS)[number];
 
+/** Strip a `-v2`, `-v3`, ... variant suffix so painted variants share their base sprite's scale entry. */
+export function baseCityStem(stem: string): string {
+  return stem.replace(/-v\d+$/, '');
+}
+
 /** Scale of a detailed town's 512 px master. Far marks have separate geometry. */
 export function cityDrawScale(stem: string | null): number {
-  const base = cityScaleData.sprites[stem as keyof typeof cityScaleData.sprites]?.scale;
+  const key = stem ? baseCityStem(stem) : stem;
+  const base = cityScaleData.sprites[key as keyof typeof cityScaleData.sprites]?.scale;
   return base === undefined ? 1 : base * cityScaleData.globalScaleFactor;
 }
 
@@ -70,18 +76,45 @@ function nearest<T>(list: readonly T[], index: number, ok: (item: T) => boolean)
   return null;
 }
 
-/** The sprite stem (`medieval-city`) for an era and tier, falling back to the nearest era that has the size, then the nearest size. `exists` is injectable for tests. */
-export function cityStem(era: number, tier: CityTier, exists: Has = has): string | null {
+/** Maximum numbered variants probed after the base sprite (`-v2` .. `-vN`). */
+const MAX_CITY_VARIANTS = 8;
+
+/**
+ * The sprite stem (`medieval-city`, or `medieval-city-v2` / `-v3` when `cityId` is given and variants exist)
+ * for an era and tier, falling back to the nearest era that has the size, then the nearest size.
+ * `exists` is injectable for tests.
+ */
+export function cityStem(era: number, tier: CityTier, cityId?: number, exists?: Has): string | null;
+export function cityStem(era: number, tier: CityTier, exists: Has): string | null;
+export function cityStem(era: number, tier: CityTier, cityIdOrExists?: number | Has, maybeExists: Has = has): string | null {
+  const cityId = typeof cityIdOrExists === 'number' ? cityIdOrExists : undefined;
+  const exists = typeof cityIdOrExists === 'function' ? cityIdOrExists : maybeExists;
   const e = clampEra(era);
   const t = CITY_TIERS.indexOf(tier);
-  const eraHas = (name: string, k: number) => exists(`${name}-${CITY_TIERS[k]}`, 128) || exists(`${name}-${CITY_TIERS[k]}`, 512);
-  if (eraHas(CITY_ERAS[e], t)) return `${CITY_ERAS[e]}-${tier}`;
-  const sameSize = nearest(CITY_ERAS, e, (name) => eraHas(name, t));
-  if (sameSize) return `${sameSize}-${tier}`;
-  const size = nearest(CITY_TIERS, t, (name) => eraHas(CITY_ERAS[e], CITY_TIERS.indexOf(name)));
-  if (size) return `${CITY_ERAS[e]}-${size}`;
-  for (const name of CITY_ERAS) for (const sz of CITY_TIERS) if (eraHas(name, CITY_TIERS.indexOf(sz))) return `${name}-${sz}`;
-  return null;
+  const hasStem = (stem: string) => exists(stem, 128) || exists(stem, 512);
+  const eraHas = (name: string, k: number) => hasStem(`${name}-${CITY_TIERS[k]}`);
+  let base: string | null = null;
+  if (eraHas(CITY_ERAS[e], t)) base = `${CITY_ERAS[e]}-${tier}`;
+  else {
+    const sameSize = nearest(CITY_ERAS, e, (name) => eraHas(name, t));
+    if (sameSize) base = `${sameSize}-${tier}`;
+    else {
+      const size = nearest(CITY_TIERS, t, (name) => eraHas(CITY_ERAS[e], CITY_TIERS.indexOf(name)));
+      if (size) base = `${CITY_ERAS[e]}-${size}`;
+      else {
+        outer: for (const name of CITY_ERAS) for (const sz of CITY_TIERS) if (eraHas(name, CITY_TIERS.indexOf(sz))) { base = `${name}-${sz}`; break outer; }
+      }
+    }
+  }
+  if (!base || cityId === undefined || !Number.isFinite(cityId)) return base;
+  const variants = [base];
+  for (let v = 2; v <= MAX_CITY_VARIANTS; v++) {
+    const candidate = `${base}-v${v}`;
+    if (hasStem(candidate)) variants.push(candidate);
+  }
+  if (variants.length === 1) return base;
+  const idx = ((Math.trunc(cityId) % variants.length) + variants.length) % variants.length;
+  return variants[idx];
 }
 
 /** The wall overlay stem for an era: the era's own, else the nearest finished one (World War, Modern and Future share the last). */
@@ -103,12 +136,34 @@ export function footingsStem(era: number, bastion: boolean): string | null {
   return stem ? stem.replace(/-walls$/, '-walls-footings') : null;
 }
 
+/** Whether a city is currently constructing the Walls of Constantinople (own production or public rival stage). */
+export function isBuildingConstantinopleWalls(view: PlayerView, c: CityView): boolean {
+  return Boolean(c.constantinople_walls_stage)
+    || (c.owner === view.me && c.detail?.producing?.kind === 'Building' && c.detail.producing.building === 'WallsOfConstantinople');
+}
+
+/** Shared wall ring / footings stem resolver used by both `TerrainCache` and moment animations (`cityRing`). */
+export function resolveWallRing(era: number, bastion: boolean, constantinople: boolean, building: boolean): string | null {
+  if (building) {
+    if (constantinople && (has('constantinople-walls-footings', 128) || has('constantinople-walls-footings', 512))) {
+      return 'constantinople-walls-footings';
+    }
+    return footingsStem(era, bastion);
+  }
+  if (constantinople && (has('constantinople-walls', 128) || has('constantinople-walls', 512))) {
+    return 'constantinople-walls';
+  }
+  return wallStem(era, bastion);
+}
+
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
 export function cityRing(view: PlayerView, c: CityView): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
   const bastion = owner?.faction === 'Switzerland';
-  if (c.visible && c.walls) return wallStem(ringEraOf(c.walls_level ?? 1), bastion);
-  return sitesOf(view).some((s) => s.walls && s.city === c.id) ? footingsStem(ringEraOf(1), bastion) : null;
+  if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false);
+  const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
+  if (!wallSite) return null;
+  return resolveWallRing(ringEraOf(1), bastion, isBuildingConstantinopleWalls(view, c), true);
 }
 
 /** Shared far-zoom mark for a tier (not era-specific). */
@@ -203,8 +258,8 @@ export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
  */
 export const WALLED_TOWN_SCALE = 0.78;
-/** Keep the ring within 1.4 hex widths; its enclosed town shrinks with it above the cap. */
-export const wallDrawScale = (townScale: number) => Math.min(1, townScale / WALLED_TOWN_SCALE);
+/** Keep the ring within 1.7 hex widths (unwalled metropolises are ~1.46); Cities keep full scale and Metropolises grow past them. */
+export const wallDrawScale = (townScale: number) => Math.min(1.22, townScale / WALLED_TOWN_SCALE);
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;
 /**

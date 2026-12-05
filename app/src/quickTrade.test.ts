@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuickTradeRows } from './quickTrade';
+import { buildQuickTradeRows, canQuoteDeal } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
 
 function makeView(gold = 100): PlayerView {
@@ -90,5 +90,18 @@ describe('buildQuickTradeRows target-specific replacement budget', () => {
     const giftRow = buildQuickTradeRows(view, withGift, client, 'buy', 'Alliance').find((r) => r.team === 1)!;
     expect(giftRow.status).toBe('unaffordable');
     expect(giftRow.reason).toBe('Need 20 more Gold (you have 30).');
+  });
+});
+
+describe('canQuoteDeal', () => {
+  it('is true for a local engine, and online only while the host answers quotes', () => {
+    const quote = () => ({ acceptable: true, gold: 0, affordable: true });
+    expect(canQuoteDeal(null)).toBe(false);
+    expect(canQuoteDeal(undefined)).toBe(false);
+    expect(canQuoteDeal({ suggestDealGold: quote })).toBe(true);
+    const ask = () => Promise.resolve(quote());
+    expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => true })).toBe(true);
+    expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => false })).toBe(false);
+    expect(canQuoteDeal({ requestDealGold: ask })).toBe(false);
   });
 });

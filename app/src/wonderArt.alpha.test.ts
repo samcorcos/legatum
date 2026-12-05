@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The natural-wonder art is shown as a plain <img> with no mask (the tile card and discovery card use the
-// `-a-512` vignette, lists and the map the `-b-128` sprite), so every PNG must carry real alpha. The `-a`
+// `-a-512` vignette, the map uses `-b-512`, and tiny UI lists use `-b-128`), so every PNG must carry real alpha. The `-a`
 // vignettes shipped as paintings on an opaque black square and drew a black box on the parchment tile card
 // until 2026-11-21 (keyed by tools/art/wonder-vignette-key.py); the `-b` sprites did the same in build 8.8.
 import { readdirSync } from 'node:fs';
@@ -12,9 +12,13 @@ const dir = new URL('../public/wonders/', import.meta.url).pathname;
 const files = readdirSync(dir).filter((f) => f.endsWith('.png'));
 
 describe('natural-wonder art has real alpha', () => {
-  it('finds a vignette and a sprite for every wonder', () => {
-    for (const wonder of WONDERS) for (const style of ['a', 'b'] as const) expect(files, wonderArt(wonder, style)).toContain(wonderArt(wonder, style).replace('/wonders/', ''));
-    expect(files.length).toBe(WONDERS.length * 2);
+  it('finds a vignette, 512 px map painting and 128 px UI thumbnail for every wonder', () => {
+    for (const wonder of WONDERS) {
+      for (const url of [wonderArt(wonder, 'a'), wonderArt(wonder, 'b', 512), wonderArt(wonder, 'b', 128)]) {
+        expect(files, url).toContain(url.replace('/wonders/', ''));
+      }
+    }
+    expect(files.length).toBe(WONDERS.length * 3);
   });
   for (const file of files) {
     it(`${file}: transparent corners and border, the painting opaque in the middle`, () => {

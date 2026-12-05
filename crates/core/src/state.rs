@@ -37,6 +37,13 @@ pub struct PlayerSetup {
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// Hard (experimental): this Hard AI plays the opt-in search stack
+    /// (`legatum_ai::search::SearchConfig::experimental_full`: win plan, joint army tactics and
+    /// the fitted position value), deciding only from its own view. An AI choice, not a rule: it
+    /// changes only which orders the seat submits. Ignored unless the seat is an AI at Hard
+    /// without `search`. Omitted when false, so saves, tapes and hashes are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +131,7 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             },
             PlayerSetup {
                 name: "Player 2".into(),
@@ -132,6 +140,7 @@ impl GameSetup {
                 is_human: true,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             },
         ];
         // Keep existing seeded rosters stable. Egypt and Rome enter AI seats when explicitly
@@ -149,6 +158,7 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             });
         }
         Self {
@@ -176,6 +186,7 @@ impl GameSetup {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
+                experimental: false,
             })
             .collect();
         Self {
@@ -951,6 +962,10 @@ pub struct Player {
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub cities_bought: u32,
+    /// The turn the Celts last raised the warbands (`Action::CallTheWild`); the call waits
+    /// `goals::WILD_COOLDOWN_TURNS` after it (`actions::wild_blocker`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wild_called_turn: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1018,41 +1033,39 @@ impl GameState {
         self.dice_seed.unwrap_or(self.setup.seed)
     }
 
-    /// Whether this game can resume after victory ("One more turn"): a finished single-player
-    /// game won by its living human seat that has not already continued.
+    /// Whether this game can resume after victory ("One more turn"): a finished game won by a
+    /// team with a living human seat, that has not already continued. Games with several human
+    /// seats qualify too (an online host continues for everyone).
     pub fn can_continue_after_victory(&self) -> bool {
-        if !self.finished || self.continued_after_victory {
-            return false;
-        }
-        let mut humans = self.players.iter().filter(|p| p.is_human);
-        let Some(human) = humans.next() else {
-            return false;
-        };
-        if humans.next().is_some() {
-            return false;
-        }
-        human.alive && self.winner == Some(human.team)
+        self.continue_refusal().is_none()
     }
 
-    /// Resume a won single-player game after victory ("One more turn"). Preserves `winner`,
-    /// sets `continued_after_victory = true`, and clears `finished` so normal turns resume
-    /// without re-triggering victory or turn-limit termination.
-    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+    fn continue_refusal(&self) -> Option<&'static str> {
         if self.continued_after_victory {
-            return Err("the game is already continuing after victory".into());
+            return Some("the game is already continuing after victory");
         }
         if !self.finished {
-            return Err("the game is not finished".into());
+            return Some("the game is not finished");
         }
-        let mut humans = self.players.iter().filter(|p| p.is_human);
-        let Some(human) = humans.next() else {
-            return Err("only single-player games can continue after victory".into());
+        let Some(winner) = self.winner else {
+            return Some("only a living victor can continue after victory");
         };
-        if humans.next().is_some() {
-            return Err("only single-player games can continue after victory".into());
+        if !self
+            .players
+            .iter()
+            .any(|p| p.is_human && p.alive && p.team == winner)
+        {
+            return Some("only a living victor can continue after victory");
         }
-        if !human.alive || self.winner != Some(human.team) {
-            return Err("only a living victor can continue after victory".into());
+        None
+    }
+
+    /// Resume a won game after victory ("One more turn"). Preserves `winner`, sets
+    /// `continued_after_victory = true`, and clears `finished` so normal turns resume without
+    /// re-triggering victory or turn-limit termination.
+    pub fn continue_after_victory(&mut self) -> Result<(), String> {
+        if let Some(refusal) = self.continue_refusal() {
+            return Err(refusal.into());
         }
         self.continued_after_victory = true;
         self.finished = false;
@@ -1148,6 +1161,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
     cities_bought: 0,
+    wild_called_turn: None,
 });
 
 impl GameState {

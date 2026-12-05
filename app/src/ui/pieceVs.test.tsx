@@ -11,7 +11,7 @@ const text = (html: string) => htmlBlocks(html).join(' | ');
 it('every faction’s sheet shows its piece against what it replaces, in its own numbers', () => {
   const expected: Record<string, string[]> = {
     Switzerland: ['Walls: 100', 'Walls: +10'],
-    Byzantium: ['Pikeman: 152', 'Pikeman: 32'],
+    Byzantium: ['Pikeman: 152', 'Pikeman: 29'],
     Germany: ['Forge: +3', 'Each Production building in a German city costs 1 Food.'],
     Mongols: ['Cataphract: 150', 'Cataphract: 0', 'Shoots or charges each turn, never both.'],
     Athens: ['Library: 80', 'Library: +3'],
@@ -53,7 +53,7 @@ it('the hovercard block lists each difference with the standard item’s number'
   const block = text(renderToStaticMarkup(<PieceVsBlock comparison={c} />));
   expect(block).toContain('Replaces Library');
   expect(block).toContain('70 Production (Library: 80)');
-  expect(block).toContain('+6 Science (Library: +3)');
+  expect(block).toContain('+5 Science (Library: +3)');
 });
 
 it('no surface prints a text artifact for any piece', () => {

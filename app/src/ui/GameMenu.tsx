@@ -9,7 +9,8 @@ import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { loadErrorMessage, parseSaveFile } from '../saveErrors';
 import { exportRetainedHistories } from '../platform/archive';
-import { currentActivePlaySeconds, startActivePlayClock } from '../activePlayTime';
+import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
+import { RemoteClient } from '../remote';
 import { archivePlaySeconds, formatPlayDuration } from '../playTime';
 
 export function saveGameToFile() {
@@ -56,6 +57,7 @@ export function GameMenu() {
   const [activeSeconds, setActiveSeconds] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
   const loadSave = useGame((s) => s.loadSave);
   const set = useGame((s) => s.set);
   const goto = useGame((s) => s.goto);
@@ -65,14 +67,29 @@ export function GameMenu() {
   const hostHere = useGame((s) => !!s.net?.status.is_local);
   const client = useGame((s) => s.client);
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
-  const archivedSeconds = useMemo(() => archivePlaySeconds(client?.archive?.()), [client, turn]);
+  const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
+    ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
+  const onlineConnected = useGame((s) => s.net?.conn === 'open');
+  const archivedSeconds = useMemo(() => client?.kind === 'remote' ? 0 : archivePlaySeconds(client?.archive?.()), [client, turn]);
   useEffect(() => {
-    const clock = startActivePlayClock();
-    const tick = () => setActiveSeconds(currentActivePlaySeconds());
+    if (kind === 'remote' && !onlineKey) {
+      setActiveSeconds(0);
+      return;
+    }
+    const clock = startActivePlayClock(onlineKey);
+    playClock.current = clock;
+    const tick = () => setActiveSeconds(clock.seconds());
     tick();
     const timer = window.setInterval(tick, 1000);
-    return () => { window.clearInterval(timer); clock.dispose(); };
-  }, []);
+    return () => {
+      window.clearInterval(timer);
+      clock.dispose();
+      playClock.current = null;
+    };
+  }, [kind, onlineKey]);
+  useEffect(() => {
+    if (onlineKey) playClock.current?.setPlaying(onlineConnected);
+  }, [onlineKey, onlineConnected]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
@@ -112,7 +129,9 @@ export function GameMenu() {
       {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => { setEarlier(false); trigger.current?.focus(); }} />}
       {open && (
         <div className="menu-pop" id="game-menu">
-          {kind !== 'remote' && <p className="menu-foot" aria-label="Active play time">Active play: {formatPlayDuration(archivedSeconds + activeSeconds)}</p>}
+          <p className="menu-foot" aria-label="Active play time">
+            {kind === 'remote' ? 'Active play in this browser' : 'Active play'}: {formatPlayDuration(archivedSeconds + activeSeconds)}
+          </p>
           {kind !== 'remote' && (
             <>
               <button onClick={() => (saveGameToFile(), setOpen(false))}>Save to file…</button>

@@ -4,6 +4,7 @@
 // file's text changes: the four new world wonders add their own card and map fallback icons, and the Hunter-Killer,
 // Stealth Fighter and Stealth Bomber their own unit icons, and the occupation lock its padlock mark.
 // 2026-11-15: Egypt and Rome building and unit icons, including Byzantium’s Tagmatic icon, refresh Vitest’s per-file glob cache.
+// 2026-12-04: Lumber Mill and Aquaculture improvement icons refresh Vitest’s per-file glob cache.
 const urls = {
   ...import.meta.glob<string>('./assets/icons/*.svg', { eager: true, query: '?url', import: 'default' }),
   // Faction glyphs (heraldry pass): `glyph-<faction>` for marks below ~40 px.
@@ -65,7 +66,7 @@ export function resourceArtSprite(resource: string, physicalPixels: number): HTM
 }
 
 /** Static full-colour resource art for UI surfaces. */
-export function resourceArtUrl(resource: string, sourceSize: 32 | 64 | 256 = 64): string | null {
+export function resourceArtUrl(resource: string, sourceSize: 32 | 64 | 128 | 256 = 64): string | null {
   // The core's pending Future-era rename still sends Lithium in older views and saves.
   const subject = resource.toLowerCase() === 'lithium' ? 'silicon' : resource.toLowerCase();
   return resourceUrls[`./assets/resources/${subject}-${sourceSize}.png`] ?? null;

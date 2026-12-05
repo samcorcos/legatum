@@ -66,10 +66,10 @@ test('desktop blocked ranged target is grey and explains the obstruction', async
   await page.waitForTimeout(450); // Let the jump-to camera settle before the hover and click use the same target.
   const p = await point(page, target);
   await page.mouse.move(p.x, p.y);
-  await expect(page.locator('.tilecard')).toContainText('No line of sight: the Forest');
+  await expect(page.locator('.tilecard')).toContainText("This unit can't shoot past the Forest");
   await page.screenshot({ path: testInfo.outputPath('terrain-targeting-desktop.png') });
   await page.mouse.click(p.x, p.y);
-  await expect(page.locator('.toast[role="alert"]', { hasText: /No line of sight: the Forest/ })).toBeVisible();
+  await expect(page.locator('.toast[role="alert"]', { hasText: /This unit can't shoot past the Forest/ })).toBeVisible();
   expect(await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState();
     return s.orders[s.seat].filter((o) => o.type === 'RangedAttack');

@@ -216,6 +216,7 @@ export function parseUpgradeDetail(text: string): { from: string; to: string; fr
 const EFFECT_WHY: [RegExp, string][] = [
   [/^\+(\d+) (Food|Production|Gold|Science) in every city/, 'Every city you own gets it at once, however many you have: it rewards a wide empire.'],
   [/claims its best (?:available ring-2 tile|tile 2 tiles out)/, 'Existing cities gain a tile now; later cities gain one when founded.'],
+  [/^(?:Siege|Units can equip Siege): full damage to Walls/, 'Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, using 1 Iron.'],
   [/Upgrade Gold costs/, 'Every unit upgrade costs less Gold, so an old army modernises cheaply.'],
   [/Units that start a turn on a road get/, 'Armies on roads cover much more ground each turn.'],
   [/Each (.+) gains \+(\d+)/, 'A bigger yield from a building you already have: no new construction.'],
@@ -233,7 +234,8 @@ const EFFECT_WHY: [RegExp, string][] = [
 function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
-  const why = up
+  const revealed = /^Reveals (\w+) on the map/.exec(text);
+  const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
     ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded in your territory for Gold, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length
       ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded in your territory for Gold, keeping their experience.`

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { applyPreset, offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId, type PresetId } from '../../lobby';
 import { randomSeed } from './randomSeed';
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'Plans ahead', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,
@@ -12,7 +12,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; sub?: string; tip?: string; description?: string }[];
+  options: { id: T; label: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -25,7 +25,7 @@ function Segmented<T extends string>({
             role="radio"
             aria-checked={value === o.id}
             title={o.tip}
-            disabled={!onChange && value !== o.id}
+            disabled={o.disabled || (!onChange && value !== o.id)}
             className={value === o.id ? 'on' : ''}
             onClick={() => onChange?.(o.id)}
           >
@@ -61,6 +61,14 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
+      {onChange && (
+        <Segmented<PresetId> label="Preset" value={lobby.preset} options={[
+          { id: 'ffa', label: 'Free-for-all' },
+          { id: 'teams', label: 'Teams' },
+          { id: 'coop', label: 'Co-op' },
+          ...(lobby.preset === 'custom' ? [{ id: 'custom' as const, label: 'Custom', disabled: true }] : []),
+        ]} onChange={(preset) => { if (preset !== 'custom' && preset !== lobby.preset) onChange(applyPreset(lobby, preset)); }} />
+      )}
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
         onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
       {lobby.mode === 'host' && <div className="lobby-field">
@@ -82,11 +90,11 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <Segmented
           label="AI level"
           value={levelOf(lobby)}
-          options={offeredLevels().map((d) => ({ id: d, label: d, sub: LEVEL_SUB[d], tip: DIFFICULTY_INFO[d] }))}
+          options={offeredLevels().map((d) => ({ id: d, label: LEVEL_LABEL[d], sub: LEVEL_SUB[d], tip: DIFFICULTY_INFO[d] }))}
           onChange={(d) => onChange(setDifficulty(lobby, d))}
         />
       )}
-      {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
+      {anyAi && (levelOf(lobby) === 'Training' || levelOf(lobby) === 'HardExperimental') && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
       {/* Rarely needed: closed by default. Hidden from a viewer who can't change it (a guest). */}
       {onChange && <details className="lobby-advanced" open={advancedOpen || seedNeedsFix} onToggle={(e) => {
         // A seed that needs fixing keeps the section open, so its red field stays beside the error.

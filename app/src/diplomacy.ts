@@ -128,6 +128,15 @@ export function otherTeam(view: PlayerView, order: Order): TeamId | null {
   return null;
 }
 /**
+ * The teams in `teams` toward which no diplomacy order is queued yet. A one-click bundle (joining a coalition) offers
+ * only to these, so it never replaces an offer the player already set with their own terms (`queueDiplomacy` keeps
+ * one order per counterparty).
+ */
+export function unqueuedTeams(view: PlayerView, orders: Order[], teams: TeamId[]): TeamId[] {
+  return teams.filter((t) => !orders.some((o) => otherTeam(view, o) === t));
+}
+
+/**
  * Orders that end every offer between the two teams when the turn resolves: War and leaving an
  * Alliance each change the relation, and core withdraws the pair's offers then. Closing Open
  * Borders does not change the relation, so it ends no offer.
@@ -144,6 +153,10 @@ export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: 
   return queued.find((q) => (q.order.type === 'RespondToProposal' && q.order.proposal === p.id)
     || (endsOffers(q.order) && otherTeam(view, q.order) === other))?.order;
 }
+
+/** The orders a new diplomatic order to TEAM would keep: `queueDiplomacy` replaces the one already queued to it. */
+export const withoutOrdersTo = (view: PlayerView, orders: readonly Order[], team: TeamId | null | undefined): Order[] =>
+  team === null || team === undefined ? [...orders] : orders.filter((o) => otherTeam(view, o) !== team);
 
 /**
  * One diplomatic order per other team (core's rule), so a new one replaces the old. Declining an

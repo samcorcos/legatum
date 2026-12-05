@@ -57,8 +57,8 @@ const SCREENS = [
   }), ready: '[data-testid="peace-talks"]', restore: true },
   { name: 'peace_terms', open: (p) => p.evaluate(() => {
     const s = window.legatum.getState(), v = s.views[s.seat];
-    window.legatum.setState({ diplomacyTakeover: { mode: 'terms', team: withWar(s, v) } });
-  }), ready: '[data-testid="peace-talks"]', restore: true },
+    window.legatum.setState({ diplomacyTakeover: { mode: 'deal', team: withWar(s, v), kind: 'Peace' } });
+  }), ready: '[data-testid="deal-table"]', restore: true },
   { name: 'war_declaration', open: (p) => p.evaluate(() => {
     const s = window.legatum.getState(), v = s.views[s.seat];
     const peace = v.diplomacy.relations.find((r) => r.state !== 'War' && (r.a === v.team || r.b === v.team));
@@ -106,7 +106,7 @@ const SCREENS = [
   const end = async (r, failed) => {
     inflight--;
     const row = log.findLast((x) => x.url === r.url());
-    if (row && !failed) row.bytes = (await r.sizes().catch(() => null))?.responseBodySize ?? 0;
+    if (row && !failed) row.bytes = Math.max((await r.sizes().catch(() => null))?.responseBodySize ?? 0, 0);
   };
   page.on('requestfinished', (r) => end(r, false));
   page.on('requestfailed', (r) => end(r, true));
@@ -163,8 +163,11 @@ const SCREENS = [
     const all = log.filter((r) => !r.url.startsWith('data:') && !r.url.startsWith('blob:'));
     const fetched = all.filter((r) => r.type !== 'image' || shown.has(r.url));
     const images = fetched.filter((r) => r.type === 'image');
+    // A file the browser already holds (the warm-up fetched it earlier) costs the open nothing: only files that
+    // came over the network count as requests.
+    const network = fetched.filter((r) => r.bytes > 0);
     result.screens[screen.name] = {
-      requests: fetched.length, images: images.length, background_images: all.length - fetched.length, kb: Math.round(fetched.reduce((a, r) => a + r.bytes, 0) / 1024),
+      requests: network.length, cached: fetched.length - network.length, images: images.length, background_images: all.length - fetched.length, kb: Math.round(fetched.reduce((a, r) => a + r.bytes, 0) / 1024),
       settle_ms: settled ?? 30000, largest_kb: Math.round(Math.max(0, ...fetched.map((r) => r.bytes)) / 1024),
       ...(process.argv.includes('--files') ? { files: fetched.map((r) => [r.url.split('/').pop(), Math.round(r.bytes / 1024)]) } : {}),
       oversize: oversize.length, oversize_examples: [...new Map(oversize.map((o) => [o.file, o])).values()].slice(0, 5),

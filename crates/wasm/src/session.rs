@@ -43,6 +43,18 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
     let seed = brain_seed(state.setup.seed, player);
     let faction = state.player(player).faction;
     match kind {
+        // Hard (experimental): the opt-in search stack on top of Hard, from the seat's own view.
+        // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
+        BrainKind::Scripted
+            if state.setup.players.get(player.0 as usize).is_some_and(|p| {
+                p.experimental && !p.search && !p.is_human && p.difficulty == AiDifficulty::Hard
+            }) =>
+        {
+            Box::new(legatum_ai::search::SearchBrain::new(
+                ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
+                legatum_ai::search::SearchConfig::experimental_full(),
+            ))
+        }
         BrainKind::Scripted => match state
             .setup
             .players
@@ -740,6 +752,38 @@ mod tests {
         // A setup from before the flag existed reads as off.
         let old: GameSetup = serde_json::from_str(&serde_json::to_string(&plain).unwrap()).unwrap();
         assert!(old.players.iter().all(|p| !p.search));
+    }
+
+    #[test]
+    fn an_experimental_seat_plays_the_search_stack_and_replays_exactly() {
+        let plain = duel_setup(false);
+        assert!(
+            !serde_json::to_string(&plain)
+                .unwrap()
+                .contains("experimental"),
+            "an off flag must leave saves and hashes unchanged"
+        );
+        let mut setup = duel_setup(false);
+        setup.players[1].experimental = true;
+        let json = serde_json::to_string(&setup).unwrap();
+        assert!(json.contains("\"experimental\":true"));
+        assert_eq!(serde_json::from_str::<GameSetup>(&json).unwrap(), setup);
+        let run = |setup: &GameSetup| {
+            let mut s = Session::new(setup, |_| BrainKind::Scripted);
+            play(&mut s, 40);
+            s.state.hash()
+        };
+        let experimental = run(&setup);
+        assert_eq!(
+            experimental,
+            run(&setup),
+            "an experimental seat replays exactly"
+        );
+        assert_ne!(
+            experimental,
+            run(&plain),
+            "the experimental seat must not play plain Hard"
+        );
     }
 
     #[test]

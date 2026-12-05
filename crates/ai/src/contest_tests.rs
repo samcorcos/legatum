@@ -251,3 +251,148 @@ fn a_guard_that_cannot_die_before_the_hold_completes_is_not_attacked() {
         "several turns of shots and one to walk in: {turns}"
     );
 }
+
+fn declaration(against: TeamId) -> legatum_core::diplomacy::DiplomaticAction {
+    legatum_core::diplomacy::DiplomaticAction {
+        order: Order::DeclareWar {
+            against,
+            breach: false,
+        },
+        effective_turn: 150,
+        cost: 0,
+        upkeep: 0,
+        betrayal: false,
+        new_wars: Vec::new(),
+        calls: Vec::new(),
+        also_agree: Vec::new(),
+        blocked_reason: None,
+    }
+}
+
+#[test]
+fn at_peace_a_legal_surprise_war_opens_the_way_to_the_goal_camp() {
+    let mut v = holding_celts(10, Some(4))
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    v.diplomacy.legacy = false;
+    // No legal declaration (a treaty forbids it): nothing is sent.
+    assert!(run(&v, 100).is_empty());
+    v.diplomacy.actions = vec![declaration(TeamId(2))];
+    let orders = run(&v, 100);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar { against, breach: false } if *against == TeamId(2)
+        )),
+        "{orders:?}"
+    );
+    assert!(heads_to_camp(&orders, 70), "{orders:?}");
+    assert_valid(&v, &orders);
+    // Not holding its target: no war for the camp.
+    let mut calm = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    calm.diplomacy.legacy = false;
+    calm.diplomacy.actions = vec![declaration(TeamId(2))];
+    assert!(run(&calm, 100).is_empty());
+}
+
+fn watch(v: &PlayerView, gene: i32) -> Vec<Order> {
+    let mut p = planner(v, gene);
+    let army: Vec<&UnitView> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.watch_wild_camps(&army);
+    p.orders
+}
+
+#[test]
+fn before_the_hold_free_units_take_post_near_the_nearest_celtic_camp() {
+    // Two VP short of the target: one more goal call would start the hold.
+    let v = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(5, 6))
+        .unit(71, ME, UnitKind::Spearman, off(3, 6))
+        .build();
+    let orders = watch(&v, 100);
+    let camp = off(CAMP.0, CAMP.1);
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if (WATCH_POST_MIN..=WATCH_POST_MAX).contains(&to.distance(camp))),
+        "{orders:?}"
+    );
+    assert!(
+        ordered(&orders, 71).is_none(),
+        "the city's garrison stays: {orders:?}"
+    );
+    assert_valid(&v, &orders);
+    assert!(watch(&v, 0).is_empty(), "gene off: nothing");
+    // Far from the target: no watch.
+    let far = holding_celts(4, None)
+        .unit(70, ME, UnitKind::Spearman, off(5, 6))
+        .build();
+    assert!(watch(&far, 100).is_empty());
+}
+
+#[test]
+fn a_watcher_too_close_to_the_camp_steps_back_to_a_post() {
+    let camp = off(CAMP.0, CAMP.1);
+    let v = holding_celts(8, None)
+        .unit(70, ME, UnitKind::Spearman, off(CAMP.0 - 1, CAMP.1))
+        .unit(71, ME, UnitKind::Spearman, off(CAMP.0 - 3, CAMP.1))
+        .build();
+    assert_eq!(
+        v.units
+            .iter()
+            .find(|u| u.id == UnitId(70))
+            .unwrap()
+            .pos
+            .distance(camp),
+        1
+    );
+    let orders = watch(&v, 100);
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if (WATCH_POST_MIN..=WATCH_POST_MAX).contains(&to.distance(camp))),
+        "{orders:?}"
+    );
+    // Already at a post: it holds (no move away).
+    assert!(
+        !matches!(
+            ordered(&orders, 71),
+            Some(Order::MoveUnit { .. } | Order::MoveUnitPath { .. })
+        ),
+        "{orders:?}"
+    );
+    assert_valid(&v, &orders);
+}
+
+#[test]
+fn a_surprise_war_counts_the_march_across_closed_celtic_land_to_an_interior_camp() {
+    // One tile farther into Celtic land than `CAMP`: the march must cross a tile that is closed
+    // until the declaration opens it.
+    let camp = off(CAMP.0 + 1, CAMP.1);
+    let mut v = holding_celts(10, Some(4))
+        .unit(70, ME, UnitKind::Spearman, off(8, 6))
+        .build();
+    v.barbarian_camps[0].pos = camp;
+    v.diplomacy.legacy = false;
+    v.diplomacy.actions = vec![declaration(TeamId(2))];
+    let orders = run(&v, 100);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar { against, breach: false } if *against == TeamId(2)
+        )),
+        "{orders:?}"
+    );
+    assert!(
+        matches!(ordered(&orders, 70), Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. })
+            if to.distance(camp) < off(8, 6).distance(camp)),
+        "{orders:?}"
+    );
+    assert_valid(&v, &orders);
+}

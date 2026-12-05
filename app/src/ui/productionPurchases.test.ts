@@ -18,7 +18,7 @@ import { pendingSpend, purchasePreviews, tilePurchasePreview } from './productio
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
 const relay: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: fromOffset(5, 4) };
-const spawnBlocker = 'No free spawn tile in or beside the city; move a blocking unit first';
+const spawnBlocker = 'No room for the new unit in or next to the city; move a unit out of the way first';
 const remote = () => new RemoteClient(0, 'P0', 'ws://unused/ws');
 
 function previews(client: GameClient, view: PlayerView, orders: Order[], errors: OrderError[] = []) {
@@ -145,7 +145,7 @@ describe('purchase previews', () => {
     const view = client.view(0);
     const cityView = view.cities.find((c) => c.id === city.id)!;
     const remoteClient = remote();
-    expect(client.validate(0, [buy])).toEqual([{ index: 0, message: expect.stringContaining('No free spawn tile') }]);
+    expect(client.validate(0, [buy])).toEqual([{ index: 0, message: expect.stringContaining('No room for the new unit') }]);
     expect(client.validate(0, [disband, buy])).toEqual([]);
     expect(client.validate(0, [buy, disband])).toEqual([]);
     const preview = purchasePreviews(remoteClient, cityView, view, [disband], client.validate(0, [disband]));

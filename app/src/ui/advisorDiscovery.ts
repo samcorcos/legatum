@@ -1,19 +1,21 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, isHorseMounted, itemKey, itemName, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
+import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
-import { empireTitle } from '../empires';
+import { empireTitle, headNameIfMet } from '../empires';
+import { coalitionTarget } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
-import { isThreat } from '../diplomacy';
+import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -40,6 +42,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
+  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm).
+  if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
 }
 
@@ -88,6 +92,18 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           0,
         );
       }
+    }
+  }
+  // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
+  if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
+    const rival = coalitionTarget(v);
+    // Only while the strip shows Join the coalition: no War on them queued yet, and some ally has no diplomacy order from you.
+    if (rival && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
+      return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
+        `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
+        [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
   if (!ctx.placingBuild && available('pillage')) {
@@ -202,24 +218,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
-      const instruction = canQuote
-        ? (peaceOnly
-            ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, open Offer Peace, then use What would it take? to check their price.`
-                : `Click ${rivalName} in the right sidebar, open Offer Peace, then use What would it take? to check their price.`)
-            : (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then use What would it take? to check their price.`
-                : `Click ${rivalName} in the right sidebar, then use What would it take? to check their price.`))
-        : (peaceOnly
-            ? (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`
-                : `Click ${rivalName} in the right sidebar, then open Offer Peace to add Gold or 10-turn Gold a turn terms.`)
-            : (ctx.touch
-                ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-                : `Click ${rivalName} in the right sidebar to offer Open Borders, Gold or 10-turn Gold a turn terms.`));
+      const instruction = ctx.touch
+        ? `Tap ${rivalName} in the rivals list, then Make a deal.`
+        : `Click ${rivalName} in the right sidebar, then Make a deal.`;
       const why = canQuote
-        ? 'Offer Open Borders, lump Gold, or 10-turn Gold per turn. Use What would it take? to check an AI rival\'s price.'
-        : 'Offer Open Borders to cross each other\'s land, or add lump-sum Gold or 10-turn Gold per turn to treaty offers.';
+        ? (peaceOnly
+            ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
+            : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.')
+        : 'Offer a treaty with Gold or Gold a turn on either side.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
@@ -233,12 +239,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     });
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
-        ? 'Open Diplomacy from the menu, then tap the Trade tab.'
-        : 'Click Diplomacy in the right sidebar, then open the Trade tab.';
+        ? 'Open Diplomacy from the menu, then tap Quick deals.'
+        : 'Click Diplomacy in the right sidebar, then open Quick deals.';
       return lesson(
         'quickTrade',
-        'Compare deals in Trade',
-        'The Trade tab ranks met empires by their lowest Buy price or highest Sell offer for Open Borders, Peace and Alliances.',
+        'Compare prices in Quick deals',
+        'Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. Click a price to open that deal.',
         [{ instruction, target: control('diplomacy') }],
         0,
       );
@@ -271,10 +277,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
-    if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip a unit to attack Walls',
-      unit.siege_offer.price.total > 0
-        ? `Siege helps this unit attack city Walls. The equipment costs ${unit.siege_offer.price.total} Gold.`
-        : 'Siege helps this unit attack city Walls. Equipping it uses 1 Iron supply and rests the unit this turn.',
+    if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
+      siegeExplained(Math.max(1, siegeTier(v.research.known))),
       [{ instruction: `${click} Siege under Improve.`, target: control('siege') }], 0);
   }
   if (selected && available('harrying') && isHorseMounted(unit.kind) && unit.occupation_lock == null) {

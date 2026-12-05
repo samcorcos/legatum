@@ -1,0 +1,45 @@
+/* The deal table: agreement chips, two sides of terms, and their live answer. */
+.dt-card { display: flex; flex-direction: column; max-height: calc(100vh - 120px); overflow: hidden; }
+/* The terms scroll; the footer (their answer, the buttons) sits below them, never over them. */
+.dt-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: clamp(12px, 1.8vh, 18px); padding-right: 2px; }
+.dt-foot { flex: none; }
+.dt-explain { display: grid; gap: 8px; }
+/* A fade at the bottom edge says there is more below; at the end it sits under the content. */
+.dt-scroll::after { content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin-top: -10px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 0%, transparent), var(--panel)); }
+.dt-label { font: 700 11px/1.25 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.dt-agreement { display: grid; gap: 8px; }
+.dt-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.dt-kind { display: inline-grid; grid-template-columns: auto auto; align-items: center; column-gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--control-border); background: var(--btn-bg); color: var(--ink); font: 600 14px/1.2 var(--sans); cursor: pointer; text-align: left; }
+.dt-kind.on { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); }
+.dt-kind:not(.on):not(:disabled):hover { border-color: var(--ink); background: var(--panel-2); }
+.dt-kind:disabled { cursor: not-allowed; border-style: dashed; background: transparent; color: var(--ink-2); }
+.dt-kind-why { grid-column: 1 / -1; font: 500 11px/1.25 var(--sans); color: var(--ink-2); max-width: 22ch; }
+.dt-kind:focus-visible, .dt-add-btn:focus-visible, .dt-remove:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dt-definition, .dt-note { margin: 0; font: 500 13px/1.4 var(--sans); color: var(--ink-2); }
+.dt-note { color: var(--ink); }
+.dt-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule-2); }
+.dt-side { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-height: 120px; background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); min-width: 0; }
+.dt-side h2 { margin: 0; font: 700 11px/1.25 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.dt-terms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dt-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--control-border); background: var(--panel); }
+.dt-term .gold-step { min-width: 36px; min-height: 36px; }
+.dt-term input { width: 5.5ch; }
+.dt-term-unit { font: 500 12px/1.2 var(--sans); color: var(--ink-2); }
+.dt-remove { margin-left: auto; min-width: 36px; min-height: 36px; border: 0; background: none; color: var(--ink-2); font: 400 20px/1 var(--sans); cursor: pointer; }
+.dt-remove:hover { color: var(--ink); }
+.dt-nothing { margin: 0; font: 500 13px/1.35 var(--sans); color: var(--ink-2); }
+.dt-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.dt-add-btn { min-height: 36px; padding: 6px 12px; border: 1px dashed var(--ink-2); background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
+.dt-add-btn:hover { border-style: solid; background: var(--panel-2); }
+.dt-forecast { margin: 0; font: 500 13px/1.35 var(--sans); color: var(--ink); }
+.dt-verdict { margin: 0; padding: 10px 14px; border: 1px solid var(--rule-2); font: 500 14px/1.4 var(--sans); color: var(--ink); }
+.dt-verdict.yes { border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--panel)); }
+.dt-verdict.no { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+.dt-verdict.muted { color: var(--ink-2); }
+.dt-mark { color: var(--good); font-weight: 700; }
+.dt-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-height: 640px) { .dt-side { min-height: 96px; padding: 8px 12px; } .dt-kind { min-height: 38px; padding: 6px 10px; } .dt-verdict { padding: 8px 12px; } }
+@media (max-width: 680px) { .dt-sides { grid-template-columns: 1fr; } }
+/* A disabled button says so without relying on opacity (entrance animations can hold it at 1). */
+.pt-deal-card .pt-actions .btn:disabled { color: var(--ink-2); background: transparent; border: 1px dashed var(--control-border); cursor: not-allowed; filter: none; }
+@media (max-height: 640px) { .dt-card .pt-deal-sub { display: none; } .dt-foot .pt-deal-window { font-size: 12px; } }

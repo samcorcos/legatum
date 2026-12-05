@@ -161,7 +161,7 @@ export interface OrganicElem {
   x: number;
   y: number;
   kind: OrganicKind;
-  /** Sprite variant 0..3 (3 is the tundra conifer for forests). */
+  /** Sprite index in terrainVariant's kind-specific atlas. */
   sprite: number;
   /** Multiple of the classic sprite side. */
   scale: number;
@@ -169,6 +169,8 @@ export interface OrganicElem {
   tile: number;
   /** A small outer peak at a massif's margin (a foothill), not the tile's main peak. */
   foothill?: boolean;
+  /** Broad background mass, drawn below the summit on the same tile. */
+  bed?: boolean;
 }
 
 export interface Plan {
@@ -208,10 +210,40 @@ export interface PlanInput {
   isCity: (i: number) => boolean;
   /** Forest tiles next to tundra take the conifer sprite. */
   tundraNear: (i: number) => boolean;
+  /** Only explored terrain may be returned; context chooses broadleaf, conifer and dry scrub. */
+  terrainAt?: (i: number) => Terrain | null;
   /** Zoomed out: fewer, larger marks. */
   far: boolean;
   /** The town's footprint about a city's hex centre: art beside a town keeps clear of it (`keepClearOfTowns`). Omitted, nothing moves. */
   town?: TownOval;
+}
+
+/** Species is a patch-level choice. The small random term varies the silhouettes inside one wood. */
+function forestSprite(inp: PlanInput, tile: number, x: number, y: number, salt: number, edge = false): number {
+  if (inp.tundraNear(tile)) return inp.terrainAt ? 9 : 3;
+  if (!inp.terrainAt) return Math.floor(patch(x, y, R * 4, salt) * 3);
+  const { w, h } = inp.regions;
+  const near = [tile, ...[0, 1, 2, 3, 4, 5].map((e) => neighborIndex(tile, e, w, h)).filter((j) => j >= 0)];
+  const count = (kind: Terrain) => near.filter((j) => inp.terrainAt!(j) === kind).length;
+  const p = patch(x, y, R * 4.4, 519);
+  const v = patch(x, y, R * 1.7, salt);
+  if (count('Desert')) return v < 0.76 ? 8 : 7;
+  if (count('Mountains') || count('Tundra')) return v < 0.55 ? 9 : 4;
+  if (count('Hills')) return p < 0.52 ? 4 : 6;
+  if (edge && v < 0.3) return 7;
+  if (count('Grassland') >= count('Plains')) return p < 0.65 ? 5 : 6;
+  return p < 0.6 ? 6 : 5;
+}
+
+function hillSprite(inp: PlanInput, tile: number, x: number, y: number, salt: number): number {
+  if (!inp.terrainAt) return Math.floor(rnd(tile % inp.regions.w, Math.floor(tile / inp.regions.w), salt) * 4);
+  const { w, h } = inp.regions;
+  const near = [0, 1, 2, 3, 4, 5].map((e) => neighborIndex(tile, e, w, h)).filter((j) => j >= 0);
+  const has = (kind: Terrain) => near.some((j) => inp.terrainAt!(j) === kind);
+  const p = patch(x, y, R * 3.2, 618);
+  if (has('Desert')) return p < 0.68 ? 7 : 9;
+  if (has('Mountains')) return p < 0.55 ? 5 : 9;
+  return [4, 6, 8][Math.min(2, Math.floor((p * 0.73 + patch(x, y, R * 1.6, salt) * 0.27) * 3))];
 }
 
 /** Distance (world units) from point p inside tile i to its nearest edge shared with a tile outside the region; Infinity when none. */
@@ -243,7 +275,7 @@ function depthIn(regions: Regions, i: number, x: number, y: number): number {
 const FEATURE = {
   // spacing: lattice step (x R); base: cluster scale; floor: clusters a tile never holds fewer than; fill: scale of a floor cluster.
   Forest: { spacing: 0.86, base: 0.8, floor: 3, fill: 0.72, edge: { rag: 0.4, back: 0.12, keep: 0.8 } },
-  Hills: { spacing: 1.15, base: 0.9, floor: 4, fill: 0.85, edge: { rag: 0.35, back: 0.15, keep: 0.85 } },
+  Hills: { spacing: 1.05, base: 0.95, floor: 5, fill: 0.9, edge: { rag: 0.35, back: 0.15, keep: 0.85 } },
 } as const;
 
 /**
@@ -281,8 +313,9 @@ function fillEdges(inp: PlanInput, kind: 'Forest' | 'Hills', out: OrganicElem[],
       for (let k = 0; k < need; k++) {
         const a = turn + (k * Math.PI * 2) / need;
         const d = (0.3 + rnd(c, rr, seed + 21 + k) * 0.25) * R;
-        const sprite = kind === 'Forest' ? (inp.tundraNear(i) ? 3 : Math.floor(rnd(c, rr, seed + 30 + k) * 3)) : Math.floor(rnd(c, rr, seed + 30 + k) * 4);
-        out.push({ x: sx + Math.cos(a) * d, y: sy + Math.sin(a) * d * 0.8, kind, sprite, scale: fill * (0.92 + rnd(c, rr, seed + 40 + k) * 0.16), tile: i });
+        const x = sx + Math.cos(a) * d, y = sy + Math.sin(a) * d * 0.8;
+        const sprite = kind === 'Forest' ? forestSprite(inp, i, x, y, seed + 30 + k, true) : hillSprite(inp, i, x, y, seed + 30 + k);
+        out.push({ x, y, kind, sprite, scale: fill * (0.92 + rnd(c, rr, seed + 40 + k) * 0.16), tile: i });
       }
       count.set(i, floor);
     }
@@ -323,9 +356,7 @@ function scatter(inp: PlanInput, kind: 'Forest' | 'Hills', out: OrganicElem[], c
       if (regions.kind[r] !== kind || regions.size[r] <= SMALL_REGION) continue;
       for (const i of regions.tiles[r]) {
         if (inp.isCity(i)) continue;
-        const c = i % w;
-        const rr = (i - c) / w;
-        const sprite = kind === 'Forest' && inp.tundraNear(i) ? 3 : Math.floor(rnd(c, rr, seed + 11) * (kind === 'Forest' ? 3 : 4));
+        const sprite = kind === 'Forest' ? forestSprite(inp, i, centerX(i, w), centerY(i, w), seed + 11, true) : hillSprite(inp, i, centerX(i, w), centerY(i, w), seed + 11);
         out.push({ x: centerX(i, w), y: centerY(i, w), kind, sprite, scale: 1, tile: i });
       }
     }
@@ -356,15 +387,8 @@ function scatter(inp: PlanInput, kind: 'Forest' | 'Hills', out: OrganicElem[], c
       const inner = smooth(0, 1.6 * HEX_W, depth);
       if (rnd(a, b, seed + 5) > edge.keep + (1 - edge.keep) * inner) continue;
       let sprite: number;
-      if (kind === 'Forest') {
-        if (inp.tundraNear(t)) sprite = 3;
-        else {
-          // Species patches: one wood leans conifer here and broadleaf there, never a per-hex shuffle.
-          const p = patch(x, y, R * 4, seed + 6);
-          const pick = rnd(a, b, seed + 7);
-          sprite = pick < 0.6 ? (p < 0.38 ? 0 : p < 0.66 ? 1 : 2) : Math.floor(rnd(a, b, seed + 8) * 3);
-        }
-      } else sprite = Math.floor(rnd(a, b, seed + 7) * 4);
+      if (kind === 'Forest') sprite = forestSprite(inp, t, x, y, seed + 7, depth < R * 0.4);
+      else sprite = hillSprite(inp, t, x, y, seed + 7);
       const base = FEATURE[kind].base;
       const scale = base * (0.86 + 0.24 * inner) * (0.92 + rnd(a, b, seed + 9) * 0.16);
       out.push({ x, y, kind, sprite, scale, tile: t });
@@ -378,21 +402,19 @@ function scatter(inp: PlanInput, kind: 'Forest' | 'Hills', out: OrganicElem[], c
     if (regions.kind[r] !== kind || regions.size[r] <= SMALL_REGION) continue;
     for (const i of regions.tiles[r]) {
       if (got.has(i) || inp.isCity(i)) continue;
-      const c = i % w;
-      const rr = (i - c) / w;
-      const sprite = kind === 'Forest' && inp.tundraNear(i) ? 3 : Math.floor(rnd(c, rr, seed + 11) * (kind === 'Forest' ? 3 : 4));
+      const sprite = kind === 'Forest' ? forestSprite(inp, i, centerX(i, w), centerY(i, w), seed + 11, true) : hillSprite(inp, i, centerX(i, w), centerY(i, w), seed + 11);
       out.push({ x: centerX(i, w), y: centerY(i, w), kind, sprite, scale: kind === 'Forest' ? 0.6 : 0.72, tile: i });
     }
   }
 }
 
-/** Smaller peaks close the high and low openings around a mountain's main peak. */
-function fillMountain(i: number, w: number, sprite: number, out: OrganicElem[]) {
+/** A varied broad rock mass fills the hex below its summit; only its ridge pieces cross edges. */
+function fillMountain(i: number, w: number, out: OrganicElem[]) {
   const x = centerX(i, w);
   const y = centerY(i, w);
-  for (const [k, dx, dy, scale] of [[0, -0.25, -0.2, 0.75], [1, 0.25, -0.2, 0.75], [2, 0, 0.3, 0.82]]) {
-    out.push({ x: x + dx * R, y: y + dy * R, kind: 'Mountains', sprite: (sprite + k + 1) % 4, scale, tile: i });
-  }
+  const c = i % w, rr = (i - c) / w;
+  out.push({ x, y, kind: 'Mountains', sprite: 10 + Math.floor(rnd(c, rr, 431) * 4),
+    scale: 1.1, tile: i, foothill: true, bed: true });
 }
 
 /** Classic main cluster per hex (groves and small ranges), centred like the per-hex variants. */
@@ -407,9 +429,15 @@ function classic(inp: PlanInput, out: OrganicElem[], covered: Uint8Array) {
       covered[i] = 1;
       const c = i % w;
       const rr = (i - c) / w;
-      const sprite = kind === 'Forest' && inp.tundraNear(i) ? 3 : Math.floor(rnd(c, rr, 211) * (kind === 'Forest' ? 3 : 4));
+      let sprite = kind === 'Forest' ? forestSprite(inp, i, centerX(i, w), centerY(i, w), 211, true)
+        : kind === 'Hills' ? hillSprite(inp, i, centerX(i, w), centerY(i, w), 211) : Math.floor(rnd(c, rr, 211) * 4);
+      if (kind === 'Mountains') {
+        const peers = regions.tiles[r];
+        sprite = peers.length === 1 ? 4 : c === Math.min(...peers.map((j) => j % w)) ? 5
+          : c === Math.max(...peers.map((j) => j % w)) ? 8 : 6;
+      }
+      if (kind === 'Mountains' && !inp.far) fillMountain(i, w, out);
       out.push({ x: centerX(i, w), y: centerY(i, w), kind, sprite, scale: kind === 'Forest' ? 0.92 : kind === 'Hills' && !inp.far ? 1.05 : 1, tile: i });
-      if (kind === 'Mountains' && !inp.far) fillMountain(i, w, sprite, out);
       if (kind === 'Mountains' || inp.far) continue;
       // A grove's hexes are all edge: two smaller clusters beside the main one fill the hex, so it still reads as its type.
       const turn = rnd(c, rr, 221) * Math.PI * 2;
@@ -417,7 +445,18 @@ function classic(inp: PlanInput, out: OrganicElem[], covered: Uint8Array) {
       for (let k = 0; k < n; k++) {
         const a = turn + (k * Math.PI * 2) / n;
         const d = (kind === 'Hills' ? 0.55 : 0.42 + rnd(c, rr, 222 + k) * 0.1) * R;
-        out.push({ x: centerX(i, w) + Math.cos(a) * d, y: centerY(i, w) + Math.sin(a) * d * 0.8, kind, sprite: kind === 'Forest' ? (inp.tundraNear(i) ? 3 : Math.floor(rnd(c, rr, 224 + k) * 3)) : Math.floor(rnd(c, rr, 224 + k) * 4), scale: kind === 'Forest' ? 0.62 : 0.85, tile: i });
+        const x = centerX(i, w) + Math.cos(a) * d, y = centerY(i, w) + Math.sin(a) * d * 0.8;
+        out.push({ x, y, kind, sprite: kind === 'Forest' ? forestSprite(inp, i, x, y, 224 + k, true) : hillSprite(inp, i, x, y, 224 + k), scale: kind === 'Forest' ? 0.62 : 0.85, tile: i });
+      }
+    }
+    if (kind === 'Mountains' && !inp.far && regions.size[r] > 1) {
+      // Small two- and three-tile ranges have no computed spine: bridge each shared edge explicitly.
+      for (const i of regions.tiles[r]) for (let e = 0; e < 6; e++) {
+        const j = neighborIndex(i, e, w, regions.h);
+        if (j <= i || regions.id[j] !== r || inp.isCity(i) || inp.isCity(j)) continue;
+        out.push({ x: (centerX(i, w) + centerX(j, w)) / 2,
+          y: (centerY(i, w) + centerY(j, w)) / 2,
+          kind: 'Mountains', sprite: 9, scale: 0.84, tile: centerY(i, w) >= centerY(j, w) ? i : j });
       }
     }
   }
@@ -450,9 +489,15 @@ function ranges(inp: PlanInput, out: OrganicElem[], covered: Uint8Array) {
       scale = Math.min(cap, scale) * (0.95 + rnd(c, rr, 401) * 0.1);
       // Big peaks sit a little low so they rise over their own hex and the range behind, not the row above.
       const lift = (scale - 1) * 0.28 * R;
-      const sprite = Math.floor(rnd(c, rr, 211) * 4);
+      const peers = [0, 1, 2, 3, 4, 5].map((e) => neighborIndex(i, e, w, h))
+        .filter((j) => j >= 0 && id[j] === r && spine[j]);
+      const left = peers.some((j) => centerX(j, w) < centerX(i, w) - 0.1 * R);
+      const right = peers.some((j) => centerX(j, w) > centerX(i, w) + 0.1 * R);
+      const sprite = spine[i] && left && !right ? 8 : spine[i] && right && !left ? 5
+        : spine[i] ? ([4, 5, 6, 7, 8][Math.floor(rnd(c, rr, 211) * 5)])
+          : rnd(c, rr, 213) < 0.5 ? 6 : 9;
+      if (!far) fillMountain(i, w, out);
       out.push({ x: centerX(i, w) + (rnd(c, rr, 402) - 0.5) * 0.18 * R, y: centerY(i, w) + lift + (rnd(c, rr, 403) - 0.5) * 0.12 * R, kind: 'Mountains', sprite, scale, tile: i });
-      if (!far) fillMountain(i, w, sprite, out);
       if (massif && edge[i] === 0 && !far) {
         // A low outer peak on the side facing the lowlands (the outer neighbour nearest the bottom of the screen
         // first, so it draws in front), so the range steps down at its margin instead of ending in a wall.
@@ -465,7 +510,7 @@ function ranges(inp: PlanInput, out: OrganicElem[], covered: Uint8Array) {
           const j = neighborIndex(i, best, w, h);
           const fx = centerX(i, w) + (centerX(j, w) - centerX(i, w)) * 0.3;
           const fy = centerY(i, w) + (centerY(j, w) - centerY(i, w)) * 0.3;
-          out.push({ x: fx, y: fy, kind: 'Mountains', sprite: Math.floor(rnd(c, rr, 404) * 4), scale: 0.52, tile: i, foothill: true });
+          out.push({ x: fx, y: fy, kind: 'Mountains', sprite: 9, scale: 0.52, tile: i, foothill: true });
         }
       }
     }
@@ -475,12 +520,10 @@ function ranges(inp: PlanInput, out: OrganicElem[], covered: Uint8Array) {
     if (regions.kind[id[a]] !== 'Mountains' || inp.isCity(a) || inp.isCity(b)) continue;
     const d = Math.min(edge[a], edge[b]);
     const scale = (far ? 0.85 : 0.78) + 0.12 * Math.min(1, d) + (regions.size[id[a]] >= MASSIF ? 0.08 : 0);
-    const c = a % w;
-    const rr = (a - c) / w;
     out.push({
       x: (centerX(a, w) + centerX(b, w)) / 2,
       y: (centerY(a, w) + centerY(b, w)) / 2 - 0.08 * R,
-      kind: 'Mountains', sprite: Math.floor(rnd(c, rr, 405 + (b - a)) * 4), scale, tile: centerY(a, w) >= centerY(b, w) ? a : b,
+      kind: 'Mountains', sprite: centerX(a, w) < centerX(b, w) ? 5 : 8, scale, tile: centerY(a, w) >= centerY(b, w) ? a : b,
     });
   }
 }
@@ -539,7 +582,7 @@ export function planOrganic(inp: PlanInput): Plan {
     if (kept !== elems) elems.splice(0, elems.length, ...kept);
   }
   // Painter order by the sprite's base (lower on screen draws later), then x for a stable tie-break.
-  elems.sort((p, q) => p.y + p.scale * 10 - (q.y + q.scale * 10) || p.x - q.x);
+  elems.sort((p, q) => p.y + p.scale * 10 - (p.bed ? 1 : 0) - (q.y + q.scale * 10 - (q.bed ? 1 : 0)) || p.x - q.x);
   const byTile = new Map<number, number[]>();
   elems.forEach((e, k) => {
     const l = byTile.get(e.tile);

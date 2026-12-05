@@ -31,7 +31,7 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string {
   const name = itemName(item, faction);
   if (item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2) return `${name} needs population 2`;
-  return item.kind === 'Unit' ? `${name} has no free spawn tile` : `${name} is blocked`;
+  return item.kind === 'Unit' ? `no room for the ${name}` : `${name} is blocked`;
 }
 
 /** An idle city chooses a build; a waiting queue says what it waits for. */

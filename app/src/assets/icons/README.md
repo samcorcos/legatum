@@ -46,7 +46,7 @@ The set is **solid silhouettes with knocked-out detail** (the majority of the or
 | `unit-legionary.svg` | Rome's Phalangite replacement, the Legionary: a tall curved scutum with its boss beside an upright pilum. |
 
 ## Tile improvements
-Built by a city on a resource tile (`itemIcon` resolves `improvement-<kind>`); the picker rows use them (the map shows an improvement as land art, or as a ring badge when zoomed out).
+Built by a city on an eligible tile (`itemIcon` resolves `improvement-<kind>`); the picker rows use them (the map shows an improvement as land art, or as a ring badge when zoomed out).
 
 | File | Description |
 | --- | --- |
@@ -54,6 +54,8 @@ Built by a city on a resource tile (`itemIcon` resolves `improvement-<kind>`); t
 | `improvement-pasture.svg` | A post-and-rail fence with pointed posts. |
 | `improvement-quarry.svg` | A stepped rock face cut into terraces, with a squared block lying beside it. |
 | `improvement-mine.svg` | A hill with a timbered arched adit cut into it. |
+| `improvement-lumbermill.svg` | A toothed circular saw blade rising above a timber sawmill bench. |
+| `improvement-aquaculture.svg` | A fish silhouette swimming over two wave bands. |
 
 ## Buildings
 Every tier of a family has its own drawing that keeps one cue of the base building (the Library family is the tools of learning: scroll, mortarboard, microscope; the Granary family is storing and milling grain).

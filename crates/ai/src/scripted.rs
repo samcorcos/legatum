@@ -798,6 +798,7 @@ impl ScriptedBrain {
         view: &PlayerView,
         from_team: legatum_core::TeamId,
         kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
@@ -815,7 +816,13 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        p.suggest_deal_gold(from_team, kind, max_payer_gold, max_receiver_gold)
+        p.suggest_deal_gold(
+            from_team,
+            kind,
+            gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
 
     /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
@@ -1093,6 +1100,7 @@ impl Brain for ScriptedBrain {
         view: &PlayerView,
         from_team: legatum_core::TeamId,
         kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
@@ -1101,6 +1109,7 @@ impl Brain for ScriptedBrain {
             view,
             from_team,
             kind,
+            gold_per_turn,
             max_payer_gold,
             max_receiver_gold,
         )

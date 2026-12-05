@@ -20,6 +20,13 @@ const noHints = (p: Page) => p.addInitScript(() => {
 /** The people's introduction opens on a new game's first turn (PR 135); Begin closes it. */
 async function begin(page: Page) {
   const intro = page.getByTestId('people-intro');
+  // A new game opens with its film, then the people's introduction.
+  const film = page.getByTestId('opening-cinematic');
+  if (await film.isVisible().catch(() => false)) {
+    await film.getByRole('button', { name: /^Skip/ }).click();
+    await expect(film).toHaveCount(0);
+    await expect(intro).toBeVisible();
+  }
   if (await intro.isVisible().catch(() => false)) await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);
 }
@@ -254,6 +261,8 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     const small = host.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ });
     await small.click();
     await setMapSeed(host, '20240926');
+    await expect(host.getByLabel('Seat 2 team', { exact: true })).toHaveValue('1');
+    await host.getByLabel('Seat 2 team', { exact: true }).selectOption('0');
     await host.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0; });
 
     await multiplayer(guest);

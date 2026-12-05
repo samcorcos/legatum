@@ -1162,12 +1162,12 @@ fn science_pressure_distinguishes_wide_tall_weak_athens_and_sparta() {
     set_player(&mut view, ENEMY, Faction::Sparta, 6, 10, 40, 0);
     assert_eq!(science_pressure(&view, enemy_team).total(), 0);
 
-    // 8. Peer-competitive wide Athens (6 cities, 36 Science vs baseline 25, economy >= 35):
+    // 8. Peer-competitive wide Athens (9 cities, 36 Science vs baseline 25, economy >= 35):
     // public Science totals cannot distinguish built vs. unbuilt Lyceums, so the proxy discounts
-    // nominal Lyceum edge (6 * 3 = 18) only by Science above baseline (36 - 25 = 11), leaving
+    // nominal Lyceum edge (9 * 2 = 18) only by Science above baseline (36 - 25 = 11), leaving
     // residual proxy capacity = 7, realized = 17, total = 24 (crossing SITE_FLOOR = 20).
     set_player(&mut view, ME, Faction::Germany, 5, 25, 40, 0);
-    set_player(&mut view, ENEMY, Faction::Athens, 6, 36, 40, 0);
+    set_player(&mut view, ENEMY, Faction::Athens, 9, 36, 40, 0);
     let peer_competitive = science_pressure(&view, enemy_team);
     assert_eq!(peer_competitive.realized, 17);
     assert_eq!(peer_competitive.capacity, 7);

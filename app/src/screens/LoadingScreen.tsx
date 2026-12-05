@@ -11,7 +11,7 @@ const TIPS = [
   'Reaching the VP target is only the start: hold it for 10 turns to win, and every rival will see the countdown.',
   'Swiss wealth buys buildings and troops cheaply, but the reserve can be lost.',
   'Athenian learning travels far beyond one city.',
-  'Everyone plans at once. Orders resolve together when the last empire ends its turn.',
+  'Everyone plans at once. Everyone’s orders play out together once the last empire ends its turn.',
   'Hover any number for its breakdown. Nothing in Legatum is hidden math.',
   'Celtic sacks carry off Gold and raise a warband camp.',
   'Ancient ruins dot the land. The first unit to explore one is rewarded.',

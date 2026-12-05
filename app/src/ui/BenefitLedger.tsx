@@ -1,6 +1,5 @@
 import type { Faction } from '../types';
 import { itemArtUrl, slugUrl, unlockEntryArt } from '../unlockArt';
-import { resourceArtUrl } from '../icons';
 import { Amount, Amounts } from './Amounts';
 import { signedAmount, type AmountUnit } from './amountParts';
 import { Icon } from './bits';
@@ -26,8 +25,8 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Mines upgrade: .*\(\+1 Production\)$/, 'Mines +1 Production')
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
-    .replace(/^Siege covers Walls up to level (\w+)$/, 'Siege: Walls $1')
-    .replace(/^Units can (?:buy|equip) Siege: it covers Walls level I$/, 'Equip Siege: Walls I')
+    .replace(/^Siege: full damage to Walls up to level (\w+)$/, 'Siege: Walls $1')
+    .replace(/^Units can (?:buy|equip) Siege: full damage to Walls level I$/, 'Equip Siege: Walls I')
     .replace(/^Units that start a turn on a road get \+2 moves$/, 'Road start: +2 moves')
     // The full line stays in the hover; the card keeps each rule to two lines.
     .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
@@ -49,8 +48,7 @@ function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction
     : /^Wheat Farms and Pastures upgrade/.test(entry.label)
       ? [slugUrl('improvement-irrigated-farm', 128), slugUrl('improvement-ranch', 128)]
       : null;
-  const resource = entry.icon.startsWith('resource-') ? entry.icon.slice('resource-'.length) : null;
-  const art = resource ? resourceArtUrl(resource, 64) : unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 128);
+  const art = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 128);
   return <span className={`era-unlock-art${pair ? ' pair' : ''}`} data-art={entry.kind.toLowerCase()} aria-hidden="true">
     {pair ? pair.map((url, i) => url && <img src={url} key={i} alt="" draggable={false} />)
       : art ? <img src={art} alt="" draggable={false} /> : <Icon name={entry.icon} size={28} />}

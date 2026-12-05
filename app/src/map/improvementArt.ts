@@ -7,6 +7,7 @@ import type { ImprovementKind, PlayerView } from '../types';
 import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } from './grid';
 import { tileIndex } from '../hex';
 import type { Camera } from './render';
+import { improvementWorldScale } from './worldScale';
 
 const ART_MIN = 22;
 
@@ -32,7 +33,63 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
 const files = import.meta.glob<string>('../assets/improvements/*.png', { eager: true, query: '?url', import: 'default' });
 const urls = new Map(Object.entries(files).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]));
 const images = new Map<string, HTMLImageElement>();
+const feathered = new Map<string, HTMLCanvasElement>();
 const listeners = new Set<() => void>();
+
+/** Gentle outer-rim feather (fraction of sprite half-width) so painted sprites stay crisp in the center
+ *  while their outermost vignette rim blends softly into the baked TerrainCache improvement ground. */
+function featherProfile(stem: string): [number, number] | null {
+  switch (stem) {
+    case 'farm':
+    case 'irrigated-farm':
+    case 'pasture':
+    case 'ranch':
+    case 'lumber-mill':
+    case 'mine':
+    case 'deep-mine':
+    case 'quarry':
+    case 'deep-quarry':
+    case 'saltpetre-works':
+    case 'quartz-mine':
+    case 'oil-well':
+      return [0.64, 0.94];
+    default:
+      return null;
+  }
+}
+
+function getFeatheredSprite(key: string, stem: string, img: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  const prof = featherProfile(stem);
+  if (!prof || typeof document === 'undefined') return img;
+  const cached = feathered.get(key);
+  if (cached) return cached;
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return img;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return img;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  const cx = w * 0.5, cy = h * 0.5;
+  const rx = w * 0.5, ry = h * 0.46;
+  g.save();
+  g.translate(cx, cy);
+  g.scale(rx, ry);
+  const [r0, r1] = prof;
+  const grad = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.65, 'rgba(0,0,0,0.68)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, r1, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  feathered.set(key, c);
+  return c;
+}
 
 export function onImprovementArtLoad(cb: () => void): () => void {
   listeners.add(cb);
@@ -45,14 +102,14 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 }
 
 export function missingImprovementArt(): string[] {
-  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'saltpetre-works', 'oil-well', 'quartz-mine']
-    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-64`));
+  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
+    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 
-function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | null {
-  const key = deviceWidth <= 80 ? `${stem}-64` : stem;
+function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | HTMLCanvasElement | null {
+  const key = deviceWidth <= 80 ? `${stem}-64` : deviceWidth <= 128 ? `${stem}-128` : stem;
   const hit = images.get(key);
-  if (hit) return hit.complete && hit.naturalWidth > 0 ? hit : null;
+  if (hit) return hit.complete && hit.naturalWidth > 0 ? getFeatheredSprite(key, stem, hit) : null;
   const url = urls.get(key);
   if (!url || typeof Image === 'undefined') return null;
   const img = new Image();
@@ -69,7 +126,7 @@ export function improvementSize(hexPixels: number): number {
 
 /** Opaque pixel span of painted improvement sprites as a fraction of drawn `size` (measured across assets/improvements/*.png). */
 export const ART_SPAN_W = 0.92;
-export const ART_SPAN_H = 0.7;
+export const ART_SPAN_H = 0.8;
 
 const SQRT3_2 = Math.sqrt(3) / 2;
 
@@ -101,8 +158,7 @@ export const MIN_IMPROVEMENT_SCALE = 0.5;
  * (e.g. NE/NW tiles under an own-city banner at normal zoom 0.9–1.25): we omit the painting rather than
  * drawing it hidden under the banner, while the tile's yield cluster and hover card still show the improvement.
  */
-export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[]): { x: number; y: number; size: number } | null {
-  const full = improvementSize(r);
+export function improvementLayout(x: number, y: number, r: number, covers: readonly Rect[], full = improvementSize(r)): { x: number; y: number; size: number } | null {
   if (!covers.length) return { x, y, size: full };
   const gap = 2;
   const clear = (cx: number, cy: number, size: number) => {
@@ -114,7 +170,8 @@ export function improvementLayout(x: number, y: number, r: number, covers: reado
   const hexTop = y - r * 0.92, hexBot = y + r * 0.94;
   const hexBox: Rect = { x: x - r, y: hexTop, w: r * 2, h: hexBot - hexTop };
   const near = covers.filter((c) => rectsOverlap(hexBox, c, gap));
-  const minSize = full * MIN_IMPROVEMENT_SCALE;
+  // A painting already drawn small for the world scale is not shrunk further (never a speck).
+  const minSize = Math.min(full, improvementSize(r) * MIN_IMPROVEMENT_SCALE);
 
   let best: { x: number; y: number; size: number } | null = null;
   const consider = (cx: number, cy: number, size: number) => {
@@ -181,52 +238,56 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
-/** Procedural fallback for terrain improvements that do not yet have painted PNG art (Lumber Mill, Aquaculture). */
-function drawTerrainImprovement(
+let unitScratch: HTMLCanvasElement | null = null;
+
+/** Draw an improvement with a softly feathered elliptical pocket under a resting unit counter (no hard box cutout). */
+function drawFeatheredUnderUnit(
   ctx: CanvasRenderingContext2D,
-  kind: ImprovementKind,
-  x: number,
-  y: number,
-  r: number,
+  img: HTMLImageElement | HTMLCanvasElement,
+  ax: number,
+  ay: number,
+  drawSize: number,
+  tileX: number,
+  tileY: number,
+  f: { x: number; y: number; w: number; h: number },
+  dpr: number,
 ): void {
-  ctx.save();
-  ctx.translate(x, y);
-  if (kind === 'LumberMill') {
-    // Small timber sawmill shed + stacked log pile nestled in a subtle forest clearing.
-    const s = r * 0.24;
-    ctx.fillStyle = 'rgba(128, 104, 68, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, s * 0.15, s * 1.25, s * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Mill roof
-    ctx.fillStyle = 'rgba(136, 92, 52, 0.76)';
-    ctx.fillRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
-    ctx.strokeStyle = 'rgba(76, 50, 28, 0.72)';
-    ctx.lineWidth = Math.max(1, r * 0.03);
-    ctx.strokeRect(-s * 0.72, -s * 0.42, s * 0.9, s * 0.58);
-    // Stacked logs beside the shed
-    ctx.strokeStyle = 'rgba(110, 74, 40, 0.8)';
-    ctx.lineWidth = Math.max(1.2, r * 0.045);
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 3; k++) {
-      const ly = -s * 0.1 + k * s * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(s * 0.34, ly);
-      ctx.lineTo(s * 0.88, ly);
-      ctx.stroke();
-    }
-  } else if (kind === 'Aquaculture') {
-    // Small floating wooden-framed fish pens/nets on Coast water.
-    const s = r * 0.22;
-    ctx.strokeStyle = 'rgba(186, 154, 108, 0.76)';
-    ctx.fillStyle = 'rgba(44, 118, 148, 0.32)';
-    ctx.lineWidth = Math.max(1, r * 0.035);
-    for (const [ox, oy] of [[-s * 0.55, -s * 0.22], [s * 0.45, s * 0.18]]) {
-      ctx.fillRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
-      ctx.strokeRect(ox - s * 0.48, oy - s * 0.34, s * 0.96, s * 0.68);
-    }
+  const px = Math.max(2, Math.ceil(drawSize * dpr));
+  unitScratch ??= document.createElement('canvas');
+  if (unitScratch.width !== px || unitScratch.height !== px) {
+    unitScratch.width = px;
+    unitScratch.height = px;
   }
-  ctx.restore();
+  const g = unitScratch.getContext('2d');
+  if (!g) {
+    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+    return;
+  }
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, px, px);
+  g.scale(dpr, dpr);
+  g.drawImage(img, 0, 0, drawSize, drawSize);
+  // Elliptical radial gradient centred on the unit counter's footprint in improvement-local coords.
+  const cx = tileX + f.x + f.w / 2 - (ax - drawSize / 2);
+  const cy = tileY + f.y + f.h / 2 - (ay - drawSize / 2);
+  const rx = Math.max(1, f.w * 0.56);
+  const ry = Math.max(1, f.h * 0.56);
+  g.globalCompositeOperation = 'destination-out';
+  g.translate(cx, cy);
+  g.scale(rx, ry);
+  const grad = g.createRadialGradient(0, 0, 0.45, 0, 0, 1.15);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, 1.15, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  ctx.drawImage(unitScratch, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
 }
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
@@ -248,29 +309,23 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
     const stem = improvementStem(imp.kind, !!imp.upgraded);
-    const hasPainted = urls.has(stem);
-    const img = hasPainted ? improvementImage(stem, size * dpr) : null;
-    if (hasPainted && !img) continue;
-    const layout = covers.length ? improvementLayout(x, y, r, covers) : { x, y, size };
+    // Drawn at the towns' world scale (worldScale.json), so its sheds and fields match the houses beside it.
+    const full = size * improvementWorldScale(stem);
+    const img = improvementImage(stem, full * dpr);
+    if (!img) continue;
+    const layout = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
     if (!layout) continue;
     const ax = layout.x, ay = layout.y, drawSize = layout.size;
-    if (drawSize < size && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
+    if (drawSize < full && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
     const n = units.get(i) ?? 0;
-    if (n) {
+    if (n && typeof document !== 'undefined') {
       const f = counterFootprint(r, n, cities.has(i));
-      ctx.beginPath();
-      ctx.rect(x - size, y - size, size * 2, size * 2);
-      if (typeof ctx.roundRect === 'function') ctx.roundRect(x + f.x, y + f.y, f.w, f.h, f.r);
-      else ctx.rect(x + f.x, y + f.y, f.w, f.h);
-      ctx.clip('evenodd');
-    }
-    if (img) {
-      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+      drawFeatheredUnderUnit(ctx, img, ax, ay, drawSize, x, y, f, dpr);
     } else {
-      drawTerrainImprovement(ctx, imp.kind, ax, ay, drawSize / 1.7);
+      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     }
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.

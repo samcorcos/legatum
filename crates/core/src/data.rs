@@ -8,17 +8,8 @@ pub const CITY_HP: i32 = 200;
 pub const CITY_BASE_STRENGTH: i32 = 10;
 pub const CITY_STRENGTH_PER_POP: i32 = 2;
 
-/// How much stronger each era's melee line is than the one before, in percent (user, 2026-10-19:
-/// the curve accelerates, each step 5 points bigger than the last: 25, 30, 35, 40, 45, 50). The
-/// melee line is `ANCIENT_MELEE_STRENGTH` grown by these steps, so the early steps are small
-/// (+5 for a 20-strength Spearman) and the late ones huge (+45 from Modern to Future), and a unit
-/// two or more eras ahead is decisive. The numbers to tune. Index 0 is Ancient to Classical.
-/// The Machine Age (user, 2026-11-14) splits the old 45% Industrial-to-Modern step in two,
-/// 21% then 20% (1.21 x 1.20 = 1.45), so every World War and Future strength was unchanged. The
-/// Modern era (user, 2026-11-14) adds a 20% step after the World War era (the era first called
-/// Modern): its units stand about 20% above the World War unit of the same line, and the Future,
-/// one step on, keeps its 50% over the era before it.
-pub const ERA_STEP_PERCENT: [i32; CURVE_ERAS - 1] = [25, 30, 35, 40, 21, 20, 20, 50];
+/// Each era adds 20% to the unrounded melee strength of the one before it.
+pub const ERA_STEP_PERCENT: [i32; CURVE_ERAS - 1] = [20; CURVE_ERAS - 1];
 /// The Ancient melee line, the anchor the curve grows from.
 pub const ANCIENT_MELEE_STRENGTH: i32 = 20;
 /// Number of eras (`eras::ERA_COUNT`), for the curve tables.
@@ -26,7 +17,7 @@ const CURVE_ERAS: usize = crate::eras::ERA_COUNT;
 
 /// The melee line's strength in each era: `ANCIENT_MELEE_STRENGTH` grown by `ERA_STEP_PERCENT`
 /// step by step from the exact (unrounded) product, then rounded to the nearest whole number
-/// (a .5 rounds down): 20, 25, 32, 44, 61, 74, 89, 107, 161.
+/// (a .5 rounds down): 20, 24, 29, 35, 41, 50, 60, 72, 86.
 pub const MELEE_LINE: [i32; CURVE_ERAS] = melee_line();
 
 const fn melee_line() -> [i32; CURVE_ERAS] {
@@ -948,7 +939,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
-            ("Units can equip Siege: it covers Walls level I", Siege),
+            ("Units can equip Siege: full damage to Walls level I", Siege),
         ],
         Engineering => &[("Archers can upgrade to Composite Archers", Other)],
         IronWorking => &[
@@ -961,7 +952,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Feudalism => &[("Phalangites can upgrade to Pikemen", Other)],
         Machinery => &[
             ("Composite Archers can upgrade to Crossbowmen", Other),
-            ("Siege covers Walls up to level II", Siege),
+            ("Siege: full damage to Walls up to level II", Siege),
             ("+1 Production per Workshop family", Production),
             (
                 "Can build Lumber Mills on Forest (+1 Production)",
@@ -981,7 +972,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Metallurgy => &[
             ("Knights can upgrade to Cuirassiers", HorseUpgrade),
-            ("Siege covers Walls up to level III", Siege),
+            ("Siege: full damage to Walls up to level III", Siege),
         ],
         MilitaryEngineering => &[("Upgrade Gold costs -50%", Other)],
         PrintingPress => &[
@@ -1214,8 +1205,7 @@ pub fn wall_level_label(level: u8) -> &'static str {
 
 /// What built-in Siege does, after the unit's name, in one wording for the order refusal, the
 /// rules reference and the app (`rules.generated.json` `siege.builtInNote`).
-pub const BUILT_IN_SIEGE_NOTE: &str =
-    "covers Walls through level IV in the Industrial era, one more level in each later era";
+pub const BUILT_IN_SIEGE_NOTE: &str = "does full damage to Walls up to level IV in the Industrial era, one more level in each later era";
 
 /// Land military units: not Scouts, not aircraft.
 fn land_military(kind: UnitKind) -> bool {
@@ -1754,7 +1744,7 @@ pub fn building_stats_for_rules(
             s.cost = 70;
             // Keep the science lead in the base family: a population-gated University
             // should not be the prerequisite for a scientist's useful research window.
-            s.yields.science = 6;
+            s.yields.science = 5;
         }
         (Faction::Egypt, BuildingKind::Granary)
             if !off.contains(FactionRule::EgyptRoyalGranary) =>

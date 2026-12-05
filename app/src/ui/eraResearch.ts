@@ -139,14 +139,6 @@ export function queueThrough(r: Pick<ResearchView, 'catalog' | 'known'>, queue: 
   return [...queue, ...missingBefore(r, queue, tech), tech];
 }
 
-/** Shift+click: `tech` and everything it waits for move to the front, the rest of the queue keeping its order behind.
- * Path technologies already queued keep the player's order, so the one being researched never changes needlessly. */
-export function queueFirst(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
-  const path = queueThrough(r, [], tech);
-  const kept = queue.filter((t) => path.includes(t));
-  return legalQueue(r, [...kept, ...path.filter((t) => !kept.includes(t)), ...queue.filter((t) => !path.includes(t))]);
-}
-
 /** Take `tech` out of the queue, and any queued technology that depended on it. */
 export function removeFromQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): TechId[] {
   return legalQueue(r, queue.filter((t) => t !== tech));

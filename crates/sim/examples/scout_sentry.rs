@@ -161,6 +161,12 @@ fn knowledge(state: &GameState, seat: PlayerId) -> Value {
     })
 }
 
+/// A drawn game is finished with no winner, and `resolve_turn` returns a finished game
+/// unchanged, so the loop must stop on `finished`, not on the winner.
+fn still_playing(state: &GameState, max_turns: u32) -> bool {
+    !state.finished && state.turn < max_turns
+}
+
 fn play(args: &Args, label: &str, params: &AiParams, index: u64) -> Value {
     let game_seed = args.seed + index;
     let (setup, seat) = setup(args.players, game_seed);
@@ -192,7 +198,7 @@ fn play(args: &Args, label: &str, params: &AiParams, index: u64) -> Value {
     let mut first_known: BTreeMap<u8, u32> = BTreeMap::new();
     let mut checkpoints = serde_json::Map::new();
     let (mut lost, mut taken, mut eliminated_turn) = (0u32, 0u32, None);
-    while state.winner.is_none() && state.turn < max_turns {
+    while still_playing(&state, max_turns) {
         if CHECKPOINTS.contains(&state.turn) {
             checkpoints.insert(state.turn.to_string(), knowledge(&state, seat));
         }
@@ -256,7 +262,8 @@ fn play(args: &Args, label: &str, params: &AiParams, index: u64) -> Value {
         "seat": seat.0,
         "faction": format!("{:?}", setup.players[seat.0 as usize].faction),
         "end_turn": state.turn,
-        "finished": state.winner.is_some(),
+        "finished": state.finished,
+        "drawn": state.finished && state.winner.is_none(),
         "won": state.winner == Some(team),
         "vp": scoring::team_vp(&state, team),
         "total_vp": total_vp,
@@ -321,6 +328,17 @@ mod tests {
         assert_eq!(log.parked_turns, PARKED_STREAK + 1);
         assert_eq!(log.longest_streak, PARKED_STREAK + 1);
         assert_eq!((log.unit_turns, log.skip_turns), (11, 11));
+    }
+
+    #[test]
+    fn a_drawn_game_stops_the_loop() {
+        let mut state = legatum_core::new_game(&setup(6, 52401).0);
+        assert!(still_playing(&state, data::DEFAULT_TURN_LIMIT));
+        state.finished = true;
+        assert!(state.winner.is_none(), "a draw has no winner");
+        let (next, _) = legatum_core::resolve_turn(&state, &BTreeMap::new());
+        assert_eq!(next.turn, state.turn, "a finished game never advances");
+        assert!(!still_playing(&state, data::DEFAULT_TURN_LIMIT));
     }
 
     #[test]

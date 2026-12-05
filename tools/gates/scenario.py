@@ -38,8 +38,8 @@ def rules_version_of(lib_rs_text):
     return int(m.group(1)) if m else None
 
 
-def master_rules_version(repo):
-    return rules_version_of(git(repo, "show", "refs/heads/master:crates/core/src/lib.rs"))
+def master_rules_version(repo, ref="refs/heads/master"):
+    return rules_version_of(git(repo, "show", f"{ref}:crates/core/src/lib.rs"))
 
 
 def state_save_version(state):
@@ -143,14 +143,15 @@ def check_files(root, files, rules_version, engine=True):
     return findings
 
 
-def check(repo, tip, files):
+def check(repo, tip, files, land):
     """[finding] for a scenario-only branch: FILES are the `scenarios/lab/*.json` paths it changes, read at TIP
-    (a deleted file is skipped). The rules version is master's; the engine is the merging checkout's."""
+    (a deleted file is skipped). The rules version is LAND's (the ref the branch lands on); the engine is the merging
+    checkout's."""
     import tempfile
     from common import cat_files
-    version = master_rules_version(repo)
+    version = master_rules_version(repo, land)
     if version is None:
-        return ["[scenario] cannot read RULES_VERSION from crates/core/src/lib.rs on master"]
+        return [f"[scenario] cannot read RULES_VERSION from crates/core/src/lib.rs on {land}"]
     tmp = tempfile.mkdtemp(prefix="legatum-scenario-gate-")
     try:
         paths, findings = {}, []

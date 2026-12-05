@@ -69,7 +69,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const spot = await hexPoint(page, road);
     await page.mouse.move(spot.x - 3, spot.y - 3);
     await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('.tilecard')).toContainText(/Road · move cost 1/);
+    await expect(page.locator('.tilecard')).toContainText(/Road · costs 1 move/);
     await shot(page, size, '96c-road-tile-card');
     // Your Scout previews a trip along the road.
     await selectThing(page, 'unit', f.scout);
@@ -190,12 +190,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('city-placement')).toBeHidden();
     await yam.locator('button.queue-add').click();
-    await expect(page.getByTestId('city-placement')).toContainText('Queue Yam Relay Station');
+    await expect(page.getByTestId('city-placement')).toContainText('Queue the Yam Relay Station');
     await page.getByTestId('city-placement').getByRole('button', { name: /Cancel.*Esc/ }).click();
     await expect(page.getByTestId('city-placement')).toBeHidden();
     await expect(card.locator('.btn-buy')).toBeEnabled();
     await card.locator('.btn-buy').click();
-    await expect(page.getByTestId('city-placement')).toContainText('Buy Yam Relay Station');
+    await expect(page.getByTestId('city-placement')).toContainText('Buy the Yam Relay Station');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('city-placement')).toBeHidden();
     await yam.locator('button.prod').click();

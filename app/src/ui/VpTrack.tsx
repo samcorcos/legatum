@@ -1,12 +1,11 @@
 import { useMemo, useRef } from 'react';
-import { relationWith } from '../diplomacy';
-import { nearestRival, rivalLine } from '../rivalWin';
-import { RivalWin } from './RivalWin';
+import { relationWith, warDeclaration } from '../diplomacy';
+import { coalitionTarget } from '../rivalWin';
+import { CoalitionStrip } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
 import { buildTracks } from '../vp';
 import { buildVpModel, type VpRow } from '../vpModel';
-import { Icon } from './bits';
 import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
 import { HoldStrips, type RowRelation } from './VpHoldings';
@@ -39,14 +38,24 @@ export function VpTrack() {
     o.type === 'DeclareWar' && o.against === team && !(errors[seat] ?? []).some((e) => e.index === i));
   const mine = tracks.find((t) => t.isMine);
   const leader = tracks[0];
-  const nearRival = nearestRival(view);
+  // A runaway leader (3 VP ahead of the next team, or close to winning) gets the coalition strip under its row.
+  const rival = !victoryClosed && !observer.active ? coalitionTarget(view) : null;
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
   const relationOf = (row: VpRow): RowRelation | null => {
     if (observer.active && observer.perspective === 'god') return null;
     if (row.isMine) return null;
-    if (declaredOn(row.team)) return { kind: 'war', declared: true, text: 'War declared', title: 'Your declaration of War, pending until the turn resolves' };
+    if (declaredOn(row.team)) {
+      // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
+      const war = warDeclaration(view, row.team);
+      const starts = 'action' in war && war.action.effective_turn > view.turn ? `It starts on turn ${war.action.effective_turn}.` : 'It starts this turn.';
+      return { kind: 'war', declared: true, text: 'War declared', title: `Your declaration of War. ${starts}` };
+    }
     const relation = relationWith(view, row.team);
     const state = relation?.state ?? 'War';
+    // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
+    if (state === 'Peace' && (orders[seat] ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
+      return { kind: 'peace', text: 'Alliance offered', title: 'At Peace. Your Alliance offer, which they answer next turn' };
+    }
     const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);
     const guarantee = !relation?.security && (relation?.guarantee_until ?? 0) > view.turn ? ` ≤${relation!.guarantee_until - 1}` : '';
     return {
@@ -74,16 +83,13 @@ export function VpTrack() {
       {!victoryClosed && model!.holds.length > 0 && <div className="race-headline">
         <HoldStrips model={model!} named />
       </div>}
-      {!victoryClosed && !observer.active && nearRival && <details className="sidebar-alerts">
-        <summary><Icon name="ui-alert" size={14} />{rivalLine(view, nearRival).replace(/\.$/, '')}</summary>
-        <RivalWin view={view} rival={nearRival} showSummary={false} />
-      </details>}
       <RivalsTable
         view={view}
         model={model!}
         relationOf={relationOf}
         onOpen={onRowClick}
         observerPerspective={observer.active ? observer.perspective : undefined}
+        below={rival ? { team: rival.team, node: <CoalitionStrip view={view} rival={rival} /> } : null}
       />
       {!finished && !observer.active && <footer className="vp-foot rivals-foot">
         <button className="link" onClick={() => set({ diplomacyOpen: true })}>Diplomacy{incoming ? ` (${incoming})` : ''}</button>

@@ -42,9 +42,10 @@
 //!    which of them enters (`settle_by_force`). Meetings use `combat::unit_meeting_strength` for both sides.
 //!    **Strike, then retreat** (G21): a unit attacked in melee while stepping away takes the
 //!    hit where it stands, without fortification (terrain still counts), and if it survives it
-//!    completes its step. Outrider is the exception when melee began beyond adjacency: a
-//!    pre-Modern horse that steps away evades the attack. Its attacker stays put unless it kills
-//!    it. A civilian that a hostile
+//!    completes its step; its melee attacker then advances into the vacated tile (a winner
+//!    takes the tile, 2026-12-04). Outrider is the exception when melee began beyond adjacency: a
+//!    pre-Modern horse that steps away evades the attack, and its attacker does not follow it.
+//!    A civilian that a hostile
 //!    military unit steps onto is still pinned and captured: a capture is its hit.
 //! 4. **Damage.** Every fight is computed from the snapshot and all damage is applied together,
 //!    so mutual kills happen. Every unit that attacked (including meeting participants) has its
@@ -60,7 +61,8 @@
 //! 5. **Advance, military first.** A military claimant of tile T advances iff it survived, is
 //!    not pinned, wins the surviving claims to T, no hostile military unit is left
 //!    alive on T, any hostile city on T is at 0 HP (capture), and a
-//!    friendly military unit on T advances out of it. The last rule makes friendly chains and
+//!    friendly military unit on T advances out of it. The enemy it attacked counts as such a
+//!    unit when it was stepping away: it holds T only if its own step fails. The last rule makes friendly chains and
 //!    cycles resolve together: every candidate starts as succeeding and failures propagate
 //!    along "depends on the unit leaving my target" links to a fixpoint, so a blocked link
 //!    blocks everything behind it while a closed cycle all moves. Two or more friendly
@@ -316,6 +318,10 @@ fn aim_at(state: &mut GameState, unit: UnitId, at: Hex) {
 /// MoveBlocked reason for an attack whose target was destroyed before movement, with nothing
 /// hostile left on its tile.
 pub(crate) const TARGET_GONE: &str = "its target was destroyed before it could attack";
+
+/// MoveBlocked reason for an attacker held in place because the only way round the enemies in
+/// front of it leads away from its target (`next_step`). It keeps its order and needs orders.
+pub(crate) const ENEMIES_IN_THE_WAY: &str = "enemies block the way to its target";
 
 /// The enemy an attack order on `at` goes for when its first target is gone: a visible hostile
 /// unit there, military before civilian, then the lowest id (as `units::explicit_attack_target`
@@ -747,7 +753,7 @@ pub const FRIEND_BLOCK_PREFIX: &str = "blocked by ";
 pub const MOVE_STOPPED_PREFIX: &str = "move stopped after 2 blocked turns: ";
 
 /// Movers that will not leave their tile this round: a melee unit whose goto is an adjacent
-/// hostile unit or city attacks from where it stands (it advances only if the defender dies,
+/// hostile unit or city attacks from where it stands (it advances only if the defender dies or steps away,
 /// which nobody can count on), and a civilian whose goto is an adjacent hostile tile is
 /// blocked. Their tiles can be passed through but not ended on (`path::hop`), and a route
 /// never lands on a hostile goal from beyond one (`path::crossing_faults`).
@@ -784,12 +790,16 @@ const BIT_PASSABLE_FRIEND: u8 = 1 << 2;
 const BIT_LEAVING: u8 = 1 << 3;
 const BIT_WAITING: u8 = 1 << 4;
 const BIT_OPEN: u8 = 1 << 5;
+const BIT_HOSTILE: u8 = 1 << 6;
 
 /// Lazily cached per-round routing tables shared across every mover of the same `(owner, military)`.
 #[derive(Default)]
 struct RoundRouting {
     flags: BTreeMap<(PlayerId, bool), Vec<u8>>,
     exits: BTreeMap<PlayerId, Vec<i32>>,
+    /// Attackers held this round because the only way round the enemies in front of them
+    /// leads away from their target (`next_step`).
+    held: BTreeSet<UnitId>,
 }
 
 impl RoundRouting {
@@ -826,7 +836,7 @@ impl RoundRouting {
                 if let Some(c) = o.city {
                     let co = state.cities[&c].owner;
                     if hostile(state, owner, co) {
-                        bit |= BIT_AVOID;
+                        bit |= BIT_AVOID | BIT_HOSTILE;
                     } else if state.allied(co, owner) {
                         bit |= BIT_PASSABLE_CITY;
                     } else if !state.same_team(owner, co) {
@@ -835,9 +845,9 @@ impl RoundRouting {
                 }
                 for v in [o.military, o.civilian].into_iter().flatten() {
                     let uo = state.units[&v].owner;
-                    if hostile(state, owner, uo)
-                        || (!state.same_team(owner, uo) && !state.allied(owner, uo))
-                    {
+                    if hostile(state, owner, uo) {
+                        bit |= BIT_AVOID | BIT_HOSTILE;
+                    } else if !state.same_team(owner, uo) && !state.allied(owner, uo) {
                         bit |= BIT_AVOID;
                     }
                 }
@@ -989,6 +999,13 @@ fn next_step(
     if u.path_stop_on_block {
         return None;
     }
+    // An attack on a hostile city, or on a unit, never walks away from its target to go round
+    // the enemies in front of it: the unit holds and keeps its order.
+    let attacking = military
+        && (u.attack_target.is_some()
+            || state
+                .city_at(goto)
+                .is_some_and(|c| hostile(state, owner, c.owner)));
     let route = path::route_around_friends_indexed(
         &state.map,
         pos,
@@ -1003,6 +1020,23 @@ fn next_step(
     );
     // A blocked confirmation becomes an ordinary goto, including across save/load.
     state.units.get_mut(&unit).expect("mover").path.clear();
+    let closer = pos.distance(goto);
+    if attacking
+        && route
+            .as_ref()
+            .and_then(|r| r.first())
+            .is_some_and(|step| step.distance(goto) > closer)
+        && pos.neighbors().into_iter().any(|nb| {
+            nb.distance(goto) < closer
+                && state
+                    .map
+                    .index(nb)
+                    .is_some_and(|ni| flags[ni] & BIT_HOSTILE != 0 && cost(start_idx, ni).is_some())
+        })
+    {
+        routing.held.insert(unit);
+        return None;
+    }
     route
 }
 
@@ -1450,15 +1484,18 @@ fn movement_round(
                 owner: u.owner,
                 at: u.pos,
                 toward: u.path.first().copied().unwrap_or(goto),
-                reason: if u.path_stop_on_block {
+                reason: if routing.held.contains(&id) {
+                    ENEMIES_IN_THE_WAY
+                } else if u.path_stop_on_block {
                     "confirmed route is blocked"
                 } else {
                     "no route to the destination"
                 }
                 .into(),
             });
+            let held = routing.held.contains(&id);
             let u = state.units.get_mut(&id).expect("unit");
-            if u.path_stop_on_block {
+            if u.path_stop_on_block || held {
                 u.needs_orders = true;
             } else {
                 u.goto = None;
@@ -2306,9 +2343,17 @@ fn movement_round(
                     })
                     && data::attacks_in_melee(state.units[&i.unit].kind)
                     && intents.get(&h).is_some_and(|j| j.step == Step::Move);
-                if hostile(state, i.owner, state.units[&h].owner) && !departing_zero_hp_garrison {
-                    // A departing enemy garrison in a defeated city is a dependency;
-                    // ordinary retreating enemies still hold their old tile this step.
+                // A melee winner takes the tile (2026-12-04): an enemy stepping away from
+                // the attack, having survived its parting hit (G21), is a dependency like a
+                // departing friend. If its step succeeds, the attacker moves into the
+                // vacated tile; if the step is blocked, it still holds the tile.
+                let departing_enemy = military
+                    && i.step == Step::Attack(Target::Unit(h))
+                    && intents.get(&h).is_some_and(|j| j.step == Step::Move);
+                if hostile(state, i.owner, state.units[&h].owner)
+                    && !departing_zero_hp_garrison
+                    && !departing_enemy
+                {
                     continue;
                 }
                 dep = Some(h);
@@ -2969,12 +3014,54 @@ mod tests {
         assert_eq!(*damage_to_defender, combat::damage(20, 25, *attacker_roll));
         assert_ne!(pos(&next, b), hex(4, 4), "not pinned: it got away");
         assert!(pos(&next, b).distance(hex(6, 4)) < hex(4, 4).distance(hex(6, 4)));
-        assert_eq!(pos(&next, a), hex(3, 4), "the attacker stays put");
+        assert_eq!(
+            pos(&next, a),
+            hex(4, 4),
+            "the winner takes the vacated tile"
+        );
+        assert_eq!(next.units[&a].moves_left, 0, "it fought: no moves left");
         assert!(!events.iter().any(|e| matches!(
             e,
             Event::MoveBlocked { unit, .. } if *unit == b
         )));
         assert_eq!(next.units[&a].goto, None, "one attack per order (G18)");
+    }
+
+    #[test]
+    fn a_swap_is_still_a_meeting_and_both_survivors_stay() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 4));
+        let b = unit(&mut s, 1, UnitKind::Spearman, hex(4, 4));
+        goto(&mut s, a, hex(4, 4));
+        goto(&mut s, b, hex(3, 4));
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert!(
+            battles(&events)
+                .iter()
+                .all(|e| matches!(e, Event::Battle { meeting: true, .. }))
+        );
+        if next.units.contains_key(&a) && next.units.contains_key(&b) {
+            assert_eq!((pos(&next, a), pos(&next, b)), (hex(3, 4), hex(4, 4)));
+        }
+    }
+
+    #[test]
+    fn an_attacker_holds_its_tile_when_the_defenders_retreat_is_blocked() {
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 4));
+        let b = unit(&mut s, 1, UnitKind::Spearman, hex(4, 4));
+        // b tries to step onto a parked friend of its own: the step fails, so b stays.
+        let c = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+        goto(&mut s, a, hex(4, 4));
+        goto(&mut s, b, hex(5, 4));
+        let (next, _) = resolve_units(&s, &no_orders());
+        assert_eq!(pos(&next, b), hex(4, 4), "its retreat was blocked");
+        assert_eq!(pos(&next, c), hex(5, 4));
+        assert_eq!(
+            pos(&next, a),
+            hex(3, 4),
+            "the tile is still held: no advance"
+        );
     }
 
     #[test]
@@ -3208,6 +3295,11 @@ mod tests {
         assert_eq!(next.units[&g].hp, 100);
         assert_eq!(pos(&next, g), hex(6, 4));
         assert!(next.cities[&c].hp < data::CITY_HP);
+        assert_eq!(
+            pos(&next, a),
+            hex(4, 4),
+            "a city with health left is not entered"
+        );
         // At 0 HP the leaving garrison is the defender instead and takes a parting hit (G21).
         s.cities.get_mut(&c).unwrap().hp = 0;
         let (next, events) = resolve_units(&s, &no_orders());
@@ -3509,6 +3601,10 @@ mod tests {
 #[cfg(test)]
 #[path = "movement_contention_tests.rs"]
 mod contention_tests;
+
+#[cfg(test)]
+#[path = "attack_detour_tests.rs"]
+mod attack_detour_tests;
 
 #[cfg(test)]
 #[path = "pursuit_tests.rs"]

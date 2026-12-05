@@ -2,7 +2,7 @@
 
 The user (2026-10-24): "it would be nice to see arrows fly and hit someone, city walls hit a unit, units move to a space so i can see things happen... work backwards from what animations would make for an awesome short clip in our promo video."
 
-A resolved turn is now played back on the map in the order the rules resolved it. First comes the ranged phase: every shot, staggered about 190 ms apart, with the city walls answering. Then come the movement rounds, with each melee clash on the step where it happened. Losses and captures follow. Everything is built from the viewer's own events, so nothing hidden is shown, and it is all drawn in the atlas's engraved line.
+A resolved turn is now played back on the map in the order the rules resolved it. First comes the ranged phase: every shot, staggered about 190 ms apart, with the city walls answering. Then come the movement rounds, with each melee clash on the step where it happened. Losses and captures follow. Everything is built from the viewer's own events, so nothing hidden is shown, and the effects use the atlas's engraved lines and painted washes.
 
 ## The signature effects (what the trailer's war beat needs)
 
@@ -10,11 +10,11 @@ A resolved turn is now played back on the map in the order the rules resolved it
 | --- | --- | --- |
 | Volleys | A fan of ink-stroke missiles with fletching and a fading trail, arcing high and landing across the hex. Shafts stand in the ground a moment. | Arrows (Archer, Composite Archer, Keshig), crossbow bolts (flatter, heavier), musket shot (a streak and a bank of smoke), cannonballs (a dark ball with a vellum halo, a trail and a ground shadow), shells (a smoke trail and a soot column on impact), drones (a small engraved quadcopter). A siege crew throws stones or shot at a city. |
 | The walls answer | A walled city fires from the wall that faces its target. | Arrows (Ancient and Classical), bolts (Medieval), cannon (Renaissance), shells (Industrial on). |
-| Clash | The attacker lunges, or charges with its own step if it takes the tile. At contact: a vellum flash, a woodcut sunburst with one to three red wedges if blood was drawn, engraved dust and thrown debris, and the defender flinches. | Riders kick up a dust trail on the charge. From the Renaissance on, muskets and rifles fire as the lines close. |
-| Bombardment | Heavy shot hits with a flash, a sunburst, an ink shock ring, engraved dust and debris. Bars drain as the blow lands (about 0.4 s) instead of jumping. | |
+| Clash | The attacker lunges, or charges with its own step if it takes the tile. At contact: a vellum flash, a woodcut sunburst with one to three red wedges if blood was drawn, soft dust and thrown debris, and the defender flinches. | Riders kick up a dust trail on the charge. From the Renaissance on, muskets and rifles fire as the lines close. |
+| Bombardment | Heavy shot hits with a flash, a sunburst, an ink shock ring, soft dust and debris. Bars drain as the blow lands (about 0.4 s) instead of jumping. | |
 | A unit destroyed | It stands until the killing blow lands, then topples about its feet, sinks and fades, with dust where it falls and a soot plume. | |
 | The capture | When the taker's unit arrives: ink shock rings (the taker's colour inside) and dust off the walls. The capture celebration's gilt sunburst now waits for this moment. | |
-| A city under siege | It smoulders for the whole turn, not only on impact: engraved smoke columns, fires at their feet below half HP, and at 0 HP a breach (rubble spilled from the wall and a third column). | |
+| A city under siege | It smoulders for the whole turn. Below 65% health, ember-lit flames appear at the foot of the smoke. At 0 health, shaded stones spill from the wall and a third column rises. | |
 | Air strike | An engraved aircraft silhouette crosses high over the target, its shadow sliding below, and drops its bombs. | Bomber and Fighter (Modern on). |
 
 Every damage cue ("−31", "Destroyed") waits for its own blow, so cues appear in sequence, not all at once.
@@ -22,7 +22,7 @@ Every damage cue ("−31", "Destroyed") waits for its own blow, so cues appear i
 ## Art rules (legatum-art)
 
 - Ink, vellum and earth tones; the one accent red only where a blow lands. No glow, no blur, no neon particles.
-- Smoke and dust are engraved clouds, as old maps draw them: round lobes inside one ink outline over a pale wash, with a few hatches on the shaded side. Smoke is grey-blue, never pure white. The first soft-gradient puffs read as airbrushed smudges.
+- Smoke and dust use mottled washes with feathered edges. Smoke is grey-blue, soot is charcoal, and dust is ochre. The renderer caches these puffs, the siege flame tongues and the breach fragments as small canvas sprites.
 - Missiles carry a vellum halo, so they read over dark forest.
 - Zoomed out (the far tier), only arcs, dots and rings are drawn.
 
@@ -56,4 +56,4 @@ Measured on the cloud box. It draws without a GPU, so compare on with off rather
 
 ## Code
 
-`app/src/map/combatFx.ts` builds the plan and the per-frame unit state, as pure functions of time; its header says how to add an effect. `combatFxDraw.ts` holds the drawing and the shared engraved blocks (`cloud`, `rays`, `flash`, `ring`, `debris`). The preference lives in `feel/combatFxPreferences.ts` and the control in `ui/CombatFxSettings.tsx`. The tests are `combatFx.test.ts` (unit tests) and `e2e/tour/combat-fx.spec.ts` (the tour, frame-stepped).
+`app/src/map/combatFx.ts` builds the plan and the per-frame unit state, as pure functions of time; its header says how to add an effect. `combatFxDraw.ts` holds the drawing and shared effect blocks such as `puff`, `rays`, `flash`, and `ring`. The preference lives in `feel/combatFxPreferences.ts` and the control in `ui/CombatFxSettings.tsx`. The tests are `combatFx.test.ts` (unit tests) and `e2e/tour/combat-fx.spec.ts` (the tour, frame-stepped).

@@ -828,6 +828,19 @@ exports[`G2 attack pursuit core behavior > G20: declaring War at plain Peace att
   },
   {
     "from": {
+      "q": 3,
+      "r": 5,
+    },
+    "owner": 0,
+    "to": {
+      "q": 4,
+      "r": 5,
+    },
+    "type": "UnitMoved",
+    "unit": 3,
+  },
+  {
+    "from": {
       "q": 4,
       "r": 5,
     },
@@ -864,7 +877,7 @@ exports[`G2 attack pursuit core behavior > G20: declaring War at plain Peace att
     "needs_orders": false,
     "path": [],
     "pos": {
-      "q": 3,
+      "q": 4,
       "r": 5,
     },
   },
@@ -1136,11 +1149,11 @@ exports[`G2 attack pursuit core behavior > G20: declaring War with a move onto t
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step 1`] = `[]`;
+exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile 1`] = `[]`;
 
-exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step 2`] = `[]`;
+exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile 2`] = `[]`;
 
-exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step 3`] = `
+exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile 3`] = `
 [
   {
     "at": {
@@ -1194,6 +1207,19 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
   },
   {
     "from": {
+      "q": 3,
+      "r": 5,
+    },
+    "owner": 0,
+    "to": {
+      "q": 4,
+      "r": 5,
+    },
+    "type": "UnitMoved",
+    "unit": 3,
+  },
+  {
+    "from": {
       "q": 4,
       "r": 5,
     },
@@ -1218,24 +1244,10 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
     "type": "UnitMoved",
     "unit": 4,
   },
-  {
-    "at": {
-      "q": 3,
-      "r": 5,
-    },
-    "outcome": "LostSight",
-    "owner": 0,
-    "target": 4,
-    "target_at": null,
-    "target_kind": "Archer",
-    "target_owner": 1,
-    "type": "AttackPursuit",
-    "unit": 3,
-  },
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step 4`] = `
+exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile 4`] = `
 [
   {
     "attack_target": null,
@@ -1257,14 +1269,14 @@ exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling ba
     "needs_orders": false,
     "path": [],
     "pos": {
-      "q": 3,
+      "q": 4,
       "r": 5,
     },
   },
 ]
 `;
 
-exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step 5`] = `
+exports[`G2 attack pursuit core behavior > G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile 5`] = `
 [
   {
     "attack_target": null,

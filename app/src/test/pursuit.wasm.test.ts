@@ -115,7 +115,7 @@ describe.skipIf(!available)('G2 attack pursuit core behavior', () => {
     expect(core.view(1).units.find((u) => u.id === b.id)?.goto).toBeNull();
   });
 
-  it('G21: a unit attacked while pulling back takes the hit without fortify, then completes its step', () => {
+  it('G21: a unit attacked while pulling back takes the hit without fortify, then completes its step and cedes its tile', () => {
     const s = fixture(); const here = fromOffset(5, 5), there = neighbors(here)[0], away = neighbors(neighbors(there)[0])[0];
     s.terrain[idxOf(s, there)] = 'Hills';
     const spearman = spawnUnit(s, 0, 'Spearman', here, false), archer = spawnUnit(s, 1, 'Archer', there, false);
@@ -126,7 +126,7 @@ describe.skipIf(!available)('G2 attack pursuit core behavior', () => {
     expect(hit && hit.type === 'Battle' && hit.defender_strength.parts.some(([label]) => label.includes('Fortif'))).toBe(false);
     expect(reports[0].some((e) => e.type === 'MoveBlocked' && e.unit === archer.id)).toBe(false);
     expect(core.view(1).units.find((u) => u.id === archer.id)?.pos).not.toEqual(there);
-    expect(core.view(0).units.find((u) => u.id === spearman.id)).toMatchObject({ pos: here, goto: null });
+    expect(core.view(0).units.find((u) => u.id === spearman.id)).toMatchObject({ pos: there, goto: null });
   });
 
   it('a target that leaves sight ends the order: no dangling route', () => {

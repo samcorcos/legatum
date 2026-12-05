@@ -146,6 +146,9 @@ test('Online: host in one browser, a guest joins from the game list, both Ready 
   await expect.poll(() => tunnel.filter((u) => u.startsWith(relay.replace(/^http/, 'ws'))))
     .toEqual([expect.stringMatching(/\/rooms\/[^/]+\/host\?key=/)]);
   await configureLobby(host, '20240926');
+  // Host Game defaults every seat to its own team; ally Seat 2 onto Team 1 so the teammate ping test below exercises shared-team pings.
+  await expect(host.getByLabel('Seat 2 team', { exact: true })).toHaveValue('1');
+  await host.getByLabel('Seat 2 team', { exact: true }).selectOption('0');
   const start = host.getByRole('button', { name: /^Start game/ });
   // The room is open and synced, but the open online seat blocks the start.
   await expect(host.getByText('Waiting for every online seat to be taken and Ready.', { exact: true })).toBeVisible();

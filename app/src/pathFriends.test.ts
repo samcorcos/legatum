@@ -180,7 +180,7 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     const view = viewFromFixture(s, 0);
     Object.assign(view.players[1], { name: 'AI 3', faction: 'Mongols', team: view.team });
     const unit = { ...view.units[0], owner: 1 };
-    expect(routeRiskText(view, { hex: unit.pos, unit, stays: false })).toBe("Path may be blocked by Mongols's Spearman: it must move out first.");
+    expect(routeRiskText(view, { hex: unit.pos, unit, stays: false })).toBe("Mongols' Spearman is in the way. This unit gets through only if it moves away first.");
   });
 
   it('passes through a friend that stays, and warns when it cannot', () => {
@@ -198,17 +198,17 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     // A friend that moves out is still a risk: it must move first.
     const moving = previewRoute(view, a.pos, goal, [{ type: 'MoveUnit', unit: friend.id, to: fromOffset(9, 4) }], a.id);
     expect(moving.risk).toMatchObject({ hex: fromOffset(3, 4), stays: false });
-    expect(routeRiskText(view, moving.risk!)).toBe('Path may be blocked by your Spearman: it must move out first.');
+    expect(routeRiskText(view, moving.risk!)).toBe('Your Spearman is in the way. This unit gets through only if it moves away first.');
     // Ending the move on a friend that stays is refused: the unit stops beside it.
     const onto = previewRoute(view, a.pos, fromOffset(3, 4), [], a.id);
     expect(onto.risk).toMatchObject({ hex: fromOffset(3, 4), stays: true, destination: true });
-    expect(routeRiskText(view, onto.risk!)).toBe("Your Spearman stays on that tile: this unit can't end its move on it and stops beside it.");
+    expect(routeRiskText(view, onto.risk!)).toBe("Your Spearman is already on that tile. Two military units can't share a tile, so this unit stops next to it.");
     // Two friends in a row cost more to cross than a Spearman has moves: it waits behind them.
     spawnUnit(s, 0, 'Spearman', fromOffset(4, 4), false);
     refreshVision(s);
     const jam = previewRoute(viewFromFixture(s, 0), a.pos, goal, [], a.id);
     expect(jam.risk).toMatchObject({ hex: fromOffset(3, 4), stays: true });
-    expect(routeRiskText(view, jam.risk!)).toBe('Path blocked by your Spearman, which stays put this turn: this unit waits behind it.');
+    expect(routeRiskText(view, jam.risk!)).toBe('Your Spearman is in the way and stays there this turn, so this unit waits behind it.');
   });
 
   it('follows an earlier Spearman through a reserved mountain pass', () => {

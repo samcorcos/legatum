@@ -121,7 +121,11 @@ test('reduced motion: no moving CSS, no changing map pixels or counter positions
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await inject(page, 'notable');
   await expect.poll(() => page.evaluate(() => window.__feelLog?.filter((e) => e.name === 'discovery').length)).toBe(1);
-  await page.waitForTimeout(800); // Decode the terrain assets before pixel-stability comparisons.
+  // The painted terrain fills in chunk by chunk after the first frame (a soft stand-in until each chunk is drawn): wait
+  // until every visible chunk is drawn and the cache stops rendering, so the comparison below sees motion, not loading.
+  const terrain = () => page.evaluate(() => (window as unknown as { legatumMap?: { terrain: { missing: number; renders: number } } }).legatumMap?.terrain);
+  await expect.poll(async () => (await terrain())?.missing, { timeout: 20_000, message: 'visible terrain chunks still missing' }).toBe(0);
+  await expect.poll(async () => { const a = (await terrain())!.renders; await page.waitForTimeout(600); return (await terrain())!.renders - a; }, { timeout: 20_000, message: 'the terrain cache keeps rendering' }).toBe(0);
   await inject(page, 'major');
   await expect(page.locator('.moment-card')).toBeVisible();
   await expect(page.locator('[data-celebrate-delta="gold"]')).toHaveText('+40');
@@ -131,7 +135,9 @@ test('reduced motion: no moving CSS, no changing map pixels or counter positions
   const canvas = page.locator('canvas').first();
   const first = await canvas.screenshot();
   await page.waitForTimeout(300);
-  expect(await canvas.screenshot()).toEqual(first);
+  // Compare bytes, not toEqual on the Buffers: a failing toEqual on two multi-megabyte Buffers builds a diff that hangs
+  // the worker past every timeout.
+  expect((await canvas.screenshot()).equals(first), 'map pixels changed under reduced motion').toBe(true);
   expect(await page.locator('.moment-card').boundingBox()).toEqual(position);
   expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
   await page.screenshot({ path: path.join(art, 'reduced-motion.png') });

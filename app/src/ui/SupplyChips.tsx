@@ -1,8 +1,10 @@
 // Every revealed strategic supply has its own top-bar chip and breakdown.
-// The tooltip is the whole sum (pillar 5): which deposits supply it, what needs it, what builds in
-// progress hold, what is idle (each with Show on map) and what is spare or short. A shortage shows an alert mark and the idle count,
-// never colour alone. The numbers and every line come from the core's `SupplyView`.
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, type IdleEntry } from '../resources';
+// Hover gives one line (what is at work and spare); a click opens the whole sum (pillar 5): what uses it, unit by
+// unit and building by building (each with Show on map, which steps through a group), what builds in progress hold,
+// what is idle, what is spare and what the spare can still pay for, and which deposits supply it. A shortage shows
+// an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
+import { useRef } from 'react';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
@@ -84,13 +86,42 @@ const GERMANY_DOUBLE_ROW = 'Germany: deposits supply double';
 /** The missing-resource alert: what needs it, who holds the deposits you have seen, and the nearest one to look at. */
 export interface MissingNote { users: string; holders: string; target: Hex | null }
 
-export function SupplyTip({ s, idleEntries: entries, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
+/** "Musketmen, Arquebusiers, Cuirassiers or Banks": a list of users read as a choice. */
+const asChoice = (list: string): string => list.replace(/ and (?=[^,]*$)/, ' or ');
+
+/** What the spare supply can still pay for, under the Spare row: "Enough for 3 more of these, in any mix: Musketmen, Arquebusiers or Banks." */
+export function spareText(s: SupplyView, era: number | undefined, faction?: string): string {
+  const users = era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction);
+  const list = asChoice(users.replace(/^your /, ''));
+  if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
+  return fixClause(s.resource, s.supplied.total > 0, faction);
+}
+
+/** One user line with a Show button that steps through its units (or goes to its city) on the map. */
+function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
+  const next = useRef(0);
+  const show = () => {
+    const t = e.targets[next.current % e.targets.length];
+    next.current += 1;
+    if (t.kind === 'city') useGame.getState().jumpTo(t.hex, true);
+    else useGame.getState().select({ kind: t.kind, id: t.id }, true);
+  };
+  const many = e.targets.length > 1;
+  return <div className={`bd-row supply-user${className ? ` ${className}` : ''}`}>
+    <span><span>{e.label}{e.idle ? <span className="neg supply-row-idle">, {e.idle} idle</span> : null}</span></span>
+    <span className="supply-count">{e.count}</span>
+    <span className="supply-show-cell">{e.targets.length > 0 && <button type="button" className="link supply-show-map" onClick={show} aria-label={`Show ${many ? 'the next of your ' : ''}${e.label} on the map`} title={many ? `Each click shows the next one (${e.targets.length} in all)` : undefined}>{many ? 'Show next on map' : 'Show on map'}</button>}</span>
+  </div>;
+}
+
+export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction)}.</div></div>;
   const idle = s.idle ?? [];
-  const held = s.held ?? [];
   const list = entries ?? idle.map((label) => ({ label, hex: null }));
+  const users = used?.users ?? s.used.parts.map(([label, count]) => ({ label, count, targets: [] }));
+  const held = used?.held ?? (s.held ?? []).map((label) => ({ label, count: 1, targets: [] }));
   return <div className="bd supply-tip">
     {missing
       ? <>
@@ -100,16 +131,16 @@ export function SupplyTip({ s, idleEntries: entries, view, missing, era }: { s: 
         </div>
       </>
       : <div className="bd-title"><Amounts text={`${supplyAtWork(s)} of ${s.supplied.total} ${name}`} /> at work{idle.length > 0 && `, ${idle.length} idle`}</div>}
-    <div className="bd-note supply-users">Used for{era !== undefined ? ' this era' : ''}: {era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction)}.</div>
     {idle.length > 0 && <div className="bd-note supply-short-note">
       <Icon name="ui-alert" size={12} className="ui-mark" /> Short of {name}: {idleCountText(idle.length)}. An idle building yields nothing and an idle unit fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns. The newest go idle first.
     </div>}
-    {s.supplied.parts.length > 0
-      ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} plain signedLabels={[GERMANY_DOUBLE_ROW]} />
-      : <div className="bd-note">No {name} deposit inside your borders yet. <Amounts text={fixClause(s.resource, false, faction)} /></div>}
-    {s.used.parts.length > 0 && <BreakdownTable b={s.used} title={`${name} needed`} plain />}
-    {held.length > 0 && <div className="bd-row supply-held"><span>{held.map((label, i) => <span key={`${label}-${i}`}>{i > 0 ? ', ' : ''}1 held for the {label}</span>)}</span><span>{held.length}</span></div>}
-    {list.length > 0 && <div className="bd-note neg supply-idle-list">
+    {!missing && <div className="bd supply-used">
+      <div className="bd-title">Where your {name} goes</div>
+      {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
+      {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={{ ...e, label: `Saved for the ${e.label}` }} className="supply-held" />)}
+      {users.length === 0 && held.length === 0 && <div className="bd-row muted">Nothing uses your {name} yet.</div>}
+    </div>}
+    {!used && list.length > 0 && <div className="bd-note neg supply-idle-list">
       <div>Idle, newest first:</div>
       <ul>{list.map((e, i) => <li key={`${e.label}-${i}`}>
         <span>{e.label}</span>
@@ -118,6 +149,10 @@ export function SupplyTip({ s, idleEntries: entries, view, missing, era }: { s: 
     </div>}
     {idle.length > 0 && <div className="bd-row neg supply-totals"><span>Needs {s.used.total}, supplies {s.supplied.total}</span><b>Short by {idle.length}</b></div>}
     <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>
+    {!missing && idle.length === 0 && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction)} /></div>}
+    {s.supplied.parts.length > 0
+      ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={[GERMANY_DOUBLE_ROW]} />
+      : <div className="bd-note">No {name} deposit inside your borders yet. <Amounts text={fixClause(s.resource, false, faction)} /></div>}
     <div className="bd-note"><Amounts text={`${supplyRuleText(s.resource, faction)} Each building or unit that needs ${name} uses 1 while it exists.`} /> Supply is counted at the end of every turn.</div>
   </div>;
 }
@@ -153,6 +188,9 @@ export function chipSupplies(view: PlayerView): SupplyView[] {
     .sort((a, b) => STRATEGIC_RESOURCES.indexOf(a.resource) - STRATEGIC_RESOURCES.indexOf(b.resource));
 }
 
+/** The hover line's last sentence: the chip opens the full list of what uses the supply. */
+export const CLICK_HINT = 'Click to see what uses it.';
+
 /** Chips for revealed supplies and the current era's unrevealed research target. */
 export function SupplyChips({ view }: { view: PlayerView }) {
   const chips = chipSupplies(view);
@@ -170,8 +208,8 @@ export function SupplyChips({ view }: { view: PlayerView }) {
       const upgradeShort = blockedUpgrade(view, s.resource);
       const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
       const missing = isMissing(view, s);
-      return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} view={view} era={view.research.era} missing={missing ? missingNote(view, s.resource) : undefined} />}
-        summary={`${name}: ${supplyFraction(s)} spare/total. ${missing ? missingLine(view, s.resource) : supplySummary(s)}`}
+      return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s.resource) : undefined} />}
+        summary={`${missing ? missingLine(view, s.resource) : `${supplySummary(s)}.`} ${CLICK_HINT}`}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>

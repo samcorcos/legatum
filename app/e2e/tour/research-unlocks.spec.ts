@@ -352,14 +352,16 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('Egypt starts with Bronze Working known: four Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
     test.setTimeout(150_000);
     const research = page.locator('dialog.tech-modal');
-    // Egypt starts with Bronze Working known, leaving four actionable Ancient choices.
+    // Egypt starts with Bronze Working known, leaving four actionable Ancient choices, and Iron Working (Classical),
+    // which needs only Bronze Working, is open as well.
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
     await loadFixture(page, coreFixture(egypt), 2);
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();
-    await expect(research.locator('.tree-node.available')).toHaveCount(4);
+    await expect(research.locator('.tree-node.available')).toHaveCount(5);
+    await expect(research.locator('.tree-node.available[data-tech="IronWorking"]')).toHaveCount(1);
     await expect(research.locator('.tree-node[data-tech="BronzeWorking"]')).toHaveCount(0);
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
@@ -395,7 +397,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await machinery.click();
         const benefits = p.locator('.tree-inspector .benefit-ledger');
         await expect(benefits).not.toContainText('Workshop, Forge and Factory');
-        await expect(benefits).toContainText('Hagia Sophia');
+        await expect(benefits).toContainText('Grand Canal');
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '95-research-egypt-medieval');
       } finally { await context.close(); }

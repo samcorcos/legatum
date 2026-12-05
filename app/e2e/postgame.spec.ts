@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { skipEndFilm } from './turnActions';
 import { postGameSave, type PostGameFixture } from '../src/test/postGameFixture';
 import type { useGame } from '../src/store';
 
@@ -27,7 +28,7 @@ async function load(page: Page, f: PostGameFixture) {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);
-  await expect(page.locator('dialog.gameover')).toBeVisible();
+  await skipEndFilm(page);
 }
 
 async function snap(page: Page, name: string, size: { width: number; height: number }) {

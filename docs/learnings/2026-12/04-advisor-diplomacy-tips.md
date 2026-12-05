@@ -1,0 +1,6 @@
+# Advisor diplomacy tips follow the Hard plan's own offers
+
+- Peace, Alliance and coalition-Gold tips fire only when the Hard plan for the seat (`advisor_orders`) contains that order, so they inherit the AI's judgement instead of a second rule in the UI. The Hard plan offers Peace or an Alliance on many turns (12 to 108 Peace offers and 14 to 62 Alliance offers over about 200 turns in four simulated games with a Normal seat); the 25-turn cooldown that doubles on repeat brings that down to 2 or 3 Peace and 3 Alliance tips per game. Coalition Gold (`plan_coalition_gift`, every 5 turns, deals on) showed once in four games.
+- Empire names can be plural ("Mongols", "Aztecs"), so a sentence that makes the empire the subject of a present-tense verb breaks for some factions. Lead with a label instead ("Race leader: Mongols, 5 of 10 VP.").
+- Measured with `diplomacy-sim.local.test.ts` (project files, advisor-gap-audit/scripts): all seats AI, seat 0 Normal, tips evaluated each turn on the seat's view.
+- The advisor card hides while Diplomacy is open (`Advisor.tsx` pauses on `diplomacyOpen`), so a tip step that rings a control on the leader screen never shows. Diplomacy tips are one step on the rivals-list row whose instruction also names the button inside.

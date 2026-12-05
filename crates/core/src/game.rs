@@ -60,6 +60,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             goal_rule: None,
             supply: Default::default(),
             cities_bought: 0,
+            wild_called_turn: None,
         })
         .collect();
     GameState {

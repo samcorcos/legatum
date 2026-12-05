@@ -1,5 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 
+/** The end of a game opens with its victory or defeat film; Skip it to reach the reveal. */
+export async function skipEndFilm(page: Page) {
+  const dialog = page.locator('dialog.gameover');
+  await expect(dialog).toBeVisible();
+  if (await dialog.getAttribute('data-stage') !== 'film') return;
+  await dialog.locator('.et-skip').click();
+  await expect(dialog).not.toHaveAttribute('data-stage', 'film');
+}
+
 /** An era with a film (e2e/era-takeover.spec.ts) opens with it; Skip ends it and leaves the takeover's card. */
 export async function skipEraFilm(page: Page) {
   // The film renders with the takeover, so wait for the takeover before asking whether there is one.

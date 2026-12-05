@@ -1,0 +1,833 @@
+{
+ "measured_commit": "c92c4d4c5003901e851351fba8104c764c0fc963",
+ "rules_version": 85,
+ "gene": "scout_recon_before_passive_sentry",
+ "sets": {
+  "public": {
+   "seeds": [
+    52401,
+    52700
+   ],
+   "pairs": 300,
+   "panicked_seeds_excluded": [],
+   "counts": {
+    "off": {
+     "won": 49,
+     "eliminated": 81,
+     "unfinished_seeds": [],
+     "drawn_seeds": []
+    },
+    "on": {
+     "won": 53,
+     "eliminated": 83,
+     "unfinished_seeds": [],
+     "drawn_seeds": [
+      52532
+     ]
+    }
+   },
+   "won_only_off": 15,
+   "won_only_on": 19,
+   "same_final_state_hash": 138,
+   "same_scout_skip_turns": 135,
+   "metrics": {
+    "scout_turns": {
+     "pairs": 300,
+     "off": 107.46,
+     "on": 103.48,
+     "diff": -3.98,
+     "ci95": [
+      -8.51,
+      0.5267
+     ],
+     "on_higher": 65,
+     "on_lower": 88
+    },
+    "skip_share_pct": {
+     "pairs": 300,
+     "off": 15.9853,
+     "on": 13.0298,
+     "diff": -2.9556,
+     "ci95": [
+      -4.2253,
+      -1.7257
+     ],
+     "on_higher": 54,
+     "on_lower": 108
+    },
+    "parked_share_pct": {
+     "pairs": 300,
+     "off": 7.9682,
+     "on": 5.4079,
+     "diff": -2.5603,
+     "ci95": [
+      -3.8227,
+      -1.3637
+     ],
+     "on_higher": 36,
+     "on_lower": 65
+    },
+    "longest_skip_streak": {
+     "pairs": 300,
+     "off": 10.2633,
+     "on": 7.9467,
+     "diff": -2.3167,
+     "ci95": [
+      -3.7233,
+      -1.0567
+     ],
+     "on_higher": 48,
+     "on_lower": 83
+    },
+    "scouts_owned": {
+     "pairs": 300,
+     "off": 2.0167,
+     "on": 2.05,
+     "diff": 0.0333,
+     "ci95": [
+      -0.0633,
+      0.1333
+     ],
+     "on_higher": 42,
+     "on_lower": 38
+    },
+    "rivals_ever_known": {
+     "pairs": 300,
+     "off": 3.5367,
+     "on": 3.5633,
+     "diff": 0.0267,
+     "ci95": [
+      -0.04,
+      0.0933
+     ],
+     "on_higher": 26,
+     "on_lower": 23
+    },
+    "cities_lost": {
+     "pairs": 300,
+     "off": 2.5667,
+     "on": 2.5,
+     "diff": -0.0667,
+     "ci95": [
+      -0.2733,
+      0.1433
+     ],
+     "on_higher": 53,
+     "on_lower": 66
+    },
+    "cities_taken": {
+     "pairs": 300,
+     "off": 2.6733,
+     "on": 2.5833,
+     "diff": -0.09,
+     "ci95": [
+      -0.3633,
+      0.1767
+     ],
+     "on_higher": 53,
+     "on_lower": 64
+    },
+    "end_cities": {
+     "pairs": 300,
+     "off": 5.2467,
+     "on": 5.33,
+     "diff": 0.0833,
+     "ci95": [
+      -0.2533,
+      0.4233
+     ],
+     "on_higher": 72,
+     "on_lower": 63
+    },
+    "eliminated_pct": {
+     "pairs": 300,
+     "off": 27.0,
+     "on": 27.6667,
+     "diff": 0.6667,
+     "ci95": [
+      -2.3333,
+      3.6667
+     ],
+     "on_higher": 12,
+     "on_lower": 10
+    },
+    "win_pct": {
+     "pairs": 300,
+     "off": 16.3333,
+     "on": 17.6667,
+     "diff": 1.3333,
+     "ci95": [
+      -2.3333,
+      5.0
+     ],
+     "on_higher": 19,
+     "on_lower": 15
+    },
+    "vp_share_pct": {
+     "pairs": 300,
+     "off": 16.7379,
+     "on": 17.2055,
+     "diff": 0.4675,
+     "ci95": [
+      -0.4966,
+      1.4783
+     ],
+     "on_higher": 75,
+     "on_lower": 76
+    },
+    "t40_explored_pct": {
+     "pairs": 280,
+     "off": 16.0284,
+     "on": 16.3486,
+     "diff": 0.3202,
+     "ci95": [
+      0.1939,
+      0.4618
+     ],
+     "on_higher": 45,
+     "on_lower": 10
+    },
+    "t40_rival_share": {
+     "pairs": 280,
+     "off": 38.2381,
+     "on": 39.3036,
+     "diff": 1.0655,
+     "ci95": [
+      0.3512,
+      1.8393
+     ],
+     "on_higher": 16,
+     "on_lower": 4
+    },
+    "t40_city_share": {
+     "pairs": 280,
+     "off": 24.482,
+     "on": 25.3976,
+     "diff": 0.9156,
+     "ci95": [
+      0.4317,
+      1.4632
+     ],
+     "on_higher": 23,
+     "on_lower": 7
+    },
+    "t40_own_cities": {
+     "pairs": 280,
+     "off": 2.5321,
+     "on": 2.5571,
+     "diff": 0.025,
+     "ci95": [
+      0.0071,
+      0.0464
+     ],
+     "on_higher": 8,
+     "on_lower": 1
+    },
+    "t80_explored_pct": {
+     "pairs": 265,
+     "off": 20.9852,
+     "on": 21.861,
+     "diff": 0.8758,
+     "ci95": [
+      0.4756,
+      1.2915
+     ],
+     "on_higher": 88,
+     "on_lower": 34
+    },
+    "t80_rival_share": {
+     "pairs": 265,
+     "off": 54.6855,
+     "on": 56.5346,
+     "diff": 1.8491,
+     "ci95": [
+      0.2956,
+      3.4151
+     ],
+     "on_higher": 32,
+     "on_lower": 15
+    },
+    "t80_city_share": {
+     "pairs": 265,
+     "off": 33.0088,
+     "on": 35.3041,
+     "diff": 2.2952,
+     "ci95": [
+      1.1028,
+      3.5396
+     ],
+     "on_higher": 77,
+     "on_lower": 34
+    },
+    "t80_own_cities": {
+     "pairs": 265,
+     "off": 4.2302,
+     "on": 4.2226,
+     "diff": -0.0075,
+     "ci95": [
+      -0.083,
+      0.0717
+     ],
+     "on_higher": 28,
+     "on_lower": 30
+    },
+    "t120_explored_pct": {
+     "pairs": 261,
+     "off": 24.8818,
+     "on": 25.7845,
+     "diff": 0.9027,
+     "ci95": [
+      0.3096,
+      1.5149
+     ],
+     "on_higher": 87,
+     "on_lower": 55
+    },
+    "t120_rival_share": {
+     "pairs": 261,
+     "off": 63.9847,
+     "on": 65.166,
+     "diff": 1.1814,
+     "ci95": [
+      -0.4662,
+      2.8927
+     ],
+     "on_higher": 37,
+     "on_lower": 28
+    },
+    "t120_city_share": {
+     "pairs": 261,
+     "off": 38.5694,
+     "on": 40.4437,
+     "diff": 1.8743,
+     "ci95": [
+      0.3733,
+      3.4208
+     ],
+     "on_higher": 80,
+     "on_lower": 51
+    },
+    "t120_own_cities": {
+     "pairs": 261,
+     "off": 5.2835,
+     "on": 5.3525,
+     "diff": 0.069,
+     "ci95": [
+      -0.0421,
+      0.1839
+     ],
+     "on_higher": 49,
+     "on_lower": 42
+    },
+    "t160_explored_pct": {
+     "pairs": 243,
+     "off": 28.5743,
+     "on": 29.4584,
+     "diff": 0.8841,
+     "ci95": [
+      0.1559,
+      1.6212
+     ],
+     "on_higher": 85,
+     "on_lower": 50
+    },
+    "t160_rival_share": {
+     "pairs": 243,
+     "off": 68.4156,
+     "on": 70.2538,
+     "diff": 1.8381,
+     "ci95": [
+      -0.5418,
+      4.1632
+     ],
+     "on_higher": 45,
+     "on_lower": 29
+    },
+    "t160_city_share": {
+     "pairs": 243,
+     "off": 43.3239,
+     "on": 44.7743,
+     "diff": 1.4503,
+     "ci95": [
+      -0.5386,
+      3.411
+     ],
+     "on_higher": 80,
+     "on_lower": 54
+    },
+    "t160_own_cities": {
+     "pairs": 243,
+     "off": 6.2551,
+     "on": 6.251,
+     "diff": -0.0041,
+     "ci95": [
+      -0.2428,
+      0.2346
+     ],
+     "on_higher": 51,
+     "on_lower": 52
+    },
+    "t200_explored_pct": {
+     "pairs": 89,
+     "off": 32.4211,
+     "on": 33.0663,
+     "diff": 0.6452,
+     "ci95": [
+      -0.4945,
+      1.8193
+     ],
+     "on_higher": 26,
+     "on_lower": 20
+    },
+    "t200_rival_share": {
+     "pairs": 89,
+     "off": 73.5019,
+     "on": 74.7378,
+     "diff": 1.236,
+     "ci95": [
+      -1.9476,
+      4.5318
+     ],
+     "on_higher": 14,
+     "on_lower": 12
+    },
+    "t200_city_share": {
+     "pairs": 89,
+     "off": 50.3241,
+     "on": 51.4132,
+     "diff": 1.0892,
+     "ci95": [
+      -2.1289,
+      4.3735
+     ],
+     "on_higher": 24,
+     "on_lower": 21
+    },
+    "t200_own_cities": {
+     "pairs": 89,
+     "off": 6.2247,
+     "on": 6.4494,
+     "diff": 0.2247,
+     "ci95": [
+      -0.4382,
+      0.8764
+     ],
+     "on_higher": 18,
+     "on_lower": 21
+    }
+   }
+  },
+  "heldout": {
+   "seeds": [
+    152401,
+    152700
+   ],
+   "pairs": 300,
+   "panicked_seeds_excluded": [],
+   "counts": {
+    "off": {
+     "won": 45,
+     "eliminated": 86,
+     "unfinished_seeds": [],
+     "drawn_seeds": []
+    },
+    "on": {
+     "won": 34,
+     "eliminated": 88,
+     "unfinished_seeds": [],
+     "drawn_seeds": []
+    }
+   },
+   "won_only_off": 18,
+   "won_only_on": 7,
+   "same_final_state_hash": 141,
+   "same_scout_skip_turns": 141,
+   "metrics": {
+    "scout_turns": {
+     "pairs": 300,
+     "off": 107.4567,
+     "on": 103.47,
+     "diff": -3.9867,
+     "ci95": [
+      -8.1233,
+      0.1433
+     ],
+     "on_higher": 67,
+     "on_lower": 88
+    },
+    "skip_share_pct": {
+     "pairs": 300,
+     "off": 16.9235,
+     "on": 12.6948,
+     "diff": -4.2287,
+     "ci95": [
+      -5.4551,
+      -3.0773
+     ],
+     "on_higher": 44,
+     "on_lower": 114
+    },
+    "parked_share_pct": {
+     "pairs": 300,
+     "off": 8.095,
+     "on": 5.0961,
+     "diff": -2.9989,
+     "ci95": [
+      -4.1973,
+      -1.8448
+     ],
+     "on_higher": 31,
+     "on_lower": 77
+    },
+    "longest_skip_streak": {
+     "pairs": 300,
+     "off": 10.1833,
+     "on": 7.6233,
+     "diff": -2.56,
+     "ci95": [
+      -3.5867,
+      -1.53
+     ],
+     "on_higher": 33,
+     "on_lower": 96
+    },
+    "scouts_owned": {
+     "pairs": 300,
+     "off": 1.9633,
+     "on": 1.9933,
+     "diff": 0.03,
+     "ci95": [
+      -0.0667,
+      0.1233
+     ],
+     "on_higher": 39,
+     "on_lower": 33
+    },
+    "rivals_ever_known": {
+     "pairs": 300,
+     "off": 3.57,
+     "on": 3.6233,
+     "diff": 0.0533,
+     "ci95": [
+      -0.02,
+      0.1333
+     ],
+     "on_higher": 39,
+     "on_lower": 28
+    },
+    "cities_lost": {
+     "pairs": 300,
+     "off": 2.68,
+     "on": 2.65,
+     "diff": -0.03,
+     "ci95": [
+      -0.21,
+      0.14
+     ],
+     "on_higher": 56,
+     "on_lower": 56
+    },
+    "cities_taken": {
+     "pairs": 300,
+     "off": 2.2,
+     "on": 2.2067,
+     "diff": 0.0067,
+     "ci95": [
+      -0.1633,
+      0.1767
+     ],
+     "on_higher": 46,
+     "on_lower": 51
+    },
+    "end_cities": {
+     "pairs": 300,
+     "off": 4.7,
+     "on": 4.74,
+     "diff": 0.04,
+     "ci95": [
+      -0.2367,
+      0.3167
+     ],
+     "on_higher": 66,
+     "on_lower": 68
+    },
+    "eliminated_pct": {
+     "pairs": 300,
+     "off": 28.6667,
+     "on": 29.3333,
+     "diff": 0.6667,
+     "ci95": [
+      -3.0,
+      4.3333
+     ],
+     "on_higher": 18,
+     "on_lower": 16
+    },
+    "win_pct": {
+     "pairs": 300,
+     "off": 15.0,
+     "on": 11.3333,
+     "diff": -3.6667,
+     "ci95": [
+      -7.0,
+      -0.3333
+     ],
+     "on_higher": 7,
+     "on_lower": 18
+    },
+    "vp_share_pct": {
+     "pairs": 300,
+     "off": 15.5443,
+     "on": 14.9762,
+     "diff": -0.5681,
+     "ci95": [
+      -1.3732,
+      0.2271
+     ],
+     "on_higher": 68,
+     "on_lower": 85
+    },
+    "t40_explored_pct": {
+     "pairs": 273,
+     "off": 15.5985,
+     "on": 15.976,
+     "diff": 0.3775,
+     "ci95": [
+      0.2373,
+      0.5289
+     ],
+     "on_higher": 57,
+     "on_lower": 8
+    },
+    "t40_rival_share": {
+     "pairs": 273,
+     "off": 41.2332,
+     "on": 42.4542,
+     "diff": 1.221,
+     "ci95": [
+      0.3785,
+      2.149
+     ],
+     "on_higher": 17,
+     "on_lower": 5
+    },
+    "t40_city_share": {
+     "pairs": 273,
+     "off": 26.0843,
+     "on": 27.1673,
+     "diff": 1.083,
+     "ci95": [
+      0.4601,
+      1.7865
+     ],
+     "on_higher": 27,
+     "on_lower": 8
+    },
+    "t40_own_cities": {
+     "pairs": 273,
+     "off": 2.5092,
+     "on": 2.5128,
+     "diff": 0.0037,
+     "ci95": [
+      -0.022,
+      0.0293
+     ],
+     "on_higher": 6,
+     "on_lower": 5
+    },
+    "t80_explored_pct": {
+     "pairs": 260,
+     "off": 20.7677,
+     "on": 21.8332,
+     "diff": 1.0655,
+     "ci95": [
+      0.7199,
+      1.4238
+     ],
+     "on_higher": 95,
+     "on_lower": 32
+    },
+    "t80_rival_share": {
+     "pairs": 260,
+     "off": 58.7115,
+     "on": 62.3974,
+     "diff": 3.6859,
+     "ci95": [
+      1.9744,
+      5.4808
+     ],
+     "on_higher": 47,
+     "on_lower": 16
+    },
+    "t80_city_share": {
+     "pairs": 260,
+     "off": 34.0908,
+     "on": 37.2268,
+     "diff": 3.136,
+     "ci95": [
+      1.9529,
+      4.3782
+     ],
+     "on_higher": 79,
+     "on_lower": 37
+    },
+    "t80_own_cities": {
+     "pairs": 260,
+     "off": 4.0538,
+     "on": 4.0077,
+     "diff": -0.0462,
+     "ci95": [
+      -0.1385,
+      0.0462
+     ],
+     "on_higher": 29,
+     "on_lower": 35
+    },
+    "t120_explored_pct": {
+     "pairs": 255,
+     "off": 24.5961,
+     "on": 26.1096,
+     "diff": 1.5135,
+     "ci95": [
+      0.9349,
+      2.1237
+     ],
+     "on_higher": 95,
+     "on_lower": 40
+    },
+    "t120_rival_share": {
+     "pairs": 255,
+     "off": 68.1699,
+     "on": 70.7712,
+     "diff": 2.6013,
+     "ci95": [
+      0.6732,
+      4.5425
+     ],
+     "on_higher": 46,
+     "on_lower": 23
+    },
+    "t120_city_share": {
+     "pairs": 255,
+     "off": 39.5144,
+     "on": 44.0061,
+     "diff": 4.4916,
+     "ci95": [
+      2.7723,
+      6.2969
+     ],
+     "on_higher": 88,
+     "on_lower": 46
+    },
+    "t120_own_cities": {
+     "pairs": 255,
+     "off": 5.0667,
+     "on": 4.9686,
+     "diff": -0.098,
+     "ci95": [
+      -0.2275,
+      0.0275
+     ],
+     "on_higher": 37,
+     "on_lower": 47
+    },
+    "t160_explored_pct": {
+     "pairs": 226,
+     "off": 28.6026,
+     "on": 29.8598,
+     "diff": 1.2571,
+     "ci95": [
+      0.3667,
+      2.1726
+     ],
+     "on_higher": 86,
+     "on_lower": 42
+    },
+    "t160_rival_share": {
+     "pairs": 226,
+     "off": 74.5575,
+     "on": 75.6268,
+     "diff": 1.0693,
+     "ci95": [
+      -1.2094,
+      3.3481
+     ],
+     "on_higher": 37,
+     "on_lower": 29
+    },
+    "t160_city_share": {
+     "pairs": 226,
+     "off": 44.7552,
+     "on": 48.0128,
+     "diff": 3.2576,
+     "ci95": [
+      0.8537,
+      5.7165
+     ],
+     "on_higher": 77,
+     "on_lower": 50
+    },
+    "t160_own_cities": {
+     "pairs": 226,
+     "off": 6.1239,
+     "on": 6.0664,
+     "diff": -0.0575,
+     "ci95": [
+      -0.2434,
+      0.1239
+     ],
+     "on_higher": 46,
+     "on_lower": 56
+    },
+    "t200_explored_pct": {
+     "pairs": 79,
+     "off": 33.2534,
+     "on": 35.0359,
+     "diff": 1.7825,
+     "ci95": [
+      0.3189,
+      3.3442
+     ],
+     "on_higher": 27,
+     "on_lower": 14
+    },
+    "t200_rival_share": {
+     "pairs": 79,
+     "off": 80.9705,
+     "on": 84.1561,
+     "diff": 3.1857,
+     "ci95": [
+      -0.6962,
+      7.4895
+     ],
+     "on_higher": 13,
+     "on_lower": 5
+    },
+    "t200_city_share": {
+     "pairs": 79,
+     "off": 52.0441,
+     "on": 56.8791,
+     "diff": 4.8349,
+     "ci95": [
+      1.0338,
+      8.9553
+     ],
+     "on_higher": 24,
+     "on_lower": 17
+    },
+    "t200_own_cities": {
+     "pairs": 79,
+     "off": 6.5316,
+     "on": 6.3924,
+     "diff": -0.1392,
+     "ci95": [
+      -0.6456,
+      0.3671
+     ],
+     "on_higher": 15,
+     "on_lower": 19
+    }
+   }
+  }
+ }
+}

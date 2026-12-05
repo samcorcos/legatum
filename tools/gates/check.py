@@ -185,9 +185,10 @@ def changes_media_ref(lines):
     return lines is None or any(MEDIA_REF.search(line) for line in lines)
 
 
-def run_checks(repo, base, tip, kinds, skip=()):
-    """[(check name, seconds, [finding lines])] for the deterministic checks the changed paths call for."""
-    plan = [("hygiene", lambda: load("hygiene").check(repo, base, tip)[0]),
+def run_checks(repo, base, tip, kinds, skip, land):
+    """[(check name, seconds, [finding lines])] for the deterministic checks the changed paths call for. LAND is the
+    ref the branch lands on (CI has origin/master and no local master): the checks read master's rules there."""
+    plan = [("hygiene", lambda: load("hygiene").check(repo, base, tip, rules_ref=land)[0]),
             ("public-claims", lambda: load("public-claims").check(repo, tip))]
     if any(f.startswith("app/src/") for f in kinds["code"]):
         plan.append(("e2e-strings", lambda: load("e2e-strings").check(repo, base, tip)))
@@ -196,7 +197,7 @@ def run_checks(repo, base, tip, kinds, skip=()):
     if kinds["art"]:
         plan.append(("art", lambda: load("art").check(repo, tip)))
     if kinds["scenario"]:
-        plan.append(("scenario", lambda: load("scenario").check(repo, tip, kinds["scenario"])))
+        plan.append(("scenario", lambda: load("scenario").check(repo, tip, kinds["scenario"], land)))
     plan = [(name, fn) for name, fn in plan if name not in skip]
     results = []
     for name, fn in plan:
@@ -290,7 +291,7 @@ def main(argv=None):
         print(f"cannot resolve {a.branch} or its merge base with {a.base}", file=sys.stderr)
         return 2
     kinds = classify(a.repo, base, tip)
-    checks = run_checks(a.repo, base, tip, kinds, set(a.skip))
+    checks = run_checks(a.repo, base, tip, kinds, set(a.skip), a.base)
     reviews = [] if a.checks_only else required_reviews(kinds)
     bad = 0
     for name, secs, findings in checks:

@@ -350,6 +350,8 @@ export interface UnitView {
   siege_offer?: { price: Breakdown; blocker: string | null } | null;
   sight?: number | null;
   resting_heal?: Breakdown | null;
+  /** Own units only: Gold a turn of upkeep that disbanding this unit saves (0 when it pays none). */
+  disband_saves?: number;
   /** Own units only: pillage preview when this unit can legally pillage the tile it stands on. */
   pillage?: PillagePreview | null;
 }
@@ -557,6 +559,8 @@ export interface PlayerPublic {
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
+  /** Hard (experimental): the opt-in search AI. Omitted when false. */
+  experimental?: boolean;
   team: TeamId;
   is_human: boolean;
   alive: boolean;
@@ -976,6 +980,8 @@ interface WildView {
   /** Cities with a camp in their territory now, and cities owned. */
   with_camp: number;
   cities: number;
+  /** Turn of the last call; omitted before the first. */
+  called_turn?: number;
 }
 
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
@@ -1070,7 +1076,7 @@ export interface PlayerView {
   standings: TeamStanding[];
   winner: TeamId | null;
   finished: boolean;
-  /** True once a single-player game has been resumed after victory ("One more turn"). */
+  /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
@@ -1196,7 +1202,7 @@ export type Order =
   | { type: 'UpgradeAircraft'; plane: UnitId; to?: UnitKind }
   | { type: 'UpgradeUnit'; unit: UnitId }
   | { type: 'BuyTile'; city: CityId; tile: Hex }
-  /** Buy Siege for a land military unit in own territory: its attacks on a city ignore enemy Walls, for good (core `rules::siege`). */
+  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
   /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
   | { type: 'Pillage'; unit: UnitId }
@@ -1484,6 +1490,8 @@ export interface PlayerSetup {
   difficulty?: AiDifficulty;
   /** Training (AI at Hard only): its battles are searched. Omitted when false. */
   search?: boolean;
+  /** Hard (experimental) (AI at Hard only): the opt-in search AI. Omitted when false. */
+  experimental?: boolean;
 }
 
 export interface GameSetup {

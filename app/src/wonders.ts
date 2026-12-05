@@ -22,10 +22,10 @@ export function wonderReward(wonder: Wonder): { gold: number; science: number } 
     ? { gold: 0, science: 50 } : { gold: 80, science: 0 };
 }
 
-/** Public assets keep this URL usable by the app and Playwright's Node fixtures. */
-export function wonderArt(wonder: Wonder, style: 'a' | 'b'): string {
+/** Public assets keep this URL usable by the app and Playwright's Node fixtures. Map draws 512 px; tiny UI thumbnails pass 128. */
+export function wonderArt(wonder: Wonder, style: 'a' | 'b', size: 128 | 512 = 512): string {
   const { slug } = WONDER_INFO[wonder];
-  return `/wonders/${slug}-${style}-${style === 'a' ? '512' : '128'}.png`;
+  return `/wonders/${slug}-${style}-${style === 'a' ? '512' : size}.png`;
 }
 
 export const WONDER_PERCENT = 25;

@@ -74,9 +74,9 @@ for (const size of SIZES) {
       await expect(screen).toContainText('Below 10 VP at any turn end, the count goes back to zero.');
       await expect(screen).not.toContainText(/fastest|best way|should (attack|declare)/i);
       // Against a rival the one primary is Declare war while it is legal (rules 27, 2026-11-11); Return opens its confirmation.
-      const primary = screen.getByRole('button', { name: /^Declare war on the Swiss/ });
+      const primary = screen.getByRole('button', { name: /^(Declare War on the Swiss|Join the coalition)/ });
       await expect(primary).toBeFocused();
-      await expectFits(page, /^Declare war on the Swiss/);
+      await expectFits(page, /^(Declare War on the Swiss|Join the coalition)/);
       await shot(page, 'hold-rival');
       await page.keyboard.press('Enter');
       await expect(alarm(page)).toHaveCount(0);

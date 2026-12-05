@@ -18,8 +18,16 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21):** players are offered **Easy, Normal and Hard**, and all three plan only
-from the seat's own `PlayerView`. **Training is a research tool, not a level a player can choose:**
+**AI levels (2026-11-21; Hard (experimental) added 2026-12-03):** players are offered **Easy,
+Normal, Hard and Hard (experimental)**, and all four plan only from the seat's own `PlayerView`.
+Hard stays the default. **Hard (experimental)** is saved as `PlayerSetup::experimental` on a Hard
+AI seat (omitted when false: no rules, save-shape or hash change); `make_brain` gives that seat
+`SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
+position value, `crates/ai/src/search/`), and the online host relays the flag like `search`. The
+public view carries it, so Diplomacy and the race label the seat "Hard (experimental)", and an
+uploaded game with such a seat is marked `mode: experimental` (`crates/wasm/src/history.rs`).
+
+**Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
 lists it in any picker (solo lobby and online staging). A development build (`npm run dev`)
 offers it with `?training=1` in the URL (remembered under `localStorage['legatum.dev.training']`;
@@ -58,7 +66,7 @@ for the session as `globalThis.legatumTrainingLog` (the latest 5,000, `app/src/t
 `combat_lab --training-compare OUT`, `war_suite --brain training`; summarise with
 `tools/sim/training-report.py`.
 
-In a new solo free-for-all lobby, Standard starts six empires (you and five AI seats); Small starts four and Large eight (`app/src/lobby.ts::MAP_SIZES,newLobby`). Changing map size resets the count to that size's default while every AI seat still has a default name and Random faction. Once any AI seat has a custom name or chosen faction, an in-range count stays as chosen; an out-of-range count is adjusted without removing that customised seat (`app/src/lobby.ts::setMapSize`).
+A new lobby starts free-for-all, every seat on its own team, solo and Host Game alike (Host Game keeps two human seats; #849). Use Preset to choose Free-for-all, Teams or Co-op. Team and seat edits show Custom. The host can change the room preset while retaining the human seats and their players. Standard starts six empires (solo: you and five AI seats); Small starts four and Large eight (`app/src/lobby.ts::MAP_SIZES,newLobby`). Changing map size resets the count to that size's default while every AI seat still has a default name and Random faction. Once any AI seat has a custom name or chosen faction, an in-range count stays as chosen; an out-of-range count is adjusted without removing that customised seat (`app/src/lobby.ts::setMapSize`).
 
 **Setup has no turn limit, barbarians or AI alliances setting (2026-11-26).** Every new game the app builds sends `turn_limit: null` (the game ends at turn 500, `data::DEFAULT_TURN_LIMIT`, most VP wins) and `barbarians: true`, and never sets `ai_alliances`: the teams chosen in the lobby are the only starting partnerships (put AI seats on one team to have them stand together). The lobby's Game settings keep map size and AI level; coach questions and the map seed sit in a collapsed **Advanced settings** section (`app/src/screens/lobby/Settings.tsx`), shown only to a viewer who can change settings (a guest in a hosted room does not see it), opened by itself when the typed seed is invalid and never closed by itself while the seed is typed; while the seed needs fixing a click on its summary cannot close it (`Settings.tsx`). The core fields stay for saves, tapes, the hosted room format and the sim (`--turn-limit`, `--barbarians`, Proxy benchmarks stay barbarian-free): a game saved with a custom last turn, barbarians off or AI alliances keeps them when loaded, and the Diplomacy note still explains old AI alliances. Tests: `app/src/screens/gameSettings.test.ts`, `app/src/screens/lobby/Advanced.test.tsx`, `app/src/screens/lobby/AiAlliances.test.tsx`.
 

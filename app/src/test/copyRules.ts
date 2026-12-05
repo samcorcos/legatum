@@ -20,6 +20,17 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bXP\b/, reason: 'gamer abbreviation; the game says experience (2026-12-04)', instead: '"experience" ("12/30 Experience" in a stat)', source: true },
+  { pattern: /\bmovement points?\b|\bmove cost\b/i, reason: 'the game counts moves (2026-12-04)', instead: '"moves", "costs 2 moves"', source: true },
+  { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
+  { pattern: /\b(?:no|without|takes? no) retaliation\b/i, reason: 'gamer jargon a new player does not know (plain-language review, 2026-12-04)', instead: '"the target can\'t hit back"', source: true },
+  { pattern: /\bcan't hit back and do\b/i, reason: 'wrong subject: the targets do not deal the damage (UI review, 2026-12-04)', instead: 'two sentences, the attacker as subject', source: true },
+  { pattern: /\bresolve turn\b|\bresolves after\b/i, reason: 'engine-speak (plain-language review, 2026-12-04)', instead: '"end the turn" / "happens after"', source: true },
+  { pattern: /\bmeeting engagement\b/i, reason: 'military jargon (plain-language review, 2026-12-04)', instead: '"Both units were moving and met head-on"', source: true },
+  { pattern: /\bat this boundary\b|\boutstanding proposal\b|\bthis pair\b/i, reason: 'engine-speak for offers (plain-language review, 2026-12-04)', instead: '"You already have an open offer with them"', source: true },
+  { pattern: /\badjacent\b/i, reason: 'formal word; players say "next to" (plain-language review, 2026-12-04)', instead: '"next to"' },
+  { pattern: /\bresolves turn\b|\bturn resolves\b|\bturn\u2019s resolution\b|\bresolve this turn\b/i, reason: 'engine-speak for the end of a turn (plain-language review, 2026-12-04)', instead: '"takes effect turn 12" / "when you end the turn"', source: true },
+  { pattern: /\bShift\+click (?:to research|researches)\b[^.]*\bfirst\b/i, reason: 'false: Shift+click adds to the end of the research queue, like a click (plain-language review, 2026-12-04)', instead: '"Research now" moves a queued technology first', source: true },
   { pattern: /\blit tiles?\b/i, reason: 'idiom: the map marks the tiles a pick can use by highlighting them (plain-language review, 2026-12-01)', instead: '"highlighted tile"', source: true },
   { pattern: /\b(?:Fight|Holding) cards\b/, reason: 'the World Age card families are named peaceful cards and war cards in the Guide (plain-language review, 2026-12-01)', instead: '"peaceful cards" / "war cards"', source: true },
   { pattern: /\bjoin the new game\b/i, reason: 'a hosted save carries on from its saved turn; it is not a new game (plain-language review, 2026-11-27)', instead: '"host this save online, then others join it"', source: true },
@@ -103,7 +114,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /Σ/, reason: 'a maths symbol', instead: '"added up"' },
   { pattern: /\bmax(imum)? \d|\(max\b|\bmin(imum)? \d|\(min\b/i, reason: 'abbreviation or maths', instead: '"up to 5", "at least 3"' },
   { pattern: /\bresp\.|\bw\/o?\b/i, reason: 'abbreviation', instead: 'the words' },
-  { pattern: /\bhalving\b|\bera.s siege\b/i, reason: 'the Walls and Siege rule in mechanics-speak (UI review, 2026-10-18)', instead: '"Walls take this hit at half damage", "Siege covers level I, but Walls II still reduce damage"', source: true },
+  { pattern: /\bhalving\b|\bera.s siege\b/i, reason: 'the Walls and Siege rule in mechanics-speak (UI review, 2026-10-18)', instead: '"Walls take this hit at half damage", "Siege does full damage only up to level I"', source: true },
   { pattern: /\bWalls: [^.]{0,60}\bfires?\b/, reason: 'the city\'s shots are "City fire"; Walls only ever means the building (8.9.6 UI review, 2026-10-19)', instead: '"City fire: Athens fires first, about -40 health"', source: true },
   { pattern: /\bmedian score\b/i, reason: 'a statistics word on a player card (8.9.6 UI review, 2026-10-19: "Hard AI: median score N")', instead: '"a typical score of N", "most tries took N turns"', source: true },
   { pattern: /\bstockpil(e|es|ed|ing)\b|\bstored (Iron|Niter|Coal|Oil|Silicon)\b|\b(Iron|Niter|Coal|Oil|Silicon) (per|a|each) turn\b/i, reason: 'Strategic resources are supplied, not stored: there is no stockpile and no income (strategic supply, 2026-10-19)', instead: '"supplies 2 Iron", "uses 1 Iron", "Iron 5 / 6"', source: true },

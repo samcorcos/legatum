@@ -171,10 +171,5 @@
   .alarm-screen, .alarm-screen * { animation: none !important; }
 }
 
-/* The race panel's relation badge for an empire that declared war on you this turn. */
-.relation-badge.war.new { font-weight: 700; color: var(--spend-ink); background: var(--bad); border-color: var(--bad); animation: alarm-badge 1.2s ease-in-out 4; }
-@keyframes alarm-badge { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 35%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .relation-badge.war.new { animation: none; } }
-
 /* An empire you haven't met: the "?" disc on a panel disc, framed like a crest, so it reads on any banner colour. */
 .alarm-unknown .vh-unknown { background: var(--panel); color: var(--ink); border: 3px dashed var(--ink-2); box-shadow: 0 0 0 2px var(--frame), 0 8px 26px #0007; }

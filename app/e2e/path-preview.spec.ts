@@ -100,5 +100,5 @@ test('a route through a parked friend is clear, and one through a friend that mu
     (o) => [...o, { type: 'MoveUnit' as const, unit, to }]), { unit: setup.parked, to: { q: setup.passGoal.q + 4, r: setup.passGoal.r } });
   await selectUnit(page, setup.behind);
   await hoverUntil(page, setup.passGoal, warning);
-  await expect(warning).toHaveText('Path may be blocked by your Spearman: it must move out first.');
+  await expect(warning).toHaveText('Your Spearman is in the way. This unit gets through only if it moves away first.');
 });

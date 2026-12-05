@@ -9,7 +9,7 @@ import { unitNeed } from '../resources';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first';
-const SPAWN_BLOCKER = 'No free spawn tile in or beside the city; move a blocking unit first';
+const SPAWN_BLOCKER = 'No room for the new unit in or next to the city; move a unit out of the way first';
 
 function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]): Set<number> {
   const disbanded = new Set<number>();
@@ -104,6 +104,15 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     return { gold: gold + (own?.gold ?? 0), supply: held };
   };
   return { gold, supply, entries, before, available };
+}
+
+/**
+ * The Gold left once this turn's purchases are paid. Core pays unit and Siege upgrades and city
+ * purchases before Byzantium's Buy a city and Gold gifts; aircraft upgrades come after both.
+ */
+export function goldAfterPurchases(view: PlayerView, orders: readonly Order[], errors: OrderError[] = []): number {
+  const paid = pendingSpend(view, [...orders], errors).entries.filter((entry) => phase(entry.order) < 2);
+  return view.economy.gold - paid.reduce((n, entry) => n + entry.gold, 0);
 }
 
 /** Recomputed only when the view or pending orders change, never by tooltip/UI renders. */

@@ -86,6 +86,10 @@ and `canvas_mp10` (map canvas in tenths of a megapixel). It identifies no browse
 optional and default-empty (omitted when empty), added in 2026-11 without a `RULES_VERSION` bump, so saves from
 before it still load; it is uploaded with the game and summarised by `tools/games/analyse_games.py`.
 
+The online game menu shows active play measured in the current browser for that game and seat.
+The browser keeps this total across reloads and rejoins. Online play time is local to the browser
+and is outside the game archive.
+
 Each telemetry snapshot has `turn` and `players`. Player rows contain `player`, `vp`, `cities`,
 `population`, `science` (produced in that resolved turn), `science_stored`, `gold` (treasury),
 `army_strength` (health-weighted Strongest Army title metric), `techs` (completed count),

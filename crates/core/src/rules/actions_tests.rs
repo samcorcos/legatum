@@ -753,6 +753,8 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
         .retain(|camp| camp.pos != removed);
     assert_eq!(crate::rules::barbarians::rite_plan(&s, A).len(), 1);
     assert_eq!(crate::rules::barbarians::rite_plan(&s, A)[0].0, ids[0]);
+    // Past the 10-turn wait (tested in the goal test below).
+    s.turn += goals::WILD_COOLDOWN_TURNS;
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
     assert_eq!(
         camps(&s).len(),
@@ -770,6 +772,7 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
         }
     }
     tight.barbarians = None;
+    tight.turn += goals::WILD_COOLDOWN_TURNS;
     let plan = crate::rules::barbarians::rite_plan(&tight, A);
     assert_eq!(
         plan.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
@@ -858,6 +861,24 @@ fn the_celts_hold_two_vp_while_every_city_has_a_camp_and_lose_them_when_one_is_c
     )));
     let g = goals::view(&after, A).unwrap();
     assert_eq!((g.value, g.target, g.done), (1, 2, false));
+    // The call waits 10 turns after the last one, so the VP stay lost until then.
+    let called_on = after
+        .player(A)
+        .wild_called_turn
+        .expect("the call is recorded");
+    let wait = called_on + goals::WILD_COOLDOWN_TURNS - after.turn;
+    let errs = validate_orders(&after, A, &[act(Action::CallTheWild)]);
+    assert_eq!(errs.len(), 1);
+    assert_eq!(
+        errs[0].message,
+        format!("You can raise the warbands again in {wait} turns")
+    );
+    let mut after = after;
+    while after.turn < called_on + goals::WILD_COOLDOWN_TURNS {
+        after = resolve_turn(&after, &no_orders()).0;
+        assert!(!after.player(A).faction_goal_done);
+    }
+    assert!(wild_blocker(&after, A).is_none());
     // Calling again raises one in every city and the goal is held again ("again").
     let (again, events) = resolve_turn(&after, &orders(0, vec![act(Action::CallTheWild)]));
     assert!(again.player(A).faction_goal_done);

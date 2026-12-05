@@ -25,6 +25,8 @@ export interface Slot {
   difficulty: AiDifficulty;
   /** Training: a Hard AI whose battles are searched (the core's Hard with `search`). */
   search?: boolean;
+  /** Hard (experimental): the core's Hard with `experimental`, the opt-in search AI. */
+  experimental?: boolean;
 }
 
 export interface Lobby {
@@ -38,6 +40,7 @@ export interface Lobby {
   /** Default for new AI seats; setting it applies to every AI seat. */
   difficulty: AiDifficulty;
   search?: boolean;
+  experimental?: boolean;
   /** Coach questions: Hard plus "why did you do that?" for the human seat. App-side only; never in the game setup. */
   training?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
@@ -46,10 +49,15 @@ export interface Lobby {
 
 
 export const MIN_SEATS = 2;
-/** A level a seat can be recorded with. Players are offered Easy, Normal and Hard only. */
-export type AiLevel = AiDifficulty | 'Training';
-/** The levels every build offers. All three plan from the seat's own view of the map. */
-export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard'];
+/**
+ * A level a seat can be recorded with. Players are offered Easy, Normal, Hard and Hard
+ * (experimental), the core's Hard with `experimental`: an opt-in search AI, never the default.
+ */
+export type AiLevel = AiDifficulty | 'HardExperimental' | 'Training';
+/** The levels every build offers. All four plan from the seat's own view of the map. */
+export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard', 'HardExperimental'];
+/** How a level is named on screen. */
+export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Easy', Normal: 'Normal', Hard: 'Hard', HardExperimental: 'Hard (experimental)', Training: 'Training' };
 
 /**
  * Training (the core's Hard with `search`) is a research tool: its battle study reads the true
@@ -71,7 +79,7 @@ export function trainingSwitch(dev: boolean, search: string, storage: Pick<Stora
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 export const trainingOffered = (): boolean => trainingSwitch(import.meta.env?.DEV === true, globalThis.location?.search ?? '', storage());
 
-/** What the AI-level controls offer: Easy, Normal and Hard, plus Training behind the developer switch. */
+/** What the AI-level controls offer: Easy, Normal, Hard and Hard (experimental), plus Training behind the developer switch. */
 export function levelsFor(training: boolean): AiLevel[] {
   return training ? [...PLAYER_LEVELS, 'Training'] : [...PLAYER_LEVELS];
 }
@@ -105,6 +113,7 @@ export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
   Normal: 'The standard AI.',
   Hard: 'Keeps a bigger army and plans its wars and scoring. No bonuses: it just decides better.',
+  HardExperimental: 'A newer Hard AI that is still being tested: it looks ahead in battles and plans how to win, with no bonuses.',
   Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 
@@ -112,13 +121,16 @@ export const DIFFICULTY_INFO: Record<AiLevel, string> = {
  * The level a seat or the lobby default is set to. Training only counts on top of Hard, and only
  * with the developer switch: without it a lobby that says Training (a saved or online room) is Hard.
  */
-export function levelOf(s: { difficulty: AiDifficulty; search?: boolean }, training = trainingOffered()): AiLevel {
-  return training && s.difficulty === 'Hard' && s.search ? 'Training' : s.difficulty;
+export function levelOf(s: { difficulty: AiDifficulty; search?: boolean; experimental?: boolean }, training = trainingOffered()): AiLevel {
+  if (training && s.difficulty === 'Hard' && s.search) return 'Training';
+  return s.difficulty === 'Hard' && s.experimental && !s.search ? 'HardExperimental' : s.difficulty;
 }
 
 /** The fields a level sets on a seat or the lobby default. */
-export function levelFields(level: AiLevel, training = trainingOffered()): { difficulty: AiDifficulty; search: boolean } {
-  return level === 'Training' ? { difficulty: 'Hard', search: training } : { difficulty: level, search: false };
+export function levelFields(level: AiLevel, training = trainingOffered()): { difficulty: AiDifficulty; search: boolean; experimental: boolean } {
+  if (level === 'Training') return { difficulty: 'Hard', search: training, experimental: false };
+  if (level === 'HardExperimental') return { difficulty: 'Hard', search: false, experimental: true };
+  return { difficulty: level, search: false, experimental: false };
 }
 
 /** `default` is the empire count a new free-for-all lobby starts with, and what a size change raises a too-small count to. */
@@ -155,42 +167,57 @@ export function slotKinds(mode: LobbyMode): SlotKind[] {
 }
 
 function ai(i: number, team: number, level: AiLevel): Slot {
-  const { difficulty, search } = levelFields(level);
-  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}) };
+  const { difficulty, search, experimental } = levelFields(level);
+  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}), ...(experimental ? { experimental } : {}) };
 }
 
 /**
- * Rebuild the seats for a preset, keeping the humans' names and factions. Free-for-all has the
- * map size's default number of empires; Teams (four teams of two) and Co-op (two humans and six
- * AIs) keep all eight seats, since their structure needs them.
+ * Rebuild the AI seats and teams for a preset while keeping people in their existing seats.
+ * Online reservations are tied to those seat indices. Free-for-all fills to the map's default
+ * empire count, while Teams and Co-op fill all eight seats.
  */
 export function applyPreset(l: Lobby, preset: PresetId): Lobby {
   if (preset === 'custom') return { ...l, preset };
-  const humans = l.mode === 'solo' ? (l.observer ? 0 : 1) : 2;
-  const keep = l.slots.filter((s) => humanKind(s.kind));
-  const slots: Slot[] = [];
-  const seats = preset === 'ffa' ? MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default : MAX_PLAYERS;
-  for (let i = 0; i < seats; i++) {
-    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : i < Math.max(2, humans) ? 0 : i - Math.max(2, humans) + 1;
-    if (i < humans) {
-      const prev = keep[i];
-      const kind: SlotKind = i === 0 ? 'you' : 'human';
-      slots.push({
-        kind,
-        name: prev?.name ?? defaultName(kind, i),
-        faction: prev?.faction ?? (FACTIONS[i % FACTIONS.length] as Faction),
-        team,
-        difficulty: l.difficulty,
-      });
-    } else slots.push(ai(i, team, levelOf(l)));
+  const humanSeats = new Map<number, Slot>();
+  for (const [i, seat] of l.slots.entries()) {
+    if (humanKind(seat.kind)) humanSeats.set(i, seat);
   }
-  return { ...l, preset, slots, mapSize: typeof l.mapSize === 'string' ? recommendedSize(slots.length) : l.mapSize };
+  if (l.slots.length === 0) {
+    const humans = l.mode === 'host' ? 2 : Number(!l.observer);
+    for (let i = 0; i < humans; i++) {
+      const kind = i === 0 ? 'you' : 'human';
+      humanSeats.set(i, { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty });
+    }
+  }
+
+  const mapId = typeof l.mapSize === 'string' ? l.mapSize : 'Standard';
+  const active = preset === 'ffa' ? Math.max(MAP_SIZES[mapId].default, humanSeats.size) : MAX_PLAYERS;
+  const seats = Math.max(active, ...Array.from(humanSeats.keys(), (i) => i + 1));
+  const level = levelOf(l);
+  const coopAllies = Math.max(0, 2 - humanSeats.size);
+  const aiTarget = active - humanSeats.size;
+  const slots: Slot[] = [];
+  let aiSeats = 0;
+  for (let i = 0; i < seats; i++) {
+    const human = humanSeats.get(i);
+    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : human ? 0 : Math.max(0, aiSeats - coopAllies + 1);
+    if (human) {
+      slots.push({ ...human, team });
+    } else if (aiSeats < aiTarget) {
+      slots.push(ai(i, team, level));
+      aiSeats++;
+    } else {
+      slots.push({ kind: 'closed', name: '', faction: 'Random', team, difficulty: l.difficulty });
+    }
+  }
+  const mapSize = typeof l.mapSize !== 'string' || sizeFits(l.mapSize, active) ? l.mapSize : recommendedSize(active);
+  return { ...l, preset, slots, mapSize };
 }
 
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
   const base: Lobby = { mode, preset: 'custom', slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') };
-  const lobby = applyPreset(base, mode === 'solo' ? 'ffa' : 'coop');
+  const lobby = applyPreset(base, 'ffa');
   rememberDifficulty(lobby);
   return lobby;
 }
@@ -412,6 +439,7 @@ export function buildSetup(l: Lobby): GameSetup {
     };
     if (s.kind === 'ai' && s.difficulty !== 'Normal') p.difficulty = s.difficulty;
     if (s.kind === 'ai' && levelOf(s) === 'Training') p.search = true;
+    if (s.kind === 'ai' && levelOf(s) === 'HardExperimental') p.experimental = true;
     return p;
   });
   const size = mapDimensions(l.mapSize);

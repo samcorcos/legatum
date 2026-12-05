@@ -10,6 +10,26 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
+## Rules 93: air orders are claimed per player (2026-12-04)
+
+`LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` left all three mixed-AI tapes, every fixed-order replay
+hash and every runner digest in `pins.json` unchanged: the AI does not order aircraft it does not
+own, so the per-player claim change affects no pinned games. No scenario state hash changed; only
+embedded `save_version: 93` stamps were refreshed in scenario and current-rule save fixtures. The
+pin tests and all 12 determinism tests passed.
+
+## Rules 92: flat 20% military strength growth (2026-12-04)
+
+The three mixed AI tapes were regenerated. The fixed-order city strike tape first changes
+at turn 102. All four runner digests change. All 61 scenario state hashes stay the same.
+
+## Rules 89: an attack never walks away from its target (2026-12-04)
+
+`LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` kept all three mixed-AI tapes, every fixed-order replay
+hash and every runner digest in `pins.json`: no pinned game hits an attacker whose only way round
+the enemies in front starts with a step away from its target. Only `save_version` moved in the
+current-rule fixtures. The pin tests and all 12 determinism tests passed.
+
 ## Rules 53: Humble the mighty counts the top rival when you lead (2026-11-22)
 
 `LEGATUM_REPIN_THREADS=2 tools/sim/repin.sh` on `claude/review-rules-51` merged with `origin/master`
@@ -2363,3 +2383,13 @@ After integrating the Gold purchase and reserve changes on master, another box r
 160-turn scripted Hard digest from `7677945178084151405` to `4008255431853945247`.
 The three mixed digests and nine fixed-order fixture tapes stayed unchanged. Both pin tests,
 all 12 determinism tests, and the plain Hard benchmark passed on the combined branch.
+
+## A melee winner takes the tile (rules 91, 2026-12-04)
+
+A defender that survives a parting hit (G21) and completes its step away now leaves its tile to
+its melee attacker, which moves in. `tools/sim/repin.sh` moved all three mixed digests
+(`5467970746042645796`, `14821706493693682988`, `4756912425275756598` to
+`16586479312169526776`, `15428638147926203240`, `13411455120148351712`) and the 160-turn
+scripted Hard digest (`6292167868778333876` to `15589448934232548621`). The three 40-turn tapes
+were regenerated; the nine fixed-order fixture tapes kept their per-turn hashes. Both pin tests
+and all 12 determinism tests passed.

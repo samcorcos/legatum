@@ -53,7 +53,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     const group = page.getByRole('radiogroup', { name: 'AI level', exact: true });
-    await expect(group.getByRole('radio', { name: /^Hard/ })).toBeVisible();
+    await expect(group.getByRole('radio', { name: /^Hard(?! \(experimental\))/ })).toBeVisible();
     const gutters = await group.getByRole('radio').evaluateAll((buttons) =>
       buttons.map((b) => {
         const label = b.querySelector('span')!;
@@ -63,7 +63,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         const box = b.getBoundingClientRect();
         return { label: label.textContent, left: text.left - box.left, right: box.right - text.right, clipped: label.scrollWidth > label.clientWidth };
       }));
-    expect(gutters.map((g) => g.label)).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(gutters.map((g) => g.label)).toEqual(['Easy', 'Normal', 'Hard', 'Hard (experimental)']);
     for (const g of gutters) {
       expect(g.left, g.label ?? '').toBeGreaterThanOrEqual(8);
       expect(g.right, g.label ?? '').toBeGreaterThanOrEqual(8);
@@ -153,10 +153,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Byzantium/);
 
-    // Backdrop click closes and keeps the choice.
+    // The picker fills the window, so there is no backdrop to click; Close keeps the choice.
     await open();
+    expect(await stage.boundingBox()).toMatchObject({ x: 0, y: 0, width, height });
     await tile(/Mongols/).click();
-    await page.mouse.click(3, 3);
+    await close.click();
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
 

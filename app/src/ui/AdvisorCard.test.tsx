@@ -72,11 +72,11 @@ it.each([false, true])('rings the card itself: a click on it queues the technolo
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
   expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
-  expect(onQueue).toHaveBeenCalledWith(tech, false);
+  expect(onQueue).toHaveBeenCalledWith(tech);
   expect(onResearch).not.toHaveBeenCalled();
   const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
   expect(pick(later.dataset.tech!)).toBe(later);
-  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech, false);
+  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
 });
 
 it('rings the card itself for a research step, even when it is already queued', () => {
@@ -183,6 +183,13 @@ it('rings the city panel\'s Buy a tile button', () => {
 it('rings the Buy button of a city purchase', () => {
   render(<div className="city-panel"><button data-testid="buy-city-offer">Buy Pylos (400 Gold)</button></div>);
   expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
+});
+
+it('rings the Buy button of the build the tip names, opening a folded unit line first', () => {
+  render(<div className="city-panel"><div className="production-choice" data-item="b:Granary"><button className="prod">Build</button><button className="btn-buy">Buy 120</button></div>
+    <details className="unit-line"><summary>Also: Spearman</summary><div className="production-choice" data-item="u:Spearman"><button className="btn-buy">Buy</button></div></details></div>);
+  expect(targetElement({ kind: 'control', name: 'buyItem', value: 'b:Granary' })?.textContent).toBe('Buy 120');
+  expect(targetElement({ kind: 'control', name: 'buyItem', value: 'u:Spearman' })?.textContent).toBe('Also: Spearman');
 });
 
 it('targets desktop Diplomacy and leaves the phone lesson without a ring', () => {

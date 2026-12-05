@@ -625,7 +625,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
             UnitKind::Pikeman,
             162,
             2,
-            36,
+            33,
             0,
             "Tagmatic Soldier",
         ),
@@ -803,7 +803,7 @@ fn replacement_yields_and_india_food_penalty_precede_consumption() {
         (
             Faction::Athens,
             BuildingKind::Library,
-            Yields::new(16, 5, 1, 8),
+            Yields::new(16, 5, 1, 7),
         ),
         (
             Faction::Athens,
@@ -972,7 +972,7 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
                 _ => 15,
             }
         );
-        assert_eq!(forecast.defender_strength.total, 38); // terrain absent, fortification retained
+        assert_eq!(forecast.defender_strength.total, 35); // terrain absent, fortification retained
         s.units.get_mut(&a).unwrap().goto = Some(at(5, 4));
         let mut events = vec![];
         rules::movement::resolve_movement(&mut s, &mut events);
@@ -992,11 +992,11 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
     }
     assert_eq!(
         combat::unit_meeting_strength_for(Faction::Sparta, UnitKind::Pikeman, 10, 0).total,
-        32
+        29
     );
     assert_eq!(
         combat::unit_attack_strength_for(Faction::Byzantium, UnitKind::Pikeman, 50, 0).total,
-        31
+        28
     );
     assert_eq!(
         combat::unit_ranged_strength_for(Faction::Celts, UnitKind::Archer, 50, 0).total,

@@ -61,7 +61,7 @@ fn the_retreating_archer_is_hit_once_then_gets_away() {
     assert_ne!(r.pos, start, "it pulled back");
     assert!(r.pos.distance(Hex { q: 25, r: 16 }) < start.distance(Hex { q: 25, r: 16 }));
     assert_eq!(
-        next.units[&SPEARMAN].pos, state.units[&SPEARMAN].pos,
-        "the Spearman stays"
+        next.units[&SPEARMAN].pos, start,
+        "the Spearman takes the tile the Archer left (rules 91)"
     );
 }

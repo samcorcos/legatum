@@ -106,3 +106,41 @@ it('keeps an online seat Ready after clearing an idle unit or repeating an uncha
   useGame.getState().toggleReady();
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: false });
 });
+
+const seatsWithAnaReady = (ready: boolean) => [
+  { seat: 0, player: 0, name: 'Ana', faction: 'India', connected: true, ready, orders: 1 },
+  { seat: 1, player: 1, name: 'Ben', faction: 'Byzantium', connected: true, ready: false, orders: 2 },
+];
+
+/** Joins as Ana with one order the host rejected ("Fix order"), Ready on the host. */
+function joinReadyWithRejectedOrder(): Socket {
+  useGame.getState().joinSeat(0, 'Ana');
+  const socket = Socket.instances[0];
+  socket.open();
+  socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+  socket.push({ type: 'view', view });
+  const unit = view.units.find((u) => u.owner === 0)!.id;
+  useGame.getState().editOrders(() => [{ type: 'SleepUnit', unit }]);
+  socket.push({ type: 'validation', errors: [{ index: 0, message: 'bad order' }] });
+  socket.push({ type: 'seats', seats: seatsWithAnaReady(true) } as never);
+  expect(useGame.getState().ready).toEqual([true]);
+  expect(useGame.getState().errors[0]).toHaveLength(1);
+  return socket;
+}
+
+it("keeps my order errors and Ready when a teammate's diplomacy sends a same-turn view", () => {
+  const socket = joinReadyWithRejectedOrder();
+  // A teammate changed a diplomatic order: the host sends a fresh view for this turn, and
+  // no seats snapshot follows because the seats did not change.
+  socket.push({ type: 'view', view: { ...view } });
+  expect(useGame.getState().ready).toEqual([true]);
+  expect(useGame.getState().errors).toEqual([[{ index: 0, message: 'bad order' }]]);
+});
+
+it("clears my order errors and Ready when the next turn's view arrives", () => {
+  const socket = joinReadyWithRejectedOrder();
+  socket.push({ type: 'view', view: { ...view, turn: view.turn + 1 } });
+  expect(useGame.getState().ready).toEqual([false]);
+  expect(useGame.getState().errors).toEqual([[]]);
+  expect(useGame.getState().orders).toEqual([[]]);
+});

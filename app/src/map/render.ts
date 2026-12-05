@@ -5,13 +5,13 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // unit tokens and city banners. Tokens, banners and text are drawn in screen space so they stay
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
-import type { CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { itemIcon, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
-import { hexToPixel, tileIndex } from '../hex';
+import { hexToPixel, neighbors, tileIndex } from '../hex';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
 import type { PathStep } from '../path';
@@ -46,12 +46,12 @@ import { drawResourceIcons, medallionTop, resourceDetail, STACK_LIFT, type Cover
 import { drawRoads } from './roadArt';
 import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
-import { drawWonderArt, drawWonderBadges } from './wonderArt';
+import { drawBehindTowns, drawWonderArt, drawWonderBadges } from './wonderArt';
 import { deathPos, hpAt, type CombatPlan, type FxGhost } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
-import { drawChimneySmoke, drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
@@ -73,15 +73,17 @@ export interface Camera {
 }
 
 /** How far to raise a token that stands behind a zoomed-in city banner (on a hex above the city): its centre
- * goes up to the banner's top edge, so the head and owner disc show above the banner, by at most half a hex
- * (the token stays on its own hex). Tokens below a banner's bottom edge, or clear of it, never move. */
+ * goes up to the banner's top edge, so the head and owner disc show above the banner, by at most 0.8 of a hex
+ * (its centre stays on its own hex). Half a hex was too little at zoom 0.62, where the banner's top is more than
+ * a hex above that token's centre and the whole token hid behind it. Tokens below a banner's bottom edge, or clear
+ * of it, never move. */
 export function bannerLift(x: number, y: number, tw: number, hexPx: number, covers: readonly Rect[]): number {
   let lift = 0;
   for (const c of covers) {
     if (x + tw <= c.x || x - tw >= c.x + c.w || y >= c.y + c.h || y + tw * 1.3 <= c.y) continue;
     lift = Math.max(lift, y - c.y);
   }
-  return Math.min(lift, hexPx * 0.5);
+  return Math.min(lift, hexPx * 0.8);
 }
 
 export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, owner: number): boolean {
@@ -156,7 +158,7 @@ export interface RenderInput {
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
   fx?: { plan: CombatPlan; t: number } | null;
-  /** Idle life (idleLife.ts): smoke over the bigger towns and glints on the water, at `time`. */
+  /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */
   moments?: { plan: MomentPlan; t: number; hold: MomentHold } | null;
@@ -308,7 +310,7 @@ interface ViewRenderCache {
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
   ownAirByCity: Map<number, NonNullable<PlayerView['aircraft']>>;
-  staticLandmarks: { tile: number; hex: Hex }[];
+  staticLandmarks: { tile: number; hex: Hex; building?: BuildingKind }[];
   sortedLabels: MapLabel[] | null;
   unitOrder: { selectedUnit: number | null; selectedAir: number | null; airUnit: UnitView | null; order: UnitView[] } | null;
   banners: {
@@ -438,7 +440,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const cityBar = (c: CityView) => bannerBarOf(c, cityHp(c), cityWalls(c), Math.max(c.walls_max_hp ?? 0, fxNow?.plan.wallBars.get(c.id)?.max ?? 0));
   const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
-  let idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
+  const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
   const siege = inp.siege ?? NO_SIEGE;
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
@@ -474,7 +476,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     fixedLandmarkBoxes = lbc.boxes;
   } else {
     const landmarkSites = moments
-      ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at }))]
+      ? [...vc.staticLandmarks, ...moments.plan.builds.filter((b) => b.wonder).map((b) => ({ tile: b.tile, hex: b.at, building: b.item.kind === 'Building' || b.item.kind === 'Wonder' ? b.item.building : undefined }))]
       : vc.staticLandmarks;
     // Landmarks use a fixed footprint chosen from every banner at one reference zoom (never these screen covers, never moving units).
     fixedLandmarkBoxes = landmarkBoxes(landmarkSites, toScreen, hexPx, referenceBannerCovers(bannerView, look, siege), referenceMarkContext(view));
@@ -530,7 +532,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  if (idleView) idleLive += drawChimneySmoke(ctx, view, idleT, idleView, moments ? (tile) => moments.hold.towns.has(tile) : undefined);
   if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
@@ -838,9 +839,30 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // ---- screen space ----
   screenT();
 
-  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below banners and units.
-  if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
-  else drawRoads(ctx, view, S2, hexPx, w, h);
+  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below towns/walls, banners and units.
+  const paintRoads = (ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
+    else drawRoads(ctx, view, S2, hexPx, w, h);
+    ctx.restore();
+  };
+  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
+    const roadTowns = new Set<number>();
+    for (const c of view.cities) {
+      const ct = tileIndex(c.pos, view.width, view.height);
+      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
+        roadTowns.add(ct);
+      }
+    }
+    if (roadTowns.size) {
+      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
+    } else {
+      paintRoads(ctx);
+    }
+  } else {
+    paintRoads(ctx);
+  }
   drawStationLand(ctx, view, S2, hexPx, w, h);
   // A closed country (Sakoku): its palisade border.
   drawClosedLand(ctx, view, S2, hexPx, w, h);
