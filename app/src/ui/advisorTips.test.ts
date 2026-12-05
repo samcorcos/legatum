@@ -483,6 +483,7 @@ describe('diplomacy tips from the Hard plan', () => {
   };
   const lead = (v: PlayerView, team: number, vp: number) => {
     v.standings = v.standings.map((s) => (s.team === team ? { ...s, vp, target: 20 } : { ...s, vp: 1, target: 20 }));
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), team])];
   };
 
   it('suggests the Peace the Hard plan offers, with the army numbers when the war goes badly', async () => {
@@ -492,7 +493,8 @@ describe('diplomacy tips from the Hard plan', () => {
     v.players = v.players.map((p) => (p.team === enemy ? { ...p, army: 40 } : p.team === v.team ? { ...p, army: 6 } : p));
     const plan: Order[] = [{ type: 'ProposeTreaty', to: enemy, kind: 'Peace' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }, { target: { kind: 'control', name: 'makeDeal' } }] });
+    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal and pick Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
+    expect(tip.steps).toHaveLength(1);
     expect(tip.title).toMatch(/^Make Peace with /);
     expect(tip.why).toMatch(/^Army points: .+ 40, you \d+\. Peace keeps your cities safe while you rebuild\.$/);
     // Already offered, or no longer at War: no tip.
@@ -512,8 +514,15 @@ describe('diplomacy tips from the Hard plan', () => {
     lead(v, leader, 12);
     const plan: Order[] = [{ type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(friend) } }, { target: { kind: 'control', name: 'makeDeal' } }] });
-    expect(tip.why).toMatch(/^Race leader: .+, 12 of 20 VP\. Ally with .+ so you can stop them together\.$/);
+    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip.steps).toHaveLength(1);
+    expect(tip.why).toMatch(/^Race leader: (.+), 12 of 20 VP\. Ally with .+ so you can stop \1 together\.$/);
+    // A leader you haven't met stays unnamed, as in the Victory race.
+    v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
+    v.diplomacy.met = [...v.diplomacy.met, leader];
+    // Touch: there is no rivals list on screen, so the step opens Diplomacy from the menu.
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Open Diplomacy from the menu and tap .+, then tap Make a deal and pick Alliance\.$/);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
@@ -528,8 +537,9 @@ describe('diplomacy tips from the Hard plan', () => {
     const to = v.players.find((p) => p.team === friend)!.id;
     const plan: Order[] = [{ type: 'GiveGold', to, amount: 30 }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ target: { kind: 'control', name: 'rivalRow', value: String(friend) } }, { target: { kind: 'control', name: 'giveGold' } }] });
-    expect(tip.why).toMatch(/^Race leader: .+, 14 of 20 VP\. 30 Gold helps .+ keep fighting them\.$/);
+    expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ instruction: expect.stringMatching(/then click Give Gold and send 30 Gold\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip.steps).toHaveLength(1);
+    expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting \1\.$/);
     // Not at War with the leader, or no leader yet: no tip.
     setRelation(v, leader, 'Peace', friend);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');

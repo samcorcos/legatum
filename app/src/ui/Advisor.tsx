@@ -89,8 +89,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
-    case 'makeDeal': return first('[data-testid="make-deal"]');
-    case 'giveGold': return first('[data-testid="give-gold-open"]');
     case 'closeResearch': return first('dialog.tech-modal[open] button[aria-label="Close research"]');
     case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
       ?? first('dialog.tech-modal[open] .tree-node.researching');

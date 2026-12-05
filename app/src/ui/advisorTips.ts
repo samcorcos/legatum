@@ -10,7 +10,7 @@ import { siegeTier } from '../combat';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
-import { empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
+import { empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
@@ -400,17 +400,18 @@ const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
   orders.some((o) => (o.type === 'ProposeTreaty' && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
     || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team))
   || (v.diplomacy?.proposals ?? []).some((p) => (p.from === v.team && p.to === team) || (p.from === team && p.to === v.team));
-/** The race leader other than your team, once it holds half its VP target (the public VP track). */
+/** The race leader other than your team, once it holds half its VP target (the public VP track). An empire you
+ * haven't met stays unnamed, as in the Victory race, so it gives no reason here. */
 function raceLeader(v: PlayerView): TeamStanding | null {
   const lead = v.standings.filter((s) => s.team !== v.team && isTeamAlive(v, s.team))
     .sort((a, b) => b.vp * a.target - a.vp * b.target)[0];
-  return lead && lead.vp * 2 >= lead.target ? lead : null;
+  return lead && lead.vp * 2 >= lead.target && !unmetTeam(v, lead.team) ? lead : null;
 }
 // "Race leader: Mongols" reads right for singular and plural empire names alike.
 const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v, s.team)}, ${s.vp} of ${s.target} VP.`;
-const dealSteps = (touch: boolean, team: TeamId, name: string, offer: string): AdvisorStep[] => [
-  { instruction: `${click(touch)} ${name} in the rivals list.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
-  { instruction: `${click(touch)} Make a deal and offer ${offer}.`, target: { kind: 'control', name: 'makeDeal' } }];
+// One step, as the deals lesson: the card hides while Diplomacy is open, so a second step there would never show.
+const diplomacyStep = (touch: boolean, team: TeamId, name: string, then: string): AdvisorStep[] => [
+  { instruction: touch ? `Open Diplomacy from the menu and tap ${name}, then ${then}.` : `Click ${name} in the rivals list, then ${then}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } }];
 
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
@@ -423,10 +424,9 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
   const why = theirs > mine
     ? `Army points: ${name} ${theirs}, you ${mine}. Peace keeps your cities safe while you rebuild.`
     : leader && leader.team !== offer.to
-      ? `${leads(v, leader)} Peace with ${name} frees your army to stop them.`
+      ? `${leads(v, leader)} Peace with ${name} frees your army to stop ${empireTitle(v, leader.team)}.`
       : `Peace with ${name} frees your army and lets your cities grow.`;
-  const pay = (offer.gold ?? 0) > 0 ? ` with ${offer.gold} Gold` : '';
-  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why, steps: dealSteps(touch, offer.to, name, `Peace${pay}`) };
+  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why, steps: diplomacyStep(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Peace`) };
 }
 
 /** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
@@ -437,9 +437,9 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
   const name = empireTitle(v, offer.to);
   const leader = raceLeader(v);
   const why = leader && leader.team !== offer.to
-    ? `${leads(v, leader)} Ally with ${name} so you can stop them together.`
+    ? `${leads(v, leader)} Ally with ${name} so you can stop ${empireTitle(v, leader.team)} together.`
     : `Allies defend each other at once. ${name} would help you if you are attacked.`;
-  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why, steps: dealSteps(touch, offer.to, name, 'an Alliance') };
+  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why, steps: diplomacyStep(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Alliance`) };
 }
 
 /** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
@@ -452,9 +452,8 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
     const name = empireTitle(v, team);
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
-      why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting them.`,
-      steps: [{ instruction: `${click(touch)} ${name} in the rivals list.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
-        { instruction: `${click(touch)} Give Gold and give ${o.amount}.`, target: { kind: 'control', name: 'giveGold' } }] };
+      why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting ${empireTitle(v, leader.team)}.`,
+      steps: diplomacyStep(touch, team, name, `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`) };
   }
   return null;
 }
