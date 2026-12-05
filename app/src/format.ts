@@ -11,10 +11,10 @@ import { improvementName, improvementTitle } from './improvements';
 import type { Breakdown, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
-import { cardName, cardNameAndAsk } from './ageCards';
+import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, cityCanFire } from './combat';
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallLevelLabel, wallsUpgradeName, theName } from './data';
-import { closeObjectives } from './eraObjectives';
+import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT } from './promotion';
@@ -1399,10 +1399,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'EraObjectiveScored': {
       const name = ctx.eraName?.(e.era);
       const card = ctx.ageCard?.(e.era, e.slot);
-      return line('victory', `${who(ctx, e.player)} scored ${name ? `the ${ageName(name)}` : `Age ${e.era}`} with ${card ? cardName(e.objective) : e.objective}: +1 VP`, {
+      // Every payment is public: the line says what the empire gave up ("Paid 320 Gold"), in the viewer's words for its own.
+      const said = e.how ? (e.player === ctx.me ? e.how.replace(/\bits\b/g, 'your') : e.how) : '';
+      const how = said ? ` (${said.charAt(0).toLowerCase()}${said.slice(1)})` : '';
+      return line('victory', `${who(ctx, e.player)} scored ${name ? `the ${ageName(name)}` : `Age ${e.era}`} with ${card ? cardName(e.objective) : e.objective}: +${e.vp ?? 1} VP${how}`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     }
+    case 'TreatiseBegun': {
+      const name = ctx.eraName?.(e.era);
+      const own = e.player === ctx.me;
+      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.paid} of ${e.price} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
+        players: [e.player], weight: 1, tone: 'neutral',
+      });
+    }
+    case 'LevyEnded':
+      return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
+        players: [e.player], weight: 1, tone: toneFor(e.player),
+      });
     case 'GreatWorkCompleted':
       return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
@@ -1849,14 +1863,14 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
 }
 
 /**
- * Age cards you have just come close to (one short of the target, or within a tenth of it), in an Age you have not scored:
- * "Close to the Classical Age's VP: Dominion, hold 4 cities (3 of 4, 1 to go)". Only the turn it first gets that close.
+ * Age cards whose price you can pay as of this turn: "You can pay the Medieval Age's Tribute: 450 Gold for 1 VP".
+ * Only the turn a card first becomes payable.
  */
 export function objectiveCloseLines(before: PlayerView | null, after: PlayerView): ReportLine[] {
-  return closeObjectives(before, after).map(({ era, line: o }) => line('victory',
-    `Close to the ${ageName(era.name)}’s VP: ${cardNameAndAsk(o.text)} (${o.current} of ${o.target}, ${o.remaining} to go)`, {
+  return newlyPayable(before, after).map((c) => line('victory',
+    `You can pay the ${c.age}’s ${c.name}: ${priceForVp(c)}`, {
       players: [after.me], weight: 2, tone: 'good',
-      details: [`Meet the ${ageName(era.name)}’s card to score its 1 VP, kept for good.`],
+      details: [['Pay it from the Age card in the Victory race. The VP is kept for good.', nextPriceLine(c) ? `${nextPriceLine(c)}.` : ''].filter(Boolean).join(' ')],
     }));
 }
 

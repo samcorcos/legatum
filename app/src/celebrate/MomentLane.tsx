@@ -24,6 +24,7 @@ import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type E
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
+import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { settleResearch } from './researchSettled';
 import { effectiveResearchQueue } from '../orders';
@@ -244,6 +245,7 @@ export function MomentLane() {
     <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">
       {card?.unlock && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
       {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
+      {card?.vp && !card.wonder && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
@@ -284,7 +286,7 @@ export function MomentLane() {
         </footer>
       </article></MomentCardFilm>}
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? `${active.title}. ${active.effect}` : ''}</span>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;
 }

@@ -368,15 +368,15 @@ decision_params! {
     movement_wait: 1, 0, 1, "The movement preflight lets two movers that claim one tile in one round take turns as the resolver does (the lower unit id first, the other waits a round with its moves); 0 cancels the lower-priority mover's whole turn instead";
     goal_open_end: 1, 0, 1, "A game with no turn limit has no last turn to plan a goal against: 1 plans as if the game goes on until someone wins; 0 keeps the old fiction (the end a tenth of the expected length ahead, so past turn 200 no build of more than 22 turns pays for a faction goal)";
     hall_decisive: 1, 0, 1, "Hard Mongols: when the Courier Hall's 2 VP take the team to the target its build starts at once, in the city that repeats a unit too, whatever the open land's exposure (0: only with the Hall city garrisoned, no army or fire outmatching ours, and an idle city)";
-    objective_horizon: 160, 20, 600, "World Ages: Age cards needing more than this many turns of effort are not pursued";
-    objective_seek: 1, 0, 1, "World Ages: 0 ignores Age cards entirely (no production bonus, no effort estimate, no capture value for a live card), so how often empires meet them by accident can be measured; 1 pursues them";
-    objective_bonus_percent: 60, 0, 300, "World Ages: added to the value of a production item that advances the chosen Age card (the production bonus uses at least 500, as World Ages always did; the capture weight uses this value / 20)";
-    cheapest_objective: 1, 0, 1, "Hard: rank every open, unscored Age card by its one VP over estimated completion time and production cost from PlayerView; value each still-needed build against the city's other production choices (0: legacy effort and percentage bonus). Default 1 since 2026-11-04 (lead decision: Codex left it off as inconclusive, but the bar is rivals not significantly weaker, as for found_now): in the 2,048-game human-seat benchmark rivals-only 465 against control 468 wins, seat-only 486; the Aztec Lab median 770 -> 840 and AI-only era scores +6% (old era-objective rules) (3,772 -> 4,002 in 200 paired games)";
-    capture_completes_count: 1, 0, 1, "VP v2: a capture that completes a live city-count or territory objective (one city short; the city's own tiles cover the tiles still needed) counts as that objective's VP in campaign and conquest target value, like a Fight objective (playtest 8.9.6 Swiss: India sat at 9 VP for T199-T202, 2 tiles short of the Industrial territory count and 11 of 12 cities, with the strongest army; 0: off; default 1 since 2026-10-21: human-seat benchmark seat-only -0.4 pp [-1.0, +0.1], opponents-only -1.0 [-1.9, -0.1], in the 8.9.6 Swiss branches with every AI on the gene his seat wins 46/60 -> 0 from T160 and 50/60 -> 0 from T175)";
+    objective_seek: 1, 0, 1, "World Ages: 0 ignores Age cards entirely (no Pay order, no saving for a Tribute, no capture value for a live Breach or Humble the mighty card), the control arm for measuring what the cards add; 1 pays and pursues them";
+    tribute_save_turns: 15, 0, 60, "World Ages: while a Tribute card is open and net Gold income would pay the rest of its price within this many turns, routine Gold spending keeps the price in the treasury (`age_card_savings` in `gold_reserve`; emergency defence buys still spend it) (0: never save)";
+    treatise_max_turns: 20, 0, 60, "World Ages: a Treatise is started only when banked Science plus Science income would pay it within this many turns, since research waits until it is paid (0: only when banked Science pays it at once)";
+    triumph_army_margin: 120, 0, 400, "World Ages: a Triumph retires veterans only while the public army left afterwards is at least this percent of the strongest neighbour's public army (0: no army test)";
+    age_card_patience: 12, 0, 100, "World Ages: Emigration is paid once the newest Age has run this many turns, or sooner when our own research is within two technologies of opening the next era (the price counts more cities in later Ages)";
     greece_captive_attack: 100, 0, 300, "Hard: percent of the research value of the free technology gained by capturing an Athenian city in city target and campaign scores";
     greece_captive_defend: 100, 0, 300, "Hard Athens: percent of the free technology a rival gains in the value of holding a threatened Athenian city";
     vow_hold: 0, 0, 1, "Hard India: while the closed country's vow holds or scores within 15 turns, accept and offer Peace with anyone at war (a closed country starts no war of its own; a treaty ends a costly war), and while the vow takes the empire to, or one point from, its target keep two defenders per city (playtest 8.9.6 Swiss: India refused Athens's Peace six turns before the vow scored, lost Himeji; 0: off)";
-    era_entry_percent: 25, 0, 100, "VP v2: added to a technology's value when it opens the next era (its objectives)";
+    era_entry_percent: 25, 0, 100, "VP v2: added to a technology's value when it opens the next era (and so may begin the next Age and reveal its card)";
     era_transition_scoring: 0, 0, 1, "Value the last missing technology in the current era as the actual era transition (0: legacy candidate-era comparison)";
     contain_leader_percent: 70, 0, 100, "Hard: the public VP leader at this share of its target, strictly ahead of every other team, can be contained (0: off; playtest 8.4)";
     contain_share: 250, 0, 1000, "Hard: permille of the leader's win chance a containment war at full strength and reach takes away";
@@ -396,7 +396,7 @@ decision_params! {
     sack_price: 1, 0, 1, "Hard, Celts: a capture is priced as the sack it is (0: as a kept city, the Celts' old way). The Gold taken (population x 60, the forecast amount) buys units, the victim loses its city, people, land and output, and the VP its held goals lose with the city count; the Celts gain no city, people, land or output, and no milestone (user 2026-10-22, coach review of the 8.9.7 Celts win)";
     sack_commit: 1, 0, 1, "Hard, Celts: a new Contain war is declared only with a funded siege route to a city the siege forecast can take, as Sparta's contain_commit does (0: any Contain war the plan prices well; coach review of the 8.9.7 Celts win: Celtic seats that declared wars and never sacked won 2% against 6% without the wars)";
     sack_loss_percent: 60, 0, 200, "Hard, Celts, strike value: percent of a city's keep value a sack counts as the victim's lost output, in place of the keep value itself (a kept city is worth that to its captor; a razed one is worth the harm to its owner)";
-    raze_value: 1, 0, 1, "Hard (decision audit 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept them all): keep or raze a captured city by value, its output over 40 turns from our yield per population, growth and the live gain-cities objectives it counts for, less the Decadence its output adds, against the Gold to defend it or the forecast loss to its former owner; razing pays population x 10 Gold (0: the pressure gate and city_keep_value comparison); default 1 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with buy_hold 3: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.10 [+0.44, +3.76]";
+    raze_value: 1, 0, 1, "Hard (decision audit 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept them all): keep or raze a captured city by value, its output over 40 turns from our yield per population, and growth, less the Decadence its output adds, against the Gold to defend it or the forecast loss to its former owner; razing pays population x 10 Gold (0: the pressure gate and city_keep_value comparison); default 1 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with buy_hold 3: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.10 [+0.44, +3.76]";
     buy_hold: 3, 0, 3, "Hard (decision audit 2026-10-31: in the designer's seat Hard made 80 to 396 purchases a game, he made 0 to 7): a purchase competes with keeping the Gold. Routine purchases (buildings, improvements, Settlers, surplus army) spend only the Gold above its later uses, the upgrade bill for units whose next form is researched or due within 10 turns and, at war or under threat, a defender for each threatened city (two at most), capped at 25 turns of income; upgrades, rescues, door defense, threat, victory, goal and hoard purchases don't see it (2: readiness and frontline defenders also leave it unless an attack can reach the city this turn; 3: it also banks the army spike, the dearest unit we can buy now for each of up to four cities); default 3 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with raze_value 1: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.54 [+0.53, +4.55]";
     imminent_city_defense: 0, 0, 1, "Hard (#366, default-off candidate pending paired full-game and short-warning-cohort validation): release buy_hold >= 2 held Gold and military_upgrade_hold in buy_ready_defenders and buy_frontline_defender when a city faces a visible at-war enemy within 2 strike turns or is the empire's lone underdefended city at war (<= 1 combat unit), suppress optional economic BuyItem purchases in plan_buy and plan_opening_buy while such a city can still buy a defender, treat undefended imminent threats and underdefended last cities at war as exposed_capture in plan_emergency_production, and fall back to training the fastest available combat defender in door_production when arrival <= 2 and no combat unit finishes within arrival + DOOR_TURNS (0: shipped behavior)";
     raze_pressure_percent: 130, 0, 400, "Hard: enemy counterattack pressure relative to the local garrison above which a captured city may be razed after loot, denial and keep value are compared (0 permits consideration under any pressure)";
@@ -411,10 +411,9 @@ decision_params! {
     relative_economy_percent: 100, 50, 250, "Hard and Search: weight public Production plus Gold economy gaps against rivals";
     relative_vp_percent: 100, 50, 200, "Hard and Search: weight VP and projected title gaps against rivals";
     vp_race: 100, 0, 300, "Value our VP relative to the public leader and closest rival, increasing as they approach the target (0: fitted win chance alone)";
-    vp_denial: 100, 0, 300, "Project live faction-goal VP lost or transferred by a city capture and price public objective-count denial (0: old city projection)";
+    vp_denial: 100, 0, 300, "Project live faction-goal VP lost or transferred by a city capture and price denial of a rival's public Great Work under construction there (0: old city projection)";
     vp_hold_break: 100, 0, 300, "Extra value for breaking a rival's public victory hold and for a coalition fighting it (0: old hold valuation)";
     vp_peace: 100, 0, 300, "Cost of making Peace with a holder or a team one point from holding, offset by the danger of continuing the war (0: old peace policy)";
-    vp_two_step: 100, 0, 300, "Prefer a reachable second VP after the next Age card (0: one-point planning)";
     early_campaign_muster: 0, 0, 1, "Hard Sparta: stage a chosen early unwalled Campaign before declaring, until its local funded siege forecast is ready";
     #[serde(alias = "oathbound_conquest_bundle")]
     sparta_conquest_bundle: 1, 0, 1, "Hard Sparta: train an assault wing for a known nearby unwalled city";
@@ -471,8 +470,6 @@ decision_params! {
     india_prewar_guard: 1, 0, 1, "Hard India: treat a city exposed to a rush-capable neighbour as a funding front before War, so its anticipatory defender is not vetoed by the ten-turn Gold runway (0: only active War and visible armies count)";
     india_early_office: 1, 0, 1, "Hard India: start a Revenue Office in a safe provincial city before the opening queue resumes (0: opening queue keeps precedence)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
-    #[serde(alias = "japan_objective_reach")]
-    india_objective_reach: 1, 0, 1, "Hard India: a reachable conquest nominee can complete a Gain cities Age card when nearby settlement sites run out (0: settlement sites only)";
     siege_timeline: 1, 0, 1, "Only count Siege equipment affordable from current Gold and allow one action turn to upgrade before moving (0: six-turn future income is spent immediately)";
     siege_for_walls: 1, 0, 1, "Hard: forecast a walled city with Siege support";
     war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
@@ -662,7 +659,6 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "era_entry_percent", 49),
     (Faction::Athens, "keep_settler", 89),
     (Faction::Athens, "min_seat_war_odds", 2),
-    (Faction::Athens, "objective_bonus_percent", 73),
     (Faction::Athens, "open_city_radius", 7),
     (Faction::Athens, "opening_chain_turn", 44),
     (Faction::Athens, "peace_credibility", 481),
@@ -713,7 +709,6 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Byzantium, "feudalism_bias", 60),
     (Faction::Byzantium, "keep_settler", 0),
     (Faction::Byzantium, "min_seat_war_odds", 40),
-    (Faction::Byzantium, "objective_bonus_percent", 0),
     (Faction::Byzantium, "open_city_radius", 5),
     (Faction::Byzantium, "opening_chain_turn", 30),
     (Faction::Byzantium, "peace_credibility", 331),
@@ -768,7 +763,6 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Switzerland, "escort_home_distance", 3),
     (Faction::Switzerland, "keep_settler", 37),
     (Faction::Switzerland, "min_seat_war_odds", 20),
-    (Faction::Switzerland, "objective_bonus_percent", 116),
     (Faction::Switzerland, "open_city_radius", 5),
     (Faction::Switzerland, "opening_chain_turn", 86),
     (Faction::Switzerland, "peace_credibility", 344),
@@ -815,7 +809,6 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Germany, "industry_tech_bonus", 100),
     (Faction::Germany, "keep_settler", 36),
     (Faction::Germany, "min_seat_war_odds", 14),
-    (Faction::Germany, "objective_bonus_percent", 93),
     (Faction::Germany, "open_city_radius", 9),
     (Faction::Germany, "opening_chain_turn", 36),
     (Faction::Germany, "peace_credibility", 514),
@@ -1083,12 +1076,10 @@ mod tests {
     #[test]
     fn old_japan_decision_names_load() {
         let decisions: DecisionParams = serde_json::from_value(serde_json::json!({
-            "japan_network_guard": 0,
-            "japan_objective_reach": 0
+            "japan_network_guard": 0
         }))
         .unwrap();
         assert_eq!(decisions.india_network_guard, 0);
-        assert_eq!(decisions.india_objective_reach, 0);
     }
 
     #[test]

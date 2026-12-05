@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Era-objective measures: one all-AI Hard cohort per arm on one binary, then the comparison report.
+# World Age card measures: one all-AI Hard cohort per arm on one binary, then the comparison report
+# (per Age and card: games drawn, empires that scored it, turns after the reveal, VP; and the
+# exposure after paying: cities lost and eliminations in the next 20 turns, payers against rivals).
 #
 #   tools/sim/era-objectives.sh OUTDIR GAMES SEED PLAYERS [ARM...]
 #     ARM  default | seek0 | name=params.json   (default: default and seek0; the first is the control)
 #
 # seek0 is the `objective_seek` gene at 0 (docs/sim-results/era-objectives/params/seek-0.json): no AI
-# pursues an era objective, so what it meets is met by accident. Run it on the box:
+# pays an Age card or values a capture for one, so only captures made anyway score. Run it on the box:
 #   tools/cloud/remote.sh <worktree> --with-uncommitted --artifact OUTDIR -- tools/sim/era-objectives.sh OUTDIR 256 9100 8
 set -euo pipefail
 cd "$(dirname "$0")/../.."

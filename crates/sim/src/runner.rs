@@ -822,6 +822,7 @@ fn play_with_brains(
         }
         played += 1;
         telemetry.observe_resolved_turn(turn, &s.state);
+        vp_race.observe_events(turn, &events);
         vp_race.observe_resolved_turn(turn, &s.state);
         if turn == 75 {
             team_vp_turn_75 = s

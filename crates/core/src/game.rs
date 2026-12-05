@@ -38,6 +38,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             power_history: Vec::new(),
             decadence_percent: 0,
             fight: Default::default(),
+            treatise: None,
+            levy: None,
             eras: Default::default(),
             capitals_sacked: Vec::new(),
             great_work_completed: None,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
-import { withV2 } from './test/vpV2Fixture';
-import { closeObjectives, eraHud, eraObjectivesFor, glance, howYouWin, suggestionRank, type ObjectiveLine } from './eraObjectives';
+import { withV2, withWorldAges } from './test/vpV2Fixture';
+import { eraObjectivesFor, howYouWin, newlyPayable, priceForVp } from './eraObjectives';
 import { buildVpModel } from './vpModel';
 import type { PlayerView } from './types';
 
@@ -11,49 +11,27 @@ async function baseView(): Promise<PlayerView> {
   return structuredClone(client.view(0));
 }
 
-describe('World Ages for the HUD', () => {
-  it('before any Age begins there is no card: Classical is the preview, with nothing to count yet', async () => {
-    const view = { ...withV2(await baseView(), { era: 1, scored: [] }), eras: [], objective_progress: [] };
-    const hud = eraHud(view);
-    expect(hud.noObjective).toBe(true);
-    expect(hud.focus).toMatchObject({ era: 2, name: 'Classical', state: 'preview', lines: [] });
-    expect(hud.next).toBeNull();
-    expect(hud.older).toEqual([]);
-    expect(hud.oldest).toBeNull();
-  });
-
-  it('every begun Age is open to you with your live progress, the newest in focus; a met card is flagged', async () => {
-    const view = withV2(await baseView(), { era: 2, scored: [], progress: { '2:0': [6, 9], '2:1': [4, 4], '2:2': [0, 1], '3:1': [11, 40] } });
-    const hud = eraHud(view);
-    expect(hud.noObjective).toBe(false);
+describe('an Age’s card with your progress', () => {
+  it('every begun Age is open to you with your own count; a price you can pay is flagged', async () => {
+    const view = withV2(await baseView(), { era: 2, scored: [], progress: { '2:0': [468, 450], '2:1': [0, 1], '2:2': [0, 1], '3:1': [110, 360] } });
     // The rival began the Medieval Age, so it is open to you although you are still in the Classical era.
-    expect(hud.focus).toMatchObject({ era: 3, state: 'open' });
-    expect(hud.older).toEqual([{ era: 2, name: 'Classical' }]);
-    expect(hud.oldest).toMatchObject({ era: 2 });
-    expect(hud.oldest!.lines.map((l) => [l.shown, l.target, l.met, l.remaining])).toEqual([[6, 9, false, 3], [4, 4, true, 0], [0, 1, false, 1]]);
-    expect(hud.oldest!.closest?.text).toBe('Dominion: hold 4 cities');
-    expect(hud.next).toBeNull();
+    expect(eraObjectivesFor(view, 3)).toMatchObject({ name: 'Medieval', state: 'open' });
+    const classical = eraObjectivesFor(view, 2)!;
+    expect(classical.lines.map((l) => [l.family, l.kind, l.vp, l.met])).toEqual([['Pay', 'Tribute', 1, true], ['Pay', 'Emigration', 1, false], ['Fight', 'Breach', 1, false]]);
+    expect(classical.lines[0]).toMatchObject({ text: 'Tribute: pay 450 Gold', current: 468, target: 450, shown: 450, remaining: 0 });
+    expect(eraObjectivesFor(view, 3)!.lines[1]).toMatchObject({ current: 110, shown: 110, remaining: 250 });
   });
 
-  it('uses the core progress as the live holding total', async () => {
-    const view = withV2(await baseView(), { era: 3, scored: [], progress: { '3:1': [11, 40] } });
-    expect(eraObjectivesFor(view, 3)!.lines[1]).toMatchObject({ current: 11, shown: 11, remaining: 29 });
-  });
-
-  it('a scored Age says so and leaves the focus; an earlier unscored Age stays open', async () => {
+  it('a scored Age says so, with the card that scored it', async () => {
     const view = withV2(await baseView(), { era: 3, scored: [3] });
-    const hud = eraHud(view);
     expect(eraObjectivesFor(view, 3)).toMatchObject({ name: 'Medieval', state: 'scored' });
     expect(eraObjectivesFor(view, 3)!.lines.find((l) => l.scoredHere)?.slot).toBe(1);
-    expect(hud.focus).toMatchObject({ era: 2, name: 'Classical', state: 'open' });
-    expect(hud.next).toBeNull();
-    expect(hud.older).toEqual([]);
+    expect(eraObjectivesFor(view, 2)).toMatchObject({ name: 'Classical', state: 'open' });
   });
 
-  it('with every Age scored the newest is the focus, and an Age not begun has no block', async () => {
+  it('a later Age’s card is worth 2 VP, and an Age not begun has no card', async () => {
     const all = withV2(await baseView(), { era: 7, scored: [2, 3, 4, 5, 6, 7] });
-    expect(eraHud(all).focus).toMatchObject({ era: 7, state: 'scored' });
-    expect(eraHud(all).oldest).toBeNull();
+    expect(eraObjectivesFor(all, 6)!.lines[0].vp).toBe(2);
     expect(eraObjectivesFor(all, 9)).toBeNull();
   });
 });
@@ -65,38 +43,29 @@ describe('how you win', () => {
     // A team of two has twice the era and faction goal opportunities; captured wonders have no per-team cap.
     const n = win.members;
     const part = (key: string) => win.parts.find((p) => p.key === key)!;
-    expect(part('eras')).toMatchObject({ have: 2, max: 6 * n });
+    // Eight Ages: four cards worth 1 VP and four worth 2 VP.
+    expect(part('eras')).toMatchObject({ have: 2, max: 12 * n });
+    expect(part('eras').title).toContain('Pay its price for 1 VP, or 2 VP from the Machine Age on');
     expect(part('goal')).toMatchObject({ have: 0, max: 2 * n });
     expect(part('work')).toMatchObject({ have: 0, max: null });
     expect(win.vp).toBe(buildVpModel(view).rows.find((r) => r.isMine)!.vp);
   });
 });
 
-describe('cards you are close to', () => {
-  it('reports the turn a card gets within one of its target, once', async () => {
+describe('cards you can pay as of this turn', () => {
+  it('reports a card the turn its price first becomes payable, once', async () => {
     const base = await baseView();
-    const quiet = { '3:0': [0, 14], '3:1': [0, 40], '3:2': [0, 1] } as Record<string, [number, number]>;
-    const was = withV2(base, { era: 2, scored: [], progress: { ...quiet, '2:0': [6, 9], '2:1': [2, 4], '2:2': [0, 1] } });
-    const now = withV2(base, { era: 2, scored: [], progress: { ...quiet, '2:0': [6, 9], '2:1': [3, 4], '2:2': [0, 1] } });
-    const close = closeObjectives(was, now);
-    expect(close.map((c) => [c.era.name, c.line.text, c.line.remaining])).toEqual([['Classical', 'Dominion: hold 4 cities', 1]]);
-    // Still one away the next turn: nothing new to say.
-    expect(closeObjectives(now, now)).toEqual([]);
-    // Met, or nothing started: no line (a met one scores through its own event).
-    expect(closeObjectives(now, withV2(base, { era: 2, scored: [], progress: { ...quiet, '2:0': [0, 9], '2:1': [4, 4], '2:2': [0, 1] } }))).toEqual([]);
-    // A scored Age never nags.
-    expect(closeObjectives(null, withV2(base, { era: 2, scored: [2], progress: { ...quiet, '2:0': [8, 9], '2:1': [3, 4], '2:2': [0, 1] } }))).toEqual([]);
-  });
-});
-
-describe('the one-click claim suggestion', () => {
-  const line = (slot: number, kind: string, met: boolean, shown = 0, target = 1): ObjectiveLine => ({ slot, family: 'Fight', text: kind, current: shown, target, shown, met, remaining: target - shown, scoredHere: false, kind, scoredBy: [] });
-  const hud = (lines: ObjectiveLine[]) => ({ focus: { state: 'open', lines } }) as never;
-
-  it('keeps ordinary objectives ranked by readiness and progress', () => {
-    const half = line(0, 'GainCities', false, 1, 2), ready = line(1, 'GainCities', true, 2, 2);
-    expect(glance(hud([half, ready])).line).toBe(ready);
-    expect(glance(hud([ready, half])).line).toBe(ready);
-    expect(suggestionRank(half)).toBeLessThan(suggestionRank(ready));
+    const was = withWorldAges(base);
+    was.objective_progress = was.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 400, ready: false, blocker: 'The Tribute costs 450 Gold; you have 400' } : p));
+    const now = withWorldAges(base);
+    expect(newlyPayable(was, now).map((c) => [c.age, c.name, priceForVp(c)])).toEqual([['Classical Age', 'Tribute', '450 Gold for 1 VP']]);
+    // Still payable the next turn: nothing new to say.
+    expect(newlyPayable(now, now)).toEqual([]);
+    // A card payable on the first report of a game is said once.
+    expect(newlyPayable(null, now)).toHaveLength(1);
+    // A scored Age never nags, and a capture card is not paid.
+    const scored = withWorldAges(base);
+    scored.eras = scored.eras.map((e) => (e.era === 2 ? { ...e, scored_by: [...e.scored_by, { player: scored.me, slot: 0, turn: 50 }] } : e));
+    expect(newlyPayable(was, scored)).toEqual([]);
   });
 });

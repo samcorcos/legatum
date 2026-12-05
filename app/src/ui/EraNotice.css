@@ -16,3 +16,10 @@
 .era-notice-numeral { display: inline-grid; place-items: center; flex: none; min-width: 26px; height: 26px; padding: 0 3px; border: 1px solid var(--accent); border-radius: 13px; color: var(--accent); font: 700 12px/1 var(--display); }
 .era-notice-text small { color: var(--ink-2); font-size: 12px; }
 .era-notice .icon-btn { width: 26px; height: 26px; }
+
+/* A rival's victory point: the same banner, with the empire's crest, its new count in the display face and how it scored beneath. */
+.toast.era-notice.point-notice { align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-left-color: var(--gilt, #8f6f1c); cursor: pointer; }
+.point-notice-text { display: grid; gap: 1px; min-width: 0; }
+.point-notice-text b { font: 700 17px/1.15 var(--display); font-variant-numeric: lining-nums; }
+.point-notice-text span { font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+.point-notice-text small { font-size: 11.5px; color: var(--ink-2); }

@@ -21,7 +21,7 @@ and **one-time empire actions** through a single variant, `Action { action }` (`
 serde tag `"action"`: `{"type":"Action","action":{"action":"Sakoku","close":true}}`): `Swarm` (the Aztecs' New Fire),
 `Sakoku{close}` (Japan closes or reopens the country), `Tomb{build}` (Egypt starts or pauses work on the Royal Tomb, rules 54), `Broadcast`,
 `ChooseFreeTechs{techs}`, `RetireVeteran{unit}` (a unit action: several veterans may retire in one turn,
-each once), and `CallTheWild` (`ClaimObjective`, the Demobilise card's order, was removed in rules 40); later goal increments add their variants here, never a new order shape.
+each once), `CallTheWild`, and `PayAgeCard{era, units}` (rules 99: pay the card of World Age `era`; `units` are the veterans a Triumph retires, omitted for every other card; at most one Pay order a turn, the second is refused with "Only one Age card can be paid in a turn"; checked by `objectives::pay_blocker`, resolved by `objectives::pay`; `victory-and-scoring.md`). (`ClaimObjective`, the Demobilise card's order, was removed in rules 40.) Later goal increments add their variants here, never a new order shape.
 Checks are `rules/actions.rs::validate_action` (run by `validate_orders`: each action once per turn;
 retirements beyond what completes the goal are refused), resolution is `apply_actions` right after the
 city orders (spending free picks first), and `PlayerView.actions` (`ActionsView`: `swarm`, `sakoku`, `tomb`, `colonia` (Rome's level-3 founders, a preview only), `broadcast`,

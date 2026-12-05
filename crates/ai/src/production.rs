@@ -2909,9 +2909,7 @@ impl Planner<'_> {
         let chosen = if door.is_some() {
             door
         } else {
-            self.objective_production_choice(ci, c, tally, routine)
-                .or(routine)
-                .map(|item| self.forced_mix(ci, c, item))
+            routine.map(|item| self.forced_mix(ci, c, item))
         };
         let diwan = ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -3051,47 +3049,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    /// Let a still-needed objective build bid against every routine choice, including an
-    /// opening or army choice made before the general option loop. Both sides use the same
-    /// production value and completion-time discount; a threatened city keeps its defender.
-    fn objective_production_choice(
-        &self,
-        ci: usize,
-        c: &CityView,
-        tally: &Tally,
-        routine: Option<ProductionItem>,
-    ) -> Option<ProductionItem> {
-        if self.difficulty != AiDifficulty::Hard
-            || self.decisions.cheapest_objective == 0
-            || self.ctx.threat[ci] > self.ctx.barbarian_threat[ci]
-        {
-            return None;
-        }
-        let detail = c.detail.as_ref()?;
-        let score = |opt: &ProductionOption| {
-            self.item_value(ci, c, opt, tally) * 60 / (opt.turns.clamp(0, 400) + 60)
-        };
-        let routine_score = routine
-            .and_then(|item| detail.options.iter().find(|opt| opt.item == item))
-            .map_or(0, &score);
-        detail
-            .options
-            .iter()
-            .filter(|opt| {
-                opt.turns >= 0
-                    && opt.resource_blocker.is_none()
-                    && self.view().rule_experiments.available_to_player(
-                        self.faction,
-                        self.view().era_of(self.view().me),
-                        opt.item,
-                    )
-                    && self.objective_build_value(c, opt.item) > 0
-            })
-            .max_by_key(|opt| (score(opt), std::cmp::Reverse(opt.item)))
-            .filter(|opt| score(opt) > routine_score)
-            .map(|opt| opt.item)
     }
 
     /// Experiment gene `force_mix`: a combat unit chosen in a city not under threat is swapped
@@ -4270,9 +4227,6 @@ impl Planner<'_> {
         }
         let value = self.item_base_value(ci, c, opt, &modern_tally) * combat_percent / 100 * weight
             / 100
-            * (100 + self.objective_item_bonus(c, opt.item))
-            / 100
-            + self.objective_build_value(c, opt.item)
             - self.german_industry_food_cost(c, opt);
         // Apply the shared shooter need after modernization and other general
         // weights. A base-value bonus can be discounted below the melee quota,
@@ -7097,68 +7051,6 @@ mod automation_tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::TechId;
-
-    #[test]
-    fn a_one_build_vp_can_outbid_a_routine_peacetime_queue() {
-        use legatum_core::objectives::{Family, Objective};
-        use legatum_core::view::{EraView, ObjectiveProgress, ObjectiveView};
-        let mut view = ViewBuilder::new(20, 20)
-            .known_techs(&[TechId::Currency])
-            .city(1, ME, off(8, 8), 6)
-            .build();
-        view.players[0].era = 3;
-        let objective = Objective::Buildings {
-            building: BuildingKind::Market,
-            cities: 1,
-        };
-        view.eras = vec![EraView {
-            era: 3,
-            name: "Medieval".into(),
-            objectives: vec![ObjectiveView {
-                slot: 0,
-                family: Family::Build,
-                text: String::new(),
-                target: 1,
-                objective,
-            }],
-            entered_by: vec![ME],
-            scored_by: vec![],
-        }]
-        .into();
-        view.objective_progress = vec![ObjectiveProgress {
-            era: 3,
-            slot: 0,
-            current: 0,
-            target: 1,
-            entered: true,
-            era_scored: false,
-            entered_turn: None,
-            ready: None,
-        }];
-        let faction = view.faction_of(ME);
-        let mut p = Planner::new(&view, crate::Knobs::for_faction(faction), faction, 7);
-        p.difficulty = AiDifficulty::Hard;
-        p.decisions.cheapest_objective = 1;
-        let tally = Tally {
-            army: 0,
-            rangers: 0,
-            scouts: 0,
-            settler_pipeline: 0,
-            slow_settlers: 0,
-            relay_started: false,
-            sites: 2,
-        };
-        let granary = ProductionItem::Building {
-            building: BuildingKind::Granary,
-        };
-        let market = ProductionItem::Building {
-            building: BuildingKind::Market,
-        };
-        assert_eq!(
-            p.objective_production_choice(0, &view.cities[0], &tally, Some(granary)),
-            Some(market)
-        );
-    }
 
     /// A finished Economy city (every building it can use is built) runs a project and never
     /// fills the queue with a Scout, even with land left to explore (Sam, 2026-11-22: Capua on

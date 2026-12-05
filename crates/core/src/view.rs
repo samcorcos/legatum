@@ -969,6 +969,13 @@ pub struct PlayerPublic {
     /// Sakoku: the country is closed, with the turn ends it has been (public).
     #[serde(default)]
     pub sakoku_turns: Option<u32>,
+    /// A Levy Age card in force (public): these resources supply this empire nothing until
+    /// the turn ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levy: Option<crate::objectives::Levy>,
+    /// A Treatise being paid (public): this empire's Science goes to it, not to research.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treatise: Option<crate::objectives::Treatise>,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tomb_work: bool,
@@ -1032,10 +1039,27 @@ pub struct ObjectiveView {
     /// The card's slot in its Age: always 0 (one card per Age).
     pub slot: u8,
     pub family: crate::objectives::Family,
+    /// The card's short name ("Tribute").
+    #[serde(default)]
+    pub name: String,
+    /// The card's rule at today's price.
     pub text: String,
     pub target: u32,
+    /// The VP the card is worth: 1, or 2 from the Machine Age on.
+    #[serde(default = "one_vp")]
+    pub vp: u32,
+    /// What the card costs if paid in the current Age. Absent until the Age begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<crate::objectives::Price>,
+    /// What it will cost once the next Age begins, when that is dearer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_price: Option<crate::objectives::Price>,
     /// The rule behind the text (the AI keys on it).
     pub objective: crate::objectives::Objective,
+}
+
+fn one_vp() -> u32 {
+    1
 }
 
 /// Who scored an era, and with which objective slot (public).
@@ -1070,9 +1094,21 @@ pub struct ObjectiveProgress {
     /// The turn the Age began (when counting started).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entered_turn: Option<u32>,
-    /// The card is met and scores at turn end.
+    /// A paid card can be paid now; a capture card is met and scores at turn end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<bool>,
+    /// Why the viewer cannot pay the card now (paid cards only; absent when it can).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    /// Triumph: the units that may retire, most promoted first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub veterans: Vec<UnitId>,
+    /// Emigration: the cities that would be halved and the people each loses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cities: Vec<(CityId, i32)>,
+    /// Levy: the viewer's units that would go unsupplied.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub units_hit: u32,
 }
 
 /// The viewer's own holding total, kept separate from the progress contract.
@@ -1779,6 +1815,8 @@ pub fn public_view(state: &GameState) -> PublicView {
             cities: state.cities_of(p.id).count() as u32,
             faction_goal_done: p.faction_goal_done,
             sakoku_turns: p.sakoku_turns,
+            levy: p.levy.clone(),
+            treatise: p.treatise,
             tomb_work: p.tomb_work,
             tomb_turns: p.tomb_turns,
             goal_rule: Some(crate::goals::rule(state, p.id)),
@@ -1842,12 +1880,24 @@ fn era_views(state: &GameState) -> Vec<EraView> {
             name: data::era_name(era).to_string(),
             objectives: objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .map(|o| ObjectiveView {
-                    slot: objectives::slot_in(&state.setup, era, o),
-                    family: o.family(),
-                    text: o.text(),
-                    target: o.target(),
-                    objective: o,
+                .map(|o| {
+                    let scale = state.setup.rule_experiments.objective_scale_percent();
+                    let now = objectives::revealed_era(state);
+                    let open = now >= era;
+                    let pay_era = now.max(era);
+                    let price = o.price(era, pay_era, scale);
+                    let next = o.price(era, pay_era + 1, scale);
+                    ObjectiveView {
+                        slot: objectives::slot_in(&state.setup, era, o),
+                        family: o.family(),
+                        name: o.name().to_string(),
+                        text: o.text(era, pay_era, scale),
+                        target: objectives::price_target(&price, era),
+                        vp: objectives::card_vp(era),
+                        next_price: (open && next != price).then_some(next),
+                        price: open.then_some(price),
+                        objective: o,
+                    }
                 })
                 .collect(),
             entered_by: state
@@ -1879,15 +1929,58 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
         .flat_map(|era| {
             objectives::era_objectives(&state.setup, era)
                 .into_iter()
-                .map(move |o| ObjectiveProgress {
-                    era,
-                    slot: objectives::slot_in(&state.setup, era, o),
-                    current: o.progress(state, me, era),
-                    target: o.target(),
-                    entered: player.eras.contains_key(&era),
-                    era_scored: player.eras.get(&era).is_some_and(|r| r.scored.is_some()),
-                    entered_turn: player.eras.get(&era).map(|r| r.entered),
-                    ready: Some(o.met(state, me, era)),
+                .map(move |o| {
+                    use objectives::Price;
+                    let (current, target) = objectives::progress(state, me, era);
+                    let entered = player.eras.contains_key(&era);
+                    let era_scored = player.eras.get(&era).is_some_and(|r| r.scored.is_some());
+                    let price = objectives::price_now(state, era).map(|(_, p)| p);
+                    let veterans = match price {
+                        Some(Price::Veterans { .. }) => objectives::triumph_candidates(state, me),
+                        _ => Vec::new(),
+                    };
+                    let cities = match price {
+                        Some(Price::People { cities }) => {
+                            objectives::emigration_plan(state, me, cities)
+                        }
+                        _ => Vec::new(),
+                    };
+                    let units_hit = match &price {
+                        Some(Price::Supply { resources, .. }) => {
+                            objectives::levy_users(state, me, resources)
+                        }
+                        _ => 0,
+                    };
+                    let paid = o.family() == objectives::Family::Pay;
+                    let blocker = (paid && entered && !era_scored)
+                        .then(|| {
+                            let pick: Vec<UnitId> = match price {
+                                Some(Price::Veterans { units, .. }) => {
+                                    veterans.iter().copied().take(usize::from(units)).collect()
+                                }
+                                _ => Vec::new(),
+                            };
+                            objectives::pay_blocker(state, me, era, &pick)
+                        })
+                        .flatten();
+                    ObjectiveProgress {
+                        era,
+                        slot: objectives::slot_in(&state.setup, era, o),
+                        current,
+                        target,
+                        entered,
+                        era_scored,
+                        entered_turn: player.eras.get(&era).map(|r| r.entered),
+                        ready: Some(if paid {
+                            entered && !era_scored && blocker.is_none()
+                        } else {
+                            entered && target > 0 && current >= target
+                        }),
+                        blocker,
+                        veterans,
+                        cities,
+                        units_hit,
+                    }
                 })
         })
         .collect()
@@ -1905,7 +1998,10 @@ fn objective_accounting(state: &GameState, me: PlayerId) -> Vec<ObjectiveAccount
                 .map(|o| ObjectiveAccounting {
                     era,
                     slot: objectives::slot_in(&state.setup, era, o),
-                    total: o.progress(state, me, era),
+                    total: {
+                        let _ = o;
+                        objectives::progress(state, me, era).0
+                    },
                 })
                 .collect::<Vec<_>>()
         })
@@ -1937,6 +2033,8 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 cities: 0,
                 faction_goal_done: p.faction_goal_done,
                 sakoku_turns: p.sakoku_turns,
+                levy: p.levy.clone(),
+                treatise: p.treatise,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
                 goal_rule: Some(crate::goals::rule(state, p.id)),

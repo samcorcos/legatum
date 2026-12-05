@@ -34,7 +34,6 @@
     "decision.purchase_min_value",
     "decision.surplus_upkeep_turns",
     "decision.reserve_deficit_turns",
-    "decision.objective_bonus_percent",
     "decision.era_entry_percent",
     "decision.army_growth_trigger",
     "decision.open_city_radius",

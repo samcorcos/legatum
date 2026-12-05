@@ -958,6 +958,14 @@ pub struct Player {
     /// each has used supply and whether it is idle (`resources::update_supply`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply: Vec<crate::resources::SupplyRecord>,
+    /// A Treatise Age card being paid: Science goes to it instead of research
+    /// (`objectives::Treatise`, `rules::cities::process_research`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treatise: Option<crate::objectives::Treatise>,
+    /// A Levy Age card in force: the listed resources supply nothing until it ends
+    /// (`objectives::Levy`, `resources::supplied`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levy: Option<crate::objectives::Levy>,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1160,6 +1168,8 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     goal_rule: None,
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
+    treatise: None,
+    levy: None,
     cities_bought: 0,
     wild_called_turn: None,
 });

@@ -19,6 +19,7 @@ import { buildTracks, teamHold, type TeamHold } from './vp';
 import { sakokuLine, sakokuStatus, type SakokuStatus } from './sakoku';
 import { goalCities, GOAL_CITY_TITLE, goalCityKindOf, tombPublicLine, tombStatus, type TombStatus } from './goalCities';
 import { aiLevel } from './aiLevel';
+import { ageEffects, cardName, cardVp, type AgeEffect } from './ageCards';
 
 /** How every score screen names an empire this seat has not met. */
 export const UNMET_NAME = 'Unknown empire';
@@ -36,7 +37,7 @@ export interface Fact {
 
 export interface Progress { value: number; target: number; label: string }
 
-/** One of an era's three public objectives: who has scored the era with it, and the viewer's own progress. */
+/** An Age's public card: who has scored the Age with it, and the viewer's own progress. */
 export interface EraObjective {
   slot: number;
   family: ObjectiveFamily;
@@ -44,8 +45,10 @@ export interface EraObjective {
   target: number;
   kind?: string;
   /** The rule behind the text, as the engine serializes it. */
-  objective?: { kind: string; [field: string]: unknown };
-  /** World Ages: the price printed on the card in its own currency. */
+  objective?: { kind: string };
+  /** The card's short name ("Tribute") and what it is worth. */
+  name: string;
+  vp: number;
   /** Empires that scored the era with this objective (public). */
   scorers: PlayerId[];
   /** The viewer's own progress (only for eras entered, plus the next one). */
@@ -123,6 +126,8 @@ export interface VpEmpire {
   sakoku?: SakokuStatus | null;
   /** Egypt's Royal Tomb work (public): under way or paused, with its count; null when none is counted. */
   tomb?: TombStatus | null;
+  /** What a paid Age card costs this empire now (public): a Levy, a Treatise being paid. */
+  effects?: AgeEffect[];
   /** Its current Gold, public to every player. */
   gold: number;
   /** Its original capital still stands in its team's hands (public); the last team that holds one wins. */
@@ -254,15 +259,16 @@ export function buildVpModel(view: PlayerView): VpModel {
     const owners = [...new Set(scored.map((x) => x.player))];
     const objectives: EraObjective[] = ev.objectives.map((o) => {
       const pr = progress.find((x) => x.era === ev.era && x.slot === o.slot);
-      return { slot: o.slot, family: o.family, kind: o.objective.kind, text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
+      return { slot: o.slot, family: o.family, kind: o.objective.kind, name: o.name || cardName(o.text), vp: o.vp ?? cardVp(ev.era), text: factionObjectiveText(o.text, mePublic?.faction), target: o.target, scorers: scored.filter((x) => x.slot === o.slot).map((x) => x.player), objective: o.objective, mine: pr ? { current: pr.current, target: pr.target, ready: pr.ready } : undefined };
     });
     const info: EraInfo = {
       era: ev.era, eraName: ev.name, entered: ev.entered_by.filter(isAlive), objectives,
       myEntered: true, scored: owners, myScored: owners.includes(me),
     };
+    const worth = objectives[0]?.vp ?? cardVp(ev.era);
     return {
-      id: eraId(ev.era), kind: 'era', name: `Age ${roman(ev.era)}: ${ev.name}`, icon: ERA_ICON, vp: 1, rule: 'Score this Age’s card whenever you like; 1 VP, kept for good',
-      terms: 'Kept for good · once per Age · the card never expires', live: false, owners, own: own(owners),
+      id: eraId(ev.era), kind: 'era', name: `Age ${roman(ev.era)}: ${ev.name}`, icon: ERA_ICON, vp: worth, rule: `Pay this Age’s card whenever you like; ${worth} VP, kept for good`,
+      terms: 'Kept for good · once per Age · the price rises with each new Age', live: false, owners, own: own(owners),
       facts: alive.map((p) => ({ id: p.id, value: owners.includes(p.id) ? 2 : ev.entered_by.includes(p.id) ? 1 : 0, label: owners.includes(p.id) ? 'Scored' : 'Open' })),
       unit: '', era: info,
     };
@@ -317,7 +323,7 @@ export function buildVpModel(view: PlayerView): VpModel {
     const live = [...works, ...capitalSources, ...goals].filter((s) => s.owners.includes(p.id) && s.live);
     return {
       id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: aiLevel(p), color: playerColor(p.id), ink: playerInk(p.id),
-      isMe: p.id === me, unmet: hidden(p.id), isMine: team.has(p.id), power: p.power ?? 0, lead: p.lead_percent ?? 0, decadence: p.decadence_percent ?? 0, gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, sakoku: sakokuStatus(p), tomb: p.goal_rule === 'Tomb' ? tombStatus(p) : null, held: [...kept, ...live], goal,
+      isMe: p.id === me, unmet: hidden(p.id), isMine: team.has(p.id), power: p.power ?? 0, lead: p.lead_percent ?? 0, decadence: p.decadence_percent ?? 0, gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, sakoku: sakokuStatus(p), tomb: p.goal_rule === 'Tomb' ? tombStatus(p) : null, effects: hidden(p.id) ? [] : ageEffects(p, nameOf(p.id), p.id === me), held: [...kept, ...live], goal,
     };
   });
 

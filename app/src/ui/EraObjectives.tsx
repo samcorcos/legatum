@@ -1,67 +1,68 @@
-// World Ages, everywhere you look (legatum-ui "era objectives are always visible with progress"): this is how you win.
-// `ObjectiveRows` is the one list of an Age's card with your progress, so a rule reads and counts the same wherever it is drawn.
-import { eraName } from './eraResearch';
+// World Ages in the sidebar: the Age cards sit on the table, face up. Each open Age is a card with its price and your
+// own numbers; a price you can pay turns the card gilt and shows the one Pay button. Scored Ages fold to a quiet line.
+import { useState } from 'react';
+import { useGame } from '../store';
+import { answerDecision } from '../notice';
+import { Tip } from './Tip';
 import { ERA_COUNT } from '../data';
-import { Icon } from './bits';
-import { cardHint, cardName, scoredCard } from '../ageCards';
-import { eraHud, FAMILY_LABEL, glance, howYouWin, type ObjectiveLine } from '../eraObjectives';
-import { empireOfPlayer } from '../empires';
-import type { PlayerView } from '../types';
-import type { VpModel } from '../vpModel';
+import { eraName } from './eraResearch';
+import { counted } from '../plural';
+import { ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, readyCard, turnsLeft, type AgeCard } from '../ageCards';
+import type { Order, OrderError, PlayerView } from '../types';
+import { AgeCardFace, AgeCardTab } from './ageCard/AgeCardFace';
+import { useAgePay } from './ageCard/payDialog';
 import './eraObjectives.css';
 
-/** "2/6" with a bar. An Age not begun shows nothing yet. */
-function Count({ l, preview }: { l: ObjectiveLine; preview: boolean }) {
-  if (l.scoredHere) return <span className="eo-num scored"><Icon name="ui-check" size={11} className="ui-mark" /> Scored</span>;
-  if (preview) return <span className="eo-num"><b>0</b>/{l.target}</span>;
-  if (l.met && !preview) return <span className="eo-num met"><Icon name="ui-check" size={11} className="ui-mark" /> Met</span>;
-  return <span className="eo-num"><b>{l.shown}</b>/{l.target}</span>;
+/** The card the stack shows face up when none is picked: a price you can pay, else the one in hand, else the newest open Age. */
+export function leadCard(cards: readonly AgeCard[]): AgeCard | null {
+  const open = cards.filter((c) => c.status !== 'scored');
+  return readyCard(open) ?? open.find((c) => c.status === 'queued') ?? open.find((c) => c.status === 'met') ?? open.find((c) => c.status === 'paying') ?? open[open.length - 1] ?? null;
 }
 
-const FAMILY_ICON: Record<ObjectiveLine['family'], string> = { Build: 'building-workshop', Expand: 'city', Fight: 'unit-spearman' };
+export interface AgeCardStackProps {
+  view: PlayerView;
+  orders?: readonly Order[];
+  errors?: readonly OrderError[];
+  /** Open the Pay plate. Absent where nothing can be ordered. */
+  onPay?: (era: number) => void;
+  onCancel?: () => void;
+}
 
-/**
- * An Age's card (a list, so a test fixture can carry more than one). `preview` is an Age that has not begun: it counts nothing yet.
- * `compact` (the race panel) shows the family as an icon, and the progress as the fill behind the row; elsewhere the family is a word and the bar its own line.
- */
-export function ObjectiveRows({ lines, preview = false, compact = false, view, era }: { lines: ObjectiveLine[]; preview?: boolean; compact?: boolean; view?: PlayerView; era?: number }) {
-  // The line a squeezed race panel keeps (data-level 3): the one nearest done, else the first.
-  const nearest = lines.reduce((best, l) => (l.shown / Math.max(1, l.target) > best.shown / Math.max(1, best.target) ? l : best), lines[0]);
-  // An era scored with one card has nothing left to count on the others.
-  const done = lines.some((l) => l.scoredHere);
-  const turn = done && view && era ? scoredCard(view, era)?.turn : undefined;
-  return <><ul className={`eo-lines${compact ? ' compact' : ''}${preview ? ' preview' : ''}`}>
-    {lines.map((l) => {
-      const family = FAMILY_LABEL[l.family];
-      const idle = done && !l.scoredHere;
-      const label = `${family}: ${l.text}, ${l.scoredHere ? 'scored' : idle ? `not needed: the Age is scored` : preview ? 'revealed when the first empire enters the era' : `${l.shown} of ${l.target}`}`;
-      return <li key={l.slot} className={`eo-line fam-${l.family.toLowerCase()}${l.met && !preview && !idle ? ' met' : ''}${l.scoredHere ? ' scored' : ''}${idle ? ' idle' : ''}${l === nearest ? ' nearest' : ''}`} data-testid="era-objective" data-slot={l.slot} data-family={l.family}>
-        <span className="eo-fam" title={compact ? family : undefined}>
-          {compact ? <><Icon name={FAMILY_ICON[l.family]} size={14} /><span className="sr-only">{family}</span></> : family}
-        </span>
-        <span className="eo-text" title={cardName(l.text) !== l.text ? l.text : undefined}>{cardName(l.text)}</span>
-        {!idle && <Count l={l} preview={preview} />}
-        {!compact && !preview && !l.scoredHere && !idle && cardHint(l.kind) && <span className="eo-scored-by">{cardHint(l.kind)}</span>}
-        {l.scoredHere && turn !== undefined && <span className="eo-scored-by">Scored on turn {turn} with {cardName(l.text)}</span>}
-        {view && l.scoredBy.length > 0 && !(l.scoredHere && turn !== undefined) && <span className="eo-scored-by">Scored by {l.scoredBy.map(id => id === view.me ? 'you' : empireOfPlayer(view, id)).join(', ')}</span>}
-        <span className="eo-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={l.target} aria-valuenow={preview || idle ? 0 : l.shown}>
-          <i style={{ width: `${preview || idle ? 0 : l.target > 0 ? Math.min(100, (l.shown / l.target) * 100) : 0}%` }} />
-        </span>
-      </li>;
+/** The Age cards for one seat: one face up, the other open Ages as tabs under it, the scored ones as a line. */
+export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }: AgeCardStackProps) {
+  const cards = ageCards(view, orders, errors);
+  const [picked, setPicked] = useState<number | null>(null);
+  const open = cards.filter((c) => c.status !== 'scored');
+  const scored = cards.filter((c) => c.status === 'scored');
+  const lead = open.find((c) => c.era === picked) ?? leadCard(cards);
+  const refusal = agePaymentRefusal(orders, errors);
+  const me = view.players.find((p) => p.id === view.me);
+  const effects = me ? ageEffects(me, '', true).filter((e) => e.kind !== 'treatise') : [];
+  const newest = Math.max(0, ...cards.map((c) => c.era));
+  return <section className="sidebar-objective age-cards" data-testid="era-hud" aria-label="Age cards">
+    <h3 className="sidebar-section-link age">Age cards</h3>
+    {effects.map((e) => {
+      const until = me!.levy!.until;
+      return <Tip key={e.kind} as="div" hoverOnly className={`agc-effect is-${e.kind}`} content={e.title}>
+        <b>{e.label}</b><span>{counted(turnsLeft(until, view.turn), 'turn')} left</span>
+      </Tip>;
     })}
-  </ul></>;
+    {!cards.length && <p className="agc-none">The first Age card is revealed when any empire enters the {eraName(1)} era.</p>}
+    {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} refusal={refusal?.era === lead.era ? refusal.message : null} />}
+    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} onOpen={setPicked} />)}
+    {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
+    {scored.length > 0 && <p className="agc-scored" data-testid="age-cards-scored">
+      Scored: {scored.map((c) => c.age.replace(/ Age$/, '')).join(', ')} · {scored.reduce((n, c) => n + c.vp, 0)} VP
+    </p>}
+    {cards.length > 0 && newest < ERA_COUNT && <small className="agc-reveal">The next card is revealed when any empire enters the {eraName(newest)} era.</small>}
+  </section>;
 }
 
-/** One objective in the shared sidebar; the ledger owns the full explanation and alternatives. */
-export function SidebarObjective({ view, model }: { view: PlayerView; model: VpModel }) {
-  const hud = eraHud(view), win = howYouWin(model);
-  if (!win) return null;
-  // The line follows the oldest open Age, which scores first.
-  const focus = hud.oldest ?? (hud.focus.state === 'scored' ? null : hud.focus);
-  const g = focus ? glance({ ...hud, focus }, win.members) : null;
-  return <section className="sidebar-objective" data-testid="era-hud" aria-label="Next Age objective">
-    <h3 className="sidebar-section-link age">Next Age {g?.line && <span className="sidebar-objective-stake">{g.tag}</span>}</h3>
-    {g?.line && focus ? <div className="sidebar-next" role="group" aria-label={`${g.tag}: ${g.line.text}`}><ObjectiveRows lines={[g.line]} preview={focus.state === 'preview'} compact view={view} era={focus.era} /></div> : <div className="sidebar-next">Age scored</div>}
-    {hud.focus.era < ERA_COUNT && !hud.noObjective && <small className="eo-next-reveal">The next Age begins when any empire enters the {eraName(hud.focus.era)} era.</small>}
-  </section>;
+/** The stack for the seat in play, wired to the Pay plate and this turn's orders. */
+export function SidebarAgeCards({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  const openPay = useAgePay((s) => s.open);
+  const cancel = () => { answerDecision('The payment is withdrawn', (o) => cancelAgePayment(o)); };
+  return <AgeCardStack view={view} orders={orders ?? []} errors={errors ?? []} onPay={openPay} onCancel={cancel} />;
 }

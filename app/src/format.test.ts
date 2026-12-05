@@ -3,7 +3,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { tileIndex } from './hex';
 import type { Event, Faction, PlayerView, ProductionItem } from './types';
 import { BUILDING_KINDS, TECHS, UNIT_KINDS } from './data';
-import { withV2 } from './test/vpV2Fixture';
+import { withWorldAges } from './test/vpV2Fixture';
 import {
   cityStrengthRule,
   contextFromViews,
@@ -494,12 +494,12 @@ describe('event formatting', () => {
     expect(formatEvent({ type: 'EraEntered', player: 2, era: 3, first: true }, named)).toMatchObject({
       text: 'Hollow Crown entered the Medieval era first', category: 'science', weight: 2,
     });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' }, named)).toMatchObject({
-      text: 'Hollow Crown scored the Classical Age with Gain 4 cities: +1 VP', tone: 'neutral', weight: 2,
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold' }, named)).toMatchObject({
+      text: 'Hollow Crown scored the Classical Age with Tribute: pay 320 Gold: +1 VP', tone: 'neutral', weight: 2,
     });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Gain 4 cities' }, named).tone).toBe('good');
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold' }, named).tone).toBe('good');
     // A World Age game: the first empire's entry opens the Age for everyone, and a scored card is named.
-    const age = { ...named, ageCard: (_era: number, slot: number) => (slot === 1 ? { kind: 'Veterans', n: 4 } : { kind: 'Breach' }) };
+    const age = { ...named, ageCard: (_era: number, slot: number) => (slot === 1 ? { kind: 'Tribute' } : { kind: 'Breach' }) };
     expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: true }, age).text).toBe('Hollow Crown entered the Classical era first');
     expect(formatEvent({ type: 'AgeBegan', era: 2, first: 2 }, age)).toMatchObject({
       text: 'The Classical Age began: Hollow Crown entered the Classical era first. Its card is open to every empire.', openLedger: true, category: 'victory',
@@ -515,10 +515,20 @@ describe('event formatting', () => {
     expect(texts([{ type: 'EraEntered', player: 2, era: 2, first: false }, { type: 'AgeBegan', era: 2, first: 0 }])).toEqual([
       'Hollow Crown entered the Classical era', 'The Classical Age began: You entered the Classical era first. Its card is open to every empire.']);
     expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: false }, age).text).toBe('Hollow Crown entered the Classical era');
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Veterans: earn 4 promotions in battle (a promotion is a level a unit gains from combat experience after this Age began)' }, age).text).toBe('You scored the Classical Age with Veterans: +1 VP');
-    // A rival's score is one line with its name.
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Breach: capture a walled city' }, age)).toMatchObject({ text: 'Hollow Crown scored the Classical Age with Breach: +1 VP', category: 'victory', weight: 2 });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city' }, age).text).toBe('You scored the Classical Age with Breach: +1 VP');
+    // Every payment is public: the line says the VP and what the empire gave up, in your words for your own.
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }, age).text).toBe('You scored the Classical Age with Tribute: +1 VP (paid 320 Gold)');
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Levy: give up every strategic resource for 30 turns', vp: 2, how: 'Gave up every strategic resource for 30 turns' }, age).text)
+      .toBe('Hollow Crown scored the Classical Age with Levy: +2 VP (gave up every strategic resource for 30 turns)');
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Emigration: your largest city loses half its people', vp: 1, how: '6 people left its largest city' }, age).text)
+      .toBe('Hollow Crown scored the Classical Age with Emigration: +1 VP (6 people left its largest city)');
+    // A rival's score is one line with its name; a capture card scores by itself.
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age)).toMatchObject({ text: 'Hollow Crown scored the Classical Age with Breach: +1 VP', category: 'victory', weight: 2 });
+    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age).text).toBe('You scored the Classical Age with Breach: +1 VP');
+    // A Treatise and a Levy are public while they last, and a Levy's end is reported.
+    expect(formatEvent({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }, age).text).toBe('Hollow Crown began the Treatise of the Classical Age: 120 of 360 Science paid. Its research waits until the rest is paid.');
+    expect(formatEvent({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }, age).text).toBe('You began the Treatise of the Classical Age: 120 of 360 Science paid. Your research waits until the rest is paid.');
+    expect(formatEvent({ type: 'LevyEnded', player: 2 }, age).text).toBe("Hollow Crown's Levy ended. Its strategic resources supply its units again.");
+    expect(formatEvent({ type: 'LevyEnded', player: 0 }, age)).toMatchObject({ text: 'Your Levy ended. Your strategic resources supply your units again.', tone: 'good' });
   });
 
   it('cities read naturally', () => {
@@ -894,18 +904,19 @@ describe('the Mongols’ Yam Relay Station in the report', () => {
 });
 
 describe('objectiveCloseLines', () => {
-  it('names an Age card the turn you come within one of it, as a good, notable report line', async () => {
+  it('names an Age card the turn its price first becomes payable, as a good, notable report line', async () => {
     const client = new FixtureClient();
     await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
     const base = structuredClone(client.view(0));
-    const before = withV2(base, { era: 2, scored: [], progress: { '2:0': [6, 9], '2:1': [2, 4], '2:2': [0, 1] } });
-    const after = withV2(base, { era: 2, scored: [], progress: { '2:0': [6, 9], '2:1': [3, 4], '2:2': [0, 1] } });
+    const after = withWorldAges(base);
+    const before = withWorldAges(base);
+    before.objective_progress = before.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 400, ready: false } : p));
     const lines = objectiveCloseLines(before, after);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ category: 'victory', tone: 'good', weight: 2, players: [after.me] });
-    expect(lines[0].text).toBe('Close to the Classical Age’s VP: Dominion, hold 4 cities (3 of 4, 1 to go)');
-    expect(lines[0].details[0]).toContain('Meet the Classical Age’s card to score its 1 VP');
-    // The next turn it is still one away: the line does not repeat.
+    expect(lines[0].text).toBe('You can pay the Classical Age’s Tribute: 450 Gold for 1 VP');
+    expect(lines[0].details[0]).toBe('Pay it from the Age card in the Victory race. The VP is kept for good. Next Age: 600 Gold.');
+    // The next turn it is still payable: the line does not repeat.
     expect(objectiveCloseLines(after, after)).toEqual([]);
   });
 });
