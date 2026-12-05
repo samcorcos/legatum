@@ -76,13 +76,6 @@ pub struct AirDefenceForecast {
     pub loss_chance: u32,
 }
 
-impl BattleForecast {
-    /// Percent of its normal damage this attack deals to the city's Walls bar while it stands:
-    /// Walls times the attacker's own share (`combat::city_damage_percent`).
-    pub fn city_percent(&self) -> i32 {
-        self.walls.map_or(100, |w| w.percent) * self.city_hp_percent.unwrap_or(100) / 100
-    }
-}
 
 /// What Walls do to one attack on a city (`combat::wall_damage_percent`, `combat::city_hit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -791,7 +784,10 @@ pub struct CityFireOutcome {
     pub hp_after: i32,
     pub win: i32,
     pub loss: i32,
+    /// Damage to the city's health (or the defender's), after its Walls bar took its share.
     pub dealt: i32,
+    /// Damage to the city's Walls bar (0 without Walls).
+    pub walls: i32,
     pub can_die: bool,
 }
 
@@ -811,7 +807,10 @@ pub fn city_fire_outcome(
         }
     };
     let rolls = i64::from(combat::ROLL_MAX - combat::ROLL_MIN + 1);
+    // A walled city's bar takes its share of each hit before the health (`combat::city_hit`).
+    let (walls_hp, wall_percent) = f.walls.as_ref().map_or((0, 100), |w| (w.hp, w.percent));
     let (mut fire, mut attack, mut win, mut loss, mut dealt) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    let mut to_walls = 0i64;
     for city_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
         let shot =
             combat::damage(cs.city_strength.total, cs.attacker_defense.total, city_roll).min(hp);
@@ -830,22 +829,29 @@ pub fn city_fire_outcome(
         };
         for attack_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
             for defense_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-                let to_defender = combat::damage_to_city_hp(
-                    f.city_percent(),
-                    combat::damage(attacker, defender, attack_roll),
+                let hit = combat::city_hit(
+                    walls_hp,
+                    f.defender_hp,
+                    combat::damage_to_city_hp(
+                        f.city_hp_percent.unwrap_or(100),
+                        combat::damage(attacker, defender, attack_roll),
+                    ),
+                    wall_percent,
                 );
+                let to_defender = hit.hp;
                 let to_attacker = if f.ranged {
                     0
                 } else {
                     combat::damage(defender, attacker, defense_roll)
                 };
-                if to_defender >= f.defender_hp {
+                if to_defender >= f.defender_hp && walls_hp - hit.walls <= 0 {
                     win += 1;
                 }
                 if !f.ranged && to_attacker >= left {
                     loss += 1;
                 }
                 dealt += i64::from(to_defender.min(f.defender_hp));
+                to_walls += i64::from(hit.walls);
                 attack += i64::from(to_attacker.min(left));
             }
         }
@@ -861,6 +867,7 @@ pub fn city_fire_outcome(
         win: (win * 100 / outcomes) as i32,
         loss: (loss * 100 / outcomes) as i32,
         dealt: (dealt / outcomes) as i32,
+        walls: (to_walls / outcomes) as i32,
     })
 }
 
@@ -1154,12 +1161,14 @@ mod tests {
             .expect("Archer can shoot the walled city");
         let fire =
             city_fire_outcome(&f, s.player(P0).faction, UnitKind::Archer).expect("the city fires");
-        assert_eq!(f.walls.unwrap().percent, 50);
+        assert_eq!(f.walls.as_ref().unwrap().percent, 50);
         assert_eq!(f.expected_damage_to_defender, 11);
         assert_eq!(
-            fire.dealt, 11,
-            "the card uses this number when city fire is shown"
+            fire.dealt + fire.walls,
+            11,
+            "the card uses these numbers when city fire is shown"
         );
+        assert_eq!(fire.walls, f.walls.as_ref().unwrap().expected_damage);
         assert_eq!(fire.win, 0);
     }
 

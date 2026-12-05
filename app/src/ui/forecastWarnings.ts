@@ -117,17 +117,19 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
 
 /** What the attack really costs once a walled city's shot is counted (playtest-6 H1, pillar 5). */
 export interface FireOutcome {
-  /** Mean HP the city's shot takes, over its 80-120% rolls. */
+  /** Health the city's shot takes (combat has no roll since rules 100). */
   fire: number;
-  /** Mean HP lost in the attack itself, after the shot (0 for a ranged strike). */
+  /** Health lost in the attack itself, after the shot (0 for a ranged strike). */
   attack: number;
-  /** Mean HP the attacker ends the turn with. */
+  /** Health the attacker ends the turn with. */
   hpAfter: number;
   win: number;
   loss: number;
-  /** Mean damage dealt to the defender. */
+  /** Damage to the defender's health (a city's, after its Walls bar took its share). */
   dealt: number;
-  /** Any outcome destroys the attacker, even when the chance rounds down to 0%. */
+  /** Damage to the city's Walls bar (0 without Walls). */
+  walls: number;
+  /** The attacker is destroyed. */
   canDie: boolean;
 }
 

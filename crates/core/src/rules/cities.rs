@@ -1071,7 +1071,10 @@ pub(crate) fn defer_contested_tile_buys(
     state: &GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
 ) -> Option<ContestedTileBuys> {
+    // Each empire's first order on a tile is its bid; every order of a losing empire on that
+    // tile waits for the contest, so a second city of the same empire cannot buy it first.
     let mut bids: BTreeMap<Hex, Vec<(PlayerId, usize, CityId)>> = BTreeMap::new();
+    let mut all: BTreeMap<(Hex, PlayerId), Vec<usize>> = BTreeMap::new();
     for (p, os) in orders {
         for (i, order) in os.iter().enumerate() {
             if let Order::BuyTile { tile, city } = order {
@@ -1079,6 +1082,7 @@ pub(crate) fn defer_contested_tile_buys(
                 if !tile_bids.iter().any(|(q, _, _)| q == p) {
                     tile_bids.push((*p, i, *city));
                 }
+                all.entry((*tile, *p)).or_default().push(i);
             }
         }
     }
@@ -1115,16 +1119,14 @@ pub(crate) fn defer_contested_tile_buys(
             .collect();
         ranked.sort_by_key(TileBid::rank);
         for loser in &ranked[1..] {
-            let (_, i, _) = *tile_bids
-                .iter()
-                .find(|(p, _, _)| *p == loser.player)
-                .expect("bidder");
-            removed.insert((loser.player, i));
-            deferred.push((
-                loser.player,
-                orders[&loser.player][i].clone(),
-                ranked.clone(),
-            ));
+            for &i in &all[&(*tile, loser.player)] {
+                removed.insert((loser.player, i));
+                deferred.push((
+                    loser.player,
+                    orders[&loser.player][i].clone(),
+                    ranked.clone(),
+                ));
+            }
         }
     }
     if deferred.is_empty() {

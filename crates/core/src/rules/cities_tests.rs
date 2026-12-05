@@ -3785,6 +3785,57 @@ fn two_empires_buying_one_tile_the_same_turn_follow_the_line_of_succession() {
 }
 
 #[test]
+fn a_second_city_of_the_losing_empire_cannot_buy_the_contested_tile_first() {
+    // P0 (the lower seat, whose city orders resolve first) bids on a tile from two cities; P1's
+    // city, no farther and larger, outranks both. Every P0 order on that tile waits for the contest, so P1 gets it.
+    let mut s = two_players();
+    let b = found(&mut s, P1, at(8, 12));
+    let mut found_p0 = None;
+    let sites: Vec<(i32, i32)> = (3..14).flat_map(|x| (6..16).map(move |y| (x, y))).collect();
+    'search: for &(x1, y1) in &sites {
+        for &(x2, y2) in &sites {
+            let mut t = s.clone();
+            let u1 = spawn_unit(&mut t, P0, UnitKind::Settler, at(x1, y1));
+            let Ok(a) = found_city(&mut t, u1, &mut Vec::new()) else { continue };
+            let u2 = spawn_unit(&mut t, P0, UnitKind::Settler, at(x2, y2));
+            let Ok(a2) = found_city(&mut t, u2, &mut Vec::new()) else { continue };
+            crate::visibility::update_explored(&mut t);
+            let (pa, pa2, pb) = (city(&t, a).pos, city(&t, a2).pos, city(&t, b).pos);
+            let tile = buy_candidates(&t, city(&t, b)).into_iter().find(|h| {
+                buy_candidates(&t, city(&t, a)).contains(h)
+                    && buy_candidates(&t, city(&t, a2)).contains(h)
+                    && h.distance(pb) <= h.distance(pa).min(h.distance(pa2))
+            });
+            if let Some(tile) = tile {
+                found_p0 = Some((t, a, a2, tile));
+                break 'search;
+            }
+        }
+    }
+    let (mut s, a, a2, tile) = found_p0.expect("a tile all three cities can buy, P1's no farther");
+    // P1's city is also the larger, so it outranks both P0 bids even where the distances tie.
+    city_mut(&mut s, b).population = 5;
+    s.player_mut(P0).gold = 1000;
+    s.player_mut(P1).gold = 1000;
+    let orders = BTreeMap::from([
+        (P0, vec![buy_tile(a, tile), buy_tile(a2, tile)]),
+        (P1, vec![buy_tile(b, tile)]),
+    ]);
+    let (control, _) = crate::resolve_turn(&s, &BTreeMap::new());
+    let (next, events) = crate::resolve_turn(&s, &orders);
+    assert_eq!(next.map.get(tile).unwrap().owner, Some(P1));
+    assert_eq!(next.player(P0).gold, control.player(P0).gold);
+    let lost: Vec<CityId> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::TileBuyLost { city, owner, .. } if *owner == P0 => Some(*city),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lost, vec![a, a2]);
+}
+
+#[test]
 fn a_same_turn_world_wonder_race_goes_to_more_overflow_then_to_a_seeded_draw() {
     let mut s = two_players();
     let a = found(&mut s, P0, at(5, 5));

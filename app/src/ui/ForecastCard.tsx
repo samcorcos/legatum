@@ -126,7 +126,10 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
  * Everything the forecast says, with a walled city's shot folded into the headline numbers
  * (playtest-6 H1, pillar 5): the attacker's HP result, the odds and the verdict all count it.
  */
-export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null) {
+/** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
+export type PartnerForecast = { unit: number; forecast: BattleForecast };
+
+export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null) {
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
@@ -138,11 +141,20 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     && o.unit !== unit.id && hexEq(o.to, target) && view.units.some((u) => u.id === o.unit && u.owner === unit.owner));
   const attackers = otherMelee.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
-  // Core splits the defender's whole reply, uncapped by health, aimed at the strongest attacker, which also takes the
-  // remainder (rules/battle.rs split_counterattacks). Against this unit the reply is at least as large, so this share is
-  // the most this unit can take: exact when it is the strongest attacker.
-  const reply = damage(f.defender_strength.total, f.attacker_strength.total, 100);
-  const sharedCounter = attackers === 1 ? fullCounter : fire ? Math.trunc(fullCounter / attackers) : Math.trunc(reply / attackers) + reply % attackers;
+  // Core computes the defender's one reply, uncapped by health, against the strongest melee attacker (highest attack
+  // strength, then lowest unit id), and splits it evenly; the strongest also takes the remainder (rules/battle.rs
+  // split_counterattacks). With every partner's own forecast the group's reply is exact. Without them, the reply
+  // against this unit is the most it can be (a stronger attacker draws a smaller one), so the share is an upper bound.
+  const group = [{ unit: unit.id, forecast: f }, ...otherMelee.map((o) => 'unit' in o ? partners?.find((p) => p.unit === o.unit) : undefined)];
+  const known = group.every((g): g is PartnerForecast => !!g);
+  const strongest = known
+    ? (group as PartnerForecast[]).reduce((a, b) => b.forecast.attacker_strength.total > a.forecast.attacker_strength.total
+      || (b.forecast.attacker_strength.total === a.forecast.attacker_strength.total && b.unit < a.unit) ? b : a)
+    : group[0]!;
+  const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
+  const counterExact = attackers === 1 || known;
+  const sharedCounter = attackers === 1 ? fullCounter : fire ? Math.trunc(fullCounter / attackers)
+    : Math.trunc(reply / attackers) + (!known || strongest.unit === unit.id ? reply % attackers : 0);
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
@@ -152,31 +164,38 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const winLabel = city && assault
     ? assault.can_capture ? 'capture the city' : assault.garrison ? 'destroy the garrison' : 'drop it to 0 health'
     : forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
+  // An upper bound never becomes certain death: only an exact share decides the loss.
   const loss = intercept ? intercept.loss_chance : attackers > 1 && !fire
-    ? (sharedCounter >= f.attacker_hp ? 100 : 0)
+    ? (counterExact && sharedCounter >= f.attacker_hp ? 100 : 0)
     : fire?.loss ?? f.loss_chance;
   const taken = intercept ? intercept.expected_damage_to_attacker : (fire?.fire ?? 0) + sharedCounter;
-  const dealt = intercept ? 0 : fire?.dealt ?? f.expected_damage_to_defender;
+  // Core's expected_damage_to_defender is the Walls bar's share plus the city's health loss; the city fire
+  // projection reports the two apart. `dealt` is the whole hit, `hpDealt` only what reaches the health.
+  const ownWalls = city && !defUnit?.military && !intercept ? fire ? fire.walls : f.walls?.expected_damage ?? 0 : 0;
+  const dealt = intercept ? 0 : fire ? fire.dealt + fire.walls : f.expected_damage_to_defender;
+  const hpDealt = intercept ? 0 : Math.max(0, dealt - ownWalls);
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
   const risk = fire
     ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
     : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} can be destroyed: its share of the split counterattack can be up to −${sharedCounter}.` : null
+      ? loss > 0 ? `Your ${unitLabel} will be destroyed: its share of the split counterattack is −${sharedCounter}.`
+        : !counterExact && sharedCounter >= f.attacker_hp ? `Your ${unitLabel} can be destroyed: its share of the split counterattack can be up to −${sharedCounter}.` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
-  const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
+  // An inexact share is an upper bound: the health row never shows it as a certain death.
+  const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(counterExact ? 0 : 1, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
-  const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - dealt);
+  const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - hpDealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
   const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
-  const wallsLoss = city && !(defUnit && defUnit.military)
-    ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, f.walls?.expected_damage ?? 0)
+  const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
+    ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
   const headline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
-    wallsLose: intercept ? 0 : wallsLoss, intercepted: !!intercept,
+    wallsLose: wallsLoss, intercepted: !!intercept,
   });
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
@@ -196,7 +215,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take at most −${Math.min(sharedCounter, f.attacker_hp)}, not −${fullCounter}.` : null,
+    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take ${counterExact ? '' : 'at most '}−${Math.min(sharedCounter, f.attacker_hp)}, not −${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
@@ -284,6 +303,7 @@ export function ForecastCard({
   routeWarning,
   bowNote,
   assault,
+  partners,
 }: {
   forecast: BattleForecast;
   anchor?: CardAnchor;
@@ -297,9 +317,11 @@ export function ForecastCard({
   bowNote?: string;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?: CityAssaultForecast | null;
+  /** Your other units queued to attack the same tile in melee, with their forecasts: the shared counterattack is then exact. */
+  partners?: readonly PartnerForecast[] | null;
 }) {
   const orders = useGame((s) => s.orders[s.seat]);
-  const m = forecastModel(f, ranged, view, unit, target, orders, assault);
+  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners);
   const { city, fire, strike } = m;
   const spartaKill = killHeals(view, unit, m);
   const placed = usePlacedCard<HTMLDivElement>(anchor);
@@ -407,9 +429,9 @@ export function ForecastCard({
  * Phone and tablet: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
-export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null }) {
+export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; partners?: readonly PartnerForecast[] | null }) {
   const orders = useGame((s) => s.orders[s.seat]);
-  const m = forecastModel(f, ranged, view, unit, target, orders, assault);
+  const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners);
   const spartaKill = killHeals(view, unit, m);
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>

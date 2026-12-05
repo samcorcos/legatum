@@ -7,6 +7,7 @@ import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { atWar } from '../diplomacy';
+import type { PartnerForecast } from '../ui/ForecastCard';
 
 export interface BattlePreview {
   /** Why a ranged shot at the target is blocked (line of sight), in ranged mode. */
@@ -16,6 +17,8 @@ export interface BattlePreview {
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
   shotForecast: BattleForecast | null;
+  /** Your other units queued to attack the target in melee, each with its own forecast there (the shared counterattack). */
+  partners: PartnerForecast[];
 }
 
 export function useBattlePreview(
@@ -77,5 +80,20 @@ export function useBattlePreview(
     }
   }, [client, view, ownSel, target, mode, forecastTick, bow, shotWhy, forecast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { blockedShot, forecast, assault, shotWhy, shotForecast };
+  // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
+  // own forecasts make the selected unit's share exact (ForecastCard forecastModel).
+  const partners: PartnerForecast[] = useMemo(() => {
+    if (!client || !view || !ownSel || !forecast || forecast.ranged || !target) return [];
+    return (orders ?? []).flatMap((o): PartnerForecast[] => {
+      if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
+      try {
+        const f = client.forecast(view.me, o.unit, target, 'Melee');
+        return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];
+      } catch {
+        return [];
+      }
+    });
+  }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { blockedShot, forecast, assault, shotWhy, shotForecast, partners };
 }

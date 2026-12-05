@@ -9,7 +9,7 @@ import { itemName } from '../data';
 import { useGame } from '../store';
 import { formatBreakdown } from '../format';
 import { forecastEraHeadline, outclasses } from '../map/unitEra';
-import { AftermathLine, FortifyLine, forecastModel, tradeMark } from './ForecastCard';
+import { AftermathLine, FortifyLine, forecastModel, tradeMark, type PartnerForecast } from './ForecastCard';
 import { cityEntryWarning, garrisonHeadline } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { Icon } from './bits';
@@ -32,7 +32,7 @@ type Model = ReturnType<typeof forecastModel>;
 function Option({ kind, f, m, view, unit }: { kind: 'shot' | 'charge'; f: BattleForecast; m: Model; view: PlayerView; unit: UnitView }) {
   const shot = kind === 'shot';
   const classes = classLines(f, m.unitLabel, m.defName);
-  const defHpAfter = Math.max(0, f.defender_hp - m.dealt);
+  const defHpAfter = m.defAfter;
   return (
     <section className={`dual-option ${shot ? 'shot' : 'charge'}`} data-testid={`forecast-${kind}`} data-verdict={m.verdict} aria-label={shot ? 'Shoot' : 'Charge'}>
       <header className="dual-head">
@@ -59,13 +59,14 @@ function Option({ kind, f, m, view, unit }: { kind: 'shot' | 'charge'; f: Battle
 }
 
 /** Shoot and charge, together. `shot` and `charge` are the core's two forecasts of the same target. */
-export function DualForecastCard({ shot, charge, anchor, view, unit, target, routeWarning }: {
+export function DualForecastCard({ shot, charge, anchor, view, unit, target, routeWarning, partners }: {
   shot: BattleForecast; charge: BattleForecast; anchor?: CardAnchor; view: PlayerView; unit: UnitView; target: Hex; routeWarning?: string;
+  partners?: readonly PartnerForecast[] | null;
 }) {
   const orders = useGame((s) => s.orders[s.seat]);
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const shotM = forecastModel(shot, true, view, unit, target, orders);
-  const chargeM = forecastModel(charge, false, view, unit, target, orders);
+  const chargeM = forecastModel(charge, false, view, unit, target, orders, null, partners);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === chargeM.defOwner)?.faction;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, faction);
