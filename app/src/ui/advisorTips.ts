@@ -264,7 +264,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
 /**
  * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds or buys a melee unit
  * there: that unit appears beside the city (its tile is taken) and can support it. A bought one arrives before combat
- * and supports the city that same turn without an order (rules 94); a built one appears after combat. The support tip
+ * and supports the city that same turn without an order (rules 95); a built one appears after combat. The support tip
  * takes over once it stands there.
  */
 function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {

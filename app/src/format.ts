@@ -38,8 +38,6 @@ export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
 export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
-/** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
-export const TARGET_GONE = 'its target was destroyed before it could attack';
 /** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
@@ -1024,12 +1022,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
-        });
-      }
-      // The attack's target died to ranged fire before movement and nothing hostile is left there.
-      if (e.reason === TARGET_GONE) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} didn't attack: its target was destroyed first. Needs orders.`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
         });
       }
       // An attack never walks away from its target to go around the enemies in front of it.

@@ -89,8 +89,9 @@ pub mod rules;
 /// 91: A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in (`rules/movement.rs` step 5: the departing enemy is a dependency, like a departing friend). If the defender's step fails it holds the tile. Before 91 the attacker stayed put unless it killed. Save shape is unchanged.
 /// 92: Base military strength grows 20% per era (#819). Save shape is unchanged.
 /// 93: Air-order claims are per player and aircraft (including same-turn raze evacuations); an order naming another player's aircraft never takes its owner's order slot, and missing, rival and rival-land-unit ids share one refusal.
-/// 94: A military unit bought this turn that appears beside its city because the garrison holds the tile backs that city up for the turn: in any movement round in which an enemy attacks the city it is relief as if ordered to step in (`rules::bought_standby`, `movement::resolve_movement_with_standby`). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 94;
+/// 94: An attack whose target was present at turn start and dies before movement (ranged fire) with nothing hostile left on its tile and no foreign city there becomes a move onto that tile, instead of ending where the attacker stood (`MoveBlocked` reason `its target was destroyed before it could attack` is removed). Save shape is unchanged.
+/// 95: A military unit bought this turn that appears beside its city because the garrison holds the tile backs that city up for the turn: in any movement round in which an enemy attacks the city it is relief as if ordered to step in (`rules::bought_standby`, `movement::resolve_movement_with_standby`). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 95;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

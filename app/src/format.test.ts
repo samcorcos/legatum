@@ -14,7 +14,6 @@ import {
   MOVE_STOPPED_PREFIX,
   PEACE_BLOCK_PREFIX,
   OUTMATCHED_PREFIX,
-  TARGET_GONE,
   ENEMIES_IN_THE_WAY,
   groupLines,
   movementPaths,
@@ -272,11 +271,6 @@ describe('event formatting', () => {
     expect(stopped.weight).toBeGreaterThan(0);
     const once = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: 'enemy in the way' }, ctx);
     expect(once.category).toBe('movement');
-  });
-
-  it('says when an attack ended because a shot destroyed its target first', () => {
-    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: TARGET_GONE }, ctx);
-    expect(l).toMatchObject({ category: 'orders', weight: 2, tone: 'neutral', text: "Your Spearman didn't attack: its target was destroyed first. Needs orders." });
   });
 
   it('says when an attacker held because going round the enemies in front would walk it away', () => {

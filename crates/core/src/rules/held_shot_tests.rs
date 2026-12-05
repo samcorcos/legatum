@@ -259,21 +259,30 @@ fn bibracte_t75_the_charge_goes_on_to_the_settler_when_a_shot_kills_its_escort()
     );
 }
 
+/// Rules 94: with nothing hostile left on the tile, the charge becomes a move onto it (a winner
+/// takes the tile), instead of ending where it stood.
 #[test]
-fn a_charge_whose_target_died_with_nothing_left_says_so() {
+fn a_charge_whose_target_died_with_nothing_left_moves_onto_the_tile() {
     let mut s = game(&[0, 1]);
     let tile = hex(5, 4);
     let horse = unit(&mut s, 1, UnitKind::Horseman, tile);
     s.units.get_mut(&horse).unwrap().hp = 1;
     let archer = unit(&mut s, 0, UnitKind::Archer, tile.neighbor(2));
     let rider = unit(&mut s, 0, UnitKind::Horseman, tile.neighbor(3));
-    let (_, events) = resolve_units(
+    let (next, events) = resolve_units(
         &s,
         &two(vec![shoot(archer, tile), move_to(rider, tile)], vec![]),
     );
-    assert!(events.iter().any(|e| matches!(e,
-        Event::MoveBlocked { unit, reason, .. }
-            if *unit == rider && reason == TARGET_GONE)));
+    assert!(
+        !next.units.contains_key(&horse),
+        "the shot killed the target"
+    );
+    let rider_now = &next.units[&rider];
+    assert_eq!(rider_now.pos, tile, "{events:#?}");
+    assert!(!rider_now.needs_orders);
+    assert!(rider_now.goto.is_none() && rider_now.attack_target.is_none());
+    assert!(!events.iter().any(|e| matches!(e,
+        Event::MoveBlocked { unit, .. } if *unit == rider)));
 }
 
 /// Hill-climb suite, 2026-11-21: a Celtic capture razes the fallen city in round 0 while a shot

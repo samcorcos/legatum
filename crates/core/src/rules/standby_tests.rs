@@ -1,4 +1,4 @@
-//! A unit bought this turn backs up its city (rules 94). It appears beside the city when the
+//! A unit bought this turn backs up its city (rules 95). It appears beside the city when the
 //! garrison holds the tile; in any movement round in which an enemy attacks the city it is
 //! relief, exactly as a unit ordered to step in ("Supported defence"): it shares the damage
 //! past the city, takes over if the garrison dies, and steps into an emptied city first.
