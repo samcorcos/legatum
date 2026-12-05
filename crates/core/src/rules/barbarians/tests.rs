@@ -402,7 +402,7 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
     );
 }
 
-/// Rules 93: a Musketman sent at a camp's guard that an Arquebusier's shot killed first. The
+/// Rules 94: a Musketman sent at a camp's guard that an Arquebusier's shot killed first. The
 /// attack becomes a move onto the empty tile, which clears the camp.
 #[test]
 fn an_attack_whose_guard_a_shot_killed_still_clears_the_camp() {

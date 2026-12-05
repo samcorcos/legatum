@@ -1,5 +1,5 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
-import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, warDeclaration, warQueuedNow } from './diplomacy';
+import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isEliminated, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView } from './types';
 import { clearUnitOrder, pendingUnitOrder, setAirOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -73,14 +73,16 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
   const name = empireTitle(view, team);
-  // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration.
+  // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
+  // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
+  const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
   const offers = allies.flatMap((t) => view.diplomacy.actions.filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason).slice(0, 1));
   // G17: the decision is confirmed over the map, with Undo.
   answerDecision(attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
-    : offers.length ? `War declared on ${name}. Alliance offered to ${offers.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.`
+    : fresh(st().orders[st().seat] ?? []).length ? `War declared on ${name}. Alliance offered to ${fresh(st().orders[st().seat] ?? []).map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.`
     : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
   (orders) => {
-    const declared = offers.reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
+    const declared = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
   }, undefined, attack ? 'commitAttack' : 'commit');
   if (!attack) return;

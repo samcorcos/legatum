@@ -451,7 +451,7 @@ fn start_pursuits(
         let Some(t) = state.units.get(&target).filter(|_| u.goto.is_some()) else {
             // The target died this turn before movement (ranged fire) and nothing hostile is left
             // on its tile: the attack becomes a move onto that tile, as a winner takes the tile
-            // (rules 93: a Musketman sent at a camp's guard that a shot killed first still clears
+            // (rules 94: a Musketman sent at a camp's guard that a shot killed first still clears
             // the camp). A target already gone at turn start (a pursuit kept over a turn while
             // War waited) voids the order, and a charge on a unit never becomes an attack on a
             // city founded on its tile.

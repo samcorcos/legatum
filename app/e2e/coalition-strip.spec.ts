@@ -97,3 +97,71 @@ test('the advisor points at Join the coalition the first time it appears', async
   await expect(page.getByText(/^Join the coalition against /).first()).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/1440x900-04-advisor.png` });
 });
+
+/** Stage a rival 2 VP from winning with two empires at War with it whom you may offer an Alliance. */
+async function stageNear(page: Page) {
+  return page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]);
+    const allianceTo = (t: number) => v.diplomacy.actions.some((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason);
+    const canDeclare = (t: number) => v.diplomacy.actions.some((a) => a.order.type === 'DeclareWar' && a.order.against === t && !a.blocked_reason);
+    const others = v.standings.map((x) => x.team).filter((t) => t !== v.team);
+    const leader = others.find((t) => canDeclare(t) && others.filter((e) => e !== t && allianceTo(e)).length >= 2)!;
+    const [custom, fresh] = others.filter((e) => e !== leader && allianceTo(e));
+    v.standings = v.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 8 : 2 }));
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...others])];
+    const enemies = [custom, fresh];
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => (enemies.some((e) => (r.a === leader && r.b === e) || (r.a === e && r.b === leader)) ? { ...r, state: 'War' as const } : r));
+    v.diplomacy.proposals = [];
+    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+    return { leader, custom, fresh };
+  });
+}
+
+test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const { leader, custom, fresh } = await stageNear(page);
+  // An Alliance offer with the player's own terms is already queued to one of the leader's enemies.
+  const terms = { type: 'ProposeTreaty' as const, to: custom, kind: 'Alliance' as const, gold: 7 };
+  await page.evaluate(({ terms, leader }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    store.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [...o, terms] : o)), holdReopen: { team: leader, vp: 8, target: 10, turnsNeeded: 10, near: true } });
+  }, { terms, leader });
+  const screen = page.getByTestId('alarm-screen');
+  await expect(screen).toBeVisible();
+  const primary = screen.getByRole('button', { name: /^Join the coalition/ });
+  await expect(primary).toBeVisible();
+  await primary.click();
+  // The plate offers an Alliance only to the empire with no offer queued yet.
+  await expect(page.locator('.pt-war-box').getByTestId('war-alliance-offer')).toHaveCount(1);
+  await page.getByRole('button', { name: /^Declare War and offer an Alliance$/ }).click();
+  const queued = await orders(page);
+  expect(queued.some((o) => o.type === 'DeclareWar' && o.against === leader)).toBe(true);
+  expect(queued.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === fresh)).toBe(true);
+  const kept = queued.filter((o) => o.type === 'ProposeTreaty' && o.to === custom);
+  expect(kept).toEqual([expect.objectContaining({ kind: 'Alliance', gold: 7 })]);
+});
+
+test('the War declared row says when the War starts', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const { leader } = await stage(page);
+  await page.getByTestId('coalition-strip').getByTestId('join-coalition').click();
+  await page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ }).click();
+  const chip = page.locator(`.rivals [data-rival-team="${leader}"] .rv-rel.declared`);
+  const tip = page.locator('[role="tooltip"]');
+  await chip.hover();
+  await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(/Your declaration of War\. It starts this turn\./);
+  // A declaration that starts later (breaking a treaty first) names its turn.
+  const later = await page.evaluate((leader) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]);
+    v.diplomacy.actions = v.diplomacy.actions.map((a) => (a.order.type === 'DeclareWar' && a.order.against === leader ? { ...a, effective_turn: v.turn + 1 } : a));
+    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+    return v.turn + 1;
+  }, leader);
+  await page.mouse.move(5, 5);
+  await chip.hover();
+  await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(`It starts on turn ${later}.`);
+});

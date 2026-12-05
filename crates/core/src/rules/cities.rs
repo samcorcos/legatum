@@ -561,7 +561,7 @@ pub(crate) fn validate_city_orders_with_evacuations(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
-) -> (Vec<OrderError>, GameState, BTreeSet<UnitId>) {
+) -> (Vec<OrderError>, GameState, BTreeSet<(PlayerId, UnitId)>) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
     let mut touched = BTreeSet::new();
@@ -1081,7 +1081,7 @@ pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
     player: PlayerId,
     orders: &[Order],
-    evacuated: &mut BTreeSet<UnitId>,
+    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) {
     let mut bought = BTreeSet::new();

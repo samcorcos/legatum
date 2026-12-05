@@ -1939,7 +1939,7 @@ mod tests {
         // Balance batch (rules 87: #731) raises T100 VP to 2 with no win.
         // A melee winner taking a retreating defender's tile (rules 91) leaves three cities at T50 and T62 and no VP at T100.
         // Flat era strength (rules 92, #819) wins by elimination on turn 136.
-        // An attack whose target a shot killed first moving onto the tile (rules 93) gives four
+        // An attack whose target a shot killed first moving onto the tile (rules 94) gives four
         // cities at T62 and moves the elimination win to T180.
         assert_eq!(
             first_map_game(true),
@@ -1990,7 +1990,7 @@ mod tests {
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
         // Balance batch (rules 87: #731) moves T62 to 5 cities and T100 to 2 VP with no win.
         // A melee winner taking a retreating defender's tile (rules 91) moves T62 back to 4 cities.
-        // An attack whose target a shot killed first moving onto the tile (rules 93) gives an
+        // An attack whose target a shot killed first moving onto the tile (rules 94) gives an
         // elimination win at T188.
         assert_eq!(
             first_map_game(false),

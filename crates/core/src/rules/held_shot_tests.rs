@@ -259,7 +259,7 @@ fn bibracte_t75_the_charge_goes_on_to_the_settler_when_a_shot_kills_its_escort()
     );
 }
 
-/// Rules 93: with nothing hostile left on the tile, the charge becomes a move onto it (a winner
+/// Rules 94: with nothing hostile left on the tile, the charge becomes a move onto it (a winner
 /// takes the tile), instead of ending where it stood.
 #[test]
 fn a_charge_whose_target_died_with_nothing_left_moves_onto_the_tile() {

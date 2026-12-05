@@ -471,7 +471,7 @@ fn g20_war_on_an_ally_still_holds_the_attack_for_the_first_turn_of_war() {
     assert!(battles_on(&e3, scout).is_empty(), "one attack (G18)");
 }
 
-/// Rules 93 turns an attack whose target died this turn into a move onto its tile. A held attack
+/// Rules 94 turns an attack whose target died this turn into a move onto its tile. A held attack
 /// whose Settler target founded a city before War began must not become an attack on that city.
 #[test]
 fn g20_held_attack_on_a_settler_that_founds_a_city_is_voided() {

@@ -119,7 +119,7 @@ fn an_attack_on_a_unit_that_died_before_movement_ends_with_needs_orders() {
     assert!(next.units[&a].needs_orders);
 }
 
-/// Rules 93 moves an attack onto its tile only when its target died this turn. A pursuit kept
+/// Rules 94 moves an attack onto its tile only when its target died this turn. A pursuit kept
 /// over a turn whose target was gone at turn start (a Settler that founded a city there) never
 /// turns into an attack on that city.
 #[test]

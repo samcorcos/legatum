@@ -1,4 +1,4 @@
-# 2026-12-05: An attack whose target a shot killed first now moves onto the tile (rules 93)
+# 2026-12-05: An attack whose target a shot killed first now moves onto the tile (rules 94)
 
 - **Symptom:** a melee unit ordered onto a barbarian camp's guard stood still when another unit's ranged shot killed the guard in phase 2, so the camp stayed. The report said "didn't attack: its target was destroyed first. Needs orders."
 - **Cause:** `movement.rs::start_pursuits` voided an attack order (`Unit::attack_target`) whose target no longer existed, by design since rules 47 (which passed the attack to the next enemy on the tile, and ended it with `MoveBlocked` when none was left).

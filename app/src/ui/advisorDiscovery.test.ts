@@ -341,6 +341,13 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...seen, 'coalition'], [], {})?.id).not.toBe('coalition');
     const joined: Order[] = [{ type: 'DeclareWar', against: leader }, { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' } as Order];
     expect(discoveriesUsed(joined)).toContain('coalition');
+    // Not when every ally already has an order from you: the button then reads Declare War, not Join the coalition.
+    ctx.orders = [{ type: 'ProposeTreaty', to: enemy, kind: 'Alliance', gold: 7 } as Order];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    // Nor once War on them is queued (the strip then shows the queued War, not the button).
+    ctx.orders = [{ type: 'DeclareWar', against: leader }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    ctx.orders = [];
   });
 
   it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {
