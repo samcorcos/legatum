@@ -236,8 +236,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
                 <span className="air-forecast">{t.peace ? 'At Peace: Declare War and strike'
                   : !t.forecast ? 'War declared this turn: the strike happens once the war begins'
-                  : t.forecast.air_defence ? <>Air Defence meets it and the strike does not land: <Amounts text={`about −${t.forecast.air_defence.expected_damage_to_attacker} health`} /> to your {name}{t.forecast.air_defence.loss_chance > 0 ? ` · ${t.forecast.air_defence.loss_chance}% to lose it` : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
-                  : t.forecast.win_chance >= 100 ? 'Destroys it' : <><Amounts text={`about −${t.forecast.expected_damage_to_defender} health`} />{t.forecast.win_chance > 0 ? ` · ${t.forecast.win_chance}% to destroy it` : ''}{t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
+                  : t.forecast.air_defence ? <>Air Defence meets it and the strike does not land: <Amounts text={`−${t.forecast.air_defence.expected_damage_to_attacker} health`} /> to your {name}{t.forecast.air_defence.loss_chance > 0 ? ' · you lose it' : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
+                  : t.forecast.win_chance >= 100 ? 'Destroys it' : <><Amounts text={`−${t.forecast.expected_damage_to_defender} health`} />{t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);
         })()}
