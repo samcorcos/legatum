@@ -1063,9 +1063,9 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       "q": 6,
       "r": 5,
     },
-    "attacker_hp_after": 87,
+    "attacker_hp_after": 88,
     "attacker_owner": 0,
-    "attacker_roll": 117,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1075,8 +1075,8 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       ],
       "total": 20,
     },
-    "damage_to_attacker": 13,
-    "damage_to_defender": 87,
+    "damage_to_attacker": 12,
+    "damage_to_defender": 75,
     "defender": {
       "kind": "Unit",
       "owner": 255,
@@ -1085,7 +1085,7 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
     },
     "defender_hp_after": 0,
     "defender_leaving": true,
-    "defender_roll": 111,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1184,7 +1184,7 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       },
     },
     {
-      "hp": 87,
+      "hp": 88,
       "id": 6,
       "kind": "Spearman",
       "owner": 0,

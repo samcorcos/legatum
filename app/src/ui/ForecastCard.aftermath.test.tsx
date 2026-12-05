@@ -30,7 +30,8 @@ function charge(horse: UnitView, archer: UnitView): BattleForecast {
 async function scene() {
   const v = await arenaView('Sparta');
   const horse = addUnit(v, 0, 'Horseman', at(8, 5));
-  const archer = addUnit(v, 2, 'Archer', at(10, 5), { fortify: 6 });
+  // Wounded (85 health): it survives the charge while fortified, and falls if it fires first.
+  const archer = addUnit(v, 2, 'Archer', at(10, 5), { fortify: 6, hp: 85 });
   addCity(v, 2, 'Nara', at(12, 5));
   addUnit(v, 2, 'Spearman', at(10, 7));
   addUnit(v, 2, 'Spearman', at(11, 6));
@@ -66,7 +67,8 @@ describe('forecastModel', () => {
     const f = charge(horse, archer);
     const m = forecastModel(f, false, v, horse, target, []);
     expect(m.fortify).toEqual({ bonus: 6, win: expect.any(Number), shoots: true });
-    expect(m.fortify!.win).toBeGreaterThan(m.win);
+    expect(m.win).toBe(0);
+    expect(m.fortify!.win).toBe(100);
     const loose = exactOdds(f.attacker_strength.total, f.defender_strength.total - 6, f.attacker_hp, f.defender_hp, false);
     expect(m.fortify!.win).toBe(loose.win);
   });
@@ -123,13 +125,13 @@ describe('ForecastCard', () => {
     render(<ForecastCard forecast={charge(horse, archer)} ranged={false} view={v} unit={horse} target={target} />);
     const line = byTestId('forecast-aftermath');
     expect(line.getAttribute('data-risk')).toBe('Likely lost');
-    expect(line.textContent).toMatch(/Nara's walls \(about −\d+\) and 2 Spearmen \(about −\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
+    expect(line.textContent).toMatch(/Nara's walls \(−\d+\) and 2 Spearmen \(−\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
     expect(line.textContent).toContain(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);
     const card = container.querySelector('.forecast')!;
     // Header, then the aftermath, before the sides.
     expect(card.children[0].className).toContain('forecast-head');
     expect(card.children[1]).toBe(line);
-    expect(byTestId('forecast-fortify').textContent).toMatch(/^The odds assume the Archer stays fortified \(\+6 strength\)\. Firing loses it: chance above\.$/);
+    expect(byTestId('forecast-fortify').textContent).toMatch(/^This assumes the Archer stays fortified \(\+6 strength\)\. Firing loses it: see above\.$/);
   });
 
   it('shows a Safe aftermath below the sides, quietly', async () => {

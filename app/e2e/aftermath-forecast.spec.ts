@@ -69,7 +69,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const card = await hoverForecast(page, scene.archerTile);
     const after = page.getByTestId('forecast-aftermath');
     await expect(after).toContainText("If it destroys the Archer");
-    await expect(after).toContainText("Nara's walls (about −");
+    await expect(after).toContainText("Nara's walls (−");
     await expect(after).toContainText('Units you cannot see in Nara are not counted.');
     await expect(after).toHaveAttribute('data-risk', 'Exposed');
     await expect(page.getByTestId('forecast-fortify')).toContainText('This assumes the Archer stays fortified (+6 strength). Firing loses it: see above.');

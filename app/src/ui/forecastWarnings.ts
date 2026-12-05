@@ -201,9 +201,6 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   } else if (a.capture_chance >= 100) {
     capture = `${cityName} is captured this turn.`;
     captureTone = 'good';
-  } else if (a.capture_chance > 0) {
-    capture = `${cityName} is captured this turn in ${a.capture_chance}% of outcomes; otherwise ${left || `${cityName} holds`}.`;
-    captureTone = 'plain';
   } else {
     capture = `${cityName} is not captured this turn${left ? `: ${left}` : ''}.`;
     captureTone = 'bad';
