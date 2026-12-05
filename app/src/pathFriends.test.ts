@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Hex, Order } from './types';
 import { fromOffset, neighbors, tileIndex } from './hex';
-import { crossingFaults, findPath, hop, pathTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, type CostFn } from './path';
+import { crossingFaults, findPath, hop, pathTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
 import { createState, makeStandardSetup, spawnUnit } from './test/fixtureEngine';
 import { idxOf, refreshVision } from './test/fixtureEngine';
 import { viewFromFixture } from './test/fixtureEngine';
@@ -238,5 +238,39 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     refreshVision(s);
     const orders: Order[] = [{ type: 'MoveUnit', unit: friend.id, to: c }, { type: 'MoveUnitPath', unit: right.id, to: c, path: [m, c] }];
     expect(previewRoute(viewFromFixture(s, 0), r, c, orders, right.id).risk).toMatchObject({ hex: m, stays: true });
+  });
+});
+
+describe('previewRoute: following a friend sure to clear its tile (#892)', () => {
+  const a = fromOffset(8, 5);
+  const ring = (d: number) => neighbors(a)[((d % 6) + 6) % 6];
+  it.each([0, 1, 2, 3, 4, 5])('goes straight through only when the attack is sure (rotation %s)', (d) => {
+    const s = fixture();
+    const cav1 = spawnUnit(s, 0, 'Horseman', a, false), cav2 = spawnUnit(s, 0, 'Horseman', ring(d), false);
+    spawnUnit(s, 0, 'Spearman', ring(d + 1), false);
+    spawnUnit(s, 1, 'Archer', ring(d + 3), false);
+    spawnUnit(s, 1, 'Archer', ring(d + 2), false);
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    const orders: Order[] = [{ type: 'MoveUnit', unit: cav1.id, to: ring(d + 3) }];
+    const sure = previewRoute(view, cav2.pos, ring(d + 2), orders, cav2.id, { clears: () => true });
+    expect(sure.path).toEqual([a, ring(d + 2)]);
+    expect(sure.risk).toBeNull();
+    const unsure = previewRoute(view, cav2.pos, ring(d + 2), orders, cav2.id, { clears: () => false });
+    expect(unsure.path?.some((h) => h.q === a.q && h.r === a.r)).toBe(false);
+  });
+
+  it('suresToClear needs a certain kill with no loss, against a unit', () => {
+    const s = fixture();
+    const cav1 = spawnUnit(s, 0, 'Horseman', a, false);
+    spawnUnit(s, 1, 'Archer', ring(3), false);
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    const friend = view.units.find((u) => u.id === cav1.id)!;
+    const odds = (win: number, loss: number) => suresToClear(view, () => ({ win_chance: win, loss_chance: loss, ranged: false }) as never);
+    expect(odds(100, 0)(friend, ring(3))).toBe(true);
+    expect(odds(99, 0)(friend, ring(3))).toBe(false);
+    expect(odds(100, 1)(friend, ring(3))).toBe(false);
+    expect(odds(100, 0)(friend, ring(4))).toBe(false);
   });
 });

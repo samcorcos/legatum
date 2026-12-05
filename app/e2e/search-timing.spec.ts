@@ -38,7 +38,7 @@ for (const size of sizes) {
       await page.goto(level === 'Training' ? '/?client=wasm&training=1' : '/?client=wasm');
       await page.getByRole('button', { name: /^Single Player/ }).click();
       await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: size.map }).click();
-      for (let seat = size.seats + 1; seat <= 4; seat++) await page.getByLabel(`Seat ${seat} type`, { exact: true }).selectOption('closed');
+      for (let seat = 4; seat > size.seats; seat--) await page.getByRole('button', { name: `Remove seat ${seat}`, exact: true }).click();
       await page.getByRole('radiogroup', { name: 'AI level', exact: true })
         .getByRole('radio', { name: level === 'Hard' ? /^Hard/ : /^Training/ }).click();
       await setMapSeed(page, '7100003');

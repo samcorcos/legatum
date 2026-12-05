@@ -92,7 +92,7 @@ export function forecastHeadline(p: {
       : p.theyLose > p.youLose
         ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
         : `An even trade: you each lose ${p.youLose} health.`;
-  // Combat has no roll (rules 98): each chance is 0 or 100, so the outcome is certain.
+  // Combat has no roll (rules 99): each chance is 0 or 100, so the outcome is certain.
   if (p.loss >= 100 && p.win < 100) {
     // The loss line gives only what the target takes: an HP left would read as surviving.
     const lossDetail = p.youLose > p.theyLose ? `${target[0].toUpperCase()}${target.slice(1)} loses only ${p.theyLose} health.` : detail;

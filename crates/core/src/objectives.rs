@@ -345,7 +345,7 @@ pub fn scaled_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
 /// The single card drawn for an Age, identical for every empire in a game, with its index in
 /// `age_pool`. Empty for era 1 and for eras beyond the tree.
 ///
-/// No card repeats within a game (rules 98): each Age draws only among the card kinds no earlier
+/// No card repeats within a game (rules 99): each Age draws only among the card kinds no earlier
 /// Age of the game drew (`same_kind`: Patrons for Libraries and Patrons for Banks are one card to
 /// the player). There are seven kinds and eight Ages, so the pool can run empty: an Age whose
 /// kinds were all drawn starts the cycle again, leaving out only the previous Age's kind, so a

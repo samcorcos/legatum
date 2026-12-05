@@ -2393,7 +2393,7 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            // Combat is exact (rules 98): a captured city the visible enemy cannot take this
+            // Combat is exact (rules 99): a captured city the visible enemy cannot take this
             // turn is kept, whatever the power estimate below says.
             if self.hard_defense() && !self.defense_risk(city, None).falls {
                 continue;

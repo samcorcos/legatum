@@ -1,9 +1,9 @@
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
-import type { Hex, Order, PlayerView, UnitView } from './types';
+import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { RAILWAY_MOVES, ROAD_MOVES, chariotStepCost, itemName, tileMoveCost } from './data';
+import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, chariotStepCost, itemName, tileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 
@@ -313,6 +313,32 @@ export interface RouteOptions {
    * default so the AI's routing is unchanged.
    */
   avoidEnemyReach?: boolean;
+  /**
+   * Whether a friend's queued melee attack on an adjacent tile is sure to clear its own tile
+   * (`suresToClear`, core `movement::sure_to_clear`). Such a friend is planned as a free tile:
+   * the route goes straight through and steps in as it advances (issue 892). Without it every
+   * attacking friend stays put.
+   */
+  clears?: (friend: UnitView, target: Hex) => boolean;
+}
+
+/**
+ * Core `movement::sure_to_clear`, from the attack forecast: a melee attack on an enemy military
+ * unit (a city still at HP never counts) that kills it for certain and cannot lose. `forecast`
+ * is the game client's melee forecast for the viewer's unit.
+ */
+export function suresToClear(view: PlayerView, forecast: (unit: number, at: Hex) => BattleForecast | null) {
+  return (friend: UnitView, target: Hex): boolean => {
+    if (friend.owner !== view.me || !friend.military || !attacksInMelee(friend.kind) || distance(friend.pos, target) !== 1) return false;
+    if ((view.cities ?? []).some((c) => hexEq(c.pos, target) && c.hp > 0)) return false;
+    if (!(view.units ?? []).some((v) => hexEq(v.pos, target) && v.military && atWar(view, v.owner))) return false;
+    try {
+      const f = forecast(friend.id, target);
+      return !!f && !f.ranged && f.win_chance === 100 && f.loss_chance === 0;
+    } catch {
+      return false;
+    }
+  };
 }
 
 export function previewPath(view: PlayerView, from: Hex, to: Hex, orders: Order[] = [], unitId?: number, options?: RouteOptions): Hex[] | null {
@@ -377,6 +403,8 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     }
     const route = order?.type === 'MoveUnitPath' ? order.path : autoPath ?? (!order && u.path?.length ? u.path : find(u.pos, target, terrain));
     if (!route?.length || attacksInPlace(view, u, target)) {
+      // A friend sure to clear its tile is a free tile for this route (issue 892).
+      if (route?.length && options.clears?.(u, target)) continue;
       friends.set(index(u.pos), { unit: u, stays: true });
       continue;
     }

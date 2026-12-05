@@ -417,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_98_saves_round_trip_and_a_version_97_save_is_refused() {
+    fn rules_99_saves_round_trip_and_a_version_97_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -489,9 +489,10 @@ mod tests {
         // Rules 96: India's non-capital cities send their Gold before a Revenue Office; save
         // shape unchanged.
         // Rules 97: the coalition pact (an optional diplomacy field; older states read unchanged).
-        // Rules 98: fewer hidden draws (fixed ruin rewards, tile-contest line of succession,
+        // Rules 98: following a friend sure to clear its tile (#892); save shape unchanged.
+        // Rules 99: combat without dice and fewer hidden draws (fixed ruin rewards, tile-contest line of succession,
         // capture ties by strength, no repeated Age card); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 98);
+        assert_eq!(legatum_core::RULES_VERSION, 99);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

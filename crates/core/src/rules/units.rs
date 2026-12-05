@@ -1148,7 +1148,7 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
         _ => return,
     }
     // The reward is fixed per ruin at map generation: it depends only on the game seed and the
-    // ruin's tile, never on the turn or on which unit steps in (rules 98). It stays hidden.
+    // ruin's tile, never on the turn or on which unit steps in (rules 99). It stays hidden.
     let roll = ruin_roll(state.setup.seed, pos);
     let nearest_city = state
         .cities_of(owner)

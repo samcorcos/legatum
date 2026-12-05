@@ -130,7 +130,7 @@ ordinary runs allocate no decision records.
   this turn (not a garrison standing in an own city) are ordered shots first (expected damage,
   then id), then charges (forecast with the shots queued, `melee_forecast`); every prefix of up to
   six attackers is priced: kill chance is the exact distribution of the summed per-roll damage
-  (`kill_chance`, integer counts over the roll range, a single value since rules 98) against the target's HP less shots already
+  (`kill_chance`, integer counts over the roll range, a single value since rules 99) against the target's HP less shots already
   ordered; prize = kill chance x (target cost + `enemy_threat` HP x our army's mean cost / 100) x
   `focus_fire`% + the surviving share of damage at half value; price = each charger's forecast
   damage (counterattack split among the plan's chargers, `queued_split_forecast`, plus city fire)
