@@ -138,4 +138,7 @@ h3.sidebar-section-link { margin: 0 0 5px; }
 .right-sidebar .siege-card .siege-foot { position: static; flex-wrap: wrap; }
 .right-sidebar .siege-go { min-height: 28px; font-size: 11px; }
 /* "+N more empires": the race list scrolls inside the column, so a sliced row says how many are out of view. */
-.right-sidebar .sidebar-more { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: center; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-top: 1px solid var(--rule-2); background: var(--panel); color: var(--accent); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+.right-sidebar .sidebar-scroll { --sidebar-more-h: 26px; }
+/* The bar covers the foot of the list, so a row or button scrolled into view (Tab, a queued order's focus) stops above it. */
+.right-sidebar .sidebar-scroll:has(> .sidebar-more) { scroll-padding-bottom: var(--sidebar-more-h); }
+.right-sidebar .sidebar-more { position: sticky; bottom: 0; z-index: 2; box-sizing: border-box; min-height: var(--sidebar-more-h); display: flex; justify-content: center; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-top: 1px solid var(--rule-2); background: var(--panel); color: var(--accent); font: 600 12px/1.2 var(--sans); cursor: pointer; }
