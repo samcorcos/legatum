@@ -87,6 +87,9 @@ describe('rivalWin', () => {
     expect(b.rows[1][0]).toMatch(/^The .+: 600, 12 tiles away, counts 50%$/);
     expect(b.rows[2][0]).toMatch(/^The .+: 400, can't declare War on them yet$/);
     expect([b.total, b.need]).toEqual([820, 1160]);
+    // Shown to the target, the same row speaks of you.
+    const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, distance: 5, reach: 100, counted: false, points: 0 }] })!;
+    expect(mine.rows[0][0]).toMatch(/can't declare War on you yet$/);
   });
 
   it('states the coalition pact in one line: members and army points near the leader, or that it is at War', () => {
