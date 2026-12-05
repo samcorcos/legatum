@@ -1,3 +1,0 @@
-# Lumber Mills drawn as a yard in the map's forest
-
-The Lumber Mill painting carries its own ring of dark conifers, which clashed with the map's broadleaf forest once the forest art was upgraded. A standing mill now draws only the central yard (a flatter elliptical feather, `improvementArt.ts::MILL_YARD`), and the map's own trees do the rest: `forest.ts::millFelling` clears the glade, thins the edge into stumps and fells a lane towards each neighbouring mill, while `terrain.ts::drawForest` lays a bare-earth wash and a cart track under them. Stumps must stay small, sparse and desaturated: at first pass (larger, warmer, ~45% of edge trees) they read as red polka dots under the territory tint.

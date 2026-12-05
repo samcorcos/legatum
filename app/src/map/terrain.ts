@@ -15,7 +15,7 @@ import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
-import { buildForest, drawStump, drawTree, millFelling, rockTexture, treesReady, type Forest } from './forest';
+import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -267,13 +267,14 @@ const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_FARM, 'farm'],
   [IMP_IRRIGATED, 'irrigated-farm'],
   [IMP_PASTURE, 'pasture'],
+  [IMP_LUMBER, 'lumber-mill'],
 ];
 
 /**
  * How strongly each painted improvement ground shows. Farms have no painted disc on top
  * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
- * that still feathers into the open land and merges across neighbouring farm hexes.
- * Pastures keep their disc and the quieter ground beneath it.
+ * that still feathers into the open land and merges across neighbouring farm hexes. Lumber Mills work the same
+ * way: an aerial managed forest in place of the wood's own trees. Pastures keep their disc and the quieter ground beneath it.
  */
 export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
@@ -2128,6 +2129,11 @@ export class TerrainCache {
     }
   }
 
+  /** A standing Lumber Mill whose managed-forest ground is painted at this level: its own trees give way to it. */
+  private millGround(tile: number): boolean {
+    return this.impGround[tile] === IMP_LUMBER && bakesFields(this.chunkZoom) && !!improvementGroundTexture('lumber-mill');
+  }
+
   /** Painted trees anchored on the chunk's tiles, back to front. */
   private drawForest(g: Ctx2D, forest: Forest, tiles: number[], s: number, far: boolean) {
     const picked: number[] = [];
@@ -2141,59 +2147,11 @@ export class TerrainCache {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    const lanes = new Map<number, [number, number][]>();
-    const lanesOf = (i: number) => {
-      let l = lanes.get(i);
-      if (l) return l;
-      l = [];
-      for (let e = 0; e < 6; e++) {
-        const j = neighborIndex(i, e, this.w, this.h);
-        if (j < 0 || this.impGround[j] !== IMP_LUMBER) continue;
-        const ux = centerX(j, this.w) - centerX(i, this.w), uy = centerY(j, this.w) - centerY(i, this.w);
-        const n = Math.hypot(ux, uy) || 1;
-        l.push([ux / n, uy / n]);
-      }
-      lanes.set(i, l);
-      return l;
-    };
-    // Worked ground under each mill's glade and along its felling lanes: bare earth, not open meadow.
-    if (!far) {
-      for (const i of tiles) {
-        if (this.impGround[i] !== IMP_LUMBER) continue;
-        const cx = centerX(i, this.w), cy = centerY(i, this.w);
-        g.globalAlpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
-        const earth = g.createRadialGradient(cx, cy, HEX_SIZE * 0.2, cx, cy, HEX_SIZE * 0.62);
-        earth.addColorStop(0, 'rgba(150, 126, 92, 0.56)');
-        earth.addColorStop(1, 'rgba(150, 126, 92, 0)');
-        g.fillStyle = earth;
-        g.beginPath();
-        g.arc(cx, cy, HEX_SIZE * 0.62, 0, Math.PI * 2);
-        g.fill();
-        g.strokeStyle = 'rgba(140, 116, 82, 0.4)';
-        g.lineWidth = HEX_SIZE * 0.08;
-        g.lineCap = 'round';
-        for (const [ux, uy] of lanesOf(i)) {
-          // To the shared edge only: the neighbour draws its half, so the track meets in the middle.
-          const reach = HEX_SIZE * 0.87;
-          g.beginPath();
-          g.moveTo(cx + ux * HEX_SIZE * 0.3, cy + uy * HEX_SIZE * 0.3);
-          g.quadraticCurveTo(cx + ux * reach * 0.65 - uy * HEX_SIZE * 0.06, cy + uy * reach * 0.65 + ux * HEX_SIZE * 0.06, cx + ux * reach, cy + uy * reach);
-          g.stroke();
-        }
-      }
-    }
     for (const k of picked) {
       const tr = forest.trees[k];
-      const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
-      if (this.impGround[tr.tile] === IMP_LUMBER) {
-        const cut = millFelling(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), tr.tile, lanesOf(tr.tile), rnd(k, tr.tile, 311));
-        if (cut === 'clear') continue;
-        if (cut === 'stump') {
-          if (!far) drawStump(g, tr, alpha);
-          continue;
-        }
-      }
-      drawTree(g, tr, s, far, alpha);
+      // A Lumber Mill's hex is managed forest seen from above (its painted ground), not standing wood.
+      if (this.millGround(tr.tile)) continue;
+      drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
     }
     g.restore();
   }
@@ -2218,9 +2176,7 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
       const e = plan.elems[k];
-      // The organic modifier opens the same glade, without the thinned edge or lanes.
-      if (e.kind === 'Forest' && this.impGround[e.tile] === IMP_LUMBER
-        && millFelling(e.x - centerX(e.tile, this.w), e.y - centerY(e.tile, this.w), e.tile, [], 1) !== 'stand') continue;
+      if (e.kind === 'Forest' && this.millGround(e.tile)) continue;
       const t = this.tiles[e.tile];
       drawOrganicSprite(g, e.kind, e.sprite, far, e.x, e.y, side * e.scale, s, (t.visible ? 1 : S.fog.glyph) * this.artFade);
     }

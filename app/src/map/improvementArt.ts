@@ -60,17 +60,9 @@ function featherProfile(stem: string): [number, number] | null {
   }
 }
 
-/**
- * A standing Lumber Mill shows only its yard (sawmill, log stacks, mill pond): the ring of painted conifers
- * round it is cut away, so the mill sits in a clearing of the map's own forest (`terrain.ts` opens the glade).
- * Flatter than the disc feather, matching the yard's oblique footprint: [inner, outer, vertical squash].
- */
-export const MILL_YARD: readonly [number, number, number] = [0.4, 0.6, 0.62];
-
-function getFeatheredSprite(key: string, stem: string, img: HTMLImageElement, yard = false): HTMLImageElement | HTMLCanvasElement {
-  const prof = yard ? ([MILL_YARD[0], MILL_YARD[1]] as [number, number]) : featherProfile(stem);
+function getFeatheredSprite(key: string, stem: string, img: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  const prof = featherProfile(stem);
   if (!prof || typeof document === 'undefined') return img;
-  if (yard) key = `${key}:yard`;
   const cached = feathered.get(key);
   if (cached) return cached;
   const w = img.naturalWidth, h = img.naturalHeight;
@@ -83,7 +75,7 @@ function getFeatheredSprite(key: string, stem: string, img: HTMLImageElement, ya
   g.drawImage(img, 0, 0);
   g.globalCompositeOperation = 'destination-in';
   const cx = w * 0.5, cy = h * 0.5;
-  const rx = w * 0.5, ry = h * (yard ? 0.5 * MILL_YARD[2] : 0.46);
+  const rx = w * 0.5, ry = h * 0.46;
   g.save();
   g.translate(cx, cy);
   g.scale(rx, ry);
@@ -107,19 +99,17 @@ export function onImprovementArtLoad(cb: () => void): () => void {
 }
 
 /**
- * Farms read from their painted fields alone (the TerrainCache farm ground, which runs on across
- * neighbouring farm hexes), so a standing Farm draws no disc. A pillaged Farm loses its fields
- * and keeps the disc, so the scorch mark still has something to sit on; so does a Farm whose field
- * texture has not loaded.
+ * Farms and Lumber Mills read from the land alone, as from the air: the TerrainCache paints farm fields, or a
+ * managed forest of stands, clear-cuts and plantings, running on across neighbouring hexes of the same kind,
+ * so a standing one draws no disc. A pillaged one loses that ground and keeps the disc, so the scorch mark
+ * still has something to sit on; so does one whose ground texture has not loaded.
  */
 export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = false): boolean {
-  // Until (or unless) the fields' texture has loaded the terrain cannot paint them, so the disc stays.
-  return kind === 'Farm' && !pillaged && !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
-}
-
-/** A standing Lumber Mill draws its yard alone in the forest glade; a pillaged one keeps its full disc. */
-export function millYard(kind: ImprovementKind, pillaged: boolean): boolean {
-  return kind === 'LumberMill' && !pillaged;
+  // Until (or unless) the ground's texture has loaded the terrain cannot paint it, so the disc stays.
+  if (pillaged) return false;
+  if (kind === 'Farm') return !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
+  if (kind === 'LumberMill') return !!improvementGroundTexture('lumber-mill');
+  return false;
 }
 
 /** True when a painted PNG exists for this improvement kind (both resource and bare-terrain tiles use it). */
@@ -132,10 +122,10 @@ export function missingImprovementArt(): string[] {
     .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 
-function improvementImage(stem: string, deviceWidth: number, yard = false): HTMLImageElement | HTMLCanvasElement | null {
+function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | HTMLCanvasElement | null {
   const key = deviceWidth <= 80 ? `${stem}-64` : deviceWidth <= 128 ? `${stem}-128` : stem;
   const hit = images.get(key);
-  if (hit) return hit.complete && hit.naturalWidth > 0 ? getFeatheredSprite(key, stem, hit, yard) : null;
+  if (hit) return hit.complete && hit.naturalWidth > 0 ? getFeatheredSprite(key, stem, hit) : null;
   const url = urls.get(key);
   if (!url || typeof Image === 'undefined') return null;
   const img = new Image();
@@ -337,7 +327,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const stem = improvementStem(imp.kind, !!imp.upgraded);
     // Drawn at the towns' world scale (worldScale.json), so its sheds and fields match the houses beside it.
     const full = size * improvementWorldScale(stem);
-    const img = improvementImage(stem, full * dpr, millYard(imp.kind, !!imp.pillaged));
+    const img = improvementImage(stem, full * dpr);
     if (!img) continue;
     const layout = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
     if (!layout) continue;
