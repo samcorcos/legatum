@@ -1,0 +1,6 @@
+# Pact members already at War striking a holding target does not break more holds (2026-12-05)
+
+- #901 item 5 asked whether a hold launch should add pressure from pact members already at War with the target (the Hold trigger only adds declarations for members at Peace). Opt-in Hard gene `coalition_pact_hold` (default 0, `runaway.rs::pact_hold_enemy`): such a member strikes the holder like a `runaway_coalition` bit 16 coalition war (no army-away test, all-in radius, no wariness draw).
+- Paired all-Hard runs, 440 public seeds (77000) and 440 held-out seeds (91000), 8 players, all factions: holds broken 191 off, 193 on of about 733 (public) and 156 off, 153 on of about 690 (held-out). Every 95% paired interval contains zero, for holds, length, wars and captures. About 80 of 440 pairs differ at all. The gene stays 0.
+- Hypothesis, not measured: a member at War is already fighting the holder, and the strike aims at the weakest reachable city, not the city whose loss would take the holder below its target. A candidate that aims at the Victory Points is the next thing to try.
+- Not the designer-seat gate (#901 item 6): that needs the recorded games. Full write-up and replay: `docs/sim-results/ai-quality/coalition-pact-hold/README.md`.

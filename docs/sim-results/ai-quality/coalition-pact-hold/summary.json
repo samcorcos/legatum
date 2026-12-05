@@ -1,0 +1,166 @@
+{
+ "heldout": {
+  "break_rate_off": 0.2245,
+  "break_rate_on": 0.224,
+  "different_winner": 14,
+  "first_seed": 91000,
+  "games": 440,
+  "measures": {
+   "City captures": {
+    "ci95": [
+     -0.1386,
+     0.0205
+    ],
+    "diff_per_game": -0.0568,
+    "off": 8256,
+    "on": 8231
+   },
+   "Empires eliminated": {
+    "ci95": [
+     -0.0364,
+     0.0114
+    ],
+    "diff_per_game": -0.0114,
+    "off": 853,
+    "on": 848
+   },
+   "First hold broken": {
+    "ci95": [
+     -0.0136,
+     0.0045
+    ],
+    "diff_per_game": -0.0045,
+    "off": 85,
+    "on": 83
+   },
+   "Game length (turns)": {
+    "ci95": [
+     -0.5841,
+     0.3659
+    ],
+    "diff_per_game": -0.1023,
+    "off": 95879,
+    "on": 95834
+   },
+   "Holds broken": {
+    "ci95": [
+     -0.0455,
+     0.0364
+    ],
+    "diff_per_game": -0.0068,
+    "off": 156,
+    "on": 153
+   },
+   "Holds completed": {
+    "ci95": [
+     0.0,
+     0.0068
+    ],
+    "diff_per_game": 0.0023,
+    "off": 447,
+    "on": 448
+   },
+   "Holds started": {
+    "ci95": [
+     -0.0727,
+     0.0182
+    ],
+    "diff_per_game": -0.0273,
+    "off": 695,
+    "on": 683
+   },
+   "War starts": {
+    "ci95": [
+     -0.0795,
+     0.0409
+    ],
+    "diff_per_game": -0.0182,
+    "off": 7314,
+    "on": 7306
+   }
+  },
+  "pairs_that_differ": 78
+ },
+ "public": {
+  "break_rate_off": 0.2602,
+  "break_rate_on": 0.2637,
+  "different_winner": 15,
+  "first_seed": 77000,
+  "games": 440,
+  "measures": {
+   "City captures": {
+    "ci95": [
+     -0.1341,
+     0.1227
+    ],
+    "diff_per_game": -0.0045,
+    "off": 8299,
+    "on": 8297
+   },
+   "Empires eliminated": {
+    "ci95": [
+     -0.0318,
+     0.0091
+    ],
+    "diff_per_game": -0.0114,
+    "off": 878,
+    "on": 873
+   },
+   "First hold broken": {
+    "ci95": [
+     -0.0114,
+     0.0068
+    ],
+    "diff_per_game": -0.0023,
+    "off": 110,
+    "on": 109
+   },
+   "Game length (turns)": {
+    "ci95": [
+     -0.6568,
+     0.9136
+    ],
+    "diff_per_game": 0.1318,
+    "off": 96766,
+    "on": 96824
+   },
+   "Holds broken": {
+    "ci95": [
+     -0.0273,
+     0.0409
+    ],
+    "diff_per_game": 0.0045,
+    "off": 191,
+    "on": 193
+   },
+   "Holds completed": {
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "diff_per_game": 0.0,
+    "off": 444,
+    "on": 444
+   },
+   "Holds started": {
+    "ci95": [
+     -0.0523,
+     0.0477
+    ],
+    "diff_per_game": -0.0045,
+    "off": 734,
+    "on": 732
+   },
+   "War starts": {
+    "ci95": [
+     -0.0545,
+     0.1068
+    ],
+    "diff_per_game": 0.0227,
+    "off": 7279,
+    "on": 7289
+   }
+  },
+  "pairs_that_differ": 81
+ }
+}

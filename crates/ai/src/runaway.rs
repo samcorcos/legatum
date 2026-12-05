@@ -1014,6 +1014,25 @@ impl Planner<'_> {
             })
     }
 
+    /// Gene `coalition_pact_hold` (#901 item 5): the coalition pact's target, while it holds its
+    /// victory target, the pact has launched, and we are a member at War with it. The Hold
+    /// trigger adds declarations only for members at Peace; this makes a member already at War
+    /// strike too. Public information only (the pact, the race panel's hold).
+    fn pact_hold_enemy(&self) -> Option<TeamId> {
+        if self.difficulty != AiDifficulty::Hard || self.decisions.coalition_pact_hold == 0 {
+            return None;
+        }
+        let v = self.view();
+        let pact = v.diplomacy.pact.as_ref()?;
+        (pact.launched.is_some()
+            && pact.members.contains(&v.team)
+            && v.teams_at_war(v.team, pact.target)
+            && v.standings
+                .iter()
+                .any(|s| s.team == pact.target && s.victory_hold.is_some()))
+        .then_some(pact.target)
+    }
+
     /// Gene `capital_coalition`: whoever takes an empire's capital makes its neighbours declare.
     /// Public information only: the captured capital on the map and the captor's recent
     /// public captures.
@@ -1082,7 +1101,10 @@ impl Planner<'_> {
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
     /// away from its cities. Called before the operation review, so the roster fills this turn.
     pub(crate) fn start_second_front(&mut self) {
-        if !(self.runaway_gene(2) || self.runaway_gene(8) || self.runaway_gene(16))
+        if !(self.runaway_gene(2)
+            || self.runaway_gene(8)
+            || self.runaway_gene(16)
+            || self.pact_hold_enemy().is_some())
             || self.opening.is_some()
         {
             return;
@@ -1117,7 +1139,7 @@ impl Planner<'_> {
 
     /// How far from the target own units join the strike.
     pub(crate) fn front_radius(&self) -> i32 {
-        if self.runaway_gene(8) || self.runaway_gene(16) {
+        if self.runaway_gene(8) || self.runaway_gene(16) || self.pact_hold_enemy().is_some() {
             ALL_IN_RADIUS
         } else {
             FRONT_RADIUS
@@ -1142,11 +1164,18 @@ impl Planner<'_> {
     pub(crate) fn second_front_why(&self) -> Result<(TeamId, CityId), &'static str> {
         let runaway = self.runaway();
         let coalition = self.coalition_enemy();
-        let leaders = runaway
+        let pact_hold = self.pact_hold_enemy();
+        let mut leaders = runaway
             .as_ref()
             .map(|r| r.members.clone())
             .or_else(|| coalition.map(|t| vec![t]))
-            .ok_or("no runaway")?;
+            .unwrap_or_default();
+        if let Some(t) = pact_hold.filter(|t| !leaders.contains(t)) {
+            leaders.push(t);
+        }
+        if leaders.is_empty() {
+            return Err("no runaway");
+        }
         let mut last = "no weak city in reach";
         for leader in leaders {
             match self.second_front_against(leader, runaway.as_ref(), coalition) {
@@ -1168,7 +1197,10 @@ impl Planner<'_> {
         // Strikes that need no army away: a hollow or counting-down runaway (bit 8), or any
         // empire a coalition is at war with (bit 16: no token wars, all in at once).
         let all_in = coalition == Some(leader);
+        // A pact member at War with a target that holds its victory target strikes the same way
+        // (gene `coalition_pact_hold`).
         let hollow_strike = all_in
+            || self.pact_hold_enemy() == Some(leader)
             || (self.runaway_gene(8)
                 && runaway.is_some_and(|r| {
                     r.hold
@@ -1971,5 +2003,57 @@ mod tests {
             legacy.second_front_target().map(|(_, c)| c),
             Some(CityId(2))
         );
+    }
+
+    #[test]
+    fn a_pact_member_at_war_strikes_a_holding_target() {
+        let mut v = runaway_view(true);
+        let (me, leader) = (v.team, v.team_of(ENEMY));
+        // Its army stands at home: no second front by the army-away test.
+        for u in v.units.iter_mut().filter(|u| u.owner == ENEMY) {
+            u.pos = off(13 + (u.id.0 as i32 % 2), 6 + (u.id.0 as i32 / 12));
+        }
+        for s in v.standings.iter_mut().filter(|s| s.team == leader) {
+            s.victory_hold = Some(legatum_core::view::VictoryHold {
+                turns_held: 1,
+                turns_needed: 10,
+            });
+        }
+        let pact =
+            |members: Vec<TeamId>, launched: Option<u32>| legatum_core::diplomacy::pact::PactView {
+                target: leader,
+                members,
+                launched,
+                strength: 0,
+                target_strength: 0,
+                launch_percent: 100,
+                join_blocked: None,
+                parts: Vec::new(),
+            };
+        let on = |v: &PlayerView| {
+            let mut p = planner(v, 0);
+            p.decisions.coalition_pact_hold = 1;
+            p.second_front_why()
+        };
+        // No pact, a pact we are not in, or one that has not launched: the shipped refusal.
+        assert_eq!(on(&v), Err("bit 2 off"));
+        v.diplomacy.pact = Some(pact(vec![v.team_of(THIRD)], Some(v.turn)));
+        assert_eq!(on(&v), Err("bit 2 off"));
+        v.diplomacy.pact = Some(pact(vec![me], None));
+        assert_eq!(on(&v), Err("bit 2 off"));
+        // A launched pact with us in it: the holder is a strike target with its army at home.
+        v.diplomacy.pact = Some(pact(vec![me], Some(v.turn)));
+        let why = on(&v);
+        assert_ne!(why, Err("bit 2 off"));
+        assert_ne!(why, Err("army not away"));
+        // Gene off: shipped behaviour.
+        assert_eq!(planner(&v, 0).second_front_why(), Err("bit 2 off"));
+        // Emptied of defenders, the strike picks its city; not once the hold has ended.
+        v.units.retain(|u| u.owner != ENEMY);
+        assert_eq!(on(&v), Ok((leader, CityId(2))));
+        for s in v.standings.iter_mut() {
+            s.victory_hold = None;
+        }
+        assert_eq!(on(&v), Err("bit 2 off"));
     }
 }
