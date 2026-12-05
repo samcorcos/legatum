@@ -142,7 +142,7 @@ pub struct SwarmLoss {
 
 /// The turn report. Every outcome of resolution is an event, with the numbers that decided it.
 /// The rule that decided a same-turn contest for one tile between two empires' `BuyTile`
-/// orders (rules 99), from the first that differs: the closer city, the larger, the older, the
+/// orders (rules 100), from the first that differs: the closer city, the larger, the older, the
 /// one paying more Gold, and only then a seeded draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TileContestRule {
@@ -588,7 +588,7 @@ pub enum Event {
         gold: i32,
     },
     /// A city's `BuyTile` lost a same-turn contest for the tile: `winner_city` (another
-    /// empire's) bought it, decided by `rule`. The loser spends no Gold (rules 99).
+    /// empire's) bought it, decided by `rule`. The loser spends no Gold (rules 100).
     TileBuyLost {
         city: CityId,
         owner: PlayerId,
@@ -781,6 +781,15 @@ pub enum Event {
         city: CityId,
         owner: PlayerId,
         direction: String,
+    },
+    /// Barbarians broke into a capital and looted it (`rules::barbarians::loot_city`): its owner
+    /// lost `gold` from the treasury and `population_lost` population; the city still stands.
+    CityLooted {
+        city: CityId,
+        owner: PlayerId,
+        at: Hex,
+        gold: i32,
+        population_lost: i32,
     },
     /// A camp is gone: a military unit entered it (`by`, `unit`, `gold` reward) or an empire's
     /// borders grew over it (`by` is the tile owner, no unit and no Gold).

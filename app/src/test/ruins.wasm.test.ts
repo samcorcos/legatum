@@ -72,7 +72,7 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
 
 it.skipIf(!available)('matches WASM when Peace borders block every Scout gift tile', () => {
   const s = explorationFixture();
-  // Seed 15 fixes a free Scout in this ruin (rewards are set per ruin by the seed, rules 99).
+  // Seed 15 fixes a free Scout in this ruin (rewards are set per ruin by the seed, rules 100).
   s.setup.seed = '15'; s.terrain.fill('Plains'); s.ruin.fill(0);
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
   const at = fromOffset(4, 4);

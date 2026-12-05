@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn kill_chance_counts_every_attack() {
-        // Combat has no roll (rules 99): each attack deals one damage value.
+        // Combat has no roll (rules 100): each attack deals one damage value.
         let sure = vec![vec![50]];
         assert_eq!(kill_chance(50, &sure), 10_000);
         assert_eq!(kill_chance(51, &sure), 0);

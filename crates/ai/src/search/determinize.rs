@@ -731,6 +731,7 @@ pub(crate) fn determinize_with(
                 next_raid_turn: view.turn,
                 next_spawn_turn: view.turn + 10,
                 rite: None,
+                plunder: 0,
             });
         }
         barb.next_camp_id = barb.camps.len() as u32;

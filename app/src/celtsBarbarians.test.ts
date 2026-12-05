@@ -38,9 +38,19 @@ describe('barbarians are hostile to the Celts but no threat to them', () => {
 });
 
 describe('alarms and danger marks', () => {
-  it.each(CELTS)('%s: a barbarian beside a city is never a siege alarm (barbarians never strike cities)', async (faction) => {
+  it.each(CELTS)('%s: a barbarian beside a city is a siege alarm only for non-Celts (raiders strike cities)', async (faction, counts) => {
     const { v } = await scene(faction);
+    expect(citiesUnderAttack(v, null).length > 0).toBe(counts);
+  });
+
+  it('a barbarian beside a city whose Walls can fire raises no alarm; at 0 health it does, and names the burn', async () => {
+    const { v, city } = await scene('Switzerland');
+    Object.assign(city, { walls_hp: 100, walls_max_hp: 100 });
     expect(citiesUnderAttack(v, null)).toEqual([]);
+    Object.assign(city, { hp: 0, is_capital: false, original_capital: false });
+    addUnit(v, 0, 'Spearman', HOME);
+    const [alarm] = citiesUnderAttack(v, null);
+    expect(alarm.forecast.detail).toMatch(/must fall before barbarians burn it\./);
   });
 
   it.each(CELTS)('%s: a barbarian only counts in the enemy reach for non-Celts', async (faction, counts) => {

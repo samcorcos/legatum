@@ -1386,6 +1386,7 @@ export type Event =
   | { type: 'TileBought'; city: CityId; owner: PlayerId; tile: Hex; gold: number }
   /** A same-turn purchase of this tile lost to another empire's city, decided by `rule`; no Gold was spent. */
   | { type: 'TileBuyLost'; city: CityId; owner: PlayerId; tile: Hex; winner: PlayerId; winner_city: CityId; rule: TileContestRule }
+  | { type: 'CityLooted'; city: CityId; owner: PlayerId; at: Hex; gold: number; population_lost: number }
   | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }

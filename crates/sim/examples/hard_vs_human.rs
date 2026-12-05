@@ -1943,7 +1943,8 @@ mod tests {
         // cities at T62 and moves the elimination win to T180.
         // Following a friend sure to clear its tile (rules 98, #892) leaves four cities at T62 and
         // no win on this tape.
-        // Combat without dice (rules 99) leaves two cities at T50, three at T62 and no win.
+        // Barbarians with goals (rules 99) give four cities at T50 and three at T62, no win.
+        // Combat without dice (rules 100) leaves two cities at T50.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1997,7 +1998,8 @@ mod tests {
         // elimination win at T188.
         // A unit bought this turn backing up its garrisoned city (rules 95) leaves the seat 0 VP
         // at T100 and no win.
-        // Combat without dice (rules 99) leaves three cities at T62.
+        // Barbarians with goals (rules 99) give the seat two VP at T100 and no win.
+        // Combat without dice (rules 100) leaves three cities at T62 and no VP at T100.
         assert_eq!(
             first_map_game(false),
             json!({

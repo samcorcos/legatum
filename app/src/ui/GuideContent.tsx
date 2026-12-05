@@ -123,9 +123,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Camps appear in the fog from turn {RULES.firstCampTurn}, away from cities and units, as in Civilization VI. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them.</p>
       <p>Barbarian camps get stronger units as the game goes on, from Spearmen and Archers up to Modern-era units. Camps field a unit once half the empires still in the game know its technology. Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.</p>
       <ul>
-        <li><b>Stop raids:</b> kill the scout before it gets home. A scout that saw a city and reaches its camp sends three raiders to prowl around that city, attacking units in the open and capturing Settlers.</li>
+        <li><b>Stop raids:</b> kill the scout before it gets home. A scout that saw a city and reaches its camp sends three raiders at that city.</li>
+        <li><b>Raiders want Gold.</b> They capture Settlers, attack units in the open, and pillage your improvements. Each pillage carries Gold back to their camp.</li>
+        <li><b>Raiders attack cities without Walls.</b> A city they break into is burned. A capital is looted instead: you lose up to <Amount n={RULES.barbarians.lootGoldPerPop} unit="Gold" /> per population and 1 population. Barbarians then leave it alone for {RULES.barbarians.lootRespite} turns. Raiders keep away from walled cities and pillage what they can reach.</li>
+        <li><b>Camps spend Gold on more raiders,</b> up to {RULES.barbarians.armyCap} at once.</li>
+        <li><b>Wounded barbarians retreat</b> to their camp when below {RULES.barbarians.retreatHp} health. They heal only beside their camp, or by pillaging a Farm or Pasture.</li>
         <li><b>Clear a camp:</b> beat the guard, then move any military unit onto the camp for <Amount n={RULES.campClearGold} unit="Gold" />. Settlers held there are freed. Borders that grow over a camp disperse it with no reward.</li>
-        <li><b>Unlike Civilization VI,</b> barbarians never assault or take cities, and they never heal.</li>
         <li><b>The Celts</b> are the one empire barbarians never attack: they leave Celtic units, cities and Settlers alone, and never raid a Celtic city.</li>
       </ul>
       <p>Some games saved earlier have barbarians off. In those, the Celtic goal Raise the Warbands still raises camps. Borders never disperse those camps, and Celtic players get no Gold for clearing them.</p>

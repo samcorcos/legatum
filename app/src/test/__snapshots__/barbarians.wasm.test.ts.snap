@@ -514,6 +514,19 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
   },
   {
     "from": {
+      "q": 4,
+      "r": 3,
+    },
+    "owner": 255,
+    "to": {
+      "q": 3,
+      "r": 3,
+    },
+    "type": "UnitMoved",
+    "unit": 6,
+  },
+  {
+    "from": {
       "q": 7,
       "r": 3,
     },
@@ -524,6 +537,54 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
     },
     "type": "UnitMoved",
     "unit": 7,
+  },
+  {
+    "at": {
+      "q": 2,
+      "r": 3,
+    },
+    "attacker": 6,
+    "attacker_at": {
+      "q": 3,
+      "r": 3,
+    },
+    "attacker_hp_after": 75,
+    "attacker_owner": 255,
+    "attacker_roll": 105,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+      ],
+      "total": 20,
+    },
+    "damage_to_attacker": 25,
+    "damage_to_defender": 39,
+    "defender": {
+      "city": 1,
+      "kind": "City",
+      "owner": 0,
+    },
+    "defender_hp_after": 161,
+    "defender_roll": 107,
+    "defender_strength": {
+      "parts": [
+        [
+          "City",
+          10,
+        ],
+        [
+          "Population",
+          4,
+        ],
+      ],
+      "total": 14,
+    },
+    "meeting": false,
+    "ranged": false,
+    "type": "Battle",
   },
   {
     "from": {
@@ -557,12 +618,12 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 100,
+      "hp": 75,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
       "pos": {
-        "q": 4,
+        "q": 3,
         "r": 3,
       },
     },
@@ -627,6 +688,62 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
 exports[`WASM barbarian behavior > a scout that sees a city and gets home launches a raid that musters three raiders 39`] = `
 [
   {
+    "at": {
+      "q": 2,
+      "r": 3,
+    },
+    "attacker": 6,
+    "attacker_at": {
+      "q": 3,
+      "r": 3,
+    },
+    "attacker_hp_after": 47,
+    "attacker_owner": 255,
+    "attacker_roll": 106,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+        [
+          "Wounded",
+          -2,
+        ],
+      ],
+      "total": 18,
+    },
+    "damage_to_attacker": 28,
+    "damage_to_defender": 39,
+    "defender": {
+      "city": 1,
+      "kind": "City",
+      "owner": 0,
+    },
+    "defender_hp_after": 122,
+    "defender_roll": 114,
+    "defender_strength": {
+      "parts": [
+        [
+          "City",
+          10,
+        ],
+        [
+          "Population",
+          4,
+        ],
+        [
+          "Wounded",
+          -1,
+        ],
+      ],
+      "total": 13,
+    },
+    "meeting": false,
+    "ranged": false,
+    "type": "Battle",
+  },
+  {
     "from": {
       "q": 14,
       "r": 2,
@@ -646,8 +763,8 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
     },
     "owner": 255,
     "to": {
-      "q": 3,
-      "r": 4,
+      "q": 4,
+      "r": 3,
     },
     "type": "UnitMoved",
     "unit": 7,
@@ -697,12 +814,12 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 100,
+      "hp": 47,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
       "pos": {
-        "q": 4,
+        "q": 3,
         "r": 3,
       },
     },
@@ -712,8 +829,8 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "kind": "Archer",
       "owner": 255,
       "pos": {
-        "q": 3,
-        "r": 4,
+        "q": 4,
+        "r": 3,
       },
     },
   ],
@@ -767,6 +884,58 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
 exports[`WASM barbarian behavior > a scout that sees a city and gets home launches a raid that musters three raiders 46`] = `
 [
   {
+    "at": {
+      "q": 2,
+      "r": 3,
+    },
+    "attacker": 7,
+    "attacker_at": {
+      "q": 4,
+      "r": 3,
+    },
+    "attacker_hp_after": 100,
+    "attacker_owner": 255,
+    "attacker_roll": 119,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Archer (ranged)",
+          15,
+        ],
+      ],
+      "total": 15,
+    },
+    "damage_to_attacker": 0,
+    "damage_to_defender": 41,
+    "defender": {
+      "city": 1,
+      "kind": "City",
+      "owner": 0,
+    },
+    "defender_hp_after": 81,
+    "defender_roll": 0,
+    "defender_strength": {
+      "parts": [
+        [
+          "City",
+          10,
+        ],
+        [
+          "Population",
+          4,
+        ],
+        [
+          "Wounded",
+          -3,
+        ],
+      ],
+      "total": 11,
+    },
+    "meeting": false,
+    "ranged": true,
+    "type": "Battle",
+  },
+  {
     "from": {
       "q": 12,
       "r": 1,
@@ -778,6 +947,19 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
     },
     "type": "UnitMoved",
     "unit": 5,
+  },
+  {
+    "from": {
+      "q": 3,
+      "r": 3,
+    },
+    "owner": 255,
+    "to": {
+      "q": 3,
+      "r": 4,
+    },
+    "type": "UnitMoved",
+    "unit": 6,
   },
   {
     "from": {
@@ -824,13 +1006,13 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 100,
+      "hp": 47,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
       "pos": {
-        "q": 4,
-        "r": 3,
+        "q": 3,
+        "r": 4,
       },
     },
     {
@@ -839,8 +1021,8 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "kind": "Archer",
       "owner": 255,
       "pos": {
-        "q": 3,
-        "r": 4,
+        "q": 4,
+        "r": 3,
       },
     },
     {
@@ -903,6 +1085,58 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
 
 exports[`WASM barbarian behavior > a scout that sees a city and gets home launches a raid that musters three raiders 53`] = `
 [
+  {
+    "at": {
+      "q": 2,
+      "r": 3,
+    },
+    "attacker": 7,
+    "attacker_at": {
+      "q": 4,
+      "r": 3,
+    },
+    "attacker_hp_after": 100,
+    "attacker_owner": 255,
+    "attacker_roll": 100,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Archer (ranged)",
+          15,
+        ],
+      ],
+      "total": 15,
+    },
+    "damage_to_attacker": 0,
+    "damage_to_defender": 38,
+    "defender": {
+      "city": 1,
+      "kind": "City",
+      "owner": 0,
+    },
+    "defender_hp_after": 43,
+    "defender_roll": 0,
+    "defender_strength": {
+      "parts": [
+        [
+          "City",
+          10,
+        ],
+        [
+          "Population",
+          4,
+        ],
+        [
+          "Wounded",
+          -5,
+        ],
+      ],
+      "total": 9,
+    },
+    "meeting": false,
+    "ranged": true,
+    "type": "Battle",
+  },
   {
     "from": {
       "q": 12,
@@ -974,13 +1208,13 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 100,
+      "hp": 47,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
       "pos": {
-        "q": 4,
-        "r": 3,
+        "q": 3,
+        "r": 4,
       },
     },
     {
@@ -989,8 +1223,8 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "kind": "Archer",
       "owner": 255,
       "pos": {
-        "q": 3,
-        "r": 4,
+        "q": 4,
+        "r": 3,
       },
     },
     {

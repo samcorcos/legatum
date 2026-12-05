@@ -193,7 +193,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80)
         | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
-        | Some(97) | Some(98) => upgrade_value_from_50(v),
+        | Some(97) | Some(98) | Some(99) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -417,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_99_saves_round_trip_and_a_version_98_save_is_refused() {
+    fn rules_100_saves_round_trip_and_a_version_99_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -490,9 +490,11 @@ mod tests {
         // shape unchanged.
         // Rules 97: the coalition pact (an optional diplomacy field; older states read unchanged).
         // Rules 98: following a friend sure to clear its tile (#892); save shape unchanged.
-        // Rules 99: combat without dice and fewer hidden draws (fixed ruin rewards, tile-contest line of succession,
+        // Rules 99: barbarian goals (optional camp plunder, looted cities and uprisings; older
+        // states read unchanged).
+        // Rules 100: combat without dice and fewer hidden draws (fixed ruin rewards, tile-contest line of succession,
         // capture ties by strength, no repeated Age card); save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 99);
+        assert_eq!(legatum_core::RULES_VERSION, 100);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -515,7 +517,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":99"));
+        assert!(save.contains("\"save_version\":100"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -526,12 +528,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(98);
+        old["save_version"] = Value::from(99);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(98), current {}",
+                    "incompatible rules version: saved Some(99), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
