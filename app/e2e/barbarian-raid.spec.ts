@@ -40,7 +40,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // The game screen loads on the first injection; the second plays the turn over a drawn map.
     await inject(page);
     await expect(page.locator('[data-game-map]')).toBeVisible();
-    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: /Skip/ }).click();
+    await page.keyboard.press('Escape');
     await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('legatum.raidFilm.')) localStorage.removeItem(k); });
     await inject(page);
     const film = page.getByTestId('raid-film');
