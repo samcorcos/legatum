@@ -1414,6 +1414,7 @@ fn reported_after_a_fight(reason: &str) -> bool {
 }
 
 /// One round. Returns false when nobody had a step to declare.
+#[allow(clippy::too_many_arguments)]
 fn movement_round(
     state: &mut GameState,
     round: u64,
