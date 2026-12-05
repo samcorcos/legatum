@@ -11,7 +11,7 @@ import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
-import { ownerName } from '../barbarians';
+import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, UnitView } from '../types';
@@ -78,7 +78,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const city = closest?.city ?? eligible[0];
   const owner = closest?.unit.owner ?? v.players.find((p) => p.team === declaredTeam)?.id;
   if (owner == null) return null;
-  const people = empireOfPlayer(v, owner);
+  const people = isBarbarian(owner) ? 'Barbarians' : empireOfPlayer(v, owner);
   const count = enemies.filter((u) => v.players.find((p) => p.id === u.owner)?.team === v.players.find((p) => p.id === owner)?.team
     && distance(u.pos, city.pos) <= 6).length;
   const item = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
@@ -87,7 +87,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && !o.resource_blocker)?.item;
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${people} declared war`,
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
-      : `${people} has ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
+      : `${people} ${isBarbarian(owner) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
@@ -216,6 +216,7 @@ function strikers(v: PlayerView, city: CityView, range = 2) {
 function enemyCount(v: PlayerView, units: { owner: number }[]): string {
   const owners = [...new Set(units.map((u) => u.owner))];
   const n = units.length, noun = `military ${n === 1 ? 'unit' : 'units'}`;
+  if (owners.length === 1 && isBarbarian(owners[0])) return `Barbarians have ${n} ${noun}`;
   return owners.length === 1 ? `${empireOfPlayer(v, owners[0])} has ${n} ${noun}` : `${n} enemy ${noun} are`;
 }
 const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
