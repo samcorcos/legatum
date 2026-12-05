@@ -5,7 +5,7 @@ import { UnitIntro } from './UnitIntro';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { pendingAlarms, useGame, type TurnReport } from '../store';
+import { currentCampaign, pendingAlarms, useGame, type TurnReport } from '../store';
 import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
@@ -25,6 +25,7 @@ import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
+import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
@@ -94,6 +95,9 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
   const dialogOpen = useDialogOpen();
+  // Read once when the turn's report arrives: marking the film seen as it starts must not reshuffle the cards playing.
+  const me = view?.me;
+  const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(currentCampaign(), me), [report, me, reduced]);
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
@@ -110,9 +114,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       return planMoments(again ? [again] : []);
     }
     const told = new Set(report?.alarms?.[seat]?.flatMap((a) => a.events) ?? []);
+    // The raid film plays once per game, and never with motion or animations off (the city's card still follows).
+    const film = (m: Moment) => !m.raid || raidFilmOk;
     return planMoments((report && view && !view.finished
-      ? report.moments?.[seat] ?? momentsForTurn(report.events[seat] ?? [], view.me, null, view) : []).filter((m) => !told.has(m.eventIndex)));
-  }, [report, seat, view, reopened, reopenedEra]);
+      ? report.moments?.[seat] ?? momentsForTurn(report.events[seat] ?? [], view.me, null, view) : []).filter((m) => !told.has(m.eventIndex) && film(m)));
+  }, [report, seat, view, reopened, reopenedEra, raidFilmOk]);
   const [play, setPlay] = useState<{ report: TurnReport | null; seat: number; client: typeof client; index: number; started: number; released: boolean } | null>(null);
   useEffect(() => {
     // A reopened card is asked for, so it never holds the report back.
@@ -246,6 +252,7 @@ export function MomentLane() {
       {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
+      {card?.raid && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
       {card && (!heldMoment(card) || (card.wonder && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder ? 'moment-world-wonder' : ''}`} role={card.wonder ? 'dialog' : undefined} aria-modal={card.wonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>

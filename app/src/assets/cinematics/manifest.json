@@ -2,6 +2,12 @@
   "version": 1,
   "baseUrl": "https://cinematics.playlegatum.com",
   "films": {
+    "barbarian-raid": {
+      "url": "https://cinematics.playlegatum.com/barbarian-raid/c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd.mp4",
+      "sha256": "c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd",
+      "bytes": 6772252,
+      "durationSeconds": 10.027
+    },
     "classical": {
       "url": "https://cinematics.playlegatum.com/classical/44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17.mp4",
       "sha256": "44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17",

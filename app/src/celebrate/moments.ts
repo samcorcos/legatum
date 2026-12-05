@@ -50,6 +50,8 @@ export interface Moment {
   scoreCheck?: ScoreCheckCard;
   /** First contact with another empire: the full-screen meeting (`MeetingTakeover`), held like the era-up. */
   meeting?: MeetingCard;
+  /** Barbarians looted or burned one of your own cities: the raid film (`RaidFilm`), held, played before that city's card the first time only. */
+  raid?: true;
   /** A treaty took effect for your team: the card shows both empires' crests either side of its emblem, and any deal Gold. */
   treaty?: TreatyCard;
   emblem?: Emblem;
@@ -138,7 +140,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -676,7 +678,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // The Station's own loss card names its sacked city. Do not add a second card for that event.
         const hallLoss = events.some((x) => x.type === 'FactionGoalLost' && x.faction === 'Mongols' && x.player === e.from);
         if (after.courier_halls?.some((h) => h.city === e.city) || hallLoss) break;
-        const nameOf = (id: number) => empire(id);
+        const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
           push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
@@ -687,9 +689,19 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {
           push(i, e.from, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A former city razed' : 'A city is lost',
-            effect: `${e.ordered ? 'Razed' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
+            effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
+        break;
+      }
+      // Barbarians broke into a capital and looted it: the city stands, poorer and smaller.
+      case 'CityLooted': {
+        // The losses are the card's effect line: details are clipped on small screens.
+        const lost = [...(e.gold > 0 ? [`${e.gold} Gold`] : []), ...(e.population_lost > 0 ? [`${e.population_lost} population`] : [])];
+        push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? e.at, title: cityName(e.city), kicker: 'Looted by Barbarians',
+          effect: lost.length ? `Lost ${lost.join(' and ')}` : 'Nothing was taken', lore: 'The raiders took what they could carry.',
+          details: [`Barbarians leave it alone for ${RULES.barbarians.lootRespite} turns.`],
+          deltas: e.gold > 0 ? [{ counter: 'gold', amount: -e.gold }] : [], loss: true, emblem: 'captured' });
         break;
       }
       case 'CapitalTaken': {
@@ -728,6 +740,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       // Victory already owns the Game Over takeover. No second ceremony over its controls.
     }
   });
+  // The first time barbarians loot or burn one of your own cities: the raid film plays just before that city's card
+  // (one film for the turn, however many raids; `RaidFilm` decides whether it is still unseen in this game).
+  const raid = events.findIndex((e) => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer));
+  const me = after.players.find((p) => p.id === viewer);
+  if (raid >= 0 && me) out.unshift({ id: `${after.turn}:${raid}:raid`, eventIndex: raid, owner: viewer, faction: me.faction, partner: false, tier: 'major',
+    at: null, title: 'Barbarians raid your city', effect: '', lore: '', details: [], deltas: [], loss: true, raid: true });
   out.push(...meetingsForTurn(before, after, events.length));
   return out.sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
 }
