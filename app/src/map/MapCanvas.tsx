@@ -1015,7 +1015,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       lastRing = ring ?? null;
       // A new route is a new box for the pulse frames to repaint.
       if (!pulseOnly || hoverMoved) lastAmbient = ambient;
-      if (!pulseOnly) lastBannerCovers = bannerRects;
+      if (!pulseOnly) lastBannerCovers = bannerRects ?? [];
       const flightCtx = flightRef.current?.getContext('2d');
       const flightLive = !!f.celebration.active?.at && t >= celebStarted;
       if (flightCtx && (flightLive || flightDrawn)) {
