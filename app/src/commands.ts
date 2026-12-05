@@ -8,7 +8,7 @@ import { distance, hexEq } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
-import { previewPath } from './path';
+import { previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -154,6 +154,12 @@ function lockedRangedRefusal(u: UnitView): boolean {
   return true;
 }
 
+/** The route planner's "sure to clear its tile" test, from this client's attack forecast (issue 892). */
+export function routeClears(view: PlayerView) {
+  const client = st().client;
+  return client ? suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee')) : undefined;
+}
+
 export function moveSelected(to: Hex) {
   const u = selectedOwnUnit();
   if (!u) return;
@@ -177,7 +183,7 @@ export function moveSelected(to: Hex) {
   // Reissuing an order recalculates its route. The map shows a confirmed path as submitted,
   // but feeding that old path back into previewPath would make a detour impossible to correct.
   const otherOrders = (st().orders[st().seat] ?? []).filter((o) => !('unit' in o && o.unit === u.id));
-  const path = previewPath(view, u.pos, to, otherOrders, u.id, { avoidEnemyReach: true });
+  const path = previewPath(view, u.pos, to, otherOrders, u.id, { avoidEnemyReach: true, clears: routeClears(view) });
   issue(path && path.length > 1 ? { type: 'MoveUnitPath', unit: u.id, to, path } : { type: 'MoveUnit', unit: u.id, to });
 }
 
