@@ -1,7 +1,7 @@
-# Coalition pact (rules 95): Hard gene `coalition_pact` on vs off
+# Coalition pact (rules 96): Hard gene `coalition_pact` on vs off
 
 Paired all-Hard runs on the same 440 seeds (`legatum-sim --difficulty hard --players 8 --all-factions --games 440
---seed 77000`, `--ai-params` with `coalition_pact` 1 vs 0; built at the pact branch before the rules-95 renumber, same
+--seed 77000`, `--ai-params` with `coalition_pact` 1 vs 0; built at the pact branch before the rules-96 renumber, same
 engine). 373 of 440 games diverge, so the pact forms and changes play in most games.
 
 | Measure | Pact on | Pact off |

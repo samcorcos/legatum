@@ -103,7 +103,7 @@ export function atWarLine(view: PlayerView, r: RivalWin): string | null {
   return r.atWar.length ? `At war with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
 }
 
-/** The coalition against `team` (core `DiplomacyView::pact`, rules 95), or null when there is none to show. */
+/** The coalition against `team` (core `DiplomacyView::pact`, rules 96), or null when there is none to show. */
 export function pactAgainst(view: PlayerView, team: TeamId): PactView | null {
   const pact = view.diplomacy?.pact;
   return pact && pact.target === team ? pact : null;
@@ -137,7 +137,7 @@ export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly
   return allies.length > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
-/** Joining the coalition on the ally path pledges too (rules 95): the pact against `team` is open to the viewer. */
+/** Joining the coalition on the ally path pledges too (rules 96): the pact against `team` is open to the viewer. */
 export function pledgesWithWar(view: PlayerView, team: TeamId, allies: readonly TeamId[]): boolean {
   const pact = view.diplomacy?.pact;
   return allies.length > 0 && !!pact && pact.target === team && !pact.members.includes(view.team) && !pact.join_blocked;

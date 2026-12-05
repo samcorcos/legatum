@@ -817,6 +817,7 @@ fn review_waiting_traffic_does_not_retry_because_another_owner_moved() {
         &mut stopped,
         &mut Pursuit::default(),
         &mut Vec::new(),
+        &BTreeMap::new(),
         &mut events
     ));
     assert_eq!(s.units[&other].pos, hex(10, 8));

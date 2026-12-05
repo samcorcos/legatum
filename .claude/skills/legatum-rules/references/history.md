@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 95 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 94 once a leader leads by 3 VP.
+**Rules 96 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 95 once a leader leads by 3 VP.
+
+**Rules 95 (2026-12-05).** A military unit bought this turn that appears beside its city because the garrison holds the tile backs that city up for the turn: in any movement round in which an enemy attacks the city, it is relief as if ordered to step in (shares the damage, takes over as garrison, enters an emptied city first); otherwise nothing happens (`rules::bought_standby`, `movement::resolve_movement_with_standby`; `combat.md` "Supported defence"). Save shape is unchanged.
 
 **Rules 94 (2026-12-05).** A melee attack whose target dies before movement (ranged fire in phase 2) with nothing hostile left on its tile becomes a plain move onto that tile, instead of ending where the attacker stood with `MoveBlocked` "its target was destroyed before it could attack" (that reason is removed). A winner takes the tile: a Musketman sent at a barbarian camp's guard that another unit's shot killed first still enters and clears the camp. Only a target present at turn start counts; a pursuit kept over a turn whose target was already gone, or a tile now holding a foreign city, still voids the order with needs orders (`movement.rs::start_pursuits`; `combat.md` "Pursuit"). Save shape is unchanged.
 

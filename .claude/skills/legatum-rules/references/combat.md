@@ -158,6 +158,21 @@ function decides what an attack on a hostile city's tile damages:
     stepping out of a city with HP is not reached; one leaving a fallen city takes its parting hit
     first (G21) and what gets past it is shared among the supporters. With no supporters this is
     the per-hit overflow above, unchanged.
+  - **A unit bought this turn supports its city without an order (rules 95).** A unit bought
+    with `BuyItem` appears in step 1, before ranged fire and movement. When the garrison holds the
+    city tile it appears on an adjacent tile (`rules/cities.rs::spawn_tile`, one military unit per
+    tile) and has no order that turn. If it is a melee-capable land military unit
+    (`data::attacks_in_melee`), it is the city's standby for that turn (`rules::bought_standby`):
+    in each movement round it gets a free plain step into its city
+    (`movement::resolve_movement_with_standby`), and `reserves` keeps that step only if an enemy
+    attacks the city tile that round and does not attack the new unit itself. So it shares damage
+    like any supporter, backfills a dead garrison, and enters first when ranged fire emptied the
+    city before movement. If nobody attacks, the step is dropped: no move, no `MoveBlocked`. A
+    supporter that stays beside a living garrison gets no `MoveBlocked` either. Trained units
+    appear after combat (phase 6) and units bought on earlier turns are not covered: they support
+    a city only when ordered in. Found in a recorded game where a bought Early Tank stood next to
+    a city whose wounded garrison an Artillery shot killed, and a melee unit then walked in. Tests:
+    `rules/standby_tests.rs`.
   - **Supporters stay where they are.** They take their share on their own tiles and stay there,
     wounded, with `MoveBlocked` "another of your units holds the city" while the garrison lives.
   - **Backfill.** If the garrison dies (or steps out), the supporter left alive that can soak the
