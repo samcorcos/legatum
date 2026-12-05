@@ -32,45 +32,8 @@ fn view_faction(view: &legatum_core::PlayerView) -> legatum_core::Faction {
         .map_or(legatum_core::Faction::Germany, |p| p.faction)
 }
 
-/// The production option shows gross city Gold. India's provincial court sends none
-/// until its Revenue Office is complete, then all of it (or half with the Office rule off).
-pub(crate) fn remitted_city_gold_for(
-    view: &legatum_core::PlayerView,
-    faction: legatum_core::Faction,
-    city: &CityView,
-    gross: i32,
-) -> i32 {
-    if faction == legatum_core::Faction::India
-        && !city.is_capital
-        && !view
-            .rule_experiments
-            .rule_off(legatum_core::experiments::FactionRule::IndiaRemittance)
-    {
-        if city.detail.as_ref().is_some_and(|d| {
-            legatum_core::data::has_building(&d.buildings, legatum_core::BuildingKind::Market)
-        }) {
-            if !view
-                .rule_experiments
-                .rule_off(legatum_core::experiments::FactionRule::IndiaOfficeFull)
-            {
-                gross
-            } else {
-                gross / 2
-            }
-        } else {
-            0
-        }
-    } else {
-        gross
-    }
-}
-
 /// Net Gold/turn change from `SetProduction` orders in `orders`, using the last switch per city.
-pub(crate) fn production_income_delta(
-    view: &legatum_core::PlayerView,
-    faction: legatum_core::Faction,
-    orders: &[Order],
-) -> i32 {
+pub(crate) fn production_income_delta(view: &legatum_core::PlayerView, orders: &[Order]) -> i32 {
     view.cities
         .iter()
         .filter(|c| c.owner == view.me)
@@ -81,10 +44,7 @@ pub(crate) fn production_income_delta(
             })?;
             let d = c.detail.as_ref()?;
             let new_gold = d.options.iter().find(|o| o.item == item)?.yields.total.gold;
-            Some(
-                remitted_city_gold_for(view, faction, c, new_gold)
-                    - remitted_city_gold_for(view, faction, c, d.yields.total.gold),
-            )
+            Some(new_gold - d.yields.total.gold)
         })
         .sum()
 }
@@ -223,7 +183,7 @@ pub(crate) fn projected_net_gold_for(
         .count() as i32;
     let current =
         (original - disbanded) + purchased + completing_troops_for(view, orders) + extra_units;
-    view.economy.gold_per_turn.total + production_income_delta(view, faction, orders)
+    view.economy.gold_per_turn.total + production_income_delta(view, orders)
         - (engine_military_upkeep_for(view, faction, current)
             - engine_military_upkeep_for(view, faction, original))
         - alliance_upkeep_delta(view, orders)
@@ -393,17 +353,15 @@ impl Planner<'_> {
                 .iter()
                 .find(|o| Some(o.item) == item)
                 .map_or(d.yields.total.gold, |o| o.yields.total.gold);
-            let current_gold = self.remitted_city_gold(c, current_gold);
             let best = d
                 .options
                 .iter()
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
                 .filter(|o| self.gold_swap_allows(o.item))
-                .filter(|o| pause || self.remitted_city_gold(c, o.yields.total.gold) > current_gold)
+                .filter(|o| pause || o.yields.total.gold > current_gold)
                 .max_by_key(|o| {
                     (
-                        self.remitted_city_gold(c, o.yields.total.gold)
-                            - self.remitted_city_gold(c, d.yields.total.gold),
+                        o.yields.total.gold - d.yields.total.gold,
                         -o.turns,
                         std::cmp::Reverse(o.item),
                     )

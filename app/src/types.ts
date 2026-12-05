@@ -518,7 +518,6 @@ export interface CityView {
   greece_captive_at_risk?: boolean;
   /** Own city only: Gold per turn saved by building its Revenue Office. */
   revenue_office_upkeep_savings?: number;
-  revenue_office_remittance_gain?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
@@ -862,7 +861,7 @@ export interface WarCall {
 /** Why a coalition launched (core `diplomacy::pact::LaunchReason`). */
 export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
 export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
-/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 96): standing, or open to start. */
+/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 97): standing, or open to start. */
 export interface PactView {
   target: TeamId;
   members: TeamId[];
@@ -877,7 +876,7 @@ export interface PactView {
   join_blocked?: string;
 }
 export interface DiplomacyView {
-  /** The coalition against the race leader (rules 96). Omitted when there is none and nobody leads by enough. */
+  /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */
   pact?: PactView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
@@ -1230,7 +1229,7 @@ export type Order =
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
   | { type: 'BuyCity'; city: CityId }
-  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 96). */
+  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
   | { type: 'Coalition'; against: TeamId; join: boolean };
 
 /**

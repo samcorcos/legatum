@@ -77,7 +77,7 @@ export function VpTrack() {
     }
     set({ diplomacyOpen: true, diplomacyTeam: team });
   };
-  // The coalition pact against your own team (rules 96): the leader sees who has joined and how close it is to War.
+  // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
   const againstYou = !observer.active && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
   const raceDetails = <>
       <header className="ph vhc-head">

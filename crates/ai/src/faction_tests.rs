@@ -471,7 +471,7 @@ fn every_faction_builds_or_trains_its_unique_piece_when_useful() {
 }
 
 #[test]
-fn india_does_not_queue_an_army_that_its_remitted_gold_cannot_fund() {
+fn india_does_not_queue_an_army_that_its_gold_cannot_fund() {
     let mut v = ViewBuilder::new(16, 12)
         .faction(Faction::India)
         .city_with_detail(1, ME, off(4, 4), 4)

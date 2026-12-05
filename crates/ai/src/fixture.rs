@@ -520,7 +520,6 @@ impl ViewBuilder {
             has_workshop: false,
             has_air_defence: false,
             revenue_office_upkeep_savings: None,
-            revenue_office_remittance_gain: None,
             occupation_lock: None,
             construction: None,
             walls_building: false,
@@ -791,7 +790,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
                     | Order::BuyItem { city: id, .. } if id == city)));
             }
-            // Coalition pact (rules 96): only a pledge the view says is open to us.
+            // Coalition pact (rules 97): only a pledge the view says is open to us.
             Order::Coalition { against, join } => {
                 let pact = view
                     .diplomacy

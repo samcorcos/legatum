@@ -1,6 +1,6 @@
 # The coalition pact launches by adding ordinary declarations (2026-12-05)
 
-The coalition pact (rules 96, `crates/core/src/diplomacy/pact.rs`) launches at the start of
+The coalition pact (rules 97, `crates/core/src/diplomacy/pact.rs`) launches at the start of
 `resolve_turn` by adding a `DeclareWar` to each member's first living player's orders, before the
 surprise-war step. Every existing rule then applies unchanged: truces refuse it, a declaration on
 an ally is impossible (allies can't be members), defensive allies join at once, calls to arms go

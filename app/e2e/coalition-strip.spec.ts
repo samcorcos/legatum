@@ -1,6 +1,6 @@
 // The coalition strip under a runaway leader's row in the Victory race: once a rival leads the next team by 3 VP, its row
 // says so and offers one action, "Join the coalition against …", which declares War and offers an Alliance to every
-// empire already at War with it in one confirmation, and pledges to the coalition pact (rules 96). With nobody to ally
+// empire already at War with it in one confirmation, and pledges to the coalition pact (rules 97). With nobody to ally
 // with, Join the coalition is the pledge alone. Staged on a real turn-20 save (render only: standings, one War and the
 // pact the core would show against that leader).
 import { readFileSync } from 'node:fs';

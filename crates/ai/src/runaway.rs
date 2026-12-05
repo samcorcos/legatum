@@ -745,7 +745,7 @@ impl Planner<'_> {
         15 + slow * ALLY_SLOW_WEIGHT / 100
     }
 
-    /// Coalition pact (rules 96, gene `coalition_pact`): pledge to the pact against the race
+    /// Coalition pact (rules 97, gene `coalition_pact`): pledge to the pact against the race
     /// panel's coalition target by a seeded draw, drawn afresh each turn, whose percent is half
     /// our wariness of it. A rising lead raises the chance smoothly, so there is no line to sit
     /// under. Hard only.

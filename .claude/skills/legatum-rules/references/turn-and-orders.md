@@ -71,7 +71,7 @@ the enemy (a charge). Any military unit may make the move-onto attack, but only 
 reinforce a city; a shooter that steps onto a hostile city is bounced (`rules/movement.rs`,
 `RANGED_CAPTURE`).
 
-**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) a coalition pact that is due launches and adds its members' War declarations (`diplomacy::pact::launch`, rules 96), then surprise wars at plain Peace take effect now; 1)
+**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) a coalition pact that is due launches and adds its members' War declarations (`diplomacy::pact::launch`, rules 97), then surprise wars at plain Peace take effect now; 1)
 barbarian planning, unit orders, then city orders, then empire actions; 2) ranged attacks incl. aircraft strikes and city-strike bombardment (`air::resolve_ranged_phase`; a ground unit's shot at a fallen, empty hostile city is held for phase 3, §4 "Held shots at a fallen city");
 3) movement rounds with combat (loops until nobody advances; inside a round a unit entering its own besieged, ungarrisoned city resolves first, see "Reinforcing your own city goes first" in §4); 4) barbarian camp clearing; 5) city
 founding and pillaging (`rules/units.rs::apply_pillages`: surviving land military units that ordered `Order::Pillage` pillage the tile they stand on); 6) elimination, heal/fortify, then Heal-order wake-ups (`units::wake_healed`); 7) city production/growth/Gold/upkeep, research, borders, roads (`roads::extend`, `extend_roadworks`) and the strategic-supply update; 8)

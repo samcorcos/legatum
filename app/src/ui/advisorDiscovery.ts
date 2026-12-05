@@ -109,7 +109,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
-    // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 96), shown while you may still join.
+    // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
     const pact = rival ? pactAgainst(v, rival.team) : null;
     if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
       && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))

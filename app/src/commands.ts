@@ -84,7 +84,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
   (orders) => {
     const offered = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
-    // Joining the coalition also pledges to the coalition pact against that team (rules 96), when it is open to us.
+    // Joining the coalition also pledges to the coalition pact against that team (rules 97), when it is open to us.
     const pledge = pledgesWithWar(view, team, allies, offered);
     const declared: Order[] = pledge ? [...offered, { type: 'Coalition', against: team, join: true }] : offered;
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);

@@ -193,7 +193,7 @@ pub enum Event {
         effective_turn: u32,
     },
     /// `betrayal.by` left an Alliance inside its protected window or declared war on its ally.
-    /// A coalition pact changed (rules 96): `team` joined or left, or (no team) the pact launched
+    /// A coalition pact changed (rules 97): `team` joined or left, or (no team) the pact launched
     /// or dissolved. Public.
     Coalition {
         target: TeamId,
