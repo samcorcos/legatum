@@ -1,0 +1,3 @@
+/* The moment lane is a zero-height strip; a first-contact or wonder film must fill the screen above it. */
+.moment-lane:has(.moment-film) { z-index: 80; }
+.moment-film { --et-paper: #f3ead6; position: fixed; inset: 0; z-index: 80; background: #000; pointer-events: auto; }

@@ -1,0 +1,12 @@
+Main Battle Tank introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of an unmarked Cold War main battle tank on an empty proving ground. Very low wide hull, low rounded dome turret, long plain smoothbore cannon, six road wheels per side under side skirts, rear fuel drum and rolled canvas stowage. Dark bottle-green paint and gray-brown dust only, no markings. It drives slowly over uneven gravel, stops, then rotates its turret a few degrees while the hull stays still. Wide low three-quarter tracking shot, entire vehicle and barrel visible, continuous grounded tracks, subtle suspension response, rigid turret/gun geometry. Refined painterly cinematic realism, heavy steel, green and umber in soft daylight. No firing, explosions or people. Absolutely no stars, crosses, flags, stripes, letters, numbers, serials, logos, national insignia or fantasy. Audio: diesel rumble, tracks settling and restrained turret motor only; no speech, radio, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s show low rounded turret, long rigid gun, rear drums and stable running gear matching Cold War identity. Grounded motion and small turret change, plain olive surfaces without definite markings. Cooler/darker lighting still legible. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i main-battle-tank-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-main-battle-tank.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

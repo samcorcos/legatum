@@ -1,0 +1,22 @@
+Grand Canal, approved #530,2026-11-29. Gemini Omni1.2Flash,720p16:9,10s.
+Historical basis: https://whc.unesco.org/en/list/1443/ — unified seventh-century Sui canal and grain transport. Artistic reconstruction.
+
+Prompt v1:
+Ten-second historical wonder cinematic on the Grand Canal in Sui-dynasty China in the early seventh century. At human height beside a stone-and-earth grain quay, two adult workers in simple muted hemp robes carefully carry one closed woven sack together onto a low wooden cargo barge through a short broad gangplank. The barge is moored securely; other closed grain sacks are stacked neatly aboard. Camera gently tracks past them and widens to show a long calm artificial canal reaching through cultivated fields, one distant wooden grain barge moving slowly under a simple square brown sail, a towpath and modest timber warehouses with plain tiled roofs. The achievement is moving food across great distances, not a palace panorama. Stable boat hull, gangplank and natural hands/feet, one coherent sack transfer without object duplication. Refined painterly cinematic realism, soft morning light, muted jade water, ochre earth, gray timber and ivory hemp. Period Chinese clothing and practical boats; no modern motors, cranes, bridges, wires, later skyscrapers, flags, lettering, signs, logos or fantasy. Native sound only footsteps on timber, sack rustle, water and breeze; no speech, chanting, narration or music.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: modern rubber tire fenders and black molded bow pads. Sack/people/hull/gangplank otherwise coherent. Replace tires with hemp rope fenders before selection.
+
+Prompt v2 (same-chat targeted edit):
+Correct only the boat fenders in this historical video. Remove EVERY black rubber tire hanging along the near side of the grain barge, including the large tire near the right foreground and the smaller tire farther aft. Replace each with a thick natural tan hemp-rope coil hanging in the same place. Replace black molded pads at both bow corners with plain dark wooden rubbing strips. This is a seventh-century wooden and hemp boat: no rubber, tires, plastic or modern marine equipment anywhere. Track these replacements consistently through every frame. Preserve the workers, sack transfer, gangplank, wooden hull, water, canal, buildings, camera, lighting, duration and existing nonverbal audio exactly. Do not add writing, flags or symbols.
+
+Source v2: same source chat, second output. REJECTED: tires and molded pads unchanged. Fresh composition required; do not repeat ineffective edit.
+
+Prompt v3 (fresh towpath scene):
+Ten-second historical cinematic beside the Grand Canal in early seventh-century Sui China. Medium-wide view from a grassy embankment: three adult canal workers in plain muted hemp tunics walk steadily along an earthen towpath, holding one thick taut hemp tow rope at waist height. The rope leads diagonally back to a low wooden grain barge on the canal at least20meters away; the distant boat carries neat stacks of woven grain sacks and has entirely bare wooden sides, no fenders or black fittings. Show human effort drawing food transport through a vast connected waterway. Camera tracks alongside workers, then gently widens to long straight water, cultivated fields and a simple timber granary with plain tiled roof. Calm coherent steps, stable rope connected to distant barge, natural shallow wake. No quay or modern marina in scene. Refined painterly realism, diffuse morning light, muted jade water, ochre path, gray timber and ivory hemp. No rubber tires, plastic, motors, cranes, electricity, modern bridges, signage, writing, flags, emblems or fantasy. Audio only footsteps, rope creak, water and wind; no speech, chanting, voices, narration or music.
+
+Source v3: AI Studio session (link withheld)
+Full v3 rejected: later revealed barge again has tires. Selected0–4s provisionally passes: three workers hauling along canal, stable gait/rope contact, no tires visible before4s. Rope endpoint not demonstrated connected to particular boat; do not claim verified barge towing. Short human logistics vignette. Empty selected-cut speech screen; independent review/full listening pending.
+
+Selected v3, interval0–4s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i GrandCanal-v3.mp4 -t 4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=3.6:d=0.4" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-GrandCanal.mp4

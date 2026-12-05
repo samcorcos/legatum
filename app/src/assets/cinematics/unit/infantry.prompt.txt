@@ -1,0 +1,12 @@
+Infantry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a mid-twentieth-century infantryman on a quiet wooded training path. Adult soldier wears a plain net-covered M1-style steel helmet, olive field jacket and trousers, tan canvas webbing and pack, gaiters and brown boots. He carries a wooden-stock semiautomatic rifle low across his chest, walks carefully to a fallen log, kneels behind it and scans ahead without aiming or firing. Whole figure visible, stable hands and rifle, credible foot contact and bent knee, pack and cloth move naturally. Slow three-quarter tracking shot with soft forest daylight, painterly cinematic realism, olive, tan, umber and muted green. No grenade throw, combat, injury or explosions. Completely plain gear: no national stars, flags, patches, crosses, insignia, writing, numbers, logos or modern electronics. Audio: boots on leaves, cloth and gear rustle, wind in trees only; no speech, radio, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s show credible log crossing then near-side kneel, stable body and rifle/sling/kit. Actual action crosses log rather than sheltering behind it. Rifle reads as period bolt-action, not verified semiautomatic; retain conservative period rifle description. Small sleeve texture is not definitely identifiable insignia. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i infantry-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-infantry.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

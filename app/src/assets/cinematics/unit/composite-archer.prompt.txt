@@ -1,0 +1,12 @@
+Composite Archer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of a standing Persian composite-bow archer around 500 BCE on a dry upland plain. One adult man wears a soft muted red cap, ochre and brick-red patterned wool tunic, loose trousers, soft leather boots and a leather bowcase and quiver at his hip. He holds a short recurved composite bow in one hand, walks three measured steps up a gentle grassy rise, stops and takes a wooden arrow from his quiver, preparing to nock it without drawing or firing. Full figure and whole bow visible in a steady three-quarter lateral tracking shot. Natural grip, one arrow only, consistent bow limbs and string, firm foot contact, no combat. Painterly historical realism, warm ochre, rust, umber and sage, tactile wool and leather, breezy steppe grass. No Greek crested helmet, medieval armor, modern objects, fantasy, flags, national crosses, coats of arms, letters, logos or captions. Audio: footsteps, soft cloth and leather, grass in wind only; no speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet plus6.5/7.5s show one continuous arrow with fletching, distinct bow limbs/string and plausible transfer without false firing. Walking feet, stance, face and quiver coherent; Persian costume and palette match. Independent review/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i composite-archer-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-composite-archer.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

@@ -1,0 +1,18 @@
+Venetian Arsenal, approved #530,2026-11-29. Gemini Omni1.2Flash,720p16:9,10s.
+Historical basis: https://www.comune.venezia.it/it/content/storia-dellarsenale-venezia — mature Renaissance fleet-building complex. Do not claim invention of assembly line or exact1104 foundation. Artistic reconstruction.
+
+Prompt v1:
+Ten-second historical wonder cinematic inside the Venetian Arsenal around1500, a mature Renaissance shipbuilding complex. Begin beside two adult shipwrights in plain linen shirts, muted wool caps and leather aprons fitting a long finished wooden oar into a rack beside a low narrow galley hull. Their hands guide the single oar continuously onto its supports, then release it. Camera tracks gently backward along the canal-side workshop to reveal several long brick boat sheds with repeated tall arches and tiled roofs, timber hull ribs and a completed galley moored in the sheltered basin. Show coordinated fleet construction and skilled human labor, not a cannon foundry or palace. Galley has a long low wooden hull, simple banks of oars at rest and a furled lateen sail; no modern ship, engines or steel cranes. Stable hull/rack/rigging and natural hands and foot contact. Refined painterly cinematic realism, warm terracotta brick, pale limestone, dark timber, muted teal lagoon water and diffuse afternoon light. Plain walls, no winged-lion devices, coats of arms, flags, lettering, labels, inscriptions, logos or fantasy. Native sound only wood contact, distant gentle hammering, water and breeze; no speech, shouting, singing, narration or music.
+
+Source v1: AI Studio session (link withheld)
+Empty automated speech screen; full listening/independent review pending.
+
+REJECTED full v1: modern rubber tire fender revealed at quay near7s, rooftop aerial-like mast also needs cleanup. Coherent oar/rack handling. Prefer edit preserving basin reveal over short0–4s selection.
+
+Prompt v2 (same-chat targeted edit):
+Make two precise historical corrections to this video, preserving the whole scene. First remove every black rubber tire fender on the quay and boats. In particular the hanging black tire near the right-center quay, visible around seven seconds near x770,y450 in the1280x720 frame, must become a thick natural tan hemp-rope coil. All dock edges and boats use only timber rubbing strips and hemp fenders, never rubber. Second remove the thin antenna-like mast rising above the distant roof near x865,y110 at seven seconds; continue the plain clay-tile roof and sky naturally. Track both corrections through every frame. Preserve shipwrights, oar placement, timber rack, galley hulls, brick sheds, camera reveal, duration, light and nonverbal audio. No new writing, flags, emblems or modern equipment.
+
+Source v2: same saved chat, second output. Full v2 rejected: tire/aerial remain later. Selected0–4s provisionally passes: coherent oar placement/release, hull ribs and brick boat shed, no tire/aerial visible through inspected4s endpoint. Human shipbuilding vignette rather than basin reveal. Empty speech screen; full listening and independent review pending.
+
+Selected v2, interval0–4s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i VenetianArsenal-v2.mp4 -t 4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=3.6:d=0.4" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-VenetianArsenal.mp4

@@ -1,0 +1,12 @@
+Knight introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of a mounted knight in western Europe around 1250 crossing a shallow ford at a calm walk. One adult rider wears a plain closed great helm, mail armor and ivory surcoat with restrained blue edging; an ivory-and-blue cloth caparison covers his white horse. He carries one upright lance and a plain blue-edged shield, no heraldic charge. Whole horse, rider and lance visible in a wide side-tracking shot as hooves make small splashes, then step onto the grassy bank. Natural careful gait, stable tack and shield grip, realistic cloth weight, rigid lance, no jousting or combat. Refined painterly cinematic realism, silver mail, ivory, muted blue, green riverbank and warm light. No crosses, coats of arms, flags, national insignia, readable symbols, letters, modern objects, fantasy or logos. Audio: hoof splashes, tack, mail rustle and flowing water only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full4s show coherent four-legged ford walk, hoof splashes and bank transition. Tack/reins, stirrup, lance grip, shield and cloth stable; ivory-blue/mail identity matches. Plain shield omits heraldic animals intentionally. Lance tip outside frame is nonblocking. Independent review/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i knight-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-knight.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

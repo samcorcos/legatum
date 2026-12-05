@@ -1,0 +1,13 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of an adult Greek peltast around the fifth century BCE on a dry hillside training path. Short muted red chiton, indigo cloak, soft Thracian fox-fur cap, dark leather boots and bare lower legs, no metal armor. Left arm bears a small crescent-shaped wicker pelte shield; two spare slender javelins remain bundled behind the shield. Right hand holds one separate light javelin at a low ready angle. One coherent action: he moves lightly three steps along the path, stops in a balanced stance, brings the single javelin to shoulder-height preparation beside his ear with palm supporting shaft, then holds without throwing. Continuous separate shafts, anatomically coherent wrist and grip, natural grounded footwork. Full-body three-quarter shot, refined painterly realism, ochre hillside and olive trees, restrained red and blue cloth, tangible wicker. No release or projectile, no combat, flags, letters, numbers, logos, symbols, modern props or fantasy. Native audio only boots in grit, cloth and wind; no speech, voices, chants, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Local Whisper empty segments; full listening and independent review pending.
+
+Selected v1: provisional visual pass full 8s. One right-hand javelin lifts into preparation, two spare shafts remain with shield arm; shield-side grip partly occluded but no floating shafts. Crescent wicker shield, red/indigo/fur identity, stable feet/face/hand. No throw or readable markings.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i peltast-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-peltast.mp4

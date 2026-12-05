@@ -1,0 +1,12 @@
+Cataphract introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of a late-antique Sasanian cataphract around 500 CE on a dusty Iranian plateau. One adult rider, face visible beneath a mail hood and rounded iron helmet, wears layered mail and scale armor with a deep red cloak. His brown horse wears articulated overlapping silver-gray scale barding over its neck and body, with legs free. He holds one very long lance upright while the armored horse walks slowly toward a small waiting formation and stops. Three-quarter side tracking shot, whole horse and rider visible, emphasize the weight and movement of fitted scale armor, natural horse gait, stable lance and reins. Refined painterly realism, muted iron, umber, ivory and dark crimson. No medieval European plate, masks, gunpowder, modern objects, fantasy, flags, national crosses, coats of arms, writing, logos or captions. Audio: heavy measured hoofbeats, restrained metal-scale rustle, leather and wind only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept with historical caveat, full8s. Sheet and6.5s show coherent gait, moving forequarter scales, stable lance/reins. Barding covers forequarters rather than entire flank; plain distant red pennants carry no identifiable insignia. Visible metal stirrup means the generated film is a broader late-antique armored-cavalry interpretation, NOT verified Sasanian equipment specifically c500. Preserve exact original prompt above, but do not claim its date was achieved. Independent historical/art review and listening remain pending.
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i cataphract-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-cataphract.mp4

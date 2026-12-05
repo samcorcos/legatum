@@ -1,0 +1,12 @@
+Scout unit introduction. Generated 2026-11-28 with Google Gemini Omni 1.2 Flash via AI Studio, 720p 16:9, 8 seconds. Miniature and units/prompts/scout.prompt.txt viewed as wardrobe reference, not uploaded. Provisional production; independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of an Ancient Greek scout on a rocky Mediterranean ridge around 400 BCE. One adult man in ochre linen tunic, muted olive cloak, sandals, small leather satchel and a broad petasos hat hanging down his back climbs two measured steps, plants a diagonal forked wooden walking staff and shades his eyes to survey a distant river valley. Camera tracks beside his whole figure then eases around to reveal the country he is studying. Natural foot contact, stable hands and staff; cloak moves in the breeze. Refined painterly cinematic realism with restrained ochre, umber, sage and mineral-blue pigments, soft morning daylight. Human exploration, not combat. No weapons, binoculars, maps with writing, modern objects, flags, national insignia, crosses, coats of arms, captions or logos. Audio: sandals on stone, cloth and open-air breeze only; no speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: full8s provisional visual pass; 2fps sheet and2s/6s frames show coherent step, sandal/rock contact, staff grip/plant and scanning gesture. Wardrobe and separate petasos match miniature. Staff more upright at rest is a credible variation. No definite modern prop or text. Listening and independent Claude approval remain pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i scout-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-scout.mp4
+
+Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.

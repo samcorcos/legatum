@@ -1,0 +1,12 @@
+Rocket Artillery introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a Cold War truck-mounted multiple rocket launcher on an empty test range. Olive-drab six-wheeled three-axle truck, boxy hood and cab, rear rectangular rack of many parallel launch tubes, no markings. Vehicle stands still while the whole tube rack slowly elevates as one rigid unit from a shallow angle to about forty-five degrees, then stops. Wide three-quarter side shot with slight camera track, whole truck and rack visible, consistent tube grid, grounded tires and stable hinges. No rocket launch, firing, smoke, people or explosions. Refined painterly realism, dusty olive steel, gray gravel, subdued daylight. No stars, crosses, flags, colored stripes, words, numbers, serials, national insignia, logos or fantasy. Audio: idling diesel and hydraulic motor fading to stillness, breeze only; no radio, speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s show coherent three-axle truck, grounded tires, rigid tube rack and connected lift cylinder/pivot. No false firing; olive launcher matches miniature. Exact tube count limited by side view, not claimed. No definite branding/serials/insignia. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i rocket-artillery-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-rocket-artillery.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

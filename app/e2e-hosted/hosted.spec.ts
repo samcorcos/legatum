@@ -395,15 +395,15 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
 
   // A newest save that will not open is skipped: Continue offers the turn before it.
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn + 1));
-  await expect.poll(() => page.evaluate(() => new Promise<number>((resolve) => {
+  await expect.poll(() => page.evaluate(() => new Promise<number[]>((resolve) => {
     const open = indexedDB.open('legatum-autosave-v1');
     open.onsuccess = () => {
       const db = open.result;
       const all = db.transaction('saves').objectStore('saves').getAll();
-      all.onsuccess = () => { db.close(); resolve((all.result as unknown[]).length); };
+      all.onsuccess = () => { db.close(); resolve((all.result as { turn: number }[]).map((save) => save.turn)); };
     };
-  })), { message: 'the new turn is saved beside the old one' }).toBeGreaterThan(1);
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+  })), { message: 'the new turn is saved beside the old one' }).toEqual(expect.arrayContaining([turn, turn + 1]));
+  await page.evaluate((expectedTurn) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('legatum-autosave-v1');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -412,13 +412,14 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
       const store = tx.objectStore('saves');
       const all = store.getAll();
       all.onsuccess = () => {
-        const newest = (all.result as { turn: number }[]).sort((a, b) => b.turn - a.turn)[0];
+        const newest = (all.result as { turn: number }[]).find((save) => save.turn === expectedTurn);
+        if (!newest) { tx.abort(); reject(new Error(`Missing autosave for turn ${expectedTurn}`)); return; }
         store.put({ ...newest, text: '{"format":"legatum-save"' });
       };
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => reject(tx.error);
     };
-  }));
+  }), turn + 1);
   await reload();
   await expect(page.locator('.title-notice')).toContainText(`Your latest save (turn ${turn + 1}) could not be opened. Continue opens turn ${turn} instead.`);
   await expect(resume).toContainText(`Turn ${turn}`);

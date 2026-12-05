@@ -1,0 +1,12 @@
+Jet Fighter introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of an unmarked early jet fighter prototype climbing gently above mountains. Slim round pale blue-gray fuselage, circular nose air intake with dark ring, bubble canopy and one pilot, strongly swept wings and tail, single rear jet exhaust, no propeller, no external weapons. Every surface plain blue-gray: no stars, roundels, crosses, stripes, numbers, letters, tail codes, flags or insignia. Wide side-tracking aerial shot, whole aircraft visible, gradually gaining height through thin cloud wisps. Stable rigid wings and tail, restrained natural vibration, no exaggerated flames. Refined painterly cinematic realism, cool metal, hazy mountains and ivory sky. Clearly early jet technology, not stealth. No firing, combat, fantasy, logos or captions. Audio: jet engine and airflow only; no radio, speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept full8s. Sheet/full4s show consistent circular intake, swept wings/tail, pilot/canopy and stable mountain flight matching early-jet identity. Plain blue-gray seams/wear, no definite national markings or readable letters; red wingtip navigation light is not emblem. Far-wing geometry limited by side view. Independent review/listening pending.
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i jet-fighter-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-jet-fighter.mp4

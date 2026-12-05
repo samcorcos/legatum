@@ -6,7 +6,7 @@ import type { GameClient } from './client';
 import { coopVsAiSetup, teamTarget } from './gameSetup';
 import { addSlot, buildSetup, newLobby, removeSlot, setDifficulty, setSlot } from './lobby';
 import { FixtureClient } from './test/fixtureEngine';
-import { saveFile, stepReport, toggleLastTurnReport, useGame, viewedReport } from './store';
+import { onlineSaveFile, saveFile, stepReport, toggleLastTurnReport, useGame, viewedReport } from './store';
 import { contextFromViews, filterLines } from './format';
 import { neighbors } from './hex';
 
@@ -70,6 +70,19 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     ]));
     expect(useGame.getState().client).toBeNull();
     expect(useGame.getState().error).toContain('Multiplayer, then Host Game');
+  });
+
+  it.skipIf(!available)('carries unit introduction history through file saves and clears it for a new campaign', async () => {
+    await useGame.getState().startGame(coopVsAiSetup('500', [{ name: 'Ann', faction: 'Mongols' }]));
+    useGame.setState({ unitIntros: ['0:keshig', '0:musketman'] });
+    const current = useGame.getState();
+    const saved = JSON.parse(JSON.stringify(saveFile(current.client!, current.views!)));
+    expect(onlineSaveFile(current.client!.save(), current.views!).unitIntros).toEqual(saved.unitIntros);
+    useGame.setState({ unitIntros: [] });
+    await useGame.getState().loadSave(saved);
+    expect(useGame.getState().unitIntros).toEqual(['0:keshig', '0:musketman', '0:scout', '0:spearman']);
+    await useGame.getState().startGame(coopVsAiSetup('501', [{ name: 'Ann', faction: 'Mongols' }]));
+    expect(useGame.getState().unitIntros).toEqual(['0:scout', '0:spearman']);
   });
 
   it.skipIf(!available)('starts introductions only for new games and clears them on load or exit', async () => {

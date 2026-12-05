@@ -1,0 +1,12 @@
+Settler unit introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10 seconds, 2026-11-28. Current miniature and units/prompts/settler.prompt.txt viewed, not uploaded. Independent art/listening review remains required.
+
+Prompt v1:
+Ten-second cinematic of an ancient Mediterranean civilian settler arriving at a fertile river clearing around 400 BCE. One adult woman in a long cream linen dress, muted sage wrap and rust-red shawl, sandals and a pale head covering carries a woven travel bundle and rolled blanket on her back and a plain wooden walking staff. She walks three steady steps into the clearing, pauses beside an olive tree, lowers her small bundle to the earth and looks across the open land with quiet resolve. Camera follows at human height and gently reveals the river, grass and distant low hills. Natural weight and hand contact, stable bundle and staff, softly moving cloth. Refined painterly cinematic realism, warm morning light, restrained cream, ochre, umber, sage and mineral blue. Human founding and possibility, no modern homesteader tools, weapons, fantasy, flags, national insignia, crosses, coats of arms, writing, captions or logos. Audio: footsteps on earth, rustling cloth, distant water and breeze only; no speech, voices, singing, narration or music.
+
+Source: AI Studio session (link withheld)
+Review: full10s provisional visual pass. 2fps sheet and4s/5.5s/7s frames show pack lifted by strap, lowered, grounded then released; staff stable. Wardrobe/basket/bedroll match miniature; stable river/olive backdrop. No definite modern objects or lettering. Independent art/listening pending.
+
+Selected v1, full source duration 10.026667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i settler-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-settler.mp4
+
+Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.

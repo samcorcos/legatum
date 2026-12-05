@@ -1,0 +1,12 @@
+Cavalry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of nineteenth-century light cavalry around 1860. One adult rider in dark navy wool jacket, pale blue trousers with muted red piping, blue kepi, brown leather boots and crossbelt rides a brown horse at a controlled trot through dry meadow. He holds a curved steel sabre upright and steady, then slows the horse to a walk beside two fellow cavalrymen. Whole horse, hooves, rider and blade visible in a smooth side-tracking shot. Credible gait and tack, stable seated balance and rein grip, no attack or combat. Refined painterly realism, navy blue, chestnut, umber, faded gold sunlight and ochre grass. No plate armor, modern equipment, flags, national stars, crosses, coats of arms, insignia, writing, logos or captions. Audio: rhythmic hoofbeats easing to a walk, leather tack and breeze only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s show coherent moving gait easing to group halt; rigid curved sabre, connected rein hand/tack, matching navy/kepi/pale-blue/red kit. Other riders remain separate. No definite lettering/insignia or anatomy defect. Independent review/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i cavalry-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-cavalry.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

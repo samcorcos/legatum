@@ -1,0 +1,12 @@
+Fighter introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a completely unmarked single-engine propeller fighter prototype in level flight above coastal fields. Mid-twentieth-century technology: sleek silver fuselage, olive upper wings, clear bubble canopy with one pilot, tapered low wings, single tail fin, spinning nose propeller, landing gear retracted. All surfaces are plain metal or olive paint: no roundels, stars, crosses, stripes, numbers, letters, tail codes, flags or insignia anywhere. Steady wide side-tracking aerial shot shows whole aircraft moving over landscape, subtle wing rocking but no bank revealing unseen markings. Stable wings, canopy, tail and propeller blur, realistic flight. Painterly cinematic realism, silver and muted olive against hazy ivory clouds. No firing, combat, missiles, jets, fantasy, logos or captions. Audio: piston engine and airflow only; no radio, speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept full8s. Sheet/full5s show stable single-prop monoplane, cockpit/pilot/tail/exhaust and propeller blur. Side view foreshortens wings, limiting full-span geometry verification. Metal/olive palette matches; no definite national markings or readable serials. Tiny red service-like marks not identifiable insignia. Independent review/listening pending.
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i fighter-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-fighter.mp4
