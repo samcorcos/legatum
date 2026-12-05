@@ -158,7 +158,11 @@ pub fn strength(state: &GameState, pact: &CoalitionPact) -> i32 {
 }
 
 /// Whether `pact` launches now, and why.
-pub fn launch_due(state: &GameState, d: &DiplomacyState, pact: &CoalitionPact) -> Option<LaunchReason> {
+pub fn launch_due(
+    state: &GameState,
+    d: &DiplomacyState,
+    pact: &CoalitionPact,
+) -> Option<LaunchReason> {
     if pact.launched.is_some() || pact.members.is_empty() {
         return None;
     }
@@ -206,15 +210,13 @@ pub fn launch(
     }
     for &member in pact.members.keys() {
         let names_target = |o: &Order| {
-            is_diplomatic(o)
-                && other_team(state, member, o).is_ok_and(|t| t == pact.target)
+            is_diplomatic(o) && other_team(state, member, o).is_ok_and(|t| t == pact.target)
         };
         if d.at_war(member, pact.target)
-            || state.team_members(member).iter().any(|p| {
-                orders
-                    .get(p)
-                    .is_some_and(|os| os.iter().any(names_target))
-            })
+            || state
+                .team_members(member)
+                .iter()
+                .any(|p| orders.get(p).is_some_and(|os| os.iter().any(names_target)))
         {
             continue;
         }
@@ -248,7 +250,12 @@ pub fn launch(
 }
 
 /// Why `player`'s team can't pledge to (`join`) or leave the pact against `against`.
-pub fn check_pledge(state: &GameState, player: PlayerId, against: TeamId, join: bool) -> Result<(), String> {
+pub fn check_pledge(
+    state: &GameState,
+    player: PlayerId,
+    against: TeamId,
+    join: bool,
+) -> Result<(), String> {
     let d = state
         .diplomacy
         .as_ref()
@@ -322,7 +329,9 @@ pub(crate) fn resolve(
     for (&player, os) in orders {
         for o in os.iter() {
             if let Order::Coalition { against, join } = o
-                && !pledges.iter().any(|(p, _, _)| before.team_of(*p) == before.team_of(player))
+                && !pledges
+                    .iter()
+                    .any(|(p, _, _)| before.team_of(*p) == before.team_of(player))
             {
                 pledges.push((player, *against, *join));
             }
@@ -379,7 +388,11 @@ pub(crate) fn resolve(
         events.push(Event::Coalition {
             target: against,
             team: Some(team),
-            change: if join { PactChange::Joined } else { PactChange::Left },
+            change: if join {
+                PactChange::Joined
+            } else {
+                PactChange::Left
+            },
         });
     }
     if let Some(pact) = d.pact.as_mut() {
@@ -470,7 +483,10 @@ mod tests {
     fn give_vp(state: &mut GameState, p: PlayerId, n: u32) {
         for i in 0..n {
             let id = crate::CityId(900 + 10 * u32::from(p.0) + i);
-            state.player_mut(p).capitals_sacked.push((id, "Sacked".into()));
+            state
+                .player_mut(p)
+                .capitals_sacked
+                .push((id, "Sacked".into()));
         }
     }
 
@@ -498,7 +514,12 @@ mod tests {
 
     fn army(state: &mut GameState, owner: PlayerId, x: i32, n: usize) {
         for i in 0..n {
-            spawn_unit(state, owner, UnitKind::Spearman, Hex::from_offset(x, i as i32));
+            spawn_unit(
+                state,
+                owner,
+                UnitKind::Spearman,
+                Hex::from_offset(x, i as i32),
+            );
         }
     }
 
@@ -521,21 +542,44 @@ mod tests {
     fn pledges_form_a_pact_and_the_view_shows_it() {
         let state = race();
         let v = crate::view::player_view(&state, A);
-        let p = v.diplomacy.pact.clone().expect("an open pact against the leader");
-        assert_eq!((p.target, p.members.len(), p.join_blocked), (team(LEADER), 0, None));
-        let mine = crate::view::player_view(&state, LEADER).diplomacy.pact.clone().unwrap();
-        assert!(mine.join_blocked.is_some(), "the target can't join against itself");
+        let p = v
+            .diplomacy
+            .pact
+            .clone()
+            .expect("an open pact against the leader");
+        assert_eq!(
+            (p.target, p.members.len(), p.join_blocked),
+            (team(LEADER), 0, None)
+        );
+        let mine = crate::view::player_view(&state, LEADER)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert!(
+            mine.join_blocked.is_some(),
+            "the target can't join against itself"
+        );
         assert!(!crate::validate_orders(&state, LEADER, &[join(LEADER).1]).is_empty());
         let (next, events) = turn(&state, &[join(A)]);
         let pact = next.diplomacy.as_ref().unwrap().pact.clone().unwrap();
-        assert_eq!(pact.members.keys().copied().collect::<Vec<_>>(), vec![team(A)]);
+        assert_eq!(
+            pact.members.keys().copied().collect::<Vec<_>>(),
+            vec![team(A)]
+        );
         assert!(events.iter().any(|e| matches!(
             e,
             Event::Coalition { team: Some(t), change: PactChange::Joined, .. } if *t == team(A)
         )));
         // One member never launches on strength alone, and nobody is at war.
         let (next, _) = turn(&next, &[]);
-        assert!(!next.diplomacy.as_ref().unwrap().at_war(team(A), team(LEADER)));
+        assert!(
+            !next
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .at_war(team(A), team(LEADER))
+        );
         // Leaving the last seat dissolves it.
         let leave = Order::Coalition {
             against: team(LEADER),
@@ -545,7 +589,10 @@ mod tests {
         assert!(next.diplomacy.as_ref().unwrap().pact.is_none());
         assert!(events.iter().any(|e| matches!(
             e,
-            Event::Coalition { change: PactChange::Dissolved, .. }
+            Event::Coalition {
+                change: PactChange::Dissolved,
+                ..
+            }
         )));
     }
 
@@ -561,7 +608,10 @@ mod tests {
         let pact = d.pact.as_ref().unwrap();
         assert_eq!(pact.members.len(), 2);
         assert!(strength(&next, pact) < team_army(&next, team(LEADER)));
-        assert!(launch_due(&next, d, pact).is_none(), "short of the leader's army");
+        assert!(
+            launch_due(&next, d, pact).is_none(),
+            "short of the leader's army"
+        );
         let mut stronger = next.clone();
         army(&mut stronger, B, 21, 3);
         let d = stronger.diplomacy.as_ref().unwrap();
@@ -575,11 +625,27 @@ mod tests {
         assert!(d.pact.as_ref().unwrap().launched.is_some());
         assert!(events.iter().any(|e| matches!(
             e,
-            Event::Coalition { change: PactChange::Launched { reason: LaunchReason::Strength }, .. }
+            Event::Coalition {
+                change: PactChange::Launched {
+                    reason: LaunchReason::Strength
+                },
+                ..
+            }
         )));
         // The war goes on, and the pact holds while the lead does.
         let (later, _) = turn(&after, &[]);
-        assert_eq!(later.diplomacy.as_ref().unwrap().pact.as_ref().unwrap().members.len(), 2);
+        assert_eq!(
+            later
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .pact
+                .as_ref()
+                .unwrap()
+                .members
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -588,7 +654,11 @@ mod tests {
         army(&mut state, LEADER, 12, 1);
         army(&mut state, A, 4, 3);
         assert_eq!(reach_percent(&state, team(A), team(LEADER)), 100);
-        assert_eq!(reach_percent(&state, team(A), team(B)), 0, "16 tiles away: none");
+        assert_eq!(
+            reach_percent(&state, team(A), team(B)),
+            0,
+            "16 tiles away: none"
+        );
         assert_eq!(reach_percent(&state, team(B), team(LEADER)), 100);
         let (next, _) = turn(&state, &[join(A)]);
         let mut holding = next.clone();
@@ -609,9 +679,15 @@ mod tests {
         assert!(after.diplomacy.as_ref().unwrap().pact.is_none());
         assert!(events.iter().any(|e| matches!(
             e,
-            Event::Coalition { change: PactChange::Dissolved, .. }
+            Event::Coalition {
+                change: PactChange::Dissolved,
+                ..
+            }
         )));
         let json = serde_json::to_string(after.diplomacy.as_ref().unwrap()).unwrap();
-        assert!(!json.contains("\"pact\""), "no pact, no field: older saves hash the same");
+        assert!(
+            !json.contains("\"pact\""),
+            "no pact, no field: older saves hash the same"
+        );
     }
 }

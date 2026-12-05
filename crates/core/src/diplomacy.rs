@@ -1162,7 +1162,11 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     errors
 }
 
-fn validate_treaty_orders(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
+fn validate_treaty_orders(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> Vec<OrderError> {
     let mut seen = BTreeSet::new();
     let mut gpt_committed = 0_i32;
     let gpt_cap = available_gpt(state, player);
