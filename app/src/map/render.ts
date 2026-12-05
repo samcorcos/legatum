@@ -1277,11 +1277,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
       const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
-      const needsSave = (motion && motion.sx !== 1) || overlapAlpha < 1;
-      if (needsSave) {
-        ctx.save();
-        if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
-      }
+      ctx.save();
+      if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
       if (level) {
         const barY = r.y + r.h + SIEGE_BAR_GAP;
@@ -1319,7 +1316,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           }
         }
       }
-      if (needsSave) ctx.restore();
+      ctx.restore();
     }
   }
   for (const m of lockMarks) drawLockMark(ctx, look, m.x, m.y, m.w);
