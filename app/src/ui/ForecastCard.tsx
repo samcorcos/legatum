@@ -161,7 +161,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const risk = fire
     ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
     : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} can be destroyed: the counterattack is split ${attackers} ways, up to −${sharedCounter} to it.` : null
+      ? loss > 0 ? `Your ${unitLabel} can be destroyed: its share of the split counterattack can be up to −${sharedCounter}.` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
@@ -196,7 +196,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take at most −${Math.min(sharedCounter, f.attacker_hp)} instead of −${fullCounter}.` : null,
+    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take at most −${Math.min(sharedCounter, f.attacker_hp)}, not −${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.

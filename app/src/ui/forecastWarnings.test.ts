@@ -318,7 +318,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
     attacker_hp: 100, defender_hp: 100, ranged: false };
   const orders: Order[] = [{ type: 'MoveUnit', unit: second.id, to: target }, { type: 'MoveUnit', unit: third.id, to: target }];
   const shared = forecastModel(f, false, view, attacker, target, orders);
-  expect(shared.counterText).toBe('2 others also attacking: the counterattack is split 3 ways, so you take at most −10 instead of −30.');
+  expect(shared.counterText).toBe('2 others also attacking: the counterattack is split 3 ways, so you take at most −10, not −30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
@@ -330,7 +330,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   expect(split.taken).toBe(15);
   expect(split.hpAfter).toBe(5);
   expect(split.loss).toBe(0);
-  expect(split.counterText).toBe('1 other also attacking: the counterattack is split 2 ways, so you take at most −15 instead of −20.');
+  expect(split.counterText).toBe('1 other also attacking: the counterattack is split 2 ways, so you take at most −15, not −20.');
   // Rounding: an odd reply splits with integer division, and the strongest attacker also takes the remainder.
   const reply = damage(21, 20, 100);
   expect(reply % 2).toBe(1);
