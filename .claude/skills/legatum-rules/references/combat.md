@@ -113,8 +113,12 @@ function decides what an attack on a hostile city's tile damages:
   into the emptied city. In a movement round, a combined melee assault can break the city, kill
   the garrison through overflow and capture immediately: the strongest surviving melee attacker
   that fought on that tile this round advances (highest attack strength, then lowest unit id;
-  `rules/movement.rs`, "If this very stage broke the city"). A round that starts with the city at
-  0 HP hits its garrison directly.
+  `rules/movement.rs`, "If this very stage broke the city"). Otherwise, when one team's units
+  walk into a fallen, empty city together, the eligible melee unit with the most HP takes it;
+  among equally healthy units the strongest (`movement.rs::contest_strength`, meeting strength
+  with promotions), then the lowest unit id (rules 98; rules 97 and before drew it by seed,
+  `purpose::CITY_CAPTURE`, now retired). A round that starts with the city at 0 HP hits its
+  garrison directly.
 - **Reinforcing your own city goes first** (user decision 2026-10-04, from a turn-107 bounce;
   `rules/movement.rs::reserves`): inside a movement
   round, after steps are declared and classified and before any fight is planned, a plain move

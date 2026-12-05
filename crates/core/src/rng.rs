@@ -12,6 +12,8 @@ pub mod purpose {
     /// number is never reused.
     pub const NAMES: u64 = 5;
     pub const SETUP: u64 = 6;
+    /// Retired (rules 98): which of a team's units takes an emptied city is no longer drawn.
+    /// Kept so the number is never reused.
     pub const CITY_CAPTURE: u64 = 7;
     pub const BARBARIANS: u64 = 8;
     pub const OBJECTIVES: u64 = 9;

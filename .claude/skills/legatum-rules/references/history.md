@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 98 (2026-12-05).** Fewer hidden draws. An ancient ruin's reward is fixed per ruin by the game seed and its tile (`rules/units.rs::ruin_roll`; `map-and-exploration.md`), no longer by the turn and the entering unit. Two empires buying one tile the same turn follow a line of succession (closer city, larger, older, higher price; a seeded draw only for an exact tie), and the loser gets `Event::TileBuyLost` naming the rule (`economy-and-purchases.md`). Save shape is unchanged.
+**Rules 98 (2026-12-05).** Fewer hidden draws. An ancient ruin's reward is fixed per ruin by the game seed and its tile (`rules/units.rs::ruin_roll`; `map-and-exploration.md`), no longer by the turn and the entering unit. Two empires buying one tile the same turn follow a line of succession (closer city, larger, older, higher price; a seeded draw only for an exact tie), and the loser gets `Event::TileBuyLost` naming the rule (`economy-and-purchases.md`). When a team's units enter an emptied city together, equally healthy ones are ranked by strength, then lowest unit id, instead of a draw (`combat.md`). Save shape is unchanged.
 
 **Rules 97 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 96 once a leader leads by 3 VP.
 
