@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bannerLift, neutralBarbarianCue } from './render';
+import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, bannerLift, bannerUnitOverlapAlpha, neutralBarbarianCue, unitOverlapRect } from './render';
 import { BARBARIAN } from '../barbarians';
 
 describe('banner legibility', () => {
@@ -11,6 +11,32 @@ describe('banner legibility', () => {
     expect(bannerLift(100, 95, 10, 22, cover)).toBe(0); // below the banner (a garrison, a hex beside it)
     expect(bannerLift(200, 66, 10, 22, cover)).toBe(0); // clear of it sideways
     expect(bannerLift(100, 30, 10, 22, cover)).toBe(0); // wholly above it
+  });
+
+  it('fades a zoomed-in banner when a unit on another tile overlaps behind it, and fades further on hover or selection', () => {
+    const cover = { x: 100, y: 50, w: 120, h: 40 };
+    const cityPos = { q: 5, r: 5 };
+    const north = { id: 7, pos: { q: 5, r: 4 }, rect: { x: 140, y: 60, w: 28, h: 32 } };
+    const garrison = { id: 8, pos: { q: 5, r: 5 }, rect: { x: 140, y: 60, w: 28, h: 32 } };
+    const farAway = { id: 9, pos: { q: 2, r: 2 }, rect: { x: 10, y: 10, w: 28, h: 32 } };
+
+    expect(bannerUnitOverlapAlpha(cover, cityPos, false, [farAway], null, null)).toBe(1);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, false, [garrison], null, null)).toBe(1);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], null, null)).toBe(BANNER_OVERLAP_ALPHA);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, true, [north], null, null)).toBe(1);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], { q: 5, r: 4 }, null)).toBe(BANNER_FOCUS_ALPHA);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, true, [north], { q: 5, r: 4 }, null)).toBe(BANNER_FOCUS_ALPHA);
+    expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], null, 7)).toBe(BANNER_FOCUS_ALPHA);
+  });
+
+  it('includes a wounded painted miniature health bar in the unit overlap footprint', () => {
+    const tw = 16;
+    // Unit stands above the banner so its body clears y=100, but its dropped miniature health bar reaches below y=100.
+    const y = 70;
+    const cover = { x: 80, y: 100, w: 120, h: 40 };
+    const woundedRect = unitOverlapRect(140, y, tw, true, true, true);
+    expect(woundedRect.y + woundedRect.h).toBeGreaterThan(100);
+    expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [{ id: 12, pos: { q: 5, r: 4 }, rect: woundedRect }], null, null)).toBe(BANNER_OVERLAP_ALPHA);
   });
 
   it('uses neutral strength marks only for barbarians seen by the Celts', () => {

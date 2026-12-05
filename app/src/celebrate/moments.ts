@@ -854,16 +854,18 @@ export function planMoments(moments: readonly Moment[]): { shown: Moment[]; coll
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   // The score check is never collapsed: it plays right after your era-up, else first.
   const check = moments.find((m) => m.scoreCheck);
-  const ordered = [...moments].filter((m) => m !== check).sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
+  const raid = moments.find((m) => m.raid);
+  const loss = raid && moments.find((m) => !m.raid && m.loss && m.owner === raid.owner && m.eventIndex === raid.eventIndex);
+  // Reserve one recap slot for the raid pair, after the era-up if there is one.
+  const priority = (m: Moment) => loss ? (m.eraUp ? 2 : m === loss ? 1 : 0) : 0;
+  const ordered = moments.filter((m) => m !== check && !(loss && m === raid))
+    .sort((a, b) => priority(b) - priority(a) || TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
   // A lost point always shows: it takes one of the turn's places rather than waiting in the report.
-  const take = (n: number) => {
-    const lost = ordered.filter((m) => m.vpLost);
-    const others = ordered.filter((m) => !m.vpLost).slice(0, Math.max(0, n - lost.length));
-    const shown = ordered.filter((m) => lost.includes(m) || others.includes(m));
-    return { shown, collapsed: ordered.filter((m) => !shown.includes(m) && m.tier !== 'minor') };
-  };
-  if (!check) return take(3);
-  const { shown: others, collapsed } = take(2);
-  const at = others.findIndex((m) => m.eraUp) + 1;
-  return { shown: [...others.slice(0, at), check, ...others.slice(at)], collapsed };
+  const lost = ordered.filter((m) => m.vpLost);
+  const others = ordered.filter((m) => !m.vpLost).slice(0, Math.max(0, (check ? 2 : 3) - lost.length));
+  const shown = ordered.filter((m) => lost.includes(m) || others.includes(m));
+  const collapsed = ordered.filter((m) => !shown.includes(m) && m.tier !== 'minor');
+  if (check) shown.splice(shown.findIndex((m) => m.eraUp) + 1, 0, check);
+  if (raid && loss && shown.includes(loss)) shown.splice(shown.indexOf(loss), 0, raid);
+  return { shown, collapsed };
 }

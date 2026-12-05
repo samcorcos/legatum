@@ -794,6 +794,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let lastIdleBoxes: Rect[] = [];
     // Where the last frame drew the hover mark and the route preview.
     let lastHoverBoxes: Rect[] = [];
+    let lastBannerCovers: Rect[] = [];
     let lastFullT = 0;
     let flightDrawn = false;
     // Whether the last drawn frame had anything for idle life to move (water glints) in view.
@@ -882,7 +883,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const hoverNow = hoverClipBoxes({ view: f.view, cam: cam.current, width: size.current.w, height: size.current.h, hover: f.hover?.hex ?? null,
         path: f.pathInfo?.steps ?? null, pathRisk: f.pathInfo?.risk?.hex ?? null, pathUnreachable: f.pathInfo?.unreachable ?? null,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null, pendingMarks: f.pendingMarks });
-      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow] : [])], size.current.dpr) : [];
+      // Hovering/unhovering a unit behind a city banner changes the whole banner's opacity: repaint any touched banner in full.
+      const hoverBanners = hoverMoved ? lastBannerCovers
+        .filter((b) => [...lastHoverBoxes, ...hoverNow].some((h) => h.x < b.x + b.w && h.x + h.w > b.x && h.y < b.y + b.h && h.y + h.h > b.y))
+        .map((b) => ({ x: b.x - 16, y: b.y - 16, w: b.w + 32, h: b.h + 32 })) : [];
+      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow, ...hoverBanners] : [])], size.current.dpr) : [];
       lastIdleBoxes = idleNow;
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
@@ -1010,6 +1015,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       lastRing = ring ?? null;
       // A new route is a new box for the pulse frames to repaint.
       if (!pulseOnly || hoverMoved) lastAmbient = ambient;
+      if (!pulseOnly) lastBannerCovers = bannerRects ?? [];
       const flightCtx = flightRef.current?.getContext('2d');
       const flightLive = !!f.celebration.active?.at && t >= celebStarted;
       if (flightCtx && (flightLive || flightDrawn)) {

@@ -315,6 +315,17 @@ const ONE_AGE_CARD_A_TURN: &str = "Only one Age card can be paid in a turn";
 /// (they are independent: one rite per faction and a choice that spends a pending grant), except
 /// that retirements beyond what completes the goal are refused.
 pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
+    validate_actions_with(state, state, player, orders)
+}
+
+/// `validate_actions`, with an Age card's Pay order checked against `pay_state`: the state the
+/// turn's city purchases leave, since those resolve before the payment.
+pub fn validate_actions_with(
+    state: &GameState,
+    pay_state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> Vec<OrderError> {
     let mut errors = Vec::new();
     // gate-allow: duplicate check, lookups only, never iterated
     let mut seen = std::collections::HashSet::new();
@@ -330,7 +341,12 @@ pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -
             });
             continue;
         }
-        if let Err(message) = validate_action(state, player, action) {
+        let seen_state = if matches!(action, Action::PayAgeCard { .. }) {
+            pay_state
+        } else {
+            state
+        };
+        if let Err(message) = validate_action(seen_state, player, action) {
             errors.push(OrderError { index, message });
             continue;
         }

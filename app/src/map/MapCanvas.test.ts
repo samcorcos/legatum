@@ -15,7 +15,7 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn(() => ({ pending: false, labelRects: [], ambient: [] })) }));
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
 let root: Root;
 let map: HTMLCanvasElement;

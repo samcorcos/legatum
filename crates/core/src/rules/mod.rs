@@ -269,14 +269,19 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     );
     errors.extend(city_errors);
-    errors.extend(actions::validate_actions(state, player, orders));
     // An Age card is paid after the turn's city purchases and before city offers and aircraft
-    // upgrades, so its price is checked against the Gold the purchases leave, and what follows
-    // sees the Gold the payment leaves.
+    // upgrades, so it is checked once against the state the purchases leave (their Gold, the
+    // units they add), and what follows sees the Gold the payment leaves.
+    errors.extend(actions::validate_actions_with(
+        state,
+        &after_cities,
+        player,
+        orders,
+    ));
     let mut after_cities = after_cities;
     for (index, order) in orders.iter().enumerate() {
         let Order::Action {
-            action: crate::orders::Action::PayAgeCard { era, units },
+            action: crate::orders::Action::PayAgeCard { era, .. },
         } = order
         else {
             continue;
@@ -284,9 +289,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         if errors.iter().any(|e| e.index == index) {
             continue;
         }
-        if let Some(message) = crate::objectives::pay_blocker(&after_cities, player, *era, units) {
-            errors.push(OrderError { index, message });
-        } else if let Some((_, crate::objectives::Price::Gold { amount })) =
+        if let Some((_, crate::objectives::Price::Gold { amount })) =
             crate::objectives::price_now(&after_cities, *era)
         {
             after_cities.player_mut(player).gold -= amount as i32;

@@ -769,6 +769,27 @@ fn a_tribute_is_checked_against_the_gold_the_turns_purchases_leave() {
 }
 
 #[test]
+fn a_levy_counts_a_unit_bought_the_same_turn() {
+    let (mut s, _) = levy_game(2, 1);
+    assert!(refusal(&s, pay(2)).contains("you have 1"));
+    let buy = Order::BuyItem {
+        city: capital(&s, P0),
+        item: crate::ProductionItem::Unit {
+            unit: UnitKind::Pikeman,
+        },
+    };
+    s.player_mut(P0).gold = 5_000;
+    assert!(errors(&s, std::slice::from_ref(&buy)).is_empty());
+    // The purchase comes first, so the Levy sees two units: the orders stand and the turn
+    // resolves them.
+    assert!(errors(&s, &[buy.clone(), pay(2)]).is_empty());
+    assert!(errors(&s, &[pay(2), buy.clone()]).is_empty());
+    let (_, events) = turn(&s, vec![buy, pay(2)]);
+    assert_eq!(scores(&events, P0).len(), 1);
+    assert!(failures(&events, P0).is_empty());
+}
+
+#[test]
 fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
     let (mut s, units) = levy_game(6, 2);
     assert_eq!(
