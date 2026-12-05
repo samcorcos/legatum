@@ -3,18 +3,19 @@ import { cityAutomationFocus, isExploring } from '../automation';
 import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
-import { empireTitle } from '../empires';
+import { empireTitle, headNameIfMet } from '../empires';
+import { coalitionTarget } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
-import { isThreat } from '../diplomacy';
+import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -41,6 +42,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
+  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm).
+  if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
 }
 
@@ -89,6 +92,18 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           0,
         );
       }
+    }
+  }
+  // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
+  if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
+    const rival = coalitionTarget(v);
+    // Only while the strip shows Join the coalition: no War on them queued yet, and some ally has no diplomacy order from you.
+    if (rival && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
+      return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
+        `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
+        [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
   if (!ctx.placingBuild && available('pillage')) {

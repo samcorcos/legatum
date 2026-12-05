@@ -21,7 +21,7 @@ import { contextFromViews, formatEvent, victoryNearLine } from '../format';
 import { peaceScope } from '../peaceScope';
 import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
 import { HoldDetail, NearDetail } from './HoldDetail';
-import { openDeclareWar } from '../ui/RivalWin';
+import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
 import './alarm.css';
 import './hold.css';
@@ -101,10 +101,14 @@ export function AlarmScreen() {
   };
   // A team's countdown opens the race, where every empire's hold is counted.
   const seeRace = () => { close(); useGame.getState().set({ vpExpanded: true }); };
-  // Against a rival close to winning the one primary is Declare war when it is legal (the dialog confirms it), else the race panel.
+  // Against a rival close to winning the one primary is Join the coalition when others already fight it and you may ally with
+  // them (War plus those Alliance offers, as on the race strip), else Declare War when it is legal (the dialog confirms it),
+  // else the race panel.
   const topRival = view && (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') && (alarms[0].hold ?? alarms[0].near)?.stance === 'rival' ? rivalWin(view, alarms[0].team) : null;
   const canDeclare = !!topRival?.declare && 'action' in topRival.declare;
+  const allies = useCoalitionAllies(view ?? null, topRival ?? null);
   const toArms = () => {
+    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, alarms[0].team, allies); }
     if (canDeclare && view) { close(); return openDeclareWar(view, alarms[0].team); }
     if (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') return seeRace();
     if (pending.length > 1 || alarms[0]?.kind === 'warByYou') return close();
@@ -166,7 +170,7 @@ export function AlarmScreen() {
   const single = leadTeams.length === 1 && members.length === 1 ? members[0] : null;
   // An empire you haven't met (only a race alarm can be about one): a "?" disc, no portrait, people or motto.
   const hidden = unmetTeam(view, top.team);
-  const primaryLabel = canDeclare ? `Declare war on ${headNameIfMet(view, top.team)}` : isRace ? 'See the race' : pending.length > 1 ? 'Continue' : top.kind === 'cityLost' ? `Show ${top.city!.name}` : top.kind === 'war' ? 'Show on map' : 'Continue';
+  const primaryLabel = canDeclare && allies.length ? 'Join the coalition' : canDeclare ? `Declare War on ${headNameIfMet(view, top.team)}` : isRace ? 'See the race' : pending.length > 1 ? 'Continue' : top.kind === 'cityLost' ? `Show ${top.city!.name}` : top.kind === 'war' ? 'Show on map' : 'Continue';
   const diplomacyTeam = top.kind === 'cityLost' || isRace ? null : top.team;
 
   const art = eraArt(Math.max(0, (single?.era ?? members[0]?.era ?? 1) - 1));

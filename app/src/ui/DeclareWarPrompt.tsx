@@ -33,6 +33,8 @@ export function DeclareWarPrompt() {
     : undefined;
   const confirmLabel = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
-  return <WarPlate view={view} team={prompt.team} attackText={attackText} confirmLabel={confirmLabel}
-    onClose={cancelWarPrompt} onConfirm={() => declareWarAndAttack(prompt.unit, prompt.target, prompt.team, !!prompt.ranged, !!prompt.air)} />;
+  const allies = prompt.allies ?? [];
+  return <WarPlate view={view} team={prompt.team} attackText={attackText} confirmLabel={allies.length > 1 ? 'Declare War and offer Alliances' : allies.length ? 'Declare War and offer an Alliance' : confirmLabel}
+    allies={allies}
+    onClose={cancelWarPrompt} onConfirm={() => declareWarAndAttack(prompt.unit, prompt.target, prompt.team, !!prompt.ranged, !!prompt.air, allies)} />;
 }

@@ -105,7 +105,7 @@ orders are chosen (`scripted.rs::projected_attack_view`, `air.rs::air_orders`). 
 restores the former one-turn attack delay for comparison. A declaration that breaches an Alliance
 still takes effect next turn and is never projected as a surprise war.
 
-**Coalitions** (engine and AI only; the player UI no longer shows the word, 2026-11-11: it says plain facts instead, see below) are a derived warning, not a mechanic: flags when one team's VP pressure (and
+**Coalitions** (engine and AI; the player UI says plain facts, and since 2026-12-04 the race panel's leader row offers **Join the coalition**, a War declaration plus Alliance offers with no new rule, `victory-and-scoring.md`) are a derived warning, not a mechanic: flags when one team's VP pressure (and
 optionally city count) pulls far enough ahead, and lists Alliances signed against it
 (`coalition_target`). A team holding its VP target (counting down, §6) is always the target: it
 outranks every non-holder even on equal progress; of two holders the one with fewer turns left

@@ -8,6 +8,13 @@ import type { DiplomaticAction, PlayerView, TeamId } from './types';
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
 export const NEAR_VP = 2;
 
+/**
+ * A rival this many VP ahead of the next team gets the "join the coalition" strip on its race row. Measured on 418
+ * finished web games (2026-12-04): the first time a team leads the next by 2 VP it goes on to win about 30% of the time,
+ * by 3 VP about 70%, by 4 VP about 88%. Three is where a lead starts to decide the game while others can still stop it.
+ */
+export const COALITION_LEAD = 3;
+
 export interface RivalWin {
   team: TeamId;
   vp: number;
@@ -43,6 +50,44 @@ export function nearestRival(view: PlayerView): RivalWin | null {
   const close = (view.standings ?? []).filter((s) => s.team !== view.team && s.vp >= s.target - NEAR_VP)
     .sort((a, b) => b.vp - a.vp).map((s) => rivalWin(view, s.team)).filter((r): r is RivalWin => r !== null);
   return close[0] ?? null;
+}
+
+/** A rival team's lead in VP over the next living team, counted on a 10-VP race so a two-seat team (target 20) compares fairly. */
+function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
+  const scaled = (view.standings ?? []).filter((s) => isTeamAlive(view, s.team) && s.target > 0)
+    .map((s) => ({ team: s.team, score: (10 * s.vp) / s.target })).sort((a, b) => b.score - a.score);
+  if (scaled.length < 2) return null;
+  const lead = Math.floor(scaled[0].score - scaled[1].score + 1e-9);
+  return lead > 0 ? { team: scaled[0].team, lead } : null;
+}
+
+/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm. */
+export function allianceCost(action: DiplomaticAction): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? `${action.upkeep} Gold a turn` : ''].filter(Boolean).join(' and ');
+}
+
+/** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
+export interface CoalitionTarget extends RivalWin { lead: number }
+
+/**
+ * The rival the race panel offers a coalition against: one close to winning or holding its target (`nearestRival`), or
+ * else the race leader once it leads the next team by `COALITION_LEAD` VP. Never you, your team or an ally.
+ */
+export function coalitionTarget(view: PlayerView): CoalitionTarget | null {
+  const leader = raceLead(view);
+  const near = nearestRival(view);
+  const rival = near ?? (leader && leader.lead >= COALITION_LEAD ? rivalWin(view, leader.team) : null);
+  if (!rival || relationWith(view, rival.team)?.state === 'Alliance') return null;
+  return { ...rival, lead: leader?.team === rival.team ? leader.lead : 0 };
+}
+
+/** "The Swiss lead the race by 3 VP." / "The Swiss are 2 VP from winning." (peoples are plural, as in the alarms' headlines). */
+export function coalitionLine(view: PlayerView, r: CoalitionTarget): string {
+  if (r.left > NEAR_VP) {
+    const name = unmetTeam(view, r.team) ? 'An unknown empire' : headNameIfMet(view, r.team).replace(/^the /, 'The ');
+    return `${name} ${unmetTeam(view, r.team) ? 'leads' : 'lead'} the race by ${r.lead} VP.`;
+  }
+  return rivalLine(view, r);
 }
 
 /** "The Swiss are 2 VP from winning." / "The Swiss have 10 VP and are holding it." (peoples are plural, as in the alarms' headlines). */
