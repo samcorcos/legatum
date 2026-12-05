@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyPreset, buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
+import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
 import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, type StagingState } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
@@ -119,10 +119,10 @@ describe('staging room model', () => {
     expect([back.mapSize, back.seed]).toEqual(['Small', '77']);
   });
 
-  it('preserves custom dimensions through seat presets and game setup until the size changes', () => {
+  it('preserves custom dimensions through team edits and game setup until the size changes', () => {
     const st = room();
     st.config = { ...st.config, width: 64, height: 48 };
-    const lobby = applyPreset(lobbyFromStaging(st, false), 'teams');
+    const lobby = setSlot(lobbyFromStaging(st, false), 1, { team: 0 });
     expect(configFromLobby(lobby)).toMatchObject({ width: 64, height: 48 });
     expect(buildSetup(lobby)).toMatchObject({ width: 64, height: 48 });
     expect(configFromLobby({ ...lobby, mapSize: 'Small' })).toMatchObject({ width: 40, height: 26 });
