@@ -1988,13 +1988,14 @@ mod tests {
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
         // Balance batch (rules 87: #731) moves T62 to 5 cities and T100 to 2 VP with no win.
         // A melee winner taking a retreating defender's tile (rules 91) moves T62 back to 4 cities.
+        // A unit bought this turn backing up its garrisoned city (rules 94) leaves the seat 0 VP at T100.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 2,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
