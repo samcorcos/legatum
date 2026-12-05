@@ -1,12 +1,24 @@
 import { useGame } from '../store';
 import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactLine, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
-import { Icon } from './bits';
+import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
 import { Tip } from './Tip';
-import type { PlayerView } from '../types';
+import type { PactView, PlayerView } from '../types';
+
+/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. */
+export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView }) {
+  const b = pactBreakdown(view, pact);
+  if (!b) return null;
+  const againstYou = pact.target === view.team;
+  return <>
+    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their army points near you' : 'Army points near them'} plain />
+    <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} ({againstYou ? 'your' : 'their'} army points).</div>
+    <div className="bd-note">{pactReachRule(againstYou)}</div>
+  </>;
+}
 
 /** Opens the Declare War dialog for `team` (the same confirmation as an attack on its city), with no attack attached. */
 export function openDeclareWar(view: PlayerView, team: number) {
@@ -22,9 +34,11 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
   const at = atWarLine(view, rival);
   const people = headNameIfMet(view, rival.team);
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
+  const pledged = orders.some((o) => o.type === 'Coalition' && o.against === rival.team && o.join);
   return <div className="rival-win" data-testid="rival-win">
     {showSummary && <p className="rival-win-line">{rivalLine(view, rival)}</p>}
     {at && <p className="rival-win-line muted">{at}</p>}
+    {pledged && !view.finished && <p className="rival-win-line muted" data-testid="rival-pledge-queued">You join the coalition next turn.</p>}
     {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare war on {people} now: <Amounts text={blocked} /></p>}
     <div className="rival-win-actions">
       {declare && rival.declare && 'action' in rival.declare && <button className="btn primary" onClick={() => openDeclareWar(view, rival.team)}>Declare War on {people}</button>}
@@ -103,7 +117,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted">{atWar}</p>}
     {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
-      {pactText}
+      {pact?.parts?.length ? <Tip placement="left" className="rv-coalition-tip" content={<PactBreakdown view={view} pact={pact} />}>{pactText}</Tip> : pactText}
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}

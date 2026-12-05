@@ -3,7 +3,7 @@ import { Icon } from './bits';
 import { relationWith, warDeclaration } from '../diplomacy';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
 import { Tip } from './Tip';
-import { CoalitionStrip } from './RivalWin';
+import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
 import { buildTracks } from '../vp';
@@ -89,7 +89,7 @@ export function VpTrack() {
       </div>}
       {againstYou && <div className="rv-coalition rv-coalition-against" data-testid="coalition-against-you" role="status">
         <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{againstYou.head}</p>
-        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted rv-coalition-tip" placement="left" content={PACT_AGAINST_YOU_RULE}>{againstYou.detail}</Tip>}
+        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted rv-coalition-tip" placement="left" content={<><div>{PACT_AGAINST_YOU_RULE}</div><PactBreakdown view={view} pact={view.diplomacy!.pact!} /></>}>{againstYou.detail}</Tip>}
       </div>}
       <RivalsTable
         view={view}

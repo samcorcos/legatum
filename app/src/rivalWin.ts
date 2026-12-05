@@ -126,6 +126,25 @@ export function pactFigure(pact: PactView): string {
 }
 
 /**
+ * The pact figure's breakdown (pillar 5): one row per member, "The Celts: 600 army points, 12 tiles away" with the points it
+ * adds, then the total against the launch line. Null with no rows (before anyone joins, or after the launch).
+ */
+export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number][]; total: number; need: number } | null {
+  if (!pact.parts?.length) return null;
+  const name = (t: TeamId) => (t === view.team ? 'You' : headNameIfMet(view, t).replace(/^the /, 'The '));
+  const far = (d?: number) => (d === undefined ? 'no city' : `${d} tile${d === 1 ? '' : 's'} away`);
+  return {
+    rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')} army points, ${far(p.distance)}`, p.points]),
+    total: pact.strength,
+    need: Math.ceil((pact.target_strength * pact.launch_percent) / 100),
+  };
+}
+
+/** Under the breakdown: how distance scales a member's army (core `pact::FULL_REACH` and `NO_REACH`). */
+export const pactReachRule = (againstYou: boolean) =>
+  `An army counts in full from a city within 8 tiles of ${againstYou ? 'yours' : 'theirs'}, less with distance, and not at all from 16 tiles.`;
+
+/**
  * The coalition's facts in one line, or null before anyone joins: "Coalition: you, the Celts. Army points near them:
  * 820 of 1,160." / "...: 410 of 1,160. Army points only count with two members." / "The coalition is at War with them: you, the Celts."
  * The rule itself is in the Join button's tooltip and in the Guide.

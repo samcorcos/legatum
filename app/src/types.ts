@@ -874,6 +874,14 @@ export interface PactView {
   launch_percent: number;
   /** Why your team can't join; omitted when it may, or already belongs. */
   join_blocked?: string;
+  /** One row per member before a launch: its army, tiles from its nearest city to one of the target's, and the points it adds to `strength`. */
+  parts?: PactPart[];
+}
+export interface PactPart {
+  team: TeamId;
+  army: number;
+  distance?: number;
+  points: number;
 }
 export interface DiplomacyView {
   /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */

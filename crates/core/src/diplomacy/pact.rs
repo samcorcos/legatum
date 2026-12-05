@@ -76,6 +76,23 @@ pub struct PactView {
     /// Why the viewer's team can't join (`None` when it may, or is a member).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join_blocked: Option<String>,
+    /// One row per member: its army, how far its nearest city is from the target's, and the
+    /// army points it adds to `strength` (the breakdown of the pact figure).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PactPart>,
+}
+
+/// One member's share of the pact figure (`PactView::parts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PactPart {
+    pub team: TeamId,
+    /// The member's army (`team_army`).
+    pub army: i32,
+    /// Tiles from its nearest city to one of the target's (`None` with no city on either side).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance: Option<i32>,
+    /// What it adds to `strength`: `army` times `reach_percent`, or 0 when it could not declare.
+    pub points: i32,
 }
 
 /// The race panel's coalition target: the team closest to winning among those within
@@ -127,6 +144,15 @@ pub fn pact_target(state: &GameState) -> Option<TeamId> {
 /// How much of `helper`'s army can reach `enemy`: 100 when one of its cities is within
 /// `FULL_REACH` tiles of one of `enemy`'s, falling to 0 at `NO_REACH`.
 pub fn reach_percent(state: &GameState, helper: TeamId, enemy: TeamId) -> i32 {
+    match city_distance(state, helper, enemy) {
+        Some(d) if d <= FULL_REACH => 100,
+        Some(d) if d < NO_REACH => 100 * (NO_REACH - d) / (NO_REACH - FULL_REACH),
+        _ => 0,
+    }
+}
+
+/// Tiles from `helper`'s nearest city to one of `enemy`'s (`None` when either has none).
+fn city_distance(state: &GameState, helper: TeamId, enemy: TeamId) -> Option<i32> {
     let of = |team: TeamId| -> Vec<crate::hex::Hex> {
         state
             .cities
@@ -136,15 +162,10 @@ pub fn reach_percent(state: &GameState, helper: TeamId, enemy: TeamId) -> i32 {
             .collect()
     };
     let theirs = of(enemy);
-    let distance = of(helper)
+    of(helper)
         .iter()
         .flat_map(|a| theirs.iter().map(move |b| a.distance(*b)))
-        .min();
-    match distance {
-        Some(d) if d <= FULL_REACH => 100,
-        Some(d) if d < NO_REACH => 100 * (NO_REACH - d) / (NO_REACH - FULL_REACH),
-        _ => 0,
-    }
+        .min()
 }
 
 /// A team's public army (`scoring::army_strength` over its members).
@@ -537,19 +558,37 @@ pub fn view(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Option<PactV
     } else {
         check_pledge(state, me, pact.target, true).err()
     };
+    // Only members who could join a launch count (`standing_members`).
+    let standing = standing_members(state, d, &pact, &BTreeMap::new());
+    let parts = if pact.launched.is_some() {
+        Vec::new()
+    } else {
+        pact.members
+            .keys()
+            .map(|&m| {
+                let army = team_army(state, m);
+                PactPart {
+                    team: m,
+                    army,
+                    distance: city_distance(state, m, pact.target),
+                    points: if standing.contains(&m) {
+                        army * reach_percent(state, m, pact.target) / 100
+                    } else {
+                        0
+                    },
+                }
+            })
+            .collect()
+    };
     Some(PactView {
         target: pact.target,
         members: pact.members.keys().copied().collect(),
         launched: pact.launched,
-        // Only members who could join a launch count (`standing_members`).
-        strength: strength_of(
-            state,
-            pact.target,
-            standing_members(state, d, &pact, &BTreeMap::new()).into_iter(),
-        ),
+        strength: strength_of(state, pact.target, standing.into_iter()),
         target_strength: team_army(state, pact.target),
         launch_percent: LAUNCH_PERCENT,
         join_blocked,
+        parts,
     })
 }
 
@@ -679,6 +718,19 @@ mod tests {
             e,
             Event::Coalition { team: Some(t), change: PactChange::Joined, .. } if *t == team(A)
         )));
+        // The pact figure has a breakdown: one row per member, adding up to it.
+        let shown = crate::view::player_view(&next, A)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert_eq!(shown.parts.len(), 1);
+        assert_eq!(shown.parts[0].team, team(A));
+        assert!(shown.parts[0].distance.is_some());
+        assert_eq!(
+            shown.parts.iter().map(|p| p.points).sum::<i32>(),
+            shown.strength
+        );
         // One member never launches on strength alone, and nobody is at war.
         let (next, _) = turn(&next, &[]);
         assert!(

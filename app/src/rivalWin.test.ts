@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactLaunchLine, pactLine, pactRule, rivalLine, rivalWin } from './rivalWin';
+import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -73,6 +73,15 @@ describe('rivalWin', () => {
     // Close to winning, the near-victory line wins over the lead line.
     const near = race({ 1: 8, 2: 7 });
     expect(coalitionLine(near, coalitionTarget(near)!)).toMatch(/ are 2 VP from winning\.$/);
+  });
+
+  it('breaks the pact figure down by member: army points, distance and what each adds', () => {
+    const pact = { target: 1, members: [view.team, 2], strength: 820, target_strength: 1160, launch_percent: 100 };
+    expect(pactBreakdown(view, pact)).toBeNull();
+    const b = pactBreakdown(view, { ...pact, parts: [{ team: view.team, army: 520, distance: 6, points: 520 }, { team: 2, army: 600, distance: 12, points: 300 }] })!;
+    expect(b.rows[0]).toEqual(['You: 520 army points, 6 tiles away', 520]);
+    expect(b.rows[1][0]).toMatch(/^The .+: 600 army points, 12 tiles away$/);
+    expect([b.total, b.need]).toEqual([820, 1160]);
   });
 
   it('states the coalition pact in one line: members and army points near the leader, or that it is at War', () => {
