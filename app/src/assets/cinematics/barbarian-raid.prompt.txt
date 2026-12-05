@@ -1,0 +1,25 @@
+Barbarian raid — approved deserted-village cut (issue #922)
+Generated and approved by the maintainer: 2026-12-05.
+Model: Google Gemini Omni 1.2 Flash through AI Studio.
+Settings: 10 seconds requested, 16:9, 720p, native audio.
+Session: https://aistudio.google.com/prompts/1Vr-ZtCo1F5UdMdBKUeIQOhMs5mpIsqJh
+
+Exact generation prompt:
+A 10-second cinematic historical pillaging scene, one continuous lateral tracking shot, 16:9. An abandoned early-medieval village at blue-hour dusk, almost night. Every resident has already escaped. Exactly THREE adult raiders are the only people in the entire scene, each visually distinct and unchanged throughout: foreground raider with dark braided hair, charcoal wool tunic and brown leather vest; middle raider with a plain conical iron helmet and dark red tunic; background raider with a shaved head and heavy brown cloak. These same three men remain raiders for the whole shot, with the same faces, clothing and equipment. Start close enough to feel the physical action: the charcoal-clad raider plants his feet and delivers two forceful axe blows into the lid of a wooden strongbox on the ground, splintering the lid. He crouches and snatches a handful of bronze valuables from the broken box. The helmeted raider, a few paces behind, drags a heavy bulging grain sack out of an already open storehouse doorway, hoists it over his shoulder and strides out of frame. The cloaked raider in the background stands with a burning torch, surveying the empty village. Camera tracks sideways slowly past the foreground looter, revealing thatched roofs already burning fiercely behind all three men. Wind drives orange sparks and rolling smoke across the deserted muddy lane. Deep indigo sky, black timber silhouettes, faces and rough wool lit by flickering orange fire; sinister, ominous and historically grounded, high-budget live-action cinema with tactile weathered materials. Keep the action clear and physically weighty. The scene is theft and destruction of abandoned property: empty doorways, abandoned homes, no residents or other figures anywhere. Nobody flees or changes clothing. Finish on the same raider lifting the stolen goods with burning roofs behind him, not a parade toward the camera. Sound: two heavy axe impacts and cracking wood, bronze clatter, sack scraping mud, roaring thatch fire, wind and low wordless calls between the three raiders. No intelligible dialogue, narration, music, on-screen writing, modern objects or fantasy costume.
+
+Delivery:
+The exact approved source bytes are published without trimming, grading or re-encoding.
+H.264/AAC, 1280x720, measured duration 10.026667 seconds, 6,772,252 bytes.
+SHA-256: c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd
+Immutable URL: https://cinematics.playlegatum.com/barbarian-raid/c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd.mp4
+Full remote GET matches bytes/SHA-256; video/mp4 and immutable caching verified.
+Range bytes=0-1023 returns 206, 1024 bytes and Access-Control-Allow-Origin: *.
+Masters remain outside Git. Earlier objects are preserved for existing builds.
+
+Review and integration:
+Maintainer accepted this cut after viewing it. Frame review at 4fps found three
+consistent raiders and no civilians. The latter half settles into inspecting loot.
+Earlier combat/civilian cuts were rejected, including a character-role morph.
+Independent listening/art review and actual game-trigger verification are not
+claimed here. This manifest addition alone does not add the first-raid trigger;
+that remains in #922, along with the original map loot effect.
