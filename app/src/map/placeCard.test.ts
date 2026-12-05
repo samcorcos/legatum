@@ -79,3 +79,15 @@ it('moves flush to the far map edge rather than cover the unit when nothing besi
   expect(over(unit)).toBe(false);
   for (const t of route.tiles) expect(over(t)).toBe(false);
 });
+
+it('a spot beside the target that only overlaps the sidebar beats the far map edge', () => {
+  // 1440x900: the card fits right of the target over the race sidebar; the unit and route are clear.
+  const tall = { width: 320, height: 580 };
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const hex = { x: 1000, y: 470, r: 27 };
+  const box = (x: number, y: number) => ({ left: x - 27, top: y - 27, right: x + 27, bottom: y + 27 });
+  const unit = box(840, 470);
+  const route = { from: { x: 840, y: 470 }, tiles: [box(895, 470), box(950, 470)] };
+  const p = placeCard(hex, tall, map, [], { unit, route, soft: [{ left: 1200, top: 56, right: 1440, bottom: 900 }] });
+  expect(p.left).toBeGreaterThan(hex.x);
+});

@@ -46,7 +46,7 @@ export function placeCard(
   // Last, flush against the map's left and right edges: away from the hex, but it may keep the unit in view
   // where nothing beside the hex can (a tall card at 1000x600 with the unit level with the target).
   const edges = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }]);
-  const candidates = [...[0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k])), ...edges];
+  const beside = [0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k]));
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
@@ -55,13 +55,19 @@ export function placeCard(
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
     return (more.unit && hits(b, more.unit) ? UNIT : 0) + PANEL * n(avoid) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
   };
-  const ok = candidates.filter((c) => inside(box(c)) && !hits(box(c), hexBox));
-  let best: { left: number; top: number } | undefined;
-  let bestCost = Infinity;
-  for (const c of ok) {
-    const k = cost(c);
-    if (k < bestCost) { best = c; bestCost = k; }
-    if (k === 0) break;
-  }
-  return best ?? { left: clampX(candidates[0].left), top: clampY(candidates[0].top) };
+  const pick = (list: { left: number; top: number }[]) => {
+    let best: { left: number; top: number } | undefined;
+    let bestCost = Infinity;
+    for (const c of list.filter((c) => inside(box(c)) && !hits(box(c), hexBox))) {
+      const k = cost(c);
+      if (k < bestCost) { best = c; bestCost = k; }
+      if (k === 0) break;
+    }
+    return { best, cost: bestCost };
+  };
+  // The far edges are a last resort: only when every spot beside the target covers the unit.
+  const near = pick(beside);
+  const far = near.cost >= UNIT ? pick(edges) : { best: undefined, cost: Infinity };
+  const best = far.cost < near.cost ? far.best : near.best;
+  return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
 }
