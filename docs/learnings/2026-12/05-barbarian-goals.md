@@ -8,3 +8,5 @@ Rules 99 gave raiders a purpose: pillage for camp plunder, attack cities whose W
 - **Faction spread.** Best/worst win share 7.2x -> 4.5x on this sample, but the Celts (whom barbarians never attack) move to the top (19.1% -> 21.9%). Watch the Celts in the next census before reading anything into the ratio.
 
 Raw reports and the comparison script are kept outside the repo (`barb_compare.py` reads two `legatum-sim` report JSONs).
+
+Follow-ups for the next census: (1) count burns and loots against the VP leader vs laggards, so raids read as pressure rather than a pile-on on the weak; (2) the Celtic share: if it keeps rising, deepen a Celtic drawback rather than weakening barbarians; (3) camp armies grow mostly from burn and loot Gold, not pillage, so check that a fallen capital does not snowball a camp. `raise_uprising` is a hook for a possible rebellion card and has no caller yet; delete it with the `uprisings` field if no card uses it. A loot animation (Gold carried off) is not built yet: the loot shows only as a report line.
