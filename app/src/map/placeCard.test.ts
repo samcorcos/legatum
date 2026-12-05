@@ -63,3 +63,19 @@ it('a tall card with the unit to the west of a target near the right edge slides
   expect(over(panel)).toBe(false);
   for (const t of route.tiles) expect(over(t)).toBe(false);
 });
+
+it('moves flush to the far map edge rather than cover the unit when nothing beside the target avoids it', () => {
+  // 1000x600 with the camera centred on the unit: the target is mid-map, the unit 3 tiles west of it.
+  const tall = { width: 368, height: 377 };
+  const map = { left: 0, top: 56, right: 1000, bottom: 600 };
+  const hex = { x: 700, y: 330, r: 27 };
+  const box = (x: number, y: number) => ({ left: x - 27, top: y - 27, right: x + 27, bottom: y + 27 });
+  const unit = box(540, 330);
+  const route = { from: { x: 540, y: 330 }, tiles: [box(595, 330), box(650, 330)] };
+  const panel = { left: 0, top: 420, right: 230, bottom: 600 };
+  const p = placeCard(hex, tall, map, [panel], { unit, route, soft: [{ left: 820, top: 56, right: 1000, bottom: 600 }] });
+  const b = { left: p.left, top: p.top, right: p.left + tall.width, bottom: p.top + tall.height };
+  const over = (x: { left: number; top: number; right: number; bottom: number }) => b.left < x.right && b.right > x.left && b.top < x.bottom && b.bottom > x.top;
+  expect(over(unit)).toBe(false);
+  for (const t of route.tiles) expect(over(t)).toBe(false);
+});

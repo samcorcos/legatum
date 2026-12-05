@@ -43,7 +43,10 @@ export function placeCard(
   const away = route ? { x: hex.x - route.from.x, y: hex.y - route.from.y } : null;
   const ordered = away ? [...sides].sort((a, b) => (b.dx * away.x + b.dy * away.y) - (a.dx * away.x + a.dy * away.y)) : sides;
   // Centred positions first, then the slid ones (stable order breaks ties).
-  const candidates = [0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k]));
+  // Last, flush against the map's left and right edges: away from the hex, but it may keep the unit in view
+  // where nothing beside the hex can (a tall card at 1000x600 with the unit level with the target).
+  const edges = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }]);
+  const candidates = [...[0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k])), ...edges];
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
