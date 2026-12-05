@@ -880,9 +880,12 @@ export interface PactView {
 export interface PactPart {
   team: TeamId;
   army: number;
+  /** Tiles to the target's nearest city, sent only between 9 and 15 tiles, where `reach` already implies it. */
   distance?: number;
-  /** Percent of `army` that reaches the target. */
+  /** Percent of `army` that reaches the target (0 when not `counted`). */
   reach: number;
+  /** The side with no city to measure from: the member, else the target. */
+  no_city?: TeamId;
   /** False when the member can't declare War on the target now: its army doesn't count. */
   counted: boolean;
   points: number;

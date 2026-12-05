@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, rivalLine, rivalWin } from './rivalWin';
+import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -79,17 +79,25 @@ describe('rivalWin', () => {
     const pact = { target: 1, members: [view.team, 2], strength: 820, target_strength: 1160, launch_percent: 100 };
     expect(pactBreakdown(view, pact)).toBeNull();
     const b = pactBreakdown(view, { ...pact, parts: [
-      { team: view.team, army: 520, distance: 6, reach: 100, counted: true, points: 520 },
+      { team: view.team, army: 520, reach: 100, counted: true, points: 520 },
       { team: 2, army: 600, distance: 12, reach: 50, counted: true, points: 300 },
-      { team: 3, army: 400, distance: 5, reach: 100, counted: false, points: 0 },
+      { team: 3, army: 400, reach: 0, counted: false, points: 0 },
+      { team: 4, army: 300, reach: 0, counted: true, points: 0 },
+      { team: 5, army: 200, reach: 0, no_city: 1, counted: true, points: 0 },
     ] })!;
-    expect(b.rows[0]).toEqual(['You: 520, 6 tiles away, counts in full', 520]);
+    // No exact distance where the percent doesn't already imply it.
+    expect(b.rows[0]).toEqual(['You: 520, within 8 tiles, counts in full', 520]);
     expect(b.rows[1][0]).toMatch(/^The .+: 600, 12 tiles away, counts 50%$/);
     expect(b.rows[2][0]).toMatch(/^The .+: 400, can't declare War on them yet$/);
+    expect(b.rows[3][0]).toMatch(/: 300, 16 or more tiles away, too far to count$/);
+    expect(b.rows[4][0]).toMatch(/: 200, they have no cities$/);
     expect([b.total, b.need]).toEqual([820, 1160]);
     // Shown to the target, the same row speaks of you.
-    const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, distance: 5, reach: 100, counted: false, points: 0 }] })!;
+    const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, reach: 0, counted: false, points: 0 }] })!;
     expect(mine.rows[0][0]).toMatch(/can't declare War on you yet$/);
+    // Two members, but only one can declare War: the figure waits for a second.
+    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 0, counted: false, points: 0 }] })).toMatch(/two members who can declare War/);
+    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 100, counted: true, points: 1 }] })).toBe('');
   });
 
   it('states the coalition pact in one line: members and army points near the leader, or that it is at War', () => {
