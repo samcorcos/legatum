@@ -944,6 +944,32 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     b
 }
 
+/// Feed the warbands (Celts, rules 101): how many barbarian camps lie within
+/// `CELTS_WARBAND_FEED_RADIUS` tiles of one of this empire's cities. Each camp counts once, the
+/// Celts' own Raise the Warbands camps included. 0 for every other faction and with the rule off.
+pub fn warband_feed_camps(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction != Faction::Celts
+        || state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::CeltsFeedWarbands)
+    {
+        return 0;
+    }
+    let Some(barbarians) = &state.barbarians else {
+        return 0;
+    };
+    barbarians
+        .camps
+        .iter()
+        .filter(|camp| {
+            state
+                .cities_of(p)
+                .any(|city| city.pos.distance(camp.pos) <= data::CELTS_WARBAND_FEED_RADIUS)
+        })
+        .count() as i32
+}
+
 /// Military upkeep, treaty upkeep and city upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
@@ -987,6 +1013,17 @@ pub(crate) fn upkeep_breakdown_with_military(
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
+    let camps = warband_feed_camps(state, p);
+    if camps > 0 {
+        b.add(
+            format!(
+                "Feeding the warbands ({camps} camp{} x {} Gold)",
+                if camps == 1 { "" } else { "s" },
+                data::CELTS_WARBAND_FEED_GOLD
+            ),
+            camps * data::CELTS_WARBAND_FEED_GOLD,
+        );
+    }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
         b.add(city_upkeep_label(state), gross);
