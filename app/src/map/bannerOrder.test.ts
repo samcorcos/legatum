@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, bannerLift, bannerUnitOverlapAlpha, neutralBarbarianCue } from './render';
+import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, bannerLift, bannerUnitOverlapAlpha, neutralBarbarianCue, unitOverlapRect } from './render';
 import { BARBARIAN } from '../barbarians';
 
 describe('banner legibility', () => {
@@ -27,6 +27,16 @@ describe('banner legibility', () => {
     expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], { q: 5, r: 4 }, null)).toBe(BANNER_FOCUS_ALPHA);
     expect(bannerUnitOverlapAlpha(cover, cityPos, true, [north], { q: 5, r: 4 }, null)).toBe(BANNER_FOCUS_ALPHA);
     expect(bannerUnitOverlapAlpha(cover, cityPos, false, [north], null, 7)).toBe(BANNER_FOCUS_ALPHA);
+  });
+
+  it('includes a wounded painted miniature health bar in the unit overlap footprint', () => {
+    const tw = 16;
+    // Unit stands above the banner so its body clears y=100, but its dropped miniature health bar reaches below y=100.
+    const y = 70;
+    const cover = { x: 80, y: 100, w: 120, h: 40 };
+    const woundedRect = unitOverlapRect(140, y, tw, true, true, true);
+    expect(woundedRect.y + woundedRect.h).toBeGreaterThan(100);
+    expect(bannerUnitOverlapAlpha(cover, { q: 5, r: 5 }, false, [{ id: 12, pos: { q: 5, r: 4 }, rect: woundedRect }], null, null)).toBe(BANNER_OVERLAP_ALPHA);
   });
 
   it('uses neutral strength marks only for barbarians seen by the Celts', () => {
