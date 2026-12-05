@@ -21,7 +21,7 @@ import { contextFromViews, formatEvent, victoryNearLine } from '../format';
 import { peaceScope } from '../peaceScope';
 import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
 import { HoldDetail, NearDetail } from './HoldDetail';
-import { openDeclareWar, openJoinCoalition } from '../ui/RivalWin';
+import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
 import './alarm.css';
 import './hold.css';
@@ -106,7 +106,7 @@ export function AlarmScreen() {
   // else the race panel.
   const topRival = view && (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') && (alarms[0].hold ?? alarms[0].near)?.stance === 'rival' ? rivalWin(view, alarms[0].team) : null;
   const canDeclare = !!topRival?.declare && 'action' in topRival.declare;
-  const allies = canDeclare ? topRival!.offers.map((o) => o.team) : [];
+  const allies = useCoalitionAllies(view ?? null, topRival ?? null);
   const toArms = () => {
     if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, alarms[0].team, allies); }
     if (canDeclare && view) { close(); return openDeclareWar(view, alarms[0].team); }

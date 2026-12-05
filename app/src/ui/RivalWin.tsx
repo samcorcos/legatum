@@ -1,5 +1,5 @@
 import { useGame } from '../store';
-import { queueDiplomacy } from '../diplomacy';
+import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
 import { allianceCost, atWarLine, coalitionLine, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
@@ -42,6 +42,16 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
   </div>;
 }
 
+/**
+ * The empires that Join the coalition offers an Alliance to: those already at War with the rival whom you may ally
+ * with, minus any you already have a diplomacy order toward, so joining never replaces an offer you set yourself.
+ */
+export function useCoalitionAllies(view: PlayerView | null, rival: { offers: { team: number }[]; declare?: unknown } | null): number[] {
+  const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const canDeclare = !!rival?.declare && typeof rival.declare === 'object' && 'action' in rival.declare;
+  return view && rival && canDeclare ? unqueuedTeams(view, orders, rival.offers.map((o) => o.team)) : [];
+}
+
 /** Opens the Declare War dialog for `team` with Alliance offers to `allies` queued alongside: joining the coalition against it. */
 export function openJoinCoalition(view: PlayerView, team: number, allies: number[]) {
   const s = useGame.getState();
@@ -59,7 +69,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const people = headNameIfMet(view, rival.team);
   const canDeclare = !!rival.declare && 'action' in rival.declare;
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
-  const allies = rival.offers.map((o) => o.team);
+  const allies = useCoalitionAllies(view, rival);
   const others = rival.atWar.filter((t) => t !== view.team);
   const atWar = others.length ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, others[0])) ? 'are' : 'is'} already at war with them.` : 'Nobody is at war with them yet.';
   const declared = orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team);
@@ -76,7 +86,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
       <QueuedDiplomacyLine name={`War on ${empireTitle(view, rival.team)}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
-      {allies.filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
+      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
         they answer next turn
       </QueuedDiplomacyLine>)}
     </>}
