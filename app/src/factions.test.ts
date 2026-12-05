@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionDescription, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionDescription, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
 import { iconUrl } from './icons';
 import { buildSetup, newLobby, setSlot } from './lobby';
 
@@ -92,6 +92,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Switzerland.weakness).toContain('Military unit upkeep is triple: 3 Gold a turn instead of 1.');
     expect(FACTION_INFO.Celts.weakness).toContain("Celts can't keep cities they capture: they sack and burn them.");
     expect(FACTION_INFO.Celts.weakness).not.toContain('less strength');
+    expect(FACTION_INFO.Celts.weakness).toContain(`Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`);
     expect(FACTION_INFO.Celts.ability).toContain("Barbarians don't attack the Celts");
     expect(FACTION_INFO.Mongols.ability).toContain('at least 8 tiles from your capital');
     expect(FACTION_INFO.Mongols.ability).toContain('+2 Gold');

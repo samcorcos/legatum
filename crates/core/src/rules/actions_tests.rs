@@ -964,3 +964,35 @@ fn a_young_city_with_only_its_ring_still_gets_a_camp_next_to_it() {
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
     assert_eq!(camps(&s).len(), 1);
 }
+
+#[test]
+fn celts_feed_every_camp_near_their_cities_and_the_rule_switches_off() {
+    let (s, _) = celts_game();
+    assert_eq!(crate::economy::warband_feed_camps(&s, A), 0);
+    let mut now = s.clone();
+    let mut events = Vec::new();
+    apply_actions(&mut now, A, &[act(Action::CallTheWild)], &mut events);
+    // Both raised camps stand 3 tiles from a Celtic city: 6 Gold each.
+    assert_eq!(crate::economy::warband_feed_camps(&now, A), 2);
+    let with = crate::economy::upkeep_breakdown(&now, A);
+    assert!(
+        with.parts
+            .iter()
+            .any(|(label, gold)| label.starts_with("Feeding the warbands") && *gold == 12),
+        "{with:?}"
+    );
+    let before = crate::economy::upkeep_breakdown(&s, A).total;
+    assert_eq!(with.total - before, 2 * crate::data::CELTS_WARBAND_FEED_GOLD);
+    // A camp beyond 3 tiles of every Celtic city costs nothing.
+    let far = now.barbarians.as_mut().unwrap();
+    far.camps.truncate(1);
+    far.camps[0].pos = Hex::new(-30, -30);
+    assert_eq!(crate::economy::warband_feed_camps(&now, A), 0);
+    let mut off = s.clone();
+    apply_actions(&mut off, A, &[act(Action::CallTheWild)], &mut events);
+    off.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::CeltsFeedWarbands);
+    assert_eq!(crate::economy::warband_feed_camps(&off, A), 0);
+}

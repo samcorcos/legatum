@@ -1425,6 +1425,8 @@
   "campClearGold": 50,
   "captureResistanceTurns": 6,
   "celtsSackGoldPerPopulation": 60,
+  "celtsWarbandFeedGold": 6,
+  "celtsWarbandFeedRadius": 3,
   "cityGaps": {
     "Athens": 3,
     "Aztecs": 3,
@@ -10488,7 +10490,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 100,
+  "saveVersion": 101,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
