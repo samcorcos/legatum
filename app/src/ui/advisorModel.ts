@@ -190,7 +190,13 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
-      if (odds !== undefined && odds !== null) return `You have about a ${odds}% chance to win this battle.`;
+      // Combat is exact (rules 100): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
+      // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
+      // forecast), so the line says only that.
+      if (odds !== undefined && odds !== null) {
+        if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
+        return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
+      }
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);

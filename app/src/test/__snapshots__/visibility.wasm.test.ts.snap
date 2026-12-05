@@ -94,7 +94,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
     },
     "attacker_hp_after": 74,
     "attacker_owner": 1,
-    "attacker_roll": 114,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -105,14 +105,14 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
       "total": 20,
     },
     "damage_to_attacker": 26,
-    "damage_to_defender": 39,
+    "damage_to_defender": 35,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 161,
-    "defender_roll": 101,
+    "defender_hp_after": 165,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -147,7 +147,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
     },
     "attacker_hp_after": 74,
     "attacker_owner": 1,
-    "attacker_roll": 114,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -158,14 +158,14 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
       "total": 20,
     },
     "damage_to_attacker": 26,
-    "damage_to_defender": 39,
+    "damage_to_defender": 35,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 161,
-    "defender_roll": 101,
+    "defender_hp_after": 165,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -238,7 +238,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
     },
     "attacker_hp_after": 74,
     "attacker_owner": 1,
-    "attacker_roll": 114,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -249,14 +249,14 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a city
       "total": 20,
     },
     "damage_to_attacker": 26,
-    "damage_to_defender": 39,
+    "damage_to_defender": 35,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 161,
-    "defender_roll": 101,
+    "defender_hp_after": 165,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -407,9 +407,9 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -419,16 +419,16 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -457,9 +457,9 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -469,16 +469,16 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -510,7 +510,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
   },
   {
     "goto": null,
-    "hp": 59,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -521,7 +521,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
   },
   {
     "goto": null,
-    "hp": 85,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -545,9 +545,9 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -557,16 +557,16 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -598,7 +598,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
   },
   {
     "goto": null,
-    "hp": 59,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -609,7 +609,7 @@ exports[`Celtic archers in plain sight, core behavior > a melee attack on a fall
   },
   {
     "goto": null,
-    "hp": 85,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -722,9 +722,9 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       "q": 2,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -734,16 +734,16 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -772,9 +772,9 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       "q": 2,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -784,16 +784,16 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -825,7 +825,7 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
   },
   {
     "goto": null,
-    "hp": 59,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -836,7 +836,7 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
   },
   {
     "goto": null,
-    "hp": 85,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -860,9 +860,9 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       "q": 2,
       "r": 5,
     },
-    "attacker_hp_after": 85,
+    "attacker_hp_after": 81,
     "attacker_owner": 1,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -872,16 +872,16 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
       ],
       "total": 20,
     },
-    "damage_to_attacker": 15,
-    "damage_to_defender": 41,
+    "damage_to_attacker": 19,
+    "damage_to_defender": 48,
     "defender": {
       "kind": "Unit",
       "owner": 0,
       "unit": 3,
       "unit_kind": "Archer",
     },
-    "defender_hp_after": 59,
-    "defender_roll": 82,
+    "defender_hp_after": 52,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -913,7 +913,7 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
   },
   {
     "goto": null,
-    "hp": 59,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -924,7 +924,7 @@ exports[`Celtic archers in plain sight, core behavior > fights a unit that walks
   },
   {
     "goto": null,
-    "hp": 85,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -1246,9 +1246,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 50,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1258,16 +1258,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 50,
-    "damage_to_defender": 22,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 78,
-    "defender_roll": 105,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1291,9 +1291,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 10,
       "r": 5,
     },
-    "attacker_hp_after": 58,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 89,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1303,16 +1303,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 42,
-    "damage_to_defender": 16,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 6,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 84,
-    "defender_roll": 89,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1341,9 +1341,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 50,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1353,16 +1353,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 50,
-    "damage_to_defender": 22,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 78,
-    "defender_roll": 105,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1386,9 +1386,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 10,
       "r": 5,
     },
-    "attacker_hp_after": 58,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 89,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1398,16 +1398,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 42,
-    "damage_to_defender": 16,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 6,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 84,
-    "defender_roll": 89,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1439,7 +1439,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 50,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -1450,7 +1450,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 78,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -1461,7 +1461,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 58,
+    "hp": 52,
     "id": 5,
     "needs": false,
     "owner": 0,
@@ -1472,7 +1472,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 84,
+    "hp": 81,
     "id": 6,
     "needs": false,
     "owner": 1,
@@ -1496,9 +1496,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 3,
       "r": 5,
     },
-    "attacker_hp_after": 50,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 118,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1508,16 +1508,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 50,
-    "damage_to_defender": 22,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 78,
-    "defender_roll": 105,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1541,9 +1541,9 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       "q": 10,
       "r": 5,
     },
-    "attacker_hp_after": 58,
+    "attacker_hp_after": 52,
     "attacker_owner": 0,
-    "attacker_roll": 89,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1553,16 +1553,16 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
       ],
       "total": 8,
     },
-    "damage_to_attacker": 42,
-    "damage_to_defender": 16,
+    "damage_to_attacker": 48,
+    "damage_to_defender": 19,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 6,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 84,
-    "defender_roll": 89,
+    "defender_hp_after": 81,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1594,7 +1594,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 50,
+    "hp": 52,
     "id": 3,
     "needs": false,
     "owner": 0,
@@ -1605,7 +1605,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 78,
+    "hp": 81,
     "id": 4,
     "needs": false,
     "owner": 1,
@@ -1616,7 +1616,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 58,
+    "hp": 52,
     "id": 5,
     "needs": false,
     "owner": 0,
@@ -1627,7 +1627,7 @@ exports[`Celtic archers in plain sight, core behavior > turns a swap or a shared
   },
   {
     "goto": null,
-    "hp": 84,
+    "hp": 81,
     "id": 6,
     "needs": false,
     "owner": 1,

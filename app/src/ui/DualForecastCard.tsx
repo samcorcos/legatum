@@ -9,8 +9,8 @@ import { itemName } from '../data';
 import { useGame } from '../store';
 import { formatBreakdown } from '../format';
 import { forecastEraHeadline, outclasses } from '../map/unitEra';
-import { AftermathLine, FortifyLine, forecastModel, tradeMark, winAction } from './ForecastCard';
-import { cityEntryWarning, forecastWinLabel, garrisonHeadline } from './forecastWarnings';
+import { AftermathLine, FortifyLine, forecastModel, tradeMark } from './ForecastCard';
+import { cityEntryWarning, garrisonHeadline } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { Icon } from './bits';
 import { RankMark } from './RankMark';
@@ -44,20 +44,16 @@ function Option({ kind, f, m, view, unit }: { kind: 'shot' | 'charge'; f: Battle
       <p className="dual-line" data-testid={`forecast-${kind}-numbers`}>
         You <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> <b>{f.attacker_strength.total}</b> vs {m.defName} <RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact /> <b>{f.defender_strength.total}</b> strength · your health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.hpAfter}</b> · {m.defName} <b>{f.defender_hp} → {defHpAfter}</b>
       </p>
-      {(m.win > 0 || m.loss > 0) && <p className="dual-odds">
-        <b className="good">{m.win}%</b> chance to {winAction(forecastWinLabel(f, !!m.city, shot, false), m.defName, m.city?.name ?? null)}
-        {' · '}<b className={m.loss > 0 ? 'bad' : ''}>{m.loss}%</b> chance to lose your {m.unitLabel}
-      </p>}
       <p className="dual-class" data-testid={`forecast-${kind}-class`}>
         {classes.length ? classes.join('; ') : 'No class bonus for either side.'}
       </p>
-      {m.fire && m.city && <p className="dual-bad" role="alert">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, about −{m.fire.fire} health to your {m.unitLabel}. Included in your unit’s health loss above.</p>}
+      {m.fire && m.city && <p className="dual-bad" role="alert">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health to your {m.unitLabel}. Included in your unit’s health loss above.</p>}
       {!shot && m.risk && <p className="dual-bad" role="alert">{m.risk}</p>}
       {m.city && f.garrison && <p className="dual-line">{garrisonHeadline(f, view, m.city.name, shot)}</p>}
       {m.city && <p className={shot ? 'dual-line' : 'dual-line forecast-note'}>{cityEntryWarning(unit, shot)}</p>}
       {!shot && m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
       {!shot && m.fortify && <FortifyLine m={m} />}
-      <p className="dual-parts forecast-note">You {formatBreakdown(f.attacker_strength)}; them {formatBreakdown(f.defender_strength)}. Damage varies: each hit can be a fifth more or less.</p>
+      <p className="dual-parts forecast-note">You {formatBreakdown(f.attacker_strength)}; them {formatBreakdown(f.defender_strength)}.</p>
     </section>
   );
 }

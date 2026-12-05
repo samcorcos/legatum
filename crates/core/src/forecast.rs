@@ -131,7 +131,7 @@ pub struct CityStrikeForecast {
     pub city_strength: Breakdown,
     /// The attacker's defense where it stands now (terrain, fortification, promotion, wounds).
     pub attacker_defense: Breakdown,
-    /// Damage at a 100% roll (the shot rolls 80-120%).
+    /// The shot's damage (combat has no roll since rules 100).
     pub damage: i32,
 }
 
@@ -308,9 +308,8 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 /// damage; otherwise the attack is melee and both sides take damage.
 /// Use [`forecast_attack_mode`] to match a specific order instead of this ranged-first default.
 ///
-/// Chances and expected damage are exact over every pair of rolls in
-/// `combat::ROLL_MIN..=combat::ROLL_MAX`. Chances are percentages rounded down; expected damage
-/// is the integer average of the damage actually dealt (capped at the side's current HP).
+/// Combat has no roll (rules 100), so the forecast is exact: each chance is 0 or 100, and the
+/// expected damage is the damage actually dealt (capped at the side's current HP).
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
@@ -1173,7 +1172,7 @@ mod tests {
         let v = view0(&mut s);
         let single = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         let combined = forecast_city_assault(&v, a, at(6, 5), AttackMode::Melee, &[]).unwrap();
-        assert_eq!(single.expected_damage_to_defender, 37);
+        assert_eq!(single.expected_damage_to_defender, 38);
         assert_eq!(
             combined.city_hp_after, 162,
             "the integer mean of the remaining health"
@@ -1226,14 +1225,13 @@ mod tests {
             6
         );
         assert_eq!(here.expected_damage(1), 1, "cap damage at remaining health");
-        let average = (combat::ROLL_MIN..=combat::ROLL_MAX)
-            .map(|roll| {
-                combat::damage(here.city_strength.total, here.attacker_defense.total, roll)
-                    .min(u.hp)
-            })
-            .sum::<i32>()
-            / 41;
-        assert_eq!(here.expected_damage(u.hp), average);
+        let exact = combat::damage(
+            here.city_strength.total,
+            here.attacker_defense.total,
+            combat::ROLL_MIN,
+        )
+        .min(u.hp);
+        assert_eq!(here.expected_damage(u.hp), exact);
         assert!(forecast_city_strike(&v, city, u, at(4, 5)).is_none());
         assert!(
             forecast_city_strike(
@@ -1342,7 +1340,7 @@ mod tests {
 
     #[test]
     fn melee_matches_hand_checked_numbers() {
-        // Spearman (20) vs Spearman (20) on grassland: 30 base damage each way, rolls 80..=120.
+        // Spearman (20) vs Spearman (20) on grassland: 30 damage each way, no roll.
         let mut s = test_state(24, 16);
         let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
         spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
@@ -1352,16 +1350,16 @@ mod tests {
             (20, 20)
         );
         assert_eq!((f.win_chance, f.loss_chance), (0, 0));
-        assert_eq!(f.expected_damage_to_defender, 29);
-        assert_eq!(f.expected_damage_to_attacker, 29);
+        assert_eq!(f.expected_damage_to_defender, 30);
+        assert_eq!(f.expected_damage_to_attacker, 30);
         assert!(!f.ranged);
         assert_eq!(
             f.expected_damage_to_defender,
-            (80..=120).map(|r| combat::damage(20, 20, r)).sum::<i32>() / 41
+            combat::damage(20, 20, combat::ROLL_MIN)
         );
 
         // Pikeman (29 on the era curve) vs Spearman at 40 HP on hills, fortified +6: 20 + 5 + 6 - 6 = 25.
-        // Difference 4 -> kills on rolls of 115 through 120: 14%.
+        // Difference 4 -> 35 damage, 5 short of the 40 health left: no kill.
         let mut s = test_state(24, 16);
         let a = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 5));
         let d = spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
@@ -1380,23 +1378,23 @@ mod tests {
                 ("Wounded".to_string(), -6),
             ]
         );
-        assert_eq!((f.win_chance, f.loss_chance), (14, 0));
+        assert_eq!((f.win_chance, f.loss_chance), (0, 0));
         assert_eq!(
-            f.expected_damage_to_defender, 34,
-            "capped at the 40 health left"
+            f.expected_damage_to_defender, 35,
+            "35 of the 40 health left"
         );
-        assert_eq!(f.expected_damage_to_attacker, 25);
+        assert_eq!(f.expected_damage_to_attacker, 26);
         assert_eq!((f.attacker_hp, f.defender_hp), (100, 40));
 
-        // Wounded Scout (70 HP: 5 - 3 = 2) into a Spearman: dies when the roll >= 113: 8/41 = 19%.
+        // Wounded Scout (70 HP: 5 - 3 = 2) into a Spearman: takes 62 and survives on 8.
         let mut s = test_state(24, 16);
         let a = spawn_unit(&mut s, P0, UnitKind::Scout, at(5, 5));
         s.units.get_mut(&a).unwrap().hp = 70;
         spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
         let f = forecast_attack(&view0(&mut s), a, at(6, 5)).unwrap();
-        assert_eq!((f.win_chance, f.loss_chance), (0, 19));
-        assert_eq!(f.expected_damage_to_attacker, 61);
-        assert_eq!(f.expected_damage_to_defender, 14);
+        assert_eq!((f.win_chance, f.loss_chance), (0, 0));
+        assert_eq!(f.expected_damage_to_attacker, 62);
+        assert_eq!(f.expected_damage_to_defender, 15);
     }
 
     #[test]
@@ -1409,12 +1407,12 @@ mod tests {
         let melee = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         assert!(!melee.ranged);
         assert_eq!(melee.attacker_strength.total, 8);
-        assert_eq!(melee.expected_damage_to_defender, 18);
-        assert_eq!(melee.expected_damage_to_attacker, 47);
+        assert_eq!(melee.expected_damage_to_defender, 19);
+        assert_eq!(melee.expected_damage_to_attacker, 48);
         let ranged = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Ranged).unwrap();
         assert!(ranged.ranged);
         assert_eq!(ranged.attacker_strength.total, 15);
-        assert_eq!(ranged.expected_damage_to_defender, 24);
+        assert_eq!(ranged.expected_damage_to_defender, 25);
         assert_eq!(ranged.expected_damage_to_attacker, 0);
         assert_eq!(forecast_attack(&v, a, at(6, 5)), Some(ranged));
 
@@ -1487,7 +1485,7 @@ mod tests {
         assert_eq!(f.attacker_strength.total, 15);
         assert_eq!(f.expected_damage_to_attacker, 0);
         assert_eq!(f.loss_chance, 0);
-        assert_eq!((f.win_chance, f.expected_damage_to_defender), (0, 24));
+        assert_eq!((f.win_chance, f.expected_damage_to_defender), (0, 25));
 
         // Out of range (3 hexes): the Archer would have to walk in and fight in melee.
         let f = forecast_attack(&v, r, at(8, 5)).unwrap();
@@ -1508,8 +1506,8 @@ mod tests {
         assert_eq!(f.defender_strength.total, 16);
         assert_eq!(f.defender_hp, 200);
         assert_eq!((f.win_chance, f.loss_chance), (0, 0));
-        assert_eq!(f.expected_damage_to_defender, 34);
-        assert_eq!(f.expected_damage_to_attacker, 25);
+        assert_eq!(f.expected_damage_to_defender, 35);
+        assert_eq!(f.expected_damage_to_attacker, 26);
 
         assert!(f.garrison.is_none());
         assert!(!serde_json::to_string(&f).unwrap().contains("garrison"));
@@ -1526,7 +1524,7 @@ mod tests {
                 shielded.expected_damage_to_defender,
                 shielded.expected_damage_to_attacker
             ),
-            (16, 200, 34, 25)
+            (16, 200, 35, 26)
         );
         assert_eq!(
             shielded.garrison,
@@ -1544,8 +1542,8 @@ mod tests {
         let f = forecast_attack(&view0(&mut s), a, target).unwrap();
         assert_eq!(f.defender_strength.total, 23);
         assert_eq!(f.defender_hp, 100);
-        assert_eq!(f.expected_damage_to_defender, 26);
-        assert_eq!(f.expected_damage_to_attacker, 33);
+        assert_eq!(f.expected_damage_to_defender, 27);
+        assert_eq!(f.expected_damage_to_attacker, 34);
         assert!(f.garrison.is_some_and(|g| !g.shielded));
 
         // The forecast's defender is the one resolution fights.
@@ -1607,13 +1605,11 @@ mod tests {
         assert!(supported.capture_chance <= alone.capture_chance);
 
         // Resolution at average rolls lands close to the forecast's means.
-        crate::rules::battle::AVERAGE_ROLLS.with(|r| r.set(true));
         for (u, to) in [(a, target), (b, target), (s1, target), (s2, target)] {
             s.units.get_mut(&u).unwrap().goto = Some(to);
         }
         let mut events = Vec::new();
         crate::rules::movement::resolve_movement(&mut s, &mut events);
-        crate::rules::battle::AVERAGE_ROLLS.with(|r| r.set(false));
         let near = |x: i32, y: i32| (x - y).abs() <= 3;
         assert!(
             near(s.units[&g].hp, sup_g.hp_after),

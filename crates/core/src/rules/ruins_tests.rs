@@ -19,8 +19,8 @@ fn pinned_ruin_rolls_match_state_and_serialize_structurally() {
     for (seed, expected) in [
         (0, "Science"),
         (5, "Gold"),
-        (18, "Population"),
-        (9, "FreeScout"),
+        (19, "Population"),
+        (4, "FreeScout"),
     ] {
         let (mut state, finder, events) = find(seed, Faction::India);
         // A Population reward claims its tile first (population is territory).
@@ -105,8 +105,8 @@ fn faction_identity_and_no_city_fallback() {
     for (seed, expected) in [
         (0, "Science"),
         (5, "Gold"),
-        (18, "Population"),
-        (9, "FreeScout"),
+        (19, "Population"),
+        (4, "FreeScout"),
     ] {
         let (athens, _, events) = find(seed, Faction::Athens);
         let (ordinary, _, ordinary_events) = find(seed, Faction::Switzerland);
@@ -161,7 +161,7 @@ fn faction_identity_and_no_city_fallback() {
         }
     }
     let mut s = game(&[0, 1]);
-    s.setup.seed = 18;
+    s.setup.seed = 19;
     let u = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
     s.map.get_mut(hex(5, 5)).unwrap().ruin = true;
     let mut events = vec![];
@@ -272,7 +272,7 @@ fn free_scout_uses_a_free_passable_neighbour_or_falls_back_to_gold() {
     for faction in [Faction::India, Faction::Byzantium] {
         for blocked in 0..=6 {
             let mut s = game(&[0, 0, 1]);
-            s.setup.seed = 9;
+            s.setup.seed = 4;
             s.players[0].faction = faction;
             let at = hex(5, 5);
             let finder = unit(&mut s, 0, UnitKind::Scout, at);
@@ -338,7 +338,7 @@ fn free_scout_uses_a_free_passable_neighbour_or_falls_back_to_gold() {
 fn free_scout_cannot_spawn_across_peace_borders_or_on_peaceful_civilians() {
     for closed_border in [false, true] {
         let mut s = game(&[0, 1]);
-        s.setup.seed = 9;
+        s.setup.seed = 4;
         s.diplomacy.as_mut().unwrap().relations[0].state = crate::diplomacy::RelationState::Peace;
         let at = hex(5, 5);
         let finder = unit(&mut s, 0, UnitKind::Scout, at);
@@ -362,4 +362,33 @@ fn free_scout_cannot_spawn_across_peace_borders_or_on_peaceful_civilians() {
         ));
         assert_eq!(s.units.len(), count);
     }
+}
+
+#[test]
+fn a_ruins_reward_is_fixed_by_the_seed_and_tile_not_the_turn_or_finder() {
+    let reward_of = |turn: u32, scout_first: bool| {
+        let mut s = game(&[0, 0, 1]);
+        s.setup.seed = 4;
+        s.turn = turn;
+        city(&mut s, 0, hex(1, 1), 2);
+        if scout_first {
+            unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+        }
+        let u = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
+        s.map.get_mut(hex(5, 5)).unwrap().ruin = true;
+        let mut events = vec![];
+        explore_ruin(&mut s, u, &mut events);
+        match &events[0] {
+            Event::RuinExplored { reward, .. } => reward.kind_name(),
+            e => panic!("unexpected event: {e:?}"),
+        }
+    };
+    for (turn, extra) in [(1, false), (37, false), (120, true)] {
+        assert_eq!(reward_of(turn, extra), "FreeScout", "turn {turn}");
+    }
+    // Other tiles of the same game hold other rewards.
+    let rolls: std::collections::BTreeSet<_> = (0..8)
+        .map(|q| crate::rules::units::ruin_roll(4, hex(q, 5)))
+        .collect();
+    assert!(rolls.len() > 1);
 }

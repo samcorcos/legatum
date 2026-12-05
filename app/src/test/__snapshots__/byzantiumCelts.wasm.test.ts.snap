@@ -458,7 +458,7 @@ exports[`Byzantium and Celts core behavior > keeps a foreign unit at full streng
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 87,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -469,14 +469,14 @@ exports[`Byzantium and Celts core behavior > keeps a foreign unit at full streng
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 21,
+    "damage_to_defender": 25,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 2,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 79,
+    "defender_hp_after": 75,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [

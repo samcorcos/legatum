@@ -1992,7 +1992,7 @@ exports[`terrain LOS core behavior > edge with one mountain stays open 3`] = `
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 95,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2003,14 +2003,14 @@ exports[`terrain LOS core behavior > edge with one mountain stays open 3`] = `
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 23,
+    "damage_to_defender": 25,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 77,
+    "defender_hp_after": 75,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -2542,7 +2542,7 @@ exports[`terrain LOS core behavior > hill sees over Forest 3`] = `
     },
     "attacker_hp_after": 100,
     "attacker_owner": 0,
-    "attacker_roll": 95,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -2553,14 +2553,14 @@ exports[`terrain LOS core behavior > hill sees over Forest 3`] = `
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 23,
+    "damage_to_defender": 25,
     "defender": {
       "kind": "Unit",
       "owner": 1,
       "unit": 4,
       "unit_kind": "Spearman",
     },
-    "defender_hp_after": 77,
+    "defender_hp_after": 75,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [

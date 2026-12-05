@@ -548,9 +548,9 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "q": 3,
       "r": 3,
     },
-    "attacker_hp_after": 75,
+    "attacker_hp_after": 76,
     "attacker_owner": 255,
-    "attacker_roll": 105,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -560,15 +560,15 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       ],
       "total": 20,
     },
-    "damage_to_attacker": 25,
-    "damage_to_defender": 39,
+    "damage_to_attacker": 24,
+    "damage_to_defender": 38,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 161,
-    "defender_roll": 107,
+    "defender_hp_after": 162,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -618,7 +618,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 75,
+      "hp": 76,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
@@ -697,9 +697,9 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "q": 3,
       "r": 3,
     },
-    "attacker_hp_after": 47,
+    "attacker_hp_after": 51,
     "attacker_owner": 255,
-    "attacker_roll": 106,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -713,15 +713,15 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       ],
       "total": 18,
     },
-    "damage_to_attacker": 28,
-    "damage_to_defender": 39,
+    "damage_to_attacker": 25,
+    "damage_to_defender": 37,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 122,
-    "defender_roll": 114,
+    "defender_hp_after": 125,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -814,7 +814,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 47,
+      "hp": 51,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
@@ -895,7 +895,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
     },
     "attacker_hp_after": 100,
     "attacker_owner": 255,
-    "attacker_roll": 119,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -906,13 +906,13 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "total": 15,
     },
     "damage_to_attacker": 0,
-    "damage_to_defender": 41,
+    "damage_to_defender": 35,
     "defender": {
       "city": 1,
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 81,
+    "defender_hp_after": 90,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -1006,7 +1006,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 47,
+      "hp": 51,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
@@ -1114,7 +1114,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       "kind": "City",
       "owner": 0,
     },
-    "defender_hp_after": 43,
+    "defender_hp_after": 52,
     "defender_roll": 0,
     "defender_strength": {
       "parts": [
@@ -1208,7 +1208,7 @@ exports[`WASM barbarian behavior > a scout that sees a city and gets home launch
       },
     },
     {
-      "hp": 47,
+      "hp": 51,
       "id": 6,
       "kind": "Spearman",
       "owner": 255,
@@ -1297,9 +1297,9 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       "q": 6,
       "r": 5,
     },
-    "attacker_hp_after": 87,
+    "attacker_hp_after": 88,
     "attacker_owner": 0,
-    "attacker_roll": 117,
+    "attacker_roll": 100,
     "attacker_strength": {
       "parts": [
         [
@@ -1309,8 +1309,8 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       ],
       "total": 20,
     },
-    "damage_to_attacker": 13,
-    "damage_to_defender": 87,
+    "damage_to_attacker": 12,
+    "damage_to_defender": 75,
     "defender": {
       "kind": "Unit",
       "owner": 255,
@@ -1319,7 +1319,7 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
     },
     "defender_hp_after": 0,
     "defender_leaving": true,
-    "defender_roll": 111,
+    "defender_roll": 100,
     "defender_strength": {
       "parts": [
         [
@@ -1418,7 +1418,7 @@ exports[`WASM barbarian behavior > barbarians are attackable at Peace with no De
       },
     },
     {
-      "hp": 87,
+      "hp": 88,
       "id": 6,
       "kind": "Spearman",
       "owner": 0,

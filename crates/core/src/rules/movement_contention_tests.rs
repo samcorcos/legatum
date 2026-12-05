@@ -785,16 +785,37 @@ fn review_teammates_capture_with_the_healthiest_survivor() {
 }
 
 #[test]
-fn review_teammate_capture_coin_uses_seed_turn_tile_not_ids_or_seats() {
-    let mut winners = BTreeSet::new();
-    for seed in 0..32 {
-        let expected = team_capture(seed, false, false, [100, 100]);
-        for (ids, seats) in [(true, false), (false, true), (true, true)] {
-            assert_eq!(team_capture(seed, ids, seats, [100, 100]), expected);
+fn equally_healthy_teammates_capture_by_strength_then_lowest_id_never_by_seed_or_seat() {
+    // Same kind, same HP: the lower unit id (the older unit) takes the city, whatever the seed
+    // or which teammate owns it.
+    for seed in 0..8 {
+        for seats in [false, true] {
+            assert_eq!(
+                team_capture(seed, false, seats, [100, 100]),
+                hex(5, 5).neighbor(0)
+            );
+            assert_eq!(
+                team_capture(seed, true, seats, [100, 100]),
+                hex(5, 5).neighbor(3)
+            );
         }
-        winners.insert(expected);
     }
-    assert_eq!(winners.len(), 2, "both directions win across seeds");
+    // Same HP, different strength: the stronger unit takes it even with the higher id.
+    for seed in 0..8 {
+        let mut s = game(&[0, 0, 1]);
+        s.setup.seed = seed;
+        let at = hex(5, 5);
+        let c = city(&mut s, 2, at, 3);
+        s.cities.get_mut(&c).unwrap().hp = 0;
+        let weak = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(0));
+        let strong = unit(&mut s, 1, UnitKind::Pikeman, at.neighbor(3));
+        assert!(contest_strength(&s, &s.units[&strong]) > contest_strength(&s, &s.units[&weak]));
+        goto(&mut s, weak, at);
+        goto(&mut s, strong, at);
+        let (next, _) = resolve_units(&s, &no_orders());
+        assert_eq!(next.units[&strong].pos, at, "seed {seed}");
+        assert_eq!(next.cities[&c].owner, PlayerId(1));
+    }
 }
 
 #[test]

@@ -526,6 +526,47 @@ fn every_age_card_is_seed_deterministic_and_varies_by_seed() {
 }
 
 #[test]
+fn no_age_card_repeats_until_every_kind_has_been_drawn() {
+    let kinds = |seed: u64| -> Vec<Objective> {
+        (2..=data::era_count())
+            .map(|era| era_objectives(&setup(seed), era)[0])
+            .collect()
+    };
+    let mut cycled = 0;
+    for seed in 0..200u64 {
+        let cards = kinds(seed);
+        for (i, card) in cards.iter().enumerate() {
+            let earlier = &cards[..i];
+            let repeats = earlier.iter().any(|e| same_kind(*e, *card));
+            if repeats {
+                // A repeat only once every kind the Age offers was already drawn, and never
+                // the previous Age's card.
+                let era = i as u8 + 2;
+                assert!(
+                    age_pool(era)
+                        .iter()
+                        .all(|o| earlier.iter().any(|e| same_kind(*e, *o))),
+                    "seed {seed}: {card:?} repeats in era {era} while a fresh kind was left"
+                );
+                assert!(!same_kind(cards[i - 1], *card), "seed {seed}: back to back");
+                cycled += 1;
+            }
+        }
+        // The seven kinds cover the first seven Ages at least.
+        let first_seven = &cards[..7.min(cards.len())];
+        for (i, card) in first_seven.iter().enumerate() {
+            assert!(
+                !first_seven[..i].iter().any(|e| same_kind(*e, *card)),
+                "seed {seed}: {cards:?}"
+            );
+        }
+    }
+    // With eight Ages and seven kinds the last Age repeats one.
+    assert_eq!(data::era_count(), 9);
+    assert_eq!(cycled, 200);
+}
+
+#[test]
 fn rule_flags_parse_and_default_serialization_is_unchanged() {
     let mut r = RuleExperiments::default();
     assert!(r.is_default());
