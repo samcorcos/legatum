@@ -225,6 +225,19 @@ fn warm(tape: &Tape, args: &Args) -> BTreeMap<u32, Snapshot> {
         }
         state = read(&t.hash);
     }
+    if args.turns.contains(&state.turn) && !snaps.contains_key(&state.turn) {
+        let brains = brains.as_ref().unwrap();
+        snaps.insert(
+            state.turn,
+            Snapshot {
+                state: state.clone(),
+                memory: brains
+                    .iter()
+                    .filter_map(|(id, b)| b.opponent_memory().map(|m| (*id, m)))
+                    .collect(),
+            },
+        );
+    }
     eprintln!(
         "seat_run: {} states verified up to T{last}, {migrated} migrated by serde aliases, {} branch positions",
         tape.turns.iter().filter(|t| t.turn <= last).count(),
