@@ -89,7 +89,7 @@ export function VpTrack() {
       </div>}
       {againstYou && <div className="rv-coalition rv-coalition-against" data-testid="coalition-against-you" role="status">
         <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{againstYou.head}</p>
-        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted" placement="left" content={PACT_AGAINST_YOU_RULE}>{againstYou.detail}</Tip>}
+        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted rv-coalition-tip" placement="left" content={PACT_AGAINST_YOU_RULE}>{againstYou.detail}</Tip>}
       </div>}
       <RivalsTable
         view={view}

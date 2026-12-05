@@ -4,7 +4,7 @@ import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplai
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
-import { coalitionTarget, pactAgainst } from '../rivalWin';
+import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
@@ -99,9 +99,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);
     // Only while the strip shows Join the coalition: no War on them queued yet, and some ally has no diplomacy order from you.
-    // A member (or one already pledged) sees Declare War and offer an Alliance there instead, so this lesson waits.
-    const inPact = !!rival && (!!pactAgainst(v, rival.team)?.members.includes(v.team) || ctx.orders.some((o) => o.type === 'Coalition'));
-    if (rival && !inPact && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+    // Only while that button reads Join the coalition (`joinButtonLabel`): a member, one already pledged or blocked from
+    // joining sees Declare War and offer an Alliance there instead, so this lesson waits.
+    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === 'Join the coalition';
+    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,

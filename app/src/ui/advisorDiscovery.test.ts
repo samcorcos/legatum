@@ -331,6 +331,14 @@ describe('feature discovery', () => {
       { order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 },
       { order: { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, effective_turn: view.turn + 1, cost: 0, upkeep: 1 },
     ] as typeof view.diplomacy.actions;
+    // Only while the strip's button reads Join the coalition: with no pact open to you it declares War instead.
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    const pact = { target: leader, members: [enemy], strength: 0, target_strength: 900, launch_percent: 100 };
+    view.diplomacy.pact = { ...pact, members: [enemy, view.team] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.diplomacy.pact = { ...pact, join_blocked: 'not now' };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
     expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');

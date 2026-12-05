@@ -81,7 +81,7 @@ describe('rivalWin', () => {
     const with_ = (p: typeof pact & { launched?: number }): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, pact: p } });
     expect(pactAgainst(with_(pact), 2)).toBeNull();
     expect(pactLine(v, pact)).toBeNull();
-    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Army points near them: 410\u00a0of\u00a01,160\. War also needs a second member\.$/);
+    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Army points near them: 410\u00a0of\u00a01,160\. Army points only count with two members\.$/);
     const joined = { ...pact, members: [v.team, 2], strength: 820 };
     expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Army points near them: 820\u00a0of\u00a01,160\.$/);
     expect(pactLine(v, { ...joined, launched: 30 })).toMatch(/^The coalition is at War with them: you, .+\.$/);
@@ -89,7 +89,7 @@ describe('rivalWin', () => {
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };
     expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their army points near you: 820\u00a0of\u00a01,160.' });
-    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their army points near you: 820\u00a0of\u00a01,160. War also needs a second member.');
+    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
     expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition is at War with you: .+\.$/), detail: null });
     // The Join tooltip never builds a possessive from a people's name.
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);

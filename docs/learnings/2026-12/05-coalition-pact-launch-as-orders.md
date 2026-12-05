@@ -19,3 +19,7 @@ Two consequences worth knowing:
 Wasm tapes keep an allow-list of order kinds (`crates/wasm/src/tape.rs` and
 `app/src/orderDecoding.ts`): a new `Order` variant must be added to both, or AI tapes that
 contain it replay as a different game ("dropped unknown tape order kind").
+
+Measured (440 paired all-Hard seeds, `docs/sim-results/2026-12-05-coalition-pact.md`): VP holds were broken a little less
+often with the pact on (24.3% vs 28.1%, within noise). The Hold trigger adds a declaration only for members still at
+Peace, so members already at War when the hold starts add no new pressure; check this first if holds get harder to break.

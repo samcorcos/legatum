@@ -1,7 +1,7 @@
 import { useGame } from '../store';
 import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, pactAgainst, pactLine, pactRule, pledgesWithWar, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactLine, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -90,13 +90,14 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const setPledge = (join: boolean | null) => editOrders((list) => [...list.filter((o) => o.type !== 'Coalition'),
     ...(join === null ? [] : [{ type: 'Coalition' as const, against: rival.team, join }])]);
   const pactText = pact ? pactLine(view, pact) : null;
-  const joinBlocked = pact && !member && !allies.length && !pledge ? pact.join_blocked : null;
+  const joinBlocked = pact && !member && !pledge ? pact.join_blocked : null;
   const pledgeOffered = canPledge && !pledge;
   // On the ally path the button says Join the coalition only when it really adds you; a member, or one already pledged
   // or blocked from joining, sees what it does: declare War and offer the Alliances.
-  const joins = allies.length > 0 && pledgesWithWar(view, rival.team, allies) && !pledge;
-  const declareLabel = !allies.length ? `Declare War on ${people}` : joins ? 'Join the coalition' : allies.length > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
-  const quietDeclare = pledgeOffered || (!allies.length && (member || !!(pledge && pledge.type === 'Coalition' && pledge.join)));
+  const declareLabel = joinButtonLabel(view, rival.team, allies, orders);
+  const joins = declareLabel === 'Join the coalition';
+  const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
+  const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
   return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
