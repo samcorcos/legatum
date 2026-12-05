@@ -1,4 +1,4 @@
-# India's remittance drawback removed (rules 95)
+# India's remittance drawback removed (rules 96)
 
 India's non-capital cities used to send no Gold to the treasury until they built a Revenue Office (rules 65 to 94). Removing it touched more than the rule line: the income breakdown, a view field and build-card forecast, two ablation switches, a Hard gene and the AI's funding forecasts all existed only to model it.
 

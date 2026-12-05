@@ -1,4 +1,4 @@
-// The game lobby (staging room) as plain data: seats, presets and game settings, and the
+// The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
@@ -11,7 +11,6 @@ export type LobbyMode = 'solo' | 'host';
 /** `you` is always the first seat: the person at this computer (the host in network games). */
 export type SlotKind = 'you' | 'human' | 'ai' | 'closed';
 export type FactionChoice = Faction | 'Random';
-export type PresetId = 'ffa' | 'teams' | 'coop' | 'custom';
 export type MapSizeId = 'Small' | 'Standard' | 'Large';
 /** API-created rooms can use dimensions that do not match a preset. */
 export type MapSize = MapSizeId | { width: number; height: number };
@@ -33,7 +32,6 @@ export interface Lobby {
   mode: LobbyMode;
   /** Multiplayer planning time; absent or zero means unlimited. */
   turnTimerSeconds?: number;
-  preset: PresetId;
   slots: Slot[];
   mapSize: MapSize;
   seed: string;
@@ -172,57 +170,28 @@ function ai(i: number, team: number, level: AiLevel): Slot {
 }
 
 /**
- * Rebuild the AI seats and teams for a preset while keeping people in their existing seats.
- * Online reservations are tied to those seat indices. Free-for-all fills to the map's default
- * empire count, while Teams and Co-op fill all eight seats.
+ * The starting seats: a free-for-all at the map size's default empire count, every seat on its
+ * own team. Solo seats you (or no one, when observing); Host Game seats you and one other person.
  */
-export function applyPreset(l: Lobby, preset: PresetId): Lobby {
-  if (preset === 'custom') return { ...l, preset };
-  const humanSeats = new Map<number, Slot>();
-  for (const [i, seat] of l.slots.entries()) {
-    if (humanKind(seat.kind)) humanSeats.set(i, seat);
-  }
-  if (l.slots.length === 0) {
-    const humans = l.mode === 'host' ? 2 : Number(!l.observer);
-    for (let i = 0; i < humans; i++) {
-      const kind = i === 0 ? 'you' : 'human';
-      humanSeats.set(i, { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty });
-    }
-  }
-
-  const mapId = typeof l.mapSize === 'string' ? l.mapSize : 'Standard';
-  const active = preset === 'ffa' ? Math.max(MAP_SIZES[mapId].default, humanSeats.size) : MAX_PLAYERS;
-  const seats = Math.max(active, ...Array.from(humanSeats.keys(), (i) => i + 1));
-  const level = levelOf(l);
-  const coopAllies = Math.max(0, 2 - humanSeats.size);
-  const aiTarget = active - humanSeats.size;
+function freeForAll(l: Lobby): Lobby {
+  const humans = l.mode === 'host' ? 2 : Number(!l.observer);
+  const seats = Math.max(MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default, humans);
   const slots: Slot[] = [];
-  let aiSeats = 0;
   for (let i = 0; i < seats; i++) {
-    const human = humanSeats.get(i);
-    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : human ? 0 : Math.max(0, aiSeats - coopAllies + 1);
-    if (human) {
-      slots.push({ ...human, team });
-    } else if (aiSeats < aiTarget) {
-      slots.push(ai(i, team, level));
-      aiSeats++;
-    } else {
-      slots.push({ kind: 'closed', name: '', faction: 'Random', team, difficulty: l.difficulty });
-    }
+    const kind: SlotKind = i === 0 ? 'you' : 'human';
+    slots.push(i < humans ? { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty } : ai(i, i, levelOf(l)));
   }
-  const mapSize = typeof l.mapSize !== 'string' || sizeFits(l.mapSize, active) ? l.mapSize : recommendedSize(active);
-  return { ...l, preset, slots, mapSize };
+  return { ...l, slots };
 }
 
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
-  const base: Lobby = { mode, preset: 'custom', slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') };
-  const lobby = applyPreset(base, 'ffa');
+  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
   rememberDifficulty(lobby);
   return lobby;
 }
 
-/** Edit one seat. Changing who sits there or their team makes the preset Custom. */
+/** Edit one seat. */
 export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   const slots = l.slots.map((s, j) => {
     if (j !== i) return s;
@@ -230,8 +199,7 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
     if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
     return next;
   });
-  const structural = patch.kind !== undefined || patch.team !== undefined;
-  return { ...l, slots, preset: structural ? 'custom' : l.preset };
+  return { ...l, slots };
 }
 
 /** Add an AI seat on its own new team. */
@@ -240,14 +208,14 @@ export function addSlot(l: Lobby): Lobby {
   const used = new Set(l.slots.map((s) => s.team));
   let team = 0;
   while (used.has(team) && team < MAX_PLAYERS - 1) team++;
-  return { ...l, preset: 'custom', slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
+  return { ...l, slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
 }
 
 export function removeSlot(l: Lobby, i: number): Lobby {
   if (i === 0 || l.slots.length <= MIN_SEATS) return l;
   // Network reservations belong to stable slots. Never shift another player's slot ID.
   if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, preset: 'custom', slots: l.slots.filter((_, j) => j !== i) };
+  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
 }
 
 /** Set the default difficulty and apply it to every AI seat. */
@@ -328,8 +296,8 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 }
 
 function removeSeatForSize(l: Lobby, i: number): Lobby {
-  if (l.mode === 'host') return { ...setSlot(l, i, { kind: 'closed' }), preset: 'custom' };
-  return { ...l, preset: 'custom', slots: l.slots.filter((_, j) => j !== i) };
+  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
+  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

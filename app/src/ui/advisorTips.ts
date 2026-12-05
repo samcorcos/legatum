@@ -14,7 +14,7 @@ import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } fr
 import { ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, Resource, TeamId, TeamStanding, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -262,8 +262,10 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
 }
 
 /**
- * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds a melee unit there: that
- * unit appears beside the city (its tile is taken) and can support it. The support tip takes over once it stands there.
+ * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds or buys a melee unit
+ * there: that unit appears beside the city (its tile is taken) and can support it. A bought one arrives before combat
+ * and supports the city that same turn without an order (rules 95); a built one appears after combat. The support tip
+ * takes over once it stands there.
  */
 function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   for (const city of ownCities(v)) {
@@ -271,6 +273,18 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
     if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
+    const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
+      && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker);
+    const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
+    if (bought && meleeOption(bought)) {
+      if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
+      const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
+      return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
+        why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
+        current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
+        steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+          { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(bought) } }] };
+    }
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
       ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
     if (planned?.kind !== 'Unit' || !UNIT_STATS[planned.unit].military || !attacksInMelee(planned.unit)) continue;

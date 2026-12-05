@@ -62,7 +62,7 @@ faction_rules! {
     IndiaNetwork => ("india_network", India, Strength),
     IndiaCloseCities => ("india_close_cities", India, Strength),
     IndiaCorruption => ("india_corruption", India, Drawback),
-    // Keep bit 12 vacant: retired India remittance drawback (rules 95).
+    // Keep bit 12 vacant: retired India remittance drawback (rules 96).
     IndiaGoal = 13 => ("india_goal", India, Strength),
     // Keep bits 14 and 15 vacant: retired Byzantium Mercenary Companies and thin levies
     // (retired 2026-11-26, replaced by Buy a city).
@@ -125,7 +125,7 @@ faction_rules! {
     // line, and Forest or Hills without a road take its whole turn to enter.
     EgyptChariotArcher => ("egypt_chariot_archer", Egypt, Strength),
     IndiaOfficeUpkeep => ("india_office_upkeep", India, Strength),
-    // Keep bit 69 vacant: retired India full-remittance Office strength (rules 95).
+    // Keep bit 69 vacant: retired India full-remittance Office strength (rules 96).
     // Buy a city (rules 66): Byzantium buys a rival's city with Gold, the seller paid, after three
     // turns' public warning (`buy_city`).
     ByzantiumBuyCity = 70 => ("byzantium_buy_city", Byzantium, Strength),

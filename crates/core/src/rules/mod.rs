@@ -11,7 +11,7 @@ use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
 use crate::scoring;
 use crate::state::GameState;
-use crate::types::{Faction, PlayerId, TeamId, UnitId, UnitKind};
+use crate::types::{CityId, Faction, PlayerId, TeamId, UnitId, UnitKind};
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -313,6 +313,34 @@ fn unit_phases_before_cities(
     units::apply_unit_orders(state, orders, events)
 }
 
+/// Units bought this turn (`Order::BuyItem`, ids from `first_new` on) that appeared beside
+/// their city because its garrison held the tile, with that city: they back it up this turn
+/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units, as for
+/// any relief. Trained units appear after combat (phase 6), so only purchases arrive in time.
+fn bought_standby(state: &GameState, first_new: u32) -> BTreeMap<UnitId, CityId> {
+    state
+        .units
+        .values()
+        .filter(|u| {
+            u.id.0 >= first_new
+                && is_military(u.kind)
+                && data::attacks_in_melee(u.kind)
+                && state.city_at(u.pos).is_none()
+        })
+        .filter_map(|u| {
+            state
+                .cities
+                .values()
+                .find(|c| {
+                    c.owner == u.owner
+                        && c.last_purchase_turn == Some(state.turn)
+                        && c.pos.distance(u.pos) == 1
+                })
+                .map(|c| (u.id, c.id))
+        })
+        .collect()
+}
+
 /// Resolve one turn from every player's orders. Invalid orders are skipped (and reported as
 /// events), never fatal. Returns the next state and the turn report.
 pub fn resolve_turn(
@@ -355,6 +383,7 @@ pub fn resolve_turn(
         });
     }
     // Same-turn bids on one tile are tried in a seeded order, not by empire id.
+    let first_bought_unit = s.next_unit_id;
     let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
@@ -389,6 +418,7 @@ pub fn resolve_turn(
             }
         }
     }
+    let standby = bought_standby(&s, first_bought_unit);
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
     }
@@ -406,13 +436,14 @@ pub fn resolve_turn(
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
-    movement::resolve_movement_with_paths(
+    movement::resolve_movement_with_standby(
         &mut s,
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
         Some(&turn_start),
         held,
+        &standby,
         &mut events,
     );
     barbarians::clear_camps(&mut s, &mut events);

@@ -174,7 +174,34 @@ pub fn resolve_movement_with_paths(
     awaiting_war: &BTreeSet<UnitId>,
     threats: &mut super::units::SleepThreats,
     turn_start: Option<&BTreeMap<UnitId, Hex>>,
+    held: Vec<battle::HeldShot>,
+    events: &mut Vec<Event>,
+) {
+    resolve_movement_with_standby(
+        state,
+        paths,
+        awaiting_war,
+        threats,
+        turn_start,
+        held,
+        &BTreeMap::new(),
+        events,
+    );
+}
+
+/// `resolve_movement_with_paths` with this turn's standby units: units bought this turn that
+/// appeared beside their city because its garrison held the tile (`rules::bought_standby`).
+/// In every movement round in which an enemy attacks that city's tile, each one is relief for
+/// it exactly as if it had been ordered to step in (`reserves`); otherwise it stays put.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_movement_with_standby(
+    state: &mut GameState,
+    paths: &BTreeMap<UnitId, Vec<Hex>>,
+    awaiting_war: &BTreeSet<UnitId>,
+    threats: &mut super::units::SleepThreats,
+    turn_start: Option<&BTreeMap<UnitId, Hex>>,
     mut held: Vec<battle::HeldShot>,
+    standby: &BTreeMap<UnitId, CityId>,
     events: &mut Vec<Event>,
 ) {
     let fallback: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
@@ -210,6 +237,7 @@ pub fn resolve_movement_with_paths(
             &mut stopped,
             &mut pursuit,
             &mut held,
+            standby,
             events,
         )
     } {
@@ -1387,6 +1415,7 @@ fn reported_after_a_fight(reason: &str) -> bool {
 }
 
 /// One round. Returns false when nobody had a step to declare.
+#[allow(clippy::too_many_arguments)]
 fn movement_round(
     state: &mut GameState,
     round: u64,
@@ -1394,6 +1423,7 @@ fn movement_round(
     stopped: &mut BTreeSet<UnitId>,
     pursuit: &mut Pursuit,
     held: &mut Vec<battle::HeldShot>,
+    standby: &BTreeMap<UnitId, CityId>,
     events: &mut Vec<Event>,
 ) -> bool {
     let stage = 1 + round;
@@ -1801,8 +1831,38 @@ fn movement_round(
     // garrison it meets. The owner's other units stepping in are its relief (user,
     // 2026-11-11): they wait outside the contest for the tile, take over in order as each
     // garrison falls or steps out, and the city falls only when all of them are dead.
+    // A unit bought this turn beside its garrisoned city stands by as if ordered to step in;
+    // `reserves` keeps it only when an enemy attacks the city this round.
+    let mut standing_by: BTreeSet<UnitId> = BTreeSet::new();
+    for (&id, &city) in standby {
+        let (Some(u), Some(c)) = (state.units.get(&id), state.cities.get(&city)) else {
+            continue;
+        };
+        if intents.contains_key(&id) || c.owner != u.owner || u.pos.distance(c.pos) != 1 {
+            continue;
+        }
+        standing_by.insert(id);
+        intents.insert(
+            id,
+            Intent {
+                unit: id,
+                owner: u.owner,
+                military: true,
+                from: u.pos,
+                to: c.pos,
+                cost: 0,
+                step: Step::Move,
+            },
+        );
+    }
     let mut relief: BTreeMap<Hex, Vec<Intent>> = BTreeMap::new();
-    for (tile, queue) in reserves(state, &intents, &occ, held) {
+    let reserve_queues = reserves(state, &intents, &occ, held);
+    for id in &standing_by {
+        if !reserve_queues.values().flatten().any(|u| u == id) {
+            intents.remove(id);
+        }
+    }
+    for (tile, queue) in reserve_queues {
         let mut queue: Vec<Intent> = queue
             .into_iter()
             .map(|id| intents.remove(&id).expect("reserve has an intent"))
@@ -2564,6 +2624,10 @@ fn movement_round(
             continue;
         }
         stopped.insert(i.unit);
+        // A standby unit had no move of its own: staying beside its city is not a blocked move.
+        if standing_by.contains(&i.unit) {
+            continue;
+        }
         if !state.units.contains_key(&i.unit)
             || (attackers.contains(&i.unit)
                 && !reasons
@@ -3637,3 +3701,7 @@ mod peaceful_contest_tests;
 #[cfg(test)]
 #[path = "ranged_capture_tests.rs"]
 mod ranged_capture_tests;
+
+#[cfg(test)]
+#[path = "standby_tests.rs"]
+mod standby_tests;
