@@ -344,6 +344,9 @@ describe('feature discovery', () => {
     // Not when every ally already has an order from you: the button then reads Declare War, not Join the coalition.
     ctx.orders = [{ type: 'ProposeTreaty', to: enemy, kind: 'Alliance', gold: 7 } as Order];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    // Nor once War on them is queued (the strip then shows the queued War, not the button).
+    ctx.orders = [{ type: 'DeclareWar', against: leader }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
     ctx.orders = [];
   });
 
