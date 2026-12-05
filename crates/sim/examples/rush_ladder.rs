@@ -14,6 +14,9 @@
 //!   (`legatum_wasm::rusher`): it declares war on the seat from turn W and storms its nearest city
 //!   once K units stand within two tiles. The score is how often the seat keeps its capital and
 //!   its cities, and whether other empires join the war on the rusher.
+//!   `--rusher N` makes seat N the rusher instead; with `--tape`, `--observe N` watches seat N
+//!   instead of the recorded human (the recorded-rush gate: the human's seat rushes the AI seat
+//!   it took in the recording, from the recorded war turn; `tools/ai-quality/rush_replays.py`).
 //!
 //! Prints one JSON line per game and arm (to `--out` when given) and a summary per arm on stderr.
 //! `late_city_assaults` records planning-view warning and subsequent city losses; definitions
@@ -75,6 +78,10 @@ struct Args {
     /// First turn whose city assaults `late_city_assaults` reports (default 120).
     report_from: u32,
     recorded: Vec<legatum_wasm::tape::TapeTurn>,
+    /// With `--tape`: observe this seat instead of the recorded human's.
+    observe: Option<usize>,
+    /// With `--mode rush`: this seat is the rusher instead of the nearest rival.
+    rusher: Option<usize>,
     decision_trace: Option<decision_trace::Config>,
 }
 
@@ -150,6 +157,8 @@ fn parse_args() -> Args {
         handover: 0,
         report_from: 120,
         recorded: Vec::new(),
+        observe: None,
+        rusher: None,
         decision_trace: None,
     };
     while let Some(flag) = it.next() {
@@ -173,6 +182,8 @@ fn parse_args() -> Args {
             "--all" => a.all = v() == "1",
             "--assembly-trace" => a.assembly_trace = v() == "1",
             "--handover" => a.handover = v().parse().expect("--handover"),
+            "--observe" => a.observe = Some(v().parse().expect("--observe")),
+            "--rusher" => a.rusher = Some(v().parse().expect("--rusher")),
             "--report-from" => a.report_from = v().parse().expect("--report-from"),
             "--tape" => {
                 let text = std::fs::read_to_string(v()).expect("read --tape");
@@ -200,7 +211,9 @@ fn parse_args() -> Args {
 fn setup(args: &Args, game_seed: u64) -> (GameSetup, usize) {
     if let Some(recorded) = &args.tape {
         let mut setup = recorded.clone();
-        let seat = setup.players.iter().position(|p| p.is_human).unwrap_or(0);
+        let seat = args
+            .observe
+            .unwrap_or_else(|| setup.players.iter().position(|p| p.is_human).unwrap_or(0));
         for p in setup.players.iter_mut() {
             p.difficulty = AiDifficulty::Hard;
             p.is_human = false;
@@ -311,18 +324,22 @@ fn play(
         .map(|c| c.pos)
         .or_else(|| state.units_of(seat).next().map(|u| u.pos));
     let rusher = if args.rush {
-        let near = (0..args.players)
-            .filter(|&i| i != seat_index)
-            .min_by_key(|&i| {
-                let p = PlayerId(i as u8);
-                let pos = state
-                    .capital_of(p)
-                    .map(|c| c.pos)
-                    .or_else(|| state.units_of(p).next().map(|u| u.pos));
-                match (home, pos) {
-                    (Some(a), Some(b)) => a.distance(b),
-                    _ => i32::MAX,
-                }
+        let near = args
+            .rusher
+            .or_else(|| {
+                (0..setup.players.len())
+                    .filter(|&i| i != seat_index)
+                    .min_by_key(|&i| {
+                        let p = PlayerId(i as u8);
+                        let pos = state
+                            .capital_of(p)
+                            .map(|c| c.pos)
+                            .or_else(|| state.units_of(p).next().map(|u| u.pos));
+                        match (home, pos) {
+                            (Some(a), Some(b)) => a.distance(b),
+                            _ => i32::MAX,
+                        }
+                    })
             })
             .expect("a rival");
         Some(legatum_wasm::rusher::Rusher {
@@ -361,7 +378,31 @@ fn play(
     let mut last_item: BTreeMap<legatum_core::CityId, String> = BTreeMap::new();
     let mut visibility = visibility::Visibility::default();
     let mut wars = wars::Wars::default();
+    // Early-rush diagnostics: when the seat died and to whom, when it first had Walls, and the
+    // rush-capable rivals in the game (by faction).
+    let mut eliminated: Option<(u32, Option<u8>)> = None;
+    let mut first_walls = None::<u32>;
+    let mut last_taker = None::<u8>;
+    let rush_rivals: Vec<String> = setup
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| *i != seat_index && legatum_ai::opponents::rush_capable(p.faction))
+        .map(|(i, p)| {
+            let d = state
+                .capital_of(PlayerId(i as u8))
+                .zip(state.capital_of(seat))
+                .map_or(-1, |(a, b)| a.pos.distance(b.pos));
+            format!("{:?}@{d}", p.faction)
+        })
+        .collect();
     while !state.finished && state.turn <= limit {
+        if first_walls.is_none() && state.cities_of(seat).any(|c| c.walls_level > 0) {
+            first_walls = Some(state.turn);
+        }
+        if eliminated.is_none() && !state.player(seat).alive {
+            eliminated = Some((state.turn, last_taker));
+        }
         if my_capital.is_none() {
             my_capital = state.capital_of(seat).map(|c| c.id);
         }
@@ -555,6 +596,7 @@ fn play(
                         capital_takes.push((to.0, turn));
                     }
                     if *from == seat {
+                        last_taker = Some(to.0);
                         lost += 1;
                         first_lost.get_or_insert(turn);
                     }
@@ -606,6 +648,10 @@ fn play(
         "capital_takes": capital_takes,
         "late_city_assaults": visibility.report(state.turn),
         "wars": wars.report(),
+        "eliminated_turn": eliminated.map(|e| e.0),
+        "eliminated_by": eliminated.and_then(|e| e.1).map(|p| format!("{:?}", setup.players[p as usize].faction)),
+        "first_walls": first_walls,
+        "rush_rivals": rush_rivals,
         "winners": state.players.iter().filter(|p| state.finished && Some(p.team) == state.winner).map(|p| p.id.0).collect::<Vec<_>>(),
     });
     if args.assembly_trace {
