@@ -185,6 +185,21 @@ describe('Alliance reports', () => {
     expect(formatEvent(bought, allianceCtx)).toMatchObject({ text: 'Tithe Station bought a tile for 40 Gold', category: 'economy', tone: 'neutral', at: { q: 3, r: 2 } });
     expect(formatEvent({ ...bought, owner: 2 }, allianceCtx).text).toBe("Hollow Crown's city Tithe Station bought a tile for 40 Gold");
   });
+
+  it('tells the loser of a same-turn tile purchase who got the tile and the rule that decided it', () => {
+    const lost: Event = { type: 'TileBuyLost', city: 1, owner: 0, tile: { q: 3, r: 2 }, winner: 2, winner_city: 9, rule: 'Closer' };
+    expect(formatEvent(lost, allianceCtx)).toMatchObject({
+      text: 'Your tile purchase near Tithe Station failed: Hollow Crown bought it the same turn, and its city is closer',
+      category: 'economy', tone: 'bad', weight: 2, at: { q: 3, r: 2 }, details: ['You keep your Gold. You can buy another tile next turn.'],
+    });
+    expect(formatEvent({ ...lost, rule: 'Larger' }, allianceCtx).text).toMatch(/and its city is just as close but larger$/);
+    expect(formatEvent({ ...lost, rule: 'Older' }, allianceCtx).text).toMatch(/and its city is just as close and as large, but older$/);
+    expect(formatEvent({ ...lost, rule: 'Draw' }, allianceCtx).text).toMatch(/and a random draw broke an exact tie$/);
+    // A teammate's loss to you: third person for them, "your city" for you, no advice.
+    expect(formatEvent({ ...lost, owner: 1, winner: 0 }, allianceCtx)).toMatchObject({
+      text: expect.stringMatching(/tile purchase near Tithe Station failed: you bought it the same turn, and your city is closer$/), details: [],
+    });
+  });
 });
 
 describe('split counterattack reports', () => {

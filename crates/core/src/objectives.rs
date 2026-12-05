@@ -344,15 +344,43 @@ pub fn scaled_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
 
 /// The single card drawn for an Age, identical for every empire in a game, with its index in
 /// `age_pool`. Empty for era 1 and for eras beyond the tree.
+///
+/// No card repeats within a game (rules 98): each Age draws only among the card kinds no earlier
+/// Age of the game drew (`same_kind`: Patrons for Libraries and Patrons for Banks are one card to
+/// the player). There are seven kinds and eight Ages, so the pool can run empty: an Age whose
+/// kinds were all drawn starts the cycle again, leaving out only the previous Age's kind, so a
+/// card never repeats back to back. The draws stay fixed by the game seed.
 pub fn drawn_from_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<(usize, Objective)> {
     if era < 2 || era > data::era_count() {
         return Vec::new();
     }
-    let pool = scaled_pool(setup, era);
-    // One card per Age, drawn at random (user, 2026-11-11: "only one, randomly decided option per age").
-    let mut rng = Rng::derive(setup.seed, &[u64::from(era), purpose::OBJECTIVES, 97]);
-    let i = rng.range(0, pool.len() as i64 - 1) as usize;
-    vec![(i, pool[i])]
+    let mut used: Vec<Objective> = Vec::new();
+    let mut last: Option<Objective> = None;
+    let mut drawn = None;
+    for age in 2..=era {
+        let pool = scaled_pool(setup, age);
+        let fresh = |o: &Objective| !used.iter().any(|u| same_kind(*u, *o));
+        let mut open: Vec<usize> = (0..pool.len()).filter(|&i| fresh(&pool[i])).collect();
+        if open.is_empty() {
+            used.clear();
+            open = (0..pool.len())
+                .filter(|&i| last.is_none_or(|l| !same_kind(l, pool[i])))
+                .collect();
+        }
+        // One card per Age, drawn at random (2026-11-11: "only one, randomly decided option per
+        // age").
+        let mut rng = Rng::derive(setup.seed, &[u64::from(age), purpose::OBJECTIVES, 97]);
+        let i = open[rng.range(0, open.len() as i64 - 1) as usize];
+        used.push(pool[i]);
+        last = Some(pool[i]);
+        drawn = Some((i, pool[i]));
+    }
+    drawn.into_iter().collect()
+}
+
+/// Whether two cards are the same card to the player (the same kind, whatever its numbers).
+pub fn same_kind(a: Objective, b: Objective) -> bool {
+    std::mem::discriminant(&a) == std::mem::discriminant(&b)
 }
 
 /// The card of an Age (one per Age), identical for every empire in a game. Empty for era 1 and
