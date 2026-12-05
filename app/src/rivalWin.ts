@@ -158,8 +158,10 @@ export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly
 /** "Declare War and offer an Alliance", with "now" for a launched coalition member still to declare (the strip and the War plate). */
 export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): string {
   const pact = view.diplomacy?.pact;
-  const now = pact && pact.target === team && pact.launched !== undefined && splitAtWar(view, pact)[1].includes(view.team) ? ' now' : '';
-  return allies > 1 ? `Declare War${now} and offer Alliances` : `Declare War${now} and offer an Alliance`;
+  const now = !!pact && pact.target === team && pact.launched !== undefined && splitAtWar(view, pact)[1].includes(view.team);
+  // Whole labels, so tests and the e2e-strings gate can find each one.
+  if (now) return allies > 1 ? 'Declare War now and offer Alliances' : 'Declare War now and offer an Alliance';
+  return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
 /** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". */
