@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, nearestRival, rivalLine, rivalWin } from './rivalWin';
+import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, nearestRival, pactAgainst, pactLine, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -73,5 +73,16 @@ describe('rivalWin', () => {
     // Close to winning, the near-victory line wins over the lead line.
     const near = race({ 1: 8, 2: 7 });
     expect(coalitionLine(near, coalitionTarget(near)!)).toMatch(/ are 2 VP from winning\.$/);
+  });
+
+  it('states the coalition pact in one line: members and armies in reach, or that it is at War', () => {
+    const v = at(1, 5);
+    const pact = { target: 1, members: [] as number[], strength: 0, target_strength: 1160, launch_percent: 100 };
+    const with_ = (p: typeof pact & { launched?: number }): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, pact: p } });
+    expect(pactAgainst(with_(pact), 2)).toBeNull();
+    expect(pactLine(v, pact)).toBe('No coalition yet.');
+    const joined = { ...pact, members: [v.team, 2], strength: 820 };
+    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Armies in reach: 820 of 1,160\.$/);
+    expect(pactLine(v, { ...joined, launched: 30 })).toMatch(/^The coalition is at War with them: you, .+\.$/);
   });
 });

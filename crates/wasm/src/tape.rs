@@ -130,6 +130,7 @@ impl Tape {
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
+                                    | "Coalition"
                             )
                         );
                         if !known {
