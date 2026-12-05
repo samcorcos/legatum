@@ -61,7 +61,7 @@ export function promptWar(team: TeamId, unit: number | null = null, target: Hex 
  * Confirmed in the Declare War dialog: queue the declaration and the attack together. A ranged
  * attack can't wait for a War that only starts next turn, so then only the declaration is queued.
  */
-export function declareWarAndAttack(unit: number | null, target: Hex | null, team: TeamId, ranged = false, air = false) {
+export function declareWarAndAttack(unit: number | null, target: Hex | null, team: TeamId, ranged = false, air = false, allies: TeamId[] = []) {
   const view = seatView();
   if (!view) return;
   const war = warDeclaration(view, team);
@@ -73,11 +73,14 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
   const name = empireTitle(view, team);
+  // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration.
+  const offers = allies.flatMap((t) => view.diplomacy.actions.filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason).slice(0, 1));
   // G17: the decision is confirmed over the map, with Undo.
   answerDecision(attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
+    : offers.length ? `War declared on ${name}; Alliance offered to ${offers.map((a) => empireTitle(view, (a.order as { to: TeamId }).to)).join(', ')}`
     : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
   (orders) => {
-    const declared = queueDiplomacy(orders, war.action.order, view);
+    const declared = offers.reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
   }, undefined, attack ? 'commitAttack' : 'commit');
   if (!attack) return;

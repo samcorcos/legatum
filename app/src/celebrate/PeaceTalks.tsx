@@ -172,8 +172,18 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   </Plate>;
 }
 
-export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', onConfirm, onClose }: {
-  view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; onConfirm(): void; onClose(): void;
+/** "You also offer an Alliance to India (costs 60 Gold now, 2 Gold a turn upkeep)." One line per ally offered with the declaration. */
+function allianceOfferLines(view: PlayerView, allies: TeamId[]): string[] {
+  return allies.flatMap((t) => {
+    const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
+    if (!a) return [];
+    const cost = [a.cost > 0 ? `${a.cost} Gold now` : '', (a.upkeep ?? 0) > 0 ? `${a.upkeep} Gold a turn upkeep` : ''].filter(Boolean).join(', ');
+    return [`You also offer an Alliance to ${empireTitle(view, t)}${cost ? ` (costs ${cost})` : ''}.`];
+  });
+}
+
+export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', allies = [], onConfirm, onClose }: {
+  view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; allies?: TeamId[]; onConfirm(): void; onClose(): void;
 }) {
   const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team && !!a.order.breach === (relationWith(view, team)?.state === 'Alliance'));
   const keep = useRef<HTMLButtonElement>(null);
@@ -196,6 +206,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     ...(action.cost === 0 ? ['Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
+    ...allianceOfferLines(view, allies),
   ] : [];
   const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy])]);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
