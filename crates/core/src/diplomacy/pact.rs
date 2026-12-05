@@ -94,13 +94,21 @@ pub fn pact_target(state: &GameState) -> Option<TeamId> {
             )
         })
         .collect();
+    // A team holding its target outranks every team that isn't (the longest hold first); then
+    // the fewest VP left to win, so a two-seat team's raw VP never outranks a solo holder.
     let near = teams
         .iter()
         .filter(|(t, vp, goal)| {
             state.vp_holds.contains_key(t)
                 || vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= *goal
         })
-        .max_by_key(|(t, vp, _)| (*vp, std::cmp::Reverse(*t)));
+        .min_by_key(|(t, vp, goal)| {
+            (
+                std::cmp::Reverse(state.vp_holds.get(t).copied().unwrap_or(0)),
+                goal.saturating_sub(*vp),
+                *t,
+            )
+        });
     if let Some((t, _, _)) = near {
         return Some(*t);
     }
@@ -151,37 +159,126 @@ pub fn team_army(state: &GameState, team: TeamId) -> i32 {
 
 /// The members' reach-weighted army against the pact's target.
 pub fn strength(state: &GameState, pact: &CoalitionPact) -> i32 {
-    pact.members
-        .keys()
-        .map(|m| team_army(state, *m) * reach_percent(state, *m, pact.target) / 100)
+    strength_of(state, pact.target, pact.members.keys().copied())
+}
+
+fn strength_of(state: &GameState, target: TeamId, members: impl Iterator<Item = TeamId>) -> i32 {
+    members
+        .map(|m| team_army(state, m) * reach_percent(state, m, target) / 100)
         .fold(0, i32::saturating_add)
 }
 
-/// Whether `pact` launches now, and why.
-pub fn launch_due(
+/// The first living player of `team`, who carries its pact orders.
+fn lead_player(state: &GameState, team: TeamId) -> Option<PlayerId> {
+    state
+        .team_members(team)
+        .into_iter()
+        .find(|p| state.player(*p).alive)
+}
+
+/// Whether any of `team`'s players queued `wanted` this turn.
+fn team_orders(
+    state: &GameState,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    team: TeamId,
+    wanted: impl Fn(PlayerId, &Order) -> bool,
+) -> bool {
+    state.team_members(team).iter().any(|p| {
+        orders
+            .get(p)
+            .is_some_and(|os| os.iter().any(|o| wanted(*p, o)))
+    })
+}
+
+/// The members who really stand in the pact this turn: not leaving it with a valid order, and
+/// either already at War with the target or able to declare War on it now (a truce, a Peace
+/// guarantee or an Alliance with the target keeps a member out of the count and the launch).
+fn standing_members(
     state: &GameState,
     d: &DiplomacyState,
     pact: &CoalitionPact,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+) -> Vec<TeamId> {
+    let declare = Order::DeclareWar {
+        against: pact.target,
+        breach: false,
+    };
+    pact.members
+        .keys()
+        .copied()
+        .filter(|m| {
+            !team_orders(state, orders, *m, |p, o| {
+                matches!(o, Order::Coalition { against, join: false } if *against == pact.target)
+                    && check_pledge(state, p, pact.target, false).is_ok()
+            })
+        })
+        .filter(|m| {
+            d.at_war(*m, pact.target)
+                || lead_player(state, *m).is_some_and(|p| check_order(state, p, &declare).is_ok())
+        })
+        .collect()
+}
+
+/// The members the target declares War on this turn with a valid order: the defensive trigger
+/// fires in the same resolution as the target's surprise declaration.
+fn attacked_now(
+    state: &GameState,
+    pact: &CoalitionPact,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+) -> Vec<TeamId> {
+    pact.members
+        .keys()
+        .copied()
+        .filter(|m| {
+            team_orders(state, orders, pact.target, |p, o| {
+                matches!(o, Order::DeclareWar { against, .. } if *against == *m)
+                    && check_order(state, p, o).is_ok()
+            })
+        })
+        .collect()
+}
+
+/// Whether `pact` launches now, and why, counting only `standing` members (`standing_members`)
+/// and `attacked` (members the target declares War on this turn).
+fn launch_reason(
+    state: &GameState,
+    d: &DiplomacyState,
+    pact: &CoalitionPact,
+    standing: &[TeamId],
+    attacked: &[TeamId],
 ) -> Option<LaunchReason> {
     if pact.launched.is_some() || pact.members.is_empty() {
         return None;
     }
-    let attacked = pact.members.keys().any(|m| {
+    let at_war_defending = pact.members.keys().any(|m| {
         d.relation(*m, pact.target)
             .is_some_and(|r| r.state == RelationState::War && defender_in(r, *m))
     });
-    if attacked {
+    if at_war_defending || !attacked.is_empty() {
         Some(LaunchReason::Attacked)
+    } else if standing.is_empty() {
+        None
     } else if state.vp_holds.contains_key(&pact.target) {
         Some(LaunchReason::Hold)
-    } else if pact.members.len() >= 2
-        && i64::from(strength(state, pact)) * 100
+    } else if standing.len() >= 2
+        && i64::from(strength_of(state, pact.target, standing.iter().copied())) * 100
             >= i64::from(team_army(state, pact.target)) * i64::from(LAUNCH_PERCENT)
     {
         Some(LaunchReason::Strength)
     } else {
         None
     }
+}
+
+/// Whether `pact` launches now with no orders queued, and why (the view's forecast).
+pub fn launch_due(
+    state: &GameState,
+    d: &DiplomacyState,
+    pact: &CoalitionPact,
+) -> Option<LaunchReason> {
+    let none = BTreeMap::new();
+    let standing = standing_members(state, d, pact, &none);
+    launch_reason(state, d, pact, &standing, &[])
 }
 
 /// Start of resolution: launch a pact that is due, and declare War for every member at Peace
@@ -204,38 +301,44 @@ pub fn launch(
     let Some(pact) = d.pact.clone() else {
         return out;
     };
-    let reason = launch_due(state, d, &pact);
+    let standing = standing_members(state, d, &pact, orders);
+    let attacked = attacked_now(state, &pact, orders);
+    let reason = launch_reason(state, d, &pact, &standing, &attacked);
     if pact.launched.is_none() && reason.is_none() {
         return out;
     }
-    for &member in pact.members.keys() {
+    let declare = Order::DeclareWar {
+        against: pact.target,
+        breach: false,
+    };
+    for &member in &standing {
         let names_target = |o: &Order| {
             is_diplomatic(o) && other_team(state, member, o).is_ok_and(|t| t == pact.target)
         };
+        // Already at War, attacked this turn (the target's own declaration starts that War), or
+        // its own orders already name the target: nothing to add.
         if d.at_war(member, pact.target)
-            || state
-                .team_members(member)
-                .iter()
-                .any(|p| orders.get(p).is_some_and(|os| os.iter().any(names_target)))
+            || attacked.contains(&member)
+            || team_orders(state, orders, member, |_, o| names_target(o))
         {
             continue;
         }
-        let Some(player) = state
-            .team_members(member)
-            .into_iter()
-            .find(|p| state.player(*p).alive)
-        else {
+        let Some(player) = lead_player(state, member) else {
             continue;
         };
-        let order = Order::DeclareWar {
-            against: pact.target,
-            breach: false,
-        };
-        if check_order(state, player, &order).is_ok() {
-            out.entry(player).or_default().push(order);
+        if check_order(state, player, &declare).is_ok() {
+            out.entry(player).or_default().push(declare.clone());
         }
     }
     if let Some(reason) = reason {
+        // Report a launch only when a War really follows: a declaration added, the target
+        // declaring on a member, or a member already at War with it.
+        let war = !out.is_empty()
+            || !attacked.is_empty()
+            || pact.members.keys().any(|m| d.at_war(*m, pact.target));
+        if !war {
+            return out;
+        }
         let turn = state.turn;
         if let Some(p) = state.diplomacy.as_mut().and_then(|d| d.pact.as_mut()) {
             p.launched = Some(turn);
@@ -438,7 +541,12 @@ pub fn view(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Option<PactV
         target: pact.target,
         members: pact.members.keys().copied().collect(),
         launched: pact.launched,
-        strength: strength(state, &pact),
+        // Only members who could join a launch count (`standing_members`).
+        strength: strength_of(
+            state,
+            pact.target,
+            standing_members(state, d, &pact, &BTreeMap::new()).into_iter(),
+        ),
         target_strength: team_army(state, pact.target),
         launch_percent: LAUNCH_PERCENT,
         join_blocked,
@@ -689,5 +797,143 @@ mod tests {
             !json.contains("\"pact\""),
             "no pact, no field: older saves hash the same"
         );
+    }
+
+    fn relation_mut(
+        state: &mut GameState,
+        a: TeamId,
+        b: TeamId,
+    ) -> &mut crate::diplomacy::Relation {
+        state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(a, b))
+            .unwrap()
+    }
+
+    /// Two members below the strength line: the leader's surprise War on one of them brings
+    /// the other in during the same resolution, not a turn later.
+    #[test]
+    fn a_surprise_war_on_a_member_launches_the_pact_in_the_same_turn() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut next, LEADER, 13, 4);
+        army(&mut next, A, 4, 1);
+        let d = next.diplomacy.as_ref().unwrap();
+        assert!(launch_due(&next, d, d.pact.as_ref().unwrap()).is_none());
+        let war = Order::DeclareWar {
+            against: team(A),
+            breach: false,
+        };
+        assert!(crate::validate_orders(&next, LEADER, std::slice::from_ref(&war)).is_empty());
+        let (after, events) = turn(&next, &[(LEADER, war)]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)));
+        assert!(
+            d.at_war(team(B), team(LEADER)),
+            "the other member joins in the same resolution"
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Coalition {
+                change: PactChange::Launched {
+                    reason: LaunchReason::Attacked
+                },
+                ..
+            }
+        )));
+    }
+
+    /// A valid Leave counts before the launch: the leaver gets no declaration, and the one
+    /// member left is short of the two a strength launch needs.
+    #[test]
+    fn leaving_before_a_launch_is_honoured_first() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut next, LEADER, 13, 1);
+        army(&mut next, A, 4, 3);
+        army(&mut next, B, 20, 3);
+        let d = next.diplomacy.as_ref().unwrap();
+        assert_eq!(
+            launch_due(&next, d, d.pact.as_ref().unwrap()),
+            Some(LaunchReason::Strength)
+        );
+        let leave = Order::Coalition {
+            against: team(LEADER),
+            join: false,
+        };
+        let (after, events) = turn(&next, &[(B, leave)]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(
+            !d.at_war(team(B), team(LEADER)),
+            "the leaver declares nothing"
+        );
+        assert!(
+            !d.at_war(team(A), team(LEADER)),
+            "one member is short of two"
+        );
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::Coalition {
+                change: PactChange::Launched { .. },
+                ..
+            }
+        )));
+        assert_eq!(
+            d.pact
+                .as_ref()
+                .unwrap()
+                .members
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![team(A)]
+        );
+    }
+
+    /// A member that cannot declare War (a Peace guarantee, or an Alliance signed with the
+    /// target after pledging) does not count, and a launch with no War is not reported.
+    #[test]
+    fn a_member_that_cannot_declare_neither_counts_nor_reports_a_launch() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A)]);
+        let until = next.turn + 5;
+        relation_mut(&mut next, team(A), team(LEADER)).guarantee_until = until;
+        next.vp_holds.insert(team(LEADER), 1);
+        let d = next.diplomacy.as_ref().unwrap();
+        assert_eq!(launch_due(&next, d, d.pact.as_ref().unwrap()), None);
+        let (after, events) = turn(&next, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(!d.at_war(team(A), team(LEADER)), "the guarantee holds");
+        assert!(d.pact.as_ref().is_none_or(|p| p.launched.is_none()));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::Coalition {
+                change: PactChange::Launched { .. },
+                ..
+            }
+        )));
+        // An Alliance with the target keeps a member out of the strength count.
+        let (mut two, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut two, LEADER, 13, 1);
+        army(&mut two, A, 4, 3);
+        army(&mut two, B, 20, 3);
+        relation_mut(&mut two, team(B), team(LEADER)).state = RelationState::Alliance;
+        let d = two.diplomacy.as_ref().unwrap();
+        assert_eq!(launch_due(&two, d, d.pact.as_ref().unwrap()), None);
+    }
+
+    /// A team holding its target outranks one with more raw VP that is merely close.
+    #[test]
+    fn a_holder_is_the_target_before_a_team_with_more_raw_vp() {
+        let mut state = race();
+        state.setup.rule_experiments.vp_target = Some(4);
+        give_vp(&mut state, B, 3);
+        assert_eq!(pact_target(&state), Some(team(B)), "closest to winning");
+        state.vp_holds.insert(team(LEADER), 1);
+        assert_eq!(pact_target(&state), Some(team(LEADER)), "a live hold first");
     }
 }

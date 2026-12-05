@@ -23,3 +23,9 @@ contain it replay as a different game ("dropped unknown tape order kind").
 Measured (440 paired all-Hard seeds, `docs/sim-results/2026-12-05-coalition-pact.md`): VP holds were broken a little less
 often with the pact on (24.3% vs 28.1%, within noise). The Hold trigger adds a declaration only for members still at
 Peace, so members already at War when the hold starts add no new pressure; check this first if holds get harder to break.
+
+Launch edge cases (peer review): the launch reads this turn's orders, not only the relations. A leader's surprise War on a
+member must fire the defensive trigger in the same resolution (the declaration is in the orders, not yet in the
+relations); a valid Leave must drop the member before strength and declarations are worked out; and a member that
+cannot declare now (truce, Peace guarantee, Alliance with the target) must not count, or the pact "launches" with no War
+and reports one.

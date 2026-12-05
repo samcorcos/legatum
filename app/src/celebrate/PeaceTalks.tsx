@@ -186,6 +186,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; allies?: TeamId[]; onConfirm(): void; onClose(): void;
 }) {
   const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team && !!a.order.breach === (relationWith(view, team)?.state === 'Alliance'));
+  const orders = useGame((s) => s.orders[s.seat] ?? []);
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team]);
   useEffect(() => {
@@ -215,7 +216,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {action && !action.blocked_reason && allianceOfferLines(view, allies).map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
-        {action && !action.blocked_reason && pledgesWithWar(view, team, allies) && <p data-testid="war-coalition-pledge">You also join the coalition against {headNameIfMet(view, team)}. It is free.</p>}
+        {action && !action.blocked_reason && pledgesWithWar(view, team, allies, orders) && <p data-testid="war-coalition-pledge">You also join the coalition against {headNameIfMet(view, team)}. It is free.</p>}
         {armies && <p className="pt-army">{armies}</p>}
       </section>
       {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}
