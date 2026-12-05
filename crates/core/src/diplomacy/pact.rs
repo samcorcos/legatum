@@ -91,7 +91,12 @@ pub struct PactPart {
     /// Tiles from its nearest city to one of the target's (`None` with no city on either side).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance: Option<i32>,
-    /// What it adds to `strength`: `army` times `reach_percent`, or 0 when it could not declare.
+    /// The share of `army` that reaches the target (`reach_percent`).
+    pub reach: i32,
+    /// False when the member could not declare War on the target now (a truce, an Alliance):
+    /// its army does not count.
+    pub counted: bool,
+    /// What it adds to `strength`: `army` times `reach`, or 0 when not `counted`.
     pub points: i32,
 }
 
@@ -567,15 +572,15 @@ pub fn view(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Option<PactV
             .keys()
             .map(|&m| {
                 let army = team_army(state, m);
+                let reach = reach_percent(state, m, pact.target);
+                let counted = standing.contains(&m);
                 PactPart {
                     team: m,
                     army,
                     distance: city_distance(state, m, pact.target),
-                    points: if standing.contains(&m) {
-                        army * reach_percent(state, m, pact.target) / 100
-                    } else {
-                        0
-                    },
+                    reach,
+                    counted,
+                    points: if counted { army * reach / 100 } else { 0 },
                 }
             })
             .collect()
@@ -726,7 +731,7 @@ mod tests {
             .unwrap();
         assert_eq!(shown.parts.len(), 1);
         assert_eq!(shown.parts[0].team, team(A));
-        assert!(shown.parts[0].distance.is_some());
+        assert!(shown.parts[0].distance.is_some() && shown.parts[0].counted);
         assert_eq!(
             shown.parts.iter().map(|p| p.points).sum::<i32>(),
             shown.strength

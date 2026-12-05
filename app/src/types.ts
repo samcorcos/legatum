@@ -881,6 +881,10 @@ export interface PactPart {
   team: TeamId;
   army: number;
   distance?: number;
+  /** Percent of `army` that reaches the target. */
+  reach: number;
+  /** False when the member can't declare War on the target now: its army doesn't count. */
+  counted: boolean;
   points: number;
 }
 export interface DiplomacyView {

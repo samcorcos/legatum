@@ -78,9 +78,14 @@ describe('rivalWin', () => {
   it('breaks the pact figure down by member: army points, distance and what each adds', () => {
     const pact = { target: 1, members: [view.team, 2], strength: 820, target_strength: 1160, launch_percent: 100 };
     expect(pactBreakdown(view, pact)).toBeNull();
-    const b = pactBreakdown(view, { ...pact, parts: [{ team: view.team, army: 520, distance: 6, points: 520 }, { team: 2, army: 600, distance: 12, points: 300 }] })!;
-    expect(b.rows[0]).toEqual(['You: 520 army points, 6 tiles away', 520]);
-    expect(b.rows[1][0]).toMatch(/^The .+: 600 army points, 12 tiles away$/);
+    const b = pactBreakdown(view, { ...pact, parts: [
+      { team: view.team, army: 520, distance: 6, reach: 100, counted: true, points: 520 },
+      { team: 2, army: 600, distance: 12, reach: 50, counted: true, points: 300 },
+      { team: 3, army: 400, distance: 5, reach: 100, counted: false, points: 0 },
+    ] })!;
+    expect(b.rows[0]).toEqual(['You: 520, 6 tiles away, counts in full', 520]);
+    expect(b.rows[1][0]).toMatch(/^The .+: 600, 12 tiles away, counts 50%$/);
+    expect(b.rows[2][0]).toMatch(/^The .+: 400, can't declare War on them yet$/);
     expect([b.total, b.need]).toEqual([820, 1160]);
   });
 

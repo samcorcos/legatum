@@ -3,7 +3,7 @@
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
 import { headNameIfMet, isTeamAlive, unmetTeam } from './empires';
 import { relationWith, warDeclaration } from './diplomacy';
-import type { DiplomaticAction, Order, PactView, PlayerView, TeamId } from './types';
+import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
 export const NEAR_VP = 2;
@@ -132,9 +132,15 @@ export function pactFigure(pact: PactView): string {
 export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number][]; total: number; need: number } | null {
   if (!pact.parts?.length) return null;
   const name = (t: TeamId) => (t === view.team ? 'You' : headNameIfMet(view, t).replace(/^the /, 'The '));
-  const far = (d?: number) => (d === undefined ? 'no city in range' : `${d} tile${d === 1 ? '' : 's'} away`);
+  // Why a row's points differ from its army, on the row itself (pillar 5).
+  const why = (p: PactPart) => {
+    if (!p.counted) return "can't declare War on them yet";
+    if (p.distance === undefined) return 'has no cities';
+    const away = `${p.distance} tile${p.distance === 1 ? '' : 's'} away`;
+    return p.reach >= 100 ? `${away}, counts in full` : p.reach <= 0 ? `${away}, too far to count` : `${away}, counts ${p.reach}%`;
+  };
   return {
-    rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')} army points, ${far(p.distance)}`, p.points]),
+    rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')}, ${why(p)}`, p.points]),
     total: pact.strength,
     need: Math.ceil((pact.target_strength * pact.launch_percent) / 100),
   };
