@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IMPROVEMENT_GROUND_KINDS } from './groundTerrain';
-import { FIELD_EDGE_FEATHER, improvementGroundCode, improvementGroundLook, TerrainCache } from './terrain';
+import { HEX_SIZE } from './grid';
+import { improvementDetail } from './improvementArt';
+import { bakesFields, FIELD_EDGE_FEATHER, improvementGroundCode, LEVELS, improvementGroundLook, TerrainCache } from './terrain';
 import type { TileView } from '../types';
 
 function tile(overrides: Partial<TileView> = {}): TileView {
@@ -25,6 +27,16 @@ describe('TerrainCache painted improvement ground', () => {
     expect(farm.alpha).toBeGreaterThan(pasture.alpha);
     expect(farm.inner).toBeGreaterThan(pasture.inner);
     expect(farm.reach).toBeGreaterThanOrEqual(pasture.reach);
+  });
+
+  it('bakes the fields at every camera zoom where a standing Farm draws no disc, at any pixel ratio', () => {
+    for (const dpr of [1, 1.5, 2, 3]) {
+      for (let cam = 0.2; cam <= 4; cam += 0.0005) {
+        if (improvementDetail(HEX_SIZE * cam) !== 'art') continue;
+        const level = LEVELS[TerrainCache.levelFor(cam * dpr)] / dpr;
+        expect(bakesFields(level), `zoom ${cam.toFixed(4)} at dpr ${dpr}`).toBe(true);
+      }
+    }
   });
 
   it('stops farm fields at the edge of non-farm neighbours, feathered across the shared edge', () => {

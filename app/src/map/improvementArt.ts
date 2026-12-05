@@ -9,6 +9,7 @@ import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } fro
 import { tileIndex } from '../hex';
 import type { Camera } from './render';
 import { improvementWorldScale } from './worldScale';
+import { improvementGroundTexture } from './groundTerrain';
 
 const ART_MIN = 22;
 
@@ -100,10 +101,12 @@ export function onImprovementArtLoad(cb: () => void): () => void {
 /**
  * Farms read from their painted fields alone (the TerrainCache farm ground, which runs on across
  * neighbouring farm hexes), so a standing Farm draws no disc. A pillaged Farm loses its fields
- * and keeps the disc, so the scorch mark still has something to sit on.
+ * and keeps the disc, so the scorch mark still has something to sit on; so does a Farm whose field
+ * texture has not loaded.
  */
-export function fieldsOnly(kind: ImprovementKind, pillaged: boolean): boolean {
-  return kind === 'Farm' && !pillaged;
+export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = false): boolean {
+  // Until (or unless) the fields' texture has loaded the terrain cannot paint them, so the disc stays.
+  return kind === 'Farm' && !pillaged && !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
 }
 
 /** True when a painted PNG exists for this improvement kind (both resource and bare-terrain tiles use it). */
@@ -314,7 +317,7 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i], imp = t.improvement;
-    if (!imp || !t.explored || fieldsOnly(imp.kind, !!imp.pillaged)) continue;
+    if (!imp || !t.explored || fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded)) continue;
     const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;

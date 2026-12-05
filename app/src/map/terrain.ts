@@ -51,7 +51,7 @@ import {
 
 const CHUNK = 512;
 /** Device pixels per world pixel for each cached level (about sqrt(2) apart). */
-const LEVELS = [0.3, 0.42, 0.6, 0.85, 1.2, 1.7, 2.4, 3.4, 4.8];
+export const LEVELS = [0.3, 0.42, 0.6, 0.85, 1.2, 1.7, 2.4, 3.4, 4.8];
 const OVERVIEW = 0;
 /**
  * The stand-in layer: the whole map at the overview's scale (0.3 device px per world px), kept for good
@@ -279,6 +279,18 @@ export function improvementGroundLook(kind: ImprovementGroundKind): { reach: num
   return kind === 'pasture'
     ? { reach: 1.15, inner: 0.56, mid: 0.58, alpha: 0.86, edge: false }
     : { reach: 1.2, inner: 0.68, mid: 0.8, alpha: 0.96, edge: true };
+}
+
+/** `levelFor` picks a level once it reaches 97% of the camera zoom, so a level can be drawn at up to 1/0.97 of its own zoom. */
+export const LEVEL_SLACK = 0.97;
+
+/**
+ * Whether a chunk level bakes the improvement fields. It counts the level-selection slack, so whenever the
+ * camera is at the detailed tier (`improvementArt.ts::improvementDetail`, where a standing Farm draws no disc)
+ * the level in view has its fields: a Farm is never left with no mark at any zoom.
+ */
+export function bakesFields(levelZoom: number): boolean {
+  return !isFar((HEX_SIZE * levelZoom) / LEVEL_SLACK);
 }
 
 /** Stepped erase over a non-farm neighbour (hex radius fraction, alpha), outermost first: about half strength on the shared edge, gone by 0.94. */
@@ -903,7 +915,7 @@ export class TerrainCache {
 
   /** Pick the cache level for an effective scale (device px per world px). */
   static levelFor(eff: number): number {
-    for (let i = 0; i < LEVELS.length; i++) if (LEVELS[i] >= eff * 0.97) return i;
+    for (let i = 0; i < LEVELS.length; i++) if (LEVELS[i] >= eff * LEVEL_SLACK) return i;
     return LEVELS.length - 1;
   }
 
@@ -1404,7 +1416,7 @@ export class TerrainCache {
       }
       // Painted improvement ground (farmland, irrigated valleys, grazed pastures) baked into chunks
       // at near/normal zoom; far tier stays a clean glyph view.
-      if (!isFar(HEX_SIZE * zoom) && this.impGround.length) {
+      if (bakesFields(zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
         for (const [code, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);

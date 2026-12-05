@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+const ground = vi.hoisted(() => ({ loaded: true }));
+vi.mock('./groundTerrain', () => ({ improvementGroundTexture: () => (ground.loaded ? {} : undefined) }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
@@ -130,4 +133,8 @@ it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Fa
   expect(fieldsOnly('Farm', false)).toBe(true);
   expect(fieldsOnly('Farm', true)).toBe(false);
   for (const kind of ['Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'] as const) expect(fieldsOnly(kind, false)).toBe(false);
+  // Without the field texture the terrain cannot paint the fields, so the disc comes back.
+  ground.loaded = false;
+  expect(fieldsOnly('Farm', false)).toBe(false);
+  ground.loaded = true;
 });
