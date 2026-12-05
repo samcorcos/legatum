@@ -9,7 +9,7 @@ enemy melee unit walked into the empty city next to it.
 
 A recorded rules-92 game lost two cities this way within eight turns: a bought Rifleman stood
 beside one city that fell on turn 179, and a bought Early Tank beside another that fell on turn 186. Replaying
-both turns from the recorded state with rules 93 (`rules::bought_standby`: the bought unit gets a
+both turns from the recorded state with rules 94 (`rules::bought_standby`: the bought unit gets a
 free step into its city that `reserves` keeps only when an enemy attacks the city that round),
 both cities hold: on turn 179 the Rifleman's share of the damage keeps the wounded garrison alive,
 and on turn 186 the Tank enters the emptied city first.

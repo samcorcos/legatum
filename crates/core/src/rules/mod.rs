@@ -384,7 +384,7 @@ pub fn resolve_turn(
     }
     // Same-turn bids on one tile are tried in a seeded order, not by empire id.
     let first_bought_unit = s.next_unit_id;
-    let mut evacuated = BTreeSet::new();
+    let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {

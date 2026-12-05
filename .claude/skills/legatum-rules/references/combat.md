@@ -158,7 +158,7 @@ function decides what an attack on a hostile city's tile damages:
     stepping out of a city with HP is not reached; one leaving a fallen city takes its parting hit
     first (G21) and what gets past it is shared among the supporters. With no supporters this is
     the per-hit overflow above, unchanged.
-  - **A unit bought this turn supports its city without an order (rules 93).** A unit bought
+  - **A unit bought this turn supports its city without an order (rules 94).** A unit bought
     with `BuyItem` appears in step 1, before ranged fire and movement. When the garrison holds the
     city tile it appears on an adjacent tile (`rules/cities.rs::spawn_tile`, one military unit per
     tile) and has no order that turn. If it is a melee-capable land military unit

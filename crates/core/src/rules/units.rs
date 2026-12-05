@@ -2721,7 +2721,9 @@ mod tests {
     #[test]
     fn invalid_founding_attempt_does_not_block_a_legal_settlement() {
         let mut s = game(&[0, 1]);
-        city(&mut s, 0, Hex::new(4, 4), 1);
+        let existing = city(&mut s, 0, Hex::new(4, 4), 1);
+        let city_index = s.map.index(Hex::new(4, 4)).unwrap();
+        s.players[1].explored.set(city_index);
         let invalid = unit(&mut s, 1, UnitKind::Settler, Hex::new(7, 4));
         let legal = unit(&mut s, 0, UnitKind::Settler, Hex::new(8, 4));
         let mut submitted = orders(0, vec![Order::FoundCity { unit: legal }]);
@@ -2752,6 +2754,7 @@ mod tests {
         assert_eq!(failures.len(), 1);
         assert_eq!(failures[0].0, PlayerId(1));
         assert!(failures[0].1.contains("Too close to"));
+        assert!(failures[0].1.contains(&s.cities[&existing].name));
         assert!(
             failures[0]
                 .1
@@ -2762,6 +2765,8 @@ mod tests {
         // One hex is singular.
         let mut s = game(&[0]);
         city(&mut s, 0, Hex::new(4, 4), 1);
+        let city_index = s.map.index(Hex::new(4, 4)).unwrap();
+        s.players[0].explored.set(city_index);
         let near = unit(&mut s, 0, UnitKind::Settler, Hex::new(5, 4));
         let reason = crate::rules::cities::check_found_city(&s, near).unwrap_err();
         assert!(
