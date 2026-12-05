@@ -341,8 +341,23 @@ describe('barbarian raids on your cities', () => {
       deltas: [{ counter: 'gold', amount: -60 }] });
     expect(card.details).toEqual(['Barbarians leave it alone for 20 turns.']);
     // The film stays ahead of its card however the turn is planned.
-    expect(planMoments([card, film]).shown.map((m) => !!m.raid)).toEqual([false, true]);
+    expect(planMoments([card, film]).shown.map((m) => !!m.raid)).toEqual([true, false]);
     expect(planMoments(momentsForTurn([event], 0, view, view)).shown.map((m) => !!m.raid)).toEqual([true, false]);
+  });
+
+  it('on a busy turn the film and its city card are never collapsed or split', () => {
+    const city = view.cities.find((c) => c.owner === 0 && c.is_capital)!;
+    const loot: Event = { type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 60, population_lost: 1 };
+    const raid = momentsForTurn([loot], 0, view, view);
+    const other = (n: number, tier: 'major' | 'legendary') => ({ ...raid[1], id: `x${n}`, eventIndex: 10 + n, tier, raid: undefined, title: `Other ${n}` }) as Moment;
+    const busy = [other(1, 'legendary'), other(2, 'legendary'), other(3, 'major'), other(4, 'major'), ...raid];
+    const { shown, collapsed } = planMoments(busy);
+    const i = shown.findIndex((m) => m.raid);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(shown[i + 1]).toBe(raid[1]);
+    expect(collapsed).not.toContain(raid[0]);
+    expect(collapsed).not.toContain(raid[1]);
+    expect(shown.slice(0, i).map((m) => m.title)).toEqual(['Other 1', 'Other 2']);
   });
 
   it('a burned city names the Barbarians, and one film covers every raid in the turn', () => {

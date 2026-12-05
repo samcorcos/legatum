@@ -755,11 +755,22 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
  * never folded into "+N more" (it happens once per empire); then up to three of the rest.
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
+  // The raid film and the city card it introduces stay together and are never collapsed (once per game, so the cap can stretch).
+  const film = moments.find((m) => m.raid);
+  const filmCard = film && moments.find((m) => m !== film && m.eventIndex === film.eventIndex && !m.meeting && !m.unitIntro);
+  const pair = film ? [film, ...(filmCard ? [filmCard] : [])] : [];
   const meets = moments.filter((m) => m.meeting || m.unitIntro);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro));
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !pair.includes(m)));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
-  return { shown: [...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };
+  const shown = [...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)];
+  if (film) {
+    const lead = (filmCard ?? film);
+    const first = k + meets.length;
+    const after = shown.findIndex((m, i) => i >= first && (TIER_ORDER[m.tier] < TIER_ORDER[lead.tier] || (m.tier === lead.tier && m.eventIndex > lead.eventIndex)));
+    shown.splice(after < 0 ? shown.length : after, 0, ...pair);
+  }
+  return { shown, collapsed: rest.collapsed };
 }
 
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
