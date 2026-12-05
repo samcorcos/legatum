@@ -65,9 +65,10 @@ export function placeCard(
     }
     return { best, cost: bestCost };
   };
-  // The far edges are a last resort: only when every spot beside the target covers the unit.
+  // The far edges are a last resort: only when every spot beside the target covers the unit or a panel
+  // (a spot beside it that only overlaps the sidebar or the route stays beside it).
   const near = pick(beside);
-  const far = near.cost >= UNIT ? pick(edges) : { best: undefined, cost: Infinity };
+  const far = near.cost >= PANEL ? pick(edges) : { best: undefined, cost: Infinity };
   const best = far.cost < near.cost ? far.best : near.best;
   return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
 }

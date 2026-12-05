@@ -91,3 +91,18 @@ it('a spot beside the target that only overlaps the sidebar beats the far map ed
   const p = placeCard(hex, tall, map, [], { unit, route, soft: [{ left: 1200, top: 56, right: 1440, bottom: 900 }] });
   expect(p.left).toBeGreaterThan(hex.x);
 });
+
+it('goes to the far edge over the sidebar rather than cover the unit panel', () => {
+  // 1440x900, a combined assault: the unit is right beside the target city, the unit panel is left of it.
+  const tall = { width: 320, height: 670 };
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const hex = { x: 670, y: 450, r: 27 };
+  const box = (x: number, y: number) => ({ left: x - 27, top: y - 27, right: x + 27, bottom: y + 27 });
+  const unit = box(720, 450);
+  const panel = { left: 16, top: 72, right: 368, bottom: 600 };
+  const p = placeCard(hex, tall, map, [panel], { unit, route: { from: { x: 720, y: 450 }, tiles: [] }, soft: [{ left: 1072, top: 56, right: 1440, bottom: 900 }] });
+  const b = { left: p.left, top: p.top, right: p.left + tall.width, bottom: p.top + tall.height };
+  const over = (x: { left: number; top: number; right: number; bottom: number }) => b.left < x.right && b.right > x.left && b.top < x.bottom && b.bottom > x.top;
+  expect(over(panel)).toBe(false);
+  expect(over(unit)).toBe(false);
+});
