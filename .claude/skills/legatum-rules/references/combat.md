@@ -379,7 +379,7 @@ An attack on a Peace unit still just becomes an ordinary move (it is reported, n
 `rules/battle.rs::end_orders_into_city` .
 
 **Fortify/heal**: +3 fortify/turn to +6 max, cleared by any move/attack. Heal: 20 HP/turn in own
-territory, 10 in the field; barbarians never heal. Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06). Closed foreign land heals 0.
+territory, 10 in the field; barbarians heal 10 a turn only when they do not act and stand within 1 of their own camp, or by pillaging a Farm or Pasture (`barbarians::resting_heal`, `RETREAT_HP`; `barbarians.md`). Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06). Closed foreign land heals 0.
 Destroying enemy military (including Scouts and barbarians) instead restores up to 100
 HP shared evenly by the surviving Spartan melee infantry (`UnitClass::Melee`) that damaged the victim during this turn. Integer
 remainders go to lower unit IDs; healing above max HP is redistributed to wounded eligible participants.
