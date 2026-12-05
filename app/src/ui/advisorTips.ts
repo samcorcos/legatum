@@ -10,7 +10,7 @@ import { siegeTier } from '../combat';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
-import { empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
+import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
@@ -435,11 +435,11 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
   // The Hard plan declares War on the race panel's coalition target and offers an Alliance to one of its enemies: that
   // is the strip's Join the coalition, one confirm for both (`RivalWin.tsx`).
   const coalition = coalitionTarget(v);
-  if (coalition && coalition.declare && 'action' in coalition.declare && coalition.offers.length > 0
+  if (coalition && !v.finished && !v.continued_after_victory && coalition.declare && 'action' in coalition.declare && coalition.offers.length > 0
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
     && !talking(v, orders, coalition.team)) {
-    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: `Join the coalition against ${empireTitle(v, coalition.team)}`,
+    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: `Join the coalition against ${headNameIfMet(v, coalition.team)}`,
       why: `${coalitionLine(v, coalition)} Joining declares War on them and offers an Alliance to everyone already fighting them.`,
       steps: [{ instruction: touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] };
   }

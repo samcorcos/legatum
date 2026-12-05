@@ -559,13 +559,20 @@ describe('coalition tip', () => {
     const base = v.diplomacy.relations[0];
     const rel = (a: number, b: number, state: 'War' | 'Peace') => ({ ...base, a, b, state, security: null, guarantee_until: 0 });
     v.diplomacy.relations = [rel(v.team, leader, 'Peace'), rel(v.team, friend, 'Peace'), rel(leader, friend, 'War')];
-    const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0 });
+    const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0, blocked_reason: null });
     v.diplomacy.actions = [act({ type: 'DeclareWar', against: leader } as Order), act({ type: 'ProposeTreaty', to: friend, kind: 'Alliance' } as Order)];
     const plan: Order[] = [{ type: 'DeclareWar', against: leader } as Order, { type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
     expect(tip.title).toMatch(/^Join the coalition against /);
     expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to everyone already fighting them\.$/);
+    // A leader you haven't met stays unnamed, as on the strip.
+    const seen = v.diplomacy.met;
+    v.diplomacy.met = [friend];
+    const unmet = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(unmet.title).toBe('Join the coalition against an unknown empire');
+    expect(unmet.why).toMatch(/^An unknown empire leads the race by 4 VP\./);
+    v.diplomacy.met = seen;
     // The plan only allies: the ordinary Alliance tip, on the friend's row.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
   });
