@@ -89,14 +89,14 @@ describe('rivalWin', () => {
     const fighting = (...pairs: [number, number][]): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, relations: [...v.diplomacy.relations.filter((r) => !pairs.some(([a, b]) => (r.a === a && r.b === b) || (r.a === b && r.b === a))), ...pairs.map(([a, b]) => war(a, b))] } });
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
-    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. Joining the War: you\.$/);
+    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
     // The leader sees the coalition against it; nobody else gets that line.
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };
     expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their army points near you: 820\u00a0of\u00a01,160.' });
     expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
     expect(pactAgainstYouLine(fighting([1, v.team], [2, v.team]), { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition is at War with you: .+\.$/), detail: null });
-    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Joining the War: .+\.$/);
+    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Declaring War next turn: .+\.$/);
     // A holder outranks a team with more raw VP that is only close (as the core's pact target).
     const two = view.standings.filter((x) => x.team !== view.team).map((x) => x.team);
     const ranked: PlayerView = { ...view, standings: view.standings.map((x) => (x.team === two[0] ? { ...x, vp: 19, target: 20, victory_hold: null }

@@ -138,7 +138,8 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
     const [fighting, joining] = splitAtWar(view, pact);
     const name = (t: TeamId) => (t === view.team ? 'you' : headNameIfMet(view, t));
     return [fighting.length ? `The coalition is at War with them: ${fighting.map(name).join(', ')}.` : '',
-      joining.length ? `Joining the War: ${joining.map(name).join(', ')}.` : ''].filter(Boolean).join(' ');
+      joining.length === 1 && joining[0] === view.team ? 'You declare War next turn.'
+        : joining.length ? `Declaring War next turn: ${joining.map(name).join(', ')}.` : ''].filter(Boolean).join(' ');
   }
   return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}.${pact.members.length < 2 ? ' Army points only count with two members.' : ''}`;
 }
@@ -175,8 +176,8 @@ export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: st
     const [fighting, joining] = splitAtWar(view, pact);
     const list = (ts: TeamId[]) => ts.map((t) => headNameIfMet(view, t)).join(', ');
     return fighting.length
-      ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Joining the War: ${list(joining)}.` : null }
-      : { head: `Coalition against you: ${names}.`, detail: `Joining the War: ${list(joining)}.` };
+      ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Declaring War next turn: ${list(joining)}.` : null }
+      : { head: `Coalition against you: ${names}.`, detail: `Declaring War next turn: ${list(joining)}.` };
   }
   return {
     head: `Coalition against you: ${names}.`,
