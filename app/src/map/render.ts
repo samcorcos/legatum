@@ -137,6 +137,8 @@ export interface RenderInput {
   pathRisk?: Hex | null;
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
   pendingMarks: Map<number, PendingMark>;
+  /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
+  routeStops?: Hex[];
   rangedTiles: { valid: Hex[]; blocked: Hex[] } | null;
   /** While Shift plans a waypoint: the reach from the end of the queued route, with the moves left there this turn. */
   reachFrom?: { pos: Hex; moves: number } | null;
@@ -284,10 +286,10 @@ export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 
 
 let reachCache: { key: string; tiles: Set<number> } | null = null;
 function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
-  const at = from ? { ...u, pos: from.pos, max_moves: from.moves } : u;
-  const key = `${u.id}|${at.pos.q},${at.pos.r}|${at.max_moves}|${view.turn}|${view.me}`;
+  const at = from ? { ...u, pos: from.pos } : u;
+  const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
   if (reachCache && reachCache.key === key && lastView === view) return reachCache.tiles;
-  const tiles = reachTiles(view, at);
+  const tiles = reachTiles(view, at, from?.moves);
   reachCache = { key, tiles };
   return tiles;
 }
@@ -1887,6 +1889,23 @@ function drawRoute(
   }
   ctx.stroke();
   ctx.setLineDash([]);
+  // Stops the player placed: a small ink pip, smaller than and distinct from a turn roundel (which wins where both fall).
+  for (const stop of inp.routeStops ?? []) {
+    const st = path.find((x) => x.hex.q === stop.q && x.hex.r === stop.r);
+    if (!st || st.endsTurn || st === path[path.length - 1]) continue;
+    const p = P(st.hex);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = S.ink.markerFill;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
   // Turn markers: roundels with the turn in roman numerals.
   for (const st of path) {
     if (!st.endsTurn) continue;

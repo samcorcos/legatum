@@ -18,7 +18,7 @@ import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
-import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode, addWaypointSelected, waypointRoute } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode, addWaypointSelected, finishWaypoints, routeStops, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
 import { settleTileNote } from './settleAdvice';
@@ -332,8 +332,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Holding Shift plans the next waypoint: the preview and the reach start from the end of the queued route.
   const [shiftHeld, setShiftHeld] = useState(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Shift') setShiftHeld(e.type === 'keydown'); };
-    const clear = () => setShiftHeld(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift') return;
+      setShiftHeld(e.type === 'keydown');
+      if (e.type === 'keyup') finishWaypoints();
+    };
+    const clear = () => { setShiftHeld(false); finishWaypoints(); };
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
     window.addEventListener('blur', clear);
@@ -351,7 +355,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const leg = hexEq(end, previewTarget) ? [] : previewPath(view, end, previewTarget, others, ownSel.id, { clears: routeClears(view) });
       if (leg) {
         const p = joinRoute(ownSel.pos, waypointBase, leg);
-        if (p.length) return { steps: planTurns(view, p, ownSel.pos, ownSel.max_moves, () => false, ownSel), unreachable: null, risk: null as RouteRisk | null, warning: null as string | null };
+        if (p.length) {
+          // The exact route keeps the normal route's warnings: a blocked unit waits, so they matter most here.
+          const to = p[p.length - 1];
+          const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
+          const steps = planTurns(view, p, ownSel.pos, ownSel.max_moves, (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
+          return { steps, unreachable: null, risk, warning: [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+        }
       }
     }
     const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
@@ -403,6 +413,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [view, orders, orderErrors, ownSel]);
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
+  const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
 
@@ -468,6 +479,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathAttack,
     pendingLines,
     pendingMarks,
+    stops: [] as Hex[],
     cityFocuses,
     cityBuilds,
     rangedTiles,
@@ -495,7 +507,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -966,6 +978,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathRisk: f.pathInfo?.risk?.hex ?? null,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
+        routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
         cues: f.cues ? cuesAt(f.cues.list, t - f.cues.start, still, cueDelay) : [],
@@ -1337,17 +1350,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const at = toScreen(hover.hex);
     const r = HEX_SIZE * cam.current.zoom;
     const avoid = [...panels.current, ...banners.current].map((p) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h }));
-    if (ownSel) {
-      const u = toScreen(ownSel.pos);
-      avoid.unshift({ left: u.x - r, top: u.y - r, right: u.x + r, bottom: u.y + r });
-    }
+    const u = ownSel ? toScreen(ownSel.pos) : null;
+    const unit = u ? { left: u.x - r, top: u.y - r, right: u.x + r, bottom: u.y + r } : undefined;
     // The previewed route line from the unit to this tile stays visible under the card.
     const steps = ownSel && previewTarget && hexEq(previewTarget, hover.hex) ? pathInfo?.steps : null;
     const route = ownSel && steps?.length ? {
       from: toScreen(ownSel.pos),
       tiles: steps.slice(0, -1).map((s) => { const p = toScreen(s.hex); return { left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r }; }),
     } : undefined;
-    return { x: at.x, y: at.y, r, avoid, route };
+    return { x: at.x, y: at.y, r, avoid, unit, route };
   })() : null;
 
   return (

@@ -9,15 +9,16 @@ import { roadMoves } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
-export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'>): Set<number> {
+/** `movesLeft`: start part-way through the turn (the end of a route being built) instead of at full moves; no start-of-turn road bonus then. */
+export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'>, movesLeft?: number): Set<number> {
   const W = view.width;
   const H = view.height;
   const start = tileIndex(u.pos, W, H);
   const out = new Set<number>();
-  if (start < 0 || u.max_moves <= 0) return out;
+  if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
   // The road bonus (1, 2 with Railways) for a unit that starts its turn on a road (core `reset_turn`).
-  const best = new Map<number, number>([[start, u.max_moves + (view.tiles[start].road ? roadMoves(view) : 0)]]);
+  const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + (view.tiles[start].road ? roadMoves(view) : 0)]]);
   const q: number[] = [start];
   while (q.length) {
     const i = q.shift()!;

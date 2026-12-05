@@ -320,20 +320,20 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  // Waypoints: a mouse player's military unit at the front, beside a friend, with an enemy in sight.
-  if (selected && !ctx.touch && available('waypoints') && unit.military && unit.max_moves > 0 && unit.occupation_lock == null
-    && v.units.some((f) => f.id !== unit.id && f.owner === v.me && f.military && distance(f.pos, unit.pos) === 1)
-    && v.units.some((e) => e.military && isThreat(v, e.owner) && distance(e.pos, unit.pos) <= 4)) {
-    return lesson('waypoints', 'Choose the exact route',
-      'A unit given stops follows exactly that route. If its way is blocked, it waits instead of going round.',
-      [{ instruction: 'Hold Shift and right-click tiles to add stops, one at a time.', target: null }], 0);
-  }
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
     'Auto-fire holds this city and shoots enemies in range each turn. It never moves or declares War.', unitSteps('Auto-fire from city', 'autoFire', 'V'), 1);
+  // Waypoints: a mouse player's military unit at the front, beside a friend, with an enemy in sight.
+  if (selected && !ctx.touch && available('waypoints') && unit.military && unit.max_moves > 0 && unit.occupation_lock == null
+    && v.units.some((f) => f.id !== unit.id && f.owner === v.me && f.military && distance(f.pos, unit.pos) === 1)
+    && v.units.some((e) => e.military && isThreat(v, e.owner) && distance(e.pos, unit.pos) <= 4)) {
+    return lesson('waypoints', 'Choose the exact route',
+      'With stops, a unit keeps to your exact route. If something blocks it, it waits rather than going round.',
+      [{ instruction: 'Hold Shift and right-click tiles to add stops. On a trackpad, hold Shift and click with two fingers.', target: null }], 0);
+  }
   if (available('autoExplore') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',

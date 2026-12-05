@@ -313,6 +313,8 @@ export interface RouteOptions {
    * default so the AI's routing is unchanged.
    */
   avoidEnemyReach?: boolean;
+  /** Check this exact route (a route built from stops) for the usual warnings, never replacing it. */
+  exact?: Hex[];
   /**
    * Whether a friend's queued melee attack on an adjacent tile is sure to clear its own tile
    * (`suresToClear`, core `movement::sure_to_clear`). Such a friend is planned as a free tile:
@@ -481,6 +483,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     if (!safe.path) return routed;
     return { ...(safe.path === routed.path ? routed : risk(safe.path)), ...(safe.danger ? { danger: safe.danger } : {}) };
   };
+  if (options.exact) return guard(risk(options.exact), false);
   if (ownOrder?.type === 'MoveUnitPath' && hexEq(ownOrder.to, to)) return guard(risk(ownOrder.path), false);
   if (!ownOrder && hexEq(mover.goto, to) && mover.path?.length) return guard(risk(mover.path), false);
   return guard(risk(plan() ?? find(from, to, (h) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h))), true);

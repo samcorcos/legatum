@@ -856,4 +856,28 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'MoveUnitPath', unit: unit.id, to: besideA, path: [besideA], stop_on_block: true }])).toContain('waypoints');
     expect(discoveriesUsed([{ type: 'MoveUnitPath', unit: unit.id, to: besideA, path: [besideA] }])).not.toContain('waypoints');
   });
+
+  it('a ranged unit in its city at the front learns Auto-fire before waypoints', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 12; view.research.era = 1;
+    const unit = scout;
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    unit.kind = 'Archer'; unit.max_moves = 2; unit.moves_left = 2; unit.military = true; unit.ranged = 2; unit.pos = city.pos;
+    const [besideA, besideB] = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+    for (const h of [besideA, besideB]) {
+      const i = tileIndex(h, view.width, view.height);
+      view.tiles[i] = { ...view.tiles[i], explored: true, visible: true, terrain: 'Plains', owner: null };
+    }
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    view.units.push({ ...unit, id: 998, kind: 'Spearman', ranged: 0, pos: besideA });
+    view.units.push({ ...unit, id: 999, owner: rival.id, pos: besideB });
+    view.diplomacy = {
+      ...(view.diplomacy ?? { met: [], relations: [], proposals: [], actions: [], deals: false }),
+      met: [rival.team],
+      relations: [{ a: view.team, b: rival.team, state: 'War', effective_turn: 10, guarantee_until: 0, version: 1, war_id: 1, declarers: [view.team] }],
+    };
+    ctx.selection = { kind: 'unit', id: unit.id };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('autoFire');
+    expect(discoverySuggestion(ctx, [...seen, 'autoFire'], [], {})?.id).toBe('waypoints');
+  });
 });
