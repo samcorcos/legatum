@@ -93,7 +93,8 @@ pub mod rules;
 /// 95: A military unit bought this turn that appears beside its city because the garrison holds the tile backs that city up for the turn: in any movement round in which an enemy attacks the city it is relief as if ordered to step in (`rules::bought_standby`, `movement::resolve_movement_with_standby`). Save shape is unchanged.
 /// 96: India's non-capital cities send their Gold to the treasury before they build a Revenue Office (the remittance drawback and the `india_remittance` / `india_office_full` ablations are retired; `CityView::revenue_office_remittance_gain` is removed). Save shape is unchanged.
 /// 97: The coalition pact (#891, `diplomacy::pact`): `Order::Coalition { against, join }` pledges a team to (or out of) the coalition against the race panel's target (a team close to winning, else the leader by 3 VP on a 10-VP race); `DiplomacyState::pact` (omitted when `None`) and `DiplomacyView::pact`; `Event::Coalition`. The pact launches at the start of a turn's resolution, adding a War declaration for every member at Peace with the target, when two or more members' reach-weighted armies reach the target's, the target holds its victory target, or it declared War on a member; members not at War with it after a launched turn leave, and the pact dissolves when the target is no longer the race panel's target. Hard AI pledges by a seeded draw on its wariness (gene `coalition_pact`).
-pub const RULES_VERSION: u32 = 97;
+/// 98: Combat is deterministic: no damage roll (was 80-120% per side, a Civ 6 carry-over); every hit deals its base damage, so the forecast is exact (win and loss chances are 0 or 100). Rules ruins/tie-break draws unchanged. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 98;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
