@@ -12,7 +12,7 @@ The player's first successful built, bought, or upgraded matching unit after res
 
 Seen history travels in the optional UI-only `unitIntros` save envelope field, including autosaves and host exports. New campaigns reset it. Loading an old save baselines currently owned units without retrospective cards; old saves cannot recover a previously lost type's missing UI history. Same-game online rejoining uses the protocol game id and player, with bounded browser-local history. A host import carries its saved UI history; private guest histories are not exported by the host to another device. Blocked/cleared browser storage similarly cannot preserve a guest's lost-unit history across rejoining.
 
-The card draws its name, role, abilities and numbers from existing unit/faction data. Keshig explicitly repeats the existing shoot-or-charge and shot/city limits. Select a unit for its orders and abilities; the card's How to Play button opens the existing How to Play section, also reachable from Menu after a unit is lost. Reduced motion and Map animations off suppress optional films. Skip/error proceeds to the card, with a short protected settling interval and Continue focus.
+The card draws its name, role, abilities and numbers from existing unit/faction data. Keshig's card states its shoot-or-charge rule. The card's How to Play button opens the matching How to Play section; selecting a unit shows its orders. Reduced motion and Map animations off suppress optional films. Skip/error proceeds to the card, with a short protected settling interval and Continue focus.
 
 ## Original prototype briefs (historical planning; selected outputs documented in unit prompt records)
 
