@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, UnitKind, UnitView } from '../types';
-import { builtInSiege, itemName, SIEGE_HEADLINE, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
@@ -91,10 +91,10 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${held.need}`} resource={held.need} />
       </Tip>
     </div>}
-    {offer && <ImproveRow label="Siege" effect={`Covers Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
+    {offer && <ImproveRow label="Siege" effect={`Full damage to Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
       icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
-      tip={<><p>{SIEGE_HEADLINE} The unit rests this turn.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
+      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${siegeGold} Gold → ${siegeGold - offer.price.total} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>

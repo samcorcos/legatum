@@ -69,7 +69,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const spot = await hexPoint(page, road);
     await page.mouse.move(spot.x - 3, spot.y - 3);
     await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('.tilecard')).toContainText(/Road · move cost 1/);
+    await expect(page.locator('.tilecard')).toContainText(/Road · costs 1 move/);
     await shot(page, size, '96c-road-tile-card');
     // Your Scout previews a trip along the road.
     await selectThing(page, 'unit', f.scout);

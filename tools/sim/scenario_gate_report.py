@@ -23,6 +23,7 @@ pooled the same way without scaling.
 
 Verdict: PASS (noninferior) when the pooled score delta's 95% lower bound is above -MARGIN (card
 standard deviations) and the pooled objective-met delta's is above -WON_MARGIN (points), else FAIL.
+Any failed run (an error or panic) of either arm is a FAIL.
 The defaults come from the 2026-11-09 calibration (docs/sim-results/scenario-gate/README.md): a
 null change (Hard against itself on other dice, so unpaired, the widest case) has lower bounds
 -0.045 SD and -1.10 pp at 128 runs, and turning the siege stance defaults back off (a real
@@ -100,9 +101,10 @@ def pool(cards: dict, key: str, se_key: str):
 
 
 def analyse(rows, base_name, cand_name, sets, by_him=False):
-    errors = [r for r in rows if r.get("error")]
     if by_him:
         rows = [dict(r, arm=f"{r.get('him', 'hard')}/{r['arm']}") for r in rows]
+    # A run that panicked or errored has no score to pair, but it still fails the gate (`verdict`).
+    errors = [r for r in rows if r.get("error") and r["arm"] in (base_name, cand_name) and sets in ("all", r["set"])]
     # With the imitation seat in the runs, only cards where his empire is a rival can differ.
     rival_only = any(r.get("him", "hard") != "hard" for r in rows)
     by = collections.defaultdict(lambda: collections.defaultdict(dict))
@@ -146,7 +148,7 @@ def analyse(rows, base_name, cand_name, sets, by_him=False):
 
 def verdict(res, margin):
     s, w = res["score"], res["won"]
-    return "PASS" if s and s["lo"] > -margin[0] and w["lo"] > -margin[1] else "FAIL"
+    return "PASS" if not res["errors"] and s and s["lo"] > -margin[0] and w["lo"] > -margin[1] else "FAIL"
 
 
 def markdown(res, margin) -> str:

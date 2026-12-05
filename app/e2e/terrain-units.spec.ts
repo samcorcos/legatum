@@ -17,7 +17,7 @@ import { spawnUnit } from '../src/test/fixtureEngine';
 import { hexEq, neighbors, within } from '../src/hex';
 import type { Hex } from '../src/types';
 import type { UnitKind } from '../src/types';
-import { lensRadio, setOverlay } from './overlayHelpers';
+import { lensRadio, setOverlay, showMapOptions } from './overlayHelpers';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
 const shots = process.env.UNIT_SHOTS ? path.resolve(process.env.UNIT_SHOTS) : null;
@@ -169,6 +169,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await open(page, query);
       await mkdir(shots!, { recursive: true });
       const lens = async (name: string) => {
+        await showMapOptions(page);
         const overlay = name === 'Yields';
         await lensRadio(page, overlay ? 'Default' : name).click();
         for (const o of ['Yields']) await setOverlay(page, o, o === name);

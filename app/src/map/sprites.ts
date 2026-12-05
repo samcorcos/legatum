@@ -168,24 +168,25 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   // The figure's centre sits a little above the hex centre so the base falls under the counter's footing.
   const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
   const ring = MINI.ring;
+  const shadedStone = mixInk(stone, 0.46);
   const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
   g.beginPath(); g.ellipse(cx + 1, baseY + 1.6, baseRx + 3 + ring, baseRy + 2.4 + ring * 0.4, 0, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
   // The owner's colour as a firm ring, inked outside and in.
   ellipse(baseRx + 2.4 + ring + 1, baseRy + 1.8 + ring * 0.4 + 0.8, INK.atlas.ink);
   ellipse(baseRx + 2.4 + ring, baseRy + 1.8 + ring * 0.4, color);
-  ellipse(baseRx + 2.4, baseRy + 1.8, rgba(stone, 0.82));
+  ellipse(baseRx + 2.4, baseRy + 1.8, rgba(shadedStone, 0.82));
   g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
   if (notch) {
     // The torn mark on the ring's left end (barbarians: the same red notch as their far-zoom roundel and counter).
     g.beginPath(); g.ellipse(cx, baseY, baseRx + 2.4 + ring / 2, baseRy + 1.8 + ring * 0.2, 0, Math.PI * 0.8, Math.PI * 1.12);
     g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
   }
-  // The painting itself, its base washed in the owner's colour (multiplied so the highlights stay).
+  // Shade the stone away from the lighter forest floor while the outside ring keeps the owner's colour.
   const [p, pg] = canvas(S, S, dpr);
   pg.drawImage(art, 0, 0, S, S);
   pg.globalCompositeOperation = 'source-atop';
   pg.beginPath(); pg.ellipse(S / 2, S * 0.9 - 0 + 0, baseRx, baseRy * 1.15, 0, 0, Math.PI * 2);
-  pg.fillStyle = rgba(stone, 0.52); pg.fill();
+  pg.fillStyle = rgba(shadedStone, 0.52); pg.fill();
   g.drawImage(p, cx - S / 2, top, S, S);
   // Anchor at the token's centre: the figure's body is centred on the hex, the base just below it.
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };

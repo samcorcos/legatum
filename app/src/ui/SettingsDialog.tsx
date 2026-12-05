@@ -4,14 +4,11 @@ import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
-import { usePerfOverlay } from './perfOverlayState';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  const perfOn = usePerfOverlay((s) => s.on);
-  const setPerf = usePerfOverlay((s) => s.setOn);
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -46,17 +43,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <SoundSettings />
         <CombatFxSettings />
         <DisplaySettings />
-        <div className="settings-row">
-          <span className="lbl">Frame rate</span>
-          <div className="seg small">
-            <button className={perfOn ? '' : 'on'} aria-pressed={!perfOn} onClick={() => setPerf(false)}>
-              Hidden
-            </button>
-            <button className={perfOn ? 'on' : ''} aria-pressed={perfOn} onClick={() => setPerf(true)}>
-              Shown
-            </button>
-          </div>
-        </div>
       </div>
     </dialog>
   );

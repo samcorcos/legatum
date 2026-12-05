@@ -10,6 +10,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { coopVsAiSetup } from '../gameSetup';
 import { FakeSocket } from '../test/fakeSocket';
 import { useCombatFx } from '../feel';
+import { RemoteClient, setLocalEndpoint } from '../remote';
 import type { SaveFile } from '../store';
 
 let root: Root;
@@ -391,7 +392,7 @@ it('offers One more turn on single-player local victory (reveal and report) and 
   expect(nextView.winner).toBe(baseView.team);
 });
 
-it('hides One more turn in multiplayer, remote, observer, and defeat', () => {
+it('hides One more turn in local multiplayer, for an online guest, observer, and defeat', () => {
   const baseView = structuredClone(useGame.getState().views![0]);
   baseView.finished = true;
   baseView.winner = baseView.team;
@@ -406,7 +407,7 @@ it('hides One more turn in multiplayer, remote, observer, and defeat', () => {
   }));
   expect(button('One more turn')).toBeUndefined();
 
-  // Remote multiplayer
+  // An online guest (this tab is not hosting)
   act(() => useGame.setState({
     client: { ...wasmLike, kind: 'remote' as const },
     humans: [0],
@@ -433,4 +434,37 @@ it('hides One more turn in multiplayer, remote, observer, and defeat', () => {
     views: [{ ...baseView, players: baseView.players.map((p, i) => ({ ...p, is_human: i === 0, alive: true })) }],
   }));
   expect(button('One more turn')).toBeUndefined();
+});
+
+it('lets the online host continue a game a guest won, and only the host', () => {
+  const baseView = structuredClone(useGame.getState().views![0]);
+  baseView.finished = true;
+  // Seat 0 (the host) and a guest on another team are human; the guest's team won.
+  const guestTeam = baseView.team + 1;
+  baseView.players = baseView.players.map((p, i) => ({ ...p, is_human: i < 2, alive: true, team: i === 1 ? guestTeam : p.team }));
+  baseView.winner = guestTeam;
+  let sent = 0;
+  const remote = Object.assign(Object.create(RemoteClient.prototype) as RemoteClient, {
+    ...useGame.getState().client!,
+    kind: 'remote' as const,
+    continueGame: () => { sent += 1; return true; },
+  });
+  const show = () => act(() => useGame.setState({ client: remote, humans: [0], seat: 0, outcomeDismissed: false, views: [{ ...baseView }] }));
+
+  show();
+  expect(button('One more turn')).toBeUndefined();
+
+  setLocalEndpoint({ fetch: async () => ({ ok: true, status: 200, text: async () => '{}' }), socket: () => new FakeSocket('loopback') });
+  try {
+    show();
+    act(() => button('One more turn')!.click());
+    expect(sent).toBe(1);
+    expect(host.querySelector('dialog')).toBeNull();
+
+    // An AI's win cannot continue.
+    act(() => useGame.setState({ outcomeDismissed: false, views: [{ ...baseView, winner: baseView.team + 2 }] }));
+    expect(button('One more turn')).toBeUndefined();
+  } finally {
+    setLocalEndpoint(null);
+  }
 });

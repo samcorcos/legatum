@@ -260,7 +260,7 @@ mod recon {
         };
         let say = |os: Vec<Order>| errors(&s, os).join("; ");
         assert!(say(vec![recon(scout, hex(6, 4))]).contains("is not an aircraft"));
-        assert!(say(vec![recon(rival, hex(6, 4))]).contains("not yours"));
+        assert!(say(vec![recon(rival, hex(6, 4))]).contains("No such aircraft of yours"));
         assert!(say(vec![recon(plane, hex(3, 4))]).contains("pick a tile away from"));
         assert!(say(vec![recon(plane, hex(-40, 4))]).contains("off the map"));
         assert!(say(vec![recon(plane, hex(11, 9))]).contains("out of range"));

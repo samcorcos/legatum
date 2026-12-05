@@ -96,7 +96,10 @@ fn peltast_moves_three_with_the_same_shot() {
 fn war_elephant_is_stronger_slower_and_charges_cities_unpenalised() {
     let kind = UnitKind::Knight;
     let (own, knight) = (data::unit_stats_for(Faction::India, kind), base(kind));
-    assert_eq!(own.strength, knight.strength + 8);
+    assert_eq!(
+        own.strength,
+        knight.strength + data::era_scaled(8, data::unit_era_tier(kind))
+    );
     assert_eq!((own.moves, knight.moves), (3, 4));
     assert_eq!(own.cost, knight.cost);
     assert_eq!(combat::mounted_city_penalty(Faction::India, kind, false), 0);

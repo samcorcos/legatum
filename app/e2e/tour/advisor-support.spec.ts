@@ -23,8 +23,8 @@ async function start(page: Page) {
 }
 
 /** War with a rival whose Spearmen stand east of the capital; a Spearman garrison, and a supporter west of it unless `alone`. */
-async function siege(page: Page, alone: boolean) {
-  return page.evaluate((alone) => {
+async function siege(page: Page, alone: boolean, rich = false) {
+  return page.evaluate(([alone, rich]) => {
     const g = (window as unknown as GameWindow).legatum;
     const s = g.getState();
     const v: PlayerView = structuredClone(s.views![s.seat]);
@@ -47,10 +47,15 @@ async function siege(page: Page, alone: boolean) {
     if (alone) {
       city.detail = city.detail && { ...city.detail, options: city.detail.options.filter((o) => o.item.kind !== 'Unit' || o.item.unit !== 'Archer') };
     }
+    // Enough Gold that the Hard plan buys the defender instead of building it.
+    if (rich) {
+      v.economy.gold = 600;
+      city.detail = city.detail && { ...city.detail, options: city.detail.options.map((o) => (o.buy_cost != null ? { ...o, buy_block: undefined, buy_blocker: null } : o)) };
+    }
     g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     s.select(null);
     return { city: city.id, name: city.name };
-  }, alone);
+  }, [alone, rich] as const);
 }
 
 const park = (page: Page, h: number) => page.mouse.move(5, h / 2);
@@ -86,5 +91,22 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await park(page, size.height);
     await shot(page, size, '04-defender-tip');
+  });
+
+  test('buy a defender for a city only its garrison holds', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    // The view's treasury is staged, the engine's is not: let the engine's check pass so the ringed Buy button is live.
+    await page.evaluate(() => { const c = ((window as unknown as GameWindow).legatum.getState() as unknown as { client: { validate(...a: unknown[]): unknown[] } }).client; c.validate = () => []; });
+    const { city } = await siege(page, true, true);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="tip:defender:${city}"]`);
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await park(page, size.height);
+    await shot(page, size, '05-buy-defender-tip');
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), city);
+    await expect(card).toContainText('Step 2 of 2');
+    await park(page, size.height);
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await shot(page, size, '06-buy-defender-step-2');
   });
 });

@@ -370,3 +370,218 @@ describe('situational tips', () => {
     expect(advisorSuggestion(ctx, ['welcome', 'report', 'howToWin'], ['tip:gold'])?.id).not.toBe('tip:gold');
   });
 });
+
+describe('siege tip', () => {
+  /** At war with a rival whose walled city stands 4 tiles from one of your land units. */
+  async function besieging() {
+    const v = await game(40);
+    const r = rival(v), city = mine(v);
+    v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [v.team] }];
+    v.players.forEach((p) => { p.army = 20; });
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    const at = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)!;
+    const walled = { ...city, id: city.id + 500, owner: r.id, name: 'Walledton', pos: at, walls: true, walls_level: 2, walls_breached: false, detail: null };
+    v.cities.push(walled);
+    v.research.known = v.research.known.filter((t) => t !== 'Mathematics');
+    return { v, unit, walled, city };
+  }
+
+  it('points at Mathematics first, then at the Siege button, and stops once a unit has Siege', async () => {
+    const { v, unit, walled } = await besieging();
+    v.research.current = null; v.research.queue = [];
+    const research = strategyTip(v, {})!;
+    expect(research.id).toBe(`tip:siege:${walled.owner}`);
+    expect(research.title).toBe('Research Mathematics to break Walls');
+    expect(research.why).toBe('Walledton has Walls II. Mathematics lets you equip Siege, which does more damage to Walls.');
+    expect(research.steps[0].target).toEqual({ kind: 'control', name: 'research' });
+    // Already researching it: nothing to say.
+    v.research.current = 'Mathematics';
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    v.research.current = null;
+    v.research.known = [...v.research.known, 'Mathematics'];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    const equip = strategyTip(v, {})!;
+    expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
+      why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
+    expect(equip.steps.map((s) => s.target)).toEqual([{ kind: 'tile', hex: unit.pos }, { kind: 'control', name: 'siege' }]);
+    expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
+    // Siege that reaches the city's level does full damage to it.
+    v.research.known = [...v.research.known, 'Machinery'];
+    expect(strategyTip(v, {})!.why).toBe('Walledton has Walls II. Siege lets a unit do full damage to them.');
+    // Ordered this turn, or already equipped: the player knows.
+    expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeSiege', unit: unit.id }])?.id).not.toBe(`tip:siege:${walled.owner}`);
+    unit.siege = true;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+
+  it('names the missing Iron or the trip home, and stays quiet at peace, far away or once the Walls fall', async () => {
+    const { v, unit, walled, city } = await besieging();
+    v.research.known = [...v.research.known, 'Mathematics'];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet.' };
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege' });
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
+    walled.walls_breached = true;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    walled.walls_breached = false;
+    walled.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 12)!;
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    walled.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)!;
+    v.diplomacy.relations = [];
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+});
+
+describe('upgrade and buy tips follow the Hard plan', () => {
+  it('points at a unit the Hard plan upgrades, then the Upgrade button, only when it is affordable', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const city = mine(v);
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = city.pos;
+    unit.kind = 'Spearman';
+    const to = 'Phalangite' as const;
+    Object.assign(unit, { upgrade_to: to, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: null, upgrade_supply_blocker: null });
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.economy = { ...v.economy, gold: 100 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
+    const name = itemName({ kind: 'Unit', unit: unit.kind }, 'Athens'), next = itemName({ kind: 'Unit', unit: to }, 'Athens');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:upgrade', title: `Upgrade your ${name}`,
+      why: `Your ${name} can upgrade to ${next} for 60 Gold.`,
+      steps: [{ target: { kind: 'tile', hex: unit.pos } }, { instruction: `Click Upgrade to ${next}.`, key: 'U', target: { kind: 'control', name: 'upgrade' } }] });
+    // Not without the plan, not when already ordered, not when short of Gold.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+    v.economy = { ...v.economy, gold: 50 };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+  });
+
+  it('names what the Hard plan would buy when Gold piles up', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const city = mine(v);
+    v.economy = { ...v.economy, gold: 300 };
+    const option = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker)!;
+    const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
+    const name = itemName(option.item, 'Athens');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', title: 'Spend your Gold',
+      why: `You have 300 Gold. Buy ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} in ${city.name} instead of saving it.`,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
+    // A purchase already ordered this turn: nothing to nag about.
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
+  });
+});
+
+describe('diplomacy tips from the Hard plan', () => {
+  const others = (v: PlayerView) => [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+  const setRelation = (v: PlayerView, team: number, state: 'War' | 'Peace' | 'Alliance', a = v.team) => {
+    const base = v.diplomacy.relations[0];
+    v.diplomacy.relations = [...v.diplomacy.relations.filter((r) => !((r.a === a && r.b === team) || (r.a === team && r.b === a))),
+      { ...base, a, b: team, state }];
+  };
+  const lead = (v: PlayerView, team: number, vp: number) => {
+    v.standings = v.standings.map((s) => (s.team === team ? { ...s, vp, target: 20 } : { ...s, vp: 1, target: 20 }));
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), team])];
+  };
+
+  it('suggests the Peace the Hard plan offers, with the army numbers when the war goes badly', async () => {
+    const v = await game();
+    const enemy = others(v)[0];
+    setRelation(v, enemy, 'War');
+    v.players = v.players.map((p) => (p.team === enemy ? { ...p, army: 40 } : p.team === v.team ? { ...p, army: 6 } : p));
+    const plan: Order[] = [{ type: 'ProposeTreaty', to: enemy, kind: 'Peace' }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal and pick Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
+    expect(tip.steps).toHaveLength(1);
+    expect(tip.title).toMatch(/^Make Peace with /);
+    expect(tip.why).toMatch(/^Army points: .+ 40, you \d+\. Peace keeps your cities safe while you rebuild\.$/);
+    // Already offered, or no longer at War: no tip.
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe(`tip:peace:${enemy}`);
+    setRelation(v, enemy, 'Peace');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:peace:${enemy}`);
+    // No Peace in the plan: no tip.
+    setRelation(v, enemy, 'War');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:peace:${enemy}`);
+  });
+
+  it('suggests the Alliance the Hard plan offers against the race leader', async () => {
+    const v = await game();
+    const [friend, leader] = others(v);
+    expect(leader).toBeDefined();
+    setRelation(v, friend, 'Peace');
+    lead(v, leader, 12);
+    const plan: Order[] = [{ type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip.steps).toHaveLength(1);
+    expect(tip.why).toMatch(/^Race leader: (.+), 12 of 20 VP\. Ally with .+ so you can stop \1 together\.$/);
+    // A leader you haven't met stays unnamed, as in the Victory race.
+    v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
+    v.diplomacy.met = [...v.diplomacy.met, leader];
+    // Touch: there is no rivals list on screen, so the step opens Diplomacy from the menu.
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Open Diplomacy from the menu and tap .+, then tap Make a deal and pick Alliance\.$/);
+    // Below half the target there is no race leader to name.
+    lead(v, leader, 9);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
+  });
+
+  it('suggests Gold for a partner at War with the race leader, as the Hard plan gives it', async () => {
+    const v = await game();
+    const [friend, leader] = others(v);
+    setRelation(v, friend, 'Alliance');
+    setRelation(v, leader, 'War', friend);
+    lead(v, leader, 14);
+    const to = v.players.find((p) => p.team === friend)!.id;
+    const plan: Order[] = [{ type: 'GiveGold', to, amount: 30 }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ instruction: expect.stringMatching(/then click Give Gold and send 30 Gold\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
+    expect(tip.steps).toHaveLength(1);
+    expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting \1\.$/);
+    // Not at War with the leader, or no leader yet: no tip.
+    setRelation(v, leader, 'Peace', friend);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
+    setRelation(v, leader, 'War', friend);
+    lead(v, leader, 5);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
+  });
+});
+
+describe('coalition tip', () => {
+  it('points at Join the coalition when the Hard plan declares War on the race panel target and allies with its enemy', async () => {
+    const v = await game();
+    const teams = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+    const [leader, friend] = teams;
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...teams])];
+    v.standings = v.standings.map((s) => ({ ...s, vp: s.team === leader ? 6 : 2, target: 10 }));
+    const base = v.diplomacy.relations[0];
+    const rel = (a: number, b: number, state: 'War' | 'Peace') => ({ ...base, a, b, state, security: null, guarantee_until: 0 });
+    v.diplomacy.relations = [rel(v.team, leader, 'Peace'), rel(v.team, friend, 'Peace'), rel(leader, friend, 'War')];
+    const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0, blocked_reason: null });
+    v.diplomacy.actions = [act({ type: 'DeclareWar', against: leader } as Order), act({ type: 'ProposeTreaty', to: friend, kind: 'Alliance' } as Order)];
+    const plan: Order[] = [{ type: 'DeclareWar', against: leader } as Order, { type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
+    // Without a pact open to you, the strip's button declares War and offers the Alliance, and the tip names that button.
+    const plain = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(plain.title).toMatch(/^Declare War on .+ with allies$/);
+    expect(plain.steps[0].instruction).toBe('Click Declare War and offer an Alliance under their row in the Victory race.');
+    const pact = { target: leader, members: [friend], strength: 0, target_strength: 900, launch_percent: 100 };
+    v.diplomacy.pact = { ...pact, members: [friend, v.team] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.steps[0].instruction).toBe('Click Declare War and offer an Alliance under their row in the Victory race.');
+    v.diplomacy.pact = pact;
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
+    expect(tip.title).toMatch(/^Join the coalition against /);
+    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to everyone already fighting them\.$/);
+    // A leader you haven't met stays unnamed, as on the strip.
+    const seen = v.diplomacy.met;
+    v.diplomacy.met = [friend];
+    const unmet = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(unmet.title).toBe('Join the coalition against an unknown empire');
+    expect(unmet.why).toMatch(/^An unknown empire leads the race by 4 VP\./);
+    v.diplomacy.met = seen;
+    // The plan only allies: the ordinary Alliance tip, on the friend's row.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
+  });
+});

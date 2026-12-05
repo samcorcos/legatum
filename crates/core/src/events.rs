@@ -193,6 +193,14 @@ pub enum Event {
         effective_turn: u32,
     },
     /// `betrayal.by` left an Alliance inside its protected window or declared war on its ally.
+    /// A coalition pact changed (rules 97): `team` joined or left, or (no team) the pact launched
+    /// or dissolved. Public.
+    Coalition {
+        target: TeamId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        team: Option<TeamId>,
+        change: crate::diplomacy::pact::PactChange,
+    },
     AllianceBetrayed {
         betrayal: crate::diplomacy::Betrayal,
     },

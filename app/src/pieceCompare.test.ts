@@ -17,7 +17,7 @@ describe('what a faction piece does differently from the item it replaces', () =
   });
 
   it('Byzantium: the Tagmatic Soldier hits harder and costs more than a Pikeman, and moves alike', () => {
-    expect(lines('Byzantium')).toEqual(['162 Production (Pikeman: 152)', '36 strength (Pikeman: 32)']);
+    expect(lines('Byzantium')).toEqual(['162 Production (Pikeman: 152)', '33 strength (Pikeman: 29)']);
     expect(compare('Byzantium').diffs.map((d) => d.id)).not.toContain('moves');
   });
 
@@ -57,11 +57,11 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(comparisonSentence(c)).toContain(`+${RULES.hoplitePhalanxStrength} strength next to another Hoplite (the phalanx); it is lost on upgrade.`);
   });
 
-  it('India: the Revenue Office replaces the Market and starts remittances', () => {
+  it('India: the Revenue Office replaces the Market and waives city upkeep', () => {
     const c = compare('India');
     expect(c.mode).toBe('replaces');
     expect(c.against).toBe('Market');
-    expect(summaryText(c)).toContain('sends all its Gold to your treasury');
+    expect(summaryText(c)).toContain('pays no city upkeep');
   });
 
   it('says it plainly in running text: only what changes, gains first', () => {

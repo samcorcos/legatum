@@ -164,9 +164,14 @@ def sizes(repo, rev, paths=None):
     return res
 
 
-def check(repo, base, tip, all_mode=False):
-    master = "refs/heads/master" if git(repo, "rev-parse", "-q", "--verify", "refs/heads/master") else tip
-    personal, excluded, kept = export_rules(repo, master)
+def check(repo, base, tip, all_mode=False, rules_ref=None):
+    """The exporter's rules are read at RULES_REF (the ref the branch lands on), else at the local master, else at
+    BASE, so a branch cannot weaken them for itself. `--all` (no BASE) audits TIP by its own rules when there is
+    no local master."""
+    if rules_ref is None:
+        has_master = git(repo, "rev-parse", "-q", "--verify", "refs/heads/master")
+        rules_ref = "refs/heads/master" if has_master else (base or tip)
+    personal, excluded, kept = export_rules(repo, rules_ref)
     findings, allows = [], []
 
     def add(where, rule, msg, src, reason):

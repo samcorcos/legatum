@@ -109,7 +109,7 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
 it('shows the core refusal on the deal table, disables sending, and focuses Cancel instead of disabled Propose', () => {
   const view = useGame.getState().views![0];
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1);
-  expect(action?.blocked_reason).toContain('outstanding proposal');
+  expect(action?.blocked_reason).toContain('open offer with them');
   useGame.setState({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
   render();
   const send = inTable('Propose deal')!;

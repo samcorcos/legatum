@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Hex, Order } from './types';
 import { fromOffset, neighbors, tileIndex } from './hex';
-import { crossingFaults, findPath, hop, pathTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, type CostFn } from './path';
+import { crossingFaults, findPath, hop, pathTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
 import { createState, makeStandardSetup, spawnUnit } from './test/fixtureEngine';
 import { idxOf, refreshVision } from './test/fixtureEngine';
 import { viewFromFixture } from './test/fixtureEngine';
@@ -180,7 +180,7 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     const view = viewFromFixture(s, 0);
     Object.assign(view.players[1], { name: 'AI 3', faction: 'Mongols', team: view.team });
     const unit = { ...view.units[0], owner: 1 };
-    expect(routeRiskText(view, { hex: unit.pos, unit, stays: false })).toBe("Path may be blocked by Mongols's Spearman: it must move out first.");
+    expect(routeRiskText(view, { hex: unit.pos, unit, stays: false })).toBe("Mongols' Spearman is in the way. This unit gets through only if it moves away first.");
   });
 
   it('passes through a friend that stays, and warns when it cannot', () => {
@@ -198,17 +198,17 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     // A friend that moves out is still a risk: it must move first.
     const moving = previewRoute(view, a.pos, goal, [{ type: 'MoveUnit', unit: friend.id, to: fromOffset(9, 4) }], a.id);
     expect(moving.risk).toMatchObject({ hex: fromOffset(3, 4), stays: false });
-    expect(routeRiskText(view, moving.risk!)).toBe('Path may be blocked by your Spearman: it must move out first.');
+    expect(routeRiskText(view, moving.risk!)).toBe('Your Spearman is in the way. This unit gets through only if it moves away first.');
     // Ending the move on a friend that stays is refused: the unit stops beside it.
     const onto = previewRoute(view, a.pos, fromOffset(3, 4), [], a.id);
     expect(onto.risk).toMatchObject({ hex: fromOffset(3, 4), stays: true, destination: true });
-    expect(routeRiskText(view, onto.risk!)).toBe("Your Spearman stays on that tile: this unit can't end its move on it and stops beside it.");
+    expect(routeRiskText(view, onto.risk!)).toBe("Your Spearman is already on that tile. Two military units can't share a tile, so this unit stops next to it.");
     // Two friends in a row cost more to cross than a Spearman has moves: it waits behind them.
     spawnUnit(s, 0, 'Spearman', fromOffset(4, 4), false);
     refreshVision(s);
     const jam = previewRoute(viewFromFixture(s, 0), a.pos, goal, [], a.id);
     expect(jam.risk).toMatchObject({ hex: fromOffset(3, 4), stays: true });
-    expect(routeRiskText(view, jam.risk!)).toBe('Path blocked by your Spearman, which stays put this turn: this unit waits behind it.');
+    expect(routeRiskText(view, jam.risk!)).toBe('Your Spearman is in the way and stays there this turn, so this unit waits behind it.');
   });
 
   it('follows an earlier Spearman through a reserved mountain pass', () => {
@@ -238,5 +238,51 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     refreshVision(s);
     const orders: Order[] = [{ type: 'MoveUnit', unit: friend.id, to: c }, { type: 'MoveUnitPath', unit: right.id, to: c, path: [m, c] }];
     expect(previewRoute(viewFromFixture(s, 0), r, c, orders, right.id).risk).toMatchObject({ hex: m, stays: true });
+  });
+});
+
+describe('previewRoute: following a friend sure to clear its tile (#892)', () => {
+  const a = fromOffset(8, 5);
+  const ring = (d: number) => neighbors(a)[((d % 6) + 6) % 6];
+  it.each([0, 1, 2, 3, 4, 5])('goes straight through only when the attack is sure (rotation %s)', (d) => {
+    const s = fixture();
+    const cav1 = spawnUnit(s, 0, 'Horseman', a, false), cav2 = spawnUnit(s, 0, 'Horseman', ring(d), false);
+    spawnUnit(s, 0, 'Spearman', ring(d + 1), false);
+    spawnUnit(s, 1, 'Archer', ring(d + 3), false);
+    spawnUnit(s, 1, 'Archer', ring(d + 2), false);
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    const orders: Order[] = [{ type: 'MoveUnit', unit: cav1.id, to: ring(d + 3) }];
+    const sure = previewRoute(view, cav2.pos, ring(d + 2), orders, cav2.id, { clears: () => true });
+    expect(sure.path).toEqual([a, ring(d + 2)]);
+    expect(sure.risk).toBeNull();
+    const unsure = previewRoute(view, cav2.pos, ring(d + 2), orders, cav2.id, { clears: () => false });
+    expect(unsure.path?.some((h) => h.q === a.q && h.r === a.r)).toBe(false);
+  });
+
+  it('suresToClear needs a certain kill with no loss, against a unit', () => {
+    const s = fixture();
+    const cav1 = spawnUnit(s, 0, 'Horseman', a, false);
+    spawnUnit(s, 1, 'Archer', ring(3), false);
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    const friend = view.units.find((u) => u.id === cav1.id)!;
+    const odds = (win: number, loss: number) => suresToClear(view, () => ({ win_chance: win, loss_chance: loss, ranged: false }) as never);
+    expect(odds(100, 0)(friend, ring(3))).toBe(true);
+    expect(odds(99, 0)(friend, ring(3))).toBe(false);
+    expect(odds(100, 1)(friend, ring(3))).toBe(false);
+    expect(odds(100, 0)(friend, ring(4))).toBe(false);
+  });
+});
+
+describe('waypoint routes (Shift+right-click)', () => {
+  it('joinRoute appends a leg and cuts loops back to the start', async () => {
+    const { joinRoute } = await import('./path');
+    const a = fromOffset(5, 5), n = neighbors(a);
+    expect(joinRoute(a, [n[0]], [neighbors(n[0])[0]])).toEqual([n[0], neighbors(n[0])[0]]);
+    // A leg that comes back through an earlier stop cuts the loop.
+    expect(joinRoute(a, [n[0], neighbors(n[0])[0]], [n[0], n[1]])).toEqual([n[0], n[1]]);
+    // Coming back to the start empties the route.
+    expect(joinRoute(a, [n[0]], [a])).toEqual([]);
   });
 });

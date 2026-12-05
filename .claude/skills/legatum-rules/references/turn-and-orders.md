@@ -46,8 +46,8 @@ at War with X"); otherwise "X is not on your team" as before. `GoldGiven` is the
 (`event_visibility.rs`). The AI gives Gold only with deals on (Hard's coalition Gold, `diplomacy.md` "Deals").
 
 **One order per unit per turn.** A unit is marked `acted` after its order; a second order for it is
-rejected. The UI never offers a multi-step per-unit queue. A unit that attacked stays where it fought (a melee winner that kills advances into the
-defender's tile, §4) and needs new orders next turn (`rules/units.rs::validate_unit_order`: "already has an order this turn (one per unit)"; Guide combat entry, `app/src/ui/GuideContent.tsx`).
+rejected. The UI never offers a multi-step per-unit queue. A unit that attacked stays where it fought (a melee winner advances into the defender's tile when the defender dies or completes a step away, rules 91;
+§4) and needs new orders next turn (`rules/units.rs::validate_unit_order`: "already has an order this turn (one per unit)"; Guide combat entry, `app/src/ui/GuideContent.tsx`).
 **Idle orders: two, `SleepUnit` (with an optional `until_healed`, below) and `SkipUnit` (user, 2026-10-20; before that `HoldUnit`, `SleepUnit`, `SkipUnit`, `HealUnit` and `WakeUnit`; recorded use in his 24 games: Hold 221, Skip 265, Heal 98).** Player-facing names: military units say **Fortify**; civilians (including Scouts, Settlers, Military Engineers and Heirs) say **Wait**. Both names use the same `SleepUnit` order and F key. `SkipUnit` remains **Skip this turn** (Space).
 `SkipUnit` does nothing this turn: it clears the destination, automation and any Sleep, and the unit asks for orders again next turn. `SleepUnit` is the one
 standing order for every unit: it clears the destination and automation, keeps the unit where it is and out of the order cycle until it is woken, given another order,
@@ -71,11 +71,11 @@ the enemy (a charge). Any military unit may make the move-onto attack, but only 
 reinforce a city; a shooter that steps onto a hostile city is bounced (`rules/movement.rs`,
 `RANGED_CAPTURE`).
 
-**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) surprise wars at plain Peace take effect now; 1)
+**Resolution phases** (`rules/mod.rs::resolve_turn`): 0) a coalition pact that is due launches and adds its members' War declarations (`diplomacy::pact::launch`, rules 97), then surprise wars at plain Peace take effect now; 1)
 barbarian planning, unit orders, then city orders, then empire actions; 2) ranged attacks incl. aircraft strikes and city-strike bombardment (`air::resolve_ranged_phase`; a ground unit's shot at a fallen, empty hostile city is held for phase 3, §4 "Held shots at a fallen city");
 3) movement rounds with combat (loops until nobody advances; inside a round a unit entering its own besieged, ungarrisoned city resolves first, see "Reinforcing your own city goes first" in §4); 4) barbarian camp clearing; 5) city
 founding and pillaging (`rules/units.rs::apply_pillages`: surviving land military units that ordered `Order::Pillage` pillage the tile they stand on); 6) elimination, heal/fortify, then Heal-order wake-ups (`units::wake_healed`); 7) city production/growth/Gold/upkeep, research, borders, roads (`roads::extend`, `extend_roadworks`) and the strategic-supply update; 8)
-scoring/victory, the diplomacy boundary (treaties, calls to arms, Peace), turn advances.
+scoring/victory, the diplomacy boundary (treaties, calls to arms, Peace, then coalition pledges and pact upkeep), turn advances.
 
 **Pillaging (`Order::Pillage`, rules 68; expanded to non-resource land improvements in rules 78; `rules/units.rs::pillage_blocker`, `resolve_pillage`).** A land military unit (not a Scout or locked garrison) standing on an at-War rival's intact improved land tile (resource or non-resource; city centres and Coast Aquaculture excluded) may Pillage. It uses the unit's one order for the turn, clears resting defence (`fortified = false`), and resolves after combat only if the unit survives. Pillaging a Farm or Pasture heals up to 50 HP (capped at 100); pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays `25 * (era + 1)` Gold. The tile becomes `pillaged = true`, losing its improvement yield bonus and improved strategic supply bonus until the owning city repairs it at half cost (`improvements::repair_cost`). Emits `Event::TilePillaged` (visible to empires that see the tile before or after resolution). While any hostile military unit or barbarian occupies a non-city tile, that tile yields nothing and supplies no strategic resource (`economy::denied_near`, `resources::supplied`).
 

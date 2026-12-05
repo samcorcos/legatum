@@ -30,6 +30,10 @@ pub(crate) enum ClientMessage {
     GameRelease {
         seat: usize,
     },
+    /// Loopback host resumes a won game for every seat ("One more turn").
+    ContinueAfterVictory {
+        game_id: String,
+    },
     Orders {
         game_id: String,
         turn: u32,

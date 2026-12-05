@@ -297,6 +297,8 @@ fn cumulative_damage_preserves_survivable_garrisons_and_wound_immunity() {
             .build();
         view.players[ENEMY.0 as usize].faction = Faction::Mongols;
         view.units[0].fortify = 3;
+        // Three attacks can breach the city at the top of the roll range.
+        view.cities[0].hp = 190;
         for (id, pos) in [
             (50, ENEMY_POS),
             (51, Hex::new(10, 6)),

@@ -46,11 +46,16 @@ def main() -> None:
     a = ap.parse_args()
     s = json.load(open(a.summary))
     metric, field = METRIC_OF_KIND[s["kind"]]
-    commit = a.commit or (s.get("source") or {}).get("commit") or subprocess.run(
+    source = s.get("source") or {}
+    recorded = a.commit or source.get("commit")
+    commit = recorded or subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     search = s.get("search") or {}
     try:
-        provenance = current_stamp(commit)
+        if not a.commit and source.get("worktree_dirty"):
+            raise ValueError("the run's checkout was dirty")
+        # With no recorded commit the run measured the working tree: current_stamp(None) refuses a dirty one.
+        provenance = current_stamp(recorded or None)
     except (ValueError, subprocess.CalledProcessError):
         provenance = {"engine_commit": "unknown", "rules_version": "unknown", "ai_defaults_sha256": "unknown"}
     row = {

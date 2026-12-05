@@ -1,6 +1,6 @@
 // Deals (rules 61): the pure helpers, the order lines and the turn report lines.
 import { describe, expect, it } from 'vitest';
-import { bordersOpen, clampDealGold, clampDealGpt, freeGold, freeGpt, goldForViewer, gptForViewer, incomingOfferHeadline, offerGoldForecast, offerGptForecast, sentOfferGold, withDealGold, withDealTerms } from './deals';
+import { bordersOpen, clampDealGold, clampDealGpt, freeGold, freeGpt, goldForViewer, gptForViewer, incomingOfferHeadline, offerGoldForecast, offerGptForecast, sentOfferGold, withDealTerms } from './deals';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
 import { formatEvents, type ReportContext } from './format';
 import type { Event, PeaceProposal, PlayerView } from './types';
@@ -18,8 +18,8 @@ describe('deal Gold', () => {
     expect(clampDealGold(-1500)).toBe(-999);
     expect(clampDealGold(12.7)).toBe(12);
     expect(clampDealGold(NaN)).toBe(0);
-    expect(withDealGold({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, 40)).toEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 40 });
-    expect(withDealGold({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 40 }, 0)).toEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace' });
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, 40, 0)).toEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 40 });
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 40 }, 0, 0)).toEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace' });
   });
 
   it('forecasts who pays, when, and from which treasury', () => {

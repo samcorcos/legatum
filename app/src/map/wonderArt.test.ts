@@ -17,7 +17,7 @@ it('notifies the map when a natural-wonder image finishes loading or fails', () 
   const off = onWonderArtLoad(redraw);
   wonderImage('MountFuji');
   expect(created).toHaveLength(1);
-  expect(created[0].src).toContain('mount-fuji-b-128.png');
+  expect(created[0].src).toContain('mount-fuji-b-512.png');
   created[0].onload?.();
   expect(redraw).toHaveBeenCalledTimes(1);
   off();

@@ -589,7 +589,7 @@ fn every_class_has_exactly_one_unit_in_every_era_with_growing_steps() {
             "{class:?} strength steps do not grow: {steps:?}"
         );
         // Industrial to Modern, through the Machine Age, is still a big step (the armour's own
-        // numbers make the mounted one small: Cavalry 79, EarlyTank 86, Tank 94).
+        // numbers make the mounted one small).
         assert!(
             class == UnitClass::Mounted || steps[4] + steps[5] >= steps[3],
             "{class:?} the Machine Age halves are too small: {steps:?}"
@@ -623,51 +623,25 @@ fn a_unit_costs_about_the_same_more_each_era() {
 }
 
 #[test]
-fn every_era_makes_the_melee_line_a_growing_percentage_stronger() {
-    // User, 2026-10-18 (playtest 8.9.4): "each era should be thought of as a percentage increase";
-    // 2026-10-19: the step grows, 25, 30, 35, 40, 45, 50 percent.
-    let melee = LINES[0].1.map(|k| data::unit_stats(k).strength);
+fn every_era_adds_twenty_percent_melee_strength() {
+    let melee = LINES[0].1.map(|kind| data::unit_stats(kind).strength);
     assert_eq!(melee, data::MELEE_LINE);
-    // 2026-11-14: the Machine Age splits the 45% Industrial-to-World War step into 21% and 20%,
-    // and the Modern era adds a 20% step before the Future's 50%.
-    assert_eq!(melee, [20, 25, 32, 44, 61, 74, 89, 107, 161]);
-    assert_eq!(data::ERA_STEP_PERCENT, [25, 30, 35, 40, 21, 20, 20, 50]);
-    for (w, step) in melee.windows(2).zip(data::ERA_STEP_PERCENT) {
-        let grown = i64::from(w[0]) * i64::from(100 + step);
-        assert!(
-            (i64::from(w[1]) * 100 - grown).abs() <= 100,
-            "{} -> {} is not +{step}%",
-            w[0],
-            w[1],
-        );
-    }
-    // Same era: a class keeps its place against the melee line of its day.
+    assert_eq!(melee, [20, 24, 29, 35, 41, 50, 60, 72, 86]);
+    assert_eq!(data::ERA_STEP_PERCENT, [20; crate::eras::ERA_COUNT - 1]);
     for (_, line) in LINES {
         assert_eq!(data::unit_era_tier(line[0]), 0);
     }
 }
 
 #[test]
-fn later_eras_jump_harder_and_two_eras_ahead_is_decisive() {
-    // Small steps early, big steps late (user, 2026-10-18): from the Renaissance on, one era
-    // ahead deals at least twice what it takes back, two eras ahead at least four times, three
-    // eras ahead at least ten times. The first steps stay small (the rush balance).
+fn the_same_era_gap_deals_more_absolute_damage_later() {
     let melee = data::MELEE_LINE;
-    let ratio = |new: usize, old: usize| {
-        f64::from(combat::base_damage(melee[new], melee[old]))
-            / f64::from(combat::base_damage(melee[old], melee[new]))
+    let edge = |new: usize, old: usize| {
+        combat::base_damage(melee[new], melee[old]) - combat::base_damage(melee[old], melee[new])
     };
-    assert!(
-        ratio(1, 0) < 2.0,
-        "the first step is small: {}",
-        ratio(1, 0)
-    );
-    for era in 3..7 {
-        assert!(ratio(era, era - 1) >= 2.0, "era {era} over {}", era - 1);
-        assert!(ratio(era, era - 2) >= 4.0, "era {era} over {}", era - 2);
-    }
-    for era in 4..7 {
-        assert!(ratio(era, era - 3) >= 10.0, "era {era} over {}", era - 3);
+    for era in 2..melee.len() {
+        assert!(edge(era, era - 1) >= edge(era - 1, era - 2));
+        assert!(edge(era, era - 2) > edge(era, era - 1));
     }
 }
 
@@ -675,12 +649,10 @@ fn later_eras_jump_harder_and_two_eras_ahead_is_decisive() {
 fn a_citys_lines_ride_the_same_curve() {
     let strength =
         |era| combat::city_defense_with_fort(Faction::India, 4, true, 2, data::CITY_HP, era).total;
-    assert!(strength(0) < strength(3) && strength(3) < strength(5));
-    // Era 0 is the design numbers: 10 + 2 * 4 + 10 (Walls levels add to the Walls bar).
-    assert_eq!(strength(0), 28);
+    // Scale each line against the unit curve for its era. Walls levels add to HP.
     assert_eq!(
-        strength(5),
-        data::era_scaled(10, 5) + data::era_scaled(8, 5) + data::era_scaled(10, 5)
+        std::array::from_fn(|era| strength(era as u8)),
+        [28, 25, 25, 25, 25, 28, 34, 40, 42]
     );
 }
 

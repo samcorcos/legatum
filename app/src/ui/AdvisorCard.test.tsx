@@ -185,6 +185,13 @@ it('rings the Buy button of a city purchase', () => {
   expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
 });
 
+it('rings the Buy button of the build the tip names, opening a folded unit line first', () => {
+  render(<div className="city-panel"><div className="production-choice" data-item="b:Granary"><button className="prod">Build</button><button className="btn-buy">Buy 120</button></div>
+    <details className="unit-line"><summary>Also: Spearman</summary><div className="production-choice" data-item="u:Spearman"><button className="btn-buy">Buy</button></div></details></div>);
+  expect(targetElement({ kind: 'control', name: 'buyItem', value: 'b:Granary' })?.textContent).toBe('Buy 120');
+  expect(targetElement({ kind: 'control', name: 'buyItem', value: 'u:Spearman' })?.textContent).toBe('Also: Spearman');
+});
+
 it('targets desktop Diplomacy and leaves the phone lesson without a ring', () => {
   const desktop = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy');

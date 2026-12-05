@@ -403,6 +403,10 @@ pub struct UnitView {
     pub siege_offer: Option<SiegeOffer>,
     pub sight: Option<i32>,
     pub resting_heal: Option<Breakdown>,
+    /// Own units only: Gold per turn of upkeep disbanding this unit saves (0 for units that pay
+    /// none, such as Scouts and Settlers, or while it sits in the free allowance).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disband_saves: Option<i32>,
     /// Own units only: pillage preview when this unit can legally pillage the tile it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pillage: Option<PillagePreview>,
@@ -780,9 +784,6 @@ pub struct CityView {
     /// Gold per turn this viewer saves by building a Revenue Office in their own city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revenue_office_upkeep_savings: Option<i32>,
-    /// Extra Gold per turn an own Indian non-capital city sends to the treasury once it builds a Revenue Office.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revenue_office_remittance_gain: Option<i32>,
     pub walls: bool,
     /// The viewer's team breached this city's Walls during the ongoing war (last observed;
     /// third-party breaches and unseen fog changes are never exposed).
@@ -877,7 +878,6 @@ impl CityView {
             greece_captive_tech: false,
             greece_captive_at_risk: false,
             revenue_office_upkeep_savings: None,
-            revenue_office_remittance_gain: None,
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
@@ -2034,6 +2034,8 @@ pub fn player_view_cached(
         .map(|income| forecast::forecast_cities(state, me, income));
     let military_units = forecasts.as_ref().map_or(0, |f| f.military_units);
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
+    // Counted against the forecast's unit total, like a build card's upkeep preview.
+    let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let supply = (!map_only).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
@@ -2135,7 +2137,7 @@ pub fn player_view_cached(
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
         })
-        .map(|u| unit_view(state, me, u, supply.as_ref()))
+        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves))
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
@@ -2217,9 +2219,6 @@ pub fn player_view_cached(
             observed.revenue_office_upkeep_savings = (c.owner == me)
                 .then(|| economy::revenue_office_upkeep_savings(state, c))
                 .filter(|savings| *savings > 0);
-            observed.revenue_office_remittance_gain = (c.owner == me)
-                .then(|| economy::revenue_office_remittance_gain(state, c))
-                .filter(|gain| *gain > 0);
             observed.walls_building = matches!(
                 c.producing,
                 Some(ProductionItem::Building {
@@ -2537,7 +2536,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
     view.units = state
         .units
         .values()
-        .map(|u| unit_view(state, u.owner, u, None))
+        .map(|u| unit_view(state, u.owner, u, None, None))
         .collect();
     view.barbarian_camps = state
         .barbarians
@@ -2658,6 +2657,8 @@ fn unit_view(
     me: PlayerId,
     u: &Unit,
     supply: Option<&crate::resources::ViewSupply>,
+    // The viewer's saving for disbanding one upkeep-paying unit; None leaves it off the view.
+    disband_saves: Option<i32>,
 ) -> UnitView {
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
@@ -2736,6 +2737,9 @@ fn unit_view(
                 )
         }),
         resting_heal: own.then(|| crate::rules::units::resting_heal(state, u)),
+        disband_saves: own
+            .then(|| disband_saves.map(|g| if data::pays_upkeep(u.kind) { g } else { 0 }))
+            .flatten(),
         pillage: own
             .then(|| crate::rules::units::pillage_preview(state, me, u))
             .flatten(),
@@ -3282,6 +3286,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn disband_saves_is_the_upkeep_one_unit_fewer_would_save() {
+        let mut s = test_state(40, 24);
+        add_city(&mut s, P0, at(2, 3), 1);
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(6, 6));
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(7, 6));
+        let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(8, 6));
+        let saves = |s: &GameState, id| unit(&player_view(s, P0), id).unwrap().disband_saves;
+        // Both Spearmen sit in the free allowance; a Scout never pays upkeep.
+        assert_eq!(saves(&s, a), Some(0));
+        assert_eq!(saves(&s, scout), Some(0));
+        // A third Spearman is paid for at Switzerland's rate, so any one of them saves it.
+        spawn_unit(&mut s, P0, UnitKind::Spearman, at(9, 6));
+        assert_eq!(saves(&s, a), Some(3));
+        assert_eq!(saves(&s, scout), Some(0));
+        s.players[0].faction = Faction::Byzantium;
+        assert_eq!(saves(&s, a), Some(1));
+        // Never shown on another empire's units.
+        let foreign = spawn_unit(&mut s, P1, UnitKind::Spearman, at(10, 6));
+        assert_eq!(saves(&s, foreign), None);
+    }
+
+    #[test]
     fn added_city_upkeep_is_in_player_view_json() {
         let mut s = test_state(40, 24);
         for i in 0..4 {
@@ -3467,6 +3493,51 @@ pub(crate) mod tests {
         let json = serde_json::to_string(&v).unwrap();
         assert!(!json.contains(&format!("City {}", id.0)));
         assert!(!visibility::contact_pairs(&s).contains(&(s.team_of(P0), s.team_of(P2))));
+
+        s.units.get_mut(&settler).unwrap().pos = candidate;
+        visibility::update_explored(&mut s);
+        let v = player_view(&s, P0);
+        assert!(
+            !v.tile(site).unwrap().explored,
+            "three tiles away remains outside the settler's sight"
+        );
+        assert!(city(&v, id).is_none());
+
+        let order = crate::orders::Order::FoundCity { unit: settler };
+        let errors = crate::rules::validate_orders(&s, P0, std::slice::from_ref(&order));
+        assert_eq!(errors.len(), 1);
+        let message = &errors[0].message;
+        assert!(message.contains("Too close to another city"), "{message}");
+        assert!(!message.contains(&s.cities[&id].name), "{message}");
+        assert!(!message.contains("3 tiles"), "{message}");
+        assert!(!message.contains("tiles away"), "{message}");
+
+        let (_, events) =
+            crate::rules::resolve_turn(&s, &std::collections::BTreeMap::from([(P0, vec![order])]));
+        let failures: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                crate::events::Event::OrderFailed { player, reason }
+                    if *player == P0 && reason.contains("could not found a city") =>
+                {
+                    Some(reason.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failures.len(), 1);
+        assert!(
+            failures[0].contains("Too close to another city"),
+            "{}",
+            failures[0]
+        );
+        assert!(
+            !failures[0].contains(&s.cities[&id].name),
+            "{}",
+            failures[0]
+        );
+        assert!(!failures[0].contains("3 tiles"), "{}", failures[0]);
+        assert!(!failures[0].contains("tiles away"), "{}", failures[0]);
 
         // India can found three hexes away; the mask uses the founder's gap, not the rival's.
         s.players[0].faction = Faction::India;

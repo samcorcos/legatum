@@ -77,7 +77,7 @@ describe('an offer waiting for an answer', () => {
     expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
     expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
       .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
-    expect(container.textContent).not.toContain('outstanding proposal');
+    expect(container.textContent).not.toContain('open offer with them');
   });
 
   it('theirs: the offers point to the Inbox', async () => {

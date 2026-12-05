@@ -150,8 +150,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                     building: legatum_core::BuildingKind::Market,
                 })
             {
-                gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0)
-                    + city.revenue_office_remittance_gain.unwrap_or(0);
+                gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0);
             }
             let benefit = points(gain);
             let turns = o.turns.max(1);
@@ -427,7 +426,7 @@ mod tests {
                 building: BuildingKind::Library
             })
         );
-        v.cities[0].revenue_office_remittance_gain = Some(20);
+        v.cities[0].revenue_office_upkeep_savings = Some(20);
         assert_eq!(
             choose(&v, CityId(1)),
             Some(ProductionItem::Building {

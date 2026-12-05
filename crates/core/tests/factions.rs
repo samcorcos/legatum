@@ -625,7 +625,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
             UnitKind::Pikeman,
             162,
             2,
-            36,
+            33,
             0,
             "Tagmatic Soldier",
         ),
@@ -834,7 +834,7 @@ fn replacement_yields_and_india_food_penalty_precede_consumption() {
 }
 
 #[test]
-fn india_revenue_offices_remit_full_gold_and_unlock_a_transferable_diwan() {
+fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_diwan() {
     let mut s = state(Faction::India);
     let capital = city(&mut s, at(4, 4));
     let province = city(&mut s, at(7, 4));
@@ -852,12 +852,13 @@ fn india_revenue_offices_remit_full_gold_and_unlock_a_transferable_diwan() {
         .unwrap()
         .buildings
         .insert(BuildingKind::Market);
-    assert_eq!(economy::player_income(&s, P).gold.total - before, gross + 3);
+    // The province already sent its Gold; the Office adds its own +3.
+    assert_eq!(economy::player_income(&s, P).gold.total - before, 3);
     let mut turn = s.clone();
     turn.player_mut(P).gold = 1_000;
-    let remitted_income = economy::player_income(&turn, P).gold.total;
+    let income = economy::player_income(&turn, P).gold.total;
     rules::cities::process_cities(&mut turn, &mut vec![]);
-    assert_eq!(turn.player(P).gold, 1_000 + remitted_income);
+    assert_eq!(turn.player(P).gold, 1_000 + income);
     assert!(!economy::can_produce(
         &s,
         &s.cities[&capital],
@@ -972,7 +973,7 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
                 _ => 15,
             }
         );
-        assert_eq!(forecast.defender_strength.total, 38); // terrain absent, fortification retained
+        assert_eq!(forecast.defender_strength.total, 35); // terrain absent, fortification retained
         s.units.get_mut(&a).unwrap().goto = Some(at(5, 4));
         let mut events = vec![];
         rules::movement::resolve_movement(&mut s, &mut events);
@@ -992,11 +993,11 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
     }
     assert_eq!(
         combat::unit_meeting_strength_for(Faction::Sparta, UnitKind::Pikeman, 10, 0).total,
-        32
+        29
     );
     assert_eq!(
         combat::unit_attack_strength_for(Faction::Byzantium, UnitKind::Pikeman, 50, 0).total,
-        31
+        28
     );
     assert_eq!(
         combat::unit_ranged_strength_for(Faction::Celts, UnitKind::Archer, 50, 0).total,

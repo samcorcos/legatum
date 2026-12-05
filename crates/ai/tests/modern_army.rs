@@ -14,6 +14,10 @@ fn view(turn: u32) -> PlayerView {
 fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
     let mut params = AiParams::builtin();
     params.decisions.modern_army = gene;
+    if turn == 150 {
+        // Isolate the hoard reserve from the lower combat return of a refit on the flatter curve.
+        params.decisions.modernization_upgrade = 200;
+    }
     let mut brain = ScriptedBrain::with_params(
         Faction::Switzerland,
         1,
@@ -80,7 +84,18 @@ fn swiss_t141_stops_ordering_spearmen_with_modern_army() {
 
 #[test]
 fn swiss_t150_refits_obsolete_spearmen_from_reserved_gold() {
-    let view = view(150);
+    let mut view = view(150);
+    // Keep the old Spearmen's refits available so the test isolates the hoard
+    // reserve from competition with the rest of the army's upgrade orders.
+    for unit in view
+        .units
+        .iter_mut()
+        .filter(|unit| unit.owner == view.me && unit.kind != UnitKind::Spearman)
+    {
+        unit.upgrade_to = None;
+        unit.upgrade_cost = None;
+        unit.upgrade_breakdown = None;
+    }
     let legacy = orders(&view, 150, 0);
     let modern = orders(&view, 150, 1);
     assert!(
@@ -88,15 +103,18 @@ fn swiss_t150_refits_obsolete_spearmen_from_reserved_gold() {
             .iter()
             .any(|order| matches!(order, Order::UpgradeUnit { .. }))
     );
-    assert!(modern.iter().any(|order| {
-        match order {
-            Order::UpgradeUnit { unit } => view
-                .units
-                .iter()
-                .any(|u| u.id == *unit && u.kind == UnitKind::Spearman),
-            _ => false,
-        }
-    }));
+    assert!(
+        modern.iter().any(|order| {
+            match order {
+                Order::UpgradeUnit { unit } => view
+                    .units
+                    .iter()
+                    .any(|u| u.id == *unit && u.kind == UnitKind::Spearman),
+                _ => false,
+            }
+        }),
+        "modern orders: {modern:?}"
+    );
     assert_eq!(spearman_cities(&legacy), [6, 26, 30].map(CityId).to_vec());
     assert!(spearman_cities(&modern).is_empty());
 }

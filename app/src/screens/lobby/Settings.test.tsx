@@ -39,3 +39,9 @@ it('offers a multiplayer timer to the host and shows it read-only to guests', ()
   act(() => root.render(<Settings lobby={newLobby('solo', '42')} onChange={onChange} />));
   expect(host.querySelector('#turn-timer')).toBeNull();
 });
+
+it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are set per seat', (mode) => {
+  act(() => root.render(<Settings lobby={newLobby(mode, '42')} onChange={vi.fn()} />));
+  expect(host.querySelector('[role=radiogroup][aria-label=Preset]')).toBeNull();
+  expect(host.textContent).not.toContain('Co-op');
+});

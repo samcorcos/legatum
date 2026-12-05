@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 
-/** Decode an 8-bit RGBA, non-interlaced PNG to its alpha plane. */
-export function alphaOf(file: string): { width: number; height: number; alpha: Uint8Array } {
+/** Decode an 8-bit RGBA, non-interlaced PNG to its alpha plane and full RGBA buffer. */
+export function alphaOf(file: string): { width: number; height: number; alpha: Uint8Array; rgba: Uint8Array } {
   const buf = readFileSync(file);
   let pos = 8, width = 0, height = 0;
   const idat: Buffer[] = [];
@@ -30,5 +30,5 @@ export function alphaOf(file: string): { width: number; height: number; alpha: U
   }
   const alpha = new Uint8Array(width * height);
   for (let i = 0; i < alpha.length; i++) alpha[i] = out[i * 4 + 3];
-  return { width, height, alpha };
+  return { width, height, alpha, rgba: out };
 }

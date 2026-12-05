@@ -2153,6 +2153,36 @@ mod tests {
     }
 
     #[test]
+    fn an_unplaced_rusher_guards_the_capital_in_a_big_lobby_through_the_window() {
+        use crate::fixture::off;
+        let threat = |faction: legatum_core::Faction, turn: u32, window: i32| {
+            let mut v = ViewBuilder::new(30, 8).city(0, ME, off(2, 3), 3).build();
+            // Six empires; the enemy's cities are not yet seen.
+            for id in [4u8, 5] {
+                let mut extra = v.players[3].clone();
+                extra.id = legatum_core::PlayerId(id);
+                extra.team = legatum_core::TeamId(id);
+                v.players.push(extra);
+            }
+            v.players
+                .iter_mut()
+                .find(|p| p.id == ENEMY)
+                .unwrap()
+                .faction = faction;
+            v.turn = turn;
+            let mut p = planner(&v);
+            p.decisions.rush_walls = 1;
+            p.decisions.rush_prior_turn = window;
+            p.rush_walls_threat(off(2, 3))
+        };
+        use legatum_core::Faction::{Germany, Sparta};
+        assert!(threat(Sparta, 20, 45));
+        assert!(!threat(Sparta, 20, 0), "off: small lobbies only");
+        assert!(!threat(Sparta, 45, 45), "the window has closed");
+        assert!(!threat(Germany, 20, 45));
+    }
+
+    #[test]
     fn threatened_garrison_stays_while_field_army_remains_available() {
         let home = Hex::new(6, 6);
         let v = ViewBuilder::new(24, 16)

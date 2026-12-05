@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
-import { distance, hexAt, neighbors, tileIndex } from '../hex';
+import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { Order } from '../types';
 
 async function fixture() {
@@ -176,8 +176,7 @@ describe('feature discovery', () => {
     view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
-    expect(siegeTip?.why).toContain('1 Iron supply');
-    expect(siegeTip?.why).toContain('rests the unit this turn');
+    expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -314,6 +313,75 @@ describe('feature discovery', () => {
     expect(repairAdvice?.title).toBe(`Repair Mine in ${city.name}`);
     expect(repairAdvice?.steps[1].instruction).toBe('Click Repair on Mine.');
     expect(repairAdvice?.why).toContain('Repair the pillaged Mine');
+  });
+
+  it('points at Join the coalition when a rival pulls 3 VP ahead and others already fight it, once', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team);
+    const [leader, enemy] = others;
+    view.diplomacy.met = [view.team, ...others];
+    view.standings = view.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 5 : 2 }));
+    const base = view.diplomacy.relations[0];
+    view.diplomacy.relations = [
+      ...view.diplomacy.relations.filter((r) => !((r.a === leader && r.b === enemy) || (r.a === enemy && r.b === leader))),
+      { ...base, a: Math.min(leader, enemy), b: Math.max(leader, enemy), state: 'War' as const },
+      ...(view.diplomacy.relations.some((r) => (r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team)) ? [] : [{ ...base, a: Math.min(view.team, leader), b: Math.max(view.team, leader), state: 'Peace' as const }]),
+    ].map((r) => ((r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team) ? { ...r, state: 'Peace' as const, security: null } : r));
+    view.diplomacy.actions = [
+      { order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 },
+      { order: { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, effective_turn: view.turn + 1, cost: 0, upkeep: 1 },
+    ] as typeof view.diplomacy.actions;
+    // Only while the strip's button reads Join the coalition: with no pact open to you it declares War instead.
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    const pact = { target: leader, members: [enemy], strength: 0, target_strength: 900, launch_percent: 100 };
+    view.diplomacy.pact = { ...pact, members: [enemy, view.team] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.diplomacy.pact = { ...pact, join_blocked: 'not now' };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.diplomacy.pact = pact;
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
+    expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');
+    // Not when the lead is under 3 VP, nor once seen, nor once joined.
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 5 : 2 }));
+    expect(discoverySuggestion(ctx, [...seen, 'coalition'], [], {})?.id).not.toBe('coalition');
+    const joined: Order[] = [{ type: 'DeclareWar', against: leader }, { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' } as Order];
+    expect(discoveriesUsed(joined)).toContain('coalition');
+    // Not when every ally already has an order from you: the button then reads Declare War, not Join the coalition.
+    ctx.orders = [{ type: 'ProposeTreaty', to: enemy, kind: 'Alliance', gold: 7 } as Order];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    // Nor once War on them is queued (the strip then shows the queued War, not the button).
+    ctx.orders = [{ type: 'DeclareWar', against: leader }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    ctx.orders = [];
+  });
+
+  it('with nobody to ally with, points at Join the coalition as a pledge to the pact, until joined', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team);
+    const [leader] = others;
+    view.diplomacy.met = [view.team, ...others];
+    view.standings = view.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 5 : 2 }));
+    view.diplomacy.relations = view.diplomacy.relations.map((r) => ({ ...r, state: 'Peace' as const, security: null }));
+    view.diplomacy.actions = [{ order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 }] as typeof view.diplomacy.actions;
+    // Without a pact to join there is nothing to teach on this path.
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    const pact = { target: leader, members: [] as number[], strength: 0, target_strength: 900, launch_percent: 100 };
+    view.diplomacy.pact = pact;
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
+    expect(advice!.why).toContain('Joining is free;');
+    // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
+    ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
+    expect(discoveriesUsed(ctx.orders)).toContain('coalition');
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    ctx.orders = [];
+    view.diplomacy.pact = { ...pact, members: [view.team] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.diplomacy.pact = { ...pact, join_blocked: 'not now' };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
   });
 
   it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {
@@ -760,5 +828,56 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MoveUnit', unit: horse.id, to: foe.pos }] }, seen, [], {})).toBeNull();
     expect(discoverySuggestion(ctx, [...seen, 'harrying'], [], {})?.id).not.toBe('harrying');
     expect(discoverySuggestion(ctx, seen, ['harrying'], {})?.id).not.toBe('harrying');
+  });
+
+  it('teaches waypoints to a mouse player at a crowded front, and counts a waypoint route as using it', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 12; view.research.era = 1;
+    const unit = scout;
+    unit.kind = 'Spearman'; unit.max_moves = 2; unit.moves_left = 2; unit.military = true;
+    const [besideA, besideB] = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+    for (const h of [besideA, besideB]) {
+      const i = tileIndex(h, view.width, view.height);
+      view.tiles[i] = { ...view.tiles[i], explored: true, visible: true, terrain: 'Plains', owner: null };
+    }
+    view.cities = view.cities.filter((c) => !hexEq(c.pos, besideA) && !hexEq(c.pos, besideB));
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    view.units.push({ ...unit, id: 998, pos: besideA });
+    view.units.push({ ...unit, id: 999, owner: rival.id, kind: 'Archer', pos: besideB });
+    view.diplomacy = {
+      ...(view.diplomacy ?? { met: [], relations: [], proposals: [], actions: [], deals: false }),
+      met: [rival.team],
+      relations: [{ a: view.team, b: rival.team, state: 'War', effective_turn: 10, guarantee_until: 0, version: 1, war_id: 1, declarers: [view.team] }],
+    };
+    ctx.selection = { kind: 'unit', id: unit.id };
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'waypoints', acknowledge: true, steps: [{ target: null }] });
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.id).not.toBe('waypoints');
+    expect(discoverySuggestion(ctx, [...seen, 'waypoints'], [], {})?.id).not.toBe('waypoints');
+    expect(discoveriesUsed([{ type: 'MoveUnitPath', unit: unit.id, to: besideA, path: [besideA], stop_on_block: true }])).toContain('waypoints');
+    expect(discoveriesUsed([{ type: 'MoveUnitPath', unit: unit.id, to: besideA, path: [besideA] }])).not.toContain('waypoints');
+  });
+
+  it('a ranged unit in its city at the front learns Auto-fire before waypoints', async () => {
+    const { ctx, view, scout } = await fixture();
+    view.turn = 12; view.research.era = 1;
+    const unit = scout;
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    unit.kind = 'Archer'; unit.max_moves = 2; unit.moves_left = 2; unit.military = true; unit.ranged = 2; unit.pos = city.pos;
+    const [besideA, besideB] = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+    for (const h of [besideA, besideB]) {
+      const i = tileIndex(h, view.width, view.height);
+      view.tiles[i] = { ...view.tiles[i], explored: true, visible: true, terrain: 'Plains', owner: null };
+    }
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    view.units.push({ ...unit, id: 998, kind: 'Spearman', ranged: 0, pos: besideA });
+    view.units.push({ ...unit, id: 999, owner: rival.id, pos: besideB });
+    view.diplomacy = {
+      ...(view.diplomacy ?? { met: [], relations: [], proposals: [], actions: [], deals: false }),
+      met: [rival.team],
+      relations: [{ a: view.team, b: rival.team, state: 'War', effective_turn: 10, guarantee_until: 0, version: 1, war_id: 1, declarers: [view.team] }],
+    };
+    ctx.selection = { kind: 'unit', id: unit.id };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('autoFire');
+    expect(discoverySuggestion(ctx, [...seen, 'autoFire'], [], {})?.id).toBe('waypoints');
   });
 });

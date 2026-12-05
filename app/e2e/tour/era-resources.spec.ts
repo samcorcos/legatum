@@ -252,7 +252,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const tip = page.locator('.supply-tip');
       await expect(tip).toBeVisible();
       await expect(tip).toContainText(`${resource} supplied`);
-      if (resource === 'Iron') await expect(tip).toContainText('1 held for the University in Pylos');
+      if (resource === 'Iron') await expect(tip).toContainText('Saved for the University in Pylos1');
       if (resource === 'Coal') await expect(tip).toContainText('Short by 1');
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, `e19-${resource.toLowerCase()}-supply-breakdown`);

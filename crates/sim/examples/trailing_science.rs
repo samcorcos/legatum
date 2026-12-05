@@ -312,7 +312,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
     let mut checkpoint_rows = serde_json::Map::new();
     let mut eliminated_turn: Option<u32> = None;
 
-    while state.winner.is_none() && state.turn < max_turns {
+    // A drawn game is finished with no winner; resolving it again never advances the turn.
+    while !state.finished && state.turn < max_turns {
         if CHECKPOINTS.contains(&state.turn) {
             res.checkpoints.insert(state.turn, snapshot(&state, seat));
             checkpoint_rows.insert(state.turn.to_string(), standings(&state));
@@ -425,7 +426,8 @@ fn play(args: &Args, params: &AiParams, index: u64) -> GameResult {
         "all_seats": args.all_seats,
         "factions": setup.players.iter().map(|p| format!("{:?}", p.faction)).collect::<Vec<_>>(),
         "end_turn": state.turn,
-        "finished": state.winner.is_some(),
+        "finished": state.finished,
+        "drawn": state.finished && state.winner.is_none(),
         "won": res.seat_won,
         "winner_seats": state
             .players

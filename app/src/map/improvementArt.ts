@@ -33,7 +33,63 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
 const files = import.meta.glob<string>('../assets/improvements/*.png', { eager: true, query: '?url', import: 'default' });
 const urls = new Map(Object.entries(files).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]));
 const images = new Map<string, HTMLImageElement>();
+const feathered = new Map<string, HTMLCanvasElement>();
 const listeners = new Set<() => void>();
+
+/** Gentle outer-rim feather (fraction of sprite half-width) so painted sprites stay crisp in the center
+ *  while their outermost vignette rim blends softly into the baked TerrainCache improvement ground. */
+function featherProfile(stem: string): [number, number] | null {
+  switch (stem) {
+    case 'farm':
+    case 'irrigated-farm':
+    case 'pasture':
+    case 'ranch':
+    case 'lumber-mill':
+    case 'mine':
+    case 'deep-mine':
+    case 'quarry':
+    case 'deep-quarry':
+    case 'saltpetre-works':
+    case 'quartz-mine':
+    case 'oil-well':
+      return [0.64, 0.94];
+    default:
+      return null;
+  }
+}
+
+function getFeatheredSprite(key: string, stem: string, img: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  const prof = featherProfile(stem);
+  if (!prof || typeof document === 'undefined') return img;
+  const cached = feathered.get(key);
+  if (cached) return cached;
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return img;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return img;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  const cx = w * 0.5, cy = h * 0.5;
+  const rx = w * 0.5, ry = h * 0.46;
+  g.save();
+  g.translate(cx, cy);
+  g.scale(rx, ry);
+  const [r0, r1] = prof;
+  const grad = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.65, 'rgba(0,0,0,0.68)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, r1, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  feathered.set(key, c);
+  return c;
+}
 
 export function onImprovementArtLoad(cb: () => void): () => void {
   listeners.add(cb);
@@ -47,13 +103,13 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 
 export function missingImprovementArt(): string[] {
   return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
-    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-64`));
+    .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 
-function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | null {
-  const key = deviceWidth <= 80 ? `${stem}-64` : stem;
+function improvementImage(stem: string, deviceWidth: number): HTMLImageElement | HTMLCanvasElement | null {
+  const key = deviceWidth <= 80 ? `${stem}-64` : deviceWidth <= 128 ? `${stem}-128` : stem;
   const hit = images.get(key);
-  if (hit) return hit.complete && hit.naturalWidth > 0 ? hit : null;
+  if (hit) return hit.complete && hit.naturalWidth > 0 ? getFeatheredSprite(key, stem, hit) : null;
   const url = urls.get(key);
   if (!url || typeof Image === 'undefined') return null;
   const img = new Image();
@@ -70,7 +126,7 @@ export function improvementSize(hexPixels: number): number {
 
 /** Opaque pixel span of painted improvement sprites as a fraction of drawn `size` (measured across assets/improvements/*.png). */
 export const ART_SPAN_W = 0.92;
-export const ART_SPAN_H = 0.7;
+export const ART_SPAN_H = 0.8;
 
 const SQRT3_2 = Math.sqrt(3) / 2;
 
@@ -182,6 +238,58 @@ function clipHex(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
   ctx.clip();
 }
 
+let unitScratch: HTMLCanvasElement | null = null;
+
+/** Draw an improvement with a softly feathered elliptical pocket under a resting unit counter (no hard box cutout). */
+function drawFeatheredUnderUnit(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | HTMLCanvasElement,
+  ax: number,
+  ay: number,
+  drawSize: number,
+  tileX: number,
+  tileY: number,
+  f: { x: number; y: number; w: number; h: number },
+  dpr: number,
+): void {
+  const px = Math.max(2, Math.ceil(drawSize * dpr));
+  unitScratch ??= document.createElement('canvas');
+  if (unitScratch.width !== px || unitScratch.height !== px) {
+    unitScratch.width = px;
+    unitScratch.height = px;
+  }
+  const g = unitScratch.getContext('2d');
+  if (!g) {
+    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+    return;
+  }
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, px, px);
+  g.scale(dpr, dpr);
+  g.drawImage(img, 0, 0, drawSize, drawSize);
+  // Elliptical radial gradient centred on the unit counter's footprint in improvement-local coords.
+  const cx = tileX + f.x + f.w / 2 - (ax - drawSize / 2);
+  const cy = tileY + f.y + f.h / 2 - (ay - drawSize / 2);
+  const rx = Math.max(1, f.w * 0.56);
+  const ry = Math.max(1, f.h * 0.56);
+  g.globalCompositeOperation = 'destination-out';
+  g.translate(cx, cy);
+  g.scale(rx, ry);
+  const grad = g.createRadialGradient(0, 0, 0.45, 0, 0, 1.15);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, 1.15, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  ctx.drawImage(unitScratch, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
+}
+
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
 export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
   const r = HEX_SIZE * cam.zoom;
@@ -213,15 +321,12 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);
     clipHex(ctx, x, y, r * 0.97);
     const n = units.get(i) ?? 0;
-    if (n) {
+    if (n && typeof document !== 'undefined') {
       const f = counterFootprint(r, n, cities.has(i));
-      ctx.beginPath();
-      ctx.rect(x - size, y - size, size * 2, size * 2);
-      if (typeof ctx.roundRect === 'function') ctx.roundRect(x + f.x, y + f.y, f.w, f.h, f.r);
-      else ctx.rect(x + f.x, y + f.y, f.w, f.h);
-      ctx.clip('evenodd');
+      drawFeatheredUnderUnit(ctx, img, ax, ay, drawSize, x, y, f, dpr);
+    } else {
+      ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     }
-    ctx.drawImage(img, ax - drawSize / 2, ay - drawSize / 2, drawSize, drawSize);
     if (imp.pillaged) {
       // Charred tint + scorch mark so pillaged improvements read unmistakably on the map.
       ctx.fillStyle = 'rgba(42, 22, 16, 0.34)';

@@ -3,8 +3,12 @@
   python3 -I tools/sim/test_ablate_report.py
 """
 
+import gzip
 import importlib.util
+import json
 import os
+import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -94,6 +98,57 @@ class ReportCli(unittest.TestCase):
         with patch("sys.argv", argv), patch.object(ar, "report") as report:
             ar.main()
         self.assertEqual(report.call_args.args[0].games, 16384)
+
+
+def write_run(root, name, germany_wins):
+    """A cloud run with one slice: one game per seed, Germany at seat 0, winning on the given seeds."""
+    games = [{"seed": str(seed), "winner_players": [0] if seed in germany_wins else [1],
+              "players": [{"id": 0, "faction": "Germany"}, {"id": 1, "faction": "Rome"}],
+              "telemetry": {"faction_goal_turns": {}}}
+             for seed in range(1, 11)]
+    out = os.path.join(root, name, "slice-0", "out")
+    os.makedirs(out)
+    with gzip.open(os.path.join(out, "report-s0.json.gz"), "wt") as f:
+        json.dump({"meta": {}, "summary": {}, "games": games}, f)
+    with open(os.path.join(out, "status.json"), "w") as f:
+        json.dump({"state": "done"}, f)
+    return os.path.join(root, name)
+
+
+class Report(unittest.TestCase):
+    def test_runs_with_no_seed_in_common_cannot_be_paired(self):
+        census = ar.census()
+        with tempfile.TemporaryDirectory() as root:
+            control = census.load(write_run(root, "control", {1}))
+            other = {str(int(seed) + 100): game for seed, game in control.items()}
+            with self.assertRaises(ValueError):
+                census.paired(control, other, "Germany")
+
+    def test_writes_the_report_from_two_runs_with_the_census_helpers(self):
+        self.assertTrue(os.path.exists(ar.CENSUS), ar.CENSUS)
+        with tempfile.TemporaryDirectory() as root:
+            control = write_run(root, "control", {1, 2, 3, 4, 5, 6})
+            off = write_run(root, "off", set())
+            out = os.path.join(root, "README.md")
+            args = types.SimpleNamespace(faction="germany", control=control, arm=[f"germany_goal={off}"],
+                                         out=out, commit="abc", seed=1, games=10, date="2026-12-02")
+            with patch("builtins.print"):
+                ar.report(args)
+            with open(out) as f:
+                text = f.read()
+        self.assertIn("| `germany_goal` | strength | 60.00% to 0.00% | -60.00 [", text)
+        self.assertIn("10 paired seats, 10 games", text)
+
+    def test_the_paired_interval_brackets_the_difference(self):
+        c = ar.census()
+        with tempfile.TemporaryDirectory() as root:
+            control, off = c.load(write_run(root, "control", {1, 2, 3, 4, 5, 6})), c.load(write_run(root, "off", set()))
+        self.assertEqual(c.rate(control, "Germany"), (0.6, 10))
+        delta, (lo, hi), n = c.paired(control, off, "Germany")
+        self.assertEqual((round(delta, 6), n), (-60.0, 10))
+        self.assertLessEqual(lo, delta)
+        self.assertLessEqual(delta, hi)
+        self.assertLess(hi, 0)
 
 
 if __name__ == "__main__":

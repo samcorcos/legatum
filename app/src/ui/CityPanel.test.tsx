@@ -196,16 +196,9 @@ it('shows an Indian Revenue Office upkeep saving inside its build card only when
     .toBe('City upkeep: saves 2 Gold a turn');
   expect(card.querySelector('.prod-upkeep.gain')).not.toBeNull();
   expect(card.querySelector('.production-more')?.textContent).not.toContain('saves');
-  expect(card.querySelector('[data-testid="office-remittance"]')).toBeNull();
-  city.revenue_office_remittance_gain = 4;
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('.production-choice[data-item="b:Market"] [data-testid="office-remittance"]')?.textContent)
-    .toBe('Sends 4 more Gold a turn to your treasury');
   city.revenue_office_upkeep_savings = 0;
-  city.revenue_office_remittance_gain = undefined;
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="office-city-upkeep"]')).toBeNull();
-  expect(container.querySelector('[data-testid="office-remittance"]')).toBeNull();
 });
 
 it('drops the claim from the territory bar when there is no free tile', async () => {
@@ -304,7 +297,7 @@ it('shows a damaged city healing 20 a turn, and says why when an enemy is adjace
   expect(heal.classList.contains('paused')).toBe(false);
   Object.assign(city.detail!, { heal_blocked: true });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is adjacent');
+  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is next to it');
   expect(container.querySelector('[data-testid="city-heal"]')!.classList.contains('paused')).toBe(true);
 });
 
@@ -959,4 +952,12 @@ it('leads the unit list with the best unit the city can build, the one short of 
   Object.assign(city.detail!, { producing: spear.item, production_queue: [pike.item] });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe('needs Iron');
+});
+
+it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {
+  await renderCity();
+  const label = (unit: string) => container.querySelector(`[aria-label="Build ${unit}"] [data-testid="class-label"]`)?.textContent ?? null;
+  expect(label('Spearman')).toBe('Melee line');
+  expect(label('Archer')).toBe('Ranged');
+  expect(label('Scout')).toBeNull();
 });

@@ -14,8 +14,9 @@
 set -uo pipefail
 W="${1:?worktree}"; L="${2:?log file}"; export LEGATUM_BUILD_LABEL="${3:?build label, e.g. Playtest 7a}"
 cd "$W" || exit 1
-# Later steps enter app/, so keep paths to the worktree and its WebKit runner absolute.
+# Later steps enter app/, so keep paths to the worktree, its WebKit runner and the log absolute.
 W="$(pwd -P)"
+case "$L" in /*) ;; *) L="$W/$L";; esac
 source "$W/tools/ops/pw-workers.sh"
 renice 15 -p $$ >/dev/null 2>&1 || true
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"

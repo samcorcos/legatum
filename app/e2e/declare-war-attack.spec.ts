@@ -159,7 +159,7 @@ test('G2 at War: an attack on a unit follows it, and the report says what happen
   const spearman = await start(page, true);
   const at = await mapPoint(page, PURSUIT.scout);
   await page.mouse.move(at.x, at.y);
-  await expect(page.locator('.forecast-pursuit')).toContainText('One attack this turn, then your Spearman stays where it fought and needs orders.');
+  await expect(page.locator('.forecast-pursuit')).toContainText('One attack this turn, then your Spearman needs orders.');
   await expect(page.locator('.forecast-pursuit')).toContainText('moves this turn, your Spearman pursues it');
   if (shots) await page.screenshot({ path: `${shots}/forecast-war.png` });
   await page.mouse.click(at.x, at.y, { button: 'right' });

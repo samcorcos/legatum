@@ -140,7 +140,7 @@ export function productionStallText(stall: ProductionStall | null | undefined): 
     case 'Population':
       return `Build stalled: Settler needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
     case 'SpawnBlocked':
-      return 'Build stalled: no free spawn tile in or beside the city. Move a blocking unit to make room.';
+      return 'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.';
   }
 }
 

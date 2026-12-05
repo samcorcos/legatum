@@ -1271,6 +1271,9 @@ impl Planner<'_> {
         if deals && let Some(gift) = self.plan_coalition_gift() {
             decisions.push(gift);
         }
+        if let Some(pledge) = self.coalition_pledge() {
+            decisions.push(pledge);
+        }
         self.orders.extend(decisions);
     }
 

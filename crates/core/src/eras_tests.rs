@@ -1429,7 +1429,7 @@ fn steel_guns_fire_over_terrain_only_at_seen_targets() {
     unit(&mut s, 1, UnitKind::Spearman, target);
     let spotter = unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
     let shot = |s: &GameState| rules::battle::ranged_target(s, P0, gun, target, &mut None);
-    assert!(shot(&s).unwrap_err().contains("No line of sight"));
+    assert!(shot(&s).unwrap_err().contains("can't shoot past the"));
     s.player_mut(P0).techs.insert(TechId::Steel);
     assert!(shot(&s).is_ok());
     assert!(
@@ -1455,11 +1455,11 @@ fn walled_garrison_shoots_through_forest_but_unwalled_garrison_and_field_unit_do
         crate::forecast_attack_mode(&player_view(s, P0), archer, target, AttackMode::Ranged)
     };
     let error = shot(&s).unwrap_err();
-    assert!(error.contains("No line of sight"), "{error}");
+    assert!(error.contains("can't shoot past the"), "{error}");
     let name = s.cities[&home].name.clone();
     assert!(
         error.contains(&format!(
-            "Fire from a hill, move adjacent, or build Walls in {name}."
+            "Fire from a hill, move next to the target, or build Walls in {name}."
         )),
         "{error}"
     );
@@ -1483,7 +1483,7 @@ fn walled_garrison_shoots_through_forest_but_unwalled_garrison_and_field_unit_do
     s.map.get_mut(hex(4, 3)).unwrap().terrain = Terrain::Mountains;
     s.map.get_mut(hex(5, 4)).unwrap().terrain = Terrain::Mountains;
     let error = shot(&s).unwrap_err();
-    assert!(error.contains("No line of sight"), "{error}");
+    assert!(error.contains("can't shoot past the"), "{error}");
     assert!(forecast(&s).is_none());
 }
 

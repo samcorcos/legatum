@@ -44,33 +44,83 @@ export class ActivePlayClock {
 
 const playSessionId = () => globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-let activeSession: { clock: ActivePlayClock; sessionId: string } | null = null;
+let activeSession: { clock: ActivePlayClock; sessionId: string; online?: boolean } | null = null;
 
 export function currentActivePlaySeconds() { return activeSession?.clock.seconds(performance.now()) ?? 0; }
-export function resetActivePlayTurn() { activeSession?.clock.reset(performance.now()); }
+export function resetActivePlayTurn() {
+  if (activeSession && !activeSession.online) activeSession.clock.reset(performance.now());
+}
 export function currentPlaySessionId() { return activeSession?.sessionId ?? (activeSession = { clock: new ActivePlayClock(false), sessionId: playSessionId() }).sessionId; }
 
-export function startActivePlayClock() {
-  const clock = new ActivePlayClock(document.visibilityState === 'visible' && document.hasFocus());
-  const sessionId = playSessionId();
-  activeSession = { clock, sessionId };
+export function onlinePlayTimeKey(gameId: string, seat: number) {
+  return `legatum.online.active-play.${JSON.stringify([gameId, seat])}`;
+}
+
+function readPlaySeconds(storage: Storage, key: string) {
+  const total = Number(storage.getItem(key));
+  return Number.isSafeInteger(total) && total >= 0 ? total : 0;
+}
+
+function savedOnlinePlaySeconds(key: string) {
+  try { return readPlaySeconds(window.localStorage, key); } catch { return 0; }
+}
+
+export function startActivePlayClock(onlineKey?: string) {
   const now = () => performance.now();
-  const input = () => clock.input(now());
-  const blur = () => clock.setFocused(false, now());
-  const focus = () => clock.setFocused(document.visibilityState === 'visible', now());
-  const visibility = () => clock.setFocused(document.visibilityState === 'visible' && document.hasFocus(), now());
-  for (const type of ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input'] as const) window.addEventListener(type, input, { passive: true });
+  let playing = !onlineKey;
+  const visible = () => document.visibilityState === 'visible';
+  const clock = new ActivePlayClock(playing && visible() && document.hasFocus());
+  const sessionId = playSessionId();
+  activeSession = { clock, sessionId, online: onlineKey !== undefined };
+  let saved = onlineKey ? savedOnlinePlaySeconds(onlineKey) : 0;
+  let checkpoint = 0;
+  const persist = () => {
+    if (!onlineKey) return;
+    const total = clock.seconds(now());
+    const elapsed = total - checkpoint;
+    if (elapsed <= 0) return;
+    try {
+      const storage = window.localStorage;
+      const updated = readPlaySeconds(storage, onlineKey) + elapsed;
+      storage.setItem(onlineKey, String(updated));
+      saved = updated;
+      checkpoint = total;
+    } catch { /* Keep the unpersisted time on the running clock. */ }
+  };
+  const input = () => { if (playing) clock.input(now()); };
+  const focus = () => clock.setFocused(playing && visible(), now());
+  const blur = () => { clock.setFocused(false, now()); persist(); };
+  const visibility = () => {
+    if (visible()) clock.setFocused(playing && document.hasFocus(), now());
+    else blur();
+  };
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input'] as const) window.addEventListener(type, input, { passive: true });
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', visibility);
+  const saveTimer = onlineKey ? window.setInterval(persist, 30_000) : undefined;
+  if (onlineKey) {
+    window.addEventListener('pagehide', blur);
+    window.addEventListener('pageshow', visibility);
+  }
   return {
     sessionId,
-    seconds: () => clock.seconds(now()),
+    seconds: () => saved + clock.seconds(now()) - checkpoint,
+    setPlaying(enabled: boolean) {
+      if (playing === enabled) return;
+      playing = enabled;
+      if (enabled) visibility();
+      else blur();
+    },
     dispose() {
-      for (const type of ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input'] as const) window.removeEventListener(type, input);
+      persist();
+      if (saveTimer !== undefined) window.clearInterval(saveTimer);
+      for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input'] as const) window.removeEventListener(type, input);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', blur);
+      window.removeEventListener('pageshow', visibility);
       if (activeSession?.clock === clock) activeSession = null;
     },
   };

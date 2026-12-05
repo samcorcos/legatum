@@ -82,7 +82,7 @@ export interface GameClient {
   canQuoteDealGpt?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
-  /** Resume a won single-player game after victory ("One more turn"). Local engine only. */
+  /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */
   continueAfterVictory?(): void;
   /**
    * Decide one more AI empire's orders for this turn now, while the player plans, and return how many empires are

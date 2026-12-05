@@ -177,7 +177,7 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
         reward.research.completes ? `${TECH_NAME[reward.research.tech]} completed this turn.`
           : reward.research.turns_saved === null ? `Stored toward ${TECH_NAME[reward.research.tech]}; no ongoing Science income.`
           : `${TECH_NAME[reward.research.tech]}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
-        `${reward.research.progress_before} → ${reward.research.progress_before + reward.amount} / ${reward.research.cost} Science before research resolves; includes ${reward.research.income} income this turn.`,
+        `${reward.research.progress_before} → ${reward.research.progress_before + reward.amount} / ${reward.research.cost} Science before this turn’s research is counted; includes ${reward.research.income} income this turn.`,
       ] : ['Stored for your next research.'],
       tier: reward.research?.completes ? 'major' : 'notable', deltas: [{ counter: 'science', amount: reward.amount }],
       gains: [{ icon: 'yield-science', text: `+${reward.amount} stored Science` }], emblem: 'ruin',

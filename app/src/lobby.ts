@@ -1,4 +1,4 @@
-// The game lobby (staging room) as plain data: seats, presets and game settings, and the
+// The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
 import { FACTIONS } from './data';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
@@ -11,7 +11,6 @@ export type LobbyMode = 'solo' | 'host';
 /** `you` is always the first seat: the person at this computer (the host in network games). */
 export type SlotKind = 'you' | 'human' | 'ai' | 'closed';
 export type FactionChoice = Faction | 'Random';
-export type PresetId = 'ffa' | 'teams' | 'coop' | 'custom';
 export type MapSizeId = 'Small' | 'Standard' | 'Large';
 /** API-created rooms can use dimensions that do not match a preset. */
 export type MapSize = MapSizeId | { width: number; height: number };
@@ -33,7 +32,6 @@ export interface Lobby {
   mode: LobbyMode;
   /** Multiplayer planning time; absent or zero means unlimited. */
   turnTimerSeconds?: number;
-  preset: PresetId;
   slots: Slot[];
   mapSize: MapSize;
   seed: string;
@@ -163,7 +161,7 @@ const isActive = (s: Slot) => s.kind !== 'closed';
 
 /** Seat kinds offered in a mode (the first seat is always `you`). */
 export function slotKinds(mode: LobbyMode): SlotKind[] {
-  return mode === 'solo' ? ['ai', 'closed'] : ['human', 'ai', 'closed'];
+  return mode === 'solo' ? ['ai'] : ['human', 'ai', 'closed'];
 }
 
 function ai(i: number, team: number, level: AiLevel): Slot {
@@ -172,42 +170,28 @@ function ai(i: number, team: number, level: AiLevel): Slot {
 }
 
 /**
- * Rebuild the seats for a preset, keeping the humans' names and factions. Free-for-all has the
- * map size's default number of empires; Teams (four teams of two) and Co-op (two humans and six
- * AIs) keep all eight seats, since their structure needs them.
+ * The starting seats: a free-for-all at the map size's default empire count, every seat on its
+ * own team. Solo seats you (or no one, when observing); Host Game seats you and one other person.
  */
-export function applyPreset(l: Lobby, preset: PresetId): Lobby {
-  if (preset === 'custom') return { ...l, preset };
-  const humans = l.mode === 'solo' ? (l.observer ? 0 : 1) : 2;
-  const keep = l.slots.filter((s) => humanKind(s.kind));
+function freeForAll(l: Lobby): Lobby {
+  const humans = l.mode === 'host' ? 2 : Number(!l.observer);
+  const seats = Math.max(MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default, humans);
   const slots: Slot[] = [];
-  const seats = preset === 'ffa' ? MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default : MAX_PLAYERS;
   for (let i = 0; i < seats; i++) {
-    const team = preset === 'ffa' ? i : preset === 'teams' ? i % 4 : i < Math.max(2, humans) ? 0 : i - Math.max(2, humans) + 1;
-    if (i < humans) {
-      const prev = keep[i];
-      const kind: SlotKind = i === 0 ? 'you' : 'human';
-      slots.push({
-        kind,
-        name: prev?.name ?? defaultName(kind, i),
-        faction: prev?.faction ?? (FACTIONS[i % FACTIONS.length] as Faction),
-        team,
-        difficulty: l.difficulty,
-      });
-    } else slots.push(ai(i, team, levelOf(l)));
+    const kind: SlotKind = i === 0 ? 'you' : 'human';
+    slots.push(i < humans ? { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty } : ai(i, i, levelOf(l)));
   }
-  return { ...l, preset, slots, mapSize: typeof l.mapSize === 'string' ? recommendedSize(slots.length) : l.mapSize };
+  return { ...l, slots };
 }
 
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
-  const base: Lobby = { mode, preset: 'custom', slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') };
-  const lobby = applyPreset(base, mode === 'solo' ? 'ffa' : 'coop');
+  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
   rememberDifficulty(lobby);
   return lobby;
 }
 
-/** Edit one seat. Changing who sits there or their team makes the preset Custom. */
+/** Edit one seat. */
 export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   const slots = l.slots.map((s, j) => {
     if (j !== i) return s;
@@ -215,8 +199,7 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
     if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
     return next;
   });
-  const structural = patch.kind !== undefined || patch.team !== undefined;
-  return { ...l, slots, preset: structural ? 'custom' : l.preset };
+  return { ...l, slots };
 }
 
 /** Add an AI seat on its own new team. */
@@ -225,14 +208,14 @@ export function addSlot(l: Lobby): Lobby {
   const used = new Set(l.slots.map((s) => s.team));
   let team = 0;
   while (used.has(team) && team < MAX_PLAYERS - 1) team++;
-  return { ...l, preset: 'custom', slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
+  return { ...l, slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
 }
 
 export function removeSlot(l: Lobby, i: number): Lobby {
   if (i === 0 || l.slots.length <= MIN_SEATS) return l;
   // Network reservations belong to stable slots. Never shift another player's slot ID.
   if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, preset: 'custom', slots: l.slots.filter((_, j) => j !== i) };
+  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
 }
 
 /** Set the default difficulty and apply it to every AI seat. */
@@ -313,8 +296,8 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 }
 
 function removeSeatForSize(l: Lobby, i: number): Lobby {
-  if (l.mode === 'host') return { ...setSlot(l, i, { kind: 'closed' }), preset: 'custom' };
-  return { ...l, preset: 'custom', slots: l.slots.filter((_, j) => j !== i) };
+  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
+  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

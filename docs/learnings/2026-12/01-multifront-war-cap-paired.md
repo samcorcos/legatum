@@ -1,0 +1,5 @@
+# Multi-front war cap: paired on/off run on public seeds (2026-12-01)
+
+- `multifront_war_cap=1` in one seat against shipped Hard, 300 public and 300 held-out paired seeds at rules 75 (`docs/sim-results/ai-quality/multifront-war-cap/`): declarations made while already on 2 or more fronts fell from 23 to 2 and from 29 to 2, Peaces rose (760 to 881; 732 to 898), and turns started on 2 or more fronts fell (13,516 to 9,459; 15,312 to 11,465). Seat wins disagree in sign between the ranges (51 to 44; 49 to 56). The gene stays `0`: this is not the `hill_suite` gate #608 names, and the cause of any outcome difference is not established.
+- More wars were declared on the gene's seat in both ranges (521 to 554; 493 to 596). Whether that follows from its extra Peaces is untested.
+- `rush_ladder` rows now carry `wars`: fronts at the start of each turn, and each war and Peace with the fronts the seat was on. Fronts are counted before the turn resolves, so two wars declared in one turn from Peace both count as declared on 0 fronts.

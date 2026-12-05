@@ -37,11 +37,11 @@ it.skipIf(!available)('a hangar shows in the view, forecasts a strike and strike
   const target = view.units.find((u) => u.owner !== view.me && u.military)!;
   const forecast = core.forecast(0, 900, target.pos, 'Ranged');
   expect(forecast).not.toBeNull();
-  expect(forecast!.attacker_strength.total).toBe(114); // Bomber 64 on the era curve (Modern)
+  expect(forecast!.attacker_strength.total).toBe(77); // Bomber 64 scaled for World War
   expect(forecast!.expected_damage_to_attacker).toBe(0);
   // A Fighter strikes too: its own strength, no city bonus, within its shorter range.
   const fighter = core.forecast(0, 901, target.pos, 'Ranged');
-  expect(fighter?.attacker_strength.total).toBe(103); // Fighter 58 at the Modern era curve
+  expect(fighter?.attacker_strength.total).toBe(70); // Fighter 58 scaled for World War
   expect(fighter?.expected_damage_to_attacker).toBe(0);
   expect(core.validate(0, [{ type: 'AirStrike', plane: 901, target: target.pos }])).toEqual([]);
   const strike: Order = { type: 'AirStrike', plane: 900, target: target.pos };

@@ -954,6 +954,17 @@ pub fn upkeep_breakdown(state: &GameState, p: PlayerId) -> Breakdown {
     upkeep_breakdown_with_military(state, p, upkeep_unit_count(state, p) as i32)
 }
 
+/// Gold per turn the empire stops paying if one of its `military` upkeep-paying units is
+/// disbanded: the same upkeep breakdown with one unit fewer, so the free allowance, faction rates
+/// and rounding all apply.
+pub fn disband_upkeep_saving(state: &GameState, p: PlayerId, military: i32) -> i32 {
+    if military <= 0 {
+        return 0;
+    }
+    upkeep_breakdown_with_military(state, p, military).total
+        - upkeep_breakdown_with_military(state, p, military - 1).total
+}
+
 /// `upkeep_breakdown`, but with an explicit military count: used to preview the upkeep effect of
 /// a unit not yet built (e.g. one more than the player's current, forecast-adjusted count).
 pub(crate) fn upkeep_breakdown_with_military(
@@ -1060,26 +1071,6 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     city_upkeep_total(state, cities, liable) - city_upkeep_total(state, cities, liable - 1)
 }
 
-/// Extra Gold per turn an Indian non-capital city would send to the treasury once it builds a
-/// Revenue Office now: the Gold its regional court keeps today (all of it, or half under the
-/// `india_office_full` ablation). The Office's own Gold is in its effect line, not here.
-pub fn revenue_office_remittance_gain(state: &GameState, city: &City) -> i32 {
-    let rules = &state.setup.rule_experiments;
-    if state.player(city.owner).faction != Faction::India
-        || city.is_capital
-        || rules.rule_off(FactionRule::IndiaRemittance)
-        || data::has_building(&city.buildings, BuildingKind::Market)
-    {
-        return 0;
-    }
-    let kept = city_totals(state, city).gold.max(0);
-    if rules.rule_off(FactionRule::IndiaOfficeFull) {
-        kept / 2
-    } else {
-        kept
-    }
-}
-
 /// Food a city needs to grow, less decadence (rounding down once).
 pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
     let mut b = Breakdown::default();
@@ -1177,31 +1168,6 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         let y = city_totals(state, c);
         cities += y;
         gold.add(c.name.clone(), y.gold);
-        if state.player(p).faction == Faction::India
-            && !c.is_capital
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::IndiaRemittance)
-        {
-            let remitted = if data::has_building(&c.buildings, BuildingKind::Market) {
-                if state
-                    .setup
-                    .rule_experiments
-                    .rule_off(FactionRule::IndiaOfficeFull)
-                {
-                    y.gold / 2
-                } else {
-                    y.gold
-                }
-            } else {
-                0
-            };
-            gold.add(
-                format!("{}: regional court keeps Gold", c.name),
-                remitted - y.gold,
-            );
-        }
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
@@ -1882,7 +1848,7 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                         data::air_base_cap(&state.player(city.owner).techs)
                     )
                 } else {
-                    "No free spawn tile in or beside the city; move a blocking unit first".into()
+                    "No room for the new unit in or next to the city; move a unit out of the way first".into()
                 }
             }),
         ));
@@ -2322,7 +2288,8 @@ pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -
                 data::air_base_cap(&state.player(city.owner).techs)
             )
         } else {
-            "No free spawn tile in or beside the city; move a blocking unit first".into()
+            "No room for the new unit in or next to the city; move a unit out of the way first"
+                .into()
         });
     }
     None

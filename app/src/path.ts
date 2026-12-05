@@ -1,9 +1,9 @@
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
-import type { Hex, Order, PlayerView, UnitView } from './types';
+import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { RAILWAY_MOVES, ROAD_MOVES, chariotStepCost, itemName, tileMoveCost } from './data';
+import { RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, chariotStepCost, itemName, tileMoveCost } from './data';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 
@@ -266,21 +266,23 @@ export interface RouteRisk {
   destination?: boolean;
 }
 
-/** The route warning, from the viewer's side: "Path may be blocked by your Spearman". */
+/** The route warning, from the viewer's side: "Your Spearman is in the way. ...". */
 export function routeRiskText(view: PlayerView, risk: RouteRisk): string {
   const owner = view.players?.find((p) => p.id === risk.unit.owner);
   const name = itemName({ kind: 'Unit', unit: risk.unit.kind }, owner?.faction);
-  const whose = risk.unit.owner === view.me ? 'your' : `${owner ? empireOfPlayer(view, owner.id) : 'an ally'}'s`;
+  const empire = owner ? empireOfPlayer(view, owner.id) : null;
+  const whose = risk.unit.owner === view.me ? 'your' : empire ? (empire.endsWith('s') ? `${empire}'` : `${empire}'s`) : "an ally's";
   const Whose = `${whose[0].toUpperCase()}${whose.slice(1)}`;
-  if (risk.destination) return `${Whose} ${name} stays on that tile: this unit can't end its move on it and stops beside it.`;
-  if (risk.reserved && risk.persistent && !risk.detour) return `Path blocked by ${whose} ${name}, which stops on this tile this turn: this unit waits behind it.`;
+  const kind = risk.unit.military ? 'military units' : 'civilians';
+  if (risk.destination) return `${Whose} ${name} is already on that tile. Two ${kind} can't share a tile, so this unit stops next to it.`;
+  if (risk.reserved && risk.persistent && !risk.detour) return `${Whose} ${name} is stopping on this tile this turn, so this unit waits behind it.`;
   if (risk.reserved) return risk.detour
     ? `${Whose} ${name} is using the direct path this turn, so this unit takes another route.`
     : `${FOLLOW_NOTE} ${whose} ${name}.`;
-  if (risk.detour) return `Direct path blocked by ${whose} ${name}, which stays put this turn: taking a longer route.`;
+  if (risk.detour) return `${Whose} ${name} is in the way and stays there this turn, so this unit takes a longer route.`;
   return risk.stays
-    ? `Path blocked by ${whose} ${name}, which stays put this turn: this unit waits behind it.`
-    : `Path may be blocked by ${whose} ${name}: it must move out first.`;
+    ? `${Whose} ${name} is in the way and stays there this turn, so this unit waits behind it.`
+    : `${Whose} ${name} is in the way. This unit gets through only if it moves away first.`;
 }
 
 const FOLLOW_NOTE = 'Moves through this tile right behind';
@@ -311,6 +313,34 @@ export interface RouteOptions {
    * default so the AI's routing is unchanged.
    */
   avoidEnemyReach?: boolean;
+  /** Check this exact route (a route built from stops) for the usual warnings, never replacing it. */
+  exact?: Hex[];
+  /**
+   * Whether a friend's queued melee attack on an adjacent tile is sure to clear its own tile
+   * (`suresToClear`, core `movement::sure_to_clear`). Such a friend is planned as a free tile:
+   * the route goes straight through and steps in as it advances (issue 892). Without it every
+   * attacking friend stays put.
+   */
+  clears?: (friend: UnitView, target: Hex) => boolean;
+}
+
+/**
+ * Core `movement::sure_to_clear`, from the attack forecast: a melee attack on an enemy military
+ * unit (a city still at HP never counts) that kills it for certain and cannot lose. `forecast`
+ * is the game client's melee forecast for the viewer's unit.
+ */
+export function suresToClear(view: PlayerView, forecast: (unit: number, at: Hex) => BattleForecast | null) {
+  return (friend: UnitView, target: Hex): boolean => {
+    if (friend.owner !== view.me || !friend.military || !attacksInMelee(friend.kind) || distance(friend.pos, target) !== 1) return false;
+    if ((view.cities ?? []).some((c) => hexEq(c.pos, target) && c.hp > 0)) return false;
+    if (!(view.units ?? []).some((v) => hexEq(v.pos, target) && v.military && atWar(view, v.owner))) return false;
+    try {
+      const f = forecast(friend.id, target);
+      return !!f && !f.ranged && f.win_chance === 100 && f.loss_chance === 0;
+    } catch {
+      return false;
+    }
+  };
 }
 
 export function previewPath(view: PlayerView, from: Hex, to: Hex, orders: Order[] = [], unitId?: number, options?: RouteOptions): Hex[] | null {
@@ -375,6 +405,8 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     }
     const route = order?.type === 'MoveUnitPath' ? order.path : autoPath ?? (!order && u.path?.length ? u.path : find(u.pos, target, terrain));
     if (!route?.length || attacksInPlace(view, u, target)) {
+      // A friend sure to clear its tile is a free tile for this route (issue 892).
+      if (route?.length && options.clears?.(u, target)) continue;
       friends.set(index(u.pos), { unit: u, stays: true });
       continue;
     }
@@ -451,6 +483,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     if (!safe.path) return routed;
     return { ...(safe.path === routed.path ? routed : risk(safe.path)), ...(safe.danger ? { danger: safe.danger } : {}) };
   };
+  if (options.exact) return guard(risk(options.exact), false);
   if (ownOrder?.type === 'MoveUnitPath' && hexEq(ownOrder.to, to)) return guard(risk(ownOrder.path), false);
   if (!ownOrder && hexEq(mover.goto, to) && mover.path?.length) return guard(risk(mover.path), false);
   return guard(risk(plan() ?? find(from, to, (h) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h))), true);
@@ -579,3 +612,33 @@ export function routeTurnsText(steps: PathStep[], from: Hex, to: Hex): string {
 }
 
 ;
+
+/**
+ * A waypoint route (Shift+right-click): `leg` joined onto `route`, cutting any loop, since core
+ * `check_known_path` refuses a route that revisits a tile or its start. Returns the steps after `from`.
+ */
+export function joinRoute(from: Hex, route: readonly Hex[], leg: readonly Hex[]): Hex[] {
+  const out: Hex[] = [];
+  for (const h of [...route, ...leg]) {
+    if (hexEq(h, from)) { out.length = 0; continue; }
+    const k = out.findIndex((x) => hexEq(x, h));
+    if (k >= 0) out.length = k + 1;
+    else out.push(h);
+  }
+  return out;
+}
+
+/**
+ * Moves the unit still has this turn at the end of `path` (core `can_step`: a unit with full moves
+ * may always take one step). Zero when the path runs into a later turn.
+ */
+export function routeMovesLeft(view: PlayerView, unit: Pick<UnitView, 'kind' | 'max_moves'>, path: readonly Hex[]): number {
+  const cost = viewCost(view, unit as Mover);
+  let left = unit.max_moves;
+  for (const h of path) {
+    const c = cost(h) ?? 1;
+    if (left <= 0 || (left < unit.max_moves && left < c)) return 0;
+    left = Math.max(0, left - c);
+  }
+  return left;
+}

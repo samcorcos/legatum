@@ -58,11 +58,6 @@ export function withDealTerms(order: Order, gold: number, goldPerTurn = 0): Orde
   };
 }
 
-/** The order with its deal Gold: omitted when 0, as core serializes it. */
-export function withDealGold(order: Order, gold: number): Order {
-  return withDealTerms(order, gold, order.type === 'ProposeTreaty' ? (order.gold_per_turn ?? 0) : 0);
-}
-
 /** The treaty as a noun in a sentence: "Peace", "an Alliance", "Open Borders". */
 export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
   kind === 'Alliance' ? 'an Alliance' : kind === 'OpenBorders' ? 'Open Borders' : 'Peace';

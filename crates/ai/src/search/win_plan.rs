@@ -639,7 +639,9 @@ fn refine_gold_spending(
         return;
     }
     let me = view.me;
-    let spent = estimate_gold_spent(view, orders);
+    // Buy a city counts too: the engine pays purchases first and refuses the city when they
+    // leave too little.
+    let spent = crate::air::planned_gold_spent(view, orders);
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
     let upgrade_reserve = if net_gpt < 0 {
@@ -888,36 +890,6 @@ fn refine_gold_spending(
     }
 }
 
-/// Conservatively estimate Gold already committed by `orders` this turn.
-fn estimate_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
-    let mut spent = 0i32;
-    for o in orders {
-        match *o {
-            Order::BuyItem { city, item } => {
-                if let Some(c) = view.cities.iter().find(|c| c.id == city)
-                    && let Some(detail) = c.detail.as_ref()
-                    && let Some(opt) = detail.options.iter().find(|opt| opt.item == item)
-                    && let Some(cost) = opt.buy_cost
-                {
-                    spent += cost;
-                }
-            }
-            Order::UpgradeUnit { unit } => {
-                if let Some(u) = view.units.iter().find(|u| u.id == unit)
-                    && let Some(cost) = u.upgrade_cost
-                {
-                    spent += cost;
-                }
-            }
-            Order::GiveGold { amount, .. } => {
-                spent += amount.max(0);
-            }
-            _ => {}
-        }
-    }
-    spent
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1072,5 +1044,52 @@ mod tests {
         let mut hard = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
         let _ = hard.orders(&view);
         assert_eq!(hard.win_plan, WinPlanMemory::default());
+    }
+
+    /// A queued Buy a city keeps its price: the engine pays purchases first and refuses the city
+    /// when they leave too little, so the win plan must not spend that Gold on an upgrade.
+    #[test]
+    fn gold_spending_leaves_a_queued_city_purchase_its_price() {
+        use legatum_core::buy_city::CityBuyView;
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(legatum_core::Faction::Byzantium)
+            .gold(400)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 4)
+            .unit(7, ME, UnitKind::Spearman, Hex::new(5, 5))
+            .build();
+        view.turn = 30;
+        let spearman = view.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
+        spearman.upgrade_cost = Some(120);
+        spearman.upgrade_to = Some(UnitKind::Pikeman);
+        let mut breakdown = legatum_core::Breakdown::default();
+        breakdown.add("Base price", 350);
+        view.city_buys.push(CityBuyView {
+            city: legatum_core::CityId(2),
+            buyer: ME,
+            price: 350,
+            breakdown,
+            blocker: None,
+            base_price: 350,
+            buildings_gold: 0,
+            holds_goal: false,
+            guards: 0,
+            short_of_gold: 0,
+        });
+        let mut mem = WinPlanMemory::default();
+        let orders = refine_turn(
+            &mut mem,
+            &view,
+            vec![Order::BuyCity {
+                city: legatum_core::CityId(2),
+            }],
+        );
+        assert!(orders.contains(&Order::BuyCity {
+            city: legatum_core::CityId(2)
+        }));
+        assert!(
+            !orders.contains(&Order::UpgradeUnit { unit: UnitId(7) }),
+            "{orders:?}"
+        );
     }
 }
