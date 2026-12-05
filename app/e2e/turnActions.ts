@@ -45,7 +45,11 @@ export async function dismissInterstitials(page: Page) {
       // The takeover's primary may open Research; "Later" (Escape) leaves it, as a player planning elsewhere would.
       // Escape also closes first-contact meeting-takeover without moving the camera.
       if (prev.testId === 'era-takeover') { await skipEraFilm(page); await page.keyboard.press('Escape'); }
-      else if (prev.testId === 'meeting-takeover') await page.keyboard.press('Escape');
+      else if (prev.testId === 'meeting-takeover') {
+        // First-contact films set data-settling on their MomentFilm wrapper for FILM_SETTLE_MS and block Escape until it clears.
+        await expect(page.locator('[data-settling]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+      }
       else await card.locator('[data-primary-action]').click();
       // MomentLane mounts the next held card immediately on dismiss, so wait for this specific card to leave.
       await page.waitForFunction(
