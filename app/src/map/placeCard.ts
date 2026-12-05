@@ -50,6 +50,9 @@ export function placeCard(
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
+  // Panels inside a soft edge (the race table and This Turn in the sidebar) cost only as that edge.
+  const within = (b: Box, o: Box) => b.left >= o.left - 1 && b.right <= o.right + 1 && b.top >= o.top - 1 && b.bottom <= o.bottom + 1;
+  avoid = avoid.filter((b) => !(more.soft ?? []).some((o) => within(b, o)));
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
@@ -65,9 +68,10 @@ export function placeCard(
     }
     return { best, cost: bestCost };
   };
-  // The far edges are a last resort: only when every spot beside the target covers the unit.
+  // The far edges are a last resort: only when every spot beside the target covers the unit or a panel
+  // (a spot beside it that only overlaps the sidebar or the route stays beside it).
   const near = pick(beside);
-  const far = near.cost >= UNIT ? pick(edges) : { best: undefined, cost: Infinity };
+  const far = near.cost >= PANEL ? pick(edges) : { best: undefined, cost: Infinity };
   const best = far.cost < near.cost ? far.best : near.best;
   return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
 }

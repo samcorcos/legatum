@@ -1,0 +1,12 @@
+Cuirassier introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of a European cuirassier around 1620 on a training ground. One adult rider on a complete black horse wears blackened three-quarter plate armor, closed burgonet helmet without plume and a sword at his hip. Horse stands calmly. Rider extends one long wooden-stock wheel-lock pistol forward, fires a single shot at an unseen practice target, small gray-white smoke cloud drifts away, then lowers the pistol. Keep pistol, hand and whole horse visible in a three-quarter side view; restrained camera track. Credible tiny recoil, stable reins and seated balance, horse gives only a slight natural response and stays grounded, no charging or injury. Refined painterly realism with blackened steel, umber leather, muted ivory light and dusty earth. No modern firearm, flintlock hammer, national insignia, crosses, coats of arms, flags, text, logos or captions. Audio: one period gunshot, tack creak, quiet hoof shuffle and wind only; no speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept as generic seventeenth-century cuirassier, full8s. Sheet/full3s show stable black horse, reins, armor and pistol geometry, single discharge then lowering. Generated pistol has cock/frizzen-like flintlock assembly, NOT verified wheel-lock1620; selected interpretation is broader seventeenth century. Hooves crop out in medium shot, limiting full grounding review. Practice-target ring is not insignia. Independent art/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i cuirassier-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-cuirassier.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

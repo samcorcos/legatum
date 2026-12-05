@@ -44,7 +44,8 @@ export function GuideDialog() {
         // Keep native scrolling and button activation; loop Tab within the guide.
         e.stopPropagation();
         if (e.key === 'Tab') {
-          const stops = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]');
+          const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"], a[href], summary')]
+            .filter(el => el.getClientRects().length > 0);
           const first = stops[0];
           const last = stops[stops.length - 1];
           if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }

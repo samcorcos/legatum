@@ -1,3 +1,6 @@
+import { GREAT_WORKS } from '../data';
+import { filmUrl } from './filmManifest';
+import { worldWonderHistory } from '../wonderHistory';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meetEveryone } from '../test/meetEveryone';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -516,9 +519,20 @@ describe('world wonder moments', () => {
       { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building: 'MaribDam', tile: { q: c.pos.q + 1, r: c.pos.r } } },
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 2, again: false },
     ], 0, view, view);
-    expect(card).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(card).toMatchObject({ wonder: 'MaribDam', tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder built', place: c.name, emblem: 'greatwork', deltas: [{ counter: 'vp', amount: 2 }] });
     expect(card.effect).toBe(`+2 VP while you hold it · +1 Food in ${c.name} · only one in the world`);
-    expect(card.details).toEqual(['Only one in the world: no other empire can build it.']);
+    expect(card.details).toEqual([]);
+  });
+
+  it.each(GREAT_WORKS)('%s completion keeps its own film and historical subject', (building) => {
+    const c = city();
+    const [card] = momentsForTurn([
+      { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building, tile: c.pos } },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 2, again: false },
+    ], 0, view, view);
+    expect(card.wonder).toBe(building);
+    expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
+    expect(worldWonderHistory(building)?.title).toBe(card.title);
   });
 
   it('capturing a wonder city is one card naming the wonder and the VP gained', () => {

@@ -1,0 +1,18 @@
+Early Tank introduction (art slug landship). Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Ten-second cinematic of a First World War rhomboid heavy tank slowly crossing a muddy shallow trench on a deserted proving ground. Tall lozenge-shaped riveted khaki-brown hull, continuous caterpillar tracks running around the entire rhomboid outline, small boxy cab and short side gun sponsons; no rotating turret and no long barrel. The tracks rotate steadily, gripping the earth as the front rises over the lip, the massive hull tilts gently and settles on level ground. Full vehicle visible in a low three-quarter side tracking shot. Mechanical weight, coherent linked tracks, small mud displacement, consistent rivets and sponsons. No firing, combat, people or explosions. Refined painterly cinematic realism, weathered brown steel, gray sky and dark mud. No flags, crosses, stars, numbers, words, national insignia, logos, modern equipment or fantasy. Audio: slow heavy engine, rattling tracks and wet earth only; no speech, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: white stencil-like glyphs and red stripe on hull throughout, not random weathering. Otherwise plausible hull/tracks/crossing. No clean trim removes markings; no upload.
+
+Prompt v2, removing painted markings:
+Ten-second cinematic of a completely UNMARKED early rhomboid heavy tank crawling over a small muddy ridge at an empty proving ground. Every exterior plate is uninterrupted plain khaki-brown metal with rivets and irregular mud only: absolutely no white paint, red paint, stripes, lettering, digits, stencils, serial numbers, names, flags or insignia anywhere. Tall lozenge-shaped riveted hull with tracks wrapping around the entire rhomboid outline, low box cab, short side sponsons, no rotating turret. The whole vehicle slowly rises over the ridge and settles, tracks rotating and gripping earth with believable weight. Low side-tracking wide shot, entire tank visible, stable rigid hull and consistent linked tracks. Early twentieth-century industrial technology, painterly cinematic realism, muted brown steel and gray sky. No people, firing, explosions, modern vehicles, fantasy, logos or captions. Audio: heavy early engine, track rattle and wet mud only; no voices, speech, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Review v2: provisional visual accept full10s. Sheet/full5s show plain khaki riveted plates and mud, previous stencil/stripe absent. Rigid hull/sponsons pitch over rise, continuous tracks contact terrain; no geometry collapse. Negotiating uneven muddy ground rather than deep trench. Independent review/listening pending.
+
+Selected v2, selected duration 10.026667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i landship-v2.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-landship.mp4
+
+Audio v2 screening: local Whisper returned no speech segments; final listening pending.

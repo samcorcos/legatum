@@ -1,0 +1,19 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected, text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of three Spartan hoplites practicing a disciplined shield-line advance on a dusty olive-grove training ground around 500 BCE. Foreground adult warrior wears bronze Corinthian helmet with muted red crest, ivory linen cuirass, red cloak, bronze greaves and sandals. Large round bronze-edged ivory shield with plain surface, no painted letter or symbol; long wooden spear with modest iron point. One coherent action: take two measured steps together, raise shields into an overlapping defensive line, settle spear points forward and hold. Natural planted feet, separate rigid spear shafts, stable hands and shield grips. Medium-wide three-quarter framing, gentle camera drift, warm Mediterranean light, refined painterly realism matching a painted strategy-game miniature. No battle, injury, blood, modern props, flags, text, letters, numbers or national emblems. Native audio only sandals in dust, quiet armor and shield movement, cicadas and wind; no speech, chants, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+
+REJECTED v1: shield lambda/chevron devices plus fourth upright unheld spear after three men lower their three spears. Audio screen empty.
+
+Prompt v2:
+Eight-second historical cinematic of ONE adult Greek hoplite from Sparta around 500 BCE walking slowly along an olive grove path and stopping to look across the valley. Bronze Corinthian helmet with muted red crest, ivory linen cuirass, red cloak, bronze greaves and sandals. He carries exactly ONE long wooden spear held vertically in his right hand throughout, never lowering or changing its angle. Left arm holds a large round shield with an entirely smooth unpainted bronze face and bronze rim: no lambda, chevron, letter, painted device, line or symbol of any kind. No other people or weapons in shot. One coherent action: three careful grounded steps, then a calm planted guard pose, cloak moving in breeze. Stable spear grip, shield shape and feet, full body and spear visible. Warm Mediterranean daylight, refined painterly realism, tangible bronze and linen, restrained ochre red and ivory palette. No modern props, text, letters, numbers, flags, emblems, battle or injury. Audio only footsteps, soft gear movement and cicadas, no voices, speech, chants, music or narration.
+
+Source v2: AI Studio session (link withheld)
+
+Selected v2: provisional visual pass full 8s. One upright spear and same-hand grip, no duplicate or equipment flip; undecorated bronze shield, coherent feet/cloak/halt. Spear tip sometimes meets top frame edge. Whisper empty segments; independent review and full listening pending.
+
+Selected v2, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i spartan-hoplite-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-spartan-hoplite.mp4

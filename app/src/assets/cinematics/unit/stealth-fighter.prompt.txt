@@ -1,0 +1,30 @@
+Stealth Fighter introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of an unmarked stealth fighter in smooth flight above a mountain cloud layer. Angular charcoal-gray blended fuselage, trapezoidal swept wings, twin outward-canted tail fins, gold-tinted canopy, two rectangular rear exhausts, closed internal bays and no external stores. Plain matte panels only, absolutely no flags, stars, roundels, crosses, numbers, letters, logos or insignia. A wide aerial three-quarter tracking shot shows the whole aircraft making a gentle bank, rigid consistent wings and tails, subtle natural vapor at wing roots, no bright exhaust flame. Refined painterly cinematic realism, dark tactile metal against pale clouds and distant mountains. No firing, combat, missiles, explosions or fantasy. Audio: subdued jet roar and airflow only; no radio, speech, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: pale star-and-bar-like military emblems on upper wing and near tail. No confidently clean substantial trim. Geometry otherwise coherent. No upload.
+
+Prompt v2 (same-chat targeted video edit):
+Edit the generated video above, preserving its aircraft geometry, camera, flight, lighting, clouds and duration exactly. Remove every pale military star-and-bar emblem from both wing surfaces and both tail fins. Replace each emblem with seamless plain charcoal-gray panels matching its surroundings, retaining panel seams, texture and shading. Check all surfaces through the bank: no stars, bars, roundels, insignia, flags, letters, numbers or logos should remain in any frame. Do not redesign the aircraft or alter the flight. Preserve engine and wind audio with no speech or music.
+
+Source v2: same chat as v1, second output. First edit attempt lost UI state with no saved output; identical saved retry produced v2.
+REJECTED v2: pale rosette/star-bar forms remain on far upper wing and near tail; targeted edit changed clouds but not markings. Full4s inspected by producer and reviewer. No upload.
+
+Prompt v3 (same-chat surface repaint):
+Repaint the entire aircraft in the last video with completely uniform matte charcoal-black paint. Remove ALL pale decorative patches, rosettes, star-shaped marks, bars and circular symbols from the wings, tail fins and fuselage. In particular cover the small pale rosette on the far upper wing and the larger pale rosette on the near sloping tail fin with the same uninterrupted dark paint as the surrounding metal. Keep only fine dark panel seams and natural lighting gradients, no contrasting painted shapes anywhere. Preserve exactly the aircraft shape, gold canopy, flight, camera, clouds and duration. This is an anonymous unmarked prototype. Keep the existing engine/wind audio, no voices or music.
+
+Source v3: same chat, third output.
+REJECTED v3: same wing/tail emblem forms persist despite repaint instruction. Stop repeating surface edits on this composition; choose a new front-on ground view.
+
+Prompt v4 (fresh front-on ground scene):
+Eight-second cinematic, low FRONT-ON view of an anonymous angular stealth aircraft prototype taxiing slowly toward camera on an empty concrete test runway. Charcoal-gray pointed nose, gold-tinted canopy, broad angular wings, twin canted tails, two side intakes, three landing-gear legs with rolling black tires. All skin is uniform plain dark charcoal with fine panel seams; no painted graphic, letters, numbers, symbols, roundels, badges or military emblems anywhere. Keep camera low directly in front so wing upper surfaces are not visible. The aircraft advances a short distance and stops, gentle engine heat shimmer behind it, wheels rotate then settle, stable rigid geometry. Wide frame includes whole wingspan and tail silhouette. Painterly cinematic realism, cool gray metal, warm concrete, soft dawn sky. No people outside cockpit, flags, weapons firing, combat, logos or fantasy. Audio: subdued jet idle and tire rumble only; no speech, radio, voices, music or narration.
+
+Source v4: AI Studio session (link withheld)
+
+Review v4: provisional visual accept full8s. Front-on taxi has coherent three-wheel ground contact, intakes/wings/canted fins and readable charcoal identity. Previous definite emblems not visible. Faint service-like strokes beside right intake and distant taxiway sign are unreadable, not identifiable insignia; do not claim literally no surface marks. Wing tips crop late as approach fills frame, nonblocking. Independent art/listening pending.
+Audio v4 screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v4, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i stealth-fighter-v4.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-stealth-fighter.mp4

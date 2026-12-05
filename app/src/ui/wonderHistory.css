@@ -1,0 +1,22 @@
+.wonder-history { text-align: left; max-width: 64ch; margin: 18px auto 8px; padding-top: 12px; border-top: 1px solid var(--rule-2); font: 14px/1.55 var(--sans); }
+.wonder-history h3 { margin: 0; font: 600 24px/1.2 var(--display); }
+.wonder-history p { margin: 8px 0; }
+.wonder-history .wonder-history-place { color: var(--ink-2); font-size: 12px; }
+.wonder-history summary { cursor: pointer; color: var(--accent); padding: 8px 0; }
+.wonder-history a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.wonder-history a:hover { text-decoration-color: currentColor; }
+.wonder-history summary:focus-visible, .wonder-history a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wonder-history ul { padding-left: 20px; }
+.moment-lane:has(.moment-world-wonder) { z-index: 80; }
+.world-wonder-backdrop { position: fixed; inset: 0; background: #100e0a99; pointer-events: auto; }
+.moment-card.legendary.moment-world-wonder { position: fixed; inset: 16px 0; margin: auto; width: min(740px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 20px 28px 12px; border-width: 6px; }
+.moment-world-wonder .moment-heading .moment-wonder-art { max-height: 140px; width: auto; max-width: 100%; object-fit: contain; }
+.moment-world-wonder .moment-heading { padding-right: 20px; }
+.moment-world-wonder footer { padding-top: 12px; }
+@media (max-width: 600px) {
+  .moment-card.legendary.moment-world-wonder { padding: 16px 14px 10px; }
+  .moment-world-wonder .moment-heading .moment-wonder-art { max-height: 90px; }
+}
+
+.moment-world-wonder [data-wonder-history].btn { font-size: 13px; text-transform: none; letter-spacing: normal; color: var(--accent); }
+.moment-world-wonder [data-wonder-history].btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

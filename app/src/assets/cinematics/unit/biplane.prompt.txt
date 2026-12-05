@@ -1,0 +1,21 @@
+Biplane introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Ten-second cinematic of a First World War single-seat biplane flying over quiet patchwork farmland in 1917. Two separate stacked cream-buff linen wings joined by sturdy wooden struts, short olive-drab fuselage, round rotary-engine cowling, spinning wooden propeller, open cockpit with one leather-helmeted adult pilot, fixed wheels and rounded rudder. Begin in wide side formation flight, then the aircraft banks gently to reveal both wings and the landscape below. Smooth aerial tracking, stable wing and strut geometry, realistic propeller blur and airflow, no weapons firing or combat. Entire aircraft remains visible. Refined painterly cinematic realism, varnished wood, faded linen, olive and warm countryside under soft clouds. Absolutely no roundels, crosses, stars, flags, stripes, numbers, tail codes, text, logos, modern aircraft or fantasy. Audio: period piston engine and wind only; no voices, radio, speech, music or narration.
+
+Source v1: AI Studio session (link withheld)
+REJECTED v1: definite red-white-blue tail fin flash throughout, a recognizable national aircraft marking. Otherwise coherent aircraft motion. No trim removes it; no upload.
+
+Prompt v2, removing tail markings:
+Ten-second cinematic of an unmarked early aviation biplane prototype flying over quiet farmland. All wings, tailplane and the ENTIRE rudder and vertical fin are plain cream-buff doped linen, with only subtle fabric ribs. No painted tail stripes, no red or blue paint, no roundels, crosses, stars, letters, numbers, insignia, flags or markings anywhere. Short olive forward fuselage, round rotary-engine cowling, spinning wooden propeller, two stacked wings with sturdy wooden struts, fixed wheels, open cockpit with one leather-helmeted adult pilot. Wide aerial side-tracking shot, then a gentle bank reveals the plain cream tail and both wings. Stable geometry and natural airflow, real forward flight over changing landscape, no stand or model base. Painterly cinematic realism, tactile linen and wood, muted olive and warm fields, soft clouds. No weapons firing, combat, modern aircraft, fantasy, logos or captions. Audio: early piston engine and wind only; no radio, voices, speech, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Full v2 rejected: tail clean but top-wing roundels become visible during bank from about4.5s. Opening-only selection under review; do not upload full source.
+
+SELECT v2 first3.5s only: full0/2/3.5s and intervening sheet show plain visible wings/tail/fuselage, no markings. Stable level flight, pilot, struts, propeller and gear. End strictly before bank exposes marked upper surface. Brief moving flight introduction accepted; full10s rejected. Independent art/listening pending.
+Audio screening: full v2 Whisper returned no speech segments; selected-cut listening pending.
+
+Selected v2, selected duration 3.5s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i biplane-v2.mp4 -t 3.5 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=3.0:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=2.8:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-biplane.mp4
+
+Public Chrome selected-cut playback: ended at3.5s,1280x720,readyState4,error null; final rendered frame inspected.

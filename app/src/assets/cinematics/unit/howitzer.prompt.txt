@@ -1,0 +1,12 @@
+Howitzer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Ten-second cinematic of a First World War heavy howitzer on a quiet earthen gun position. Large wooden spoked wheels with steel tires, thick short steel barrel elevated steeply on a recoil cradle, heavy single box trail planted behind it, weathered gray paint, no modern rubber tires. Two adult crewmen in plain early twentieth-century gray wool uniforms and steel helmets stand beside it. One slowly turns an elevation handwheel; the barrel raises a few degrees as one rigid assembly, then both step back and inspect the position. No loading, firing or explosions. Wide three-quarter camera slowly moves around the gun, keeping entire wheels, trail and crew feet visible. Mechanically coherent mount, steady axle and grounded weight. Refined painterly realism, subdued gray steel, mud brown, faded timber and overcast daylight. No insignia, crosses, stars, flags, numbers, text, logos or fantasy. Audio: slow metal gearing, boots on gravel, wind only; no speech, voices, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: SELECT first6s. Sheet/full5s/7.5s show stable cannon and crew in first6s; later a third crewman appears beside right-hand man without a clear approach. Possibly revealed occlusion, but omit ambiguous late continuity. Adjustment contact is near large wheel rim, not clearly the elevation handwheel: describe as crew preparation, not verified gearing operation. Rigid barrel elevation remains plausible. Independent review/listening pending.
+Audio screening: full raw Whisper returned no speech segments; selected-cut listening pending.
+
+Selected v1, selected duration 6.0s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i howitzer-v1.mp4 -t 6.0 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=5.5:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=5.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-howitzer.mp4

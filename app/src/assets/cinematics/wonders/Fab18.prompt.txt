@@ -1,0 +1,21 @@
+Fab18, approved#530,2026-11-29. Gemini Omni1.2Flash,720p16:9,10s.
+Historical basis: https://pr.tsmc.com/english/news/2986 —2022advanced-process volume production milestone. Representative artistic cleanroom, not verified proprietary facility layout or literal node dimensions.
+
+Prompt v1:
+Ten-second grounded cinematic inspired by advanced semiconductor volume manufacturing at Fab18 in Tainan, Taiwan around2022. Artistic representative cleanroom interior, not a claim of access to proprietary layout. Begin beside two adult technicians fully covered in plain white cleanroom suits, hoods, masks, gloves and goggles. They observe through a clear enclosure as a compact precise robot arm gently transfers one iridescent round silicon wafer horizontally from a closed equipment slot onto a circular inspection stage, then withdraws. One coherent transfer with rigid circular wafer and continuous support, no hand touching wafer. Camera gently tracks sideways and widens to orderly rows of plain white and brushed-steel process cabinets beneath soft ceiling panels, a small overhead carrier moving slowly on a rail in background. Human expertise and repeatable precision at industrial scale, not science-fiction. Refined painterly cinematic realism, pearl white, cool gray, restrained teal and subtle wafer iridescence; practical soft light, no excessive glow. No visible brand names, TSMC logo, equipment labels, writing, digits, flags, holograms or fantasy. Native sound only gentle ventilation, quiet robot servo and soft footsteps; no speech, announcements, narration or music. Do not visualize a3nanometer node name as literal visible transistor dimensions.
+
+Source v1: AI Studio session (link withheld)
+Empty speech screen; full listening and independent review pending.
+
+REJECTED full v1: second wafer brought above an already occupied station, then merges into one. Final6–10s could be a clean post-transfer vignette, but fresh simpler supported-wafer inspection scene preferred for full capability depiction. Cabinet labels not readable; gowned observers/enclosure otherwise coherent.
+
+Prompt v2 (fresh supported-wafer inspection):
+Ten-second cinematic of precision semiconductor inspection inspired by Fab18 in Tainan around2022. Artistic representative cleanroom, not proprietary layout. Exactly ONE iridescent round silicon wafer already rests flat on a circular metal inspection chuck behind a clear enclosure. The wafer stays on that same chuck throughout, rotating slowly as one rigid disk under a small practical inspection lens. No robot arm, no second wafer, no wafer transfer. Two adult technicians in complete plain white cleanroom suits, hoods, masks, goggles and gloves stand outside the enclosure; one points gently toward the lens without touching glass, the other leans slightly to observe and nods. Camera tracks slowly sideways to reveal orderly rows of plain white process cabinets behind them and one enclosed overhead carrier gliding on a rail. Human expertise and repeatable industrial precision. Stable hands, faces and supported wafer, coherent slow rotation, refined painterly realism with pearl white, cool gray, restrained teal and subtle iridescence. All cabinets and garments blank, no readable labels, words, digits, logos, flags, holograms, colored lasers or fantasy. Native audio only ventilation, subtle motor hum and soft footsteps; no speech, announcements, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Empty speech screen; full listening and independent review pending.
+
+Provisional visual pass full10s: single wafer continuously supported by chuck, no stack/merge; coherent gowned technicians outside enclosure and optical head/cabinets. Tiny colored plates not readable or identifiable makerlogos at fullresolution. Representative inspection cleanroom, not proprietary Fab18layout.
+
+Selected v2, full 10.026667s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i Fab18-v2.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-Fab18.mp4

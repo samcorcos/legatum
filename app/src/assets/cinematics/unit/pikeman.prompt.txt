@@ -1,0 +1,12 @@
+Pikeman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of European pikemen around 1500 drilling beside an earthen field camp. Nearest adult soldier wears a steel kettle helmet, fitted breastplate with articulated arm and leg defenses, muted dark blue cloth and leather boots. He grips one long straight wooden pike in both hands. Starting with pike diagonal, he lowers its butt to firm ground and braces the shaft forward, while two other pikemen behind him settle into the same defensive stance. Wide three-quarter shot with hands, boots and pike geometry readable; slow restrained camera push, solid ground contact, rigid separate shafts, no shields or combat. Refined painterly realism, cool steel, subdued blue, ivory and dry ochre, tactile metal and cloth. No modern equipment, fantasy, flags, national cross, coats of arms, emblems, text, logos or captions. Audio: pike butt touching earth, footwork, faint armor clink and wind only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet plus3/6.5s show separate rigid shafts, coherent two-handed grips, planted feet and matching steel/blue costume. Actual action lowers spearheads then returns to waist-level guard; butts do NOT brace on earth as prompted. Describe as lowering/leveling drill, not ground-braced anti-cavalry action. Independent review/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i pikeman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-pikeman.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

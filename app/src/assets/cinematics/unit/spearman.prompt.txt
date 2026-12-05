@@ -1,0 +1,12 @@
+Spearman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of Ancient Greek spearmen drilling on a dusty plain around 500 BCE. Three adult foot soldiers in bronze crested helmets, linen tunics, bronze cuirasses and greaves, restrained red cloaks, each carrying one round plain bronze shield and one long wooden spear. The nearest whole figure is prominent. They take two deliberate steps forward together, bring shields into a firm defensive line and lower their spears from upright to a steady forward angle. One continuous low lateral camera move reveals their formation; no fighting or impacts. Stable grips, rigid single spear shafts and natural feet touching earth. Refined painterly cinematic realism, warm daylight, antique bronze, ivory linen, ochre, muted crimson and umber. Keep all helmets, spearheads and feet in frame. No shield emblems, flags, national insignia, crosses, coats of arms, writing, captions, logos, fantasy or modern objects. Audio: measured footsteps, leather creak and light bronze contact only; no voices, speech, shouting, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: full8s provisional visual pass. 2fps sheet and3s/6s/7s show separate rigid shafts, maintained grips, coherent shield rotation and planted final feet. Black rather than red crests and simple angular shield grooves are nonblocking variations; no definite readable lettering or identifiable modern insignia. Independent art/listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i spearman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-spearman.mp4
+
+Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.

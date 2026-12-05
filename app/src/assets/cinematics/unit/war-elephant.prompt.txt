@@ -1,0 +1,11 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 10 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Ten-second historical cinematic of a large Asian war elephant walking calmly along an earthen road beside a medieval Indian grove. Gray elephant with natural small ears and domed head, restrained ochre-red decorative forehead paint without symbols, bronze tusk caps, quilted deep-red caparison and secure wooden howdah. Exactly two adult riders: mahout seated on the neck, one warrior standing securely inside the howdah holding a spear upright at rest. One coherent action: elephant takes several slow weighty steps, gently swings its trunk, then pauses while mahout looks ahead. Four distinct legs and broad feet plant naturally, stable tusks/trunk, howdah straps and riders move with the animal rather than floating. Wide three-quarter view retains whole animal and riders, gentle tracking, warm natural light, refined painterly realism with red ochre gray and green palette matching a painted unit miniature. No modern saddlery, logos, text, letters, numbers, national flags, fantasy, battle or injury. Native audio only heavy footsteps, soft harness creak, elephant breath and birds; no speech, commands, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Selected v1: provisional visual pass full 10s. Coherent four-leg walk/settle, single trunk/two tusks/ears/tail, both riders remain positioned. Connected ropes/padding and stable red-gold caparison. Ornamental paint/carving has no readable text or national insignia. Whisper empty segments; independent review and full listening pending.
+
+Selected v1, selected duration 10.026667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i war-elephant-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-war-elephant.mp4
