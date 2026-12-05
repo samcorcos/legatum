@@ -26,7 +26,7 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
     {at && <p className="rival-win-line muted">{at}</p>}
     {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare war on {people} now: <Amounts text={blocked} /></p>}
     <div className="rival-win-actions">
-      {declare && rival.declare && 'action' in rival.declare && <button className="btn primary" onClick={() => openDeclareWar(view, rival.team)}>Declare war on {people}</button>}
+      {declare && rival.declare && 'action' in rival.declare && <button className="btn primary" onClick={() => openDeclareWar(view, rival.team)}>Declare War on {people}</button>}
       {rival.offers.map(({ team, action }) => {
         const queued = orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
         const cost = [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? `${action.upkeep} Gold a turn upkeep` : ''].filter(Boolean).join(', ');

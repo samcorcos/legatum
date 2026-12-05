@@ -164,7 +164,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(alarm.locator('h1')).toContainText('2 VP from victory: 8 of 10');
     await expect(alarm.getByTestId('rival-win')).toContainText('from winning.');
     await expect(alarm.locator('.btn.primary')).toHaveCount(1);
-    await expect(alarm.locator('.alarm-primary')).toHaveAccessibleName(/^(Declare war on|See the race)/);
+    await expect(alarm.locator('.alarm-primary')).toHaveAccessibleName(/^(Declare War on|Join the coalition|See the race)/);
     await shot(page, size, '30b-near-victory');
     await page.keyboard.press('Escape');
     await expect(alarm).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { relationWith } from '../diplomacy';
+import { relationWith, warDeclaration } from '../diplomacy';
 import { coalitionTarget } from '../rivalWin';
 import { CoalitionStrip } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
@@ -44,7 +44,12 @@ export function VpTrack() {
   const relationOf = (row: VpRow): RowRelation | null => {
     if (observer.active && observer.perspective === 'god') return null;
     if (row.isMine) return null;
-    if (declaredOn(row.team)) return { kind: 'war', declared: true, text: 'War declared', title: 'Your declaration of War, which takes effect when the turn ends' };
+    if (declaredOn(row.team)) {
+      // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
+      const war = warDeclaration(view, row.team);
+      const starts = 'action' in war && war.action.effective_turn > view.turn ? `It starts on turn ${war.action.effective_turn}.` : 'It starts this turn.';
+      return { kind: 'war', declared: true, text: 'War declared', title: `Your declaration of War. ${starts}` };
+    }
     const relation = relationWith(view, row.team);
     const state = relation?.state ?? 'War';
     // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
