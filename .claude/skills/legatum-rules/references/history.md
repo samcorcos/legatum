@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 93 (2026-12-05).** A military unit bought this turn that appears beside its city because the garrison holds the tile backs that city up for the turn: in any movement round in which an enemy attacks the city, it is relief as if ordered to step in (shares the damage, takes over as garrison, enters an emptied city first); otherwise nothing happens (`rules::bought_standby`, `movement::resolve_movement_with_standby`; `combat.md` "Supported defence"). Save shape is unchanged.
+
 **Rules 92 (2026-12-04).** The base military strength curve compounds by 20% each era (#819). Industrial Cavalry drops from 79 to 53 strength and the Future melee line drops from 161 to 86. Existing class bonuses, city modifiers and Siege rules still apply. Save shape is unchanged.
 
 **Rules 91 (2026-12-04).** A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in with 0 moves left (`rules/movement.rs` step 5, the departing enemy is a dependency like a departing friend; `combat.md`). If the defender's step fails, it holds the tile and the attacker stays. Before 91 the attacker stayed put unless it killed. Version-90 saves are refused like any other mismatched version.
