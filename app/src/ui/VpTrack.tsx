@@ -1,7 +1,8 @@
 import { useMemo, useRef } from 'react';
 import { Icon } from './bits';
 import { relationWith, warDeclaration } from '../diplomacy';
-import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
+import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
+import { Tip } from './Tip';
 import { CoalitionStrip } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
@@ -87,7 +88,8 @@ export function VpTrack() {
         <HoldStrips model={model!} named />
       </div>}
       {againstYou && <div className="rv-coalition rv-coalition-against" data-testid="coalition-against-you" role="status">
-        <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{againstYou}</p>
+        <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{againstYou.head}</p>
+        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted" placement="left" content={PACT_AGAINST_YOU_RULE}>{againstYou.detail}</Tip>}
       </div>}
       <RivalsTable
         view={view}

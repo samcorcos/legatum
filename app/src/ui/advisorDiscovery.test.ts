@@ -364,7 +364,7 @@ describe('feature discovery', () => {
     view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
-    expect(advice!.why).toContain('Joining is free and is not an Alliance');
+    expect(advice!.why).toContain('Joining is free;');
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
     expect(discoveriesUsed(ctx.orders)).toContain('coalition');

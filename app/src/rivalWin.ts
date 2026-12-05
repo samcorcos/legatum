@@ -124,19 +124,35 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
   if (!pact.members.length) return null;
   const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
   if (pact.launched !== undefined) return `The coalition is at War with them: ${names}.`;
-  return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}${pact.members.length < 2 ? ', and a second member' : ''}.`;
+  return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}.${pact.members.length < 2 ? ' War also needs a second member.' : ''}`;
 }
 
-/** The coalition against the viewer's own team, for the race panel: who has joined and how close it is to War. */
-export function pactAgainstYouLine(view: PlayerView, pact: PactView): string | null {
-  if (pact.target !== view.team || !pact.members.length) return null;
-  const names = pact.members.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ');
-  if (pact.launched !== undefined) return `The coalition is at War with you: ${names}.`;
-  return `Coalition against you: ${names}. Their army points near you: ${pactFigure(pact)}${pact.members.length < 2 ? ', and a second member' : ''}. They all declare War when they match yours.`;
+/** Joining the coalition on the ally path pledges too (rules 95): the pact against `team` is open to the viewer. */
+export function pledgesWithWar(view: PlayerView, team: TeamId, allies: readonly TeamId[]): boolean {
+  const pact = view.diplomacy?.pact;
+  return allies.length > 0 && !!pact && pact.target === team && !pact.members.includes(view.team) && !pact.join_blocked;
 }
+
+/**
+ * The coalition against the viewer's own team, for the race panel: who has joined (the headline) and how close it is to
+ * War (the second line), or null when nobody has joined. Launched, only the headline.
+ */
+export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: string; detail: string | null } | null {
+  if (pact.target !== view.team || !pact.members.length) return null;
+  const names = pact.members.map((t) => headNameIfMet(view, t)).join(', ');
+  if (pact.launched !== undefined) return { head: `The coalition is at War with you: ${names}.`, detail: null };
+  return {
+    head: `Coalition against you: ${names}.`,
+    detail: `Their army points near you: ${pactFigure(pact)}.${pact.members.length < 2 ? ' War also needs a second member.' : ''}`,
+  };
+}
+
+/** When the coalition against you declares War, for the tooltip on its figure. */
+export const PACT_AGAINST_YOU_RULE = 'They all declare War on you when their army points near you reach yours, when you start holding your victory target, or if you declare War on any of them.';
 
 /** What joining promises, for the Join button's tooltip. */
 export function pactRule(view: PlayerView, pact: PactView): string {
   const people = headNameIfMet(view, pact.target);
-  return `Free, and not an Alliance. Members declare War on ${people} together once their army points near them match ${people}'s.`;
+  const have = /^an? /i.test(people) ? 'has' : 'have';
+  return `Free, and not an Alliance. Members declare War on ${people} together once they have as many army points near ${people} as ${people} ${have}.`;
 }

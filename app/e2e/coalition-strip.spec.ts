@@ -52,7 +52,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const { leader, enemy } = await stage(page);
     const strip = page.getByTestId('coalition-strip');
     await expect(strip).toContainText('lead the race by 3 VP.');
-    await expect(strip).toContainText('already at war with them.');
+    await expect(strip).toContainText('already at War with them.');
     // The strip sits right under the leader's row.
     await expect(page.locator(`.rivals [data-rival-team="${leader}"] + [data-testid="coalition-strip"]`)).toHaveCount(1);
     const join = strip.getByTestId('join-coalition');

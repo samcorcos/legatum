@@ -1,7 +1,7 @@
 import { useGame } from '../store';
 import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, pactAgainst, pactLine, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, pactAgainst, pactLine, pactRule, pledgesWithWar, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -73,7 +73,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
   const allies = useCoalitionAllies(view, rival);
   const others = rival.atWar.filter((t) => t !== view.team);
-  const atWar = others.length ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, others[0])) ? 'are' : 'is'} already at war with them.` : 'Nobody is at war with them yet.';
+  const atWar = others.length ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, others[0])) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
   const declared = orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team);
   const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
   const justJoined = useJustQueued(declared);
@@ -92,6 +92,12 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const pactText = pact ? pactLine(view, pact) : null;
   const joinBlocked = pact && !member && !allies.length && !pledge ? pact.join_blocked : null;
   const pledgeOffered = canPledge && !pledge;
+  // On the ally path the button says Join the coalition only when it really adds you; a member, or one already pledged
+  // or blocked from joining, sees what it does: declare War and offer the Alliances.
+  const joins = allies.length > 0 && pledgesWithWar(view, rival.team, allies) && !pledge;
+  const declareLabel = !allies.length ? `Declare War on ${people}` : joins ? 'Join the coalition' : allies.length > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
+  const quietDeclare = pledgeOffered || (!allies.length && (member || !!(pledge && pledge.type === 'Coalition' && pledge.join)));
+  const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
   return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted">{atWar}</p>}
@@ -99,10 +105,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
       {pactText}
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
-    {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>
-      starts next turn
-    </QueuedDiplomacyLine>}
-    {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={joinBlocked} /></p>}
+    {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
     {!view.finished && declared && <>
       <QueuedDiplomacyLine name={`War on ${empireTitle(view, rival.team)}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
@@ -112,12 +115,15 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
         they answer next turn
       </QueuedDiplomacyLine>)}
     </>}
+    {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>
+      starts next turn
+    </QueuedDiplomacyLine>}
     {!view.finished && !declared && <div className="rv-coalition-actions">
-      {pledgeOffered && <Tip content={pactRule(view, pact!)}>
+      {pledgeOffered && <Tip placement="left" content={pactRule(view, pact!)}>
         <button className="btn" data-testid="pledge-coalition" onClick={() => setPledge(true)}>Join the coalition</button>
       </Tip>}
-      {canDeclare && <button className={pledgeOffered ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? `Declare War on ${people}, offer an Alliance to ${allies.map((t) => headNameIfMet(view, t)).join(', ')} and join the coalition` : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
-        {allies.length ? 'Join the coalition' : `Declare War on ${people}`}
+      {canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? `Declare War on ${people} and offer an Alliance to ${allies.map((t) => headNameIfMet(view, t)).join(', ')}${joins ? ', and join the coalition' : ''}` : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
+        {declareLabel}
       </button>}
       {!canDeclare && rival.offers.map(({ team, action }) => {
         const cost = allianceCost(action);
