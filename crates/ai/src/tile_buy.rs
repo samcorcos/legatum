@@ -78,8 +78,19 @@ impl Planner<'_> {
                 .then(a.2.cmp(&b.2))
         });
         // Gene `buy_tiles_reserve` 1: a deposit is income for good, so it may spend the Gold
-        // the ordinary reserve keeps for a defender; the turn's deficit stays covered.
-        let reserve = if self.decisions.buy_tiles_reserve > 0 {
+        // the ordinary reserve keeps for a defender; the turn's deficit stays covered. 2: only
+        // while at War with nobody.
+        let v = self.view();
+        let at_war = v
+            .players
+            .iter()
+            .any(|p| p.alive && p.id != v.me && !p.id.is_barbarian() && v.at_war(v.me, p.id));
+        let light = match self.decisions.buy_tiles_reserve {
+            0 => false,
+            1 => true,
+            _ => !at_war,
+        };
+        let reserve = if light {
             self.deficit_reserve()
         } else {
             self.gold_reserve() + self.held_gold()
