@@ -853,14 +853,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'Coalition': {
-      const against = empire(e.target);
+      const against = sideName(e.target);
+      const you = e.target === ctx.teamId;
       const involved = e.team === ctx.teamId || e.target === ctx.teamId;
       const text = e.change.kind === 'Joined' ? `${cap(sideName(e.team!))} joined the coalition against ${against}`
         : e.change.kind === 'Left' ? `${cap(sideName(e.team!))} left the coalition against ${against}`
-        : e.change.kind === 'Launched' ? `The coalition against ${against} went to War: every member declared War`
+        : e.change.kind === 'Launched' ? `The coalition against ${against} declared War`
         : `The coalition against ${against} broke up`;
       const why = e.change.kind === 'Launched' ? {
-        Strength: 'Its members\' armies in reach matched theirs.',
+        Strength: you ? 'The members had as many army points near you as you had.' : `The members had as many army points near them as ${against} had.`,
         Hold: `${cap(against)} started counting down to victory.`,
         Attacked: `${cap(against)} declared War on a member.`,
       }[e.change.reason] : null;

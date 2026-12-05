@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, nearestRival, pactAgainst, pactLine, rivalLine, rivalWin } from './rivalWin';
+import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, nearestRival, pactAgainst, pactAgainstYouLine, pactLine, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -75,14 +75,20 @@ describe('rivalWin', () => {
     expect(coalitionLine(near, coalitionTarget(near)!)).toMatch(/ are 2 VP from winning\.$/);
   });
 
-  it('states the coalition pact in one line: members and armies in reach, or that it is at War', () => {
+  it('states the coalition pact in one line: members and army points near the leader, or that it is at War', () => {
     const v = at(1, 5);
     const pact = { target: 1, members: [] as number[], strength: 0, target_strength: 1160, launch_percent: 100 };
     const with_ = (p: typeof pact & { launched?: number }): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, pact: p } });
     expect(pactAgainst(with_(pact), 2)).toBeNull();
-    expect(pactLine(v, pact)).toBe('No coalition yet.');
+    expect(pactLine(v, pact)).toBeNull();
+    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Army points near them: 410\u00a0of\u00a01,160, and a second member\.$/);
     const joined = { ...pact, members: [v.team, 2], strength: 820 };
-    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Armies in reach: 820 of 1,160\.$/);
+    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Army points near them: 820\u00a0of\u00a01,160\.$/);
     expect(pactLine(v, { ...joined, launched: 30 })).toMatch(/^The coalition is at War with them: you, .+\.$/);
+    // The leader sees the coalition against it; nobody else gets that line.
+    expect(pactAgainstYouLine(v, joined)).toBeNull();
+    const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };
+    expect(pactAgainstYouLine(v, mine)).toMatch(/^Coalition against you: .+\. Their army points near you: 820\u00a0of\u00a01,160\. They all declare War when they match yours\.$/);
+    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toMatch(/^The coalition is at War with you: .+\.$/);
   });
 });

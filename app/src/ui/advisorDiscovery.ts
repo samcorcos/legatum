@@ -4,7 +4,7 @@ import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplai
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
-import { coalitionTarget } from '../rivalWin';
+import { coalitionTarget, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
@@ -42,7 +42,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
-  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm).
+  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm), or a pledge to the pact.
+  if (orders.some((o) => o.type === 'Coalition' && o.join)) used.add('coalition');
   if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
 }
@@ -103,6 +104,16 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
+        [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
+    }
+    // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 95), shown while you may still join.
+    const pact = rival ? pactAgainst(v, rival.team) : null;
+    if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
+      && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
+      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
+      return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
+        `${people} are pulling ahead. Joining is free and is not an Alliance; every member declares War on them together once the members' army points near them match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }

@@ -405,3 +405,14 @@ describe('victory hold lines', () => {
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
   });
 });
+
+describe('coalition lines', () => {
+  it('name the viewer as you, whether it joins or is the target', () => {
+    expect(formatEvents([ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } })], ctx)[0].text).toBe('Team 2 joined the coalition against you');
+    expect(formatEvents([ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } })], ctx)[0].text).toBe('You joined the coalition against Team 2');
+    const [mine] = formatEvents([ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } })], ctx);
+    expect(mine).toMatchObject({ text: 'The coalition against you declared War', details: ['The members had as many army points near you as you had.'] });
+    const [theirs] = formatEvents([ev({ type: 'Coalition', target: 2, change: { kind: 'Launched', reason: 'Hold' } })], ctx);
+    expect(theirs).toMatchObject({ text: 'The coalition against Team 2 declared War', details: ['Team 2 started counting down to victory.'] });
+  });
+});

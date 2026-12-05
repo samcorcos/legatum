@@ -82,7 +82,12 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : fresh(st().orders[st().seat] ?? []).length ? `War declared on ${name}. Alliance offered to ${fresh(st().orders[st().seat] ?? []).map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.`
     : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
   (orders) => {
-    const declared = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
+    const offered = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
+    // Joining the coalition also pledges to the coalition pact against that team (rules 95), when it is open to us.
+    const pact = view.diplomacy.pact;
+    const pledge = allies.length > 0 && pact?.target === team && !pact.members.includes(view.team) && !pact.join_blocked
+      && !offered.some((o) => o.type === 'Coalition');
+    const declared: Order[] = pledge ? [...offered, { type: 'Coalition', against: team, join: true }] : offered;
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
   }, undefined, attack ? 'commitAttack' : 'commit');
   if (!attack) return;

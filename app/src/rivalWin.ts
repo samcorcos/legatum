@@ -109,20 +109,34 @@ export function pactAgainst(view: PlayerView, team: TeamId): PactView | null {
   return pact && pact.target === team ? pact : null;
 }
 
-/**
- * The coalition's facts in one line: "Coalition: you, the Celts. Armies in reach: 820 of 1,160." / "The coalition is at War
- * with them: you, the Celts." / "No coalition yet." The rule itself is on the Join button and in the Guide.
- */
-export function pactLine(view: PlayerView, pact: PactView): string {
-  const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
-  if (pact.launched !== undefined) return `The coalition is at War with them: ${names}.`;
-  if (!pact.members.length) return 'No coalition yet.';
+/** "410 of 1,160": the pact's army points near the target against the launch line, kept on one line. */
+export function pactFigure(pact: PactView): string {
   const need = Math.ceil((pact.target_strength * pact.launch_percent) / 100);
-  return `Coalition: ${names}. Armies in reach: ${pact.strength.toLocaleString('en-US')} of ${need.toLocaleString('en-US')}.`;
+  return `${pact.strength.toLocaleString('en-US')} of ${need.toLocaleString('en-US')}`.replace(/ /g, '\u00a0');
 }
 
-/** What joining promises, for the Join button's title. */
+/**
+ * The coalition's facts in one line, or null before anyone joins: "Coalition: you, the Celts. Army points near them:
+ * 820 of 1,160." / "...: 410 of 1,160, and a second member." / "The coalition is at War with them: you, the Celts."
+ * The rule itself is in the Join button's tooltip and in the Guide.
+ */
+export function pactLine(view: PlayerView, pact: PactView): string | null {
+  if (!pact.members.length) return null;
+  const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
+  if (pact.launched !== undefined) return `The coalition is at War with them: ${names}.`;
+  return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}${pact.members.length < 2 ? ', and a second member' : ''}.`;
+}
+
+/** The coalition against the viewer's own team, for the race panel: who has joined and how close it is to War. */
+export function pactAgainstYouLine(view: PlayerView, pact: PactView): string | null {
+  if (pact.target !== view.team || !pact.members.length) return null;
+  const names = pact.members.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ');
+  if (pact.launched !== undefined) return `The coalition is at War with you: ${names}.`;
+  return `Coalition against you: ${names}. Their army points near you: ${pactFigure(pact)}${pact.members.length < 2 ? ', and a second member' : ''}. They all declare War when they match yours.`;
+}
+
+/** What joining promises, for the Join button's tooltip. */
 export function pactRule(view: PlayerView, pact: PactView): string {
   const people = headNameIfMet(view, pact.target);
-  return `Pledge to fight ${people} together. When the members' armies in reach match theirs, or they start counting down to victory, every member declares War on them in the same turn.`;
+  return `Free, and not an Alliance. Members declare War on ${people} together once their army points near them match ${people}'s.`;
 }
