@@ -1,7 +1,7 @@
 //! Playtest 8.4, turn 31 (user): after five soldiers took Vestige, the four that did not move in
 //! still showed a "move into this city" order. A city that changes hands ends every order of the
-//! captor's team that aims at it; an attack whose target is gone ends too and the unit is ready
-//! for orders.
+//! captor's team that aims at it; an attack whose target a teammate destroys during movement ends
+//! too and the unit is ready for orders (one destroyed before movement moves onto its tile).
 use super::*;
 use crate::rules::test_support::*;
 
@@ -104,7 +104,7 @@ fn an_enemy_of_the_captor_keeps_its_order_at_the_city() {
 }
 
 #[test]
-fn an_attack_on_a_unit_that_died_before_movement_ends_with_needs_orders() {
+fn an_attack_on_a_unit_that_died_before_movement_moves_onto_its_tile() {
     let mut s = game(&[0, 1]);
     let victim = unit(&mut s, 1, UnitKind::Scout, hex(6, 4));
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
@@ -115,8 +115,10 @@ fn an_attack_on_a_unit_that_died_before_movement_ends_with_needs_orders() {
     }
     s.units.remove(&victim);
     let (next, _) = resolve_units(&s, &no_orders());
+    // Rules 93: the attack becomes a move onto the empty tile, as a winner takes the tile.
+    assert_eq!(next.units[&a].pos, hex(6, 4));
     assert!(no_order(&next, a));
-    assert!(next.units[&a].needs_orders);
+    assert!(!next.units[&a].needs_orders);
 }
 
 #[test]

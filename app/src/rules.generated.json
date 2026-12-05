@@ -10481,7 +10481,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 92,
+  "saveVersion": 93,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
