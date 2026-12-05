@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { millLogs, millPiecesReady, millSawmill, millShed, millTreeRole, type MillPiece } from './millPieces';
+import { millLogs, millPiecesReady, millSawmill, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -2147,10 +2147,15 @@ export class TerrainCache {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    // Lumber Mills stand in the wood itself: a sawmill and shed among the trees, some trees felled into log stacks.
+    // Lumber Mills stand in the wood itself: a sawmill among the trees, some trees felled into log stacks.
     const piece = (p: MillPiece, x: number, y: number, alpha: number) => {
       g.globalAlpha = alpha;
-      g.drawImage(p.canvas as CanvasImageSource, x - p.w / 2, y - p.h, p.w, p.h);
+      // The same soft ground shadow as a tree's, so the piece stands on the forest floor.
+      g.fillStyle = 'rgba(46, 52, 30, 0.2)';
+      g.beginPath();
+      g.ellipse(x + p.w * 0.06, y - p.h * 0.06, p.w * 0.55, p.h * 0.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
     };
     const buildings: { y: number; draw: () => void }[] = [];
     const mills = millPiecesReady();
@@ -2159,9 +2164,9 @@ export class TerrainCache {
         if (!this.millWood(i)) continue;
         const cx = centerX(i, this.w), cy = centerY(i, this.w);
         const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
-        const saw = millSawmill()!, shed = millShed();
-        buildings.push({ y: cy + saw.h * 0.45, draw: () => piece(saw, cx + 2, cy + saw.h * 0.45, alpha) });
-        if (shed) buildings.push({ y: cy + 14, draw: () => piece(shed, cx - 17, cy + 14, alpha) });
+        const saw = millSawmill(i);
+        const foot = cy + saw.h * 0.4;
+        buildings.push({ y: foot, draw: () => piece(saw, cx, foot, alpha) });
       }
       buildings.sort((a, b) => a.y - b.y);
     }
@@ -2175,7 +2180,7 @@ export class TerrainCache {
         if (role === 'clear') continue;
         if (role === 'logs') {
           const l = millLogs();
-          piece(l[k % l.length], tr.x, tr.y + 2, alpha);
+          piece(l[k % l.length], tr.x, tr.y + 1, alpha);
           continue;
         }
       }
