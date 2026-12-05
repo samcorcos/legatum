@@ -136,7 +136,7 @@ export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string
   const why = (p: PactPart) => {
     const them = pact.target === view.team ? 'you' : 'them';
     if (!p.counted) return `can't declare War on ${them} yet`;
-    if (p.no_city !== undefined) return p.no_city === p.team ? 'has no cities' : `${them === 'you' ? 'you have' : 'they have'} no cities`;
+    if (p.no_city !== undefined) return p.no_city === p.team ? (p.team === view.team ? 'have no cities' : 'has no cities') : `${them === 'you' ? 'you have' : 'they have'} no cities`;
     // An exact distance only between the bands, where the percent already gives it away.
     if (p.reach >= 100) return 'within 8 tiles, counts in full';
     if (p.reach <= 0 || p.distance === undefined) return '16 or more tiles away, too far to count';

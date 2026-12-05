@@ -92,6 +92,7 @@ describe('rivalWin', () => {
     expect(b.rows[3][0]).toMatch(/: 300, 16 or more tiles away, too far to count$/);
     expect(b.rows[4][0]).toMatch(/: 200, they have no cities$/);
     expect([b.total, b.need]).toEqual([820, 1160]);
+    expect(pactBreakdown(view, { ...pact, parts: [{ team: view.team, army: 9, reach: 0, no_city: view.team, counted: true, points: 0 }] })!.rows[0][0]).toBe('You: 9, have no cities');
     // Shown to the target, the same row speaks of you.
     const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, reach: 0, counted: false, points: 0 }] })!;
     expect(mine.rows[0][0]).toMatch(/can't declare War on you yet$/);
