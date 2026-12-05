@@ -2,7 +2,7 @@
 // The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
 // Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
-import { ARC, CAPTURE_MS, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
+import { ARC, CAPTURE_MS, LOOT_MS, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxLoot, type FxShot, type Pt } from './combatFx';
 import { ATLAS } from './style';
 import { airPlanImage } from '../unitArt';
 
@@ -11,6 +11,7 @@ const INK2 = ATLAS.tone.ink2;
 const VELLUM = ATLAS.tone.vellum;
 const RED = ATLAS.tone.red;
 const SPARK = ATLAS.tone.bad;
+const GOLD = ATLAS.tone.gold;
 
 /** Effects are sized from the hex; this lifts them to read at trailer distance without swamping the units. */
 const SIZE = 1.5;
@@ -446,6 +447,37 @@ function drawCapture(ctx: CanvasRenderingContext2D, c: FxCapture, t: number, v: 
   cloud(ctx, 'dust', c.city + 21, t, c.t, 1300, p.x, p.y + hp * 0.2, 10, hp * 0.18, hp * 0.6, hp * 1.1, { x: 0, y: -hp * 0.2 }, 0.85);
 }
 
+/** Raiders loot a city: dust off the gate, then a few engraved coins arc out of the city to the raider, one after another. */
+function drawLoot(ctx: CanvasRenderingContext2D, l: FxLoot, t: number, v: FxView) {
+  const a = v.toScreen(l.at), b = v.toScreen(l.to);
+  const hp = v.hexPx;
+  if (v.far) { ring(ctx, t, l.t, a.x, a.y, 4, 16, 800, l.gold ? GOLD : INK, 2.2); return; }
+  cloud(ctx, 'dust', l.seed, t, l.t, 1100, a.x, a.y + hp * 0.2, 6, hp * 0.14, hp * 0.45, hp * 0.6, { x: (b.x - a.x) * 0.25, y: -hp * 0.2 }, 0.8);
+  if (!l.gold) return;
+  const r = Math.max(2, hp * 0.07);
+  ctx.save();
+  ctx.lineWidth = Math.max(1, hp / 60);
+  ctx.strokeStyle = INK;
+  for (let i = 0; i < 6; i++) {
+    const t0 = l.t + 120 + i * 90 + rnd(l.seed, i) * 40;
+    const k = (t - t0) / (LOOT_MS - 450);
+    if (k < 0 || k > 1.15) continue;
+    const kk = Math.min(1, k);
+    const jx = (rnd(l.seed, i + 10) - 0.5) * hp * 0.3, jy = (rnd(l.seed, i + 20) - 0.5) * hp * 0.2;
+    const x = a.x + (b.x + jx - a.x) * kk;
+    const y = a.y + (b.y + jy - a.y) * kk - Math.sin(Math.PI * kk) * hp * (0.45 + rnd(l.seed, i + 30) * 0.2);
+    ctx.globalAlpha = k <= 1 ? Math.min(1, k * 6) : Math.max(0, 1 - (k - 1) / 0.15);
+    // A coin turning in flight: its width swings as it spins.
+    const w = r * (0.35 + 0.65 * Math.abs(Math.cos((t - t0) / 70 + i)));
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, r, 0, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Every effect of the plan at `t` ms (callers skip this once `t` is past the plan's total). */
 export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: number, v: FxView, deathAt: (d: FxDeath) => Pt) {
   const m = v.hexPx * 3;
@@ -469,6 +501,7 @@ export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t:
     if (on(at)) drawDeath(ctx, d, t, v, at);
   }
   for (const c of plan.captures) if (t >= c.t && t < c.t + CAPTURE_MS * 1.5 && on(c.at)) drawCapture(ctx, c, t, v);
+  for (const l of plan.loots) if (t >= l.t && t < l.t + LOOT_MS + 400 && (on(l.at) || on(l.to))) drawLoot(ctx, l, t, v);
   // A short engraved fracture at the front of the city's ring, then falling masonry. No glow or particle emitter.
   for (const b of plan.breaches) {
     const dt = t - b.t;
