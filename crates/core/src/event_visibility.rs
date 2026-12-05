@@ -292,6 +292,12 @@ pub fn visible_events(
                     teammates.contains(owner) && at(*pos)
                 }
                 Event::BarbarianRaidLaunched { owner, .. } => teammates.contains(owner),
+                Event::CityLooted {
+                    city,
+                    owner,
+                    at: pos,
+                    ..
+                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
                 Event::BarbarianCampCleared { by, at: pos, .. } => {
                     teammates.contains(by) || at(*pos)
                 }

@@ -93,6 +93,19 @@ pub struct BarbarianTelemetry {
     pub late_military_unit_turns: u64,
     #[serde(default)]
     pub late_military_near_camp_turns: u64,
+    /// Improvements barbarians pillaged, and the plunder they carried home from them.
+    #[serde(default)]
+    pub pillages: u32,
+    #[serde(default)]
+    pub pillage_plunder: i64,
+    /// Capitals barbarians looted (`Event::CityLooted`), and the Gold taken from treasuries.
+    #[serde(default)]
+    pub capitals_looted: u32,
+    #[serde(default)]
+    pub loot_gold: i64,
+    /// Cities barbarians burned before `EARLY_TURN`.
+    #[serde(default)]
+    pub early_cities_burned: u32,
 }
 
 impl BarbarianTelemetry {
@@ -142,6 +155,17 @@ impl BarbarianTelemetry {
             }
             Event::CityRazed { by, .. } if by.is_barbarian() => {
                 *self.cities_lost_by_era.entry(world_era).or_default() += 1;
+                if early {
+                    self.early_cities_burned += 1;
+                }
+            }
+            Event::TilePillaged { raider, gold, .. } if raider.is_barbarian() => {
+                self.pillages += 1;
+                self.pillage_plunder += i64::from(*gold);
+            }
+            Event::CityLooted { gold, .. } => {
+                self.capitals_looted += 1;
+                self.loot_gold += i64::from(*gold);
             }
             Event::SettlerCaptured { from, .. } if from.is_barbarian() => {
                 self.settlers_rescued += 1;

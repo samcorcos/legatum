@@ -1292,6 +1292,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.tile,
         players: [e.owner],
       });
+    case 'CityLooted': {
+      const whose = e.owner === ctx.me ? 'your capital' : `${possessiveOf(who(ctx, e.owner))} capital`;
+      const lost = [
+        ...(e.gold > 0 ? [`${e.gold} Gold`] : []),
+        ...(e.population_lost > 0 ? [`${e.population_lost} population`] : []),
+      ];
+      return line('combat', `Barbarians looted ${whose} ${ctx.cityName(e.city)}${lost.length ? ` and carried off ${lost.join(' and ')}` : ''}`, {
+        at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 1,
+        tone: mine(e.owner) ? 'bad' : 'neutral',
+        details: [`Barbarians leave it alone for ${RULES.barbarians.lootRespite} turns.`],
+      });
+    }
     case 'TilePillaged': {
       const imp = improvementName(e.improvement, undefined);
       const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';

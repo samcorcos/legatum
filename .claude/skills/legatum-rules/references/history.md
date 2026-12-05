@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 99 (2026-12-05).** Barbarians have goals (`barbarians.md`): raiders pillage for camp plunder, attack cities whose Walls can't fire, burn a non-capital they break into or loot a capital (`Event::CityLooted`), keep out of firing Walls, fall back to their camp to heal, and camps spend plunder on more raiders. `Camp::plunder`, `BarbarianState::looted` and `BarbarianState::uprisings` are omitted when empty, so a save without them keeps its shape; games diverge from 98 once a raid starts.
+
 **Rules 97 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 96 once a leader leads by 3 VP.
 
 

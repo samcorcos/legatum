@@ -755,6 +755,15 @@ pub enum Event {
         owner: PlayerId,
         direction: String,
     },
+    /// Barbarians broke into a capital and looted it (`rules::barbarians::loot_city`): its owner
+    /// lost `gold` from the treasury and `population_lost` population; the city still stands.
+    CityLooted {
+        city: CityId,
+        owner: PlayerId,
+        at: Hex,
+        gold: i32,
+        population_lost: i32,
+    },
     /// A camp is gone: a military unit entered it (`by`, `unit`, `gold` reward) or an empire's
     /// borders grew over it (`by` is the tile owner, no unit and no Gold).
     BarbarianCampCleared {

@@ -2449,6 +2449,7 @@ mod tests {
                 next_raid_turn: 0,
                 next_spawn_turn: 99,
                 rite: None,
+                plunder: 0,
             }],
             ..Default::default()
         });
