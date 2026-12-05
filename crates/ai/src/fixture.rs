@@ -758,7 +758,21 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
         match o {
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
-            Order::BuyTile { .. } => panic!("AI seats do not buy tiles"),
+            Order::BuyTile { city, tile } => {
+                let d = own_city(*city).detail.as_ref().unwrap();
+                assert!(bought.insert(*city), "two buys for one city");
+                assert!(
+                    d.buy_tile_blocker.is_none(),
+                    "tile bought where the view refuses"
+                );
+                let price = d
+                    .buyable_tiles
+                    .iter()
+                    .find(|b| b.tile == *tile)
+                    .expect("buyable tile")
+                    .price;
+                assert!(price <= view.economy.gold);
+            }
             // Buy a city (rules 85): only a purchase the view says is legal now.
             Order::BuyCity { city } => {
                 assert!(

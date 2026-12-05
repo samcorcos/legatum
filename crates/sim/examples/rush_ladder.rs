@@ -346,6 +346,8 @@ fn play(
     // Wars declared on the rusher by empires other than the seat, and when.
     let mut joined: BTreeMap<u8, u32> = BTreeMap::new();
     let mut rusher_captures = 0u32;
+    let mut tiles_bought = 0u32;
+    let mut tile_gold = 0i32;
     // Every capture of an original capital from its holder: (captor seat, turn).
     let mut capital_takes: Vec<(u8, u32)> = Vec::new();
     // With `--assembly-trace`: every city capture as (turn, city, from, to).
@@ -538,6 +540,10 @@ fn play(
                         }
                     }
                 }
+                Event::TileBought { owner, gold, .. } if *owner == seat => {
+                    tiles_bought += 1;
+                    tile_gold += gold;
+                }
                 Event::CityRazed { .. } if visibility::sacked_from(event, seat) => {
                     lost += 1;
                     first_lost.get_or_insert(turn);
@@ -599,6 +605,8 @@ fn play(
         "joined": joined.len(),
         "first_join": joined.values().min(),
         "rusher_captures": rusher_captures,
+        "tiles_bought": tiles_bought,
+        "tile_gold": tile_gold,
         "builds": builds,
         "mismatches": mismatches,
         "front": front,
