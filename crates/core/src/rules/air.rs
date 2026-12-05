@@ -46,6 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// its city for the ranged phase. It is neither a hangar aircraft nor harmed by the duel.
 pub const AIR_DEFENCE_INTERCEPTOR: UnitKind = UnitKind::JetFighter;
 
+const NO_SUCH_AIRCRAFT: &str = "No such aircraft of yours";
+
 /// Roll stream of the aircraft duel stage (the ranged stage is 0, movement rounds count up).
 pub const STAGE_AIR: u64 = 900;
 
@@ -136,14 +138,15 @@ pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId,
 /// `city` is razed. Resolves in aircraft-id order so hangar capacity contention is deterministic.
 /// Destinations in `razing` (cities this player is validly razing this turn) are refused.
 /// Records every processed aircraft in `handled` so `resolve_ranged_phase` does not run its rebase
-/// a second time, and returns any validation errors `(order_index, message)`.
+/// a second time, keyed by `(player, aircraft)`, and returns any validation errors
+/// `(order_index, message)`.
 pub(crate) fn evacuate_razed_city(
     state: &mut GameState,
     player: PlayerId,
     city: CityId,
     orders: &[Order],
     razing: &BTreeMap<CityId, String>,
-    handled: &mut BTreeSet<UnitId>,
+    handled: &mut BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) -> Vec<crate::orders::OrderError> {
     let rebases: Vec<(UnitId, CityId, usize)> = first_rebase_orders(orders)
@@ -153,7 +156,7 @@ pub(crate) fn evacuate_razed_city(
         .collect();
     let mut errors = Vec::new();
     for (plane, to, index) in rebases {
-        handled.insert(plane);
+        handled.insert((player, plane));
         let check = if let Some(name) = razing.get(&to) {
             Err(format!("{name} is being razed this turn"))
         } else {
@@ -205,7 +208,8 @@ pub fn validate_orders(
     orders: &[Order],
     economy: GameState,
 ) -> Vec<crate::orders::OrderError> {
-    validate_orders_with_evacuations(state, player, orders, economy, &BTreeSet::new())
+    let evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
+    validate_orders_with_evacuations(state, player, orders, economy, &evacuated)
 }
 
 pub(crate) fn validate_orders_with_evacuations(
@@ -213,7 +217,7 @@ pub(crate) fn validate_orders_with_evacuations(
     player: PlayerId,
     orders: &[Order],
     mut economy: GameState,
-    evacuated: &BTreeSet<UnitId>,
+    evacuated: &BTreeSet<(PlayerId, UnitId)>,
 ) -> Vec<crate::orders::OrderError> {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
@@ -233,7 +237,8 @@ pub(crate) fn validate_orders_with_evacuations(
             | Order::UpgradeAircraft { plane, .. } => *plane,
             _ => continue,
         };
-        if acted.contains(&plane) {
+        let owned = own_plane(state, player, plane).is_ok();
+        if owned && acted.contains(&plane) {
             errors.push(crate::orders::OrderError {
                 index,
                 message: format!(
@@ -246,7 +251,7 @@ pub(crate) fn validate_orders_with_evacuations(
             });
             continue;
         }
-        if evacuated.contains(&plane) {
+        if evacuated.contains(&(player, plane)) {
             // Already validated and applied (or rejected) during same-turn raze evacuation.
             acted.insert(plane);
             continue;
@@ -269,7 +274,9 @@ pub(crate) fn validate_orders_with_evacuations(
                 .map_or_else(|| validate_recon(state, player, plane, *target), Err),
             Order::UpgradeAircraft { to, .. } => {
                 // Resolution takes the first order for each aircraft, so this one holds it.
-                acted.insert(plane);
+                if owned {
+                    acted.insert(plane);
+                }
                 upgrades.push((plane, *to, index));
                 continue;
             }
@@ -364,12 +371,12 @@ fn own_plane(
     player: PlayerId,
     plane: UnitId,
 ) -> Result<(&Aircraft, &crate::state::City), String> {
-    let a = find(state, plane).ok_or_else(|| "No such aircraft".to_string())?;
+    let a = find(state, plane).ok_or_else(|| NO_SUCH_AIRCRAFT.to_string())?;
     let city = state
         .cities
         .get(&a.city)
         .filter(|c| c.owner == player)
-        .ok_or_else(|| "That aircraft is not yours".to_string())?;
+        .ok_or_else(|| NO_SUCH_AIRCRAFT.to_string())?;
     Ok((a, city))
 }
 
@@ -405,7 +412,7 @@ fn validate_recon(
     target: Hex,
 ) -> Result<(), String> {
     if find(state, plane).is_none()
-        && let Some(unit) = state.units.get(&plane)
+        && let Some(unit) = state.units.get(&plane).filter(|u| u.owner == player)
     {
         return Err(format!(
             "{} is not an aircraft: only aircraft can scout from the air",
@@ -499,14 +506,15 @@ pub fn resolve_ranged_phase(
     ranged: Vec<(PlayerId, UnitId, Hex)>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
-    resolve_ranged_phase_with_evacuations(state, orders, ranged, &BTreeSet::new(), events)
+    let evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
+    resolve_ranged_phase_with_evacuations(state, orders, ranged, &evacuated, events)
 }
 
 pub(crate) fn resolve_ranged_phase_with_evacuations(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     mut ranged: Vec<(PlayerId, UnitId, Hex)>,
-    evacuated: &BTreeSet<UnitId>,
+    evacuated: &BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
     let mut strikes = Vec::new();
@@ -517,16 +525,16 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     for (player, list) in orders {
         for order in list.iter() {
             match order {
-                Order::AirStrike { plane, target } if seen.insert(*plane) => {
+                Order::AirStrike { plane, target } if seen.insert((*player, *plane)) => {
                     strikes.push((*plane, *player, *target));
                 }
-                Order::Rebase { plane, to } if seen.insert(*plane) => {
+                Order::Rebase { plane, to } if seen.insert((*player, *plane)) => {
                     rebases.push((*plane, *player, *to));
                 }
-                Order::AirRecon { plane, target } if seen.insert(*plane) => {
+                Order::AirRecon { plane, target } if seen.insert((*player, *plane)) => {
                     recons.push((*plane, *player, *target));
                 }
-                Order::UpgradeAircraft { plane, to } if seen.insert(*plane) => {
+                Order::UpgradeAircraft { plane, to } if seen.insert((*player, *plane)) => {
                     upgrades.push((*plane, *player, *to));
                 }
                 _ => {}
@@ -768,6 +776,233 @@ mod tests {
     }
 
     #[test]
+    fn rejected_air_orders_on_rival_or_missing_ids_say_the_same_thing() {
+        let (mut s, own_city, rival_city) = arena();
+        let rival_land = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+        base_new(&mut s, rival_city, UnitKind::Bomber);
+        let rival_plane = s.aircraft[0].id;
+        let missing = UnitId(u32::MAX);
+
+        for plane in [rival_land, rival_plane, missing] {
+            let air_orders = [
+                Order::AirRecon {
+                    plane,
+                    target: hex(4, 4),
+                },
+                Order::AirStrike {
+                    plane,
+                    target: hex(6, 4),
+                },
+                Order::Rebase {
+                    plane,
+                    to: own_city,
+                },
+                Order::UpgradeAircraft { plane, to: None },
+            ];
+            for order in air_orders {
+                let errors = validate_orders(&s, P0, std::slice::from_ref(&order));
+                assert_eq!(errors.len(), 1, "{order:?}: {errors:?}");
+                assert_eq!(errors[0].message, NO_SUCH_AIRCRAFT, "{order:?}");
+            }
+
+            let duplicate_orders = [
+                Order::UpgradeAircraft { plane, to: None },
+                Order::AirStrike {
+                    plane,
+                    target: hex(6, 4),
+                },
+            ];
+            let errors = validate_orders(&s, P0, &duplicate_orders);
+            assert_eq!(errors.len(), 2, "{plane:?}: {errors:?}");
+            assert!(
+                errors.iter().all(|e| e.message == NO_SUCH_AIRCRAFT),
+                "{plane:?}: {errors:?}"
+            );
+            assert!(
+                errors.iter().all(|e| {
+                    !e.message.contains("already has an order")
+                        && !e.message.contains("Bomber")
+                        && !e.message.contains("Spearman")
+                }),
+                "{plane:?}: {errors:?}"
+            );
+        }
+
+        let scout = unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        let errors = validate_orders(
+            &s,
+            P0,
+            &[Order::AirRecon {
+                plane: scout,
+                target: hex(6, 4),
+            }],
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].message.contains("is not an aircraft"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn a_rivals_air_order_cannot_take_the_owners_aircraft() {
+        let (mut s, rival_city, owner_city) = arena();
+        let owner_destination = city(&mut s, 1, hex(10, 4), 3);
+        base_new(&mut s, owner_city, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+
+        for rival_order in [
+            Order::AirRecon {
+                plane,
+                target: hex(4, 4),
+            },
+            Order::AirStrike {
+                plane,
+                target: hex(4, 4),
+            },
+            Order::Rebase {
+                plane,
+                to: rival_city,
+            },
+            Order::UpgradeAircraft { plane, to: None },
+        ] {
+            let mut os = orders(0, vec![rival_order]);
+            os.insert(
+                P1,
+                vec![Order::Rebase {
+                    plane,
+                    to: owner_destination,
+                }],
+            );
+            let (next, events) = resolve_tactical_turn(&s, &os);
+            assert_eq!(find(&next, plane).map(|a| a.city), Some(owner_destination));
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(
+                        e,
+                        Event::AircraftRebased { plane: p, owner, from, to, .. }
+                            if *p == plane && *owner == P1 && *from == owner_city && *to == owner_destination
+                    ))
+                    .count(),
+                1,
+                "{events:?}"
+            );
+            let failed: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::OrderFailed { player, .. } => Some(*player),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(failed, vec![P0], "{events:?}");
+        }
+
+        let (mut s, _, owner_city) = arena();
+        let victim = unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+        unit(&mut s, 1, UnitKind::Scout, hex(7, 5));
+        base_new(&mut s, owner_city, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let mut os = orders(
+            0,
+            vec![Order::AirRecon {
+                plane,
+                target: hex(3, 4),
+            }],
+        );
+        os.insert(
+            P1,
+            vec![Order::AirStrike {
+                plane,
+                target: hex(6, 4),
+            }],
+        );
+        let (next, events) = resolve_tactical_turn(&s, &os);
+        assert!(next.units.get(&victim).is_none_or(|u| u.hp < 100));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Battle { ranged: true, attacker, .. }
+                if attacker.unit() == Some(plane)
+        )));
+        let failed: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::OrderFailed { player, reason } => Some((*player, reason)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failed.len(), 1, "{events:?}");
+        assert_eq!(failed[0].0, P0, "{events:?}");
+        assert!(failed[0].1.contains(NO_SUCH_AIRCRAFT), "{events:?}");
+    }
+
+    #[test]
+    fn a_rivals_air_order_cannot_take_an_evacuated_aircraft() {
+        let (mut s, _, home) = arena();
+        let source = city(&mut s, 1, hex(10, 4), 2);
+        {
+            let c = s.cities.get_mut(&source).unwrap();
+            c.founder = P0;
+            c.is_capital = false;
+            c.original_capital = false;
+        }
+        base_new(&mut s, source, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let owner_orders = vec![
+            Order::Rebase { plane, to: home },
+            Order::Raze { city: source },
+        ];
+        let rival_orders = vec![Order::AirRecon {
+            plane,
+            target: hex(3, 5),
+        }];
+
+        let owner_errors = crate::validate_orders(&s, P1, &owner_orders);
+        assert!(owner_errors.is_empty(), "{owner_errors:?}");
+        let rival_errors = crate::validate_orders(&s, P0, &rival_orders);
+        assert_eq!(rival_errors.len(), 1, "{rival_errors:?}");
+        assert_eq!(rival_errors[0].message, NO_SUCH_AIRCRAFT);
+
+        let mut os = orders(0, rival_orders);
+        os.insert(P1, owner_orders);
+        let (next, events) = crate::resolve_turn(&s, &os);
+        assert!(!next.cities.contains_key(&source));
+        assert_eq!(find(&next, plane).map(|a| a.city), Some(home));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    Event::AircraftRebased { plane: p, owner, from, to, .. }
+                        if *p == plane && *owner == P1 && *from == source && *to == home
+                ))
+                .count(),
+            1,
+            "{events:?}"
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::CityRazed { city, ordered: true, .. } if *city == source
+        )));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == plane)),
+            "{events:?}"
+        );
+        let failed: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::OrderFailed { player, reason } => Some((*player, reason)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failed.len(), 1, "{events:?}");
+        assert_eq!(failed[0].0, P0, "{events:?}");
+        assert!(failed[0].1.contains(NO_SUCH_AIRCRAFT), "{events:?}");
+    }
+
+    #[test]
     fn hangar_aircraft_count_toward_army_strength_with_the_same_formula() {
         let (mut s, city, _) = arena();
         let before = crate::scoring::army_strength(&s, P0);
@@ -867,7 +1102,7 @@ mod tests {
             }])
             .is_empty()
         );
-        // A Fighter strikes, but only 5 hexes from its city; a stranger's plane is not yours.
+        // A Fighter strikes, but only 5 hexes from its city.
         assert!(
             errs(vec![Order::AirStrike {
                 plane: fighter,
@@ -884,7 +1119,7 @@ mod tests {
             "a Fighter reaches {} hexes, this target is 6 away",
             crate::data::FIGHTER_STRIKE_RANGE
         );
-        // A stranger's plane is not yours.
+        // An order for a rival's aircraft is rejected.
         assert!(
             !validate_orders(
                 &s,

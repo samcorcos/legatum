@@ -3501,6 +3501,51 @@ pub(crate) mod tests {
         assert!(!json.contains(&format!("City {}", id.0)));
         assert!(!visibility::contact_pairs(&s).contains(&(s.team_of(P0), s.team_of(P2))));
 
+        s.units.get_mut(&settler).unwrap().pos = candidate;
+        visibility::update_explored(&mut s);
+        let v = player_view(&s, P0);
+        assert!(
+            !v.tile(site).unwrap().explored,
+            "three tiles away remains outside the settler's sight"
+        );
+        assert!(city(&v, id).is_none());
+
+        let order = crate::orders::Order::FoundCity { unit: settler };
+        let errors = crate::rules::validate_orders(&s, P0, std::slice::from_ref(&order));
+        assert_eq!(errors.len(), 1);
+        let message = &errors[0].message;
+        assert!(message.contains("Too close to another city"), "{message}");
+        assert!(!message.contains(&s.cities[&id].name), "{message}");
+        assert!(!message.contains("3 tiles"), "{message}");
+        assert!(!message.contains("tiles away"), "{message}");
+
+        let (_, events) =
+            crate::rules::resolve_turn(&s, &std::collections::BTreeMap::from([(P0, vec![order])]));
+        let failures: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                crate::events::Event::OrderFailed { player, reason }
+                    if *player == P0 && reason.contains("could not found a city") =>
+                {
+                    Some(reason.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failures.len(), 1);
+        assert!(
+            failures[0].contains("Too close to another city"),
+            "{}",
+            failures[0]
+        );
+        assert!(
+            !failures[0].contains(&s.cities[&id].name),
+            "{}",
+            failures[0]
+        );
+        assert!(!failures[0].contains("3 tiles"), "{}", failures[0]);
+        assert!(!failures[0].contains("tiles away"), "{}", failures[0]);
+
         // India can found three hexes away; the mask uses the founder's gap, not the rival's.
         s.players[0].faction = Faction::India;
         let india = player_view(&s, P0);

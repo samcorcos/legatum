@@ -339,7 +339,7 @@ pub struct DiplomacyState {
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gpt_deals: Vec<ActiveGptDeal>,
-    /// The coalition pact against the race leader, if one has formed (rules 93, `pact`).
+    /// The coalition pact against the race leader, if one has formed (rules 94, `pact`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pact: Option<pact::CoalitionPact>,
 }
@@ -1267,7 +1267,7 @@ pub struct DiplomacyView {
     pub replies: Vec<DiplomaticReply>,
     #[serde(default)]
     pub coalition: Option<coalition::CoalitionView>,
-    /// The coalition pact against the race leader (rules 93): standing, or open to start.
+    /// The coalition pact against the race leader (rules 94): standing, or open to start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pact: Option<pact::PactView>,
     #[serde(default)]

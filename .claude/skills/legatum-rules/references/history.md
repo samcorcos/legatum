@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 93 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 92 once a leader leads by 3 VP.
+**Rules 94 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 93 once a leader leads by 3 VP.
+
+**Rules 93 (2026-12-04).** Air-order claims are per player and aircraft, including same-turn raze evacuations: an order naming another player's aircraft never takes its owner's order slot; missing, rival aircraft and rival land-unit ids share "No such aircraft of yours" (`rules/air.rs::own_plane`, `validate_recon`, `validate_orders_with_evacuations`, `resolve_ranged_phase_with_evacuations`, `evacuate_razed_city`; `air.md`). Version-92 saves are refused like any other mismatched version; `wasm::json::upgrade_from_49` reads a rules-92 state as identity plus version stamp for analysis tooling.
 
 **Rules 92 (2026-12-04).** The base military strength curve compounds by 20% each era (#819). Industrial Cavalry drops from 79 to 53 strength and the Future melee line drops from 161 to 86. Existing class bonuses, city modifiers and Siege rules still apply. Save shape is unchanged.
 
