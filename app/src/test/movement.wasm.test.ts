@@ -298,7 +298,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
       else { expect(u.goto).toBeNull(); expect(u.path ?? []).toEqual([]); expect(u.needs_orders).toBe(true); }
     }
   });
-  it('rules 93: an attack order on a unit that died before movement moves on toward its tile', () => {
+  it('p84: an attack order on a unit that died before movement ends with needs_orders', () => {
     const s = fixture(); const [a, b] = [neighbors(middle)[0], neighbors(neighbors(middle)[3])[3]];
     const scout = spawnUnit(s, 1, 'Scout', b, false);
     const u = mover(s, 0, 'Spearman', a, b); u.attack_target = scout.id;
@@ -306,8 +306,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     const { fixtureClient, core } = play(s);
     for (const client of [fixtureClient, core]) {
       const v = client.view(0).units.find((x) => x.id === u.id)!;
-      expect(v.attack_target ?? null).toBeNull(); expect(v.needs_orders ?? false).toBe(false);
-      expect(v.pos).not.toEqual(a); expect(v.goto ?? v.pos).toEqual(b);
+      expect(v.goto).toBeNull(); expect(v.attack_target ?? null).toBeNull(); expect(v.needs_orders).toBe(true);
     }
   });
   it('swaps are one meeting and the survivor advances', () => {

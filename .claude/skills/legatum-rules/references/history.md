@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 93 (2026-12-05).** A melee attack whose target dies before movement (ranged fire in phase 2) with nothing hostile left on its tile becomes a plain move onto that tile, instead of ending where the attacker stood with `MoveBlocked` "its target was destroyed before it could attack" (that reason is removed). A winner takes the tile: a Musketman sent at a barbarian camp's guard that another unit's shot killed first still enters and clears the camp (`movement.rs::start_pursuits`; `combat.md` "Pursuit"). Save shape is unchanged.
+**Rules 93 (2026-12-05).** A melee attack whose target dies before movement (ranged fire in phase 2) with nothing hostile left on its tile becomes a plain move onto that tile, instead of ending where the attacker stood with `MoveBlocked` "its target was destroyed before it could attack" (that reason is removed). A winner takes the tile: a Musketman sent at a barbarian camp's guard that another unit's shot killed first still enters and clears the camp Only a target present at turn start counts; a pursuit kept over a turn whose target was already gone, or a tile now holding a foreign city, still voids the order with needs orders (`movement.rs::start_pursuits`; `combat.md` "Pursuit"). Save shape is unchanged.
 
 **Rules 92 (2026-12-04).** The base military strength curve compounds by 20% each era (#819). Industrial Cavalry drops from 79 to 53 strength and the Future melee line drops from 161 to 86. Existing class bonuses, city modifiers and Siege rules still apply. Save shape is unchanged.
 

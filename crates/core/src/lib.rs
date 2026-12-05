@@ -88,7 +88,7 @@ pub mod rules;
 /// 90: Only a hostile occupant triggers the attack detour hold. Neutral blockers still affect pathfinding. Save shape is unchanged.
 /// 91: A melee winner takes the tile: a defender that survives a parting hit (G21) and completes its step away leaves its tile to the attacker, which moves in (`rules/movement.rs` step 5: the departing enemy is a dependency, like a departing friend). If the defender's step fails it holds the tile. Before 91 the attacker stayed put unless it killed. Save shape is unchanged.
 /// 92: Base military strength grows 20% per era (#819). Save shape is unchanged.
-/// 93: An attack whose target dies before movement (ranged fire) with nothing hostile left on its tile becomes a move onto that tile, instead of ending where the attacker stood (`MoveBlocked` reason `its target was destroyed before it could attack` is removed). Save shape is unchanged.
+/// 93: An attack whose target was present at turn start and dies before movement (ranged fire) with nothing hostile left on its tile and no foreign city there becomes a move onto that tile, instead of ending where the attacker stood (`MoveBlocked` reason `its target was destroyed before it could attack` is removed). Save shape is unchanged.
 pub const RULES_VERSION: u32 = 93;
 pub mod scenario;
 pub mod scoring;

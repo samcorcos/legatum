@@ -449,11 +449,20 @@ fn start_pursuits(
         };
         let u = &state.units[&id];
         let Some(t) = state.units.get(&target).filter(|_| u.goto.is_some()) else {
-            // The target died before movement (ranged fire, disbanding) and nothing hostile is
-            // left on its tile: the attack becomes a move onto that tile, as a winner takes the
-            // tile (rules 93: a Musketman sent at a camp's guard that a shot killed first still
-            // clears the camp). No foreign city can be there: an order onto one attacks the city.
-            if u.goto.is_some() {
+            // The target died this turn before movement (ranged fire) and nothing hostile is left
+            // on its tile: the attack becomes a move onto that tile, as a winner takes the tile
+            // (rules 93: a Musketman sent at a camp's guard that a shot killed first still clears
+            // the camp). A target already gone at turn start (a pursuit kept over a turn while
+            // War waited) voids the order, and a charge on a unit never becomes an attack on a
+            // city founded on its tile.
+            let moves_in = turn_start.contains_key(&target)
+                && u.goto.is_some_and(|at| {
+                    !state
+                        .cities
+                        .values()
+                        .any(|c| c.pos == at && !state.same_team(owner, c.owner))
+                });
+            if moves_in {
                 state.units.get_mut(&id).expect("pursuer").attack_target = None;
             } else {
                 void_pursuit(state, id);
