@@ -353,7 +353,6 @@ impl Planner<'_> {
                 .iter()
                 .find(|o| Some(o.item) == item)
                 .map_or(d.yields.total.gold, |o| o.yields.total.gold);
-            let current_gold = current_gold;
             let best = d
                 .options
                 .iter()
