@@ -377,7 +377,6 @@ impl ScriptedBrain {
         p.plan_city_purchase();
         p.operation_buys();
         p.plan_siege_buys();
-        p.plan_tile_buys(true);
         p.plan_cities();
         p.plan_raze();
         p.pass("plan_settlers");
@@ -400,8 +399,6 @@ impl ScriptedBrain {
         p.pass("siege_deadline");
         p.enforce_siege_deadlines();
         p.record_fund_deliveries();
-        p.plan_tile_buys(false);
-        p.yield_tile_buys();
         p.pass("end");
         p
     }

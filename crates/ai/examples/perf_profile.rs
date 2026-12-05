@@ -52,7 +52,7 @@ fn decisions(state: &GameState, views: &[PlayerView]) -> Orders {
 // reasons without CSV escaping or a new dependency. Enum numbers are indices in ALL.
 fn encode(order: &Order) -> Vec<i32> {
     let mut encoded = match *order {
-        Order::BuyTile { city, tile } => [20, city.0 as i32, tile.q, tile.r],
+        Order::BuyTile { .. } => panic!("AI seats do not buy tiles"),
         Order::DeclareWar { against, breach } => [9, i32::from(against.0), i32::from(breach), 0],
         Order::BreakTreaty { with, .. } => [14, i32::from(with.0), 0, 0],
         Order::ProposeTreaty { to, kind, .. } => [10, i32::from(to.0), kind as i32, 0],
@@ -146,10 +146,6 @@ fn decode(encoded: impl AsRef<[i32]>) -> Order {
     match kind {
         92 => Order::Raze { city },
         93 => Order::BuyCity { city },
-        20 => Order::BuyTile {
-            city,
-            tile: legatum_core::Hex::new(b, c),
-        },
         9 => Order::DeclareWar {
             against: legatum_core::TeamId(a as u8),
             breach: b != 0,

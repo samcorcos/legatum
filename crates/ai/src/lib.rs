@@ -101,7 +101,6 @@ mod supply;
 mod supply_value;
 mod tactics;
 pub mod threat;
-mod tile_buy;
 pub mod training;
 pub mod tuned_openings;
 pub mod value_net;

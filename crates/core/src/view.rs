@@ -578,13 +578,12 @@ pub struct CityDetail {
     pub tile_base_price: i32,
     /// Explored unowned tiles touching this city's borders within `data::CITY_WORK_RADIUS`,
     /// nearest ring first, each with its price (`Order::BuyTile`). Tiles beyond the radius only
-    /// come from growth.
+    /// come from growth. Empty in a decision view.
     #[serde(default)]
     pub buyable_tiles: Vec<BuyableTile>,
     /// Why this city cannot buy any tile this turn (its purchase is used, an occupation freeze,
     /// resistance, or no explored tile to buy), or None. Gold is not part of it: each tile's
-    /// price is in `buyable_tiles`. A decision view sets it exactly when a full view does,
-    /// but empty.
+    /// price is in `buyable_tiles`. None in a decision view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buy_tile_blocker: Option<String>,
     pub resistance: i32,
@@ -1993,8 +1992,7 @@ pub enum ViewDetail {
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
     ///   `resource_blocker`, `UnavailableOption::reason`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
-    /// - the words of `CityDetail::buy_tile_blocker` (set exactly when a full view sets it,
-    ///   but empty);
+    /// - `CityDetail::buyable_tiles` and `buy_tile_blocker` (the AI never buys tiles).
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
     /// search AI included); `sim_bench` digests and `tools/sim/repin.sh` must not move.
@@ -2864,13 +2862,17 @@ fn city_detail(
     cache.put(c.id, cached);
     let yields = economy::city_yields_for_item(state, c, c.producing, &base, full);
     let claims = crate::rules::cities::claim_candidates_from(state, c, &territory);
-    // The panel, the map and Hard's tile buying (gene `buy_tiles`) read the same list; the
-    // territory walk above is shared with the next claim.
-    let buyable = buyable_tiles(
-        state,
-        c,
-        &crate::rules::cities::buy_candidates_among(c, &claims),
-    );
+    // Only a human's panel and map show prices; the AI never buys tiles, so a decision view
+    // skips the list (the territory walk above is shared with the next claim).
+    let buyable = if full {
+        buyable_tiles(
+            state,
+            c,
+            &crate::rules::cities::buy_candidates_among(c, &claims),
+        )
+    } else {
+        Vec::new()
+    };
     let growth_threshold = economy::growth_threshold(state, c).total;
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;
@@ -3182,11 +3184,7 @@ fn city_detail(
                 })
             })
         } else {
-            // A decision view sets the block exactly when a full view does, without words.
-            (crate::rules::cities::buy_tile_slot_check::<crate::economy::Blocked>(state, c)
-                .is_some()
-                || buyable.is_empty())
-            .then(String::new)
+            None
         },
         buyable_tiles: buyable,
         resistance: c.resistance,
