@@ -38,9 +38,9 @@ describe('barbarians are hostile to the Celts but no threat to them', () => {
 });
 
 describe('alarms and danger marks', () => {
-  it.each(CELTS)('%s: a barbarian beside a city is never a siege alarm (barbarians never strike cities)', async (faction) => {
+  it.each(CELTS)('%s: a barbarian beside a city is a siege alarm only for non-Celts (raiders strike cities)', async (faction, counts) => {
     const { v } = await scene(faction);
-    expect(citiesUnderAttack(v, null)).toEqual([]);
+    expect(citiesUnderAttack(v, null).length > 0).toBe(counts);
   });
 
   it.each(CELTS)('%s: a barbarian only counts in the enemy reach for non-Celts', async (faction, counts) => {

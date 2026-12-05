@@ -1943,12 +1943,13 @@ mod tests {
         // cities at T62 and moves the elimination win to T180.
         // Following a friend sure to clear its tile (rules 98, #892) leaves four cities at T62 and
         // no win on this tape.
+        // Barbarians with goals (rules 99) give four cities at T50 and three at T62, no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 3,
-                "cities_t62": 4,
+                "cities_t50": 4,
+                "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
@@ -1996,13 +1997,14 @@ mod tests {
         // elimination win at T188.
         // A unit bought this turn backing up its garrisoned city (rules 95) leaves the seat 0 VP
         // at T100 and no win.
+        // Barbarians with goals (rules 99) give the seat two VP at T100 and no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 0,
+                "vp_t100": 2,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
