@@ -84,6 +84,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['you paid the breach cost', ev({ type: 'TreatyPayment', player: 0, gold: 30, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
     ['your teammate paid', ev({ type: 'TreatyPayment', player: 1, gold: 60, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
   ],
+  Coalition: [
+    ['a rival joined a coalition against you', ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } }), 'bad'],
+    ['the coalition against you went to War', ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } }), 'bad'],
+    ['you joined a coalition', ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } }), 'neutral'],
+    ['the coalition against you broke up', ev({ type: 'Coalition', target: 0, change: { kind: 'Dissolved' } }), 'neutral'],
+  ],
   AllianceBetrayed: [
     ['a rival betrayed you', ev({ type: 'AllianceBetrayed', betrayal: { by: 2, against: 0, turn: 12, until: 32 } }), 'bad'],
     ['you betrayed them', ev({ type: 'AllianceBetrayed', betrayal: { by: 0, against: 2, turn: 12, until: 32 } }), 'bad'],

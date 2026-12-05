@@ -1,7 +1,7 @@
 import { useGame } from '../store';
 import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, pactAgainst, pactLine, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -78,9 +78,24 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const warTurn = rival.declare && 'action' in rival.declare ? rival.declare.action.effective_turn : null;
   const warStarts = warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`;
   const drop = (team: number, type: 'DeclareWar' | 'ProposeTreaty') => editOrders((list) => list.filter((o) => !(o.type === type && (o.type === 'DeclareWar' ? o.against === team : o.to === team && o.kind === 'Alliance'))));
+  // The coalition pact (rules 93): with nobody to ally with yet, Join the coalition is a pledge, and every member declares
+  // War together once their armies in reach match the leader's. Declaring War alone stays a second button.
+  const pact = pactAgainst(view, rival.team);
+  const member = !!pact?.members.includes(view.team);
+  const pledge = orders.find((o) => o.type === 'Coalition' && o.against === rival.team);
+  const canPledge = !!pact && !member && !pact.join_blocked && !allies.length;
+  const setPledge = (join: boolean | null) => editOrders((list) => [...list.filter((o) => o.type !== 'Coalition'),
+    ...(join === null ? [] : [{ type: 'Coalition' as const, against: rival.team, join }])]);
   return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && <p className="rv-coalition-line muted">{atWar}</p>}
+    {pact && (pact.members.length > 0 || canPledge) && <p className="rv-coalition-line muted" data-testid="coalition-pact">{pactLine(view, pact)}</p>}
+    {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>
+      from next turn
+    </QueuedDiplomacyLine>}
+    {!view.finished && member && !pledge && pact?.launched === undefined && <p className="rv-coalition-line muted">
+      You are in the coalition. <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button>
+    </p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
     {!view.finished && declared && <>
       <QueuedDiplomacyLine name={`War on ${empireTitle(view, rival.team)}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
@@ -91,6 +106,9 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
       </QueuedDiplomacyLine>)}
     </>}
     {!view.finished && !declared && <div className="rv-coalition-actions">
+      {canPledge && !pledge && <button className="btn primary" data-testid="pledge-coalition" title={pactRule(view, pact!)} onClick={() => setPledge(true)}>
+        Join the coalition
+      </button>}
       {canDeclare && <button className="btn" data-testid="join-coalition" title={allies.length ? `Declare War on ${people} and offer an Alliance to ${allies.map((t) => headNameIfMet(view, t)).join(', ')}` : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
         {allies.length ? 'Join the coalition' : `Declare War on ${people}`}
       </button>}

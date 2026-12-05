@@ -334,6 +334,19 @@ pub fn resolve_turn(
     let turn_start: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
     crate::wonders::discover(&mut s, &mut events);
+    // A coalition pact that is due launches now: its members' declarations join their orders.
+    let launched = crate::diplomacy::pact::launch(&mut s, orders, &mut events);
+    let merged: BTreeMap<PlayerId, Vec<Order>>;
+    let orders = if launched.is_empty() {
+        orders
+    } else {
+        let mut all = orders.clone();
+        for (player, extra) in launched {
+            all.entry(player).or_default().extend(extra);
+        }
+        merged = all;
+        &merged
+    };
     let orders = live_orders(&s, orders);
 
     visibility::remember_threats(&mut s);

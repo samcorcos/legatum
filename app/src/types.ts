@@ -859,7 +859,26 @@ export interface WarCall {
   alliance_version: number;
   war_version: number;
 }
+/** Why a coalition launched (core `diplomacy::pact::LaunchReason`). */
+export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
+export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
+/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 93): standing, or open to start. */
+export interface PactView {
+  target: TeamId;
+  members: TeamId[];
+  /** The turn it launched: every member declared War on the target together. */
+  launched?: number;
+  /** The members' armies that can reach the target (full within 8 tiles of one of its cities, none from 16). */
+  strength: number;
+  target_strength: number;
+  /** The coalition launches when `strength` reaches this percent of `target_strength` (two members or more). */
+  launch_percent: number;
+  /** Why your team can't join; omitted when it may, or already belongs. */
+  join_blocked?: string;
+}
 export interface DiplomacyView {
+  /** The coalition against the race leader (rules 93). Omitted when there is none and nobody leads by enough. */
+  pact?: PactView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
@@ -1210,7 +1229,9 @@ export type Order =
   /** Give Gold to a living teammate (core `rules::gifts`): it moves after this turn's purchases, capped at the Gold left then. */
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
-  | { type: 'BuyCity'; city: CityId };
+  | { type: 'BuyCity'; city: CityId }
+  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 93). */
+  | { type: 'Coalition'; against: TeamId; join: boolean };
 
 /**
  * A one-time empire action (core `orders::Action`, serde tag "action"). One order carries them
@@ -1280,6 +1301,8 @@ export type Event =
   | { type: 'TreatyBreached'; treaty_id: number; by: TeamId; with: TeamId; player: PlayerId; cost: number; effective_turn: number }
   | { type: 'TreatyPayment'; player: PlayerId; gold: number; cause: string; treaty_id: number | null; effective_turn: number }
   | { type: 'AllianceBetrayed'; betrayal: Betrayal }
+  /** A coalition changed (core `Event::Coalition`): `team` joined or left, or (no team) it launched or dissolved. */
+  | { type: 'Coalition'; target: TeamId; team?: TeamId; change: PactChange }
   | { type: 'ProposalCreated'; proposal: PeaceProposal }
   | { type: 'ProposalAccepted' | 'ProposalRejected' | 'ProposalWithdrawn' | 'ProposalExpired'; proposal: PeaceProposal; effective_turn: number }
   | { type: 'ProposalInvalidated'; proposal: PeaceProposal; effective_turn: number; reason: string }

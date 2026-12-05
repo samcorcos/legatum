@@ -854,6 +854,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
       });
     }
+    case 'Coalition': {
+      const against = empire(e.target);
+      const involved = e.team === ctx.teamId || e.target === ctx.teamId;
+      const text = e.change.kind === 'Joined' ? `${cap(sideName(e.team!))} joined the coalition against ${against}`
+        : e.change.kind === 'Left' ? `${cap(sideName(e.team!))} left the coalition against ${against}`
+        : e.change.kind === 'Launched' ? `The coalition against ${against} went to War: every member declared War`
+        : `The coalition against ${against} broke up`;
+      const why = e.change.kind === 'Launched' ? {
+        Strength: 'Its members\' armies in reach matched theirs.',
+        Hold: `${cap(against)} started counting down to victory.`,
+        Attacked: `${cap(against)} declared War on a member.`,
+      }[e.change.reason] : null;
+      return diplomacyLine(text, {
+        weight: e.change.kind === 'Launched' || involved ? 2 : 1,
+        details: why ? [why] : [],
+        tone: e.target === ctx.teamId && e.change.kind !== 'Left' && e.change.kind !== 'Dissolved' ? 'bad' : 'neutral',
+      });
+    }
     case 'WarDeclared': {
       const team = (id: number) => ctx.teamName?.(id) ?? `Team ${id}`;
       const r = e.relation;

@@ -191,6 +191,7 @@ impl ViewBuilder {
                 diplomacy: legatum_core::diplomacy::DiplomacyView {
                     replies: Vec::new(),
                     coalition: None,
+                    pact: None,
                     exploration: Default::default(),
                     betrayals: Vec::new(),
                     queued: vec![],
@@ -789,6 +790,13 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert!(!orders.iter().any(|other| matches!(other,
                     Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
                     | Order::BuyItem { city: id, .. } if id == city)));
+            }
+            // Coalition pact (rules 93): only a pledge the view says is open to us.
+            Order::Coalition { against, join } => {
+                let pact = view.diplomacy.pact.as_ref().expect("a coalition to pledge to");
+                assert!(pact.target == *against);
+                let member = pact.members.contains(&view.team);
+                assert!(if *join { !member && pact.join_blocked.is_none() } else { member });
             }
             Order::BreakTreaty { .. }
             | Order::DeclareWar { .. }

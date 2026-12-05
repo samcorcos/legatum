@@ -1,0 +1,617 @@
+//! The coalition pact (rules 93): empires pledge to fight the race leader together.
+//!
+//! A pact is single-purpose and scoped to one target: the team the race panel names (one close
+//! to winning, or the race leader once it leads the next team by `PACT_LEAD` VP). Joining costs
+//! nothing and is not an Alliance: members owe each other nothing else and pay no upkeep.
+//!
+//! The pact launches at the start of a turn's resolution, and every member at Peace with the
+//! target declares War on it in that turn (`launch_orders`, through the ordinary declaration
+//! rules), when any of these holds:
+//! - the members' reach-weighted armies add up to at least `LAUNCH_PERCENT` of the target's
+//!   (two members or more);
+//! - the target is holding its victory target (counting down to winning);
+//! - the target declared War on a member.
+//!
+//! After the launch a member that is not at War with the target at the end of a turn (it signed
+//! a separate Peace, or a truce stopped its declaration) leaves the pact. A later joiner declares
+//! at the start of the next turn. The pact dissolves when the target is no longer the race
+//! panel's target (its lead is gone), when it is eliminated, or when no member is left.
+use super::*;
+
+/// The lead, in VP on a 10-VP race, at which the race leader becomes a coalition target. The
+/// same line as the race panel's "Join the coalition" strip (`app/src/rivalWin.ts`).
+pub const PACT_LEAD: u32 = 3;
+/// The members' reach-weighted army, as a percent of the target's, at which the pact launches.
+pub const LAUNCH_PERCENT: i32 = 100;
+/// A member's army counts in full when one of its cities is this close to one of the target's.
+pub const FULL_REACH: i32 = 8;
+/// ... and not at all from this distance on (linear in between).
+pub const NO_REACH: i32 = 16;
+
+/// A coalition pact against `target` (saved in `DiplomacyState::pact`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoalitionPact {
+    pub target: TeamId,
+    /// Member teams and the turn each joined (the boundary its pledge took effect).
+    pub members: BTreeMap<TeamId, u32>,
+    pub formed_turn: u32,
+    /// The turn the pact launched, if it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launched: Option<u32>,
+}
+
+/// Why a pact launched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LaunchReason {
+    /// The members' reach-weighted armies reached `LAUNCH_PERCENT` of the target's.
+    Strength,
+    /// The target is holding its victory target.
+    Hold,
+    /// The target declared War on a member.
+    Attacked,
+}
+
+/// What changed in a pact (`Event::Coalition`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum PactChange {
+    Joined,
+    Left,
+    Launched { reason: LaunchReason },
+    Dissolved,
+}
+
+/// The public pact facts a view shows, plus whether the viewer's team may join or leave.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PactView {
+    pub target: TeamId,
+    pub members: Vec<TeamId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launched: Option<u32>,
+    /// The members' reach-weighted army (`strength`).
+    pub strength: i32,
+    /// The target's army.
+    pub target_strength: i32,
+    pub launch_percent: i32,
+    /// Why the viewer's team can't join (`None` when it may, or is a member).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join_blocked: Option<String>,
+}
+
+/// The race panel's coalition target: the team closest to winning among those within
+/// `scoring::NEAR_VICTORY_VP` of their target (or holding it), else the race leader once it
+/// leads the next living team by `PACT_LEAD` VP, counted on a 10-VP race. Ties have none.
+pub fn pact_target(state: &GameState) -> Option<TeamId> {
+    let teams: Vec<(TeamId, u32, u32)> = state
+        .teams()
+        .into_iter()
+        .filter(|t| state.team_alive(*t))
+        .map(|t| {
+            (
+                t,
+                crate::scoring::team_vp(state, t),
+                crate::scoring::team_target(state, t).max(1),
+            )
+        })
+        .collect();
+    let near = teams
+        .iter()
+        .filter(|(t, vp, goal)| {
+            state.vp_holds.contains_key(t)
+                || vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= *goal
+        })
+        .max_by_key(|(t, vp, _)| (*vp, std::cmp::Reverse(*t)));
+    if let Some((t, _, _)) = near {
+        return Some(*t);
+    }
+    // Scores in hundredths of a VP on a 10-VP race: targets are 10 per seat, so exact.
+    let mut scored: Vec<(u32, TeamId)> = teams
+        .iter()
+        .map(|(t, vp, goal)| (1000 * vp / goal, *t))
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    match scored.as_slice() {
+        [(lead, team), (next, _), ..] if (lead - next) / 100 >= PACT_LEAD => Some(*team),
+        _ => None,
+    }
+}
+
+/// How much of `helper`'s army can reach `enemy`: 100 when one of its cities is within
+/// `FULL_REACH` tiles of one of `enemy`'s, falling to 0 at `NO_REACH`.
+pub fn reach_percent(state: &GameState, helper: TeamId, enemy: TeamId) -> i32 {
+    let of = |team: TeamId| -> Vec<crate::hex::Hex> {
+        state
+            .cities
+            .values()
+            .filter(|c| state.team_of(c.owner) == team)
+            .map(|c| c.pos)
+            .collect()
+    };
+    let theirs = of(enemy);
+    let distance = of(helper)
+        .iter()
+        .flat_map(|a| theirs.iter().map(move |b| a.distance(*b)))
+        .min();
+    match distance {
+        Some(d) if d <= FULL_REACH => 100,
+        Some(d) if d < NO_REACH => 100 * (NO_REACH - d) / (NO_REACH - FULL_REACH),
+        _ => 0,
+    }
+}
+
+/// A team's public army (`scoring::army_strength` over its members).
+pub fn team_army(state: &GameState, team: TeamId) -> i32 {
+    state
+        .team_members(team)
+        .into_iter()
+        .filter(|p| state.player(*p).alive)
+        .map(|p| crate::scoring::army_strength(state, p))
+        .fold(0, i32::saturating_add)
+}
+
+/// The members' reach-weighted army against the pact's target.
+pub fn strength(state: &GameState, pact: &CoalitionPact) -> i32 {
+    pact.members
+        .keys()
+        .map(|m| team_army(state, *m) * reach_percent(state, *m, pact.target) / 100)
+        .fold(0, i32::saturating_add)
+}
+
+/// Whether `pact` launches now, and why.
+pub fn launch_due(state: &GameState, d: &DiplomacyState, pact: &CoalitionPact) -> Option<LaunchReason> {
+    if pact.launched.is_some() || pact.members.is_empty() {
+        return None;
+    }
+    let attacked = pact.members.keys().any(|m| {
+        d.relation(*m, pact.target)
+            .is_some_and(|r| r.state == RelationState::War && defender_in(r, *m))
+    });
+    if attacked {
+        Some(LaunchReason::Attacked)
+    } else if state.vp_holds.contains_key(&pact.target) {
+        Some(LaunchReason::Hold)
+    } else if pact.members.len() >= 2
+        && i64::from(strength(state, pact)) * 100
+            >= i64::from(team_army(state, pact.target)) * i64::from(LAUNCH_PERCENT)
+    {
+        Some(LaunchReason::Strength)
+    } else {
+        None
+    }
+}
+
+/// Start of resolution: launch a pact that is due, and declare War for every member at Peace
+/// with the target (a launched pact's later joiners too). Each declaration is one of the
+/// member's first living player's orders, added after its own, and must pass the ordinary
+/// checks (a truce or an Alliance stops it). A team whose own orders already name the target
+/// keeps them instead. Returns the orders to add.
+pub fn launch(
+    state: &mut GameState,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, Vec<Order>> {
+    let mut out: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+    if state.finished {
+        return out;
+    }
+    let Some(d) = state.diplomacy.as_ref() else {
+        return out;
+    };
+    let Some(pact) = d.pact.clone() else {
+        return out;
+    };
+    let reason = launch_due(state, d, &pact);
+    if pact.launched.is_none() && reason.is_none() {
+        return out;
+    }
+    for &member in pact.members.keys() {
+        let names_target = |o: &Order| {
+            is_diplomatic(o)
+                && other_team(state, member, o).is_ok_and(|t| t == pact.target)
+        };
+        if d.at_war(member, pact.target)
+            || state.team_members(member).iter().any(|p| {
+                orders
+                    .get(p)
+                    .is_some_and(|os| os.iter().any(names_target))
+            })
+        {
+            continue;
+        }
+        let Some(player) = state
+            .team_members(member)
+            .into_iter()
+            .find(|p| state.player(*p).alive)
+        else {
+            continue;
+        };
+        let order = Order::DeclareWar {
+            against: pact.target,
+            breach: false,
+        };
+        if check_order(state, player, &order).is_ok() {
+            out.entry(player).or_default().push(order);
+        }
+    }
+    if let Some(reason) = reason {
+        let turn = state.turn;
+        if let Some(p) = state.diplomacy.as_mut().and_then(|d| d.pact.as_mut()) {
+            p.launched = Some(turn);
+        }
+        events.push(Event::Coalition {
+            target: pact.target,
+            team: None,
+            change: PactChange::Launched { reason },
+        });
+    }
+    out
+}
+
+/// Why `player`'s team can't pledge to (`join`) or leave the pact against `against`.
+pub fn check_pledge(state: &GameState, player: PlayerId, against: TeamId, join: bool) -> Result<(), String> {
+    let d = state
+        .diplomacy
+        .as_ref()
+        .ok_or("Legacy game: permanent war")?;
+    let team = state.team_of(player);
+    let member = d
+        .pact
+        .as_ref()
+        .is_some_and(|p| p.target == against && p.members.contains_key(&team));
+    if !join {
+        return if member {
+            Ok(())
+        } else {
+            Err("You are not in a coalition against this empire".into())
+        };
+    }
+    if member {
+        return Err("You are already in this coalition".into());
+    }
+    if against == team || !state.team_alive(against) {
+        return Err("No such rival".into());
+    }
+    if pact_target(state) != Some(against) {
+        return Err(format!(
+            "A coalition forms only against the race leader once it leads by {PACT_LEAD} VP, or an empire close to winning"
+        ));
+    }
+    if !d.met(team, against) {
+        return Err(NOT_MET.into());
+    }
+    if d.relation(team, against)
+        .is_some_and(|r| r.state == RelationState::Alliance)
+    {
+        return Err(format!(
+            "You are allied with {}",
+            crate::scoring::team_label(state, against)
+        ));
+    }
+    Ok(())
+}
+
+/// The turn boundary, after every other diplomatic order: drop members of a launched pact that
+/// are not at War with the target, apply this turn's pledges (leaving first), then dissolve a
+/// pact whose target is no longer the race panel's target, is gone, or has no members.
+pub(crate) fn resolve(
+    before: &GameState,
+    d: &mut DiplomacyState,
+    after: &GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
+    events: &mut Vec<Event>,
+) {
+    let effective_turn = before.turn + 1;
+    if let Some(pact) = d.pact.as_mut().filter(|p| p.launched.is_some()) {
+        let target = pact.target;
+        let gone: Vec<TeamId> = pact
+            .members
+            .iter()
+            .filter(|(m, joined)| **joined <= before.turn && !d_at_war(&d.relations, **m, target))
+            .map(|(m, _)| *m)
+            .collect();
+        for m in gone {
+            pact.members.remove(&m);
+            events.push(Event::Coalition {
+                target,
+                team: Some(m),
+                change: PactChange::Left,
+            });
+        }
+    }
+    let mut pledges: Vec<(PlayerId, TeamId, bool)> = Vec::new();
+    for (&player, os) in orders {
+        for o in os.iter() {
+            if let Order::Coalition { against, join } = o
+                && !pledges.iter().any(|(p, _, _)| before.team_of(*p) == before.team_of(player))
+            {
+                pledges.push((player, *against, *join));
+            }
+        }
+    }
+    // Leaving first, so a pledge against a new target replaces the old pact cleanly.
+    pledges.sort_by_key(|(p, _, join)| (*join, *p));
+    for (player, against, join) in pledges {
+        let team = before.team_of(player);
+        let result = check_pledge(before, player, against, join).and_then(|()| {
+            if !after.team_alive(team) || !after.team_alive(against) {
+                Err("A team was eliminated before the coalition changed".into())
+            } else if join
+                && d.relation(team, against)
+                    .is_some_and(|r| r.state == RelationState::Alliance)
+            {
+                Err(format!(
+                    "You are allied with {}",
+                    crate::scoring::team_label(after, against)
+                ))
+            } else {
+                Ok(())
+            }
+        });
+        if let Err(reason) = result {
+            events.push(Event::OrderFailed { player, reason });
+            continue;
+        }
+        if join {
+            let pact = d.pact.get_or_insert_with(|| CoalitionPact {
+                target: against,
+                members: BTreeMap::new(),
+                formed_turn: effective_turn,
+                launched: None,
+            });
+            if pact.target != against {
+                // The old pact's target is no longer the race panel's (`check_pledge`).
+                events.push(Event::Coalition {
+                    target: pact.target,
+                    team: None,
+                    change: PactChange::Dissolved,
+                });
+                *pact = CoalitionPact {
+                    target: against,
+                    members: BTreeMap::new(),
+                    formed_turn: effective_turn,
+                    launched: None,
+                };
+            }
+            pact.members.insert(team, effective_turn);
+        } else if let Some(pact) = d.pact.as_mut() {
+            pact.members.remove(&team);
+        }
+        events.push(Event::Coalition {
+            target: against,
+            team: Some(team),
+            change: if join { PactChange::Joined } else { PactChange::Left },
+        });
+    }
+    if let Some(pact) = d.pact.as_mut() {
+        pact.members.retain(|m, _| after.team_alive(*m));
+    }
+    let dissolve = d.pact.as_ref().is_some_and(|p| {
+        p.members.is_empty() || !after.team_alive(p.target) || pact_target(after) != Some(p.target)
+    });
+    if dissolve {
+        let pact = d.pact.take().expect("checked above");
+        events.push(Event::Coalition {
+            target: pact.target,
+            team: None,
+            change: PactChange::Dissolved,
+        });
+    }
+}
+
+fn d_at_war(relations: &[Relation], a: TeamId, b: TeamId) -> bool {
+    relations
+        .iter()
+        .any(|r| r.between(a, b) && r.state == RelationState::War)
+}
+
+/// The pact a view shows: the standing pact, or an empty one against the race panel's target
+/// that the viewer may start. `None` when there is neither.
+pub fn view(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Option<PactView> {
+    let team = state.team_of(me);
+    let pact = d.pact.clone().or_else(|| {
+        pact_target(state).map(|target| CoalitionPact {
+            target,
+            members: BTreeMap::new(),
+            formed_turn: state.turn,
+            launched: None,
+        })
+    })?;
+    let join_blocked = if pact.members.contains_key(&team) {
+        None
+    } else {
+        check_pledge(state, me, pact.target, true).err()
+    };
+    Some(PactView {
+        target: pact.target,
+        members: pact.members.keys().copied().collect(),
+        launched: pact.launched,
+        strength: strength(state, &pact),
+        target_strength: team_army(state, pact.target),
+        launch_percent: LAUNCH_PERCENT,
+        join_blocked,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Faction, Hex, Terrain, UnitKind,
+        game::{blank_game, spawn_unit},
+        rules::cities::found_city,
+        state::{GameSetup, Map},
+    };
+
+    const LEADER: PlayerId = PlayerId(0);
+    const A: PlayerId = PlayerId(1);
+    const B: PlayerId = PlayerId(2);
+
+    /// Three empires in a row, eight tiles apart; the leader's faction goal puts it 3 VP ahead
+    /// on a 10-VP race (2 of a 6-VP target).
+    fn race() -> GameState {
+        let mut setup = GameSetup::all_ai(7);
+        setup.rule_experiments.vp_target = Some(6);
+        setup.players.truncate(3);
+        for p in &mut setup.players {
+            p.faction = Faction::Byzantium;
+        }
+        let mut state = blank_game(&setup, Map::new(40, 12, Terrain::Grassland));
+        for (owner, x) in [(LEADER, 12), (A, 4), (B, 20)] {
+            let unit = spawn_unit(&mut state, owner, UnitKind::Settler, Hex::from_offset(x, 5));
+            found_city(&mut state, unit, &mut Vec::new()).unwrap();
+        }
+        give_vp(&mut state, LEADER, 2);
+        let teams = state.teams();
+        state.diplomacy.as_mut().unwrap().meet_all(&teams);
+        state
+    }
+
+    /// VP that stays put: sacked capitals score 1 each for the rest of the game.
+    fn give_vp(state: &mut GameState, p: PlayerId, n: u32) {
+        for i in 0..n {
+            let id = crate::CityId(900 + 10 * u32::from(p.0) + i);
+            state.player_mut(p).capitals_sacked.push((id, "Sacked".into()));
+        }
+    }
+
+    fn team(p: PlayerId) -> TeamId {
+        TeamId(p.0)
+    }
+
+    fn turn(state: &GameState, orders: &[(PlayerId, Order)]) -> (GameState, Vec<Event>) {
+        let mut map: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+        for (p, o) in orders {
+            map.entry(*p).or_default().push(o.clone());
+        }
+        crate::resolve_turn(state, &map)
+    }
+
+    fn join(p: PlayerId) -> (PlayerId, Order) {
+        (
+            p,
+            Order::Coalition {
+                against: team(LEADER),
+                join: true,
+            },
+        )
+    }
+
+    fn army(state: &mut GameState, owner: PlayerId, x: i32, n: usize) {
+        for i in 0..n {
+            spawn_unit(state, owner, UnitKind::Spearman, Hex::from_offset(x, i as i32));
+        }
+    }
+
+    #[test]
+    fn the_leader_three_vp_ahead_is_the_target_and_a_tie_has_none() {
+        let mut state = race();
+        assert_eq!(crate::scoring::team_vp(&state, team(LEADER)), 2);
+        assert_eq!(pact_target(&state), Some(team(LEADER)));
+        give_vp(&mut state, A, 2);
+        assert_eq!(pact_target(&state), None, "a tie is a race, not a lead");
+        // Close to winning is a target whatever the others hold; a tie there goes to the first
+        // team, as on the race panel.
+        state.setup.rule_experiments.vp_target = Some(4);
+        assert_eq!(pact_target(&state), Some(team(LEADER)));
+        give_vp(&mut state, B, 3);
+        assert_eq!(pact_target(&state), Some(team(B)));
+    }
+
+    #[test]
+    fn pledges_form_a_pact_and_the_view_shows_it() {
+        let state = race();
+        let v = crate::view::player_view(&state, A);
+        let p = v.diplomacy.pact.clone().expect("an open pact against the leader");
+        assert_eq!((p.target, p.members.len(), p.join_blocked), (team(LEADER), 0, None));
+        let mine = crate::view::player_view(&state, LEADER).diplomacy.pact.clone().unwrap();
+        assert!(mine.join_blocked.is_some(), "the target can't join against itself");
+        assert!(!crate::validate_orders(&state, LEADER, &[join(LEADER).1]).is_empty());
+        let (next, events) = turn(&state, &[join(A)]);
+        let pact = next.diplomacy.as_ref().unwrap().pact.clone().unwrap();
+        assert_eq!(pact.members.keys().copied().collect::<Vec<_>>(), vec![team(A)]);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Coalition { team: Some(t), change: PactChange::Joined, .. } if *t == team(A)
+        )));
+        // One member never launches on strength alone, and nobody is at war.
+        let (next, _) = turn(&next, &[]);
+        assert!(!next.diplomacy.as_ref().unwrap().at_war(team(A), team(LEADER)));
+        // Leaving the last seat dissolves it.
+        let leave = Order::Coalition {
+            against: team(LEADER),
+            join: false,
+        };
+        let (next, events) = turn(&next, &[(A, leave)]);
+        assert!(next.diplomacy.as_ref().unwrap().pact.is_none());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Coalition { change: PactChange::Dissolved, .. }
+        )));
+    }
+
+    #[test]
+    fn members_strong_enough_together_declare_war_in_the_same_turn() {
+        let mut state = race();
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        // Armies as they stand when the next turn resolves (a turn can disband or move units).
+        army(&mut next, LEADER, 13, 4);
+        army(&mut next, A, 4, 2);
+        army(&mut next, B, 20, 1);
+        let d = next.diplomacy.as_ref().unwrap();
+        let pact = d.pact.as_ref().unwrap();
+        assert_eq!(pact.members.len(), 2);
+        assert!(strength(&next, pact) < team_army(&next, team(LEADER)));
+        assert!(launch_due(&next, d, pact).is_none(), "short of the leader's army");
+        let mut stronger = next.clone();
+        army(&mut stronger, B, 21, 3);
+        let d = stronger.diplomacy.as_ref().unwrap();
+        assert_eq!(
+            launch_due(&stronger, d, d.pact.as_ref().unwrap()),
+            Some(LaunchReason::Strength)
+        );
+        let (after, events) = turn(&stronger, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)) && d.at_war(team(B), team(LEADER)));
+        assert!(d.pact.as_ref().unwrap().launched.is_some());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Coalition { change: PactChange::Launched { reason: LaunchReason::Strength }, .. }
+        )));
+        // The war goes on, and the pact holds while the lead does.
+        let (later, _) = turn(&after, &[]);
+        assert_eq!(later.diplomacy.as_ref().unwrap().pact.as_ref().unwrap().members.len(), 2);
+    }
+
+    #[test]
+    fn a_far_army_does_not_count_and_a_hold_launches_anyway() {
+        let mut state = race();
+        army(&mut state, LEADER, 12, 1);
+        army(&mut state, A, 4, 3);
+        assert_eq!(reach_percent(&state, team(A), team(LEADER)), 100);
+        assert_eq!(reach_percent(&state, team(A), team(B)), 0, "16 tiles away: none");
+        assert_eq!(reach_percent(&state, team(B), team(LEADER)), 100);
+        let (next, _) = turn(&state, &[join(A)]);
+        let mut holding = next.clone();
+        holding.vp_holds.insert(team(LEADER), 1);
+        let d = holding.diplomacy.as_ref().unwrap();
+        assert_eq!(
+            launch_due(&holding, d, d.pact.as_ref().unwrap()),
+            Some(LaunchReason::Hold)
+        );
+    }
+
+    #[test]
+    fn the_pact_dissolves_when_the_lead_is_gone_and_old_saves_are_unchanged() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A)]);
+        give_vp(&mut next, B, 2);
+        let (after, events) = turn(&next, &[]);
+        assert!(after.diplomacy.as_ref().unwrap().pact.is_none());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Coalition { change: PactChange::Dissolved, .. }
+        )));
+        let json = serde_json::to_string(after.diplomacy.as_ref().unwrap()).unwrap();
+        assert!(!json.contains("\"pact\""), "no pact, no field: older saves hash the same");
+    }
+}

@@ -57,7 +57,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';
     case 'PeaceEstablished': case 'TreatyActivated': return 'treaty-peace';
-    case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': return 'ui-alert';
+    case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': case 'Coalition': return 'ui-alert';
     case 'ProposalCreated': case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired': case 'ProposalInvalidated':
       return 'treaty-offer';
     case 'PlayerEliminated': return 'ui-cross';

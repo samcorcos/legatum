@@ -3,7 +3,7 @@
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
 import { headNameIfMet, isTeamAlive, unmetTeam } from './empires';
 import { relationWith, warDeclaration } from './diplomacy';
-import type { DiplomaticAction, PlayerView, TeamId } from './types';
+import type { DiplomaticAction, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
 export const NEAR_VP = 2;
@@ -101,4 +101,28 @@ export function rivalLine(view: PlayerView, r: RivalWin): string {
 /** "At war with them: you, the Celts." (null when nobody is). */
 export function atWarLine(view: PlayerView, r: RivalWin): string | null {
   return r.atWar.length ? `At war with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
+}
+
+/** The coalition against `team` (core `DiplomacyView::pact`, rules 93), or null when there is none to show. */
+export function pactAgainst(view: PlayerView, team: TeamId): PactView | null {
+  const pact = view.diplomacy?.pact;
+  return pact && pact.target === team ? pact : null;
+}
+
+/**
+ * The coalition's facts in one line: "Coalition: you, the Celts. Armies in reach: 820 of 1,160." / "The coalition is at War
+ * with them: you, the Celts." / "No coalition yet." The rule itself is on the Join button and in the Guide.
+ */
+export function pactLine(view: PlayerView, pact: PactView): string {
+  const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
+  if (pact.launched !== undefined) return `The coalition is at War with them: ${names}.`;
+  if (!pact.members.length) return 'No coalition yet.';
+  const need = Math.ceil((pact.target_strength * pact.launch_percent) / 100);
+  return `Coalition: ${names}. Armies in reach: ${pact.strength.toLocaleString('en-US')} of ${need.toLocaleString('en-US')}.`;
+}
+
+/** What joining promises, for the Join button's title. */
+export function pactRule(view: PlayerView, pact: PactView): string {
+  const people = headNameIfMet(view, pact.target);
+  return `Pledge to fight ${people} together. When the members' armies in reach match theirs, or they start counting down to victory, every member declares War on them in the same turn.`;
 }
