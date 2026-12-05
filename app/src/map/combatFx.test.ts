@@ -105,6 +105,21 @@ describe('combat plan', () => {
     expect(plan.shots[0].atCity).toBe(true);
   });
 
+  it('carries looted Gold from the city out to the raider after the blow that broke in', () => {
+    const events = [
+      battle({ attacker: 30, attacker_owner: 255, attacker_at: { q: 5, r: 4 }, ranged: false, defender: { kind: 'City', city: 1, owner: 2 }, at: { q: 6, r: 4 } }),
+      { type: 'CityLooted', city: 1, owner: 2, at: { q: 6, r: 4 }, gold: 40, population_lost: 1 } as Event,
+    ];
+    const plan = buildCombatPlan(events, before, before)!;
+    expect(plan.loots).toHaveLength(1);
+    expect(plan.loots[0]).toMatchObject({ city: 1, at: world({ q: 6, r: 4 }), to: world({ q: 5, r: 4 }), gold: 40 });
+    expect(plan.loots[0].t).toBeGreaterThan(plan.clashes[0].t);
+    expect(plan.total).toBeGreaterThan(plan.loots[0].t + 1000);
+    // A loot seen without its battle still plays, from the city toward one side.
+    const alone = buildCombatPlan([events[1]], before, before)!;
+    expect(alone.loots).toHaveLength(1);
+  });
+
   it('marks an ordered raze for the map label', () => {
     const event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 6, r: 4 }, ordered: true } as Event;
     const plan = buildCombatPlan([event], before, before)!;

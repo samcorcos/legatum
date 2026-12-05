@@ -67,9 +67,9 @@ describe('VP v2 moments', () => {
     const after = withV2(view, { era: 2, scored: [2] });
     after.eras = after.eras!.filter((e) => e.era === 2);
     after.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } }];
-    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city', vp: 1, how: 'Captured a city through its Walls' }], 0, view, state)[0];
-    expect(score(after).details).toEqual(['Breach. You captured a city with Walls.']);
-    expect(score(after).vp).toMatchObject({ name: 'Breach', how: 'Classical Age card. You captured a city with Walls.' });
+    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city', vp: 1, how: 'Captured a city through the Walls' }], 0, view, state)[0];
+    expect(score(after).details).toEqual(['Breach. You captured a city through the Walls.']);
+    expect(score(after).vp).toMatchObject({ name: 'Breach', how: 'Classical Age card. You captured a city through the Walls.' });
     const more = structuredClone(after);
     more.eras = [...more.eras!, { ...structuredClone(more.eras![0]), era: 3, name: 'Medieval', scored_by: [] }];
     expect(score(more).details?.[1]).toBe('1 of 2 Age cards paid');
@@ -330,6 +330,42 @@ it('a sacked city gives the raider a report-backed card and the victim a sober l
   thirdAfter.players.push(thirdParty);
   thirdAfter.team = thirdParty.team;
   expect(momentsForTurn([event], thirdParty.id, view, thirdAfter)).toEqual([]);
+});
+
+describe('barbarian raids on your cities', () => {
+  const BARB = 255;
+  it('a looted capital gives its owner a loss card, after the raid film', () => {
+    const city = view.cities.find((c) => c.owner === 0 && c.is_capital)!;
+    const event: Event = { type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 60, population_lost: 1 };
+    const [film, card] = momentsForTurn([event], 0, view, view);
+    expect(film).toMatchObject({ raid: true, owner: 0, eventIndex: 0 });
+    expect(card).toMatchObject({ tier: 'major', title: city.name, kicker: 'Looted by Barbarians', effect: 'Lost 60 Gold and 1 population', loss: true,
+      deltas: [{ counter: 'gold', amount: -60 }] });
+    expect(card.details).toEqual(['Barbarians leave it alone for 20 turns.']);
+    // The film stays ahead of its card however the turn is planned.
+    expect(planMoments([card, film]).shown.map((m) => !!m.raid)).toEqual([false, true]);
+    expect(planMoments(momentsForTurn([event], 0, view, view)).shown.map((m) => !!m.raid)).toEqual([true, false]);
+  });
+
+  it('a burned city names the Barbarians, and one film covers every raid in the turn', () => {
+    const [a, b] = view.cities.filter((c) => c.owner === 0);
+    const burn = (c: typeof a): Event => ({ type: 'CityRazed', city: c.id, from: 0, by: BARB, at: c.pos, sack_gold: 30 });
+    const events = [burn(a), ...(b ? [burn(b)] : []), { type: 'CityLooted', city: a.id, owner: 0, at: a.pos, gold: 0, population_lost: 0 } as Event];
+    const cards = momentsForTurn(events, 0, view, view);
+    expect(cards.filter((m) => m.raid)).toHaveLength(1);
+    expect(cards.find((m) => !m.raid)).toMatchObject({ kicker: 'A city is lost', effect: 'Burned by Barbarians' });
+  });
+
+  it('no film for a teammate\'s city, a rival\'s city or a sack by an empire', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    expect(momentsForTurn([{ type: 'CityLooted', city: 99, owner: rival.id, at: city.pos, gold: 10, population_lost: 0 }], 0, view, view)).toEqual([]);
+    const sacked = momentsForTurn([{ type: 'CityRazed', city: city.id, from: 0, by: rival.id, at: city.pos }], 0, view, view);
+    expect(sacked.some((m) => m.raid)).toBe(false);
+    const ally = structuredClone(view);
+    ally.players.push({ ...ally.players.find((p) => p.id === 0)!, id: 7, name: 'Teammate' });
+    expect(momentsForTurn([{ type: 'CityLooted', city: city.id, owner: 7, at: city.pos, gold: 10, population_lost: 0 }], 0, ally, ally).some((m) => m.raid)).toBe(false);
+  });
 });
 
 it('an ordered raze is named as razing, not a fresh loss for the former owner', () => {

@@ -976,8 +976,8 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
             };
             if captures(state, p, era, card) >= u32::from(cities) {
                 let how = match (card, cities) {
-                    (Objective::Breach, 1) => "Captured a city through its Walls".to_string(),
-                    (Objective::Breach, n) => format!("Captured {n} cities through their Walls"),
+                    (Objective::Breach, 1) => "Captured a city through the Walls".to_string(),
+                    (Objective::Breach, n) => format!("Captured {n} cities through the Walls"),
                     (_, 1) => "Captured a city from a leading rival".to_string(),
                     (_, n) => format!("Captured {n} cities from leading rivals"),
                 };

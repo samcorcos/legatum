@@ -75,6 +75,8 @@ export interface FxClash {
 
 export interface FxDeath { unit: UnitView; t: number; seed: number }
 export interface FxCapture { city: number; at: Pt; t: number; owner: number; razed: boolean; orderedRaze: boolean }
+/** Barbarians loot a capital (core `barbarians::loot_city`): Gold carried from the city out to the raider. */
+export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number; seed: number }
 /**
  * One continuous glide along a path: a unit's steps in consecutive rounds run together as one smooth move (eased only
  * at its ends), so a 3-hex charge is one charge, not three hops. Its rounds keep their timing (the middle runs at an
@@ -92,6 +94,7 @@ export interface CombatPlan {
   clashes: FxClash[];
   deaths: FxDeath[];
   captures: FxCapture[];
+  loots: FxLoot[];
   /** Visible Walls damage and the impact that breached the ring. */
   wallBars: Map<number, { max: number }>;
   breaches: { city: number; at: Pt; t: number }[];
@@ -117,6 +120,8 @@ const MOVE_BUDGET_MS = 1400;
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
 export const CAPTURE_MS = 1300;
+/** How long the looted Gold takes to reach the raider. */
+export const LOOT_MS = 1500;
 const TAIL_MS = 500;
 
 const key = (h: Hex) => `${h.q},${h.r}`;
@@ -155,7 +160,7 @@ export function cityShotKind(era: number): ShotKind {
  * `before` is the viewer's view from before the turn (for shooters and units that died), `after` the new one.
  */
 export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
-  if (!events.some((e) => e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityCaptured' || e.type === 'CityRazed')) return null;
+  if (!events.some((e) => e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityCaptured' || e.type === 'CityRazed' || e.type === 'CityLooted')) return null;
   const unitOf = (id: number | null): UnitView | null => id == null ? null
     : after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id) ?? null;
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id) ?? null;
@@ -331,9 +336,26 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       razed: e.type === 'CityRazed', orderedRaze: e.type === 'CityRazed' && !!e.ordered });
   }
 
+  // Loot: after the blow that broke into the city, its Gold goes out to the raider, which stays where it attacked from.
+  const loots: FxLoot[] = [];
+  events.forEach((e, i) => {
+    if (e.type !== 'CityLooted') return;
+    let blow = -1;
+    for (let j = i - 1; j >= 0; j--) {
+      const b = events[j];
+      if (b.type === 'Battle' && b.defender.kind === 'City' && b.defender.city === e.city) { blow = j; break; }
+    }
+    const b = blow >= 0 ? events[blow] : null;
+    const raider = b?.type === 'Battle' ? b.attacker_at ?? unitOf(attackerUnit(b.attacker))?.pos ?? null : null;
+    const at = world(e.at);
+    const t = (blow >= 0 ? impact.get(blow) : undefined) ?? Math.max(volley, endMoves);
+    loots.push({ city: e.city, at, to: raider ? world(raider) : { x: at.x + HEX_SIZE * 1.4, y: at.y + HEX_SIZE * 0.4 }, t: t + 160, gold: e.gold, seed: 11 + i * 19 });
+    firstAt(e.at, t + 160);
+  });
+
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...breaches.map((b) => b.t + 900)];
-  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900)];
+  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
