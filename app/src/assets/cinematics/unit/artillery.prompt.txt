@@ -1,0 +1,12 @@
+Artillery introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a mid-twentieth-century 105mm field howitzer on a quiet training position. Olive-drab steel gun with a long plain tube without muzzle brake, hydraulic recoil cylinder, flat angular breech shield, two large pneumatic rubber tires on pressed-steel disc wheels and two spread box trails planted on earth. One adult crewman in plain olive fatigues and steel helmet checks the side of the breech and steps away, while a second holds position near the trail. A restrained lateral camera reveals the entire modern rubber-tired gun and crew, no firing or loading. Stable rigid barrel, recoil assembly, wheels and split trails, coherent hands and feet. Refined painterly cinematic realism, matte olive metal, tan dust and soft daylight. Entire gun completely unmarked: no stars, crosses, flags, numbers, stencils, words, logos or national insignia. No wooden wheels, fantasy or modern electronics. Audio: boots on earth, faint metal contact and breeze only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s/6.5s show two stable crew, side check then step away. Rigid tube/recoil assembly, rubber wheels, shield and split trails remain grounded; plausible hand contact, no firing/loading. Plain olive gun lacks definite markings. Clear technology distinction from older wooden-wheel guns. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i artillery-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-artillery.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

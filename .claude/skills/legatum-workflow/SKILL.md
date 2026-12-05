@@ -11,6 +11,8 @@ Current rules only, one line each with the date and who. Detail, the user's full
 
 ## Source of truth, merging and gates
 
+- Repository heartbeat means the full multi-agent queue in `docs/ops/multi-agent.md`, not a separate schedule restricted to the current ticket or chat topic (user, 2026-11-29). Inspect and resume the existing repository schedule; preserve its cadence.
+
 - Avoid review churn (user, 2026-11-28): unrelated master merges must not reset reviewed PRs or the human inbox. Inspect incoming changes and relevant dependencies; do not synchronize a branch merely because master moved or native Merge Queue is unavailable. Integrate only for conflicts, concrete interaction concerns or enforced protection. If the head changes, review the delta with reusable evidence and retain exact-head CI/verdict requirements. A simple auto-updater queue repeats the problem; any future queue should validate a temporary combined candidate without rewriting the reviewed branch (see #414 and multi-agent guardrail 4).
 
 - Issue decisions (user, 2026-11-28): apply the actionable `needs-human` inbox to issues too. Evaluate first against code, rules and settled design; summarize the proposal and give an attributed implement/reject/revise/defer recommendation with reasons, uncertainty and the exact human decision. `needs-review` remains agent routing. Resolve independently when authorized; after human feedback, record the reasoning in the matching skill/design log and route or close the issue. Recommendations make agent judgment visible and improve future decisions.

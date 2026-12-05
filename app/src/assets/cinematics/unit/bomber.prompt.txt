@@ -1,0 +1,12 @@
+Bomber introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a completely unmarked mid-twentieth-century twin-engine medium bomber flying steadily above clouds. Olive-drab high wings, two piston engine nacelles with spinning propellers, long silver-olive fuselage, glazed rounded nose, twin vertical tail fins, closed bomb bay and retracted landing gear. Plain surfaces throughout: no stars, roundels, crosses, stripes, numbers, letters, nose art, flags or insignia anywhere. Wide aerial three-quarter side tracking shot shows the whole aircraft crossing sunlit cloud gaps, stable wings and twin tails, natural propeller blur, subtle vibration. No bombing, firing, combat or explosions. Refined painterly cinematic realism, weathered olive and silver, ivory clouds, soft warm sunlight. No jet engines, modern electronics, fantasy, logos or captions. Audio: two piston engines and airflow only; no voices, radio, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+
+Review: provisional visual accept full8s. Sheet/full4s and enlarged wing show stable twin-fin/glazed-nose identity, near engine/propeller and wing geometry. Far engine occluded, not independently verified. No definite roundels or readable insignia; narrow red service stripe not national emblem. Stable cloud flight. Independent review/listening pending.
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i bomber-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-bomber.mp4

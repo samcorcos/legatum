@@ -1,0 +1,11 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of one early Roman imperial legionary on a packed-earth road beside a timber marching camp. Adult veteran in iron lorica segmentata over a muted red tunic, bronze-edged Imperial Gallic helmet without crest, leather belt apron, caligae sandals and a short gladius sheathed at his right hip. Left arm bears a large curved rectangular red scutum with central metal boss and simple border, entirely plain without lettering or painted symbols. Right hand carries one upright pilum, wooden shaft with a long narrow iron shank and small point. He walks three deliberate steps, stops, sets his shield forward and surveys the road, pilum stays upright. Full-body three-quarter view, natural weight and planted feet, stable grips and equipment, subtle camera drift. Refined painterly realism, warm dusty light, crimson iron and ochre palette, human face and craft legible. No extra weapons appearing, no flags, text, letters, numbers, insignia, modern props or fighting. Native audio only sandals, armor and breeze; no speech, commands, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Selected v1: provisional visual pass full 8s. Segmentata, scutum and iron-shanked pilum preserve Roman identity; consistent equipment sides, coherent walk/halt and shield grounding. Background camp standards have small finials/panels, no identifiable modern emblem or readable lettering. Whisper empty segments; independent review and full listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i legionary-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-legionary.mp4

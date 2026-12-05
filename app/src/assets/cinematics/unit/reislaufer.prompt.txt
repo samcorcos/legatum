@@ -1,0 +1,11 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of a Swiss mercenary pikeman around1500, a Reislaufer, walking through an alpine military camp. Adult man in richly slashed and puffed wool clothing divided into muted red, yellow ochre and blue-gray panels, polished steel breastplate, flat beret with two restrained ostrich feathers, leather shoes, short Katzbalger sword sheathed at hip. He carries exactly one very long wooden pike vertically with both hands at separate heights, slender steel point visible against sky. One coherent action: two measured walking steps, halt, adjust grip slightly and hold his pike upright. No lowering, no duplicated shaft, natural foot contact and cloth movement. Full-body medium-wide composition keeps long pike readable, pale mountains and plain canvas tents behind. Refined painterly realism, tangible wool and steel, matching strategy-game miniature. No Swiss cross, banners, flags, letters, numbers, crests, logos, modern props or fighting. Native audio only footsteps, cloth, soft gear and alpine breeze; no speech, voices, chants, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Selected v1: provisional visual pass full 8s. Coherent single shaft, two-hand grip adjustment, feet/face/hands, matching costume. Visible shaft relatively short: do not claim verified full historical pike length. No readable markings or definite modern props. Whisper empty segments; independent review and full listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i reislaufer-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-reislaufer.mp4

@@ -27,7 +27,12 @@ const engines = asked.includes('all') ? ENGINES.filter((e) => !(mac && e === 'we
 
 const projects: Project[] = engines.map((browserName) => ({
   name: browserName,
-  use: { browserName },
+  use: {
+    browserName,
+    ...(browserName === 'chromium' && process.env.LEGATUM_CHROMIUM
+      ? { launchOptions: { executablePath: process.env.LEGATUM_CHROMIUM } }
+      : {}),
+  },
   // Each browser writes its own failure shots.
   outputDir: `../test-results/hosted/${browserName}`,
 }));

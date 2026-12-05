@@ -1,0 +1,12 @@
+Trench Infantry introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Ten-second historical cinematic of a French-style trench infantryman around 1916 moving through a quiet communication trench. One adult man wears a horizon-blue wool greatcoat, plain steel Adrian helmet with raised comb but no badge, leather cartridge pouches, canvas pack and rolled blanket, puttees and mud-covered boots. He walks carefully along wooden duckboards with a long wooden-stock rifle held upright, pauses at a bend and looks over the sandbag parapet while keeping the rifle carried. No combat, casualties, firing or explosions. A continuous low tracking shot follows his full figure through the earthen trench, revealing the close damp surroundings; believable boot contact, stable rifle and pack, natural coat movement. Refined painterly cinematic realism, pale gray-blue wool, brown earth, faded timber, soft overcast daylight. No flags, crosses, national insignia, letters, numbers, logos or modern equipment. Audio: boots on wet boards, gear rustle, faint wind only; no voices, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full10s. Sheet/full6s show coherent duckboard steps, pause/turn and resumed movement, stable rifle/sling/pack/coat/face. Horizon-blue coat, crested helmet and brown kit match; no definite insignia or modern equipment. Carried rifle, no specific mechanism claim. Independent review/listening pending.
+
+Selected v1, full source duration 10.026667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i trench-infantry-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-trench-infantry.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

@@ -1,0 +1,12 @@
+Phalangite introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second historical cinematic of Macedonian phalangites around 330 BCE, drilling on a dry northern Greek plain. Three adult men in bronze helmets, ivory linen cuirasses, muted red skirt panels and cloaks, bronze greaves and sandals, with small plain round shields strapped to their left forearms. Each holds one extremely long straight wooden sarissa in both hands. Side view of the whole formation: two deliberate synchronized steps, then they plant their feet and gradually lower the long pikes together to a level forward defensive line. Keep complete pike shafts visible and separate, consistent two-handed grips, no bending, no collisions and no battle. One restrained lateral camera move, coherent terrain and bodies. Painterly cinematic realism, ivory, bronze, dusty ochre and crimson, grand and grounded. No flags, national crosses, coats of arms, readable symbols, text, logos, modern objects or fantasy. Audio: synchronized sandals on dry earth, faint armor and wood creaks, breeze only; no speech, voices, shouts, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept, full8s. Sheet plus5s/6s show three separate rigid shafts, coherent lowering and distinct two-handed grips with forearm shields. Stable planted stances; miniature palette matches. Upright tips and some rear shafts outside frame; exact full sarissa length not verified. No definite forbidden text/emblems. Independent Claude/listening pending.
+
+Audio screening: local Whisper returned no speech segments; final listening pending.
+
+Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i phalangite-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-phalangite.mp4

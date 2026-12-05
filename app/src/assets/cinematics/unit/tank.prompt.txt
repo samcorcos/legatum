@@ -1,0 +1,12 @@
+Tank introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+
+Prompt v1:
+Eight-second cinematic of a completely unmarked mid-twentieth-century medium tank driving slowly along a dry proving-ground track and stopping. Rounded cast turret with rounded mantlet, short plain cannon without muzzle brake, sloped front hull, paired bogie suspension and continuous metal tracks, closed hatches, plain matte olive-drab paint with irregular dust only. Absolutely no white stars, crosses, numbers, stencils, names, colored stripes, national insignia or painted symbols on any surface. Whole vehicle visible in a low three-quarter side tracking shot; tracks rotate against earth, suspension reacts subtly, a small dust wake settles as it stops. Stable turret and barrel, believable heavy weight, no firing or people. Refined painterly cinematic realism, olive steel, warm dusty ochre and soft daylight. No modern angular armor, electronics, fantasy, flags, writing, logos or captions. Audio: period diesel engine, metal track clatter fading to idle and breeze only; no voices, radio, speech, music or narration.
+
+Source: AI Studio session (link withheld)
+Review: provisional visual accept full8s. Sheet/full5s show plain olive hull, rounded turret/short gun/sloped hull/bogie identity matching miniature. Consistent tracks, wheels and sprocket through advance and stop; grounded dust, no definite stencils or insignia. Independent review/listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i tank-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-tank.mp4
+
+Audio screening: local Whisper returned no speech segments; final listening pending.

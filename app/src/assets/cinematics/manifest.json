@@ -3,10 +3,10 @@
   "baseUrl": "https://cinematics.playlegatum.com",
   "films": {
     "classical": {
-      "url": "https://cinematics.playlegatum.com/classical/5604140130a401a220369615c0cf5f40edd8788f25363306c5e5f26b27956ab5.mp4",
-      "sha256": "5604140130a401a220369615c0cf5f40edd8788f25363306c5e5f26b27956ab5",
-      "bytes": 3247470,
-      "durationSeconds": 15.485
+      "url": "https://cinematics.playlegatum.com/classical/44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17.mp4",
+      "sha256": "44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17",
+      "bytes": 2227931,
+      "durationSeconds": 15.417
     },
     "contemporary": {
       "url": "https://cinematics.playlegatum.com/contemporary/22f01903ec29960ec780c8724e9e4789c8b57afe174207619019efa28462d34c.mp4",
@@ -73,6 +73,438 @@
       "sha256": "efd09ea573b6e3d8c30fb1e5c9acf53c11b6fada96d09566c700f11e71d58383",
       "bytes": 805688,
       "durationSeconds": 8.043
+    },
+    "first-contact/athens": {
+      "url": "https://cinematics.playlegatum.com/first-contact/athens/5fa1973257fc78c97353d89ede11ae103b2f1d315224bbf567c5eb8b9e2aa9fc.mp4",
+      "sha256": "5fa1973257fc78c97353d89ede11ae103b2f1d315224bbf567c5eb8b9e2aa9fc",
+      "bytes": 726908,
+      "durationSeconds": 8.043
+    },
+    "first-contact/sparta": {
+      "url": "https://cinematics.playlegatum.com/first-contact/sparta/e2b3dab2f5772f18ac9af37c8dc5789e1e97910a0de2fc1dc360dcfbd7ec1a44.mp4",
+      "sha256": "e2b3dab2f5772f18ac9af37c8dc5789e1e97910a0de2fc1dc360dcfbd7ec1a44",
+      "bytes": 765725,
+      "durationSeconds": 8.043
+    },
+    "first-contact/egypt": {
+      "url": "https://cinematics.playlegatum.com/first-contact/egypt/a3765108b874569c3d52180d0e5af79ab4a236041c171dc9bcb5e5fd8b101210.mp4",
+      "sha256": "a3765108b874569c3d52180d0e5af79ab4a236041c171dc9bcb5e5fd8b101210",
+      "bytes": 942682,
+      "durationSeconds": 10.027
+    },
+    "first-contact/india": {
+      "url": "https://cinematics.playlegatum.com/first-contact/india/0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4.mp4",
+      "sha256": "0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4",
+      "bytes": 1413264,
+      "durationSeconds": 10.027
+    },
+    "first-contact/mongols": {
+      "url": "https://cinematics.playlegatum.com/first-contact/mongols/70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8.mp4",
+      "sha256": "70705c687cd871123450894d602d7934418ffb24375742aca6705fe6eb1af6b8",
+      "bytes": 942526,
+      "durationSeconds": 9.0
+    },
+    "first-contact/germany": {
+      "url": "https://cinematics.playlegatum.com/first-contact/germany/9ded168b70d4c1f3c76dc37bbc81d07e6f656eb6a433c467a5cf83e8b6fb5be9.mp4",
+      "sha256": "9ded168b70d4c1f3c76dc37bbc81d07e6f656eb6a433c467a5cf83e8b6fb5be9",
+      "bytes": 982976,
+      "durationSeconds": 10.027
+    },
+    "first-contact/switzerland": {
+      "url": "https://cinematics.playlegatum.com/first-contact/switzerland/8ab04200b2c958d0f3c06ba3839a7ba7c91bc417b2b0ea811372d3a8dbfa4feb.mp4",
+      "sha256": "8ab04200b2c958d0f3c06ba3839a7ba7c91bc417b2b0ea811372d3a8dbfa4feb",
+      "bytes": 768092,
+      "durationSeconds": 10.027
+    },
+    "first-contact/aztecs": {
+      "url": "https://cinematics.playlegatum.com/first-contact/aztecs/106d80534b2a82dbd77a4e6aaa7fdc93420ebcde5fbefa47e29a1263e71369b5.mp4",
+      "sha256": "106d80534b2a82dbd77a4e6aaa7fdc93420ebcde5fbefa47e29a1263e71369b5",
+      "bytes": 1308377,
+      "durationSeconds": 10.027
+    },
+    "first-contact/byzantium": {
+      "url": "https://cinematics.playlegatum.com/first-contact/byzantium/030d916ffcea6676b39a7090e2e8b2e2e72d5eefec5c2ac6d4d3e886402cb4ff.mp4",
+      "sha256": "030d916ffcea6676b39a7090e2e8b2e2e72d5eefec5c2ac6d4d3e886402cb4ff",
+      "bytes": 743058,
+      "durationSeconds": 8.043
+    },
+    "first-contact/celts": {
+      "url": "https://cinematics.playlegatum.com/first-contact/celts/ad4813af9dd9bf70c2c02f2530535a7117adbbf9a49bbdebd931c96e67f952ca.mp4",
+      "sha256": "ad4813af9dd9bf70c2c02f2530535a7117adbbf9a49bbdebd931c96e67f952ca",
+      "bytes": 1297354,
+      "durationSeconds": 8.043
+    },
+    "wonders/GrandBazaar": {
+      "url": "https://cinematics.playlegatum.com/wonders/GrandBazaar/d2031e05ede49bcce3bdeed673bc1b0888f9c5bd34225d481824e810c145b127.mp4",
+      "sha256": "d2031e05ede49bcce3bdeed673bc1b0888f9c5bd34225d481824e810c145b127",
+      "bytes": 1691853,
+      "durationSeconds": 12.032
+    },
+    "wonders/RoyalArsenal": {
+      "url": "https://cinematics.playlegatum.com/wonders/RoyalArsenal/3d339bc97e79b0fe02734c88dad0736289d920646d8cc9681f1bb691906f02bc.mp4",
+      "sha256": "3d339bc97e79b0fe02734c88dad0736289d920646d8cc9681f1bb691906f02bc",
+      "bytes": 1941396,
+      "durationSeconds": 12.032
+    },
+    "wonders/IterFusionReactor": {
+      "url": "https://cinematics.playlegatum.com/wonders/IterFusionReactor/0e7fe6de7e86fc42975003fe62e205dd290af622cf6abfd79f2c76c528da591a.mp4",
+      "sha256": "0e7fe6de7e86fc42975003fe62e205dd290af622cf6abfd79f2c76c528da591a",
+      "bytes": 813954,
+      "durationSeconds": 10.0
+    },
+    "wonders/Pyramids": {
+      "url": "https://cinematics.playlegatum.com/wonders/Pyramids/04b662fa67c9db2b5425d6e88bf3b9479cdb604df3dfc0899819d59182fe26d0.mp4",
+      "sha256": "04b662fa67c9db2b5425d6e88bf3b9479cdb604df3dfc0899819d59182fe26d0",
+      "bytes": 865052,
+      "durationSeconds": 12.032
+    },
+    "wonders/GreatLibrary": {
+      "url": "https://cinematics.playlegatum.com/wonders/GreatLibrary/34609f0c907716703629d75ac8b60bee2f43982c38cd23449e4bc04c81b94bb5.mp4",
+      "sha256": "34609f0c907716703629d75ac8b60bee2f43982c38cd23449e4bc04c81b94bb5",
+      "bytes": 1534400,
+      "durationSeconds": 12.032
+    },
+    "wonders/HagiaSophia": {
+      "url": "https://cinematics.playlegatum.com/wonders/HagiaSophia/c620faa3f65a1fa701049bc25eb91d642e01f2f465aeffa23f000b8d8a67ee5e.mp4",
+      "sha256": "c620faa3f65a1fa701049bc25eb91d642e01f2f465aeffa23f000b8d8a67ee5e",
+      "bytes": 1407669,
+      "durationSeconds": 12.032
+    },
+    "wonders/EiffelTower": {
+      "url": "https://cinematics.playlegatum.com/wonders/EiffelTower/0a3afb8b667fab14dcbbf9cb6e533449e901f7b596c558c99b22a1fa371ffd7b.mp4",
+      "sha256": "0a3afb8b667fab14dcbbf9cb6e533449e901f7b596c558c99b22a1fa371ffd7b",
+      "bytes": 468835,
+      "durationSeconds": 10.027
+    },
+    "unit/keshig": {
+      "url": "https://cinematics.playlegatum.com/unit/keshig/68e51f7aef17281170dacb19161d20b6d07bc444307858bee2be9d231823df64.mp4",
+      "sha256": "68e51f7aef17281170dacb19161d20b6d07bc444307858bee2be9d231823df64",
+      "bytes": 1750933,
+      "durationSeconds": 12.917
+    },
+    "unit/musketman": {
+      "url": "https://cinematics.playlegatum.com/unit/musketman/09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988.mp4",
+      "sha256": "09c439181fb281ebd74b926dc972ae500e5e296260d967536082db41645be988",
+      "bytes": 1927629,
+      "durationSeconds": 12.032
+    },
+    "unit/scout": {
+      "url": "https://cinematics.playlegatum.com/unit/scout/7f1421f230142558a3397bd27624d0ee32b5ec6171f5e7a9ac97b5f343ec455c.mp4",
+      "sha256": "7f1421f230142558a3397bd27624d0ee32b5ec6171f5e7a9ac97b5f343ec455c",
+      "bytes": 1478300,
+      "durationSeconds": 8.043
+    },
+    "unit/settler": {
+      "url": "https://cinematics.playlegatum.com/unit/settler/bc6b5662453cb46c111941c8ab6a320a4dabb0bd566c500224bd1a83cd79c7b9.mp4",
+      "sha256": "bc6b5662453cb46c111941c8ab6a320a4dabb0bd566c500224bd1a83cd79c7b9",
+      "bytes": 2143910,
+      "durationSeconds": 10.027
+    },
+    "unit/spearman": {
+      "url": "https://cinematics.playlegatum.com/unit/spearman/d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d.mp4",
+      "sha256": "d9af5192c0eee8972228b5cd1e0eb7b26ccce58076db01faf12891a7cb020c3d",
+      "bytes": 1302089,
+      "durationSeconds": 8.043
+    },
+    "unit/archer": {
+      "url": "https://cinematics.playlegatum.com/unit/archer/f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059.mp4",
+      "sha256": "f49ed2fe1f7c6de590a5c835f95328d4ac836eb926993b6b124287cd10cc2059",
+      "bytes": 1176484,
+      "durationSeconds": 8.043
+    },
+    "unit/horseman": {
+      "url": "https://cinematics.playlegatum.com/unit/horseman/9680fc0cfc20f469ebebe565f601a7cd3beb0fc9fe0aeaae97f6f812a65e3f32.mp4",
+      "sha256": "9680fc0cfc20f469ebebe565f601a7cd3beb0fc9fe0aeaae97f6f812a65e3f32",
+      "bytes": 1748228,
+      "durationSeconds": 8.043
+    },
+    "unit/phalangite": {
+      "url": "https://cinematics.playlegatum.com/unit/phalangite/1b7aaf2a48043ef12d1bbb9c7722391ed2281e7bac776d5c45a04cedf2188eb0.mp4",
+      "sha256": "1b7aaf2a48043ef12d1bbb9c7722391ed2281e7bac776d5c45a04cedf2188eb0",
+      "bytes": 1584495,
+      "durationSeconds": 8.043
+    },
+    "unit/composite-archer": {
+      "url": "https://cinematics.playlegatum.com/unit/composite-archer/b7f4b9548fd035f706c8b53c3a23b2dc4fefd5834330f8a16bb4f9eea5b4cc53.mp4",
+      "sha256": "b7f4b9548fd035f706c8b53c3a23b2dc4fefd5834330f8a16bb4f9eea5b4cc53",
+      "bytes": 1210807,
+      "durationSeconds": 8.043
+    },
+    "unit/cataphract": {
+      "url": "https://cinematics.playlegatum.com/unit/cataphract/6b672b177684342a0e4c3d2bacea932a03469ac780d478094dd1430392e5a7f0.mp4",
+      "sha256": "6b672b177684342a0e4c3d2bacea932a03469ac780d478094dd1430392e5a7f0",
+      "bytes": 1250221,
+      "durationSeconds": 8.043
+    },
+    "unit/pikeman": {
+      "url": "https://cinematics.playlegatum.com/unit/pikeman/a9617258da6461f79fa5a5cbcde0b8c207d6bde3b8009898becaeff89cb0389d.mp4",
+      "sha256": "a9617258da6461f79fa5a5cbcde0b8c207d6bde3b8009898becaeff89cb0389d",
+      "bytes": 1011341,
+      "durationSeconds": 8.043
+    },
+    "unit/cuirassier": {
+      "url": "https://cinematics.playlegatum.com/unit/cuirassier/896a46ac239bb37b152d7b2e38aa57c8113bb2bf452e1a1f2d50a952b8d23c79.mp4",
+      "sha256": "896a46ac239bb37b152d7b2e38aa57c8113bb2bf452e1a1f2d50a952b8d23c79",
+      "bytes": 865078,
+      "durationSeconds": 8.043
+    },
+    "unit/arquebusier": {
+      "url": "https://cinematics.playlegatum.com/unit/arquebusier/2760fc966fc3e079740b5d8b222ec95a1b569ef21fc4ad99646eded5c463b41e.mp4",
+      "sha256": "2760fc966fc3e079740b5d8b222ec95a1b569ef21fc4ad99646eded5c463b41e",
+      "bytes": 874351,
+      "durationSeconds": 8.043
+    },
+    "unit/crossbowman": {
+      "url": "https://cinematics.playlegatum.com/unit/crossbowman/b0c840ea3305c8055628a38a865c427bb5e4b05fe20deb3a52014b4c2f2fa2a9.mp4",
+      "sha256": "b0c840ea3305c8055628a38a865c427bb5e4b05fe20deb3a52014b4c2f2fa2a9",
+      "bytes": 1252152,
+      "durationSeconds": 8.043
+    },
+    "unit/knight": {
+      "url": "https://cinematics.playlegatum.com/unit/knight/44950f05fe3719af60b28d76c913aa651ee51f50aafd7722fcc443a6dbca3b14.mp4",
+      "sha256": "44950f05fe3719af60b28d76c913aa651ee51f50aafd7722fcc443a6dbca3b14",
+      "bytes": 1822796,
+      "durationSeconds": 8.043
+    },
+    "unit/rifleman": {
+      "url": "https://cinematics.playlegatum.com/unit/rifleman/fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157.mp4",
+      "sha256": "fbab1a074b1cf41acc9af3f1d8b47a748557aee7d6d1a6be4aee06de8c08d157",
+      "bytes": 1472820,
+      "durationSeconds": 8.043
+    },
+    "unit/cavalry": {
+      "url": "https://cinematics.playlegatum.com/unit/cavalry/a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608.mp4",
+      "sha256": "a0ec9b5ca0b2b7317e5b2f64e1593bec71d489c4d7ffb768f0f8665f78a7f608",
+      "bytes": 1461335,
+      "durationSeconds": 8.043
+    },
+    "unit/field-cannon": {
+      "url": "https://cinematics.playlegatum.com/unit/field-cannon/37be2cd747d9edc46c00c47ca505d63a8bd2a3850650f456397f4d9c86b77a78.mp4",
+      "sha256": "37be2cd747d9edc46c00c47ca505d63a8bd2a3850650f456397f4d9c86b77a78",
+      "bytes": 1251681,
+      "durationSeconds": 10.027
+    },
+    "unit/trench-infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/trench-infantry/e024dac85430f70b13db319b855b74b3c2730be01a196a7594263ef1ac945319.mp4",
+      "sha256": "e024dac85430f70b13db319b855b74b3c2730be01a196a7594263ef1ac945319",
+      "bytes": 1906613,
+      "durationSeconds": 10.027
+    },
+    "unit/howitzer": {
+      "url": "https://cinematics.playlegatum.com/unit/howitzer/c4c1a75b571c07210819350a9ba21587665e46f4a48046794b6ee7298af1f5fd.mp4",
+      "sha256": "c4c1a75b571c07210819350a9ba21587665e46f4a48046794b6ee7298af1f5fd",
+      "bytes": 753150,
+      "durationSeconds": 6.0
+    },
+    "unit/landship": {
+      "url": "https://cinematics.playlegatum.com/unit/landship/0efc738e19152602348b62376d5bb7c2b6ecc91885bde87408d10aa7c906649a.mp4",
+      "sha256": "0efc738e19152602348b62376d5bb7c2b6ecc91885bde87408d10aa7c906649a",
+      "bytes": 1260856,
+      "durationSeconds": 10.027
+    },
+    "unit/biplane": {
+      "url": "https://cinematics.playlegatum.com/unit/biplane/8e6d937197d50b32c87985ce1b10830e36da0a7d99e4ebf1bf0209eea57b3dce.mp4",
+      "sha256": "8e6d937197d50b32c87985ce1b10830e36da0a7d99e4ebf1bf0209eea57b3dce",
+      "bytes": 390690,
+      "durationSeconds": 3.5
+    },
+    "unit/infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/infantry/fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140.mp4",
+      "sha256": "fc2ce908cafc95ca5bb395a21b23269d5361d974f1a902e4f334c89b5d254140",
+      "bytes": 1728929,
+      "durationSeconds": 8.043
+    },
+    "unit/artillery": {
+      "url": "https://cinematics.playlegatum.com/unit/artillery/40fe7f255edee58aad85d6e5d9d3772b094f9ff92fdf1cabe52ebb0110a210f2.mp4",
+      "sha256": "40fe7f255edee58aad85d6e5d9d3772b094f9ff92fdf1cabe52ebb0110a210f2",
+      "bytes": 1114473,
+      "durationSeconds": 8.043
+    },
+    "unit/tank": {
+      "url": "https://cinematics.playlegatum.com/unit/tank/64c0c466a5e3f2ab448bf37e144964c2b58d00bfaad0fc5b33ece712280fc6fc.mp4",
+      "sha256": "64c0c466a5e3f2ab448bf37e144964c2b58d00bfaad0fc5b33ece712280fc6fc",
+      "bytes": 1041138,
+      "durationSeconds": 8.043
+    },
+    "unit/fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/fighter/33d68af654758e9a165f66e97b62ff182affa3d91f1c9b7d2db3ea9daa43bd5a.mp4",
+      "sha256": "33d68af654758e9a165f66e97b62ff182affa3d91f1c9b7d2db3ea9daa43bd5a",
+      "bytes": 543516,
+      "durationSeconds": 8.043
+    },
+    "unit/bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/bomber/447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619.mp4",
+      "sha256": "447a6b6fe2bf836bce3866a1fd9c5bf8fcf8a7d4133207517235313f2d77e619",
+      "bytes": 678040,
+      "durationSeconds": 8.043
+    },
+    "unit/mechanised-infantry": {
+      "url": "https://cinematics.playlegatum.com/unit/mechanised-infantry/8a5a87d8c8599309e293327f891759329bd434629ec4400132a31423e23896ee.mp4",
+      "sha256": "8a5a87d8c8599309e293327f891759329bd434629ec4400132a31423e23896ee",
+      "bytes": 1020582,
+      "durationSeconds": 8.043
+    },
+    "unit/main-battle-tank": {
+      "url": "https://cinematics.playlegatum.com/unit/main-battle-tank/0a4039db91daec82b3ce57a3930969eebe319d799f1ddfce1ae2785261f9684e.mp4",
+      "sha256": "0a4039db91daec82b3ce57a3930969eebe319d799f1ddfce1ae2785261f9684e",
+      "bytes": 808951,
+      "durationSeconds": 8.043
+    },
+    "unit/rocket-artillery": {
+      "url": "https://cinematics.playlegatum.com/unit/rocket-artillery/43d3c972d63eac1fcc86df4ec2a75e921e7955ec4de900892788a0054cd8bee2.mp4",
+      "sha256": "43d3c972d63eac1fcc86df4ec2a75e921e7955ec4de900892788a0054cd8bee2",
+      "bytes": 837722,
+      "durationSeconds": 8.043
+    },
+    "unit/jet-fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/jet-fighter/e1d21eee8479b6a9bcfa38caaa6b267c18b684738507c876dea69cac4dd76fec.mp4",
+      "sha256": "e1d21eee8479b6a9bcfa38caaa6b267c18b684738507c876dea69cac4dd76fec",
+      "bytes": 566060,
+      "durationSeconds": 8.043
+    },
+    "unit/jet-bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/jet-bomber/8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9.mp4",
+      "sha256": "8632634e45262d7c6ce481023eb15a64c221fae969d04b88915a4463792c15c9",
+      "bytes": 536510,
+      "durationSeconds": 8.043
+    },
+    "unit/stealth-fighter": {
+      "url": "https://cinematics.playlegatum.com/unit/stealth-fighter/ff01791bb81f25cea34f223c9e68bb026b01b9971c0871ed7c0ade83fbef0608.mp4",
+      "sha256": "ff01791bb81f25cea34f223c9e68bb026b01b9971c0871ed7c0ade83fbef0608",
+      "bytes": 417633,
+      "durationSeconds": 8.043
+    },
+    "unit/hunter-killer": {
+      "url": "https://cinematics.playlegatum.com/unit/hunter-killer/907b9db84e9e4e77057491675c3e4b3ac5954b59a9a44d176dfe8f1639e74f46.mp4",
+      "sha256": "907b9db84e9e4e77057491675c3e4b3ac5954b59a9a44d176dfe8f1639e74f46",
+      "bytes": 893184,
+      "durationSeconds": 8.043
+    },
+    "unit/stealth-bomber": {
+      "url": "https://cinematics.playlegatum.com/unit/stealth-bomber/306fc6e2d46b2936fcbc4dd4856aa8a45074072899a86cd657a2cecdab030a7c.mp4",
+      "sha256": "306fc6e2d46b2936fcbc4dd4856aa8a45074072899a86cd657a2cecdab030a7c",
+      "bytes": 432542,
+      "durationSeconds": 8.043
+    },
+    "unit/autonomous-armour": {
+      "url": "https://cinematics.playlegatum.com/unit/autonomous-armour/521dd30a83a6cc76839cf944fbeea2e76eafcc80614837f6bf43705983d3da5e.mp4",
+      "sha256": "521dd30a83a6cc76839cf944fbeea2e76eafcc80614837f6bf43705983d3da5e",
+      "bytes": 916604,
+      "durationSeconds": 8.043
+    },
+    "unit/drone-swarm": {
+      "url": "https://cinematics.playlegatum.com/unit/drone-swarm/c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54.mp4",
+      "sha256": "c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54",
+      "bytes": 1379143,
+      "durationSeconds": 8.0
+    },
+    "unit/tagmatic-soldier": {
+      "url": "https://cinematics.playlegatum.com/unit/tagmatic-soldier/4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483.mp4",
+      "sha256": "4dfd68454aed6f0adb6373492eed9248effe36f6924567b2aaa8d117c0e7f483",
+      "bytes": 465800,
+      "durationSeconds": 4.5
+    },
+    "unit/spartan-hoplite": {
+      "url": "https://cinematics.playlegatum.com/unit/spartan-hoplite/b91c806c1f103948dae05e6fb499cb9e0b6b69acf110cc47c6a41c5da2f56991.mp4",
+      "sha256": "b91c806c1f103948dae05e6fb499cb9e0b6b69acf110cc47c6a41c5da2f56991",
+      "bytes": 1797604,
+      "durationSeconds": 8.043
+    },
+    "unit/legionary": {
+      "url": "https://cinematics.playlegatum.com/unit/legionary/0319fafb60ab0ab94391884c6695731b6b42865dc181aa8b383d401f4963a75c.mp4",
+      "sha256": "0319fafb60ab0ab94391884c6695731b6b42865dc181aa8b383d401f4963a75c",
+      "bytes": 1060345,
+      "durationSeconds": 8.043
+    },
+    "unit/eagle-warrior": {
+      "url": "https://cinematics.playlegatum.com/unit/eagle-warrior/24662c9795ad39b5f7920f3f807c20db9f390d5bc46a88c3cc1dd2deae713c41.mp4",
+      "sha256": "24662c9795ad39b5f7920f3f807c20db9f390d5bc46a88c3cc1dd2deae713c41",
+      "bytes": 879763,
+      "durationSeconds": 8.043
+    },
+    "unit/chariot-archer": {
+      "url": "https://cinematics.playlegatum.com/unit/chariot-archer/f71c01de7ee200e84aedea9427f230a377f788d9edea0557482770b2ebb1572c.mp4",
+      "sha256": "f71c01de7ee200e84aedea9427f230a377f788d9edea0557482770b2ebb1572c",
+      "bytes": 1789362,
+      "durationSeconds": 10.027
+    },
+    "unit/gaesatae": {
+      "url": "https://cinematics.playlegatum.com/unit/gaesatae/607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481.mp4",
+      "sha256": "607b4e624ad8aafa7e9010a8aa86fd57f1fef649a9d91e3528fc4954b2245481",
+      "bytes": 1296372,
+      "durationSeconds": 8.043
+    },
+    "unit/peltast": {
+      "url": "https://cinematics.playlegatum.com/unit/peltast/fffb50795394ceda9e9bccec93b679786449acac0ae25dea14982bf1ca7adfda.mp4",
+      "sha256": "fffb50795394ceda9e9bccec93b679786449acac0ae25dea14982bf1ca7adfda",
+      "bytes": 1715862,
+      "durationSeconds": 8.043
+    },
+    "unit/war-elephant": {
+      "url": "https://cinematics.playlegatum.com/unit/war-elephant/e41245cb153b855a316cb09a482497acaa2ecfc9334fa4b4ced6a096d83abb7f.mp4",
+      "sha256": "e41245cb153b855a316cb09a482497acaa2ecfc9334fa4b4ced6a096d83abb7f",
+      "bytes": 2248112,
+      "durationSeconds": 10.027
+    },
+    "unit/reislaufer": {
+      "url": "https://cinematics.playlegatum.com/unit/reislaufer/b3369f989991317fa7bb0fae2fa1b43c9b49a6c018b707f803ab06afffc78d86.mp4",
+      "sha256": "b3369f989991317fa7bb0fae2fa1b43c9b49a6c018b707f803ab06afffc78d86",
+      "bytes": 830869,
+      "durationSeconds": 8.043
+    },
+    "unit/panzer": {
+      "url": "https://cinematics.playlegatum.com/unit/panzer/015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d.mp4",
+      "sha256": "015f9e710ea2028c8eea625382d8bb371d7acd2d7430ccda75bebba3a6ba121d",
+      "bytes": 1029860,
+      "durationSeconds": 8.043
+    },
+    "wonders/MaribDam": {
+      "url": "https://cinematics.playlegatum.com/wonders/MaribDam/d681dd2a75fa6451212e7f3c97b9fe00771e71382762d5dee1dcf85678da8d9c.mp4",
+      "sha256": "d681dd2a75fa6451212e7f3c97b9fe00771e71382762d5dee1dcf85678da8d9c",
+      "bytes": 1733365,
+      "durationSeconds": 10.027
+    },
+    "wonders/VenetianArsenal": {
+      "url": "https://cinematics.playlegatum.com/wonders/VenetianArsenal/e3809742c0bac01f82c2a9a68d48ea6ef7af73269c5afb53dfb5fd9ad4e0d97d.mp4",
+      "sha256": "e3809742c0bac01f82c2a9a68d48ea6ef7af73269c5afb53dfb5fd9ad4e0d97d",
+      "bytes": 665294,
+      "durationSeconds": 4.0
+    },
+    "wonders/GrandCanal": {
+      "url": "https://cinematics.playlegatum.com/wonders/GrandCanal/dcb732bb325008ffcf5fd5a5c93b68fe34edc15764d7c3ad8b384bbb1f45fd5c.mp4",
+      "sha256": "dcb732bb325008ffcf5fd5a5c93b68fe34edc15764d7c3ad8b384bbb1f45fd5c",
+      "bytes": 781024,
+      "durationSeconds": 4.0
+    },
+    "wonders/SuezCanal": {
+      "url": "https://cinematics.playlegatum.com/wonders/SuezCanal/94eac05758a39c1b858d7d9878a5e4b62324267007565ccb5640322353fe70b2.mp4",
+      "sha256": "94eac05758a39c1b858d7d9878a5e4b62324267007565ccb5640322353fe70b2",
+      "bytes": 977152,
+      "durationSeconds": 10.027
+    },
+    "wonders/HighlandParkFordPlant": {
+      "url": "https://cinematics.playlegatum.com/wonders/HighlandParkFordPlant/06a0eb2ad350b518db795bc2b73c326800f5cb300dc05063c7ba2a4157ef7767.mp4",
+      "sha256": "06a0eb2ad350b518db795bc2b73c326800f5cb300dc05063c7ba2a4157ef7767",
+      "bytes": 1410652,
+      "durationSeconds": 10.027
+    },
+    "wonders/BletchleyPark": {
+      "url": "https://cinematics.playlegatum.com/wonders/BletchleyPark/e7b59c38a38c02e24cf8e2890e6148c95bb510c73bd0c3f42971ddff22e1f43e.mp4",
+      "sha256": "e7b59c38a38c02e24cf8e2890e6148c95bb510c73bd0c3f42971ddff22e1f43e",
+      "bytes": 1346312,
+      "durationSeconds": 10.027
+    },
+    "wonders/KennedySpaceCenter": {
+      "url": "https://cinematics.playlegatum.com/wonders/KennedySpaceCenter/a92c77565395666870d4469816848437afeb9c850cddda8b634630a302975dd3.mp4",
+      "sha256": "a92c77565395666870d4469816848437afeb9c850cddda8b634630a302975dd3",
+      "bytes": 1079503,
+      "durationSeconds": 10.027
+    },
+    "wonders/Fab18": {
+      "url": "https://cinematics.playlegatum.com/wonders/Fab18/3220ab19b961d5282e2b46d3006254367f56bdaf3390a5ed753171a42f900e7b.mp4",
+      "sha256": "3220ab19b961d5282e2b46d3006254367f56bdaf3390a5ed753171a42f900e7b",
+      "bytes": 868796,
+      "durationSeconds": 10.027
     }
   }
 }

@@ -138,6 +138,7 @@ it('does not replay the completed opening after remount', () => {
   expect(plate()).not.toBeNull();
 });
 
+
 it('preserves a new game opening through StrictMode effect replay', async () => {
   resetMomentFilms();
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();

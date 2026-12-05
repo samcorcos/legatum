@@ -1,0 +1,13 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 10 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Ten-second historical cinematic of an Egyptian New Kingdom two-horse chariot around1300 BCE traveling at a controlled walk beside the Nile. Two distinct bay horses with restrained red plumes and simple ancient harness pull one lightweight wooden D-shaped chariot, two six-spoked wheels and axle near the rear of its small platform. Exactly two adult men stand in the chariot: driver holds reins, archer holds a compact composite bow at rest, quiver secured inside. Both wear white linen kilts and simple linen headcloths, no Greek helmets or later armor. One coherent action: horses and chariot walk several meters and gently halt, archer surveys the riverbank without firing. Wide side three-quarter camera keeps both horses, wheels and men visible, believable harness connections, rotating grounded wheels and stable bodies. Refined painterly realism, warm sand, blue Nile and ivory linen, tangible wood and leather matching a strategy-game miniature. No letters, hieroglyphs, numbers, flags, emblems, modern fixtures or fighting. Audio only hooves, wooden wheels, harness and river breeze; no voices, speech, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Local Whisper empty segments; full listening and independent review pending.
+
+Selected v1: provisional visual pass full 10s. Actual action: two-horse chariot walks and halts, then archer visibly dismounts around 5.5–6.5s while driver remains aboard. Two horses/two crew persist, stable wheel/axle/basket/reins/harness, bow at rest. No readable text or modern insignia found. Simpler linen attire remains credible.
+
+Selected v1, selected duration 10.026667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i chariot-archer-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-chariot-archer.mp4

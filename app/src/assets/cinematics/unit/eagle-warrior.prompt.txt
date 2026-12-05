@@ -1,0 +1,11 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of an adult Mexica eagle warrior in a quiet lakeside training courtyard in central Mexico around 1500. Respectful human portrayal, face visible beneath an eagle-head helmet whose sculpted beak frames the forehead. Ochre brown and cream feathered fitted warrior suit, leather sandals, a round fringed chimalli shield and one wooden macuahuitl with small distinct black obsidian blades along its edges. One coherent action: he steps into an open patch of earth, turns slightly toward camera, raises shield into a balanced guard and holds the macuahuitl diagonally at his side without striking. Stable hands and weapon geometry, natural grounded feet, feather texture moves softly. Full-body medium-wide shot, warm lake light, restrained ochre cream and dark wood palette, refined painterly realism matching the unit miniature. No European armor, metal sword, firearms, fantasy glow, modern props, flags, letters, numbers or readable symbols; no injury or combat. Native audio only footsteps, feather and shield movement, water and birds; no voices, speech, chanting, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Selected v1: provisional visual pass full 8s. Coherent step/turn/guard, single rigid macuahuitl, stable hands/feet/face. Decorative paired birds on shield and more visible ochre fabric than miniature are nonmaterial adaptations, no readable text or identifiable modern insignia. Whisper empty segments; independent review and full listening pending.
+
+Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i eagle-warrior-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-eagle-warrior.mp4

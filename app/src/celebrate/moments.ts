@@ -1,3 +1,4 @@
+import type { UnitIntroCard } from './unitIntroModel';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TreatyKind, UnitKind } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
@@ -41,6 +42,9 @@ export interface Moment {
   scout?: { unit: number; to: Hex }; kicker?: string;
   /** Your own finished technology: the centred unlock card, which waits for you rather than timing out. */
   unlock?: UnlockCard;
+  unitIntro?: UnitIntroCard;
+  /** Only the viewer completing a current world wonder opens its film and held reward card. */
+  wonder?: BuildingKind;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -139,7 +143,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.vp);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -410,9 +414,9 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const built = e.item.building;
           const vp = events.find((x): x is Extract<Event, { type: 'GreatWorkCompleted' }> => x.type === 'GreatWorkCompleted' && !x.again && x.player === e.owner && x.building === built)?.vp;
           const gives = wonderYieldLine(built, cityName(e.city));
-          push(i, e.owner, { tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
+          push(i, e.owner, { wonder: e.owner === viewer ? built : undefined, tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
             title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
-            lore: 'Let those who follow know what these hands have made.', details: [WONDER_ONLY_ONE],
+            lore: 'Let those who follow know what these hands have made.', details: [],
             deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork',
             gain: { name: itemName(e.item, faction(e.owner)), how: `${You(e.owner)} built ${theName(itemName(e.item, faction(e.owner)))} in ${cityName(e.city)}.`, keep: heldWith(cityName(e.city)) } });
         } else if (e.item.kind === 'Building' || e.item.kind === 'Wonder') push(i, e.owner, { tier: isGreatWork(e.item.building) ? 'legendary' : 'minor', at: e.item.kind === 'Wonder' ? e.item.tile : cities.get(e.city)?.pos ?? null,
@@ -822,8 +826,8 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => m.meeting);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

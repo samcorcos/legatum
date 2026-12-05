@@ -93,6 +93,8 @@ Don't copy those rules here; extend them there and keep this skill to direction 
 
 ## Process
 
+**Cinematic release review (user, 2026-11-28):** Be lenient about visual polish. Judge a film at normal playback for whether it works and communicates its subject; do not search individual frames for reasons to delay release. Minor generation artifacts, imperfect motion and small historical-detail deviations are non-blocking. Approve usable films and open a separate, film-specific improvement ticket with the observed flaw and desired improvement. Reserve blocking findings for material problems that make a film unusable, substantially misrepresent its subject or violate existing content requirements. Preserve honest provenance and the independent review, playback/skip/fallback and CI checks; this preference changes the visual acceptance bar, not those functional checks.
+
 1. Mocks first for any new visual feature: 2-3 variants as screenshots in context at 1000x600 and 1440x900.
 2. Build to the house style, reusing tokens, pen weights and the icon grid.
 3. Visually inspect rendered headless Playwright screenshots of the **running game** (at 1000x600, 1440x900, and relevant map zooms — never isolated contact sheets alone) for feedback and iteration before marking any art PR ready, plus `tools/gates/art.py`; ensure `wasm-pack`/`wasm-bindgen`, Playwright, and Chromium/Chrome are installed first (hand off rather than submitting unverified visuals if a browser cannot run). Codex-built art is never final until a Claude agent has looked at it. Every branch that changes art, or the names, kinds or wiring art depends on, gets the `legatum-art-reviewer` agent before it merges (user, 2026-11-22): it judges changed art beside its set (`tools/art/art-review.py sheet`) and lists art the branch should have changed (`art-review.py impact`).
@@ -111,6 +113,13 @@ Run the consistency audit (`references/process-and-audit.md`) once per release (
 | `references/marketing-and-animation.md` | Making trailers or README media, combat or construction animation, wonder or future-unit paintings, figure review, portrait fixes |
 | `references/rulings-2026-11.md` | Heraldry, launch audit fixes, figure bases, the unit sweep rulings, keying thin weapons |
 
-## Wonder selection (maintainer, 2026-11-28)
+## Wonder selection (user, 2026-11-28)
 
-Select wonders for historical function and consequential achievement, not recognizability or visual spectacle alone. The Library of Alexandria is a positive knowledge example; the Eiffel Tower is not an accepted choice merely for its appearance. The nine-wonder replacement roster is approved in #499. Its gameplay migration remains a separate core dependency: the running game still uses seven existing wonders. Replacement cinematic integration is staged separately in #501; do not alias new subjects onto unrelated old wonder IDs. Preserve existing work and historical provenance.
+Select wonders for historical function and consequential achievement, not recognizability or visual spectacle alone. The Library of Alexandria is a positive knowledge example; the Eiffel Tower is not an accepted choice merely for its appearance. The nine-wonder replacement roster is approved in #499. The nine-wonder gameplay roster landed in #661. Match each completion to its own staged subject film and history; GreatLibrary retains the genuine Library of Alexandria film. Do not alias retired subjects onto new wonder IDs. Preserve existing work and historical provenance. See `docs/art/wonder-history.md` for the current and staged subjects.
+
+### First-unit introductions (user, 2026-11-28; #500)
+The approved scope now covers all 47 current player-acquirable unit identities, including faction replacements, on first successful acquisition. Heir was retired from the unit roster; a technology unlock alone does not trigger an introduction. Keshig art is 13th-century Mongol guard cavalry despite the game's Classical slot; Musketman is Renaissance matchlock infantry. Use the existing cinematic/R2 pipeline and preserve unavailable films as absent manifest entries, never fabricated URLs or generated provenance. Briefs and current delivery limitations: `docs/art/unit-intros-500.md`. Independent art/listening review follows real generation.
+
+A generic unit's film must not share its people-specific replacement's look (generic Spearman vs Spartan Hoplite), and a generic modern unit must not wear one real nation's recognisable uniform.
+
+**Cinematic audio (user, 2026-11-29):** Preserve the selected Drone Swarm footage and corrected electric multirotor soundtrack; approval applies only to delivery hash `c25f10376dadb77bca40d46f546a84996b90dcf2478597c27e3aca4382725d54`. Retain rejected audio provenance, actual in-game playback verification and Draft status; empty speech screening is not whole-set sound approval. Do not alter unidentified clips. See the drone-swarm prompt record for hashes and reconstruction commands.

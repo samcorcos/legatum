@@ -1,0 +1,21 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of a WWII-era Panzer IV type medium tank traveling slowly along an empty rural dirt road. Recognizable boxy riveted and welded hull, angular turret with long cannon and muzzle brake, thin side skirt plates, many small road wheels and continuous steel tracks. Muted sand and olive camouflage applied over every surface with NO markings whatsoever: no crosses, numbers, letters, flags, badges, insignia or stencils. No exposed crew. One coherent action: vehicle advances several meters, gently stops, turret turns a few degrees while long gun stays rigid. Full vehicle visible in medium-wide three-quarter camera, track links and suspension move coherently against ground, dust settles near wheels. Refined painterly realism, tangible weathered steel, warm daylight and subdued earth palette matching a painted strategy-game miniature. No firing, explosions, combat, people, propaganda, modern equipment, text or logos. Native audio only period engine rumble, track clatter and breeze; no speech, radio, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Local Whisper empty segments; full listening and independent review pending.
+
+REJECTED v1: three definite white-outlined German military crosses on turret, hull box and rear side plate throughout. Stable geometry; no clean interval.
+
+Prompt v2 (fresh factory-test front angle):
+Eight-second cinematic of an entirely unmarked 1940s medium tracked tank undergoing a factory proving-ground test. Low FRONT-ON three-quarter camera shows the front glacis, two tracks and front turret. Boxy riveted and welded hull, angular turret, long conventional cannon with two-chamber muzzle brake, thin plain side skirt plates, many small road wheels. Entire vehicle freshly coated in continuous plain sand-yellow paint with subdued olive camouflage patches; absolutely no identification marks anywhere. Every turret panel, hull plate, skirt and storage box is blank paint: no crosses, stripes, letters, digits, symbols, insignia, flags or decals. No people visible. Tank rolls slowly toward camera on a dirt track, then halts, keeping gun forward; rigid hull/gun and coherent track contact, modest dust. Refined painterly realism, warm overcast light, tangible metal with light dirt, rural grass and trees only. No firing, combat, explosions, propaganda or modern objects. Native audio only engine idle and tracks; no radio, speech, voices, music or narration.
+
+Source v2: AI Studio session (link withheld)
+Local Whisper empty segments; full listening and independent review pending.
+
+Selected v2: provisional visual pass with scope note, full 8s. Former crosses absent on visible turret/hull; no readable markings found. Coherent tracks/contact/rigid gun/hull and recognizable angular Panzer-family identity. Stylized vehicle, NOT a mechanically verified Panzer IV: six large visible road wheels instead of eight small wheels, no side skirts. Retain generic faction Panzer interpretation and original prompts; independent Claude review must assess this subtype deviation before release.
+
+Selected v2, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i panzer-v2.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-panzer.mp4

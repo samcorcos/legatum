@@ -1,0 +1,13 @@
+Suez Canal, approved#530,2026-11-29. Gemini Omni1.2Flash,720p16:9,10s.
+Historical basis: https://www.suezcanal.gov.eg/English/About/SuezCanal/Pages/CanalHistory.aspx — opened1869; sea-level shipping connection. Artistic reconstruction, no exact vessel claim.
+
+Prompt v1:
+Ten-second historical wonder cinematic beside the newly opened Suez Canal in Egypt around1869. Begin on a sandy canal bank beside two adult canal workers, one in an ivory linen galabeya and wrapped headcloth, one in a plain dark waistcoat and shirt; they pause beside a simple wooden surveying tripod and watch a modest nineteenth-century steamship pass slowly through the canal. Ship has one narrow dark funnel with light coal smoke, a low iron hull, simple masts with furled auxiliary sails, small deckhouse, no modern containers or towering superstructure. Camera gently tracks from the workers toward the broad excavated channel stretching through desert, emphasizing an ocean-going vessel crossing inland between sandy banks. Rigid coherent ship and wake, stable hands and tripod, warm haze and calm purposeful human presence. Refined painterly realism, ochre sand, pale blue water, ivory cloth, dark iron and diffuse morning light. No locks or giant dams, modern bridges, tire fenders, electric lights, modern cargo cranes, national flags, inscriptions, readable writing, ship names, logos or fantasy. Native sound only distant steam engine, water wake, sand footsteps and breeze; no speech, announcements, music or narration.
+
+Source v1: AI Studio session (link withheld)
+Empty speech screen; full listening and independent review pending.
+
+Provisional visual pass full10s with follow-up: coherent steamship/funnel/masts/wake and bank workers/tripod, no readable shipname or identifiable national flag. Small dark stern pennant present; ring fenders too soft to distinguish rope from rubber, specifically flagged for independent review rather than claimed historically verified. Survey instrument simplified; no exact vessel/engineering reconstruction claim.
+
+Selected v1, full 10.026667s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -i SuezCanal-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-SuezCanal.mp4

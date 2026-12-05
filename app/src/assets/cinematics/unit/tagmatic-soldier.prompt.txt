@@ -1,0 +1,12 @@
+Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
+Reference: miniature inspected; text-only generation.
+
+Prompt v1:
+Eight-second historical cinematic of a Byzantine tagmatic infantry guard around the tenth century, at a stone gateway of Constantinople. Adult soldier wears fitted bronze-iron lamellar over a muted cream tunic, conical steel helmet with mail aventail, practical boots, a deep red tall almond-shaped kite shield with a simple gold border and completely plain center, and a long wooden spear. One coherent action: he walks three measured steps out of the shaded arch, plants his feet, brings the shield forward and settles his spear upright beside him as a vigilant capital defender. Stable hands, rigid spear and shield, grounded feet and natural cloth movement. Medium-wide eye-level shot keeps full figure visible, warm stone and restrained imperial red/gold palette, refined painterly realism matching a painted unit miniature. Background early Byzantine walls only, no minarets, modern fixtures, flags, crosses, emblems, text, letters or numbers. No fighting or injury. Native audio: footsteps, soft armor movement and breeze only; no speech, chanting, voices, music or narration.
+
+Source v1: AI Studio session (link withheld)
+
+Selected v1, selected interval 3.5–8s (4.5s duration). Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
+Cut: ffmpeg -ss 3.5 -i tagmatic-soldier-v1.mp4 -t 4.5 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=4.0:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.8:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-tagmatic-soldier.mp4
+
+Full v1 rejected for equipment-side flip around 3–3.5s. Selected final 4.5s has coherent settling step and guard pose, spear/shield, lamellar, mail, boots and masonry. No readable lettering/emblems. Local Whisper empty segments; full listening and independent Claude review pending.
