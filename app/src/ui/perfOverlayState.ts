@@ -19,10 +19,4 @@ export function initial(): boolean {
   }
 }
 
-export const usePerfOverlay = create<{ on: boolean; setOn(on: boolean): void }>((set) => ({
-  on: initial(),
-  setOn: (on) => {
-    localSet(KEY, on ? '1' : '0');
-    set({ on });
-  },
-}));
+export const usePerfOverlay = create<{ on: boolean }>(() => ({ on: initial() }));
