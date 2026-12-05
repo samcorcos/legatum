@@ -789,7 +789,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...(e.camp === undefined ? [] : ['raised a warband camp near the ruins']),
       ];
       const list = took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took[took.length - 1]}` : took[0];
-      return line('combat', `${who(ctx, e.by)} sacked ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
+      return line('combat', `${who(ctx, e.by)} ${isBarbarian(e.by) ? 'burned' : 'sacked'} ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || mine(e.from) ? 2 : 1,
         tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [
@@ -1292,6 +1292,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.tile,
         players: [e.owner],
       });
+    case 'CityLooted': {
+      const whose = e.owner === ctx.me ? 'your city' : `${possessiveOf(who(ctx, e.owner))} city`;
+      const lost = [
+        ...(e.gold > 0 ? [`\u2212${e.gold} Gold`] : []),
+        ...(e.population_lost > 0 ? [`\u2212${e.population_lost} population`] : []),
+      ];
+      return line('combat', `Barbarians looted ${whose} ${ctx.cityName(e.city)}${lost.length ? `: ${lost.join(', ')}` : ''}`, {
+        at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 1,
+        tone: mine(e.owner) ? 'bad' : 'neutral',
+        details: [`Barbarians leave ${ctx.cityName(e.city)} alone for ${RULES.barbarians.lootRespite} turns.`],
+      });
+    }
     case 'TilePillaged': {
       const imp = improvementName(e.improvement, undefined);
       const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';
@@ -1676,7 +1688,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
-        details: ['Three raiders muster at the camp, one per turn, then prowl around the city picking off units in the open and capturing civilians. They never assault or take the city. Clear the camp to stop future raids.'],
+        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {

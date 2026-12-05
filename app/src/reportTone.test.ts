@@ -204,6 +204,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TileBought', city: 1, owner: 0, tile: at, gold: 40 }), 'neutral'],
     ['theirs', ev({ type: 'TileBought', city: 5, owner: 2, tile: at, gold: 40 }), 'neutral'],
   ],
+  CityLooted: [
+    ['your capital looted', ev({ type: 'CityLooted', city: 1, owner: 0, at, gold: 60, population_lost: 1 }), 'bad'],
+    ['a rival capital looted', ev({ type: 'CityLooted', city: 5, owner: 2, at, gold: 0, population_lost: 0 }), 'neutral'],
+  ],
   TilePillaged: [
     ['you pillaged', ev({ type: 'TilePillaged', raider: 0, unit: 1, unit_kind: 'Horseman', owner: 2, city: 5, at, improvement: 'Mine', gold: 50, healed: 0 }), 'good'],
     ['yours pillaged', ev({ type: 'TilePillaged', raider: 2, unit: 9, unit_kind: 'Horseman', owner: 0, city: 1, at, improvement: 'Farm', gold: 0, healed: 50 }), 'bad'],

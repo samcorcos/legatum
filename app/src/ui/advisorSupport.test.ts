@@ -51,6 +51,15 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
   });
 
+  it('names barbarians as Barbarians, never as a numbered empire', async () => {
+    const { v, city, enemies, plan } = await siege();
+    for (const e of enemies) e.owner = 255;
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:support:${city.id}`);
+    expect(tip.why).toMatch(new RegExp(`^Barbarians have 3 military units near ${city.name}\\.`));
+    expect(tip.why).not.toMatch(/Empire/);
+  });
+
   it('comes before the city alarm it answers', async () => {
     const { v, city, plan } = await siege();
     const ctx = { view: v, orders: [], selection: null, humans: 1, touch: false, plan };

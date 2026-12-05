@@ -179,8 +179,10 @@ export function wildCalledState(): MState {
 function wildClearedState(): MState {
   const s = wildCalledState();
   const camp = s.barbarians!.camps[0];
-  s.units = s.units.filter((u) => u.id !== camp.guard);
+  // The scout goes too: with a barbarian beside it, the rival attacks and steps off the camp before it is cleared.
+  s.units = s.units.filter((u) => u.id !== camp.guard && u.id !== camp.scout);
   camp.guard = null;
+  camp.scout = null;
   // At Peace a rival must leave closed Celts land; at war it may stand and clear the camp.
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'War';
   spawnUnit(s, 1, 'Spearman', camp.pos, false);

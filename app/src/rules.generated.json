@@ -5,6 +5,13 @@
   "armyStrengthReference": 20,
   "autonomousArmourMoves": 6,
   "aztecNoHorses": "The Aztecs cannot train horse-mounted units; Early Tanks, Tanks and later armour are allowed",
+  "barbarians": {
+    "armyCap": 6,
+    "burnGoldPerPop": 30,
+    "lootGoldPerPop": 20,
+    "lootRespite": 20,
+    "retreatHp": 40
+  },
   "biplaneCityDamagePercent": 50,
   "biplaneGuardRange": 2,
   "biplaneStrikeRange": 3,
@@ -10481,7 +10488,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 120,
   "rollMin": 80,
-  "saveVersion": 98,
+  "saveVersion": 99,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

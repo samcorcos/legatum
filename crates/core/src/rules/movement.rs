@@ -2381,6 +2381,7 @@ fn movement_round(
     let mut waiting = BTreeSet::new();
     let mut succeeded: BTreeSet<UnitId> = BTreeSet::new();
     let mut captures_city: BTreeMap<UnitId, CityId> = BTreeMap::new();
+    let mut loots: BTreeMap<UnitId, CityId> = BTreeMap::new();
     for military in [true, false] {
         // Final military positions, known once the military pass is done.
         let military_final: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = if military {
@@ -2510,12 +2511,17 @@ fn movement_round(
                 .city
                 .filter(|c| hostile(state, i.owner, state.cities[c].owner))
             {
-                // Barbarians besiege cities but never take them (rules::barbarians).
                 if military
                     && data::attacks_in_melee(state.units[&i.unit].kind)
                     && state.cities[&c].hp == 0
-                    && !i.owner.is_barbarian()
                 {
+                    // Barbarians never keep a city: they burn it, or loot a capital from
+                    // outside its gates (`rules::barbarians::burns`).
+                    if i.owner.is_barbarian() && !super::barbarians::burns(&state.cities[&c]) {
+                        loots.insert(i.unit, c);
+                        reasons.insert(i.unit, "looted the city".into());
+                        continue;
+                    }
                     captures_city.insert(i.unit, c);
                 } else {
                     continue;
@@ -2663,7 +2669,21 @@ fn movement_round(
         {
             continue;
         }
-        battle::capture_city(state, *city, owner, events);
+        if owner.is_barbarian() {
+            super::barbarians::burn_city(state, *city, *unit, events);
+        } else {
+            battle::capture_city(state, *city, owner, events);
+        }
+    }
+    // A barbarian at a fallen capital's gates loots it (one loot per city and turn).
+    let mut looted = BTreeSet::new();
+    for (unit, city) in &loots {
+        if state.units.contains_key(unit)
+            && state.cities.get(city).is_some_and(|c| c.hp == 0)
+            && looted.insert(*city)
+        {
+            super::barbarians::loot_city(state, *city, *unit, events);
+        }
     }
     // Hostile civilians left under an arriving military unit are captured.
     for id in &succeeded {

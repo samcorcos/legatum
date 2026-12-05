@@ -382,9 +382,10 @@ pub fn resolve_turn(
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
-    let barbarian_shots = barbarians::plan_turn(&mut s, &mut events);
+    let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);
-    plan.ranged.extend(barbarian_shots);
+    plan.ranged.extend(barbarian.shots);
+    plan.pillage.extend(barbarian.pillage);
     let mut sleeping_threats = units::sleeping_threats(&s);
     // A surprise declaration makes an already-visible army a new threat: its units are not in
     // the baseline, so they wake sleepers in the first movement round.
