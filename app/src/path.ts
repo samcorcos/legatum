@@ -609,3 +609,33 @@ export function routeTurnsText(steps: PathStep[], from: Hex, to: Hex): string {
 }
 
 ;
+
+/**
+ * A waypoint route (Shift+right-click): `leg` joined onto `route`, cutting any loop, since core
+ * `check_known_path` refuses a route that revisits a tile or its start. Returns the steps after `from`.
+ */
+export function joinRoute(from: Hex, route: readonly Hex[], leg: readonly Hex[]): Hex[] {
+  const out: Hex[] = [];
+  for (const h of [...route, ...leg]) {
+    if (hexEq(h, from)) { out.length = 0; continue; }
+    const k = out.findIndex((x) => hexEq(x, h));
+    if (k >= 0) out.length = k + 1;
+    else out.push(h);
+  }
+  return out;
+}
+
+/**
+ * Moves the unit still has this turn at the end of `path` (core `can_step`: a unit with full moves
+ * may always take one step). Zero when the path runs into a later turn.
+ */
+export function routeMovesLeft(view: PlayerView, unit: Pick<UnitView, 'kind' | 'max_moves'>, path: readonly Hex[]): number {
+  const cost = viewCost(view, unit as Mover);
+  let left = unit.max_moves;
+  for (const h of path) {
+    const c = cost(h) ?? 1;
+    if (left <= 0 || (left < unit.max_moves && left < c)) return 0;
+    left = Math.max(0, left - c);
+  }
+  return left;
+}

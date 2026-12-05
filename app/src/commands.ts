@@ -8,7 +8,7 @@ import { distance, hexEq } from './hex';
 import { shotBlockReason } from './los';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
-import { previewPath, suresToClear } from './path';
+import { joinRoute, previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -160,7 +160,7 @@ export function routeClears(view: PlayerView) {
   return client ? suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee')) : undefined;
 }
 
-export function moveSelected(to: Hex) {
+export function moveSelected(to: Hex, waypoint = false) {
   const u = selectedOwnUnit();
   if (!u) return;
   if (hexEq(u.pos, to)) {
@@ -184,7 +184,56 @@ export function moveSelected(to: Hex) {
   // but feeding that old path back into previewPath would make a detour impossible to correct.
   const otherOrders = (st().orders[st().seat] ?? []).filter((o) => !('unit' in o && o.unit === u.id));
   const path = previewPath(view, u.pos, to, otherOrders, u.id, { avoidEnemyReach: true, clears: routeClears(view) });
-  issue(path && path.length > 1 ? { type: 'MoveUnitPath', unit: u.id, to, path } : { type: 'MoveUnit', unit: u.id, to });
+  if (waypoint && path?.length) issue({ type: 'MoveUnitPath', unit: u.id, to, path, stop_on_block: true });
+  else issue(path && path.length > 1 ? { type: 'MoveUnitPath', unit: u.id, to, path } : { type: 'MoveUnit', unit: u.id, to });
+}
+
+/** The route a Shift+right-click extends: the unit's queued confirmed route, if it has one. */
+export function waypointRoute(orders: readonly Order[], unit: number): Hex[] | null {
+  const o = orders.find((x) => x.type === 'MoveUnitPath' && x.unit === unit);
+  return o?.type === 'MoveUnitPath' ? o.path : null;
+}
+
+/**
+ * Shift+right-click: add a stop to the selected unit's route (Civ-style waypoints). The new leg is
+ * planned from the end of the queued route and joined on; the order keeps exactly this route
+ * (`stop_on_block`), so the unit never takes another way round.
+ */
+export function addWaypointSelected(to: Hex) {
+  const u = selectedOwnUnit();
+  if (!u) return;
+  if (st().mode === 'ranged') {
+    rangedSelected(to);
+    return;
+  }
+  if (lockedRefusal(u)) return;
+  const view = seatView()!;
+  const mine = st().orders[st().seat] ?? [];
+  const base = waypointRoute(mine, u.id);
+  const end = base?.at(-1) ?? u.pos;
+  if (!base || (u.military && peacefulAt(view, to))) {
+    moveSelected(to, true);
+    return;
+  }
+  if (hexEq(end, to)) return;
+  if (enemyAt(view, end)) {
+    st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
+    feel.invalid();
+    return;
+  }
+  const others = mine.filter((o) => !('unit' in o && o.unit === u.id));
+  const leg = previewPath(view, end, to, others, u.id, { clears: routeClears(view) });
+  if (!leg?.length) {
+    st().set({ error: 'No route to that tile.' });
+    feel.invalid();
+    return;
+  }
+  const path = joinRoute(u.pos, base, leg);
+  if (!path.length) {
+    st().editOrders((o) => clearUnitOrder(o, u.id));
+    return;
+  }
+  issue({ type: 'MoveUnitPath', unit: u.id, to: path[path.length - 1], path, stop_on_block: true });
 }
 
 export function rangedSelected(target: Hex) {

@@ -7,6 +7,8 @@ export interface CardAnchor {
   y: number;
   r: number;
   avoid: Box[];
+  /** The route being previewed: the card prefers the side away from the unit and covers as little of it as it can. */
+  route?: { from: { x: number; y: number }; tiles: Box[] };
 }
 
 /** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). */
@@ -23,7 +25,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const sideLeft = side ? side.getBoundingClientRect().left - parent.getBoundingClientRect().left : Infinity;
     const right = sideLeft > el.offsetWidth + 40 && sideLeft < parent.clientWidth ? sideLeft - 6 : parent.clientWidth;
     const area = { left: 0, top: 56, right, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid);
+    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, anchor.route);
     setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
   });
   // No anchor: the card is laid out inline (inside the touch action card).

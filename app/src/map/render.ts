@@ -138,6 +138,8 @@ export interface RenderInput {
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
   pendingMarks: Map<number, PendingMark>;
   rangedTiles: { valid: Hex[]; blocked: Hex[] } | null;
+  /** While Shift plans a waypoint: the reach from the end of the queued route, with the moves left there this turn. */
+  reachFrom?: { pos: Hex; moves: number } | null;
   /** Growth claim highlighted while the city territory bar is hovered. */
   territory?: TerritoryOverlay | null;
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
@@ -281,10 +283,11 @@ export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 
 // ---- movement reach for the selected unit ----
 
 let reachCache: { key: string; tiles: Set<number> } | null = null;
-function reachOf(view: PlayerView, u: UnitView): Set<number> {
-  const key = `${u.id}|${u.pos.q},${u.pos.r}|${u.max_moves}|${view.turn}|${view.me}`;
+function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
+  const at = from ? { ...u, pos: from.pos, max_moves: from.moves } : u;
+  const key = `${u.id}|${at.pos.q},${at.pos.r}|${at.max_moves}|${view.turn}|${view.me}`;
   if (reachCache && reachCache.key === key && lastView === view) return reachCache.tiles;
-  const tiles = reachTiles(view, u);
+  const tiles = reachTiles(view, at);
   reachCache = { key, tiles };
   return tiles;
 }
@@ -576,13 +579,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Movement reach: a wash plus an edge.
   if ((!inp.lens || inp.lens === 'default') && ownSel && !inp.rangedTiles && ownSel.max_moves > 0 && !inp.unitPos.size) {
-    const reach = reachOf(view, ownSel);
+    const reach = reachOf(view, ownSel, inp.reachFrom);
     if (reach.size) {
       ctx.beginPath();
       for (const i of reach) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE - 2 * K);
       ctx.fillStyle = S.ink.reachFill;
       ctx.fill();
-      const start = tileIndex(ownSel.pos, W, H);
+      const start = tileIndex(inp.reachFrom?.pos ?? ownSel.pos, W, H);
       const lines = boundary([...reach, start], (i) => reach.has(i) || i === start, W, H);
       ctx.beginPath();
       tracePolylines(ctx, lines);

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { previewPath } from './path';
-import { moveSelected } from './commands';
+import { addWaypointSelected, moveSelected } from './commands';
 import { useGame } from './store';
 import type { Hex, Order } from './types';
 
@@ -88,6 +88,30 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
     } finally {
       useGame.setState(useGame.getInitialState(), true);
       vi.useRealTimers();
+    }
+  });
+
+  it('Shift+right-click stops build one exact route that core accepts and walks', async () => {
+    const client = await fixture();
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [[], []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      const stop = { q: 7, r: 4 }, end = { q: 6, r: 5 };
+      addWaypointSelected(stop);
+      addWaypointSelected(end);
+      expect(useGame.getState().error ?? null).toBeNull();
+      const [order] = useGame.getState().orders[0];
+      expect(order).toMatchObject({ type: 'MoveUnitPath', unit: 1, to: end, stop_on_block: true });
+      const path = order.type === 'MoveUnitPath' ? order.path : [];
+      expect(path).toContainEqual(stop);
+      expect(path[path.length - 1]).toEqual(end);
+      expect(client.validate(0, [order])).toEqual([]);
+      const result = client.endTurn({ 0: [order], 1: [] });
+      const walked = result.events.flatMap((e) => e.type === 'UnitMoved' && e.unit === 1 ? [e.to] : []);
+      expect(walked).toEqual(path.slice(0, walked.length));
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
     }
   });
 
