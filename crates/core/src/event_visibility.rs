@@ -175,7 +175,11 @@ pub fn visible_events(
                 }
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 // A World Age is revealed to every empire, so its scores are public.
-                Event::EraObjectiveScored { .. } | Event::AgeBegan { .. } => true,
+                Event::EraObjectiveScored { .. }
+                | Event::AgeBegan { .. }
+                | Event::TreatiseBegun { .. }
+                | Event::LevyEnded { .. }
+                | Event::GatesClosed { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }

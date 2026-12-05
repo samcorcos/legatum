@@ -250,6 +250,9 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         Action::Broadcast => broadcast_blocker(state, player).map_or(Ok(()), Err),
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
         Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
+        Action::PayAgeCard { era, units } => {
+            crate::objectives::pay_blocker(state, player, *era, units).map_or(Ok(()), Err)
+        }
         Action::ChooseFreeTechs { techs } => {
             if p.free_techs_pending == 0 {
                 return Err("You have no free technologies to choose".into());
@@ -382,6 +385,17 @@ pub fn apply_actions(
             Action::Broadcast => broadcast(state, player, events),
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
             Action::CallTheWild => call_the_wild(state, player, events),
+            Action::PayAgeCard { era, units } => {
+                // R2: one Age per empire per turn.
+                if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
+                    events.push(Event::OrderFailed {
+                        player,
+                        reason: "Only one Age card can be paid in a turn".into(),
+                    });
+                } else {
+                    crate::objectives::pay(state, player, *era, units, events);
+                }
+            }
             Action::ChooseFreeTechs { techs } => choose_free_techs(state, player, techs, events),
         }
     }

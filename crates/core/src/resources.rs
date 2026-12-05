@@ -376,8 +376,26 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
         .collect()
 }
 
-/// Total supply of `resource` this empire's deposits give.
+/// Total supply of `resource` this empire's deposits give: nothing while a Levy holds the
+/// resource (`objectives::Levy`).
 pub fn supplied(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    if levied(state, p, resource) {
+        return 0;
+    }
+    supplied_ignoring_levy(state, p, resource)
+}
+
+/// Whether a Levy in force holds `resource` for this empire.
+pub fn levied(state: &GameState, p: PlayerId, resource: Resource) -> bool {
+    state
+        .player(p)
+        .levy
+        .as_ref()
+        .is_some_and(|l| l.resources.contains(&resource))
+}
+
+/// What the empire's deposits of `resource` would supply with no Levy in force.
+pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     if !is_strategic(resource) || !known_to(resource, &state.player(p).techs) {
         return 0;
     }

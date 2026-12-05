@@ -166,7 +166,10 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
     }
     for (era, record) in &state.player(p).eras {
         if record.scored.is_some() {
-            out.push((VpSource::EraObjective { era: *era }, 1));
+            out.push((
+                VpSource::EraObjective { era: *era },
+                crate::objectives::card_vp(*era),
+            ));
         }
     }
     for (capital, _) in capitals_held(state, p) {
