@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 const ground = vi.hoisted(() => ({ loaded: true }));
 vi.mock('./groundTerrain', () => ({ improvementGroundTexture: () => (ground.loaded ? {} : undefined) }));
-import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
+import { counterFootprint, fieldsOnly, millYard, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
   const one = counterFootprint(40, 1, false), two = counterFootprint(40, 2, false), town = counterFootprint(40, 1, true);
@@ -137,4 +137,10 @@ it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Fa
   ground.loaded = false;
   expect(fieldsOnly('Farm', false)).toBe(false);
   ground.loaded = true;
+});
+
+it('draws a standing Lumber Mill as its yard alone; a pillaged one keeps the full disc', () => {
+  expect(millYard('LumberMill', false)).toBe(true);
+  expect(millYard('LumberMill', true)).toBe(false);
+  for (const kind of ['Farm', 'Pasture', 'Mine', 'Quarry'] as const) expect(millYard(kind, false)).toBe(false);
 });

@@ -217,3 +217,38 @@ export function drawTree(g: CanvasRenderingContext2D | OffscreenCanvasRenderingC
     g.restore();
   } else g.drawImage(img, tr.x - hgt / 2, y - hgt, hgt, hgt);
 }
+
+/**
+ * What a Lumber Mill's logging does to one tree of the map's forest (world offsets from the mill tile's centre).
+ * The yard's glade is cut clean; round it the wood is thinned, and towards a neighbouring mill a felling lane
+ * runs to the shared edge, so mills next to each other read as one worked forest. Felled trees outside the
+ * yard leave a stump. `lanes` holds the unit directions to neighbouring mills; `pick` is the tree's own 0..1 roll.
+ */
+export function millFelling(dx: number, dy: number, tile: number, lanes: readonly [number, number][], pick: number): 'stand' | 'clear' | 'stump' {
+  const r = Math.hypot(dx, dy);
+  const glade = HEX_SIZE * (0.5 + 0.08 * Math.sin(Math.atan2(dy, dx) * 3 + tile * 1.7));
+  if (r < glade * 0.8) return 'clear';
+  if (r < glade) return pick < 0.5 ? 'stump' : 'clear';
+  for (const [ux, uy] of lanes) {
+    const along = dx * ux + dy * uy;
+    if (along > 0 && Math.abs(dx * uy - dy * ux) < HEX_SIZE * 0.24) return pick < 0.35 ? 'stump' : 'clear';
+  }
+  if (r < HEX_SIZE * 0.8 && pick < 0.3) return pick < 0.12 ? 'stump' : 'clear';
+  return 'stand';
+}
+
+/** A felled tree's stump: a small cut log end with its shadow, at the tree's foot. */
+export function drawStump(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, tr: Tree, alpha: number) {
+  const w = TREE_H * tr.scale * 0.09;
+  g.globalAlpha = alpha;
+  g.fillStyle = 'rgba(46, 52, 30, 0.16)';
+  g.beginPath();
+  g.ellipse(tr.x + w * 0.9, tr.y + w * 0.2, w * 1.6, w * 0.55, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(96, 84, 64, 0.62)';
+  g.fillRect(tr.x - w, tr.y - w * 0.9, w * 2, w * 0.9);
+  g.fillStyle = 'rgba(178, 164, 134, 0.7)';
+  g.beginPath();
+  g.ellipse(tr.x, tr.y - w * 0.9, w, w * 0.45, 0, 0, Math.PI * 2);
+  g.fill();
+}
