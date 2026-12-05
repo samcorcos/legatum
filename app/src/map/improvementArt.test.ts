@@ -132,13 +132,9 @@ it('painted improvements fade in their own ground tone with no pale deckle rim',
 it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Farm and every other improvement keep theirs', () => {
   expect(fieldsOnly('Farm', false)).toBe(true);
   expect(fieldsOnly('Farm', true)).toBe(false);
-  for (const kind of ['Pasture', 'Quarry', 'Mine', 'Aquaculture'] as const) expect(fieldsOnly(kind, false)).toBe(false);
-  // A Lumber Mill reads the same way, as managed forest from the air; pillaged, it keeps its disc.
-  expect(fieldsOnly('LumberMill', false)).toBe(true);
-  expect(fieldsOnly('LumberMill', true)).toBe(false);
+  for (const kind of ['Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'] as const) expect(fieldsOnly(kind, false)).toBe(false);
   // Without the field texture the terrain cannot paint the fields, so the disc comes back.
   ground.loaded = false;
   expect(fieldsOnly('Farm', false)).toBe(false);
-  expect(fieldsOnly('LumberMill', false)).toBe(false);
   ground.loaded = true;
 });

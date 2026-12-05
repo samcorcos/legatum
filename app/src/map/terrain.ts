@@ -16,6 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { millLogs, millPiecesReady, millSawmill, millShed, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
@@ -267,14 +268,13 @@ const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_FARM, 'farm'],
   [IMP_IRRIGATED, 'irrigated-farm'],
   [IMP_PASTURE, 'pasture'],
-  [IMP_LUMBER, 'lumber-mill'],
 ];
 
 /**
  * How strongly each painted improvement ground shows. Farms have no painted disc on top
  * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
- * that still feathers into the open land and merges across neighbouring farm hexes. Lumber Mills work the same
- * way: an aerial managed forest in place of the wood's own trees. Pastures keep their disc and the quieter ground beneath it.
+ * that still feathers into the open land and merges across neighbouring farm hexes.
+ * Pastures keep their disc and the quieter ground beneath it.
  */
 export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
@@ -2129,9 +2129,9 @@ export class TerrainCache {
     }
   }
 
-  /** A standing Lumber Mill whose managed-forest ground is painted at this level: its own trees give way to it. */
-  private millGround(tile: number): boolean {
-    return this.impGround[tile] === IMP_LUMBER && bakesFields(this.chunkZoom) && !!improvementGroundTexture('lumber-mill');
+  /** A standing Lumber Mill drawn into its forest at this level (where the foreground hides its disc). */
+  private millWood(tile: number): boolean {
+    return this.impGround[tile] === IMP_LUMBER && this.tiles[tile].terrain === 'Forest' && bakesFields(this.chunkZoom);
   }
 
   /** Painted trees anchored on the chunk's tiles, back to front. */
@@ -2147,12 +2147,41 @@ export class TerrainCache {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
+    // Lumber Mills stand in the wood itself: a sawmill and shed among the trees, some trees felled into log stacks.
+    const piece = (p: MillPiece, x: number, y: number, alpha: number) => {
+      g.globalAlpha = alpha;
+      g.drawImage(p.canvas as CanvasImageSource, x - p.w / 2, y - p.h, p.w, p.h);
+    };
+    const buildings: { y: number; draw: () => void }[] = [];
+    const mills = millPiecesReady();
+    if (mills) {
+      for (const i of tiles) {
+        if (!this.millWood(i)) continue;
+        const cx = centerX(i, this.w), cy = centerY(i, this.w);
+        const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
+        const saw = millSawmill()!, shed = millShed();
+        buildings.push({ y: cy + saw.h * 0.45, draw: () => piece(saw, cx + 2, cy + saw.h * 0.45, alpha) });
+        if (shed) buildings.push({ y: cy + 14, draw: () => piece(shed, cx - 17, cy + 14, alpha) });
+      }
+      buildings.sort((a, b) => a.y - b.y);
+    }
+    let next = 0;
     for (const k of picked) {
       const tr = forest.trees[k];
-      // A Lumber Mill's hex is managed forest seen from above (its painted ground), not standing wood.
-      if (this.millGround(tr.tile)) continue;
-      drawTree(g, tr, s, far, (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade);
+      while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
+      const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
+      if (mills && this.millWood(tr.tile)) {
+        const role = millTreeRole(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), rnd(k, tr.tile, 311));
+        if (role === 'clear') continue;
+        if (role === 'logs') {
+          const l = millLogs();
+          piece(l[k % l.length], tr.x, tr.y + 2, alpha);
+          continue;
+        }
+      }
+      drawTree(g, tr, s, far, alpha);
     }
+    while (next < buildings.length) buildings[next++].draw();
     g.restore();
   }
 
@@ -2176,7 +2205,13 @@ export class TerrainCache {
     g.imageSmoothingQuality = 'high';
     for (const k of picked) {
       const e = plan.elems[k];
-      if (e.kind === 'Forest' && this.millGround(e.tile)) continue;
+      if (e.kind === 'Forest' && this.impGround[e.tile] === IMP_LUMBER) {
+        const dx = e.x - centerX(e.tile, this.w);
+        const dy = e.y - centerY(e.tile, this.w);
+        const ang = Math.atan2(dy, dx);
+        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + e.tile * 1.7));
+        if (dx * dx + dy * dy < gladeR * gladeR) continue;
+      }
       const t = this.tiles[e.tile];
       drawOrganicSprite(g, e.kind, e.sprite, far, e.x, e.y, side * e.scale, s, (t.visible ? 1 : S.fog.glyph) * this.artFade);
     }

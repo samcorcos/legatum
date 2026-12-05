@@ -18,13 +18,12 @@ function tile(overrides: Partial<TileView> = {}): TileView {
 
 describe('TerrainCache painted improvement ground', () => {
   it('lists the painted ground texture kinds for contiguous land improvements', () => {
-    expect(IMPROVEMENT_GROUND_KINDS).toEqual(['farm', 'irrigated-farm', 'pasture', 'lumber-mill']);
+    expect(IMPROVEMENT_GROUND_KINDS).toEqual(['farm', 'irrigated-farm', 'pasture']);
   });
 
   it('paints farm fields stronger than pasture ground, since a Farm has no disc on top', () => {
     const farm = improvementGroundLook('farm'), pasture = improvementGroundLook('pasture');
     expect(improvementGroundLook('irrigated-farm')).toEqual(farm);
-    expect(improvementGroundLook('lumber-mill')).toEqual(farm);
     expect(farm.alpha).toBeGreaterThan(pasture.alpha);
     expect(farm.inner).toBeGreaterThan(pasture.inner);
     expect(farm.reach).toBeGreaterThanOrEqual(pasture.reach);

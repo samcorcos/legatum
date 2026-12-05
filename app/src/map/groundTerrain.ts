@@ -3,8 +3,8 @@ import { rnd } from './noise';
 
 export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
 export const GROUND_KINDS: GroundKind[] = ['Grassland', 'Plains', 'Desert'];
-export type ImprovementGroundKind = 'farm' | 'irrigated-farm' | 'pasture' | 'lumber-mill';
-export const IMPROVEMENT_GROUND_KINDS: ImprovementGroundKind[] = ['farm', 'irrigated-farm', 'pasture', 'lumber-mill'];
+export type ImprovementGroundKind = 'farm' | 'irrigated-farm' | 'pasture';
+export const IMPROVEMENT_GROUND_KINDS: ImprovementGroundKind[] = ['farm', 'irrigated-farm', 'pasture'];
 const root = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/ground/`;
 const images = new Map<string, HTMLImageElement>();
 
