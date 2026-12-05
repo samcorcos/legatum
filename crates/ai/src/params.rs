@@ -311,8 +311,7 @@ decision_params! {
     army_growth_trigger: 150, 0, 400, "Hard: before turn 40, a rival within 12 hexes whose public army exceeds ours by this percent is a border threat (0: off)";
     rush_walls: 1, 0, 1, "Hard: a rush-capable rival within 12 hexes (or unplaced, in small lobbies) brings the Walls tech, a shooter and Walls first";
     rush_prior_turn: 0, 0, 100, "Hard (with rush_walls): before this turn a rush-capable rival whose cities we have not seen makes our capital a border city in a lobby of any size, not only of four or fewer (0: off, small lobbies only)";
-    rush_door_turn: 0, 0, 100, "Hard (with door_defense): before this turn two or more visible field units of a rush-capable rival at Peace that could strike a city within three turns of declaring count as an army at its door, so the defence buys or trains to the gap before the war is declared (0: off)";
-    rush_keep_radius: 0, 0, 30, "Hard (with rush_walls and rush_prior_turn): before rush_prior_turn a located rush-capable rival keeps our capital a border city while its nearest known city is within this many hexes of the capital, beyond rival_radius (0: off)";
+    rush_prior_rome: 0, 0, 1, "Hard (with rush_walls): Rome counts as a rush-capable rival for the rush Walls read, since only its veterans found its cities (0: off)";
     veteran_drill: 3, 0, 6, "Hard Sparta: this many units nearest the retire level take favourable fights and hunt barbarians (0: off)";
     roman_founders: 1, 0, 1, "Hard Rome: seek the first melee promotion, train replacement melee units, found immediately on a safe legal site with a spare veteran, and keep the last threatened-city defender";
     roman_soldier_route: 1, 0, 1, "Hard Rome (with roman_founders): a veteran founder walks to its site as a soldier, not a Settler: no Settler capture-danger detour and no trip-risk price (it cannot be captured); the site's own danger gates still apply";
