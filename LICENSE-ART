@@ -29,11 +29,14 @@ original game writing, and brand asset created for Legatum, wherever it sits:
 - Cinematics & video    faction intros, unit intros, wonder films, raid films and teasers
                         (in docs/media/ and Legatum's hosted R2 media bucket)
 - Game writing          original faction sheets, lore, flavour text, event copy and UI copy
+                        (where embedded in .ts/.tsx/.rs source files, LICENSE-ART governs
+                        the creative text itself while LICENSE governs the surrounding code)
 - Brand & trademarks    the "Legatum" name, wordmark, seals, emblems and trade dress
 
 Images and media elsewhere in the repository depicting Legatum (for example
 under docs/design/, docs/playtests/, docs/research/, docs/status/,
 docs/sim-results/, tools/design/ and app/e2e/) are covered in the same way.
+Commits published before the 2026-12-05 relicensing remain available under CC BY 4.0.
 
 What this does not cover
 ------------------------
