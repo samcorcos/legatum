@@ -1941,17 +1941,18 @@ mod tests {
         // Flat era strength (rules 92, #819) wins by elimination on turn 136.
         // An attack whose target a shot killed first moving onto the tile (rules 94) gives four
         // cities at T62 and moves the elimination win to T180.
+        // Combat without dice (rules 98) leaves two cities at T50, three at T62 and no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 3,
-                "cities_t62": 4,
+                "cities_t50": 2,
+                "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 180,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }
@@ -1994,12 +1995,13 @@ mod tests {
         // elimination win at T188.
         // A unit bought this turn backing up its garrisoned city (rules 95) leaves the seat 0 VP
         // at T100 and no win.
+        // Combat without dice (rules 98) leaves three cities at T62.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
-                "cities_t62": 4,
+                "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,

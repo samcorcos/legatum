@@ -2393,6 +2393,11 @@ impl Planner<'_> {
                 }
                 continue;
             }
+            // Combat is exact (rules 98): a captured city the visible enemy cannot take this
+            // turn is kept, whatever the power estimate below says.
+            if self.hard_defense() && !self.defense_risk(city, None).falls {
+                continue;
+            }
             let pressure = (self.ctx.threat[i] - self.ctx.barbarian_threat[i]).max(0);
             let defense = self.local_defense(city).max(1);
             if pressure <= defense
