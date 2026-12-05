@@ -548,3 +548,25 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
   });
 });
+
+describe('coalition tip', () => {
+  it('points at Join the coalition when the Hard plan declares War on the race panel target and allies with its enemy', async () => {
+    const v = await game();
+    const teams = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+    const [leader, friend] = teams;
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...teams])];
+    v.standings = v.standings.map((s) => ({ ...s, vp: s.team === leader ? 6 : 2, target: 10 }));
+    const base = v.diplomacy.relations[0];
+    const rel = (a: number, b: number, state: 'War' | 'Peace') => ({ ...base, a, b, state, security: null, guarantee_until: 0 });
+    v.diplomacy.relations = [rel(v.team, leader, 'Peace'), rel(v.team, friend, 'Peace'), rel(leader, friend, 'War')];
+    const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0 });
+    v.diplomacy.actions = [act({ type: 'DeclareWar', against: leader } as Order), act({ type: 'ProposeTreaty', to: friend, kind: 'Alliance' } as Order)];
+    const plan: Order[] = [{ type: 'DeclareWar', against: leader } as Order, { type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
+    expect(tip.title).toMatch(/^Join the coalition against /);
+    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to everyone already fighting them\.$/);
+    // The plan only allies: the ordinary Alliance tip, on the friend's row.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
+  });
+});
