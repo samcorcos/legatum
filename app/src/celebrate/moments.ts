@@ -353,10 +353,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           lore: unlocked ? 'More hands, and new work for them.' : '', details: [], deltas: [{ counter: 'population', amount: 1 }], emblem: 'growth' }); break;
       }
       case 'TileBuyLost': {
-        // Only your own failed purchase: the card says who got the tile and the rule that decided it.
+        // Only your own failed purchase: the card says who got the tile, the rule that decided it, and
+        // the next step, all in the effect line so short windows keep it.
         if (e.owner !== viewer) break;
         push(i, e.owner, { tier: 'notable', at: e.tile, kicker: 'Tile purchase', title: `${cityName(e.city)} did not get the tile`,
-          effect: `${tileBuyLostReason(Empire(e.winner), e.rule)}.`, lore: '', details: [TILE_BUY_LOST_NEXT], deltas: [], loss: true }); break;
+          effect: `${tileBuyLostReason(Empire(e.winner), e.rule)}. ${TILE_BUY_LOST_NEXT}`, lore: '', details: [], deltas: [], loss: true }); break;
       }
       case 'TileClaimed': {
         // Only the viewer's own claims: a minor slip over the new tile names what it adds.

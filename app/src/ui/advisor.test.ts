@@ -483,6 +483,26 @@ describe('one decision at a time', () => {
     expect(why).not.toMatch(/%/);
   });
 
+  it('says the exact outcome of an attack, never a chance', async () => {
+    const { view, unit } = await opening();
+    const to = neighbors(unit.pos)[0];
+    const rival = view.players.find((p) => p.id !== view.me)!;
+    rival.team = (view.team ?? 0) + 99;
+    view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
+    const kill = advisorWhy(order, view, undefined, unit, stub(100));
+    const hold = advisorWhy(order, view, undefined, unit, stub(0));
+    expect(kill).toBe('This attack destroys the target.');
+    expect(hold).toBe('The target survives this attack.');
+    for (const why of [kill, hold]) expect(why).not.toMatch(/%|chance|odds/);
+    view.units.pop();
+    const city = view.cities.find((c) => c.owner === rival.id) ?? { ...view.cities[0], id: 9998, owner: rival.id, name: 'Nara' };
+    view.cities.push({ ...city, pos: to });
+    expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`${city.name} falls to this attack.`);
+    expect(advisorWhy(order, view, undefined, unit, stub(0))).toBe(`${city.name} holds against this attack.`);
+  });
+
   it('the first-run tour seed has a Hard move to teach', async () => {
     const client = new FixtureClient();
     await client.newGame(await client.standardSetup('424242', 'Athens', 'India', 'Ada', 'Bo'));

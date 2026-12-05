@@ -190,7 +190,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
-      if (odds !== undefined && odds !== null) return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
+      // Combat is exact (rules 99): the forecast's chance is 0 or 100. A city falls or holds; a unit is destroyed or survives.
+      if (odds !== undefined && odds !== null) {
+        if (enemyCity) return odds >= 100 ? `${enemyCity.name} falls to this attack.` : `${enemyCity.name} holds against this attack.`;
+        return odds >= 100 ? 'This attack destroys the target.' : 'The target survives this attack.';
+      }
       return `This attacks ${enemyCity?.name ?? 'an enemy unit'}.`;
     }
     const supported = supportedCity(view, unit, at);

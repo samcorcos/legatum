@@ -3013,7 +3013,6 @@ dialog.settings-modal {
 .forecast-assault-capture.good { color: var(--good); }
 .forecast-assault-capture.bad { color: var(--bad); }
 /* The rows and the sides above already say what each side loses: the line of expected damage gives way to them. */
-.forecast:has(.forecast-assault) .forecast-dealt { display: none; }
 /* Siege makes a walled target easier to attack: use the positive status colour. */
 .forecast-walls { font-weight: 500; font-size: 12px; }
 .forecast-walls.good { border-left-color: var(--good); }

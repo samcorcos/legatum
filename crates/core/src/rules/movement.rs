@@ -824,10 +824,10 @@ fn attacking_in_place(
 }
 
 /// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
-/// goto holds an enemy military unit (a city still at HP never counts) that it kills even on
-/// its lowest roll, while the defender's highest roll cannot kill it. The odds are the same as
-/// the attack forecast's (a 100% kill chance with a 0% loss chance), so the route a player is
-/// shown is the route resolution plans. The real rolls are never consulted.
+/// goto holds an enemy military unit (a city still at HP never counts) that it kills while the
+/// defender's return blow cannot kill it. Combat is exact (rules 99), so this is the attack
+/// forecast's own answer (a 100% kill chance with a 0% loss chance), and the route a player is
+/// shown is the route resolution plans.
 fn sure_to_clear(state: &GameState, occ: &BTreeMap<Hex, Occ>, id: UnitId) -> bool {
     let u = &state.units[&id];
     if !is_military(u.kind) || !data::attacks_in_melee(u.kind) {

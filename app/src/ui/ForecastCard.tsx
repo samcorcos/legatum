@@ -95,8 +95,11 @@ export function forecastHeadline(p: {
   // Combat has no roll (rules 99): each chance is 0 or 100, so the outcome is certain.
   if (p.loss >= 100 && p.win < 100) {
     // The loss line gives only what the target takes: an HP left would read as surviving.
-    const lossDetail = p.youLose > p.theyLose ? `${target[0].toUpperCase()}${target.slice(1)} loses only ${p.theyLose} health.` : detail;
-    return { kind: 'loss', tone: 'bad', tradeTone, detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
+    // Never a green "you deal more damage" under a red headline: the unit is lost either way.
+    const Target = `${target[0].toUpperCase()}${target.slice(1)}`;
+    const lossDetail = walls > 0 ? `${theirs![0].toUpperCase()}${theirs!.slice(1)}.`
+      : p.youLose > p.theyLose ? `${Target} loses only ${p.theyLose} health.` : `${Target} loses ${p.theyLose} health.`;
+    return { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
   if (p.win >= 100) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will ${action}` };
   const title = p.cityName && /capture|0 health/.test(p.winLabel) ? `${p.cityName} holds this turn` : 'Both units survive';
@@ -236,14 +239,10 @@ export function FortifyLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   const fortify = m.fortify;
   if (!fortify) return null;
   const fires = fortify.shoots && fortify.win !== m.win;
-  // With the chance already in the aftermath line (a 0% forecast), the note only points at it.
-  const pointer = m.win === 0 && !!m.aftermath;
   return (
     <div className="forecast-shield forecast-fortify" data-testid="forecast-fortify">
       This assumes the {m.defName} stays fortified (+{fortify.bonus} strength).
-      {fires && (pointer
-        ? ` Firing loses it: see above.`
-        : fortify.win >= 100 ? ` If it fires first, it loses that bonus, and then you destroy it.` : ` If it fires first, it loses that bonus.`)}
+      {fires && (fortify.win >= 100 ? ` If it fires first, it loses that bonus, and then you destroy it.` : ` If it fires first, it loses that bonus.`)}
     </div>
   );
 }
@@ -365,7 +364,6 @@ export function ForecastCard({
         <BreakdownTable b={f.attacker_strength} title="Your strength" />
         <BreakdownTable b={f.defender_strength} title="Their strength" />
       </div>
-      <div className="forecast-foot forecast-dealt">Damage shown is the average. Each hit can be a fifth more or less.</div>
       {city && f.sack_gold !== undefined && <div className="forecast-foot" data-testid="forecast-sack">Sack: +{f.sack_gold} Gold ({RULES.celtsSackGoldPerPopulation} per population)</div>}
       {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">It fires at the weakest unit in range. {strike.details}{ranged ? '' : ' Your attack then fights at the reduced health.'}</span></details>}
       {strike && !fire && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">

@@ -131,7 +131,7 @@ describe('ForecastCard', () => {
     // Header, then the aftermath, before the sides.
     expect(card.children[0].className).toContain('forecast-head');
     expect(card.children[1]).toBe(line);
-    expect(byTestId('forecast-fortify').textContent).toMatch(/^This assumes the Archer stays fortified \(\+6 strength\)\. Firing loses it: see above\.$/);
+    expect(byTestId('forecast-fortify').textContent).toMatch(/^This assumes the Archer stays fortified \(\+6 strength\)\. If it fires first, it loses that bonus, and then you destroy it\.$/);
   });
 
   it('shows a Safe aftermath below the sides, quietly', async () => {
