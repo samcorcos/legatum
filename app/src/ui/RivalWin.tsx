@@ -76,7 +76,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
       <QueuedDiplomacyLine name={`War on ${empireTitle(view, rival.team)}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
-      {allies.filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${empireTitle(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
+      {allies.filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
         they answer next turn
       </QueuedDiplomacyLine>)}
     </>}

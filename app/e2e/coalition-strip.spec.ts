@@ -61,6 +61,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-01-strip.png` });
     await join.click();
     const plate = page.locator('.pt-war-box');
+    await page.waitForTimeout(800); // let the plate's entrance finish before the shot
     await expect(plate.getByTestId('war-alliance-offer')).toContainText(/^You also offer .+ an Alliance/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-02-confirm.png` });
     await page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ }).click();
