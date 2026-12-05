@@ -315,6 +315,34 @@ describe('feature discovery', () => {
     expect(repairAdvice?.why).toContain('Repair the pillaged Mine');
   });
 
+  it('points at Join the coalition when a rival pulls 3 VP ahead and others already fight it, once', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team);
+    const [leader, enemy] = others;
+    view.diplomacy.met = [view.team, ...others];
+    view.standings = view.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 5 : 2 }));
+    const base = view.diplomacy.relations[0];
+    view.diplomacy.relations = [
+      ...view.diplomacy.relations.filter((r) => !((r.a === leader && r.b === enemy) || (r.a === enemy && r.b === leader))),
+      { ...base, a: Math.min(leader, enemy), b: Math.max(leader, enemy), state: 'War' as const },
+      ...(view.diplomacy.relations.some((r) => (r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team)) ? [] : [{ ...base, a: Math.min(view.team, leader), b: Math.max(view.team, leader), state: 'Peace' as const }]),
+    ].map((r) => ((r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team) ? { ...r, state: 'Peace' as const, security: null } : r));
+    view.diplomacy.actions = [
+      { order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 },
+      { order: { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, effective_turn: view.turn + 1, cost: 0, upkeep: 1 },
+    ] as typeof view.diplomacy.actions;
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
+    expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');
+    // Not when the lead is under 3 VP, nor once seen, nor once joined.
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 5 : 2 }));
+    expect(discoverySuggestion(ctx, [...seen, 'coalition'], [], {})?.id).not.toBe('coalition');
+    const joined: Order[] = [{ type: 'DeclareWar', against: leader }, { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' } as Order];
+    expect(discoveriesUsed(joined)).toContain('coalition');
+  });
+
   it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {
     const { ctx, view } = await fixture();
     view.turn = 8; view.research.era = 0;
