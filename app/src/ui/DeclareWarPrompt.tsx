@@ -4,6 +4,7 @@ import { itemName } from '../data';
 import { distance, hexEq } from '../hex';
 import { cityTileDefender, outriderBlocks } from '../combat';
 import { WarPlate } from '../celebrate/PeaceTalks';
+import { allyWarLabel } from '../rivalWin';
 
 /** The attack-triggered declaration keeps its planned attack when War can start this turn. */
 export function DeclareWarPrompt() {
@@ -34,7 +35,7 @@ export function DeclareWarPrompt() {
   const confirmLabel = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
   const allies = prompt.allies ?? [];
-  return <WarPlate view={view} team={prompt.team} attackText={attackText} confirmLabel={allies.length > 1 ? 'Declare War and offer Alliances' : allies.length ? 'Declare War and offer an Alliance' : confirmLabel}
+  return <WarPlate view={view} team={prompt.team} attackText={attackText} confirmLabel={allies.length ? allyWarLabel(view, prompt.team, allies.length) : confirmLabel}
     allies={allies}
     onClose={cancelWarPrompt} onConfirm={() => declareWarAndAttack(prompt.unit, prompt.target, prompt.team, !!prompt.ranged, !!prompt.air, allies)} />;
 }

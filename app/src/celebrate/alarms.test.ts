@@ -75,7 +75,7 @@ describe('alarmsForTurn', () => {
     const alarms = alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), launch], prev, view);
     expect(alarms).toHaveLength(1);
     expect(alarms[0]).toMatchObject({ kind: 'war', team: 1, events: [0, 1], coalition: [{ kind: 'war', team: 2 }] });
-    expect(alarmHeadline(view, [alarms[0], ...alarms[0].coalition!])).toMatch(/^The coalition declares War on you: the \w[\w ]*, the \w[\w ]*$/);
+    expect(alarmHeadline(view, [alarms[0], ...alarms[0].coalition!])).toMatch(/^The coalition declares War on you: the \w[\w ]* and the \w[\w ]*$/);
     // A launch against someone else merges nothing.
     expect(alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), { ...launch, target: 3 } as Event], prev, view)).toHaveLength(2);
   });

@@ -101,7 +101,7 @@ describe('rivalWin', () => {
     expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition declares War on you next turn: [^:]+\.$/), detail: null });
     // The leader's Declare War plate warns that War on a member brings in the rest; not once it has launched, nor on a non-member.
     const leader = { ...v, diplomacy: { ...v.diplomacy, pact: mine } };
-    expect(pactLaunchLine(leader, 1)).toMatch(/^The whole coalition declares War on you with them: [^,]+\.$/);
+    expect(pactLaunchLine(leader, 1)).toMatch(/^The rest of the coalition declares War on you too: [^,]+\.$/);
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, launched: 30 } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [2] } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [1] } } }, 1)).toBeNull();

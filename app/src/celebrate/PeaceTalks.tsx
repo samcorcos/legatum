@@ -1,4 +1,4 @@
-import { pactLaunchLine, pledgesWithWar } from '../rivalWin';
+import { pactLaunchLine, pactLaunchTeams, pledgesWithWar } from '../rivalWin';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet } from '../empires';
@@ -8,6 +8,7 @@ import { pendingDecisions } from '../turnFlow';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer, warLines } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
+import { ToneIcon } from '../ui/bits';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
 import { allianceTerms } from '../treaties';
@@ -207,15 +208,16 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
-    ...[pactLaunchLine(view, team)].filter((l): l is string => !!l),
   ] : [];
-  const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy])]);
+  const launch = action && !action.blocked_reason ? pactLaunchLine(view, team) : null;
+  const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)]);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
     <Top view={view} team={team} war />
     <main className="pt-main"><People view={view} team={team} /><div className="pt-content">
       <h1>Declare War on {empireTitle(view, team)}?</h1>
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
+        {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
         {action && !action.blocked_reason && allianceOfferLines(view, allies).map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
         {action && !action.blocked_reason && pledgesWithWar(view, team, allies, orders) && <p data-testid="war-coalition-pledge">You also join the coalition against {headNameIfMet(view, team)}. It is free.</p>}
         {armies && <p className="pt-army">{armies}</p>}
