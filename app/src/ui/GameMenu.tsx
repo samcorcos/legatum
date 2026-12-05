@@ -67,6 +67,8 @@ export function GameMenu() {
   const hostHere = useGame((s) => !!s.net?.status.is_local);
   const client = useGame((s) => s.client);
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
+  // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
+  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
     ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
   const onlineConnected = useGame((s) => s.net?.conn === 'open');
@@ -156,9 +158,8 @@ export function GameMenu() {
             </>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          <hr />
           <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play (?)</button>
-          <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research (T)</button>
+          {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
           <hr />
           {kind === 'remote' ? (
             hostHere ? (

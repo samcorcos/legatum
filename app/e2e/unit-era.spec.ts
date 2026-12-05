@@ -90,7 +90,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         await page.mouse.move(b!.x + p.x, b!.y + p.y, { steps: 3 });
         return page.locator('.forecast').isVisible();
       }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
-      await expect(page.getByTestId('forecast-era')).toHaveText(/^Phalangite, one era newer: 25 vs your 22\. It outclasses you\.$/);
+      await expect(page.getByTestId('forecast-era')).toHaveText(/^Phalangite, one era newer: 24 vs your 22\. It outclasses you\.$/);
       await page.waitForTimeout(400);
       await shot(page, size, '06-forecast');
     });

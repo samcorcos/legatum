@@ -10,6 +10,13 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
+## Rules 97: coalition pact against a runaway leader (2026-12-05)
+
+`LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` left all three mixed-AI tapes, every fixed-order replay
+hash and every runner digest in `pins.json` unchanged: no pinned game has a team 3 VP clear of the
+field, so no pact forms in them. Only embedded `save_version: 96` stamps were refreshed in scenario
+and current-rule save fixtures. The pin tests and all 12 determinism tests passed.
+
 ## Rules 93: air orders are claimed per player (2026-12-04)
 
 `LEGATUM_REPIN_THREADS=4 tools/sim/repin.sh` left all three mixed-AI tapes, every fixed-order replay

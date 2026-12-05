@@ -24,6 +24,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: 'crest title' 'crest actions' 'body body';
+  /* The body row takes what is left, so a long card (a coalition's members) scrolls inside the sheet. */
+  grid-template-rows: auto auto minmax(0, 1fr);
   column-gap: 28px;
   width: min(980px, 100%);
   max-height: calc(100dvh - 24px);

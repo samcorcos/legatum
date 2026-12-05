@@ -3,7 +3,7 @@
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
 import { headNameIfMet, isTeamAlive, unmetTeam } from './empires';
 import { relationWith, warDeclaration } from './diplomacy';
-import type { DiplomaticAction, PlayerView, TeamId } from './types';
+import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
 export const NEAR_VP = 2;
@@ -47,8 +47,12 @@ export function rivalWin(view: PlayerView, team: TeamId): RivalWin | null {
 
 /** The leading rival that is close to winning, or already holding its target: the one the race panel warns about. */
 export function nearestRival(view: PlayerView): RivalWin | null {
-  const close = (view.standings ?? []).filter((s) => s.team !== view.team && s.vp >= s.target - NEAR_VP)
-    .sort((a, b) => b.vp - a.vp).map((s) => rivalWin(view, s.team)).filter((r): r is RivalWin => r !== null);
+  // As the core's `pact::pact_target`: a team holding its target first (the longest hold), then the fewest VP left to
+  // win, then the lower team id, so a two-seat team's raw VP never outranks a solo holder.
+  const held = (s: { victory_hold?: { turns_held: number } | null }) => s.victory_hold?.turns_held ?? 0;
+  const close = (view.standings ?? []).filter((s) => s.team !== view.team && (held(s) > 0 || s.vp >= s.target - NEAR_VP))
+    .sort((a, b) => held(b) - held(a) || (a.target - a.vp) - (b.target - b.vp) || a.team - b.team)
+    .map((s) => rivalWin(view, s.team)).filter((r): r is RivalWin => r !== null);
   return close[0] ?? null;
 }
 
@@ -98,7 +102,161 @@ export function rivalLine(view: PlayerView, r: RivalWin): string {
   return r.left > 0 ? `${name} are ${r.left} VP from winning.` : `${name} have ${r.vp} VP and are holding it.`;
 }
 
-/** "At war with them: you, the Celts." (null when nobody is). */
+/** "At War with them: you, the Celts." (null when nobody is). */
 export function atWarLine(view: PlayerView, r: RivalWin): string | null {
-  return r.atWar.length ? `At war with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
+  return r.atWar.length ? `At War with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
+}
+
+/** The coalition against `team` (core `DiplomacyView::pact`, rules 97), or null when there is none to show. */
+export function pactAgainst(view: PlayerView, team: TeamId): PactView | null {
+  const pact = view.diplomacy?.pact;
+  return pact && pact.target === team ? pact : null;
+}
+
+/** The pact's members at War with its target, and those still to declare (admitted after the launch). */
+function splitAtWar(view: PlayerView, pact: PactView): [TeamId[], TeamId[]] {
+  const war = (t: TeamId) => (view.diplomacy?.relations ?? []).some((r) => ((r.a === t && r.b === pact.target) || (r.b === t && r.a === pact.target)) && r.state === 'War');
+  return [pact.members.filter(war), pact.members.filter((t) => !war(t))];
+}
+
+/** "410 of 1,160": the pact's army points near the target against the launch line, kept on one line. */
+export function pactFigure(pact: PactView): string {
+  const need = Math.ceil((pact.target_strength * pact.launch_percent) / 100);
+  return `${pact.strength.toLocaleString('en-US')} of ${need.toLocaleString('en-US')}`.replace(/ /g, '\u00a0');
+}
+
+/**
+ * The pact figure's breakdown (pillar 5): one row per member, "The Celts: 600 army points, 12 tiles away" with the points it
+ * adds, then the total against the launch line. Null with no rows (before anyone joins, or after the launch).
+ */
+export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string, number][]; total: number; need: number } | null {
+  if (!pact.parts?.length) return null;
+  const name = (t: TeamId) => (t === view.team ? 'You' : headNameIfMet(view, t).replace(/^the /, 'The '));
+  // Why a row's points differ from its army, on the row itself (pillar 5).
+  const why = (p: PactPart) => {
+    const them = pact.target === view.team ? 'you' : 'them';
+    if (!p.counted) return `can't declare War on ${them} yet`;
+    if (p.no_city !== undefined) return p.no_city === p.team ? (p.team === view.team ? 'have no cities' : 'has no cities') : `${them === 'you' ? 'you have' : 'they have'} no cities`;
+    // An exact distance only between the bands, where the percent already gives it away.
+    if (p.reach >= 100) return 'within 8 tiles, counts in full';
+    if (p.reach <= 0 || p.distance === undefined) return '16 or more tiles away, too far to count';
+    return `${p.distance} tiles away, counts ${p.reach}%`;
+  };
+  return {
+    rows: pact.parts.map((p) => [`${name(p.team)}: ${p.army.toLocaleString('en-US')}, ${why(p)}`, p.points]),
+    total: pact.strength,
+    need: Math.ceil((pact.target_strength * pact.launch_percent) / 100),
+  };
+}
+
+/** Why a figure can be enough and still wait: a launch on army points needs two members who can declare War. */
+export function pactTwoNote(pact: PactView): string {
+  if (pact.members.length < 2) return ' Army points only count with two members.';
+  const able = pact.parts ? pact.parts.filter((p) => p.counted).length : pact.members.length;
+  return able < 2 ? ' Army points only count with two members who can declare War.' : '';
+}
+
+/** Under the breakdown: how distance scales a member's army (core `pact::FULL_REACH` and `NO_REACH`). */
+export const pactReachRule = (againstYou: boolean) =>
+  `An army counts in full from a city within 8 tiles of ${againstYou ? 'yours' : 'theirs'}, less with distance, and not at all from 16 tiles.`;
+
+/**
+ * The coalition's facts in one line, or null before anyone joins: "Coalition: you, the Celts. Army points near them:
+ * 820 of 1,160." / "...: 410 of 1,160. Army points only count with two members." / "The coalition is at War with them: you, the Celts."
+ * The rule itself is in the Join button's tooltip and in the Guide.
+ */
+export function pactLine(view: PlayerView, pact: PactView): string | null {
+  if (!pact.members.length) return null;
+  const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
+  if (pact.launched !== undefined) {
+    // A member admitted after the launch declares at its next turn: it is listed, but not as at War yet.
+    const [fighting, joining] = splitAtWar(view, pact);
+    const name = (t: TeamId) => (t === view.team ? 'you' : headNameIfMet(view, t));
+    return [fighting.length ? `The coalition is at War with them: ${fighting.map(name).join(', ')}.` : '',
+      joining.length === 1 && joining[0] === view.team ? 'You declare War next turn.'
+        : joining.length ? `Declaring War next turn: ${joining.map(name).join(', ')}.` : ''].filter(Boolean).join(' ');
+  }
+  return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
+}
+
+/**
+ * The coalition strip's declare button label, shared with the advisor so it never names a button that isn't there:
+ * "Join the coalition" only when the click really adds you to the pact, else what it does.
+ */
+export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly TeamId[], orders: readonly Order[]): string {
+  if (!allies.length) return `Declare War on ${headNameIfMet(view, team)}`;
+  if (pledgesWithWar(view, team, allies, orders)) return 'Join the coalition';
+  // A member of a launched coalition still to declare does so next turn anyway: the button only brings that forward.
+  return allyWarLabel(view, team, allies.length);
+}
+
+/** "Declare War and offer an Alliance", with "now" for a launched coalition member still to declare (the strip and the War plate). */
+export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): string {
+  const pact = view.diplomacy?.pact;
+  const now = !!pact && pact.target === team && pact.launched !== undefined && splitAtWar(view, pact)[1].includes(view.team);
+  // Whole labels, so tests and the e2e-strings gate can find each one.
+  if (now) return allies > 1 ? 'Declare War now and offer Alliances' : 'Declare War now and offer an Alliance';
+  return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
+}
+
+/** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". */
+export function andList(names: readonly string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+}
+
+/**
+ * Joining the coalition on the ally path pledges too (rules 97): the pact against `team` is open to the viewer and no
+ * pledge is queued yet (one per turn). The strip, the alarm, the War plate, the toast and the command all ask this, so
+ * none promises a pledge that the command won't add.
+ */
+export function pledgesWithWar(view: PlayerView, team: TeamId, allies: readonly TeamId[], orders: readonly Order[]): boolean {
+  const pact = view.diplomacy?.pact;
+  return allies.length > 0 && !!pact && pact.target === team && !pact.members.includes(view.team) && !pact.join_blocked
+    && !orders.some((o) => o.type === 'Coalition');
+}
+
+/**
+ * The coalition against the viewer's own team, for the race panel: who has joined (the headline) and how close it is to
+ * War (the second line), or null when nobody has joined. Launched, only the headline.
+ */
+export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: string; detail: string | null } | null {
+  if (pact.target !== view.team || !pact.members.length) return null;
+  const names = pact.members.map((t) => headNameIfMet(view, t)).join(', ');
+  if (pact.launched !== undefined) {
+    const [fighting, joining] = splitAtWar(view, pact);
+    const list = (ts: TeamId[]) => ts.map((t) => headNameIfMet(view, t)).join(', ');
+    return fighting.length
+      ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Declaring War next turn: ${list(joining)}.` : null }
+      : { head: `The coalition declares War on you next turn: ${andList(joining.map((t) => headNameIfMet(view, t)))}.`, detail: null };
+  }
+  return {
+    head: `Coalition against you: ${names}.`,
+    detail: `Their army points near you: ${pactFigure(pact)}.${pactTwoNote(pact)}`,
+  };
+}
+
+/**
+ * For the Declare War plate: declaring War on a member of the coalition against you launches it (rules 97), so every
+ * other member declares War on you in the same turn. Null when `team` is not a member or the coalition has launched.
+ */
+export function pactLaunchLine(view: PlayerView, team: TeamId): string | null {
+  const others = pactLaunchTeams(view, team);
+  return others.length ? `The rest of the coalition declares War on you too: ${andList(others.map((t) => headNameIfMet(view, t)))}.` : null;
+}
+
+/** The other members of the coalition against you that declaring War on member `team` brings in (none once it has launched). */
+export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
+  const pact = view.diplomacy?.pact;
+  if (!pact || pact.target !== view.team || pact.launched !== undefined || !pact.members.includes(team)) return [];
+  return pact.members.filter((t) => t !== team);
+}
+
+/** When the coalition against you declares War, for the tooltip on its figure. */
+export const PACT_AGAINST_YOU_RULE = 'They declare War on you together when their army points near you match yours, or when you start holding your victory target.';
+
+/** What joining promises, for the Join button's tooltip. */
+export function pactRule(view: PlayerView, pact: PactView): string {
+  const people = headNameIfMet(view, pact.target);
+  const have = /^an? /i.test(people) ? 'has' : 'have';
+  return `Free. Members declare War on ${people} together once they have as many army points near ${people} as ${people} ${have}.`;
 }

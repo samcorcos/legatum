@@ -193,6 +193,14 @@ pub enum Event {
         effective_turn: u32,
     },
     /// `betrayal.by` left an Alliance inside its protected window or declared war on its ally.
+    /// A coalition pact changed (rules 97): `team` joined or left, or (no team) the pact launched
+    /// or dissolved. Public.
+    Coalition {
+        target: TeamId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        team: Option<TeamId>,
+        change: crate::diplomacy::pact::PactChange,
+    },
     AllianceBetrayed {
         betrayal: crate::diplomacy::Betrayal,
     },
@@ -746,6 +754,15 @@ pub enum Event {
         city: CityId,
         owner: PlayerId,
         direction: String,
+    },
+    /// Barbarians broke into a capital and looted it (`rules::barbarians::loot_city`): its owner
+    /// lost `gold` from the treasury and `population_lost` population; the city still stands.
+    CityLooted {
+        city: CityId,
+        owner: PlayerId,
+        at: Hex,
+        gold: i32,
+        population_lost: i32,
     },
     /// A camp is gone: a military unit entered it (`by`, `unit`, `gold` reward) or an empire's
     /// borders grew over it (`by` is the tile owner, no unit and no Gold).

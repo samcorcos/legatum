@@ -834,7 +834,7 @@ fn replacement_yields_and_india_food_penalty_precede_consumption() {
 }
 
 #[test]
-fn india_revenue_offices_remit_full_gold_and_unlock_a_transferable_diwan() {
+fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_diwan() {
     let mut s = state(Faction::India);
     let capital = city(&mut s, at(4, 4));
     let province = city(&mut s, at(7, 4));
@@ -852,12 +852,13 @@ fn india_revenue_offices_remit_full_gold_and_unlock_a_transferable_diwan() {
         .unwrap()
         .buildings
         .insert(BuildingKind::Market);
-    assert_eq!(economy::player_income(&s, P).gold.total - before, gross + 3);
+    // The province already sent its Gold; the Office adds its own +3.
+    assert_eq!(economy::player_income(&s, P).gold.total - before, 3);
     let mut turn = s.clone();
     turn.player_mut(P).gold = 1_000;
-    let remitted_income = economy::player_income(&turn, P).gold.total;
+    let income = economy::player_income(&turn, P).gold.total;
     rules::cities::process_cities(&mut turn, &mut vec![]);
-    assert_eq!(turn.player(P).gold, 1_000 + remitted_income);
+    assert_eq!(turn.player(P).gold, 1_000 + income);
     assert!(!economy::can_produce(
         &s,
         &s.cities[&capital],

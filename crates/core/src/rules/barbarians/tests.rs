@@ -4,6 +4,28 @@ use crate::rules::test_support::*;
 use crate::rules::{hostile, resolve_turn};
 use crate::state::GameSetup;
 
+/// The planner's choice as (goto, shot), the shape these tests were written against.
+fn raider_plan(
+    s: &GameState,
+    sight: &BitSet,
+    id: UnitId,
+    home: Option<Hex>,
+    raid: Option<CityId>,
+    claimed: &mut BTreeSet<Hex>,
+) -> (Option<Hex>, Option<Hex>) {
+    let r = Raider {
+        sight,
+        id,
+        home,
+        raid,
+    };
+    match super::raider_plan(s, &r, claimed) {
+        Act::Goto(h) => (Some(h), None),
+        Act::Shoot(h) => (None, Some(h)),
+        Act::Hold | Act::Pillage => (None, None),
+    }
+}
+
 /// Two empires at Peace on the 12x10 grassland test map, with barbarians on.
 fn peaceful() -> GameState {
     let mut s = game(&[0, 1]);
@@ -43,6 +65,7 @@ fn add_camp(s: &mut GameState, pos: Hex) -> u32 {
         next_raid_turn: 0,
         next_spawn_turn: s.turn + 100,
         rite: None,
+        plunder: 0,
     });
     s.barbarians = Some(barb);
     id
@@ -239,6 +262,7 @@ fn rite_camps_stand_outside_the_natural_camp_target() {
             next_raid_turn: 0,
             next_spawn_turn: 999,
             rite: Some(PlayerId(0)),
+            plunder: 0,
         });
     }
     barb.next_camp_id = 200;
@@ -484,46 +508,222 @@ fn borders_growing_over_a_camp_disperse_it_without_gold() {
     assert!(next.players[0].gold <= gold + 20, "no clearing reward");
 }
 
-#[test]
-fn raiders_prowl_but_never_assault_or_capture_a_city() {
-    let mut s = peaceful();
-    let c = city(&mut s, 0, hex(5, 5), 1);
-    s.cities.get_mut(&c).unwrap().hp = 0;
-    let camp_id = add_camp(&mut s, hex(10, 8));
-    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+/// A raid on `city` by a fresh camp at `camp_at`, with one raider at `raider_at`.
+fn raid_on(
+    s: &mut GameState,
+    city: CityId,
+    camp_at: Hex,
+    kind: UnitKind,
+    raider_at: Hex,
+) -> (u32, UnitId) {
+    let camp_id = add_camp(s, camp_at);
+    let raider = spawn(s, kind, raider_at);
     let mut barb = s.barbarians.take().unwrap();
     barb.camps[0].raiders.push(raider);
     barb.camps[0].raid = Some(Raid {
-        city: c,
+        city,
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
     });
     s.barbarians = Some(barb);
-    // Force the step into the city, as a player could order.
-    let mut t = s.clone();
-    barbarians_goto(&mut t, raider, hex(5, 5));
-    let mut events = Vec::new();
-    crate::rules::movement::resolve_movement(&mut t, &mut events);
-    assert_eq!(t.cities[&c].owner, PlayerId(0));
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::CityCaptured { .. }))
-    );
-    assert_ne!(t.units[&raider].pos, hex(5, 5));
-    // Their own plan prowls near the city instead of assaulting it.
+    (camp_id, raider)
+}
+
+/// An improved tile owned by `city`.
+fn improved(s: &mut GameState, city: CityId, h: Hex, kind: ImprovementKind) {
+    let owner = s.cities[&city].owner;
+    let t = s.map.get_mut(h).unwrap();
+    t.owner = Some(owner);
+    t.city = Some(city);
+    t.terrain_improvement = Some(kind);
+    t.improved = true;
+}
+
+#[test]
+fn raiders_burn_a_fallen_city_and_carry_the_gold_home() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 3);
+    {
+        let c = s.cities.get_mut(&c).unwrap();
+        c.hp = 0;
+        c.is_capital = false;
+        c.original_capital = false;
+    }
+    let (camp_id, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::Spearman, hex(6, 5));
     let (next, events) = run(&s, &no_orders());
-    assert_eq!(next.cities[&c].owner, PlayerId(0));
-    assert_eq!(next.units[&raider].pos.distance(hex(5, 5)), RAID_PROWL);
-    assert!(!events.iter().any(|e| matches!(
+    assert!(!next.cities.contains_key(&c), "the city burns");
+    assert!(events.iter().any(|e| matches!(
         e,
-        Event::Battle {
-            defender: crate::events::Defender::City { .. },
-            ..
-        }
+        Event::CityRazed { city, by, sack_gold: Some(g), .. }
+            if *city == c && by.is_barbarian() && *g == 3 * BURN_GOLD_PER_POP
     )));
-    assert!(camp(&next, camp_id).is_some());
+    let camp = camp(&next, camp_id).unwrap();
+    assert!(camp.raid.is_none(), "the raid ends with its prize");
+    assert!(next.units.contains_key(&raider));
+    // The plunder bought what it could at the end of the turn.
+    let price = data::unit_stats(UnitKind::Spearman).cost;
+    assert_eq!(
+        camp.plunder + price * (camp.raiders.len() as i32 - 1),
+        3 * BURN_GOLD_PER_POP
+    );
+}
+
+#[test]
+fn raiders_loot_a_fallen_capital_and_leave_it_standing() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let (camp_id, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::Spearman, hex(6, 5));
+    let gold = s.players[0].gold;
+    let (next, events) = run(&s, &no_orders());
+    assert_eq!(
+        next.cities[&c].owner,
+        PlayerId(0),
+        "a capital is never burned"
+    );
+    assert_eq!(next.cities[&c].population, 2);
+    assert_ne!(
+        next.units[&raider].pos,
+        hex(5, 5),
+        "the raider stays outside"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityLooted { city, gold: g, population_lost: 1, .. }
+            if *city == c && *g == 3 * LOOT_GOLD_PER_POP
+    )));
+    assert!(next.players[0].gold <= gold - 3 * LOOT_GOLD_PER_POP + 20);
+    let b = next.barbarians.as_ref().unwrap();
+    assert_eq!(b.looted.get(&c), Some(&(s.turn + LOOT_RESPITE)));
+    assert!(camp(&next, camp_id).unwrap().raid.is_none());
+    // While the respite lasts, the camp's raids leave it alone.
+    let mut t = next.clone();
+    t.barbarians.as_mut().unwrap().camps[0].raid = Some(Raid {
+        city: c,
+        to_spawn: 0,
+        next_spawn_turn: 0,
+        until_turn: 100,
+    });
+    let (after, _) = run(&t, &no_orders());
+    assert_eq!(after.cities[&c].population, 2);
+}
+
+#[test]
+fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let (_, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::Spearman, hex(6, 5));
+    let sight = BitSet::new(s.map.tiles.len());
+    let plan = |s: &GameState| {
+        let r = Raider {
+            sight: &sight,
+            id: raider,
+            home: Some(hex(10, 8)),
+            raid: Some(c),
+        };
+        super::raider_plan(s, &r, &mut BTreeSet::new())
+    };
+    assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike the city");
+    // Walls fire within two tiles: the raider walks to an improvement beyond them.
+    s.cities
+        .get_mut(&c)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Walls);
+    s.cities.get_mut(&c).unwrap().walls_level = 1;
+    improved(&mut s, c, hex(4, 5), ImprovementKind::Mine);
+    improved(&mut s, c, hex(2, 5), ImprovementKind::Mine);
+    assert!(under_fire(&s, hex(4, 5)));
+    assert!(!under_fire(&s, hex(2, 5)));
+    assert_eq!(plan(&s), Act::Goto(hex(2, 5)));
+    // Standing on a Mine inside the fire, it doesn't stop to pillage; on one outside, it does.
+    s.units.get_mut(&raider).unwrap().pos = hex(4, 5);
+    assert_ne!(plan(&s), Act::Pillage);
+    s.units.get_mut(&raider).unwrap().pos = hex(2, 5);
+    assert_eq!(plan(&s), Act::Pillage);
+    // With nothing left to take, it waits just outside the Walls' reach.
+    s.map.get_mut(hex(2, 5)).unwrap().pillaged = true;
+    s.map.get_mut(hex(4, 5)).unwrap().pillaged = true;
+    s.units.get_mut(&raider).unwrap().pos = hex(9, 5);
+    match plan(&s) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(5, 5)), CITY_FIRE_RANGE + 1),
+        other => panic!("expected a prowl outside the Walls, got {other:?}"),
+    }
+}
+
+#[test]
+fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    s.cities
+        .get_mut(&c)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Walls);
+    s.cities.get_mut(&c).unwrap().walls_level = 1;
+    improved(&mut s, c, hex(2, 5), ImprovementKind::Mine);
+    let (camp_id, raider) = raid_on(&mut s, c, hex(9, 2), UnitKind::Spearman, hex(2, 5));
+    let (next, events) = run(&s, &no_orders());
+    assert!(next.map.get(hex(2, 5)).unwrap().pillaged);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::TilePillaged { raider: r, gold, .. }
+            if r.is_barbarian() && *gold == crate::improvements::PILLAGE_GOLD_PER_ERA
+    )));
+    assert_eq!(
+        camp(&next, camp_id).unwrap().plunder,
+        crate::improvements::PILLAGE_GOLD_PER_ERA
+    );
+    // Hurt, it heads for its camp (a Farm underfoot would heal it instead).
+    let mut t = next.clone();
+    t.units.get_mut(&raider).unwrap().hp = RETREAT_HP - 1;
+    let sight = BitSet::new(t.map.tiles.len());
+    let r = Raider {
+        sight: &sight,
+        id: raider,
+        home: Some(hex(9, 2)),
+        raid: Some(c),
+    };
+    match super::raider_plan(&t, &r, &mut BTreeSet::new()) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(9, 2)), 1),
+        other => panic!("expected a retreat, got {other:?}"),
+    }
+    improved(&mut t, c, hex(2, 5), ImprovementKind::Farm);
+    t.map.get_mut(hex(2, 5)).unwrap().pillaged = false;
+    assert_eq!(
+        super::raider_plan(&t, &r, &mut BTreeSet::new()),
+        Act::Pillage
+    );
+}
+
+#[test]
+fn plunder_buys_raiders_up_to_the_army_cap() {
+    let mut s = peaceful();
+    let camp_id = add_camp(&mut s, hex(8, 5));
+    let price = data::unit_stats(UnitKind::Spearman).cost;
+    s.barbarians.as_mut().unwrap().camps[0].plunder = price * 10;
+    let (next, _) = run(&s, &no_orders());
+    let camp = camp(&next, camp_id).unwrap();
+    assert_eq!(camp.raiders.len(), MAX_ARMY);
+    assert_eq!(camp.plunder, price * (10 - MAX_ARMY as i32));
+    assert!(
+        camp.raiders
+            .iter()
+            .any(|id| next.units[id].kind == UnitKind::Archer),
+        "one ranged unit in the army"
+    );
+}
+
+#[test]
+fn barbarians_never_pillage_the_celts() {
+    let mut s = peaceful();
+    s.players[0].faction = Faction::Celts;
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    improved(&mut s, c, hex(4, 5), ImprovementKind::Mine);
+    assert!(!pillageable(&s, hex(4, 5)));
+    let b = spawn(&mut s, UnitKind::Spearman, hex(4, 5));
+    assert!(crate::rules::units::pillage_blocker(&s, PlayerId::BARBARIAN, &s.units[&b]).is_some());
 }
 
 #[test]
@@ -670,13 +870,15 @@ fn camps_show_only_where_seen_and_are_remembered_until_seen_gone() {
 }
 
 #[test]
-fn barbarians_never_heal_or_explore_ruins() {
+fn barbarians_heal_only_at_their_camp_and_never_explore_ruins() {
     let mut s = peaceful();
     let id = add_camp(&mut s, hex(6, 5));
     let guard = camp(&s, id).unwrap().guard.unwrap();
     s.units.get_mut(&guard).unwrap().hp = 40;
     s.map.get_mut(hex(3, 3)).unwrap().ruin = true;
     let roamer = spawn(&mut s, UnitKind::Spearman, hex(3, 4));
+    s.barbarians.as_mut().unwrap().camps[0].raiders.push(roamer);
+    s.units.get_mut(&roamer).unwrap().hp = 40;
     barbarians_goto(&mut s, roamer, hex(3, 3));
     let mut events = Vec::new();
     crate::rules::movement::resolve_movement(&mut s, &mut events);
@@ -684,8 +886,14 @@ fn barbarians_never_heal_or_explore_ruins() {
         s.map.get(hex(3, 3)).unwrap().ruin,
         "barbarians leave ruins alone"
     );
+    s.units.get_mut(&roamer).unwrap().acted = false;
     crate::rules::units::heal_and_fortify(&mut s);
-    assert_eq!(s.units[&guard].hp, 40);
+    assert_eq!(
+        s.units[&guard].hp,
+        40 + data::HEAL_FIELD,
+        "heals at its camp"
+    );
+    assert_eq!(s.units[&roamer].hp, 40, "no healing away from the camp");
 }
 
 #[test]
@@ -1234,4 +1442,45 @@ fn a_barbarian_beside_a_celtic_city_does_not_stop_it_healing() {
             "{faction:?}: resolution"
         );
     }
+}
+
+#[test]
+fn an_uprising_raids_its_city_and_joins_a_camp_once_the_city_is_gone() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let camp_id = add_camp(&mut s, hex(9, 2));
+    let raised = raise_uprising(&mut s, c, 3);
+    assert_eq!(raised.len(), 3);
+    for id in &raised {
+        assert!(s.units[id].owner.is_barbarian());
+        assert_eq!(s.map.get(s.units[id].pos).unwrap().city, Some(c));
+    }
+    // An unwalled city: the melee risers strike it.
+    let (next, events) = run(&s, &no_orders());
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::Battle {
+            defender: crate::events::Defender::City { .. },
+            ..
+        }
+    )));
+    assert!(
+        camp(&next, camp_id).unwrap().raiders.is_empty(),
+        "no camp yet"
+    );
+    // The city gone, the survivors join the nearest camp.
+    let mut t = next.clone();
+    t.cities.remove(&c);
+    let (after, _) = run(&t, &no_orders());
+    let alive: Vec<_> = raised
+        .iter()
+        .filter(|id| after.units.contains_key(id))
+        .collect();
+    assert!(!alive.is_empty());
+    assert!(
+        alive
+            .iter()
+            .all(|id| camp(&after, camp_id).unwrap().raiders.contains(id))
+    );
+    assert!(after.barbarians.as_ref().unwrap().uprisings.is_empty());
 }

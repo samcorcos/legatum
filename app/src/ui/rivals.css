@@ -60,3 +60,5 @@
 .rv-coalition-line.muted { font-weight: 500; color: var(--muted); }
 .rv-coalition-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; min-width: 0; }
 .rv-coalition-actions .btn { max-width: 100%; white-space: normal; }
+.rv-coalition-against { margin: 0 12px 6px; width: auto; }
+.rv-coalition-tip { cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }

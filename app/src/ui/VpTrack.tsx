@@ -1,7 +1,9 @@
 import { useMemo, useRef } from 'react';
+import { Icon } from './bits';
 import { relationWith, warDeclaration } from '../diplomacy';
-import { coalitionTarget } from '../rivalWin';
-import { CoalitionStrip } from './RivalWin';
+import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
+import { Tip } from './Tip';
+import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
 import { buildTracks } from '../vp';
@@ -75,6 +77,8 @@ export function VpTrack() {
     }
     set({ diplomacyOpen: true, diplomacyTeam: team });
   };
+  // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
+  const againstYou = !observer.active && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
   const raceDetails = <>
       <header className="ph vhc-head">
         <h3>Victory race</h3>
@@ -82,6 +86,10 @@ export function VpTrack() {
       </header>
       {!victoryClosed && model!.holds.length > 0 && <div className="race-headline">
         <HoldStrips model={model!} named />
+      </div>}
+      {againstYou && <div className="rv-coalition rv-coalition-against" data-testid="coalition-against-you" role="status">
+        <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{againstYou.head}</p>
+        {againstYou.detail && <Tip as="div" className="rv-coalition-line muted rv-coalition-tip" placement="left" content={<><div>{PACT_AGAINST_YOU_RULE}</div><PactBreakdown view={view} pact={view.diplomacy!.pact!} /></>}>{againstYou.detail}</Tip>}
       </div>}
       <RivalsTable
         view={view}

@@ -70,6 +70,16 @@ describe('alarmsForTurn', () => {
     expect(alarmHeadline(view, alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), war(0, 3, [3])], prev, view))).toBe('3 empires declare war on you');
   });
 
+  it('the coalition launching on you is one card naming every member', () => {
+    const launch: Event = { type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } };
+    const alarms = alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), launch], prev, view);
+    expect(alarms).toHaveLength(1);
+    expect(alarms[0]).toMatchObject({ kind: 'war', team: 1, events: [0, 1], coalition: [{ kind: 'war', team: 2 }] });
+    expect(alarmHeadline(view, [alarms[0], ...alarms[0].coalition!])).toMatch(/^The coalition declares War on you: the \w[\w ]* and the \w[\w ]*$/);
+    // A launch against someone else merges nothing.
+    expect(alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), { ...launch, target: 3 } as Event], prev, view)).toHaveLength(2);
+  });
+
   it('headline: the faction as a people, always "declare"', () => {
     const faction = ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans' } as const)[named(1).faction];
     expect(alarmHeadline(view, alarmsForTurn([war(0, 1, [1])], prev, view))).toBe(`The ${faction} declare war on you`);

@@ -11,14 +11,14 @@ import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
-import { ownerName } from '../barbarians';
-import { atWar, isThreat, relationWith } from '../diplomacy';
+import { isBarbarian, ownerName } from '../barbarians';
+import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
-import { coalitionLine, coalitionTarget } from '../rivalWin';
+import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -78,7 +78,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const city = closest?.city ?? eligible[0];
   const owner = closest?.unit.owner ?? v.players.find((p) => p.team === declaredTeam)?.id;
   if (owner == null) return null;
-  const people = empireOfPlayer(v, owner);
+  const people = isBarbarian(owner) ? 'Barbarians' : empireOfPlayer(v, owner);
   const count = enemies.filter((u) => v.players.find((p) => p.id === u.owner)?.team === v.players.find((p) => p.id === owner)?.team
     && distance(u.pos, city.pos) <= 6).length;
   const item = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
@@ -87,7 +87,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && !o.resource_blocker)?.item;
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${people} declared war`,
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
-      : `${people} has ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
+      : `${people} ${isBarbarian(owner) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
@@ -216,6 +216,7 @@ function strikers(v: PlayerView, city: CityView, range = 2) {
 function enemyCount(v: PlayerView, units: { owner: number }[]): string {
   const owners = [...new Set(units.map((u) => u.owner))];
   const n = units.length, noun = `military ${n === 1 ? 'unit' : 'units'}`;
+  if (owners.length === 1 && isBarbarian(owners[0])) return `Barbarians have ${n} ${noun}`;
   return owners.length === 1 ? `${empireOfPlayer(v, owners[0])} has ${n} ${noun}` : `${n} enemy ${noun} are`;
 }
 const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
@@ -453,9 +454,12 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
     && !talking(v, orders, coalition.team)) {
-    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: `Join the coalition against ${headNameIfMet(v, coalition.team)}`,
-      why: `${coalitionLine(v, coalition)} Joining declares War on them and offers an Alliance to everyone already fighting them.`,
-      steps: [{ instruction: touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] };
+    // Name the button the strip really shows (`joinButtonLabel`): Join the coalition only when the click adds you to the pact.
+    const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
+    const joins = label === 'Join the coalition';
+    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
+      why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to everyone already fighting them.`,
+      steps: [{ instruction: touch ? `Open the Victory race, then tap ${label}.` : `Click ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };
   }
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
     && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to));

@@ -302,25 +302,42 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     }
   }
 
-  // Hills: overlapping low knolls inside a soft dome over the hill region.
+  // Hills: organic anisotropic rolling ridges blended via smooth-max so multi-hex clusters form
+  // flowing natural uplands with real valleys instead of flat plateaus or repeating egg-carton bumps.
   const domeH = Float32Array.from(regH);
-  blur(domeH, pw, ph, 0.32 * S * k);
+  blur(domeH, pw, ph, 0.34 * S * k);
   const Bh = new Float32Array(n);
   for (const i of tiles) {
     if (inp.terrainAt(i) !== 'Hills') continue;
     const c = i % W, r = (i - c) / W;
-    // Three rounded knolls a hex, each a distinct mound rather than a crumple of small ones.
-    for (let q = 0; q < 3; q++) {
-      const ang = (q / 3 + rnd(c, r, 10) * 0.33) * Math.PI * 2;
-      const hx = centerX(i, W) + Math.cos(ang) * S * 0.42 + (rnd(c, r, 11 + q) - 0.5) * S * 0.2;
-      const hy = centerY(i, W) + Math.sin(ang) * S * 0.34 + (rnd(c, r, 21 + q) - 0.5) * S * 0.2;
-      const amp = 0.7 + 0.3 * rnd(c, r, 30 + q);
-      const sx = S * 0.51, sy = S * 0.34;
-      const ax = Math.max(0, Math.floor((hx - 3 * sx - x0) * k)), bx = Math.min(pw - 1, Math.ceil((hx + 3 * sx - x0) * k));
-      const ay = Math.max(0, Math.floor((hy - 3 * sy - y0) * k)), by = Math.min(ph - 1, Math.ceil((hy + 3 * sy - y0) * k));
+    // Two primary elongated rolling ridges per hex (varying size, angle, and offset) that spill
+    // slightly across hex edges so adjacent hills flow together naturally.
+    const count = rnd(c, r, 9) > 0.35 ? 2 : 3;
+    for (let q = 0; q < count; q++) {
+      const ang = (q / count + rnd(c, r, 10) * 0.65) * Math.PI * 2;
+      const rad = q === 0 ? S * (0.14 + 0.24 * rnd(c, r, 14)) : S * (0.42 + 0.22 * rnd(c, r, 15 + q));
+      const hx = centerX(i, W) + Math.cos(ang) * rad + (rnd(c, r, 11 + q) - 0.5) * S * 0.28;
+      const hy = centerY(i, W) + Math.sin(ang) * rad * 0.85 + (rnd(c, r, 21 + q) - 0.5) * S * 0.24;
+      const amp = (q === 0 ? 0.86 : 0.64) + 0.26 * rnd(c, r, 30 + q);
+      // Elongated ridge orientation (gentle ±35° around horizontal so hills roll across the landscape).
+      const rot = (rnd(c, r, 40 + q) - 0.5) * 1.25;
+      const ca = Math.cos(rot), sa = Math.sin(rot);
+      const sx = S * (0.50 + 0.22 * rnd(c, r, 50 + q));
+      const sy = S * (0.28 + 0.12 * rnd(c, r, 60 + q));
+      const span = Math.max(sx, sy) * 2.5;
+      const ax = Math.max(0, Math.floor((hx - span - x0) * k)), bx = Math.min(pw - 1, Math.ceil((hx + span - x0) * k));
+      const ay = Math.max(0, Math.floor((hy - span - y0) * k)), by = Math.min(ph - 1, Math.ceil((hy + span - y0) * k));
       for (let py = ay; py <= by; py++) for (let px = ax; px <= bx; px++) {
-        const dx = (wx(px) - hx) / sx, dy = (wy(py) - hy) / sy;
-        Bh[py * pw + px] += amp * Math.exp(-(dx * dx + dy * dy));
+        const x = wx(px), y = wy(py);
+        // Gentle domain warp breaks up perfect mathematical ellipses into natural terrain contours.
+        const rx0 = x - hx + (N.warpX(x * 0.9, y * 0.9) - 0.5) * S * 0.22;
+        const ry0 = y - hy + (N.warpY(x * 0.9, y * 0.9) - 0.5) * S * 0.22;
+        const dx = (rx0 * ca + ry0 * sa) / sx;
+        const dy = (-rx0 * sa + ry0 * ca) / sy;
+        const mnd = amp * Math.exp(-(dx * dx + dy * dy) * 1.25);
+        const idx = py * pw + px;
+        const prev = Bh[idx];
+        Bh[idx] = Math.max(prev, mnd) + Math.min(prev, mnd) * 0.16;
       }
     }
   }
@@ -342,10 +359,10 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
     const hillInterior = smooth(0.16, 0.64, domeH[p]) * (1 - regM[p]);
     Hm[p] = m * (1 - 0.62 * hillInterior);
     aM[p] = smooth(0.03, 0.26, b) * keep[p] * (1 - 0.88 * hillInterior);
-    const hb = (1 - Math.exp(-Bh[p] * 1.2)) * smooth(0.1, 0.5, domeH[p]);
-    aH[p] = smooth(0.15, 0.55, domeH[p]) * keep[p] * (1 - aM[p]);
-    // Keep the crest broad and its vertical rise low enough for the fields and counters on top to read.
-    Ht[p] = Hm[p] + hb * (0.29 + 0.035 * val + 0.015 * N.grain(x, y)) * (1 - aM[p]);
+    const hb = Math.min(1.1, Bh[p]) * smooth(0.08, 0.46, domeH[p]);
+    aH[p] = smooth(0.14, 0.52, domeH[p]) * keep[p] * (1 - aM[p]);
+    // Elevated enough for clear 3D rolling relief, while staying well below Mountain peak height.
+    Ht[p] = Hm[p] + hb * (0.38 + 0.055 * val + 0.018 * N.grain(x, y)) * (1 - aM[p]);
   }
   blur(Hm, pw, ph, 0.3 * k);
 
@@ -382,15 +399,15 @@ export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string)
       r *= shade; gg *= shade; bb *= shade;
       a = am;
     } else {
-      // Over an unknown ground colour: brighten toward the paper, darken toward umber, with a little olive.
-      const f = Math.tanh(lit * 2.2);
-      if (f >= 0) { r = 233; gg = 224; bb = 168; a = f * 0.62; }
-      else { r = 107; gg = 104; bb = 63; a = -f * 0.50; }
-      const tint = 0.36 * (1 - a);
+      // Grassy rolling hills: warm sunlit NW slopes and soft cool-olive SE leeward shadows.
+      const f = Math.tanh(lit * 2.7);
+      if (f >= 0) { r = 234; gg = 224; bb = 170; a = f * 0.68; }
+      else { r = 98; gg = 96; bb = 58; a = -f * 0.58; }
+      const tint = 0.30 * (1 - a);
       const opacity = tint + a;
-      r = (r * a + 164 * tint) / opacity;
+      r = (r * a + 160 * tint) / opacity;
       gg = (gg * a + 153 * tint) / opacity;
-      bb = (bb * a + 105 * tint) / opacity;
+      bb = (bb * a + 104 * tint) / opacity;
       a = opacity * ah;
     }
     const o = p * 4;
@@ -433,7 +450,7 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
         const q = y * pw + px;
         const o = q * 4;
         // A face still taller than a pixel darkens a little toward its foot.
-        const sh = span > 1 ? 1 - 0.12 * ((y - sy) / span) : 1;
+        const sh = span > 1 ? 1 - 0.13 * ((y - sy) / span) : 1;
         out[o] = (rgba[i] + (rgba[j] - rgba[i]) * t) * sh;
         out[o + 1] = (rgba[i + 1] + (rgba[j + 1] - rgba[i + 1]) * t) * sh;
         out[o + 2] = (rgba[i + 2] + (rgba[j + 2] - rgba[i + 2]) * t) * sh;
@@ -445,17 +462,19 @@ function project(rgba: Uint8ClampedArray, rock: Uint8ClampedArray, Ht: Float32Ar
     }
   }
   // Silhouette: the top pixel of a face that stands well in front of what shows above it.
-  const gap = 6 * k;
+  const gap = 5 * k;
   for (let y = 1; y < oh; y++) for (let x = 0; x < pw; x++) {
     const q = y * pw + x, a = src[q], b = src[q - pw];
-    if (a < 0 || out[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.1) continue;
+    if (a < 0 || out[q * 4 + 3] < 40 || Ht[a * pw + x] < 0.08) continue;
     if (b >= 0 && a - b < gap) continue;
     const o = q * 4;
-    // Only the rock has a cut edge. Leave the hill as a soft rise, even against lighter ground.
-    const edge = smooth(0.4, 0.8, orock[o + 3] / 255);
-    out[o] *= 1 - 0.4 * edge;
-    out[o + 1] *= 1 - 0.4 * edge;
-    out[o + 2] *= 1 - 0.38 * edge;
+    // Rocky ridges keep a crisp cut edge (0.40); grassy hill crests get a soft rim (0.10)
+    // so rolling domes stand out in oblique view without reading as craggy rock.
+    const rockEdge = smooth(0.4, 0.8, orock[o + 3] / 255);
+    const edge = 0.10 + 0.30 * rockEdge;
+    out[o] *= 1 - edge;
+    out[o + 1] *= 1 - edge;
+    out[o + 2] *= 1 - edge * 0.95;
   }
   return { x0, y0: y0 - lp / k, w: pw, h: oh, scale: k, rgba: out, rock: orock, tiles, sig };
 }

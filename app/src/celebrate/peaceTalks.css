@@ -64,3 +64,5 @@ dialog.peace-talks::backdrop { background: transparent; }
 
 /* An Alliance cost on the War plate reads as a cost (red), like every price. */
 .pt-war-box .pt-cost { color: #f08a7a; }
+.pt-war-box .pt-war-bad { color: #f08a7a; }
+.pt-war-box .pt-war-bad svg { vertical-align: -1px; }

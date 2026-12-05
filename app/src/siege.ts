@@ -139,11 +139,11 @@ export interface CityAlarm {
 const teamIds = (view: PlayerView) => new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
 const factionOf = (view: PlayerView, owner: number): Faction | undefined => view.players.find((p) => p.id === owner)?.faction;
 
-/** Visible military units that can strike this team's cities: at war with it (scouts are no army). Barbarians never strike a
- * city (`rules::barbarians::raider_plan` skips city tiles), so they never raise a siege alarm. */
+/** Visible military units that can strike this team's cities: at war with it (scouts are no army). Barbarians count: raiders
+ * strike a city whose Walls can't fire (`rules::barbarians::raid_plan`); `isThreat` spares the Celts. */
 function hostileUnits(view: PlayerView): UnitView[] {
   const ours = teamIds(view);
-  return view.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && !ours.has(u.owner) && !isBarbarian(u.owner) && isThreat(view, u.owner));
+  return view.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && !ours.has(u.owner) && isThreat(view, u.owner));
 }
 
 /** How a hostile unit can strike a city next turn: ranged from within its range, or melee beside it. */
@@ -227,9 +227,12 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const sum = standing
     ? `${city.name}'s Walls lose about ${wallLoss} a turn to ${force}. Once they break, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
     : `${city.name} loses about ${first} health a turn to ${force}. ${city.name} doesn't heal while enemies stand next to it`;
-  const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before it is taken.` : ' Nothing garrisons it.';
+  // Barbarians never keep a city: they burn it, or loot a capital (`rules::barbarians::burns`).
+  const raiders = modes.every((m) => isBarbarian(m.u.owner));
+  const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
+  const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
   const wallsNote = standing ? ' Walls never heal.' : '';
-  const detail = `${sum}.${wallsNote}${guard}${melee ? '' : ' Ranged units wear it down but cannot take it.'}`;
+  const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
   if (fell !== null) {
     const text = fell <= 1 ? 'Falls next turn unless reinforced' : `Holds about ${fell} turns unless reinforced`;
     return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: fell, text, short: fell <= 1 ? 'falls next turn' : `falls in about ${fell} turns`, detail, level: fell <= 1 ? 'now' : fell <= 3 ? 'soon' : 'holding' } };
@@ -248,11 +251,14 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
 export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[] | null): CityAlarm[] {
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const ours = teamIds(view);
-  const hostile = hostileUnits(view);
+  const hostileAll = hostileUnits(view);
   const hits = new Map((lastHits ?? []).map((h) => [h.city, h]));
   const out: CityAlarm[] = [];
   for (const city of view.cities) {
     if (!ours.has(city.owner)) continue;
+    // Raiders never strike a city whose Walls can fire (`rules::barbarians::raid_plan`), so they raise no alarm there.
+    const walled = (city.walls_max_hp ?? 0) > 0 && city.hp > 0;
+    const hostile = walled ? hostileAll.filter((u) => !isBarbarian(u.owner)) : hostileAll;
     const attackers = hostile.filter((u) => strikeMode(u, city) !== null);
     const hit = hits.get(city.id) ?? null;
     const attackedLastTurn = !!hit || !!city.detail?.attacked_last_turn;
@@ -274,7 +280,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
       force: forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
       from: fromText(army.map((u) => u.owner), (id) => empireOfPlayer(view, id)),
       forecast: { turns: null, level: 'soon', short: `army ${nearest} tiles away`, text: `Reaches it ${nearest <= 2 ? 'next turn' : 'in about 2 turns'}: reinforce or prepare`,
-        detail: `${forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) })))} stand${army.length === 1 ? 's' : ''} ${nearest} tiles from ${city.name}, ${army.length} units, at War with you.` } });
+        detail: `${forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) })))} stand${army.length === 1 ? 's' : ''} ${nearest} tiles from ${city.name}, ${army.length} units${army.every((u) => isBarbarian(u.owner)) ? '' : ', at War with you'}.` } });
   }
   const rank = (a: CityAlarm) => (a.kind === 'attack' ? 0 : 10) + { now: 0, soon: 1, holding: 2, quiet: 3 }[a.forecast.level];
   return out.sort((a, b) => rank(a) - rank(b) || a.hp - b.hp || a.cityId - b.cityId);

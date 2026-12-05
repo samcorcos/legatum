@@ -15617,7 +15617,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15629,7 +15629,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15641,7 +15641,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15653,7 +15653,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15665,7 +15665,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15677,7 +15677,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15689,7 +15689,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15701,7 +15701,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15713,7 +15713,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15725,7 +15725,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15737,7 +15737,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15749,7 +15749,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15761,7 +15761,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15773,7 +15773,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15785,7 +15785,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15797,7 +15797,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15809,7 +15809,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15821,7 +15821,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15844,7 +15844,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
 }
 `;
 
-exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 4`] = `1`;
+exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 4`] = `2`;
 
 exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 5`] = `
 [
@@ -15870,7 +15870,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15882,7 +15882,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15894,7 +15894,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15906,7 +15906,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15918,7 +15918,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15930,7 +15930,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15942,7 +15942,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15954,7 +15954,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15966,7 +15966,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15978,7 +15978,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -15990,7 +15990,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16002,7 +16002,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16014,7 +16014,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16026,7 +16026,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16038,7 +16038,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16050,7 +16050,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16062,7 +16062,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16074,7 +16074,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -16097,7 +16097,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
 }
 `;
 
-exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 8`] = `1`;
+exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 8`] = `2`;
 
 exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 9`] = `
 [
@@ -16123,7 +16123,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16135,7 +16135,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16147,7 +16147,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16159,7 +16159,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16171,7 +16171,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16183,7 +16183,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16195,7 +16195,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16207,7 +16207,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16219,7 +16219,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16231,7 +16231,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16243,7 +16243,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16255,7 +16255,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16267,7 +16267,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16279,7 +16279,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16291,7 +16291,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16303,7 +16303,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16315,7 +16315,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16327,7 +16327,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -16350,7 +16350,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
 }
 `;
 
-exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 12`] = `1`;
+exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 12`] = `2`;
 
 exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 13`] = `
 [
@@ -16376,7 +16376,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16388,7 +16388,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16400,7 +16400,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16412,7 +16412,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16424,7 +16424,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16436,7 +16436,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16448,7 +16448,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16460,7 +16460,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16472,7 +16472,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16484,7 +16484,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16496,7 +16496,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16508,7 +16508,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16520,7 +16520,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16532,7 +16532,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16544,7 +16544,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16556,7 +16556,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16568,7 +16568,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16580,7 +16580,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -16608,7 +16608,7 @@ exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, m
 }
 `;
 
-exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 16`] = `0`;
+exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for India 16`] = `1`;
 
 exports[`WASM purchase behavior > Scouts are upkeep-free and use no free slot, matching WASM for Switzerland 1`] = `
 [
@@ -19530,7 +19530,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19542,7 +19542,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19554,7 +19554,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19566,7 +19566,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19578,7 +19578,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19590,7 +19590,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19602,7 +19602,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19614,7 +19614,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19626,7 +19626,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19638,7 +19638,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19650,7 +19650,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19662,7 +19662,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19674,7 +19674,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19686,7 +19686,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19698,7 +19698,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19710,7 +19710,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19722,7 +19722,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19734,7 +19734,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 2,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19748,7 +19748,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
 ]
 `;
 
-exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 2`] = `1`;
+exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 2`] = `2`;
 
 exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 3`] = `
 [
@@ -19774,7 +19774,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19786,7 +19786,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19798,7 +19798,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19810,7 +19810,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19822,7 +19822,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19834,7 +19834,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19846,7 +19846,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19858,7 +19858,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19870,7 +19870,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19882,7 +19882,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19894,7 +19894,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19906,7 +19906,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19918,7 +19918,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19930,7 +19930,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19942,7 +19942,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19954,7 +19954,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19966,7 +19966,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19978,7 +19978,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": true,
       "free_slots_left": 1,
-      "gold_per_turn_after": 1,
+      "gold_per_turn_after": 2,
       "rate": 1,
     },
   },
@@ -19992,7 +19992,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
 ]
 `;
 
-exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 4`] = `1`;
+exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 4`] = `2`;
 
 exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 5`] = `
 [
@@ -20018,7 +20018,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20030,7 +20030,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20042,7 +20042,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20054,7 +20054,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20066,7 +20066,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20078,7 +20078,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20090,7 +20090,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20102,7 +20102,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20114,7 +20114,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20126,7 +20126,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20138,7 +20138,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20150,7 +20150,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20162,7 +20162,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20174,7 +20174,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20186,7 +20186,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20198,7 +20198,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20210,7 +20210,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20222,7 +20222,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": 0,
+      "gold_per_turn_after": 1,
       "rate": 1,
     },
   },
@@ -20236,7 +20236,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
 ]
 `;
 
-exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 6`] = `1`;
+exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 6`] = `2`;
 
 exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 7`] = `
 [
@@ -20262,7 +20262,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20274,7 +20274,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20286,7 +20286,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20298,7 +20298,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20310,7 +20310,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20322,7 +20322,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20334,7 +20334,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20346,7 +20346,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20358,7 +20358,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20370,7 +20370,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20382,7 +20382,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20394,7 +20394,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20406,7 +20406,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20418,7 +20418,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20430,7 +20430,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20442,7 +20442,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20454,7 +20454,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20466,7 +20466,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
     "upkeep": {
       "free": false,
       "free_slots_left": 0,
-      "gold_per_turn_after": -1,
+      "gold_per_turn_after": 0,
       "rate": 1,
     },
   },
@@ -20480,7 +20480,7 @@ exports[`WASM purchase behavior > unit card upkeep previews match WASM for India
 ]
 `;
 
-exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 8`] = `0`;
+exports[`WASM purchase behavior > unit card upkeep previews match WASM for India around the free-slot threshold 8`] = `1`;
 
 exports[`WASM purchase behavior > unit card upkeep previews match WASM for Switzerland around the free-slot threshold 1`] = `
 [

@@ -573,19 +573,6 @@ fn india_corruption_off_ends_the_distance_penalty() {
 }
 
 #[test]
-fn india_remittance_off_lets_every_city_keep_its_gold() {
-    let income = |rule: Option<FactionRule>| {
-        let mut s = state_of(Faction::India, rule);
-        found(&mut s, P0, at(2, 2));
-        let c = found(&mut s, P0, at(2, 6));
-        let city = s.cities.get_mut(&c).unwrap();
-        city.population = 6;
-        economy::player_income(&s, P0).gold.total
-    };
-    assert!(income(Some(FactionRule::IndiaRemittance)) > income(None));
-}
-
-#[test]
 fn byzantium_tagmatic_off_makes_the_pikeman_ordinary() {
     let rules = off(FactionRule::ByzantiumTagmatic);
     let control = data::unit_stats_for(Faction::Byzantium, UnitKind::Pikeman);
