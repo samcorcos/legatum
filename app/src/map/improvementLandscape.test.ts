@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IMPROVEMENT_GROUND_KINDS } from './groundTerrain';
-import { improvementGroundCode, TerrainCache } from './terrain';
+import { HEX_SIZE } from './grid';
+import { improvementDetail } from './improvementArt';
+import { bakesFields, FIELD_EDGE_FEATHER, improvementGroundCode, LEVELS, improvementGroundLook, TerrainCache } from './terrain';
 import type { TileView } from '../types';
 
 function tile(overrides: Partial<TileView> = {}): TileView {
@@ -17,6 +19,34 @@ function tile(overrides: Partial<TileView> = {}): TileView {
 describe('TerrainCache painted improvement ground', () => {
   it('lists the painted ground texture kinds for contiguous land improvements', () => {
     expect(IMPROVEMENT_GROUND_KINDS).toEqual(['farm', 'irrigated-farm', 'pasture']);
+  });
+
+  it('paints farm fields stronger than pasture ground, since a Farm has no disc on top', () => {
+    const farm = improvementGroundLook('farm'), pasture = improvementGroundLook('pasture');
+    expect(improvementGroundLook('irrigated-farm')).toEqual(farm);
+    expect(farm.alpha).toBeGreaterThan(pasture.alpha);
+    expect(farm.inner).toBeGreaterThan(pasture.inner);
+    expect(farm.reach).toBeGreaterThanOrEqual(pasture.reach);
+  });
+
+  it('bakes the fields at every camera zoom where a standing Farm draws no disc, at any pixel ratio', () => {
+    for (const dpr of [1, 1.5, 2, 3]) {
+      for (let cam = 0.2; cam <= 4; cam += 0.0005) {
+        if (improvementDetail(HEX_SIZE * cam) !== 'art') continue;
+        const level = LEVELS[TerrainCache.levelFor(cam * dpr)] / dpr;
+        expect(bakesFields(level), `zoom ${cam.toFixed(4)} at dpr ${dpr}`).toBe(true);
+      }
+    }
+  });
+
+  it('stops farm fields at the edge of non-farm neighbours, feathered across the shared edge', () => {
+    expect(improvementGroundLook('farm').edge).toBe(true);
+    expect(improvementGroundLook('pasture').edge).toBe(false);
+    const radii = FIELD_EDGE_FEATHER.map(([r]) => r);
+    expect(radii).toEqual([...radii].sort((a, b) => b - a));
+    expect(radii[0]).toBeGreaterThan(1);
+    // Deep inside the neighbour the spill is erased completely.
+    expect(FIELD_EDGE_FEATHER.at(-1)![1]).toBe(1);
   });
 
   it('classifies explored standing improvements into distinct ground codes and ignores pillaged/unexplored tiles', () => {

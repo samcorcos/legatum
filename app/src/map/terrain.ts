@@ -51,7 +51,7 @@ import {
 
 const CHUNK = 512;
 /** Device pixels per world pixel for each cached level (about sqrt(2) apart). */
-const LEVELS = [0.3, 0.42, 0.6, 0.85, 1.2, 1.7, 2.4, 3.4, 4.8];
+export const LEVELS = [0.3, 0.42, 0.6, 0.85, 1.2, 1.7, 2.4, 3.4, 4.8];
 const OVERVIEW = 0;
 /**
  * The stand-in layer: the whole map at the overview's scale (0.3 device px per world px), kept for good
@@ -268,6 +268,33 @@ const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_IRRIGATED, 'irrigated-farm'],
   [IMP_PASTURE, 'pasture'],
 ];
+
+/**
+ * How strongly each painted improvement ground shows. Farms have no painted disc on top
+ * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
+ * that still feathers into the open land and merges across neighbouring farm hexes.
+ * Pastures keep their disc and the quieter ground beneath it.
+ */
+export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
+  return kind === 'pasture'
+    ? { reach: 1.15, inner: 0.56, mid: 0.58, alpha: 0.86, edge: false }
+    : { reach: 1.2, inner: 0.68, mid: 0.8, alpha: 0.96, edge: true };
+}
+
+/** `levelFor` picks a level once it reaches 97% of the camera zoom, so a level can be drawn at up to 1/0.97 of its own zoom. */
+export const LEVEL_SLACK = 0.97;
+
+/**
+ * Whether a chunk level bakes the improvement fields. It counts the level-selection slack, so whenever the
+ * camera is at the detailed tier (`improvementArt.ts::improvementDetail`, where a standing Farm draws no disc)
+ * the level in view has its fields: a Farm is never left with no mark at any zoom.
+ */
+export function bakesFields(levelZoom: number): boolean {
+  return !isFar((HEX_SIZE * levelZoom) / LEVEL_SLACK);
+}
+
+/** Stepped erase over a non-farm neighbour (hex radius fraction, alpha), outermost first: about half strength on the shared edge, gone by 0.94. */
+export const FIELD_EDGE_FEATHER: readonly [number, number][] = [[1.05, 0.25], [1.0, 0.35], [0.97, 0.45], [0.94, 1]];
 
 /** Compact per-tile improvement ground code baked into TerrainCache chunks (0 = none). */
 export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
@@ -888,7 +915,7 @@ export class TerrainCache {
 
   /** Pick the cache level for an effective scale (device px per world px). */
   static levelFor(eff: number): number {
-    for (let i = 0; i < LEVELS.length; i++) if (LEVELS[i] >= eff * 0.97) return i;
+    for (let i = 0; i < LEVELS.length; i++) if (LEVELS[i] >= eff * LEVEL_SLACK) return i;
     return LEVELS.length - 1;
   }
 
@@ -1389,12 +1416,13 @@ export class TerrainCache {
       }
       // Painted improvement ground (farmland, irrigated valleys, grazed pastures) baked into chunks
       // at near/normal zoom; far tier stays a clean glyph view.
-      if (!isFar(HEX_SIZE * zoom) && this.impGround.length) {
+      if (bakesFields(zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
-        const discR = HEX_SIZE * 1.15;
         for (const [code, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);
           if (!texture) continue;
+          const look = improvementGroundLook(kind);
+          const discR = HEX_SIZE * look.reach;
           let any = false;
           for (const i of tiles) {
             if (this.impGround[i] === code) { any = true; break; }
@@ -1411,14 +1439,35 @@ export class TerrainCache {
             if (this.impGround[i] !== code) continue;
             const cx = centerX(i, this.w);
             const cy = centerY(i, this.w);
-            const grad = rg.createRadialGradient(cx, cy, discR * 0.56, cx, cy, discR);
+            const grad = rg.createRadialGradient(cx, cy, discR * look.inner, cx, cy, discR);
             grad.addColorStop(0, 'rgba(0,0,0,1)');
-            grad.addColorStop(0.55, 'rgba(0,0,0,0.58)');
+            grad.addColorStop(0.55, `rgba(0,0,0,${look.mid})`);
             grad.addColorStop(1, 'rgba(0,0,0,0)');
             rg.fillStyle = grad;
             rg.beginPath();
             rg.arc(cx, cy, discR, 0, Math.PI * 2);
             rg.fill();
+          }
+          if (look.edge) {
+            // Fields run on across neighbouring farms but stop at the edge of any other tile, so each
+            // farmed hex can still be counted: erase the spill over non-farm neighbours, feathered
+            // by a few stepped hex outlines either side of the shared edge.
+            const cut = new Set<number>();
+            for (const i of tiles) {
+              if (this.impGround[i] !== code) continue;
+              for (let e = 0; e < 6; e++) {
+                const j = neighborIndex(i, e, this.w, this.h);
+                if (j >= 0 && this.impGround[j] !== code) cut.add(j);
+              }
+            }
+            rg.globalCompositeOperation = 'destination-out';
+            for (const [rad, alpha] of FIELD_EDGE_FEATHER) {
+              rg.globalAlpha = alpha;
+              rg.beginPath();
+              for (const j of cut) hexPath(rg, centerX(j, this.w), centerY(j, this.w), HEX_SIZE * rad);
+              rg.fill();
+            }
+            rg.globalAlpha = 1;
           }
           rg.globalCompositeOperation = 'destination-in';
           this.drawSoft(rg, this.soft!.groundExtent, x0, y0, cw);
@@ -1442,7 +1491,7 @@ export class TerrainCache {
 
           lg.setTransform(1, 0, 0, 1, 0, 0);
           lg.globalCompositeOperation = 'source-over';
-          lg.globalAlpha = 0.86 * this.artFade;
+          lg.globalAlpha = look.alpha * this.artFade;
           lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
         }
       }
