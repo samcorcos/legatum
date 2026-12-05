@@ -188,6 +188,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
+      // An empty city at 0 health is taken by walking in; a shot can't take it.
+      if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
       // Combat is exact (rules 101): the forecast's chance is 0 or 100. For a city with health it is the chance to drop

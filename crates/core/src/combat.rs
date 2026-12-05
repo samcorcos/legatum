@@ -16,7 +16,7 @@ const DAMAGE_TABLE: [i32; 101] = [
 
 /// Combat is deterministic (rules 101): every hit deals exactly its base damage. The roll range is
 /// kept as a single value, 100%, so code that loops over it still compiles; a later cleanup removes it.
-/// Through rules 99 each side rolled 80-120%, a Civ 6 carry-over from the first engine commit.
+/// Through rules 100 each side rolled 80-120%, a Civ 6 carry-over from the first engine commit.
 pub const ROLL_MIN: i32 = 100;
 pub const ROLL_MAX: i32 = 100;
 

@@ -6,6 +6,7 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
+import { planTurns, previewPath } from '../path';
 import { atWar } from '../diplomacy';
 import { strikesThisTurn, type PartnerForecast } from '../ui/ForecastCard';
 
@@ -19,6 +20,17 @@ export interface BattlePreview {
   shotForecast: BattleForecast | null;
   /** Your other units queued to attack the target in melee, each with its own forecast there (the shared counterattack). */
   partners: PartnerForecast[];
+}
+
+/** A queued charge counts in the whole fight only if it reaches the target this turn: next to it with moves left, or on a
+ * route planned to arrive this turn. One still on its way arrives later and changes nothing now. */
+export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
+  const u = view.units.find((v) => v.id === unitId);
+  if (!u || u.moves_left <= 0) return false;
+  if (distance(u.pos, target) === 1) return true;
+  const path = previewPath(view, u.pos, target, [...orders], u.id);
+  if (!path || path.length === 0) return false;
+  return planTurns(view, path, u.pos, u.max_moves, undefined, u).every((step) => step.turn === 1);
 }
 
 export function useBattlePreview(
@@ -50,7 +62,7 @@ export function useBattlePreview(
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
     const alongside: AlongsideAttack[] = (orders ?? []).flatMap((o): AlongsideAttack[] => {
       if (o.type === 'RangedAttack') return o.unit !== ownSel.id && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
-      if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== ownSel.id && hexEq(o.to, target) ? [{ unit: o.unit, mode: 'Melee' }] : [];
+      if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== ownSel.id && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders ?? []) ? [{ unit: o.unit, mode: 'Melee' }] : [];
       return [];
     });
     try {

@@ -505,6 +505,10 @@ describe('one decision at a time', () => {
     const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This attack drops ${city.name} to 0 health.`);
     for (const why of [advisorWhy(order, view, undefined, unit, stub(100)), advisorWhy(shot, view, undefined, unit, stub(100))]) expect(why).not.toMatch(/captur|falls/);
+    // An empty city at 0 health: walking in captures it, it is never "destroyed".
+    view.cities[view.cities.length - 1].hp = 0;
+    expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} has no health left to shoot at.`);
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {
