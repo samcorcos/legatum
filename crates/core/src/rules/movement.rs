@@ -669,7 +669,8 @@ fn finish_pursuits(
         }
         // One turn, one attack (G18): the order never carries over to another turn.
         end_pursuit(state, id);
-        if fought.is_none() {
+        // A pursuer that fought the escort screening its target: the battle explains the stop.
+        if fought.is_none() && !p.engaged.contains(&id) {
             let outcome = if Some(target_pos) != start {
                 PursuitOutcome::Followed
             } else {
@@ -1772,8 +1773,10 @@ fn movement_round(
             stopped.insert(id);
             continue;
         }
-        // A pursuit attacks only the unit it was ordered to attack: if the target now stands
-        // under another defender (an escort, its city), the pursuer stops beside it.
+        // A pursuit attacks the unit it was ordered to attack. A hostile civilian that moved
+        // under a hostile escort is screened by it: the pursuer fights the escort under the
+        // ordinary combat rules (rules 101), and takes the civilian only if it wins and moves in.
+        // Under any other defender (a city, a military target's new stack) it stops beside it.
         if let Some(&(target, _)) = pursuit.chasing.get(&id)
             && to == goto
             && u.attack_target == Some(target)
@@ -1783,8 +1786,11 @@ fn movement_round(
                 combat::city_tile_defender(state.cities[&c].hp, true)
                     == combat::CityTileDefender::City
             });
+            let escort_screens = o.civilian == Some(target)
+                && o.military.as_ref().is_some_and(hostile_unit)
+                && o.city.is_none();
             let hits_target = if o.military.is_some() {
-                o.military == Some(target) && !shielded
+                (o.military == Some(target) || escort_screens) && !shielded
             } else {
                 o.civilian == Some(target) && !o.city.iter().any(hostile_city)
             };

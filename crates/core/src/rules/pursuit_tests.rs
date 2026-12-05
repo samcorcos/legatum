@@ -219,7 +219,10 @@ fn g2_target_that_leaves_sight_ends_the_order_and_says_so() {
 }
 
 #[test]
-fn g2_pursuit_never_attacks_an_escort_it_was_not_ordered_to_attack() {
+fn g2_pursuit_fights_the_escort_that_screens_a_fleeing_civilian() {
+    // The playtest case: a Settler stepped under its escort; the pursuer fights the escort
+    // under the ordinary combat rules instead of stopping beside it. A surviving escort keeps
+    // the Settler, and the pursuer's order ends after that one attack (G18).
     let mut s = game(&[0, 1]);
     let (a, m, b) = line(hex(3, 5), 0);
     let c = m.neighbor(1);
@@ -230,16 +233,36 @@ fn g2_pursuit_never_attacks_an_escort_it_was_not_ordered_to_attack() {
         &s,
         &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
     );
-    assert!(
-        !events.iter().any(|e| matches!(e, Event::Battle { .. })),
-        "{events:?}"
-    );
-    assert_eq!(next.units[&escort].hp, 100);
+    assert_eq!(battles_on(&events, escort), vec![c], "{events:?}");
+    assert!(next.units[&escort].hp < 100);
     assert_eq!(next.units[&settler].owner, PlayerId(1));
-    assert_eq!(
-        pursuit(&events, spearman),
-        Some((PursuitOutcome::Followed, Some(c)))
+    assert_eq!(next.units[&settler].pos, c);
+    assert_eq!(next.units[&spearman].pos, m);
+    let u = &next.units[&spearman];
+    assert_eq!((u.goto, u.attack_target), (None, None), "one attack per order");
+    assert!(
+        pursuit(&events, spearman).is_none(),
+        "the battle explains the stop, not a 'couldn't reach it' line: {events:?}"
     );
+}
+
+#[test]
+fn g2_pursuit_that_beats_the_escort_moves_in_and_takes_the_civilian() {
+    let mut s = game(&[0, 1]);
+    let (a, m, b) = line(hex(3, 5), 0);
+    let c = m.neighbor(1);
+    let spearman = unit(&mut s, 0, UnitKind::Spearman, a);
+    let settler = unit(&mut s, 1, UnitKind::Settler, b);
+    let escort = unit(&mut s, 1, UnitKind::Scout, c);
+    s.units.get_mut(&escort).unwrap().hp = 1;
+    let (next, events) = resolve_units(
+        &s,
+        &two(vec![move_to(spearman, b)], vec![move_to(settler, c)]),
+    );
+    assert_eq!(battles_on(&events, escort), vec![c], "{events:?}");
+    assert!(!next.units.contains_key(&escort));
+    assert_eq!(next.units[&spearman].pos, c);
+    assert_eq!(next.units[&settler].owner, PlayerId(0), "captured: {events:?}");
 }
 
 #[test]

@@ -277,6 +277,13 @@ function decides what an attack on a hostile city's tile damages:
   models "0 HP then the garrison then captured", so only a melee unit takes a city.
 - **Pursuit:** a unit pursuing a quarry that enters its own city with HP stops beside it, since
   it could only hit the city (`rules/movement.rs::movement_round`).
+- **Pursuit into an escort (rules 101, #939):** a melee pursuit of a hostile civilian that steps
+  onto a tile held by a hostile military unit (its escort, a Scout included) outside a city fights
+  that escort under the ordinary combat rules instead of stopping beside it. A win moves in and
+  takes the civilian; a surviving escort keeps it, and the order ends after that one attack (G18;
+  the battle report explains the stop, with no "couldn't reach it" line). A pursued military unit
+  that joins another stack, a neutral escort (a team at Peace: `MoveBlocked` names it) and a
+  civilian sheltering in a city still stop the pursuer (`rules/movement.rs::movement_round`).
 Used by `rules/battle.rs::ranged_target`, the melee step classification in
 `rules/movement.rs::movement_round`, and `forecast.rs::forecast_attack_mode`. `BattleForecast.garrison`
 (`forecast.rs::GarrisonForecast`, omitted when absent) reports the visible garrison and
