@@ -2207,11 +2207,6 @@ pub(crate) fn production_check_at_era<R: Reason>(
     {
         return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
     }
-    if let Some(g) = crate::objectives::gates_open(state, city)
-        && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building) || building == BuildingKind::WallsOfConstantinople)
-    {
-        return Some(R::word(|| crate::objectives::gates_reason(g)));
-    }
     if city.has_constantinople_walls()
         && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))
     {

@@ -228,7 +228,7 @@ pub fn carries_rules_49_fields(v: &Value) -> bool {
 /// changes a field before the Walls migration, and a capture counted under the older rules stays counted.
 /// Rules 100 makes World Age cards prices: an Age an older state already scored stays scored (an
 /// Age of the Machine Age or later now counts 2 VP), the card of every Age is drawn again from
-/// the new kinds, and the new `Player` fields take their defaults (no Treatise, Levy or Open Gates).
+/// the new kinds, and the new `Player` fields take their defaults (no Treatise or Levy).
 pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
     state_from_value(v, false)
 }

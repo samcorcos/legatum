@@ -4,7 +4,7 @@
 import { decadencePercent, decadenceRules } from '../data';
 import type { AgeCardKind, AgePrice, EraView, Faction, ObjectiveProgress, ObjectiveView, PlayerPublic, PlayerView, RuleSwitches, VpSource } from '../types';
 
-// NOT A REAL GAME SHAPE: a real World Ages game draws ONE card per Age and never the same kind twice. Each Age here
+// NOT A REAL GAME SHAPE: a real World Ages game draws ONE card per Age. Each Age here
 // deliberately carries three cards (slots 0, 1, 2) so the list, the sheet and the "which card scored" paths are tested
 // with more than one line; the tests count on it. Use `withWorldAges` (below) for a one-card-per-Age view.
 const card = (slot: number, kind: AgeCardKind, vp: number, text: string, target: number, price: AgePrice, next?: AgePrice): ObjectiveView => ({
@@ -32,7 +32,7 @@ const V2_ERAS: EraView[] = [
   {
     era: 4, name: 'Renaissance', entered_by: [], scored_by: [],
     objectives: [
-      card(0, 'OpenGates', 1, 'Open Gates: your capital loses its Walls and has none for 30 turns', 1, { price: 'Walls', all: false, turns: 30 }),
+      card(0, 'Treatise', 1, 'Treatise: spend 520 Science. Research waits until it is paid', 520, { price: 'Science', amount: 520 }, { price: 'Science', amount: 700 }),
       card(1, 'Triumph', 1, 'Triumph: retire a unit with 3 promotions', 1, { price: 'Veterans', units: 1, level: 3 }, { price: 'Veterans', units: 2, level: 3 }),
       card(2, 'Breach', 1, BREACH, 1, { price: 'Captures', cities: 1 }),
     ],
@@ -56,7 +56,7 @@ const V2_ERAS: EraView[] = [
   {
     era: 7, name: 'World War', entered_by: [], scored_by: [],
     objectives: [
-      card(0, 'OpenGates', 2, 'Open Gates: every city loses its Walls and has none for 30 turns', 1, { price: 'Walls', all: true, turns: 30 }),
+      card(0, 'Emigration', 2, 'Emigration: each of your 3 largest cities loses half its people', 3, { price: 'People', cities: 3 }),
       card(1, 'Triumph', 2, 'Triumph: retire 3 units with 3 promotions', 3, { price: 'Veterans', units: 3, level: 3 }, { price: 'Veterans', units: 4, level: 3 }),
       card(2, 'Breach', 2, BREACH.replace('a city', '2 cities'), 2, { price: 'Captures', cities: 2 }),
     ],

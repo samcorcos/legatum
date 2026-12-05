@@ -85,16 +85,6 @@ fn capital(s: &GameState, p: PlayerId) -> CityId {
     s.capital_of(p).expect("capital").id
 }
 
-fn wall(s: &mut GameState, city: CityId) {
-    let c = s.cities.get_mut(&city).unwrap();
-    c.buildings.insert(BuildingKind::Walls);
-    c.walls_level = 1;
-}
-
-const WALLS: ProductionItem = ProductionItem::Building {
-    building: BuildingKind::Walls,
-};
-
 /// A soldier of P0's at `pos` with `level` promotions.
 fn veteran(s: &mut GameState, owner: PlayerId, pos: Hex, level: u8) -> UnitId {
     let id = crate::game::spawn_unit(s, owner, UnitKind::Spearman, pos);
@@ -200,20 +190,6 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
         Price::Supply {
             resources: Resource::STRATEGIC.to_vec(),
             turns: LEVY_TURNS
-        }
-    );
-    assert_eq!(
-        Objective::OpenGates.price(5, 9, 100),
-        Price::Walls {
-            all: false,
-            turns: GATES_TURNS
-        }
-    );
-    assert_eq!(
-        Objective::OpenGates.price(6, 6, 100),
-        Price::Walls {
-            all: true,
-            turns: GATES_TURNS
         }
     );
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
@@ -895,174 +871,6 @@ fn emigration_needs_enough_cities_of_four_or_more_people() {
     assert_eq!(emigration_plan(&s, P0, 1), [(ids[0].min(ids[1]), 3)]);
 }
 
-// Open Gates.
-
-#[test]
-fn open_gates_takes_down_the_capitals_walls_and_none_rise_for_thirty_turns() {
-    let mut s = card_game(Objective::OpenGates, 2, 2);
-    s.player_mut(P0).techs.insert(TechId::Masonry);
-    let home = capital(&s, P0);
-    let other = found(&mut s, P0, at(9, 3));
-    let bare = found(&mut s, P0, at(3, 9));
-    wall(&mut s, home);
-    wall(&mut s, other);
-    assert_eq!(gates_plan(&s, P0, false), [home]);
-    let line = &crate::player_view(&s, P0).objective_progress[0];
-    assert_eq!(line.cities, [(home, 0)]);
-    assert_eq!((line.current, line.target, line.ready), (1, 1, Some(true)));
-    assert!(errors(&s, &[pay(2)]).is_empty());
-    let paid_on = s.turn;
-    let (mut s, events) = turn(&s, vec![pay(2)]);
-    assert_eq!(
-        scores(&events, P0),
-        [(
-            2,
-            1,
-            "Took down its capital's Walls for 30 turns".to_string()
-        )]
-    );
-    let gates = Gates {
-        until: paid_on + GATES_TURNS,
-        all: false,
-    };
-    assert_eq!(s.player(P0).gates, Some(gates));
-    assert_eq!(s.cities[&home].wall_tier(), 0);
-    assert_eq!(s.cities[&home].walls_hp(), 0);
-    assert_eq!(s.cities[&other].wall_tier(), 1, "only the capital");
-    let rival = crate::player_view(&s, P1);
-    let seen = rival.players.iter().find(|p| p.id == P0).unwrap();
-    assert_eq!(seen.gates, Some(gates));
-
-    // The capital builds and buys no Walls while the gates stand open; other cities may.
-    let build = |city: CityId| Order::SetProduction { city, item: WALLS };
-    let reason = refusal(&s, build(home));
-    assert!(reason.ends_with(&gates_reason(gates)), "{reason}");
-    assert!(errors(&s, &[build(bare)]).is_empty());
-    assert!(crate::economy::buy_blocker(&s, &s.cities[&home], WALLS).is_some());
-    // Walls already under way in the capital do not finish either.
-    let mut turns = 0;
-    let mut closed = None;
-    while crate::economy::production_blocker(&s, &s.cities[&home], WALLS, true).is_some() {
-        assert!(closed.is_none());
-        turns += 1;
-        assert!(turns <= 100);
-        let c = s.cities.get_mut(&home).unwrap();
-        c.producing = Some(WALLS);
-        c.production_stored = 10_000;
-        let resolved = s.turn;
-        let (next, events) = turn(&s, Vec::new());
-        assert_eq!(next.cities[&home].wall_tier(), 0, "turn {resolved}");
-        if events.contains(&Event::GatesClosed { player: P0 }) {
-            closed = Some(resolved);
-        }
-        s = next;
-    }
-    assert_eq!(turns, GATES_TURNS, "no Walls can be ordered for 30 turns");
-    assert_eq!(closed, Some(paid_on + GATES_TURNS));
-    assert_eq!(s.player(P0).gates, None);
-    // The gates are closed: Walls can be built again.
-    assert!(errors(&s, &[build(home)]).is_empty());
-    let c = s.cities.get_mut(&home).unwrap();
-    c.producing = Some(WALLS);
-    c.production_stored = 10_000;
-    let (s, _) = turn(&s, Vec::new());
-    assert_eq!(s.cities[&home].wall_tier(), 1);
-}
-
-#[test]
-fn open_gates_needs_walls_in_the_capital() {
-    let mut s = card_game(Objective::OpenGates, 2, 2);
-    let other = found(&mut s, P0, at(9, 3));
-    wall(&mut s, other);
-    assert_eq!(
-        refusal(&s, pay(2)),
-        "Open Gates needs Walls in your capital"
-    );
-    let line = &crate::player_view(&s, P0).objective_progress[0];
-    assert_eq!((line.current, line.target, line.ready), (0, 1, Some(false)));
-}
-
-#[test]
-fn a_two_vp_open_gates_takes_down_every_citys_walls() {
-    let mut s = card_game(Objective::OpenGates, 6, 6);
-    let home = capital(&s, P0);
-    let other = found(&mut s, P0, at(9, 3));
-    let bare = found(&mut s, P0, at(3, 9));
-    wall(&mut s, home);
-    wall(&mut s, other);
-    let mut plan = gates_plan(&s, P0, true);
-    plan.sort();
-    assert_eq!(plan, [home.min(other), home.max(other)]);
-    let (s, events) = turn(&s, vec![pay(6)]);
-    assert_eq!(
-        scores(&events, P0),
-        [(
-            6,
-            2,
-            "Took down the Walls of every city for 30 turns".to_string()
-        )]
-    );
-    assert!(s.player(P0).gates.unwrap().all);
-    for city in [home, other, bare] {
-        assert_eq!(s.cities[&city].wall_tier(), 0);
-        assert!(crate::economy::production_blocker(&s, &s.cities[&city], WALLS, true).is_some());
-    }
-    // The rival's cities are not held open.
-    let theirs = capital(&s, P1);
-    assert!(gates_open(&s, &s.cities[&theirs]).is_none());
-}
-
-/// The Walls of Constantinople raise themselves again after a breach; not while the gates
-/// stand open.
-#[test]
-fn the_walls_of_constantinople_do_not_rise_while_the_gates_stand_open() {
-    use crate::rules::test_support::{city, game, hex};
-    let mut s = game(&[0, 1]);
-    s.setup.seed = age_setup(2, |c| c[0] == Objective::OpenGates).seed;
-    s.players[0].faction = Faction::Byzantium;
-    s.setup.players[0].faction = Faction::Byzantium;
-    know_eras_before(&mut s, P0, 1);
-    let home = city(&mut s, 0, hex(3, 3), 8);
-    city(&mut s, 1, hex(9, 7), 3);
-    s.player_mut(P0).gold = 100_000;
-    s.player_mut(P0).techs.insert(TechId::Engineering);
-    s.cities.get_mut(&home).unwrap().producing = Some(ProductionItem::Building {
-        building: BuildingKind::WallsOfConstantinople,
-    });
-    crate::rules::cities::produce(&mut s, home, 10_000, &mut Vec::new());
-    assert!(s.cities[&home].has_constantinople_walls());
-    assert!(s.cities[&home].wall_tier() > 0);
-    run(&mut s);
-    // Without the card, fallen Walls of Constantinople rise again within a few quiet turns.
-    let mut control = s.clone();
-    crate::rules::battle::destroy_walls(control.cities.get_mut(&home).unwrap());
-    for _ in 0..=crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS + 1 {
-        control = turn(&control, Vec::new()).0;
-    }
-    assert!(control.cities[&home].wall_tier() > 0);
-
-    assert!(errors(&s, &[pay(2)]).is_empty());
-    let (mut s, events) = turn(&s, vec![pay(2)]);
-    assert_eq!(scores(&events, P0).len(), 1);
-    assert!(s.cities[&home].has_constantinople_walls());
-    let mut closed = false;
-    let mut turns = 0;
-    while !closed {
-        assert_eq!(s.cities[&home].wall_tier(), 0, "turn {}", s.turn);
-        let (next, events) = turn(&s, Vec::new());
-        closed = events.contains(&Event::GatesClosed { player: P0 });
-        s = next;
-        turns += 1;
-        assert!(turns <= 100);
-    }
-    assert_eq!(turns, GATES_TURNS);
-    // The gates are closed: the Walls rise again by themselves.
-    for _ in 0..=crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS + 1 {
-        s = turn(&s, Vec::new()).0;
-    }
-    assert!(s.cities[&home].wall_tier() > 0);
-}
-
 // One card a turn, and what cannot be paid.
 
 #[test]
@@ -1198,18 +1006,17 @@ fn a_two_vp_capture_card_needs_two_captures() {
 
 #[test]
 fn records_from_before_the_pay_order_still_load() {
-    // A player record with no Treatise, Levy or Gates is what an older record holds.
+    // A player record with no Treatise or Levy is what an older record holds.
     let s = card_game(Objective::Tribute, 2, 2);
     let json = serde_json::to_value(&s).unwrap();
     for player in json["players"].as_array().unwrap() {
-        for key in ["treatise", "levy", "gates"] {
+        for key in ["treatise", "levy"] {
             assert!(player.get(key).is_none(), "{key} is written only when set");
         }
     }
     let back: GameState = serde_json::from_value(json).unwrap();
     assert_eq!(back.player(P0).treatise, None);
     assert_eq!(back.player(P0).levy, None);
-    assert_eq!(back.player(P0).gates, None);
     // And a record that holds them round-trips.
     let mut held = s.clone();
     let p = held.player_mut(P0);
@@ -1222,14 +1029,9 @@ fn records_from_before_the_pay_order_still_load() {
         until: 44,
         resources: vec![Resource::Iron],
     });
-    p.gates = Some(Gates {
-        until: 51,
-        all: true,
-    });
     let back: GameState = serde_json::from_str(&serde_json::to_string(&held).unwrap()).unwrap();
     assert_eq!(back.player(P0).treatise, held.player(P0).treatise);
     assert_eq!(back.player(P0).levy, held.player(P0).levy);
-    assert_eq!(back.player(P0).gates, held.player(P0).gates);
 
     // A score event from before cards had a VP value or a "how".
     let old = r#"{"type":"EraObjectiveScored","player":0,"era":2,"slot":0,"objective":"Frontier: hold 30 tiles"}"#;
@@ -1258,8 +1060,8 @@ fn records_from_before_the_pay_order_still_load() {
     assert_eq!(serde_json::from_str::<Order>(&text).unwrap(), order);
     // Card kinds and prices on the wire.
     assert_eq!(
-        serde_json::to_string(&Objective::OpenGates).unwrap(),
-        r#"{"kind":"OpenGates"}"#
+        serde_json::to_string(&Objective::HumbleTheMighty).unwrap(),
+        r#"{"kind":"HumbleTheMighty"}"#
     );
     assert_eq!(
         serde_json::to_string(&Price::Gold { amount: 320 }).unwrap(),
@@ -1291,7 +1093,6 @@ fn payments_are_public() {
             paid: 1,
         },
         Event::LevyEnded { player: P0 },
-        Event::GatesClosed { player: P0 },
     ] {
         assert_eq!(shown(std::slice::from_ref(&event)), [event]);
     }

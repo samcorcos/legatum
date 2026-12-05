@@ -1417,10 +1417,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
         players: [e.player], weight: 1, tone: toneFor(e.player),
       });
-    case 'GatesClosed':
-      return line('victory', e.player === ctx.me ? 'Your Open Gates ended. Your cities can build Walls again.' : `${possessive(ctx, e.player)} Open Gates ended. Its cities can build Walls again.`, {
-        players: [e.player], weight: 1, tone: toneFor(e.player),
-      });
     case 'GreatWorkCompleted':
       return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),

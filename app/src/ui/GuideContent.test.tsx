@@ -253,7 +253,7 @@ it('explains Breach continuing eligibility after breaking Walls, capital/wonder 
   expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
 });
 
-it('teaches Age cards as prices: Pay, the eight kinds, 1 VP and 2 VP Ages, rising prices and public payments', () => {
+it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, rising prices and public payments', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   const doc = document.createElement('div');
   doc.innerHTML = victory;
@@ -267,8 +267,9 @@ it('teaches Age cards as prices: Pay, the eight kinds, 1 VP and 2 VP Ages, risin
   expect(page).toContain('Every payment is public.');
   expect(page).toContain('The cards of the Classical, Medieval, Renaissance and Industrial Ages are worth 1 VP.');
   expect(page).toContain('The cards of the Machine, World War, Modern and Future Ages are worth 2 VP and cost more.');
+  expect(page).toContain('There are seven kinds of card. Five are paid:');
   const kinds = [...doc.querySelectorAll('[data-testid="guide-age-kinds"] li b')].map(b => b.textContent);
-  expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.', 'Open Gates.']);
+  expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);
   for (const li of doc.querySelectorAll('[data-testid="guide-age-kinds"] li')) expect(li.textContent).toContain('The risk:');
   expect(page).toContain('Breach. Capture a city with Walls');
   expect(page).toContain('Humble the mighty. Capture a city from an empire ahead of you on VP');

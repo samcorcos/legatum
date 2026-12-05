@@ -214,7 +214,6 @@ impl ViewBuilder {
                 faction_goal_done: true,
                 sakoku_turns: None,
                 levy: None,
-                gates: None,
                 treatise: None,
                 tomb_work: false,
                 tomb_turns: 0,

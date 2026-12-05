@@ -178,8 +178,7 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
-                | Event::LevyEnded { .. }
-                | Event::GatesClosed { .. } => true,
+                | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }

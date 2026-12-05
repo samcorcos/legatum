@@ -966,9 +966,6 @@ pub struct Player {
     /// (`objectives::Levy`, `resources::supplied`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levy: Option<crate::objectives::Levy>,
-    /// An Open Gates Age card in force (`objectives::Gates`, `objectives::gates_open`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gates: Option<crate::objectives::Gates>,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1173,7 +1170,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     supply: Vec::new(),
     treatise: None,
     levy: None,
-    gates: None,
     cities_bought: 0,
     wild_called_turn: None,
 });

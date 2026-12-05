@@ -17,7 +17,6 @@ export function priceLabel(price: AgePrice): string {
     case 'Veterans': return `${plural(price.units, 'unit')} with ${plural(price.level, 'promotion')}`;
     case 'Supply': return `${price.resources.length === 1 ? `All your ${price.resources[0]}` : 'Every strategic resource'} for ${plural(price.turns, 'turn')}`;
     case 'People': return price.cities === 1 ? 'Half the people of your largest city' : `Half the people of your ${price.cities} largest cities`;
-    case 'Walls': return `${price.all ? 'The Walls of every city' : 'Your capital’s Walls'} for ${plural(price.turns, 'turn')}`;
     case 'Captures': return plural(price.cities, 'capture');
   }
 }
@@ -26,8 +25,8 @@ export function priceLabel(price: AgePrice): string {
 export const cardTitle = (text: string): string => text.split(':')[0].trim();
 /** The card's rule as one sentence, without its name: "Pay 320 Gold." */
 export const cardRule = (text: string): string => (text.includes(':') ? sentence(upperFirst(text.slice(text.indexOf(':') + 1).trim())) : sentence(text));
-/** A card's name with its article, for a sentence: "the Tribute", "Open Gates", "Humble the mighty". */
-export const theCard = (name: string): string => (/^(Open Gates|Humble the mighty|Emigration|Breach)$/i.test(name) ? name : `the ${name}`);
+/** A card's name with its article, for a sentence: "the Tribute", "Emigration", "Humble the mighty". */
+export const theCard = (name: string): string => (/^(Humble the mighty|Emigration|Breach)$/i.test(name) ? name : `the ${name}`);
 /** Cards that score by themselves at turn end (captures); every other card is paid with an order. */
 export const scoresByItself = (kind: AgeCardKind | undefined): boolean => kind === 'Breach' || kind === 'HumbleTheMighty';
 

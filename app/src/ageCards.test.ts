@@ -32,8 +32,6 @@ describe('Age card wording', () => {
     expect(words({ price: 'Supply', resources: ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon'], turns: 30 })).toBe('every strategic resource');
     expect(words({ price: 'People', cities: 1 })).toBe('half of your largest city');
     expect(words({ price: 'People', cities: 2 })).toBe('half of your 2 largest cities');
-    expect(words({ price: 'Walls', all: false, turns: 30 })).toBe('your capital’s Walls');
-    expect(words({ price: 'Walls', all: true, turns: 30 })).toBe('every city’s Walls');
     expect(words({ price: 'Captures', cities: 2 })).toBe('2 captures');
   });
 
@@ -74,7 +72,7 @@ describe('the Age cards of a seat', () => {
     expect(nextPriceLine(triumph)).toBe('Next Age: 2 veterans');
   });
 
-  it('a Triumph names the units that would retire, a Levy the units hit, Emigration and Open Gates the cities', async () => {
+  it('a Triumph names the units that would retire, a Levy the units hit, Emigration the cities', async () => {
     const base = await baseView();
     const unit = base.units.find((u) => u.owner === base.me)!;
     const city = base.cities.find((c) => c.owner === base.me)!;
@@ -101,9 +99,6 @@ describe('the Age cards of a seat', () => {
 
     const emigration = one(2, 1, { cities: [[city.id, 3]] });
     expect(emigration.facts).toEqual([`${city.name}: ${city.population} people, loses 3.`]);
-    const gates = one(4, 0, { cities: [[city.id, 0]] });
-    expect(gates.facts).toEqual([`${city.name} loses its Walls and can build none for 30 turns.`]);
-    expect(riskLine(gates)).toBe('Your capital has no Walls for 30 turns and can build none. Rivals will see this.');
   });
 
   it('a capture card is never paid: it counts captures and scores by itself', async () => {
@@ -119,9 +114,9 @@ describe('the Age cards of a seat', () => {
 
   it('keeps the core’s reason when the card’s own count does not say it', async () => {
     const view = withWorldAges(await baseView());
-    view.eras = view.eras.map((e) => (e.era === 3 ? { ...e, objectives: [{ ...e.objectives[0], name: 'Open Gates', text: 'Open Gates: your capital loses its Walls and has none for 30 turns', price: { price: 'Walls', all: false, turns: 30 }, next_price: null, objective: { kind: 'OpenGates' } }] } : e));
-    view.objective_progress = view.objective_progress.map((p) => (p.era === 3 ? { ...p, blocker: 'Open Gates needs Walls in your capital' } : p));
-    expect(ageCards(view)[1]).toMatchObject({ name: 'Open Gates', status: 'open', blocker: 'Open Gates needs Walls in your capital', facts: [] });
+    view.eras = view.eras.map((e) => (e.era === 3 ? { ...e, objectives: [{ ...e.objectives[0], name: 'Levy', text: 'Levy: give up all your Iron for 30 turns', target: 2, price: { price: 'Supply', resources: ['Iron'], turns: 30 }, next_price: null, objective: { kind: 'Levy' } }] } : e));
+    view.objective_progress = view.objective_progress.map((p) => (p.era === 3 ? { ...p, blocker: 'The Levy needs a deposit of Iron in your land' } : p));
+    expect(ageCards(view)[1]).toMatchObject({ name: 'Levy', status: 'open', blocker: 'The Levy needs a deposit of Iron in your land' });
   });
 
   it('a Treatise in progress shows the Science paid and that research waits', async () => {
@@ -183,11 +178,9 @@ describe('the Pay order', () => {
 });
 
 describe('what a paid card costs in public', () => {
-  it('labels a Levy and open gates with the resource and the last turn', () => {
+  it('labels a Levy with the resource and the last turn', () => {
     expect(ageEffects({ levy: { until: 143, resources: ['Iron'] } }, 'Rome')).toEqual([
       { kind: 'levy', label: 'Levy', title: 'Levy: no Iron until turn 143. Rome’s units that use it fight 25% weaker.' }]);
-    expect(ageEffects({ gates: { until: 143 } }, 'Rome')[0]).toEqual({ kind: 'gates', label: 'Gates open', title: 'Gates open until turn 143. Rome’s capital has no Walls.' });
-    expect(ageEffects({ gates: { until: 143, all: true } }, '', true)[0].title).toBe('Gates open until turn 143. Your cities have no Walls.');
     expect(ageEffects({ levy: { until: 90, resources: ['Iron', 'Oil'] } }, '', true)[0].title).toBe('Levy: no strategic resources until turn 90. Your units that use them fight 25% weaker.');
     expect(ageEffects({ treatise: { era: 3, price: 360, paid: 120 } }, 'Rome')[0].title).toBe('Treatise: 120 of 360 Science paid. Its research waits until it is paid.');
     expect(ageEffects({}, 'Rome')).toEqual([]);

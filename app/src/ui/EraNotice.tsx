@@ -61,7 +61,6 @@ function exposure(view: PlayerView, player: PlayerId, kind: string | undefined):
     const what = p?.levy?.resources.length === 1 ? p.levy.resources[0] : 'them';
     return ` Its units that need ${what} fight weaker${p?.levy ? ` until turn ${p.levy.until + 1}` : ''}.`;
   }
-  if (kind === 'OpenGates') return p?.gates ? ` It can build no Walls there until turn ${p.gates.until + 1}.` : ' It can build no Walls there for now.';
   if (kind === 'Treatise') return ' Its research waited for it.';
   return '';
 }

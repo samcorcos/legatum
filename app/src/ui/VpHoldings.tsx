@@ -39,7 +39,7 @@ export function ClosedChip({ members }: { members: VpEmpire[] }) {
   })}</>;
 }
 
-/** A Levy or Open Gates an empire is under after paying an Age card (public): a plain label, with the resource and the last turn in the tooltip. */
+/** A Levy an empire is under after paying an Age card (public): a plain label, with the resource and the last turn in the tooltip. */
 export function AgeEffectChips({ members }: { members: VpEmpire[] }) {
   return <>{members.flatMap((m) => (m.effects ?? []).filter((e) => e.kind !== 'treatise').map((e) =>
     <Tip key={`${m.id}-${e.kind}`} hoverOnly content={e.title}><span className={`vhc-age-effect is-${e.kind}`} data-testid="age-effect-chip" data-owner={m.id} data-kind={e.kind}

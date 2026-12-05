@@ -42,7 +42,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
   return <section className="sidebar-objective age-cards" data-testid="era-hud" aria-label="Age cards">
     <h3 className="sidebar-section-link age">Age cards</h3>
     {effects.map((e) => {
-      const until = e.kind === 'levy' ? me!.levy!.until : me!.gates!.until;
+      const until = me!.levy!.until;
       return <Tip key={e.kind} as="div" hoverOnly className={`agc-effect is-${e.kind}`} content={e.title}>
         <b>{e.label}</b><span>{counted(turnsLeft(until, view.turn), 'turn')} left</span>
       </Tip>;

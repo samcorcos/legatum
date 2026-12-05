@@ -25,8 +25,6 @@ describe('a card ready to pay', () => {
   it('says what each kind of price costs you', () => {
     const levy = ageView({ eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
     expect(tip(levy)!.why).toBe('You can pay the Levy now: All your Iron for 30 turns for 1 VP, kept for good. Your units that need Iron fight weaker for 30 turns.');
-    const gates = ageView({ eras: [ageEra(6, 'Machine Age', 'Open Gates', 'OpenGates', 'Open Gates: every city loses its Walls for 30 turns', { price: 'Walls', all: true, turns: 30 }, null)], progress: [{ era: 6, ready: true }] });
-    expect(tip(gates)).toMatchObject({ title: '2 VP ready to score', why: 'You can pay Open Gates now: The Walls of every city for 30 turns for 2 VP, kept for good. Every city has no Walls for 30 turns.' });
   });
 
   it('is silent once you have queued the payment, and is rationed like every tip', () => {

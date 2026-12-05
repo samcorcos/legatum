@@ -1,5 +1,5 @@
 /* Age cards (AgeCardFace.tsx, AgePayDialog.tsx): the card on the table, the Pay plate, the top bar's "point ready"
-   chip and the Levy / Gates marks on a rival's row. Paper, ink and gilt from the brand tokens; nothing glows unless a
+   chip and the Levy mark on a rival's row. Paper, ink and gilt from the brand tokens; nothing glows unless a
    point can be taken now. */
 
 /* ---------- The card ---------- */
@@ -94,5 +94,5 @@
   .topbar[data-compact~='tight'] .vp-ready-chip { margin-right: 4px; padding-right: 8px; }
 }
 
-/* ---------- A rival's row: a Levy or open gates ---------- */
+/* ---------- A rival's row: a Levy ---------- */
 .vhc-age-effect { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; font: 600 10.5px/1.5 var(--sans); letter-spacing: .04em; white-space: nowrap; color: var(--ink); border: 1px solid var(--rule-2); background: var(--field); cursor: help; }

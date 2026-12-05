@@ -1,6 +1,6 @@
 //! Paying World Age cards (`Action::PayAgeCard`).
 //!
-//! A card is a price: Gold, Science, veterans, supply, people or Walls for permanent VP. Every
+//! A card is a price: Gold, Science, veterans, supply or people for permanent VP. Every
 //! payment is public and most leave the payer weaker for a while, so the AI pays when the VP
 //! wins the game, and otherwise only when the weakness cannot be used against it this turn.
 //! It reads its own `PlayerView` and nothing else: the open cards (`view.eras`), what a payment
@@ -22,11 +22,10 @@ const MASSING_REACH: i32 = 6;
 const MASSING_UNITS: usize = 2;
 /// Rough Gold worth of what a card takes, only to rank ready cards against each other: a
 /// retired veteran, a unit left unsupplied for the Levy, a person (as `deals.rs` prices
-/// population), a city's Walls.
+/// population).
 const VETERAN_GOLD: i32 = 400;
 const UNSUPPLIED_UNIT_GOLD: i32 = 150;
 const PERSON_GOLD: i32 = 120;
-const WALLS_GOLD: i32 = 300;
 
 /// The card the AI pays this turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,18 +290,6 @@ impl Planner<'_> {
                 pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
                 (ready && (wins || (peace && self.next_age_near()))).then_some(pay)
             }
-            (Objective::OpenGates, Price::Walls { .. }) => {
-                pay.cost = p.cities.len() as i32 * WALLS_GOLD;
-                // Hard's threat tracker: a conqueror on the war path within reach of a city
-                // that would lose its Walls.
-                let hostile = self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .filter(|c| p.cities.iter().any(|(id, _)| *id == c.id))
-                    .any(|c| self.threat_exposure(c) > 0);
-                (ready && (wins || (peace && !hostile))).then_some(pay)
-            }
             _ => None,
         }
     }
@@ -438,34 +425,31 @@ mod tests {
         })
     }
 
-    /// A Levy that would leave two units unsupplied, and an Open Gates on the capital.
-    fn levy_and_gates(v: &mut PlayerView) {
+    /// A Levy that would leave two units unsupplied.
+    fn levy(v: &mut PlayerView) {
         age_card(v, 2, Objective::Levy, 2, 2);
         v.objective_progress[0].units_hit = 2;
-        age_card(v, 3, Objective::OpenGates, 1, 1);
-        v.objective_progress[1].cities = vec![(CityId(1), 0)];
     }
 
     #[test]
-    fn a_levy_or_open_gates_is_refused_at_war_with_a_neighbour_and_paid_at_peace() {
+    fn a_levy_is_refused_at_war_with_a_neighbour_and_paid_at_peace() {
         let mut war = neighbours().build();
-        levy_and_gates(&mut war);
+        levy(&mut war);
         assert!(war.at_war(ME, ENEMY));
         assert_eq!(planner(&war, 7).age_payment(), None);
 
         let mut peace = at_peace(neighbours().build());
-        levy_and_gates(&mut peace);
+        levy(&mut peace);
         let pay = planner(&peace, 7)
             .age_payment()
             .expect("a safe card is paid");
-        // Open Gates on one city (300) is dearer than two unsupplied units (300): the older Age.
         assert_eq!((pay.era, pay.wins), (2, false));
     }
 
     #[test]
     fn a_card_whose_vp_reaches_the_target_is_paid_even_at_war() {
         let mut v = neighbours().build();
-        levy_and_gates(&mut v);
+        levy(&mut v);
         standing(&mut v, 8);
         assert_eq!(
             planner(&v, 7).age_payment(),
@@ -489,7 +473,7 @@ mod tests {
                 .unit(51, ENEMY, UnitKind::Spearman, off(8, 8))
                 .build(),
         );
-        levy_and_gates(&mut massing);
+        levy(&mut massing);
         let p = planner(&massing, 7);
         assert!(p.neighbour_massing() && !p.city_threatened());
         assert_eq!(p.age_payment(), None);
@@ -497,7 +481,7 @@ mod tests {
         let mut siege = neighbours()
             .unit(50, ENEMY, UnitKind::Spearman, off(5, 8))
             .build();
-        levy_and_gates(&mut siege);
+        levy(&mut siege);
         assert!(planner(&siege, 7).city_threatened());
         assert_eq!(planner(&siege, 7).age_payment(), None);
     }
@@ -661,7 +645,6 @@ mod tests {
             Objective::Triumph,
             Objective::Levy,
             Objective::Emigration,
-            Objective::OpenGates,
             Objective::Breach,
             Objective::HumbleTheMighty,
         ];
@@ -696,42 +679,6 @@ mod tests {
         p.decisions.objective_seek = 0;
         p.plan_age_cards();
         assert_eq!((pay_order(&p.orders), p.age_card_savings), (None, 0));
-    }
-
-    #[test]
-    fn public_open_gates_clear_the_walls_of_a_remembered_capital() {
-        let mut v = neighbours()
-            .city(3, ENEMY, off(16, 8), 3)
-            .walled(2)
-            .walled(3)
-            .build();
-        let enemy = v.players.iter().position(|p| p.id == ENEMY).unwrap();
-        assert!(v.cities[1].is_capital && !v.cities[2].is_capital);
-        assert!(matches!(
-            crate::supply::affordable(&v),
-            std::borrow::Cow::Borrowed(_)
-        ));
-        v.players[enemy].gates = Some(legatum_core::objectives::Gates {
-            until: 40,
-            all: false,
-        });
-        let seen = crate::supply::affordable(&v);
-        assert!(!seen.cities[1].walls, "the capital's Walls are down");
-        assert!(
-            seen.cities[2].walls,
-            "a 1 VP card leaves the other cities walled"
-        );
-        assert!(seen.cities[0].walls, "our own Walls are not the rival's");
-        v.players[enemy].gates = Some(legatum_core::objectives::Gates {
-            until: 40,
-            all: true,
-        });
-        assert!(!crate::supply::affordable(&v).cities[2].walls);
-        v.turn = 41;
-        assert!(
-            crate::supply::affordable(&v).cities[2].walls,
-            "the gates have closed"
-        );
     }
 
     /// The whole path against the real engine: Hard pays a Tribute it can afford, core accepts

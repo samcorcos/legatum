@@ -93,7 +93,7 @@ impl Family {
     }
 }
 
-/// One World Age card. Six are prices an empire chooses to pay (`Action::PayAgeCard`); two are
+/// One World Age card. Five are prices an empire chooses to pay (`Action::PayAgeCard`); two are
 /// captures. What a card asks for depends on the Age that revealed it (`card_vp`: 1 VP or 2 VP)
 /// and on the Age in which it is paid (`Objective::price`), so the kinds carry no numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,9 +110,6 @@ pub enum Objective {
     Levy,
     /// Emigration: the largest cities lose half their people.
     Emigration,
-    /// Open Gates: the capital (every city for a 2 VP card) loses its Walls and has none for
-    /// `GATES_TURNS` turns (`Player::gates`).
-    OpenGates,
     /// Humble the mighty: capture a city from an empire ahead of you on VP; if you lead, from
     /// the rival with the most VP (`humbles`). A capital or wonder city never counts.
     HumbleTheMighty,
@@ -126,8 +123,6 @@ pub const TWO_VP_FROM_ERA: u8 = 6;
 pub const TRIUMPH_LEVEL: u8 = 3;
 /// Turns a Levy lasts: the length of a typical war.
 pub const LEVY_TURNS: u32 = 30;
-/// Turns the Walls stay down after Open Gates.
-pub const GATES_TURNS: u32 = 30;
 /// Units that must use a levied resource before a Levy can be paid, so it is never free: 2 for
 /// a 1 VP card, 3 for a 2 VP card.
 pub const LEVY_MIN_USERS: [u32; 2] = [2, 3];
@@ -168,11 +163,6 @@ pub enum Price {
     /// The `cities` largest cities lose half their people.
     People {
         cities: u16,
-    },
-    /// The capital (`all`: every city) loses its Walls and has none for `turns` turns.
-    Walls {
-        all: bool,
-        turns: u32,
     },
     /// Capture `cities` qualifying cities after the Age began.
     Captures {
@@ -220,7 +210,6 @@ impl Objective {
             Objective::Triumph => "Triumph",
             Objective::Levy => "Levy",
             Objective::Emigration => "Emigration",
-            Objective::OpenGates => "Open Gates",
             Objective::HumbleTheMighty => "Humble the mighty",
             Objective::Breach => "Breach",
         }
@@ -263,10 +252,6 @@ impl Objective {
             Objective::Emigration => Price::People {
                 cities: share_count(card_era, pay_era),
             },
-            Objective::OpenGates => Price::Walls {
-                all: two,
-                turns: GATES_TURNS,
-            },
             Objective::HumbleTheMighty | Objective::Breach => Price::Captures {
                 cities: if two { 2 } else { 1 },
             },
@@ -306,14 +291,6 @@ impl Objective {
                     format!("each of your {cities} largest cities loses")
                 }
             ),
-            (_, Price::Walls { all, turns }) => format!(
-                "Open Gates: {} for {turns} turns",
-                if all {
-                    "every city loses its Walls and has none"
-                } else {
-                    "your capital loses its Walls and has none"
-                }
-            ),
             (Objective::Breach, Price::Captures { cities }) => format!(
                 "Breach: capture {} with Walls, or whose Walls your team broke during this war",
                 plural(cities, "a city", "cities")
@@ -328,7 +305,7 @@ impl Objective {
 
 use Objective as O;
 
-/// The cards a World Age (era 2..9) can draw from: the same eight kinds in every Age. What each
+/// The cards a World Age (era 2..9) can draw from: the same seven kinds in every Age. What each
 /// asks for comes from the Age (`Objective::price`).
 pub fn age_pool(era: u8) -> Vec<Objective> {
     if !(2..=data::era_count()).contains(&era) {
@@ -340,7 +317,6 @@ pub fn age_pool(era: u8) -> Vec<Objective> {
         O::Triumph,
         O::Levy,
         O::Emigration,
-        O::OpenGates,
         O::HumbleTheMighty,
         O::Breach,
     ]
@@ -353,9 +329,9 @@ pub fn scaled_pool(_setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> 
 }
 
 /// The single card drawn for an Age, identical for every empire in a game, with its index in
-/// `age_pool`. No kind is drawn twice until every kind has been drawn (eight kinds over eight
-/// Ages, so no card repeats in a game). Empty for era 1 and for
-/// eras beyond the tree.
+/// `age_pool`. No kind is drawn twice until every kind has been drawn: seven kinds over eight
+/// Ages, so only the last Age repeats a kind, and never the kind of the Age before it. Empty
+/// for era 1 and for eras beyond the tree.
 pub fn drawn_from_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<(usize, Objective)> {
     if era < 2 || era > data::era_count() {
         return Vec::new();
@@ -426,28 +402,6 @@ pub struct Levy {
     pub resources: Vec<Resource>,
 }
 
-/// Open Gates in force: the capital (`all`: every city) has no Walls and builds none through
-/// turn `until` (`gates_open`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Gates {
-    pub until: u32,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub all: bool,
-}
-
-/// Whether Open Gates keeps this city without Walls now.
-pub fn gates_open(state: &GameState, city: &crate::state::City) -> Option<Gates> {
-    state
-        .player(city.owner)
-        .gates
-        .filter(|g| g.all || city.is_capital)
-}
-
-/// The refusal for Walls work while the gates stand open.
-pub fn gates_reason(g: Gates) -> String {
-    format!("The gates stand open until turn {}.", g.until + 1)
-}
-
 /// Units of empire `p` that a Levy on `resources` would leave unsupplied: those that use one of
 /// the resources the empire has supply of now. A unit whose resource the empire has no deposit
 /// of is unsupplied already and gives nothing up.
@@ -465,15 +419,6 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
         .count() as u32
 }
 
-/// The cities whose Walls Open Gates would take down.
-pub fn gates_plan(state: &GameState, p: PlayerId, all: bool) -> Vec<CityId> {
-    state
-        .cities_of(p)
-        .filter(|c| c.wall_tier() > 0 && (all || c.is_capital))
-        .map(|c| c.id)
-        .collect()
-}
-
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.
 pub fn price_target(price: &Price, card_era: u8) -> u32 {
     match price {
@@ -481,7 +426,6 @@ pub fn price_target(price: &Price, card_era: u8) -> u32 {
         Price::Veterans { units, .. } => u32::from(*units),
         Price::Supply { .. } => LEVY_MIN_USERS[usize::from(card_vp(card_era) == 2)],
         Price::People { cities } | Price::Captures { cities } => u32::from(*cities),
-        Price::Walls { .. } => 1,
     }
 }
 
@@ -576,10 +520,6 @@ pub fn progress(state: &GameState, p: PlayerId, era: u8) -> (u32, u32) {
             levy_users(state, p, &resources),
             LEVY_MIN_USERS[usize::from(card_vp(era) == 2)],
         ),
-        Price::Walls { .. } => (
-            u32::from(state.capital_of(p).is_some_and(|c| c.wall_tier() > 0)),
-            1,
-        ),
         Price::People { cities } => (
             emigration_plan(state, p, cities).len() as u32,
             u32::from(cities),
@@ -664,13 +604,6 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                     "The Levy needs {need} units that use a strategic resource; you have {users}"
                 ),
             })
-        }
-        Price::Walls { .. } => {
-            if player.gates.is_some() {
-                return Some("Your gates already stand open".into());
-            }
-            (!state.capital_of(p).is_some_and(|c| c.wall_tier() > 0))
-                .then(|| "Open Gates needs Walls in your capital".to_string())
         }
         Price::People { cities } => {
             let ready = emigration_plan(state, p, cities).len();
@@ -762,29 +695,6 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
                 p,
                 era,
                 format!("Gave up {what} for {turns} turns"),
-                events,
-            );
-        }
-        Price::Walls { all, turns } => {
-            let plan = gates_plan(state, p, all);
-            for id in &plan {
-                if let Some(c) = state.cities.get_mut(id) {
-                    crate::rules::battle::destroy_walls(c);
-                }
-            }
-            state.player_mut(p).gates = Some(Gates {
-                until: state.turn + turns,
-                all,
-            });
-            score(
-                state,
-                p,
-                era,
-                if all {
-                    format!("Took down the Walls of every city for {turns} turns")
-                } else {
-                    format!("Took down its capital's Walls for {turns} turns")
-                },
                 events,
             );
         }
@@ -1073,16 +983,6 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
                 break;
             }
         }
-    }
-    let closed: Vec<PlayerId> = state
-        .players
-        .iter()
-        .filter(|p| p.gates.is_some_and(|g| turn >= g.until))
-        .map(|p| p.id)
-        .collect();
-    for p in closed {
-        state.player_mut(p).gates = None;
-        events.push(Event::GatesClosed { player: p });
     }
 }
 

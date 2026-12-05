@@ -126,7 +126,7 @@ export interface VpEmpire {
   sakoku?: SakokuStatus | null;
   /** Egypt's Royal Tomb work (public): under way or paused, with its count; null when none is counted. */
   tomb?: TombStatus | null;
-  /** What a paid Age card costs this empire now (public): a Levy, Open Gates, a Treatise being paid. */
+  /** What a paid Age card costs this empire now (public): a Levy, a Treatise being paid. */
   effects?: AgeEffect[];
   /** Its current Gold, public to every player. */
   gold: number;

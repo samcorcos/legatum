@@ -1618,11 +1618,7 @@ fn constantinople_walls_turn(state: &mut GameState) {
         let c = &state.cities[&id];
         let level = constantinople_walls_level(state, c.owner);
         let quiet = constantinople_walls_quiet(state, c);
-        let open = crate::objectives::gates_open(state, c).is_some();
         let c = state.cities.get_mut(&id).expect("city exists");
-        if open {
-            continue;
-        }
         if c.wall_tier() == 0 {
             if quiet {
                 economy::install_building(c, BuildingKind::Walls);

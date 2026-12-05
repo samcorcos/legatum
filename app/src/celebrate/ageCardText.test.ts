@@ -15,8 +15,6 @@ describe('Age card wording', () => {
       [{ price: 'Supply', resources: ['Iron', 'Niter'], turns: 30 }, 'Every strategic resource for 30 turns'],
       [{ price: 'People', cities: 1 }, 'Half the people of your largest city'],
       [{ price: 'People', cities: 2 }, 'Half the people of your 2 largest cities'],
-      [{ price: 'Walls', all: false, turns: 30 }, 'Your capital’s Walls for 30 turns'],
-      [{ price: 'Walls', all: true, turns: 30 }, 'The Walls of every city for 30 turns'],
       [{ price: 'Captures', cities: 2 }, '2 captures'],
     ];
     for (const [price, text] of prices) expect(priceLabel(price)).toBe(text);
@@ -26,7 +24,7 @@ describe('Age card wording', () => {
     expect(cardTitle('Tribute: pay 450 Gold')).toBe('Tribute');
     expect(cardRule('Tribute: pay 450 Gold')).toBe('Pay 450 Gold.');
     expect(theCard('Tribute')).toBe('the Tribute');
-    expect(theCard('Open Gates')).toBe('Open Gates');
+    expect(theCard('Emigration')).toBe('Emigration');
   });
 
   it('tells how a card was paid about you or about a named empire', () => {

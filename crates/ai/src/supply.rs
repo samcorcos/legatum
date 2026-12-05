@@ -11,8 +11,7 @@ use std::collections::BTreeMap;
 
 /// The view with production options that have no supply removed from own cities (blocked
 /// by core, or needing a resource our own Levy holds), so no brain chooses a Pikeman it has no
-/// Iron for, and with public Open Gates applied to remembered cities (`gates_known_open`).
-/// Borrowed unchanged when none of this applies.
+/// Iron for. Borrowed unchanged when none is blocked.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
     let held = levied(view);
     let unsupplied = |o: &legatum_core::view::ProductionOption| {
@@ -24,20 +23,11 @@ pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
         .iter()
         .filter_map(|c| c.detail.as_ref())
         .any(|d| d.options.iter().any(unsupplied));
-    let stale_walls = view.cities.iter().any(|c| gates_known_open(view, c));
-    if !blocked && !stale_walls {
+    if !blocked {
         return Cow::Borrowed(view);
     }
     let mut view = view.clone();
     for i in 0..view.cities.len() {
-        if gates_known_open(&view, &view.cities[i]) {
-            let city = &mut view.cities[i];
-            city.walls = false;
-            city.walls_level = 0;
-            city.walls_hp = 0;
-            city.walls_max_hp = 0;
-            city.walls_building = false;
-        }
         if let Some(d) = view.cities[i].detail.as_mut() {
             d.options.retain(|o| !unsupplied(o));
         }
@@ -54,22 +44,6 @@ fn levied(view: &PlayerView) -> Vec<Resource> {
         .and_then(|p| p.levy.as_ref())
         .map(|l| l.resources.clone())
         .unwrap_or_default()
-}
-
-/// A city remembered with Walls whose owner has since paid Open Gates: the payment is public
-/// (`PlayerPublic::gates`), so its capital (every city for a 2 VP card) is known to have no
-/// Walls and to build none until the gates close, even where our last sight of it is older. A
-/// city in sight already shows this; the Walls of Constantinople follow their own rule and
-/// are left as seen.
-fn gates_known_open(view: &PlayerView, city: &CityView) -> bool {
-    (city.walls || city.walls_building)
-        && !city.constantinople_walls
-        && view
-            .players
-            .iter()
-            .find(|p| p.id == city.owner)
-            .and_then(|p| p.gates)
-            .is_some_and(|g| view.turn <= g.until && (g.all || city.is_capital))
 }
 
 fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {

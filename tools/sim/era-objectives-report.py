@@ -18,7 +18,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-KINDS = ["Tribute", "Treatise", "Triumph", "Levy", "Emigration", "Open Gates", "Humble the mighty", "Breach"]
+KINDS = ["Tribute", "Treatise", "Triumph", "Levy", "Emigration", "Humble the mighty", "Breach"]
 WINDOW = 20
 
 

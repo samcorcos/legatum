@@ -220,13 +220,12 @@ it('a big team folds its portraits into one crest and a "+N" roundel, so its nam
   expect(host.querySelector('.rv-more')).toBeNull();
 });
 
-it('marks a rival under a Levy or with its gates open, with the resource and the last turn in the hover', () => {
+it('marks a rival under a Levy, with the resource and the last turn in the hover', () => {
   const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
-  const marked = { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, levy: { until: 143, resources: ['Iron' as const] }, gates: { until: 150 } } : p)) };
+  const marked = { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, levy: { until: 143, resources: ['Iron' as const] } } : p)) };
   act(() => useGame.setState({ views: [marked] }));
   const chips = [...host.querySelectorAll<HTMLElement>('[data-testid=age-effect-chip]')];
-  expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy'], [String(rival.id), 'gates', 'Gates open']]);
+  expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy']]);
   expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 143\. .+ units that use it fight 25% weaker\.$/);
-  expect(chips[1].getAttribute('aria-label')).toMatch(/: Gates open until turn 150\. .+ capital has no Walls\.$/);
   expect(chips[0].closest('.rv-status')).not.toBeNull();
 });

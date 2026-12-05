@@ -49,10 +49,6 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
       { label: 'Supply returns', value: `turn ${view.turn + price.turns}` },
     ];
     case 'People': return card.cities.map((c) => ({ label: c.name, value: `${c.population} → ${c.population - c.lost} people`, tone: 'neg' as const }));
-    case 'Walls': return [
-      ...card.cities.map((c) => ({ label: c.name, value: 'loses its Walls', tone: 'neg' as const })),
-      { label: 'Walls can be built again', value: `turn ${view.turn + price.turns}` },
-    ];
     case 'Captures': return [];
   }
 }

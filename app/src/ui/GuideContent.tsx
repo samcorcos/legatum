@@ -26,13 +26,13 @@ import { CONSTANTINOPLE_WALLS_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOP
 
 /**
  * The World Age card numbers the rulebook states. They mirror core `objectives` (`TRIBUTE_GOLD`, `TRIBUTE_GOLD_TWO`,
- * `TRIUMPH_LEVEL`, `LEVY_TURNS`, `GATES_TURNS`, `EMIGRATION_MIN_POPULATION`); the live price of every card comes from
+ * `TRIUMPH_LEVEL`, `LEVY_TURNS`, `EMIGRATION_MIN_POPULATION`); the live price of every card comes from
  * the engine and is shown on the card itself.
  */
 const AGE_CARD = {
   tribute: [320, 450, 600, 760, 920, 1080, 1240, 1400],
   tributeTwo: [1400, 1600, 1900, 2100],
-  triumphLevel: 3, levyTurns: 30, gatesTurns: 30, emigrationPeople: 4,
+  triumphLevel: 3, levyTurns: 30, emigrationPeople: 4,
 } as const;
 const AGES_ONE_VP = 'Classical, Medieval, Renaissance and Industrial';
 const AGES_TWO_VP = 'Machine, World War, Modern and Future';
@@ -328,14 +328,13 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p><b>1 VP or 2 VP.</b> The cards of the {AGES_ONE_VP} Ages are worth <Amount n={1} unit="VP" />. The cards of the {AGES_TWO_VP} Ages are worth <Amount n={2} unit="VP" /> and cost more.</p>
       <p><b>Prices rise.</b> A card never expires, but you pay the price of the Age in which you pay it. Each new Age makes every unpaid card cost more. When an Age begins, the new-Age screen shows each unpaid card’s old price struck through beside the new one.</p>
       <p><b>Rivals see it.</b> Every payment is public. All empires are told who paid, what it cost them and their new score. An empire that has just paid is weaker for a while, and its rivals know where.</p>
-      <p>There are eight kinds of card. Six are paid:</p>
+      <p>There are seven kinds of card. Five are paid:</p>
       <ul data-testid="guide-age-kinds">
         <li><b>Tribute.</b> Pay Gold: {AGE_CARD.tribute[0]} in the Classical Age, then {AGE_CARD.tribute.slice(1).join(', ')} in each later Age. For 2 VP: {AGE_CARD.tributeTwo.join(', ')}. The risk: an empty treasury buys no defenders.</li>
         <li><b>Treatise.</b> Spend Science equal to the cost of the Age’s two dearest technologies (three for 2 VP). Stored Science is taken at once. Then all your Science goes to the card. The risk: your research waits until it is paid.</li>
         <li><b>Triumph.</b> Retire units that have {AGE_CARD.triumphLevel} promotions: 1 unit in the Classical or Medieval Age, 2 units after that. For 2 VP: 3 units in the Machine Age or World War, 4 after that. You choose the units. The risk: your best units are gone for good.</li>
         <li><b>Levy.</b> Give up all your supply of the Age’s strategic resource for {AGE_CARD.levyTurns} turns (every strategic resource for 2 VP). You need a deposit in your land and at least 2 units that use it (3 for 2 VP). The risk: units without supply fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</li>
         <li><b>Emigration.</b> Your largest cities each lose half their people: 1 city in the Classical or Medieval Age, 2 cities after that. For 2 VP: 3 cities in the Machine Age or World War, 4 after that. Only cities of {AGE_CARD.emigrationPeople} or more people count. The risk: those cities work fewer tiles.</li>
-        <li><b>Open Gates.</b> Your capital loses its Walls and can build none for {AGE_CARD.gatesTurns} turns (every city for 2 VP). You need Walls in your capital. The risk: a city without Walls is easier to capture.</li>
       </ul>
       <p>Two are not paid. They score by themselves when the turn ends:</p>
       <ul>

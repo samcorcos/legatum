@@ -973,9 +973,6 @@ pub struct PlayerPublic {
     /// the turn ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levy: Option<crate::objectives::Levy>,
-    /// Open Gates in force (public): the capital, or every city, has no Walls.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gates: Option<crate::objectives::Gates>,
     /// A Treatise being paid (public): this empire's Science goes to it, not to research.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub treatise: Option<crate::objectives::Treatise>,
@@ -1106,8 +1103,7 @@ pub struct ObjectiveProgress {
     /// Triumph: the units that may retire, most promoted first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub veterans: Vec<UnitId>,
-    /// Emigration: the cities that would be halved and the people each loses. Open Gates: the
-    /// cities that would lose their Walls (0 people).
+    /// Emigration: the cities that would be halved and the people each loses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cities: Vec<(CityId, i32)>,
     /// Levy: the viewer's units that would go unsupplied.
@@ -1820,7 +1816,6 @@ pub fn public_view(state: &GameState) -> PublicView {
             faction_goal_done: p.faction_goal_done,
             sakoku_turns: p.sakoku_turns,
             levy: p.levy.clone(),
-            gates: p.gates,
             treatise: p.treatise,
             tomb_work: p.tomb_work,
             tomb_turns: p.tomb_turns,
@@ -1948,10 +1943,6 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
                         Some(Price::People { cities }) => {
                             objectives::emigration_plan(state, me, cities)
                         }
-                        Some(Price::Walls { all, .. }) => objectives::gates_plan(state, me, all)
-                            .into_iter()
-                            .map(|c| (c, 0))
-                            .collect(),
                         _ => Vec::new(),
                     };
                     let units_hit = match &price {
@@ -2043,7 +2034,6 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 faction_goal_done: p.faction_goal_done,
                 sakoku_turns: p.sakoku_turns,
                 levy: p.levy.clone(),
-                gates: p.gates,
                 treatise: p.treatise,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,

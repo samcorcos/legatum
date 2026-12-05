@@ -636,10 +636,6 @@ pub enum Event {
     LevyEnded {
         player: PlayerId,
     },
-    /// An empire's Open Gates ended: it may build Walls again. Public.
-    GatesClosed {
-        player: PlayerId,
-    },
     /// World Ages: an Age began, so its card is open to every empire.
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
     /// be you). Emitted once per Age, the turn `objectives::update` opens it. Public.

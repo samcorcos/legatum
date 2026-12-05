@@ -190,7 +190,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   `military_purchase_available`); resting units leave ring 1 when a city has fewer than two
   spawn tiles (`military.rs::rest`); a held Swiss hoard bounds readiness and frontline buys
   while its points keep the team at target (`production.rs::live_goal_floor`); a racing team
-  uses city growth and conquest to advance Age cards; one point short,
+  pays the Age cards it can afford safely (`age_cards.rs`, see `ai-hard-genes.md`) and values
+  a capture that completes a live Breach or Humble the mighty card; one point short,
   rival cities whose capture scores a point join the campaign candidates (`plan.rs`).
   **Late capture value (2026-11-01, gene `late_capture_value`, Hard; AI only):** a feasible
   campaign scores the change in its own chance to complete a ten-turn VP hold and the rival's

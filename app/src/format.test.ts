@@ -521,18 +521,14 @@ describe('event formatting', () => {
       .toBe('Hollow Crown scored the Classical Age with Levy: +2 VP (gave up every strategic resource for 30 turns)');
     expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Emigration: your largest city loses half its people', vp: 1, how: '6 people left its largest city' }, age).text)
       .toBe('Hollow Crown scored the Classical Age with Emigration: +1 VP (6 people left its largest city)');
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Open Gates: your capital loses its Walls and has none for 30 turns', vp: 1, how: "Took down its capital's Walls for 30 turns" }, age).text)
-      .toBe("You scored the Classical Age with Open Gates: +1 VP (took down your capital's Walls for 30 turns)");
     // A rival's score is one line with its name; a capture card scores by itself.
     expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age)).toMatchObject({ text: 'Hollow Crown scored the Classical Age with Breach: +1 VP', category: 'victory', weight: 2 });
     expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age).text).toBe('You scored the Classical Age with Breach: +1 VP');
-    // A Treatise, a Levy and open gates are public while they last, and their end is reported.
+    // A Treatise and a Levy are public while they last, and a Levy's end is reported.
     expect(formatEvent({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }, age).text).toBe('Hollow Crown began the Treatise of the Classical Age: 120 of 360 Science paid. Its research waits until the rest is paid.');
     expect(formatEvent({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }, age).text).toBe('You began the Treatise of the Classical Age: 120 of 360 Science paid. Your research waits until the rest is paid.');
     expect(formatEvent({ type: 'LevyEnded', player: 2 }, age).text).toBe("Hollow Crown's Levy ended. Its strategic resources supply its units again.");
     expect(formatEvent({ type: 'LevyEnded', player: 0 }, age)).toMatchObject({ text: 'Your Levy ended. Your strategic resources supply your units again.', tone: 'good' });
-    expect(formatEvent({ type: 'GatesClosed', player: 2 }, age).text).toBe("Hollow Crown's Open Gates ended. Its cities can build Walls again.");
-    expect(formatEvent({ type: 'GatesClosed', player: 0 }, age).text).toBe('Your Open Gates ended. Your cities can build Walls again.');
   });
 
   it('cities read naturally', () => {

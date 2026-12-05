@@ -38,7 +38,6 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'EraObjectiveScored': return 'emblem-milestone';
     case 'TreatiseBegun': return 'yield-science';
     case 'LevyEnded': return 'emblem-milestone';
-    case 'GatesClosed': return buildingIconName('Walls');
     case 'CapitalTaken': return 'vp';
     case 'CapitalSacked': return 'vp';
     case 'GoldGiven': return 'yield-gold';

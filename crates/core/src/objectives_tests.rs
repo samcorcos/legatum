@@ -47,12 +47,12 @@ fn player_view_eras(s: &GameState, p: PlayerId) -> Vec<u8> {
 }
 
 #[test]
-fn every_age_draws_one_card_from_the_same_eight_kinds() {
+fn every_age_draws_one_card_from_the_same_seven_kinds() {
     let mut s = setup(71);
     for era in 2..=data::era_count() {
         let pool = age_pool(era);
-        assert_eq!(pool.len(), 8);
-        assert_eq!(pool.iter().filter(|o| o.family() == Family::Pay).count(), 6);
+        assert_eq!(pool.len(), 7);
+        assert_eq!(pool.iter().filter(|o| o.family() == Family::Pay).count(), 5);
         assert_eq!(
             pool.iter().filter(|o| o.family() == Family::Fight).count(),
             2
@@ -70,19 +70,29 @@ fn every_age_draws_one_card_from_the_same_eight_kinds() {
     assert!(age_pool(data::era_count() + 1).is_empty());
 }
 
-/// Eight kinds over eight Ages: a game never shows the same kind twice.
+/// Seven kinds over eight Ages: the first seven Ages show seven different kinds, and the last
+/// Age never repeats the kind of the Age before it.
 #[test]
-fn no_kind_is_drawn_twice_in_a_game() {
+fn only_the_last_age_repeats_a_kind_and_never_the_previous_one() {
     assert_eq!(data::era_count(), 9);
     for seed in 0..500 {
         let s = setup(seed);
         let mut drawn: Vec<Objective> = Vec::new();
         for era in 2..=data::era_count() {
             let card = card_of(&s, era).expect("one card an Age");
-            assert!(!drawn.contains(&card), "seed {seed}: {card:?} twice");
+            if era < data::era_count() {
+                assert!(!drawn.contains(&card), "seed {seed}: {card:?} twice");
+            } else {
+                assert_ne!(
+                    drawn.last(),
+                    Some(&card),
+                    "seed {seed}: {card:?} two Ages running"
+                );
+            }
             drawn.push(card);
         }
         assert_eq!(drawn.len(), 8);
+        assert_eq!(age_pool(2).len(), 7);
     }
 }
 

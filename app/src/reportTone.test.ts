@@ -245,10 +245,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
     ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],
   ],
-  GatesClosed: [
-    ['yours', ev({ type: 'GatesClosed', player: 0 }), 'good'],
-    ['theirs', ev({ type: 'GatesClosed', player: 2 }), 'neutral'],
-  ],
   FactionGoalCompleted: [
     ['yours', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }), 'good'],
     ['regained', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2, again: true }), 'good'],

@@ -50,7 +50,6 @@ export function priceWords(price: AgePrice): string {
     case 'Veterans': return counted(price.units, 'veteran');
     case 'Supply': return price.resources.length === 1 ? `all your ${price.resources[0]}` : 'every strategic resource';
     case 'People': return price.cities === 1 ? 'half of your largest city' : `half of your ${price.cities} largest cities`;
-    case 'Walls': return price.all ? 'every city’s Walls' : 'your capital’s Walls';
     case 'Captures': return counted(price.cities, 'capture');
   }
 }
@@ -107,7 +106,7 @@ export interface AgeCard {
   /** Triumph: the units that may retire, most promoted first, and how many the price takes. */
   veterans: AgeCardVeteran[];
   need: number;
-  /** Emigration: the cities halved. Open Gates: the cities that lose their Walls. */
+  /** Emigration: the cities halved. */
   cities: AgeCardCity[];
   /** Levy: your units that would go unsupplied. */
   unitsHit: number;
@@ -175,11 +174,6 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
       return [`${counted(card.unitsHit, 'unit')} of yours ${card.unitsHit === 1 ? 'uses' : 'use'} ${price.resources.length === 1 ? what : `a ${what}`}. ${card.unitsHit === 1 ? 'It fights' : 'They fight'} ${UNSUPPLIED_PERCENT}% weaker for ${price.turns} turns.`];
     }
     case 'People': return card.cities.map((c) => `${c.name}: ${c.population} people, loses ${c.lost}.`);
-    case 'Walls': {
-      if (!card.cities.length) return [];
-      const names = card.cities.length <= 2 ? card.cities.map((c) => c.name).join(' and ') : `${card.cities.length} cities`;
-      return [`${names} ${card.cities.length === 1 ? 'loses its Walls' : 'lose their Walls'} and can build none for ${price.turns} turns.`];
-    }
     case 'Captures': return [cardHint(card.kind)].filter(Boolean);
   }
   return [];
@@ -244,7 +238,6 @@ export function riskLine(card: AgeCard): string {
     case 'Veterans': return `${price.units === 1 ? 'The unit leaves' : 'The units leave'} your army for good. ${seen}`;
     case 'Supply': return `Your ${price.resources.length === 1 ? `${price.resources[0]} units` : 'units that use a strategic resource'} fight at ${UNSUPPLIED_PERCENT}% less for ${price.turns} turns. ${seen}`;
     case 'People': return `The people do not come back, and ${card.cities.length === 1 ? 'the city works' : 'the cities work'} fewer tiles. ${seen}`;
-    case 'Walls': return `${price.all ? 'Your cities have' : 'Your capital has'} no Walls for ${price.turns} turns and can build none. ${seen}`;
     case 'Captures': return seen;
   }
 }
@@ -255,18 +248,15 @@ export function paymentWords(card: AgeCard): string {
 }
 
 /** A public effect of a paid card on an empire: its short label and the sentence behind it. */
-export interface AgeEffect { kind: 'levy' | 'gates' | 'treatise'; label: string; title: string }
+export interface AgeEffect { kind: 'levy' | 'treatise'; label: string; title: string }
 
-/** The Levy, Open Gates and Treatise an empire is under (public). `own` words them for the viewer's own empire. */
-export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'gates' | 'treatise'>, name: string, own = false): AgeEffect[] {
+/** The Levy and Treatise an empire is under (public). `own` words them for the viewer's own empire. */
+export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise'>, name: string, own = false): AgeEffect[] {
   const out: AgeEffect[] = [];
   const whose = own ? 'Your' : `${name}’s`;
   if (p.levy) {
     const what = p.levy.resources.length === 1 ? p.levy.resources[0] : 'strategic resources';
     out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
-  }
-  if (p.gates) {
-    out.push({ kind: 'gates', label: 'Gates open', title: `Gates open until turn ${p.gates.until}. ${p.gates.all ? `${whose} cities have` : `${whose} capital has`} no Walls.` });
   }
   if (p.treatise) {
     out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${p.treatise.paid} of ${p.treatise.price} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });

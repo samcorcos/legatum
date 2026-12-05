@@ -435,7 +435,6 @@ function payRisk(v: PlayerView, c: AgeCardState): string {
     case 'Veterans': return `It retires ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`} for good.`;
     case 'Supply': return `Your units that need ${p.resources.length === 1 ? p.resources[0] : 'a strategic resource'} fight weaker for ${turnsOf(p.turns)}.`;
     case 'People': return p.cities === 1 ? 'Your largest city loses half its people.' : `Your ${p.cities} largest cities lose half their people.`;
-    case 'Walls': return `${p.all ? 'Every city' : 'Your capital'} has no Walls for ${turnsOf(p.turns)}.`;
     default: return '';
   }
 }
@@ -448,7 +447,6 @@ function payWarning(v: PlayerView, c: AgeCardState): string {
     case 'Veterans': return `A Triumph now would retire ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`}.`;
     case 'Supply': return `A Levy now would weaken your ${p.resources.length === 1 ? `${p.resources[0]} units` : 'units that need a strategic resource'} for ${turnsOf(p.turns)}.`;
     case 'People': return `Emigration now would halve the people of your largest ${p.cities === 1 ? 'city' : 'cities'}.`;
-    case 'Walls': return `Open Gates now would leave ${p.all ? 'every city' : 'your capital'} without Walls for ${turnsOf(p.turns)}.`;
     default: return 'Paying now would weaken you while you are exposed.';
   }
 }

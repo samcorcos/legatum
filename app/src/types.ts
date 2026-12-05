@@ -578,8 +578,6 @@ export interface PlayerPublic {
   /** Egypt is building its Royal Tomb (public): none of its cities builds or grows while it does. Absent when not. */
   /** A Levy Age card in force (public): these resources supply this empire nothing through turn `until`. */
   levy?: { until: number; resources: Resource[] } | null;
-  /** Open Gates in force (public): the capital, or every city when `all`, has no Walls through turn `until`. */
-  gates?: { until: number; all?: boolean } | null;
   /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
   treatise?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
@@ -720,12 +718,11 @@ export type AgePrice =
   | { price: 'Veterans'; units: number; level: number }
   | { price: 'Supply'; resources: Resource[]; turns: number }
   | { price: 'People'; cities: number }
-  | { price: 'Walls'; all: boolean; turns: number }
   | { price: 'Captures'; cities: number };
 
 /** The kinds of World Age card (core `objectives::Objective`). */
 export type AgeCardKind =
-  | 'Tribute' | 'Treatise' | 'Triumph' | 'Levy' | 'Emigration' | 'OpenGates' | 'HumbleTheMighty' | 'Breach';
+  | 'Tribute' | 'Treatise' | 'Triumph' | 'Levy' | 'Emigration' | 'HumbleTheMighty' | 'Breach';
 
 /** One public era objective (VP v2); `slot` is 0 Build, 1 Expand, 2 Fight, or in a World Age game always 0 (one card per Age). */
 export interface ObjectiveView {
@@ -771,7 +768,7 @@ export interface ObjectiveProgress {
   blocker?: string | null;
   /** Triumph: the units that may retire, most promoted first. */
   veterans?: UnitId[];
-  /** Emigration: the cities that would be halved and the people each loses. Open Gates: the cities that would lose their Walls (0 people). */
+  /** Emigration: the cities that would be halved and the people each loses. */
   cities?: [CityId, number][];
   /** Levy: the viewer's units that would go unsupplied. */
   units_hit?: number;
@@ -1438,8 +1435,6 @@ export type Event =
   | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
-  /** An empire's Open Gates ended: it may build Walls again. Public. */
-  | { type: 'GatesClosed'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** `again`: a Live goal regained (absent on a first completion). */
