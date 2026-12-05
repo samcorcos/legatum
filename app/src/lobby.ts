@@ -161,7 +161,7 @@ const isActive = (s: Slot) => s.kind !== 'closed';
 
 /** Seat kinds offered in a mode (the first seat is always `you`). */
 export function slotKinds(mode: LobbyMode): SlotKind[] {
-  return mode === 'solo' ? ['ai', 'closed'] : ['human', 'ai', 'closed'];
+  return mode === 'solo' ? ['ai'] : ['human', 'ai', 'closed'];
 }
 
 function ai(i: number, team: number, level: AiLevel): Slot {
