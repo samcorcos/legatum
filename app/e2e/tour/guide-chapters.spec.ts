@@ -46,6 +46,19 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, 'race-score-note');
       }
+      // Paragraphs a rules change touched: bought defenders support at once (rules 94).
+      const paragraphs: Record<string, [string, string | RegExp][]> = {
+        combat: [['combat-support', 'Supporting a city.']],
+        cities: [['cities-buying', 'You can buy buildings and units with Gold']],
+        controls: [['controls-advisor-defender', 'suggest buying or building a second defender']],
+      };
+      for (const [name, text] of paragraphs[chapter.id] ?? []) {
+        const p = guide.locator('.guide-page p', { hasText: text }).first();
+        await p.scrollIntoViewIfNeeded();
+        await expect(p).toBeVisible();
+        await page.mouse.move(5, size.height / 2);
+        await shot(page, size, name);
+      }
       if (chapter.id === 'turns') {
         const peace = guide.locator('.guide-page p', { hasText: 'A Peace offer is between two teams.' });
         await peace.scrollIntoViewIfNeeded();

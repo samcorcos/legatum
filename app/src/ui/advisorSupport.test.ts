@@ -124,7 +124,7 @@ describe('advisor: supporting a city', () => {
     expect(tip.why).toMatch(new RegExp(`only its garrison defends it\\. A melee unit bought there supports it this turn\\.$`));
     expect(tip.steps).toEqual([
       { instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
-      { instruction: `Click Buy beside ${name}. It appears beside ${city.name} and supports it this turn.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } },
+      { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } },
     ]);
     // Already bought this turn: quiet.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: option.item }], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);

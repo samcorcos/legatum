@@ -283,7 +283,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
         why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
         current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
         steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
-          { instruction: `${click(touch)} Buy beside ${name}. It appears beside ${city.name} and supports it this turn.`, target: { kind: 'control', name: 'buyItem', value: itemKey(bought) } }] };
+          { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(bought) } }] };
     }
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
       ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
