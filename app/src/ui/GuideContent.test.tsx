@@ -83,7 +83,7 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
   expect(combat).toContain('a counter one era behind is reliable only in the early eras');
   expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era/);
   expect(combat).toContain(`next upgrade is a ${UNIT_NAME[UNIT_STATS.Cataphract.upgradesTo!]}`);
-  expect(combat).toContain(`first promotion, at ${RULES.promotion.xp[0]} XP`);
+  expect(combat).toContain(`first promotion, at ${RULES.promotion.xp[0]} experience`);
   expect(combat).toContain('A kill earns extra experience');
   expect(combat).not.toContain('A kill doubles the experience');
 });

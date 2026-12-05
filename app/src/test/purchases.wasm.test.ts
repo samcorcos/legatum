@@ -670,8 +670,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { reports } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'BuyItem', city: b.id, item: spearman }] },
       { 0: [{ type: 'BuyItem', city: a.id, item: spearman }] }]);
     (expect(purchases(reports[0]).map((e) => e.city)).toMatchSnapshot(), void ([b.id]));
-    expect(failures(reports[0])[0].reason).toContain('spawn');
-    expect(failures(reports[1])[0].reason).toContain('spawn');
+    expect(failures(reports[0])[0].reason).toContain('No room for the new unit');
+    expect(failures(reports[1])[0].reason).toContain('No room for the new unit');
   });
 
   it('a pending move cannot free spawn space until after the purchase phase', () => {
@@ -682,7 +682,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'BuyItem', city: a.id, item: spearman }, { type: 'MoveUnit', unit: u.id, to: { q: u.pos.q - 1, r: u.pos.r } },
     ] }]);
     expect(purchases(events)).toEqual([]);
-    expect(failures(events)[0].reason).toContain('spawn');
+    expect(failures(events)[0].reason).toContain('No room for the new unit');
   });
 
   it('a disband frees spawn space before buying, regardless of list position', () => {

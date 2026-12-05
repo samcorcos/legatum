@@ -9,7 +9,7 @@
       --arm RULE=RUN [--arm RULE=RUN ...] --out README.md [--commit SHA] [--seed S] [--games N]
       Each RUN holds slice-*/out/*.json.gz from `tools/cloud/run-batch.sh -- legatum-sim ...`.
       The paired difference, its bootstrap interval and the win rate per seat come from
-      docs/sim-results/ai-quality/swiss-playbook-1105/census.py (the same maths as the census).
+      tools/sim/census.py.
 
 Verdict, for the faction's win share with the rule off against the control (paired by seed):
   strength: pays when removing it lowers the share with the 95% CI excluding 0.
@@ -28,7 +28,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPERIMENTS = os.path.join(ROOT, "crates", "core", "src", "experiments.rs")
-CENSUS = os.path.join(ROOT, "docs", "sim-results", "ai-quality", "swiss-playbook-1105", "census.py")
+CENSUS = os.path.join(ROOT, "tools", "sim", "census.py")
 
 # Faction names as the sim writes them (`players[].faction`).
 FACTION_NAMES = {
@@ -172,7 +172,7 @@ def report(args):
         "drawback off raises it (designer, 2026-11-05). Paired census: eight-empire Hard AI-only games, the same "
         f"seeds in every arm (first seed {args.seed}), win share per {faction} seat, the difference taken "
         "per game (rule off minus control) with a 95% bootstrap interval over games "
-        "([census.py](../../ai-quality/swiss-playbook-1105/census.py)). The AI reads the switched rules too, so "
+        "([census.py](../../../../tools/sim/census.py)). The AI reads the switched rules too, so "
         "it never plans around a rule that is off.",
         "",
         f"Engine commit `{args.commit}`; each arm {args.games} games per run; control {len(control)} games, "

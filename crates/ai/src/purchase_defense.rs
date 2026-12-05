@@ -489,6 +489,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         siege_offer: None,
         sight: None,
         resting_heal: None,
+        disband_saves: None,
         standing_order: None,
         pillage: None,
     }

@@ -55,12 +55,73 @@ it('draws every painted improvement at the towns\' world scale, never larger tha
   const { default: data } = await import('./worldScale.json');
   const { readdirSync } = await import('node:fs');
   const { resolve } = await import('node:path');
-  const stems = readdirSync(resolve(__dirname, '../assets/improvements')).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png')).map((f) => f.replace('.png', ''));
+  const stems = readdirSync(resolve(__dirname, '../assets/improvements'))
+    .filter((f) => f.endsWith('.png') && !f.endsWith('-64.png') && !f.endsWith('-128.png'))
+    .map((f) => f.replace('.png', ''));
   for (const stem of stems) {
     expect(Object.keys(data.improvements), `${stem} needs its measured world scale`).toContain(stem);
     expect(improvementWorldScale(stem)).toBeGreaterThan(0);
     expect(improvementWorldScale(stem)).toBeLessThanOrEqual(1);
   }
-  // The saltpetre works' shed was more than four houses tall at the hex-filling size.
-  expect(improvementWorldScale('saltpetre-works')).toBeLessThanOrEqual(0.5);
+  // Repainted at the towns' world scale, the saltpetre works and lumber mill no longer need close-up shrinking.
+  expect(improvementWorldScale('saltpetre-works')).toBeGreaterThanOrEqual(0.85);
+  expect(improvementWorldScale('lumber-mill')).toBeGreaterThanOrEqual(0.85);
+});
+
+it('every painted improvement\'s opaque pixels stay inside ART_SPAN_W x ART_SPAN_H for banner clearance', async () => {
+  const { ART_SPAN_W, ART_SPAN_H } = await import('./improvementArt');
+  const { alphaOf } = await import('../test/pngAlpha');
+  const { readdirSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const dir = resolve(__dirname, '../assets/improvements');
+  const masters = readdirSync(dir).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png') && !f.endsWith('-128.png'));
+  for (const file of masters) {
+    const { width, height, alpha } = alphaOf(resolve(dir, file));
+    let x0 = width, x1 = -1, y0 = height, y1 = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (alpha[y * width + x] >= 32) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    const spanW = (x1 - x0 + 1) / width;
+    const spanH = (y1 - y0 + 1) / height;
+    expect(spanW, `${file} width span`).toBeLessThanOrEqual(ART_SPAN_W);
+    expect(spanH, `${file} height span`).toBeLessThanOrEqual(ART_SPAN_H);
+  }
+});
+
+it('painted improvements fade in their own ground tone with no pale deckle rim', async () => {
+  const { alphaOf } = await import('../test/pngAlpha');
+  const { readdirSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const dir = resolve(__dirname, '../assets/improvements');
+  const masters = readdirSync(dir).filter((f) => f.endsWith('.png') && !f.endsWith('-64.png') && !f.endsWith('-128.png'));
+  for (const file of masters) {
+    const { width, height, alpha, rgba } = alphaOf(resolve(dir, file));
+    const opaque = (x: number, y: number) => x >= 0 && x < width && y >= 0 && y < height && alpha[y * width + x] >= 180;
+    let rimSum = 0, rimN = 0, intSum = 0, intN = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!opaque(x, y)) continue;
+        // A pixel is on the opaque rim if any pixel within radius 6 is non-opaque.
+        let isRim = false;
+        for (let dy = -6; dy <= 6 && !isRim; dy += 3) {
+          for (let dx = -6; dx <= 6; dx += 3) {
+            if (!opaque(x + dx, y + dy)) { isRim = true; break; }
+          }
+        }
+        const o = (y * width + x) * 4;
+        const lum = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+        if (isRim) { rimSum += lum; rimN++; } else { intSum += lum; intN++; }
+      }
+    }
+    const rimMean = rimSum / Math.max(1, rimN);
+    const intMean = intSum / Math.max(1, intN);
+    expect(rimMean - intMean, `${file} rim (${rimMean.toFixed(1)}) vs interior (${intMean.toFixed(1)})`).toBeLessThanOrEqual(20);
+  }
 });

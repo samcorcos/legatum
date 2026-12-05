@@ -403,7 +403,7 @@ export function ForecastCard({
       {!ranged && <div className="forecast-foot forecast-pursuit forecast-note">
         {outriderEscapes
           ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
-          : `One attack this turn, then your ${m.unitLabel} stays where it fought and needs orders.`}
+          : `One attack this turn, then your ${m.unitLabel} needs orders.`}
         {!city && m.defUnit && !outriderEscapes ? ` It targets the ${m.defName}, not its tile: if the ${m.defName} moves this turn, your ${m.unitLabel} pursues it and attacks where it stops, if it can reach it.` : ''}
       </div>}
     </div>

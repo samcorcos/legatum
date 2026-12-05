@@ -208,6 +208,24 @@ describe('RemoteClient', () => {
     expect(sockets[0].sent.at(-1)).toEqual({ type: 'ready', game_id: 'g1', turn: 1, ready: true });
   });
 
+  it('a new turn forgets orders still awaiting validation, so the next reply matches the new turn\'s list', () => {
+    const { client, sockets } = setup();
+    const replied: unknown[] = [];
+    client.on({ validation: (_errors, orders) => replied.push(orders) });
+    client.connect();
+    sockets[0].open();
+    sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+    sockets[0].push({ type: 'view', view: view(1) });
+    client.syncOrders([{ type: 'SleepUnit', unit: 4 }]);
+    // The turn resolves before the host reads that list; the host drops a frame for a past turn.
+    sockets[0].push({ type: 'turn', turn: 2, events: [], hash: '1', finished: false, winner: null });
+    sockets[0].push({ type: 'view', view: view(2) });
+    const next = [{ type: 'SleepUnit' as const, unit: 5 }];
+    client.syncOrders(next);
+    sockets[0].push({ type: 'validation', errors: [] });
+    expect(replied).toEqual([next]);
+  });
+
   it('validation previews cannot overwrite orders, clear errors or send an online message', () => {
     const { client, sockets } = setup();
     client.connect(); sockets[0].open();

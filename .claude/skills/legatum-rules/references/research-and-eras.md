@@ -24,7 +24,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Ancient | Masonry | 30 | Walls (Production only); Marib Dam (world wonder); Quarries +1 Production (Deep Quarry) |
 | Ancient | Currency | 32 | Market |
 | Ancient | Writing | 38 | Library |
-| Classical | Mathematics | 48 | Phalangite (Spearmen upgrade to it); units can buy **Siege** (siege tier 1: covers Walls level I; Machinery covers II, Metallurgy III; Industrial and later units have it built in through their own era tier) |
+| Classical | Mathematics | 48 | Phalangite (Spearmen upgrade to it); units can buy **Siege** (siege tier 1: full damage to Walls level I; Machinery reaches II, Metallurgy III; Industrial and later units have it built in through their own era tier) |
 | Classical | Engineering | 48 | Roadworks (every faction); Composite Archer (Archers upgrade to it) |
 | Classical | Iron Working | 56 | Reveals Iron; Forge; Mine upgrade (Deep Mine); Cataphract (Horsemen upgrade to it) |
 | Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding** |
@@ -35,7 +35,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Medieval | Education | 136 | University |
 | Medieval | Crop Rotation | 140 | Farm/Pasture upgrade (Irrigated Farm, Ranch); +1 Food per Granary family |
 | Renaissance | Gunpowder | 216 | Musketman (`Musketman`; Pikemen upgrade to it); Arquebusier (Crossbowmen upgrade to it); Niter visible |
-| Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege covers Walls up to level III; Machinery covers level II |
+| Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege does full damage to Walls up to level III; Machinery reaches level II |
 | Renaissance | Military Engineering | 230 | **unit upgrades cost half** ; Venetian Arsenal (world wonder) |
 | Renaissance | Banking | 238 | Bank |
 | Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market** |

@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/sim-results/ai-quality/card-loop-queue"
 SPLIT = ROOT / "docs/sim-results/scenario-gate/split.json"
-BIN = ROOT / "target/release/legatum-sim"
+# Where card-loop.sh's cargo build (run from the repo root) put the simulator.
+BIN = ROOT / (os.environ.get("CARGO_TARGET_DIR") or "target") / "release/legatum-sim"
 CONTAMINATED = "status: contaminated (held out in the scenario-gate split; do not queue or tune on it)"
 
 

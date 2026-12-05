@@ -195,6 +195,3 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
     </main>
   </Plate>;
 }
-
-/** The text for a filled-in price, as Quick deals and the leader screen say it. */
-export const priceText = (gold: number): string => gold > 0 ? `−${gold} Gold` : gold < 0 ? `+${-gold} Gold` : 'Free';

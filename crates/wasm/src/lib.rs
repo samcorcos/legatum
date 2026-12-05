@@ -2076,7 +2076,7 @@ mod tests {
             .unwrap();
         assert_eq!(armor["upgrade_from"], "Pikeman");
         assert_eq!(armor["upgrade_cost"], 116);
-        assert_eq!(armor["unit_strength"], 44);
+        assert_eq!(armor["unit_strength"], 35);
         let university = unlocks
             .iter()
             .find(|u| u["item"]["building"] == "University")

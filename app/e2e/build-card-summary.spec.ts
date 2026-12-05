@@ -48,11 +48,11 @@ for (const size of SIZES) {
           await more.focus();
           await page.keyboard.press('Enter');
           await expect(fighter.locator('.production-more-text')).toBeVisible();
-          await expect(fighter.locator('.production-more-text')).toContainText('Its strikes take no retaliation');
+          await expect(fighter.locator('.production-more-text')).toContainText("Its targets can't hit back");
           await more.click();
           await expect(fighter.locator('.production-more-text')).toBeHidden();
           await fighter.getByRole('button', { name: 'Build Fighter' }).hover();
-          await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText('Its strikes take no retaliation');
+          await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText("Its targets can't hit back");
         }
         // More shares the summary's first line; a long summary wraps whole onto a second, never an ellipsis, and never leaves More alone.
         const lines = await panel.locator('.production-choice .production-more > summary').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 0).map((el) => {

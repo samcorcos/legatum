@@ -954,6 +954,17 @@ pub fn upkeep_breakdown(state: &GameState, p: PlayerId) -> Breakdown {
     upkeep_breakdown_with_military(state, p, upkeep_unit_count(state, p) as i32)
 }
 
+/// Gold per turn the empire stops paying if one of its `military` upkeep-paying units is
+/// disbanded: the same upkeep breakdown with one unit fewer, so the free allowance, faction rates
+/// and rounding all apply.
+pub fn disband_upkeep_saving(state: &GameState, p: PlayerId, military: i32) -> i32 {
+    if military <= 0 {
+        return 0;
+    }
+    upkeep_breakdown_with_military(state, p, military).total
+        - upkeep_breakdown_with_military(state, p, military - 1).total
+}
+
 /// `upkeep_breakdown`, but with an explicit military count: used to preview the upkeep effect of
 /// a unit not yet built (e.g. one more than the player's current, forecast-adjusted count).
 pub(crate) fn upkeep_breakdown_with_military(
@@ -1882,7 +1893,7 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                         data::air_base_cap(&state.player(city.owner).techs)
                     )
                 } else {
-                    "No free spawn tile in or beside the city; move a blocking unit first".into()
+                    "No room for the new unit in or next to the city; move a unit out of the way first".into()
                 }
             }),
         ));
@@ -2322,7 +2333,8 @@ pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -
                 data::air_base_cap(&state.player(city.owner).techs)
             )
         } else {
-            "No free spawn tile in or beside the city; move a blocking unit first".into()
+            "No room for the new unit in or next to the city; move a unit out of the way first"
+                .into()
         });
     }
     None

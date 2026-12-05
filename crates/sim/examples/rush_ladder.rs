@@ -19,6 +19,8 @@
 //! `late_city_assaults` records planning-view warning and subsequent city losses; definitions
 //! and paired-analysis limits: docs/sim-results/ai-quality/visible-assaults/README.md.
 //! `--report-from N` sets the first turn whose assaults are reported (default 120).
+//! `wars` records the seat's fronts (living rival teams at War with it) at the start of each
+//! turn and every war and Peace that began for it (`rush_ladder/wars.rs`).
 //! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
 //! operations got towards the safe target capture of gene `operation_assembly_capture`, and
 //! every empire's faction and final cities, VP and survival, and the captures and final owner of
@@ -40,6 +42,8 @@ use std::io::Write;
 mod decision_trace;
 #[path = "rush_ladder/visibility.rs"]
 mod visibility;
+#[path = "rush_ladder/wars.rs"]
+mod wars;
 
 const ARMY_AT: [u32; 7] = [10, 20, 30, 40, 50, 60, 75];
 
@@ -356,6 +360,7 @@ fn play(
     let mut builds: Vec<String> = Vec::new();
     let mut last_item: BTreeMap<legatum_core::CityId, String> = BTreeMap::new();
     let mut visibility = visibility::Visibility::default();
+    let mut wars = wars::Wars::default();
     while !state.finished && state.turn <= limit {
         if my_capital.is_none() {
             my_capital = state.capital_of(seat).map(|c| c.id);
@@ -445,6 +450,7 @@ fn play(
         );
         let before = state;
         state = next;
+        wars.resolve(&before, &events, seat);
         if args.handover > 0 && turn >= args.handover {
             let seat_cities: Vec<_> = before.cities_of(seat).map(|c| c.pos).collect();
             let pressing = before
@@ -599,6 +605,7 @@ fn play(
         "armies": armies,
         "capital_takes": capital_takes,
         "late_city_assaults": visibility.report(state.turn),
+        "wars": wars.report(),
         "winners": state.players.iter().filter(|p| state.finished && Some(p.team) == state.winner).map(|p| p.id.0).collect::<Vec<_>>(),
     });
     if args.assembly_trace {

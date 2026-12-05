@@ -16,6 +16,8 @@ from pathlib import Path
 import re
 import sys
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def replace_version(raw: bytes, old: int, new: int) -> tuple[bytes, int]:
     pattern = re.compile(rb'(?P<prefix>\\?"save_version\\?"\s*:\s*)' + str(old).encode() + rb'(?=[,}])')
@@ -28,7 +30,7 @@ def main() -> None:
     old, new = map(int, sys.argv[1:])
     if old == new:
         raise SystemExit("versions must differ")
-    roots = [Path('crates/wasm/tests/fixtures'), Path('app/e2e/saves'), Path('app/src/test/fixtures')]
+    roots = [ROOT / 'crates/wasm/tests/fixtures', ROOT / 'app/e2e/saves', ROOT / 'app/src/test/fixtures']
     files = sorted(p for root in roots for p in root.rglob('*')
                    if p.is_file() and ('.current.' in p.name or p.name.startswith('playtest3-g')))
     changed = 0
@@ -41,10 +43,10 @@ def main() -> None:
         # Parse the wrapper or state before writing it back.
         json.loads(updated)
         path.write_bytes(gzip.compress(updated, mtime=0) if compressed else updated)
-        print(f'{path}: {count} state version(s)')
+        print(f'{path.relative_to(ROOT)}: {count} state version(s)')
         changed += 1
 
-    scenarios = sorted(Path('scenarios').rglob('*.json'))
+    scenarios = sorted((ROOT / 'scenarios').rglob('*.json'))
     for path in scenarios:
         raw = path.read_text()
         document = json.loads(raw)
@@ -63,7 +65,7 @@ def main() -> None:
         new_data = (base64.b64encode(gzip.compress(updated, mtime=0)).decode()
                     if encoded['encoding'] == 'gzip-base64' else updated.decode())
         path.write_text(raw.replace(data, new_data, 1))
-        print(f'{path}: embedded state version')
+        print(f'{path.relative_to(ROOT)}: embedded state version')
         changed += 1
     print(f'refreshed {changed} current-rule fixtures; historical saves untouched')
 

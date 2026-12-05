@@ -4,9 +4,9 @@ import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { WALLS_HP_PER_LEVEL } from '../combat';
-import { isThreat } from '../diplomacy';
+import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, tileIndex } from '../hex';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -21,7 +21,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'found' | 'pillage' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean }
 export interface AdvisorContext {
@@ -61,6 +61,18 @@ export interface AdvisorContext {
 const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
+/**
+ * A planned move into the land of a team the same plan declares War on this turn (core G20; the Hard contest pass
+ * clearing a Celtic goal camp). The advisor does not teach that declaration, and the move alone is refused at Peace,
+ * so the unit gets its own advice instead.
+ */
+function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
+  if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') return false;
+  const owner = v.tiles[tileIndex(o.to, v.width, v.height)]?.owner;
+  const team = owner == null ? undefined : v.players.find((p) => p.id === owner)?.team;
+  // A move onto a peaceful rival's unit or city still teaches itself: right-clicking it opens the Declare War dialog.
+  return team !== undefined && !peacefulAt(v, o.to) && plan.some((d) => d.type === 'DeclareWar' && d.against === team);
+}
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 // Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
@@ -345,7 +357,9 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const v = ctx.view;
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
-  if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click.", steps: [], current: 0, acknowledge: true };
+  // How to look around comes first: a player who can't move the map takes it for broken.
+  if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn and show you where to click.",
+    detail: ctx.touch ? 'Drag to move the map. Pinch to zoom.' : 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report')) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
@@ -441,7 +455,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (skipped.includes(`unit:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
-      const choice = plan?.find((o) => 'unit' in o && o.unit === unit.id);
+      const planned = plan?.find((o) => 'unit' in o && o.unit === unit.id);
+      const choice = planned && opensWar(v, plan!, planned) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return suggestion;

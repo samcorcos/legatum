@@ -154,7 +154,7 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
     case 'DeclareWar':
       return action.betrayal
         ? [...betrayalLines(action, view), ...warLines(action, view), { tone: 'note', text: `War begins turn ${action.effective_turn}; the Alliance ends` }]
-        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn resolve this turn' : `War begins turn ${action.effective_turn}` }];
+        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn' : `War begins turn ${action.effective_turn}` }];
     default:
       return [];
   }
@@ -390,7 +390,7 @@ export function offerHeadline(p: PeaceProposal, view: PlayerView): string {
 }
 
 const TEAMMATE_RULE = "Teammates share diplomacy. If teammates give conflicting orders, the lower-numbered seat's order is used and the other is dropped.";
-const RESOLUTION_RULE = 'Decisions take effect after this turn’s resolution. Queued orders remain pending until the turn report confirms them.';
+const RESOLUTION_RULE = 'Your choices take effect when the turn ends. The turn report then shows what happened.';
 
 /**
  * G17: answering completes the decision. Queue the reply, confirm it over the map with Undo, then
@@ -545,7 +545,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
       <div className="offer-answered">
         <span className="offer-status offer-answer" role="status"><Icon name="ui-check" size={12} className="ui-mark" /> {endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)))}</span>
       </div>
-      <p className="muted offer-undo-note">Nothing to answer: the offer ends when this turn resolves. To answer it instead, undo that order first.</p>
+      <p className="muted offer-undo-note">Nothing to answer: the offer ends when the turn ends. To answer it instead, undo that order first.</p>
     </> : queuedAccept || queuedDecline ? <>
       <div className="offer-answered">
         <QueuedDiplomacyLine name={queuedAccept ? `Accept ${treatyName(p)}` : `Decline ${treatyName(p)}`} testId="diplomacy-queued" focus={justAnswered}

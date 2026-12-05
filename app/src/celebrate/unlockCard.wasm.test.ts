@@ -45,7 +45,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('India', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Switzerland', 'Masonry')).toEqual([
       'Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP.',
-      'Build an Alpine Redoubt in any city: +15 city strength, more each era. Walls cost 100 Production and give +10 city strength',
+      'Build an Alpine Redoubt in any city: +15 city strength in the Ancient era, adjusted by era. Walls cost 100 Production and give +10 city strength',
     ]);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
@@ -68,8 +68,8 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       'Can build Farms on Grassland and Plains (+1 Food)',
     ]);
     expect(sentence('India', 'CodeOfLaws')).toEqual([]);
-    expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production', 'Train a Cataphract in any city: 33 strength, 4 moves']);
-    expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 32 strength, 2 moves/);
+    expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production', 'Train a Cataphract in any city: 31 strength, 4 moves']);
+    expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 29 strength, 2 moves/);
     expect(sentence('India', 'Philosophy')[0]).toBe('Build it on a chosen tile: +1 Science in its city, and its holder scores +2 VP. Needs a Library in the same city.');
     expect(sentence('India', 'Railways')).toContain('Build it on a chosen tile: +2 Gold in its city, and its holder scores +2 VP. Needs a Bank in the same city and a second in another city.');
     expect(sentence('India', 'ReplaceableParts')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');

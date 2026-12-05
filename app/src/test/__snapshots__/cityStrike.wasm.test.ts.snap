@@ -172,8 +172,8 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
       ],
       "total": 14,
     },
-    "damage_to_attacker": 60,
-    "damage_to_defender": 18,
+    "damage_to_attacker": 52,
+    "damage_to_defender": 21,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -186,7 +186,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
       "parts": [
         [
           "Reisläufer",
-          32,
+          29,
         ],
         [
           "Fortified",
@@ -197,7 +197,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
           -9,
         ],
       ],
-      "total": 29,
+      "total": 26,
     },
     "meeting": false,
     "ranged": false,
@@ -1002,7 +1002,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "q": 9,
       "r": 8,
     },
-    "attacker_hp_after": 10,
+    "attacker_hp_after": 14,
     "attacker_owner": 0,
     "attacker_roll": 115,
     "attacker_strength": {
@@ -1018,8 +1018,8 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       ],
       "total": 14,
     },
-    "damage_to_attacker": 30,
-    "damage_to_defender": 18,
+    "damage_to_attacker": 26,
+    "damage_to_defender": 21,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -1032,7 +1032,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "parts": [
         [
           "Reisläufer",
-          32,
+          29,
         ],
         [
           "Fortified",
@@ -1043,7 +1043,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
           -9,
         ],
       ],
-      "total": 29,
+      "total": 26,
     },
     "meeting": false,
     "ranged": false,
@@ -1059,7 +1059,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "q": 10,
       "r": 7,
     },
-    "attacker_hp_after": 10,
+    "attacker_hp_after": 14,
     "attacker_owner": 0,
     "attacker_roll": 116,
     "attacker_strength": {
@@ -1075,8 +1075,8 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       ],
       "total": 14,
     },
-    "damage_to_attacker": 30,
-    "damage_to_defender": 18,
+    "damage_to_attacker": 26,
+    "damage_to_defender": 22,
     "defender": {
       "kind": "Unit",
       "owner": 1,
@@ -1089,7 +1089,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
       "parts": [
         [
           "Reisläufer",
-          32,
+          29,
         ],
         [
           "Fortified",
@@ -1100,7 +1100,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
           -9,
         ],
       ],
-      "total": 29,
+      "total": 26,
     },
     "meeting": false,
     "ranged": false,
@@ -1133,7 +1133,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
   },
   {
     "fortify": 0,
-    "hp": 10,
+    "hp": 14,
     "id": 3,
     "pos": {
       "q": 9,
@@ -1143,7 +1143,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
   },
   {
     "fortify": 0,
-    "hp": 10,
+    "hp": 14,
     "id": 4,
     "pos": {
       "q": 10,
@@ -3319,17 +3319,17 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "parts": [
         [
           "Reisläufer",
-          32,
+          29,
         ],
         [
           "Wounded",
           -9,
         ],
       ],
-      "total": 23,
+      "total": 20,
     },
-    "damage_to_attacker": 20,
-    "damage_to_defender": 49,
+    "damage_to_attacker": 23,
+    "damage_to_defender": 44,
     "defender": {
       "kind": "Unit",
       "owner": 0,

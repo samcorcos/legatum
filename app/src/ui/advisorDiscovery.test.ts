@@ -176,8 +176,7 @@ describe('feature discovery', () => {
     view.economy.gold = 0; view.supply = [{ resource: 'Iron', spare: 1 } as NonNullable<typeof view.supply>[number]];
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
-    expect(siegeTip?.why).toContain('1 Iron supply');
-    expect(siegeTip?.why).toContain('rests the unit this turn');
+    expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -314,6 +313,41 @@ describe('feature discovery', () => {
     expect(repairAdvice?.title).toBe(`Repair Mine in ${city.name}`);
     expect(repairAdvice?.steps[1].instruction).toBe('Click Repair on Mine.');
     expect(repairAdvice?.why).toContain('Repair the pillaged Mine');
+  });
+
+  it('points at Join the coalition when a rival pulls 3 VP ahead and others already fight it, once', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team);
+    const [leader, enemy] = others;
+    view.diplomacy.met = [view.team, ...others];
+    view.standings = view.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 5 : 2 }));
+    const base = view.diplomacy.relations[0];
+    view.diplomacy.relations = [
+      ...view.diplomacy.relations.filter((r) => !((r.a === leader && r.b === enemy) || (r.a === enemy && r.b === leader))),
+      { ...base, a: Math.min(leader, enemy), b: Math.max(leader, enemy), state: 'War' as const },
+      ...(view.diplomacy.relations.some((r) => (r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team)) ? [] : [{ ...base, a: Math.min(view.team, leader), b: Math.max(view.team, leader), state: 'Peace' as const }]),
+    ].map((r) => ((r.a === view.team && r.b === leader) || (r.a === leader && r.b === view.team) ? { ...r, state: 'Peace' as const, security: null } : r));
+    view.diplomacy.actions = [
+      { order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 },
+      { order: { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, effective_turn: view.turn + 1, cost: 0, upkeep: 1 },
+    ] as typeof view.diplomacy.actions;
+    const advice = discoverySuggestion(ctx, seen, [], {});
+    expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
+    expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');
+    // Not when the lead is under 3 VP, nor once seen, nor once joined.
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 5 : 2 }));
+    expect(discoverySuggestion(ctx, [...seen, 'coalition'], [], {})?.id).not.toBe('coalition');
+    const joined: Order[] = [{ type: 'DeclareWar', against: leader }, { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' } as Order];
+    expect(discoveriesUsed(joined)).toContain('coalition');
+    // Not when every ally already has an order from you: the button then reads Declare War, not Join the coalition.
+    ctx.orders = [{ type: 'ProposeTreaty', to: enemy, kind: 'Alliance', gold: 7 } as Order];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    // Nor once War on them is queued (the strip then shows the queued War, not the button).
+    ctx.orders = [{ type: 'DeclareWar', against: leader }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
+    ctx.orders = [];
   });
 
   it('teaches opening Diplomacy from the right sidebar after meeting a rival, and suppresses before contact or once used', async () => {

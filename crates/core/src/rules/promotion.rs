@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(
             promoted,
             vec![(a, 1)],
-            "the defender (3 XP) stays at level 0"
+            "the defender (3 experience) stays at level 0"
         );
         assert_eq!(xp_of(&next, d), 3);
         // The next fight uses the new level.

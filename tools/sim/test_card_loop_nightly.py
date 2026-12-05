@@ -1,9 +1,11 @@
 """Tests for the card loop nightly: the shared split, contamination marks and score-only lookups. No simulation."""
 import importlib.util
 import json
+import os
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "card_loop_nightly", Path(__file__).with_name("card_loop_nightly.py")
@@ -60,6 +62,29 @@ class CardLoopNightlyTest(unittest.TestCase):
             self.assertEqual(res["line_fresh"]["wins"], 40)
             self.assertEqual(task.name, "card-a-t5.md")
             self.assertEqual(nightly.latest_search(out, "card-b"), (None, None))
+
+
+class BinaryPathTest(unittest.TestCase):
+    """The simulator is run from where cargo built it: CARGO_TARGET_DIR when set (relative to the repo root)."""
+
+    def load(self, env):
+        with patch.dict(os.environ, env, clear=False):
+            if "CARGO_TARGET_DIR" not in env:
+                os.environ.pop("CARGO_TARGET_DIR", None)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        return module
+
+    def test_default_target(self):
+        self.assertEqual(self.load({}).BIN, nightly.ROOT / "target/release/legatum-sim")
+
+    def test_absolute_cargo_target_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.load({"CARGO_TARGET_DIR": d}).BIN, Path(d) / "release/legatum-sim")
+
+    def test_relative_cargo_target_dir_is_under_the_repo_root(self):
+        self.assertEqual(self.load({"CARGO_TARGET_DIR": "build/t1"}).BIN,
+                         nightly.ROOT / "build/t1/release/legatum-sim")
 
 
 if __name__ == "__main__":

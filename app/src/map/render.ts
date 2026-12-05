@@ -73,15 +73,17 @@ export interface Camera {
 }
 
 /** How far to raise a token that stands behind a zoomed-in city banner (on a hex above the city): its centre
- * goes up to the banner's top edge, so the head and owner disc show above the banner, by at most half a hex
- * (the token stays on its own hex). Tokens below a banner's bottom edge, or clear of it, never move. */
+ * goes up to the banner's top edge, so the head and owner disc show above the banner, by at most 0.8 of a hex
+ * (its centre stays on its own hex). Half a hex was too little at zoom 0.62, where the banner's top is more than
+ * a hex above that token's centre and the whole token hid behind it. Tokens below a banner's bottom edge, or clear
+ * of it, never move. */
 export function bannerLift(x: number, y: number, tw: number, hexPx: number, covers: readonly Rect[]): number {
   let lift = 0;
   for (const c of covers) {
     if (x + tw <= c.x || x - tw >= c.x + c.w || y >= c.y + c.h || y + tw * 1.3 <= c.y) continue;
     lift = Math.max(lift, y - c.y);
   }
-  return Math.min(lift, hexPx * 0.5);
+  return Math.min(lift, hexPx * 0.8);
 }
 
 export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, owner: number): boolean {

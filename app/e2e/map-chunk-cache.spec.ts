@@ -271,8 +271,10 @@ test('late city art repaints the chunks that hold a town once each: p892-sea-rec
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   let asked = 0, served = 0;
-  await page.route(/\/assets\/(?:[a-z]+-(?:hamlet|town|city|metropolis|walls)|(?:hamlet|town|city|metropolis)-mark)[^/]*\.(?:png|webp)$/, async (route) => {
-    await new Promise((done) => setTimeout(done, 3000 + 2500 * asked++));
+  await page.route(/\/assets\/(?!building-)(?:[a-z]+-(?:hamlet|town|city|metropolis|walls)|(?:hamlet|town|city|metropolis)-mark)[^/]*\.(?:png|webp)$/, async (route) => {
+    // Keep several arrivals separate and release the remaining variants in the last batch.
+    const delay = Math.min(3000 + 2500 * asked++, 30_000);
+    await new Promise((done) => setTimeout(done, delay));
     await route.continue();
     served++;
   });

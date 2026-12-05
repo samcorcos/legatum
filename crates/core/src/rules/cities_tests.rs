@@ -804,7 +804,7 @@ fn buy_requires_gold_population_and_spawn_room_before_movement() {
     assert!(
         validate_city_order(&s, P0, &buy)
             .unwrap_err()
-            .contains("spawn")
+            .contains("No room for the new unit")
     );
     let mut events = Vec::new();
     apply_city_orders(&mut s, P0, &[buy], &mut events);
@@ -2527,7 +2527,7 @@ fn blocked_queue_head_is_retained_while_later_work_proceeds() {
     // The waiting Spearman keeps its own progress; the Monument starts from its own.
     assert_eq!(city(&s, id).production_stored, 3);
     assert_eq!(city(&s, id).banked(blocked), 17);
-    assert!(events.iter().any(|e| matches!(e, Event::OrderFailed { reason: message, .. } if message.contains("No free spawn tile") && message.contains("kept in queue"))));
+    assert!(events.iter().any(|e| matches!(e, Event::OrderFailed { reason: message, .. } if message.contains("No room for the new unit") && message.contains("kept in queue"))));
     produce(&mut s, id, 200, &mut events);
     assert!(city(&s, id).buildings.contains(&BuildingKind::Granary));
     assert_eq!(city(&s, id).production_queue, vec![blocked]);

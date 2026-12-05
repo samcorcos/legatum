@@ -959,15 +959,17 @@ fn replayed_turn_frames_cannot_change_pending_orders_or_readiness() {
     b.turn(2, 1);
     a.orders(&[Order::SkipUnit { unit }]);
     let before = server.status();
-    for frame in [
-        stale_orders,
-        stale_ready,
-        json!({"type": "ready", "ready": true}),
-    ] {
+    // A frame for a turn that has resolved is dropped without a reply; one without a game id is
+    // still an error. Neither changes anything.
+    while a.try_next().is_some() {}
+    for frame in [stale_orders, stale_ready] {
         a.send(frame);
-        a.until("error");
+        assert_eq!(a.try_next(), None);
         assert_eq!(server.status(), before);
     }
+    a.send(json!({"type": "ready", "ready": true}));
+    a.until("error");
+    assert_eq!(server.status(), before);
     a.ready(true);
     b.ready(true);
     a.turn(3, 0);

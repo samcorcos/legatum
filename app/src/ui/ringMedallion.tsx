@@ -18,7 +18,7 @@ export type RingTone = 'good' | 'bad' | 'neutral' | 'gilt' | 'hollow';
 export function Glyph({ name, size, color }: { name: string; size: number; color?: string }) {
   // An era's numeral seal ("era-numeral:III") and a natural wonder's own painting ("wonder:MountFuji"), for the report lines.
   if (name.startsWith('era-numeral:')) return <span className="rm-numeral" style={{ fontSize: Math.round(size * 0.78) }}>{name.slice(12)}</span>;
-  if (name.startsWith('wonder:')) return <img className="rm-wonder" src={wonderArt(name.slice(7) as Wonder, 'b')} alt="" width={size} height={size} />;
+  if (name.startsWith('wonder:')) return <img className="rm-wonder" src={wonderArt(name.slice(7) as Wonder, 'b', 128)} alt="" width={size} height={size} />;
   if (name.startsWith('treaty-')) return <Star size={size * 0.8} className="rm-star" />;
   if (name.startsWith('emblem-')) {
     const url = emblemUrl(name.slice(7) as Emblem);

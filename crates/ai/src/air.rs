@@ -236,7 +236,7 @@ pub(crate) fn air_orders_with_prizes(
 }
 
 /// Cumulative Gold already committed by `orders` this turn, from the prices in `view`.
-fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
+pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
     orders
         .iter()
         .map(|order| match order {

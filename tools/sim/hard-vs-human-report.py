@@ -143,7 +143,8 @@ def main():
     if args.commit:
         report["commit"] = args.commit
     try:
-        report.update(current_stamp(report["commit"]))
+        # Without --commit the run measured the working tree: current_stamp(None) refuses a dirty one.
+        report.update(current_stamp(args.commit or None))
     except (ValueError, subprocess.CalledProcessError):
         report.update(UNKNOWN)
     ledger = Path(args.ledger)

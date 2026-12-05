@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { atWarLine, nearestRival, rivalLine, rivalWin } from './rivalWin';
+import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, nearestRival, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -52,5 +52,26 @@ describe('rivalWin', () => {
   it('picks the leading rival within two VP of its target', () => {
     expect(nearestRival(at(1, 7))).toBeNull();
     expect(nearestRival(at(1, 8))!.team).toBe(1);
+  });
+
+  it('offers a coalition once a rival leads the next team by three VP, never against you or an ally', () => {
+    // Everyone else on 2 VP of 10.
+    const race = (vps: Record<number, number>): PlayerView => ({ ...view, standings: view.standings.map((s) => ({ ...s, vp: vps[s.team] ?? 2, target: 10 })) });
+    expect(COALITION_LEAD).toBe(3);
+    expect(coalitionTarget(race({ 1: 4 }))).toBeNull();
+    const c = coalitionTarget(race({ 1: 5 }))!;
+    expect(c).toMatchObject({ team: 1, lead: 3 });
+    expect(coalitionLine(race({ 1: 5 }), c)).toMatch(/ lead the race by 3 VP\.$/);
+    // The runner-up sets the lead, not the last place.
+    expect(coalitionTarget(race({ 1: 5, 2: 3 }))).toBeNull();
+    // Your own lead is not a coalition target.
+    expect(coalitionTarget(race({ [view.team]: 6 }))).toBeNull();
+    // Nor is an ally.
+    const allied = structuredClone(race({ 1: 6 }));
+    allied.diplomacy.relations = allied.diplomacy.relations.map((x) => ((x.a === view.team && x.b === 1) || (x.a === 1 && x.b === view.team) ? { ...x, state: 'Alliance' as const } : x));
+    expect(coalitionTarget(allied)).toBeNull();
+    // Close to winning, the near-victory line wins over the lead line.
+    const near = race({ 1: 8, 2: 7 });
+    expect(coalitionLine(near, coalitionTarget(near)!)).toMatch(/ are 2 VP from winning\.$/);
   });
 });

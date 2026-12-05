@@ -1,0 +1,422 @@
+{
+ "all-heldout": {
+  "first_hold_outcome_off_to_on": {
+   "broken->broken": 64,
+   "broken->won": 4,
+   "won->broken": 4,
+   "won->won": 228
+  },
+  "identical_pairs": 116,
+  "measures": {
+   "First hold broken": {
+    "diff": 0.0,
+    "hi": 0.02,
+    "lo": -0.02,
+    "off": 68.0,
+    "on": 68.0
+   },
+   "First hold: holder cities captured": {
+    "diff": 0.0,
+    "hi": 0.023333333333333334,
+    "lo": -0.023333333333333334,
+    "off": 78.0,
+    "on": 78.0
+   },
+   "First hold: new alliances between rivals": {
+    "diff": 0.2866666666666667,
+    "hi": 0.35,
+    "lo": 0.22666666666666666,
+    "off": 67.0,
+    "on": 153.0
+   },
+   "First hold: rivals ever at War with the holder": {
+    "diff": 0.44333333333333336,
+    "hi": 0.5266666666666666,
+    "lo": 0.36666666666666664,
+    "off": 731.0,
+    "on": 864.0
+   },
+   "First hold: rivals that declared or joined war on the holder": {
+    "diff": 0.4766666666666667,
+    "hi": 0.5633333333333334,
+    "lo": 0.39666666666666667,
+    "off": 161.0,
+    "on": 304.0
+   },
+   "First holder wins the game": {
+    "diff": -0.0033333333333333335,
+    "hi": 0.013333333333333334,
+    "lo": -0.02,
+    "off": 278.0,
+    "on": 277.0
+   },
+   "Game length (turns)": {
+    "diff": -0.32666666666666666,
+    "hi": 0.4,
+    "lo": -0.99,
+    "off": 60982.0,
+    "on": 60884.0
+   },
+   "Games finished": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Games with a victory hold": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Holds broken per game": {
+    "diff": -0.03,
+    "hi": 0.02666666666666667,
+    "lo": -0.09333333333333334,
+    "off": 99.0,
+    "on": 90.0
+   },
+   "Holds per game": {
+    "diff": -0.043333333333333335,
+    "hi": 0.03333333333333333,
+    "lo": -0.12,
+    "off": 455.0,
+    "on": 442.0
+   },
+   "Seat VP share": {
+    "diff": -0.0008733633665315354,
+    "hi": 0.0004669502916223159,
+    "lo": -0.0024002456931829248,
+    "off": 53.01752328793269,
+    "on": 52.75551427797323
+   },
+   "Seat wins": {
+    "diff": 0.0,
+    "hi": 0.01,
+    "lo": -0.01,
+    "off": 52.0,
+    "on": 52.0
+   }
+  },
+  "pairs": 300,
+  "same_first_hold_state": 300,
+  "winner_changed": 8
+ },
+ "all-public": {
+  "first_hold_outcome_off_to_on": {
+   "broken->broken": 40,
+   "broken->won": 1,
+   "open->broken": 1,
+   "won->broken": 4,
+   "won->won": 251
+  },
+  "identical_pairs": 108,
+  "measures": {
+   "First hold broken": {
+    "diff": 0.013333333333333334,
+    "hi": 0.03,
+    "lo": 0.0,
+    "off": 41.0,
+    "on": 45.0
+   },
+   "First hold: holder cities captured": {
+    "diff": 0.0,
+    "hi": 0.02666666666666667,
+    "lo": -0.02666666666666667,
+    "off": 51.0,
+    "on": 51.0
+   },
+   "First hold: new alliances between rivals": {
+    "diff": 0.35,
+    "hi": 0.4266666666666667,
+    "lo": 0.28,
+    "off": 67.0,
+    "on": 172.0
+   },
+   "First hold: rivals ever at War with the holder": {
+    "diff": 0.4666666666666667,
+    "hi": 0.5533333333333333,
+    "lo": 0.38333333333333336,
+    "off": 724.0,
+    "on": 864.0
+   },
+   "First hold: rivals that declared or joined war on the holder": {
+    "diff": 0.4866666666666667,
+    "hi": 0.57,
+    "lo": 0.4033333333333333,
+    "off": 182.0,
+    "on": 328.0
+   },
+   "First holder wins the game": {
+    "diff": -0.01,
+    "hi": 0.0,
+    "lo": -0.023333333333333334,
+    "off": 282.0,
+    "on": 279.0
+   },
+   "Game length (turns)": {
+    "diff": 0.3,
+    "hi": 0.6933333333333334,
+    "lo": -0.03,
+    "off": 60686.0,
+    "on": 60776.0
+   },
+   "Games finished": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Games with a victory hold": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 297.0,
+    "on": 297.0
+   },
+   "Holds broken per game": {
+    "diff": 0.043333333333333335,
+    "hi": 0.08,
+    "lo": 0.01,
+    "off": 61.0,
+    "on": 74.0
+   },
+   "Holds per game": {
+    "diff": 0.04,
+    "hi": 0.08,
+    "lo": 0.0033333333333333335,
+    "off": 409.0,
+    "on": 421.0
+   },
+   "Seat VP share": {
+    "diff": -0.001722167248331871,
+    "hi": 4.4151996190215854e-05,
+    "lo": -0.003556146692512129,
+    "off": 53.86052493576662,
+    "on": 53.34387476126705
+   },
+   "Seat wins": {
+    "diff": -0.0033333333333333335,
+    "hi": 0.0,
+    "lo": -0.01,
+    "off": 56.0,
+    "on": 55.0
+   }
+  },
+  "pairs": 300,
+  "same_first_hold_state": 300,
+  "winner_changed": 3
+ },
+ "seat-heldout": {
+  "first_hold_outcome_off_to_on": {
+   "broken->broken": 67,
+   "broken->won": 1,
+   "won->won": 232
+  },
+  "identical_pairs": 265,
+  "measures": {
+   "First hold broken": {
+    "diff": -0.0033333333333333335,
+    "hi": 0.0,
+    "lo": -0.01,
+    "off": 68.0,
+    "on": 67.0
+   },
+   "First hold: holder cities captured": {
+    "diff": -0.006666666666666667,
+    "hi": 0.0,
+    "lo": -0.016666666666666666,
+    "off": 78.0,
+    "on": 76.0
+   },
+   "First hold: new alliances between rivals": {
+    "diff": 0.04666666666666667,
+    "hi": 0.07333333333333333,
+    "lo": 0.023333333333333334,
+    "off": 67.0,
+    "on": 81.0
+   },
+   "First hold: rivals ever at War with the holder": {
+    "diff": 0.05333333333333334,
+    "hi": 0.08333333333333333,
+    "lo": 0.02666666666666667,
+    "off": 731.0,
+    "on": 747.0
+   },
+   "First hold: rivals that declared or joined war on the holder": {
+    "diff": 0.056666666666666664,
+    "hi": 0.09,
+    "lo": 0.02666666666666667,
+    "off": 161.0,
+    "on": 178.0
+   },
+   "First holder wins the game": {
+    "diff": 0.0033333333333333335,
+    "hi": 0.01,
+    "lo": 0.0,
+    "off": 278.0,
+    "on": 279.0
+   },
+   "Game length (turns)": {
+    "diff": 0.2833333333333333,
+    "hi": 0.7733333333333333,
+    "lo": -0.06666666666666667,
+    "off": 60982.0,
+    "on": 61067.0
+   },
+   "Games finished": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Games with a victory hold": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Holds broken per game": {
+    "diff": 0.0033333333333333335,
+    "hi": 0.02,
+    "lo": -0.01,
+    "off": 99.0,
+    "on": 100.0
+   },
+   "Holds per game": {
+    "diff": -0.006666666666666667,
+    "hi": 0.013333333333333334,
+    "lo": -0.023333333333333334,
+    "off": 455.0,
+    "on": 453.0
+   },
+   "Seat VP share": {
+    "diff": -9.252428428888579e-05,
+    "hi": 0.0016209218238761936,
+    "lo": -0.0017216761027725003,
+    "off": 53.01752328793269,
+    "on": 52.98976600264602
+   },
+   "Seat wins": {
+    "diff": -0.0033333333333333335,
+    "hi": 0.0,
+    "lo": -0.01,
+    "off": 52.0,
+    "on": 51.0
+   }
+  },
+  "pairs": 300,
+  "same_first_hold_state": 300,
+  "winner_changed": 1
+ },
+ "seat-public": {
+  "first_hold_outcome_off_to_on": {
+   "broken->broken": 41,
+   "open->open": 1,
+   "won->broken": 1,
+   "won->won": 254
+  },
+  "identical_pairs": 250,
+  "measures": {
+   "First hold broken": {
+    "diff": 0.0033333333333333335,
+    "hi": 0.01,
+    "lo": 0.0,
+    "off": 41.0,
+    "on": 42.0
+   },
+   "First hold: holder cities captured": {
+    "diff": 0.01,
+    "hi": 0.023333333333333334,
+    "lo": 0.0,
+    "off": 51.0,
+    "on": 54.0
+   },
+   "First hold: new alliances between rivals": {
+    "diff": 0.05333333333333334,
+    "hi": 0.08333333333333333,
+    "lo": 0.02666666666666667,
+    "off": 67.0,
+    "on": 83.0
+   },
+   "First hold: rivals ever at War with the holder": {
+    "diff": 0.06666666666666667,
+    "hi": 0.10333333333333333,
+    "lo": 0.03333333333333333,
+    "off": 724.0,
+    "on": 744.0
+   },
+   "First hold: rivals that declared or joined war on the holder": {
+    "diff": 0.07666666666666666,
+    "hi": 0.11333333333333333,
+    "lo": 0.04,
+    "off": 182.0,
+    "on": 205.0
+   },
+   "First holder wins the game": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 282.0,
+    "on": 282.0
+   },
+   "Game length (turns)": {
+    "diff": 0.04666666666666667,
+    "hi": 0.13333333333333333,
+    "lo": 0.0,
+    "off": 60686.0,
+    "on": 60700.0
+   },
+   "Games finished": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 300.0,
+    "on": 300.0
+   },
+   "Games with a victory hold": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 297.0,
+    "on": 297.0
+   },
+   "Holds broken per game": {
+    "diff": 0.006666666666666667,
+    "hi": 0.02,
+    "lo": 0.0,
+    "off": 61.0,
+    "on": 63.0
+   },
+   "Holds per game": {
+    "diff": 0.01,
+    "hi": 0.02666666666666667,
+    "lo": 0.0,
+    "off": 409.0,
+    "on": 412.0
+   },
+   "Seat VP share": {
+    "diff": -0.0008574371151452529,
+    "hi": 1.2198455008184533e-05,
+    "lo": -0.001990314920328262,
+    "off": 53.86052493576662,
+    "on": 53.60329380122304
+   },
+   "Seat wins": {
+    "diff": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
+    "off": 56.0,
+    "on": 56.0
+   }
+  },
+  "pairs": 300,
+  "same_first_hold_state": 300,
+  "winner_changed": 0
+ }
+}

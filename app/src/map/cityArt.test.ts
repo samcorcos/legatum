@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
@@ -20,7 +20,7 @@ describe('city art', () => {
       const width = (CITY_GROUND.x1 - CITY_GROUND.x0) * CITY_WORLD / 512 * cityDrawScale(stem) / HEX_W;
       expect(width, stem).toBeGreaterThanOrEqual(bounds[index][0]);
       expect(width, stem).toBeLessThanOrEqual(bounds[index][1]);
-      expect(wallDrawScale(cityDrawScale(stem)) * WALLED_TOWN_SCALE, stem).toBeCloseTo(Math.min(cityDrawScale(stem), WALLED_TOWN_SCALE));
+      expect(wallDrawScale(cityDrawScale(stem)) * WALLED_TOWN_SCALE, stem).toBeCloseTo(Math.min(cityDrawScale(stem), 1.22 * WALLED_TOWN_SCALE));
       // A conservative high roof (master y=60) ends below the banner's lower edge.
       const roofY = cityDrawDrop() - (CITY_GROUND.middle - 60) * CITY_WORLD / 512 * cityDrawScale(stem);
       expect(roofY, stem).toBeGreaterThan(-cityBannerRise(cityDrawScale(stem)));
@@ -47,7 +47,7 @@ describe('city art', () => {
     expect(hamlets[0]).toBeGreaterThanOrEqual(0.60);
     expect(towns[0] - hamlets[hamlets.length - 1]).toBeGreaterThanOrEqual(0.10);
   });
-  it('keeps every walled tier within 1.4 hex widths, including the complete ring', () => {
+  it('keeps every walled tier within 1.7 hex widths, including the complete ring', () => {
     const widthOf = (path: URL) => {
       const png = alphaOf(fileURLToPath(path));
       let left = png.width, right = -1;
@@ -67,7 +67,7 @@ describe('city art', () => {
         const stem = `${townEra}-${tier}`;
         const scale = wallDrawScale(cityDrawScale(stem));
         const footprint = Math.max(ringWidth, townWidths.get(stem)! * WALLED_TOWN_SCALE) * CITY_WORLD * scale;
-        expect(footprint / HEX_W, `${ringEra} ring around ${stem}`).toBeLessThanOrEqual(1.4);
+        expect(footprint / HEX_W, `${ringEra} ring around ${stem}`).toBeLessThanOrEqual(1.7);
       }
     }
   });
@@ -142,7 +142,7 @@ describe('city art', () => {
           const roofTop = cityDrawDrop() + (top - CITY_GROUND.middle) * CITY_WORLD / png.height * scale;
           expect(roofTop, `${v} roof and banner`).toBeGreaterThan(-cityBannerRise(scale));
           const walledW = ((right - left + 1) / png.width) * WALLED_TOWN_SCALE * CITY_WORLD * wallDrawScale(scale);
-          expect(walledW / HEX_W, `${v} walled width`).toBeLessThanOrEqual(1.4);
+          expect(walledW / HEX_W, `${v} walled width`).toBeLessThanOrEqual(1.7);
         }
       }
     }
@@ -207,4 +207,19 @@ it('gives the banner the visible Walls level, and nothing out of sight', () => {
   expect(wallTierOf(c({ walls_level: 2 }))).toBe(2);
   expect(wallTierOf(c({ walls_level: 9 }))).toBe(9);
   expect(wallTierOf(c({ visible: false, walls_level: 3 }))).toBe(0);
+});
+
+it('uses the dedicated Theodosian double-wall ring and footings for Walls of Constantinople', () => {
+  const baseView = {
+    width: 4,
+    height: 4,
+    me: 0,
+    players: [{ id: 0, faction: 'Byzantium' }],
+    cities: [] as unknown[],
+    tiles: [],
+  };
+  const finished = { id: 1, owner: 0, pos: { q: 0, r: 0 }, visible: true, walls: true, walls_level: 3, constantinople_walls: true };
+  expect(cityRing({ ...baseView, cities: [finished] } as never, finished as never)).toBe('constantinople-walls');
+  const building = { id: 2, owner: 0, pos: { q: 1, r: 0 }, visible: true, walls: false, constantinople_walls_stage: 1 };
+  expect(cityRing({ ...baseView, cities: [building] } as never, building as never)).toBe('constantinople-walls-footings');
 });

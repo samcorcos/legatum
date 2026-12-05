@@ -219,7 +219,8 @@ export interface State {
    * Open "Declare War?" dialog: a military unit was ordered to attack (by moving, or `ranged`) a unit
    * or city of a team at Peace, or (`unit` null) War was chosen from a foreign city's card.
    */
-  warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean } | null;
+  /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
+  warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
   diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
@@ -382,7 +383,7 @@ export interface State {
   exitToTitle(): void;
   /** Reopen a finished game's report after it was closed to look at the map. */
   openGameReport(): void;
-  /** Resume a won single-player game after victory ("One more turn"). */
+  /** Resume a won game after victory ("One more turn"): a local single-human game, or the online host for everyone. */
   continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
@@ -1939,6 +1940,13 @@ export const useGame = create<State>((set, get) => {
 
     continueAfterVictory: () => {
       const { client, views, humans, observer } = get();
+      if (client instanceof RemoteClient) {
+        // Online: only the host may continue; its fresh view (and every guest's) arrives from the game.
+        if (!views || !hostingHere()) return;
+        if (!client.continueGame()) set({ error: connectionFirst('open') });
+        else set({ outcomeDismissed: true, error: null });
+        return;
+      }
       if (!client || !views || observer.active || client.kind !== 'wasm' || humans.length !== 1) return;
       if (typeof client.continueAfterVictory !== 'function') return;
       try {
@@ -2431,7 +2439,7 @@ export const useGame = create<State>((set, get) => {
           if (seq === turnSeq) observerStepping = false;
           if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
           stopObserverPlayback();
-          set({ error: `Could not resolve turn: ${String(e)}` });
+          set({ error: `Could not end the turn: ${String(e)}` });
         });
         return;
       }
@@ -2440,7 +2448,7 @@ export const useGame = create<State>((set, get) => {
         result = client.endTurn({});
       } catch (e) {
         stopObserverPlayback();
-        set({ error: `Could not resolve turn: ${String(e)}` });
+        set({ error: `Could not end the turn: ${String(e)}` });
         return;
       }
       const nextView = readObserverView(client, observer.perspective);

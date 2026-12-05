@@ -136,12 +136,34 @@ export function footingsStem(era: number, bastion: boolean): string | null {
   return stem ? stem.replace(/-walls$/, '-walls-footings') : null;
 }
 
+/** Whether a city is currently constructing the Walls of Constantinople (own production or public rival stage). */
+export function isBuildingConstantinopleWalls(view: PlayerView, c: CityView): boolean {
+  return Boolean(c.constantinople_walls_stage)
+    || (c.owner === view.me && c.detail?.producing?.kind === 'Building' && c.detail.producing.building === 'WallsOfConstantinople');
+}
+
+/** Shared wall ring / footings stem resolver used by both `TerrainCache` and moment animations (`cityRing`). */
+export function resolveWallRing(era: number, bastion: boolean, constantinople: boolean, building: boolean): string | null {
+  if (building) {
+    if (constantinople && (has('constantinople-walls-footings', 128) || has('constantinople-walls-footings', 512))) {
+      return 'constantinople-walls-footings';
+    }
+    return footingsStem(era, bastion);
+  }
+  if (constantinople && (has('constantinople-walls', 128) || has('constantinople-walls', 512))) {
+    return 'constantinople-walls';
+  }
+  return wallStem(era, bastion);
+}
+
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
 export function cityRing(view: PlayerView, c: CityView): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
   const bastion = owner?.faction === 'Switzerland';
-  if (c.visible && c.walls) return wallStem(ringEraOf(c.walls_level ?? 1), bastion);
-  return sitesOf(view).some((s) => s.walls && s.city === c.id) ? footingsStem(ringEraOf(1), bastion) : null;
+  if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false);
+  const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
+  if (!wallSite) return null;
+  return resolveWallRing(ringEraOf(1), bastion, isBuildingConstantinopleWalls(view, c), true);
 }
 
 /** Shared far-zoom mark for a tier (not era-specific). */
@@ -236,8 +258,8 @@ export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
  */
 export const WALLED_TOWN_SCALE = 0.78;
-/** Keep the ring within 1.4 hex widths; its enclosed town shrinks with it above the cap. */
-export const wallDrawScale = (townScale: number) => Math.min(1, townScale / WALLED_TOWN_SCALE);
+/** Keep the ring within 1.7 hex widths (unwalled metropolises are ~1.46); Cities keep full scale and Metropolises grow past them. */
+export const wallDrawScale = (townScale: number) => Math.min(1.22, townScale / WALLED_TOWN_SCALE);
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;
 /**

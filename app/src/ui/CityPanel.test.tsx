@@ -304,7 +304,7 @@ it('shows a damaged city healing 20 a turn, and says why when an enemy is adjace
   expect(heal.classList.contains('paused')).toBe(false);
   Object.assign(city.detail!, { heal_blocked: true });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is adjacent');
+  expect(container.querySelector('[data-testid="city-heal"]')!.textContent).toContain('Not healing: an enemy military unit is next to it');
   expect(container.querySelector('[data-testid="city-heal"]')!.classList.contains('paused')).toBe(true);
 });
 
@@ -959,4 +959,12 @@ it('leads the unit list with the best unit the city can build, the one short of 
   Object.assign(city.detail!, { producing: spear.item, production_queue: [pike.item] });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe('needs Iron');
+});
+
+it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {
+  await renderCity();
+  const label = (unit: string) => container.querySelector(`[aria-label="Build ${unit}"] [data-testid="class-label"]`)?.textContent ?? null;
+  expect(label('Spearman')).toBe('Melee line');
+  expect(label('Archer')).toBe('Ranged');
+  expect(label('Scout')).toBeNull();
 });

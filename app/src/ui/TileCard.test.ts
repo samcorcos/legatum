@@ -232,7 +232,7 @@ it('shows the idle "choose" state and a stall reason', async () => {
   const { view: idle } = cardWithCity(0, { ...baseDetail, producing: null, production_queue: [] });
   expect(await render(idle)).toContain('No production chosen');
   const { view: stalled } = cardWithCity(0, { ...baseDetail, production_stall: { kind: 'SpawnBlocked' } });
-  expect(await render(stalled)).toContain('Build stalled: no free spawn tile in or beside the city. Move a blocking unit to make room.');
+  expect(await render(stalled)).toContain('Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
 });
 
 it('shows a choice made this turn at once, as the banner beside it does', async () => {

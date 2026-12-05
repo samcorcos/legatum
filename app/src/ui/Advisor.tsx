@@ -48,6 +48,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'race': return first('.game .panel.vp .rivals', '.phone-vp-strip');
     // Phones have no persistent Diplomacy control; the lesson stays readable without a ring.
     case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp .rivals button.rv-row');
+    case 'coalition': return first('.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
     case 'rivalRow': {
       const exact = target.value
         ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row')]
@@ -81,6 +82,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       // An older unit folded under "Also: ..." is reached by opening that list first.
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
       return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
+    }
+    case 'buyItem': {
+      const card = productionCard(target.value);
+      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
+      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.btn-buy') ?? null;
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');

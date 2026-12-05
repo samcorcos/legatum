@@ -21,7 +21,7 @@ describe('faction content and setup', () => {
     const legionary = itemDescription(FACTION_PIECES.Byzantium.item, 'Byzantium');
     expect(legionary).toContain('162 Production');
     expect(legionary).toContain('84 Gold');
-    expect(legionary).toContain('36 strength');
+    expect(legionary).toContain('33 strength');
   });
   it('has complete unique-piece, rule, goal, weakness and heraldry data for every stable ID', () => {
     expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome']);
@@ -123,6 +123,15 @@ describe('faction-accurate items', () => {
     expect(availableToPlayer('Mongols', walls)).toBe(false);
     expect(availableToPlayer('Mongols', { kind: 'Building', building: 'UpgradeWalls' })).toBe(false);
     expect(factionUnavailableReason(walls, 'Mongols')).toBe('The Mongols never build Walls');
+  });
+
+  it('counts Upgrade Walls and Air Defence as buildable for everyone else, like core', async () => {
+    const { availableToPlayer } = await import('./data');
+    for (const faction of ['Byzantium', 'Rome', 'Switzerland'] as const) {
+      expect(availableToPlayer(faction, { kind: 'Building', building: 'UpgradeWalls' })).toBe(true);
+      expect(availableToPlayer(faction, { kind: 'Building', building: 'AirDefence' })).toBe(true);
+    }
+    expect(availableToPlayer('Mongols', { kind: 'Building', building: 'AirDefence' })).toBe(true);
   });
 
   it('names and describes the Byzantium buildings as ordinary ones, with city Science', async () => {

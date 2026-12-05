@@ -46,6 +46,14 @@ class ReportTests(unittest.TestCase):
         self.assertAlmostEqual(card["delta"], -20 / card["scale"])
         self.assertEqual(report.verdict(res, (0.03, 1.0)), "FAIL")
 
+    def test_failed_runs_fail_the_gate(self):
+        base = [100, 120, 140, 160]
+        crashed = [dict(r, error="panicked") for r in rows("c", "cand", base)]
+        data = rows("a", "base", base) + rows("a", "cand", base) + rows("c", "base", base) + crashed
+        res = report.analyse(data, "base", "cand", "all")
+        self.assertEqual(res["errors"], 4)
+        self.assertEqual(report.verdict(res, (0.03, 1.0)), "FAIL")
+
     def test_rivals_mode_flips_the_sign(self):
         base = [100, 120, 140, 160]
         cand = [s - 20 for s in base]

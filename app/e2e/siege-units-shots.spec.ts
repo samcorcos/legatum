@@ -119,7 +119,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         await page.mouse.move(b!.x + p.x, b!.y + p.y, { steps: 3 });
       };
       await expect.poll(async () => { await hoverCity(); return page.getByTestId('forecast-walls').first().isVisible(); }, { intervals: [400, 800, 1000, 2000] }).toBe(true);
-      await expect(page.getByTestId('forecast-walls').first()).toContainText("Walls I: Siege covers up to level I, so full damage to Athens's Walls.");
+      await expect(page.getByTestId('forecast-walls').first()).toContainText("Walls I: Siege does full damage to Athens's Walls.");
       await shot(page, size, '02-forecast-covered');
     });
 
@@ -142,7 +142,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         await page.mouse.move(b!.x + p.x, b!.y + p.y, { steps: 3 });
       };
       await expect.poll(async () => { await hoverCity(); return page.getByTestId('forecast-walls').first().isVisible(); }, { intervals: [400, 800, 1000, 2000] }).toBe(true);
-      await expect(page.getByTestId('forecast-walls').first()).toContainText("Walls I: built-in Siege covers up to level IV, so full damage to Athens's Walls.");
+      await expect(page.getByTestId('forecast-walls').first()).toContainText("Walls I: built-in Siege does full damage to Athens's Walls.");
       await shot(page, size, '04-forecast-rifleman');
     });
   });

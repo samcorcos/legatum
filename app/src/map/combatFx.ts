@@ -16,7 +16,7 @@
 //   - Gate every effect on `useCombatFx()` (feel/combatFxPreferences.ts: the Settings toggle and speed) and on
 //     `prefers-reduced-motion` (MapCanvas `reducedMotion`): off means the plain behaviour, never a half effect.
 //   - Keep the loop alive only while something plays (`fxLive`), so an idle map draws nothing extra.
-//   - Engraved building blocks in combatFxDraw.ts: `cloud` (engraved puffs: dust, smoke, soot), `rays` (woodcut
+//   - Atlas effects in combatFxDraw.ts: `cloud` (painted washes for dust, smoke and soot), `rays` (woodcut
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attackerUnit } from '../types';

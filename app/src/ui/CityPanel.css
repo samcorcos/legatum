@@ -1,0 +1,10 @@
+.prod-unit-facts {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.prod-unit-facts .prod-turns { margin-inline-start: auto; }

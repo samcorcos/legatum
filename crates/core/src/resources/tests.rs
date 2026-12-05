@@ -981,7 +981,9 @@ fn siege_is_built_in_from_the_industrial_era_never_bought_and_dropped_on_upgrade
         .map(|e| e.message.clone())
         .unwrap();
     assert!(
-        reason.contains("Rifleman needs no Siege: it already covers Walls up to level IV."),
+        reason.contains(
+            "Rifleman needs no Siege: it already does full damage to Walls up to level IV."
+        ),
         "{reason}"
     );
     let view = player_view(&s, P0);

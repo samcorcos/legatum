@@ -114,7 +114,6 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
   return setDifficulty({
     mode: 'host',
     turnTimerSeconds: c.turn_timer_seconds ?? 0,
-    preset: 'custom',
     seed: st.seed ?? 'Hidden',
     mapSize,
     ...levelFields(level),

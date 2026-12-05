@@ -22,7 +22,7 @@ fn signatures_survive_current_defaults() {
     let foundry = data::building_stats_for(Faction::Germany, BuildingKind::Forge);
     assert_eq!((foundry.cost, foundry.yields.production), (320, 6));
     let legion = data::unit_stats_for(Faction::Byzantium, UnitKind::Pikeman);
-    assert_eq!((legion.cost, legion.strength), (162, 36));
+    assert_eq!((legion.cost, legion.strength), (162, 33));
     assert_eq!(
         data::unit_stats_for(Faction::Germany, UnitKind::Settler).cost,
         70

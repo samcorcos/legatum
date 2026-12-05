@@ -4069,6 +4069,8 @@ dialog.gameover::backdrop {
 .production-choose-block .cp-choose-title { font-size: 18px; }
 .production-choice.picked .prod { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .production-choice .prod-name .prod-what { display: block; font-weight: 600; }
+/* A unit's class under its name (Melee line, Ranged, Mounted): a tracked label, so the list reads by role. */
+.class-label { display: inline-block; margin-top: 1px; font: 600 var(--label-size)/1.3 var(--sans); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--label-color); white-space: nowrap; }
 .production-choice .prod-name .prod-where { display: block; font: 400 11px/1.3 var(--sans); color: var(--ink-2); white-space: nowrap; }
 /* A placement card's instruction and terrain-improvement location/count wrap in narrow panels (1000x600), never colliding with Build ->. */
 .production-choice .prod-name .prod-where.place-where,
@@ -4085,6 +4087,7 @@ dialog.gameover::backdrop {
 .upgrade-line { display: flex; min-height: 28px; align-items: center; gap: 7px; color: var(--ink-2); font: 500 11px/1.25 var(--sans); }
 .upgrade-detail { display: inline-flex; min-width: 0; flex: 1; align-items: center; gap: 5px; cursor: help; }
 .upgrade-detail > span:last-child { min-width: 0; overflow-wrap: break-word; }
+.upgrade-detail .class-label { display: block; }
 .upgrade-detail .item-art { width: 32px; height: 32px; flex: none; }
 .upgrade-queue { flex: none; min-height: 26px; padding: 2px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--accent); font: 600 10px/1.1 var(--sans); cursor: pointer; }
 .upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
@@ -4096,7 +4099,9 @@ dialog.gameover::backdrop {
 .prod-icons { position: relative; display: block; width: 20px; height: 20px; }
 /* A painted miniature is 30 px wide: the slot and its grid column match, so a wide figure (Bombard, Bomber) never runs into the name. */
 .prod-icons:has(> .item-art) { width: 30px; }
-.production-choice .prod:has(> .prod-icons > .item-art) { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 6px; }
+/* A card whose miniature sits straight in the button (an unavailable building) gets the same three columns: the generic 4-column
+   template's empty arrow column would take 17 px from the name ("Walls of Constantinople" spilled at 1000x600). */
+.production-choice .prod:is(:has(> .prod-icons > .item-art), :has(> .item-art)) { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 6px; }
 /* The ⓘ beside a card with a rich tooltip costs 26 px + 4 of a 300 px card; at 1000x600 a long word ("Roadworks") must still fit its name column whole. */
 .production-choice > .tip-trigger:has(> .tip-info) { gap: 2px; }
 .production-choice > .tip-trigger > .tip-info { flex-basis: 24px; }

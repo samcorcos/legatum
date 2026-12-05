@@ -30,7 +30,7 @@ export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | un
 
 /**
  * Why `team`'s offers wait while another offer between the two is open, in place of core's bare
- * "This pair already has an outstanding proposal": "Waiting for Athens’ answer to your Open Borders
+ * "You already have an open offer with them": "Waiting for Athens’ answer to your Open Borders
  * offer, due turn 6." Null when no offer is open.
  */
 export function pendingOfferReason(view: PlayerView, team: TeamId): string | null {
@@ -44,7 +44,7 @@ export function pendingOfferReason(view: PlayerView, team: TeamId): string | nul
 }
 
 /** Core's reason for an offer blocked by another open offer between the pair. */
-export const OUTSTANDING = 'This pair already has an outstanding proposal';
+export const OUTSTANDING = 'You already have an open offer with them';
 
 /** How many turns a turned-down or lapsed offer stays on its empire's row. */
 export const OUTCOME_TURNS = 5;

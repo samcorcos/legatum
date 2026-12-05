@@ -5,7 +5,7 @@ import { empireMembers, titleIfMet, unmetTeam } from '../empires';
 import { playerColor } from '../theme';
 import type { PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
-import { RivalWin } from '../ui/RivalWin';
+import { RivalWin, useCoalitionAllies } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
 import { Icon, ToneIcon } from '../ui/bits';
 import { Ribbon, StarDivider } from '../ui/premium';
@@ -101,7 +101,10 @@ export function nearFacts(a: Alarm, view: PlayerView): { tone: Tone; text: strin
 function RivalAlarmActions({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {
   const rival = rivalWin(view, a.team);
   // An unknown empire's card already says it in the headline; its line would only repeat it.
-  return rival ? <RivalWin view={view} rival={rival} declare={false} showSummary={!unmetTeam(view, a.team)} /> : null;
+  // The card's primary (Join the coalition) already offers these Alliances, so they are not repeated here; an Alliance
+  // already queued stays listed (shown as offered).
+  const joining = useCoalitionAllies(view, rival);
+  return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} declare={false} showSummary={!unmetTeam(view, a.team)} /> : null;
 }
 
 export function NearDetail({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {

@@ -105,7 +105,7 @@ orders are chosen (`scripted.rs::projected_attack_view`, `air.rs::air_orders`). 
 restores the former one-turn attack delay for comparison. A declaration that breaches an Alliance
 still takes effect next turn and is never projected as a surprise war.
 
-**Coalitions** (engine and AI only; the player UI no longer shows the word, 2026-11-11: it says plain facts instead, see below) are a derived warning, not a mechanic: flags when one team's VP pressure (and
+**Coalitions** (engine and AI; the player UI says plain facts, and since 2026-12-04 the race panel's leader row offers **Join the coalition**, a War declaration plus Alliance offers with no new rule, `victory-and-scoring.md`) are a derived warning, not a mechanic: flags when one team's VP pressure (and
 optionally city count) pulls far enough ahead, and lists Alliances signed against it
 (`coalition_target`). A team holding its VP target (counting down, §6) is always the target: it
 outranks every non-holder even on equal progress; of two holders the one with fewer turns left
@@ -282,7 +282,9 @@ says whether it is on.
     as 8 lump Gold, `gpt_lump_equivalent`) and binary-searches the lump Gold at which the AI accepts, so the deal table's
     verdict is exact for the terms on it. Local games ask the engine (`WasmClient::suggestDealGold`, memoised per terms);
     online games ask the host with `deal_quote` (`RemoteClient::requestDealGold`, 250 ms after the last edit), which runs
-    the same `lib.rs::suggest_deal` for the sender's seat. A host whose `welcome` lacks `deal_quotes` gives no prices; one
+    the same `lib.rs::suggest_deal` for the sender's seat. The host only prices a living, all-AI team that the sender's
+    view shows as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host
+    whose `welcome` lacks `deal_quotes` gives no prices; one
     that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
     yet." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical

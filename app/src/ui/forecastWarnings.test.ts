@@ -119,7 +119,7 @@ describe('city production warnings', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
-      'Build stalled: no free spawn tile in or beside the city. Move a blocking unit to make room.');
+      'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
   });
 
@@ -158,9 +158,9 @@ describe('city production warnings', () => {
 it('explains city entry for ranged units even when using a move attack', async () => {
   const { cityEntryWarning } = await import('./forecastWarnings');
   expect(cityEntryWarning({ kind: 'Archer' })).toBe("Ranged units can't capture cities; move a melee unit in to take it.");
-  expect(cityEntryWarning({ kind: 'Spearman' })).toContain('most health');
+  expect(cityEntryWarning({ kind: 'Spearman' })).toContain('clear every enemy unit');
   // A Keshig charges and captures; only its shot cannot.
-  expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('most health');
+  expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('clear every enemy unit');
   expect(cityEntryWarning({ kind: 'Cataphract' }, true)).toBe("A shot can't take a city. Charge it to capture it.");
 });
 
@@ -435,16 +435,16 @@ describe('wallsLine', () => {
   it('shows both numbers when Siege would help, and names the missing tech when it only half helps', () => {
     expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 1, 18)).toEqual({ text: 'Walls I take this hit at half damage: 18 damage, or 36 with Siege.', tone: 'plain' });
     expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 0, 18)!.text).toBe('Walls I take this hit at half damage.');
-    expect(wallsLine(f({ tier: 2, covered: 1, percent: 75 }), 'Athens', 'Spearman', 1, 27)).toEqual({ text: "Walls II: Siege covers up to level I, so 75% damage to Athens's Walls. Machinery covers level II.", tone: 'plain' });
+    expect(wallsLine(f({ tier: 2, covered: 1, percent: 75 }), 'Athens', 'Spearman', 1, 27)).toEqual({ text: "Walls II: Siege does full damage only up to level I, so 75% damage to Athens's Walls. Machinery reaches level II.", tone: 'plain' });
     expect(wallsLine(f({ tier: 1, covered: 1, percent: 100 }), 'Athens', 'Spearman', 1, 36)!.tone).toBe('good');
     // Covered, the line says what is ignored; the red City fire row says the city still fires. Never "no Walls penalty" beside a red "Walls: ... fires first".
-    expect(wallsLine(f({ tier: 1, covered: 1, percent: 100 }), 'Athens', 'Spearman', 1, 36)!.text).toBe("Walls I: Siege covers up to level I, so full damage to Athens's Walls.");
-    expect(wallsLine(f({ tier: 3, covered: 3, percent: 100 }), 'Athens', 'Spearman', 3, 36)!.text).toBe("Walls III: Siege covers up to level III, so full damage to Athens's Walls.");
+    expect(wallsLine(f({ tier: 1, covered: 1, percent: 100 }), 'Athens', 'Spearman', 1, 36)!.text).toBe("Walls I: Siege does full damage to Athens's Walls.");
+    expect(wallsLine(f({ tier: 3, covered: 3, percent: 100 }), 'Athens', 'Spearman', 3, 36)!.text).toBe("Walls III: Siege does full damage to Athens's Walls.");
   });
   it('an Industrial unit says its Siege is built in, in core\'s words (designer, 2026-10-28)', () => {
     const builtIn = { walls: { tier: 1, covered: 4, percent: 100, built_in: true } } as unknown as BattleForecast;
-    expect(wallsLine(builtIn, 'Athens', 'Rifleman', 0, 36)).toEqual({ text: "Walls I: built-in Siege covers up to level IV, so full damage to Athens's Walls.", tone: 'good' });
-    expect(BUILT_IN_SIEGE_NOTE).toBe('covers Walls through level IV in the Industrial era, one more level in each later era');
+    expect(wallsLine(builtIn, 'Athens', 'Rifleman', 0, 36)).toEqual({ text: "Walls I: built-in Siege does full damage to Athens's Walls.", tone: 'good' });
+    expect(BUILT_IN_SIEGE_NOTE).toBe('does full damage to Walls up to level IV in the Industrial era, one more level in each later era');
   });
 });
 

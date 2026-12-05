@@ -1,8 +1,7 @@
 // Drawing the combat plan (combatFx.ts) on the map canvas, in screen space, above the units and under the damage cues.
-// The look is the atlas's (legatum-art): engraved ink strokes for arrows and trails, sepia wash for dust, grey-blue ink
-// smoke (never pure white), vellum for a flash, and the one accent red only where a blow lands. No glow, no blur, no
-// neon: everything is a stroke, a filled shape or a pre-rendered wash sprite, so a late-game turn with dozens of fights
-// stays cheap. Zoomed out (the far tier) only the arcs and rings are drawn.
+// The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
+// Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
+// Zoomed out (the far tier) the combat playback keeps only its strongest marks.
 import { ARC, CAPTURE_MS, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
 import { ATLAS } from './style';
 import { airPlanImage } from '../unitArt';
@@ -17,52 +16,63 @@ const SPARK = ATLAS.tone.bad;
 const SIZE = 1.5;
 
 export type Wash = 'dust' | 'smoke' | 'soot';
-/** Each tone: the wash inside the cloud, and the ink of its engraved outline and shading. */
-const WASH: Record<Wash, { fill: string; ink: string }> = {
-  dust: { fill: 'rgb(226,208,172)', ink: 'rgb(118,90,58)' },
-  smoke: { fill: 'rgb(220,222,216)', ink: 'rgb(72,82,92)' },
-  soot: { fill: 'rgb(132,122,108)', ink: 'rgb(40,33,26)' },
+/** Light and shade pigments for each translucent wash. */
+const WASH: Record<Wash, { light: string; shade: string }> = {
+  dust: { light: '218,198,158', shade: '126,102,73' },
+  smoke: { light: '208,210,201', shade: '92,101,104' },
+  soot: { light: '148,139,122', shade: '56,50,43' },
 };
 const sprites = new Map<string, HTMLCanvasElement | null>();
 const SPRITE = 96;
 
-/**
- * An engraved cloud, as old maps draw smoke and dust: three or four round lobes with one ink outline around them all,
- * filled with a pale wash, and a few hatch strokes on the shaded side. Pre-rendered once per tone and variant.
- */
+function cachedSprite(key: string, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
+  const existing = sprites.get(key);
+  if (existing !== undefined) return existing;
+  let canvas: HTMLCanvasElement | null = null;
+  if (typeof document !== 'undefined') {
+    const candidate = document.createElement('canvas');
+    candidate.width = candidate.height = SPRITE;
+    const g = candidate.getContext('2d');
+    if (g) {
+      paint(g);
+      canvas = candidate;
+    }
+  }
+  sprites.set(key, canvas);
+  return canvas;
+}
+
+/** An elliptical dab with a broad feather and a slightly denser core. Only used to bake sprites. */
+function washDab(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rgb: string, alpha: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(rx, ry);
+  const gradient = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gradient.addColorStop(0, `rgba(${rgb},${alpha})`);
+  gradient.addColorStop(0.42, `rgba(${rgb},${alpha * 0.8})`);
+  gradient.addColorStop(0.76, `rgba(${rgb},${alpha * 0.28})`);
+  gradient.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gradient;
+  g.fillRect(-1, -1, 2, 2);
+  g.restore();
+}
+
+/** Broad pigment washes with smaller light and dark blooms breaking up the edges. */
 function puffSprite(tone: Wash, variant: number): HTMLCanvasElement | null {
-  const k = `${tone}${variant}`;
-  if (sprites.has(k)) return sprites.get(k)!;
-  let c: HTMLCanvasElement | null = null;
-  try {
-    c = document.createElement('canvas');
-    c.width = c.height = SPRITE;
-    const g = c.getContext('2d');
-    if (!g) throw new Error('no 2d');
-    const { fill, ink } = WASH[tone];
-    const m = SPRITE / 2;
-    const lobes: [number, number, number][] = [];
-    const n = 3 + (variant % 2);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + variant * 1.3;
-      lobes.push([m + Math.cos(a) * 13, m + Math.sin(a) * 10 + 3, 17 + ((i + variant) % 3) * 3]);
+  return cachedSprite(`${tone}${variant}`, (g) => {
+    const { light, shade } = WASH[tone];
+    washDab(g, 48, 51, 39, 30, shade, 0.78);
+    washDab(g, 43, 43, 33, 26, light, 0.54);
+    for (let i = 0; i < 11; i++) {
+      const angle = i * 2.4 + variant * 1.7;
+      const reach = 9 + rnd(variant, i * 3) * 15;
+      const x = 47 + Math.cos(angle) * reach;
+      const y = 48 + Math.sin(angle) * reach * 0.73;
+      const r = 9 + rnd(variant, i * 3 + 1) * 10;
+      const lit = x + y < 95;
+      washDab(g, x, y, r * 1.28, r, lit ? light : shade, 0.23 + rnd(variant, i * 3 + 2) * 0.25);
     }
-    lobes.push([m, m - 4, 21]);
-    const path = () => { g.beginPath(); for (const [x, y, r] of lobes) { g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2); } };
-    // Stroke every lobe thick, then fill them all on top: only the outer outline survives.
-    path(); g.strokeStyle = ink; g.lineWidth = 4; g.stroke();
-    path(); g.fillStyle = fill; g.fill();
-    // Shading: short curved hatches on the lower right, clipped to the cloud.
-    g.save(); path(); g.clip();
-    g.strokeStyle = ink; g.globalAlpha = 0.55; g.lineWidth = 1.6;
-    for (let i = 0; i < 5; i++) {
-      const y = m + 4 + i * 5;
-      g.beginPath(); g.moveTo(m - 4 + i * 3, y + 10); g.quadraticCurveTo(m + 14, y - 2, m + 34 - i * 2, y + 6); g.stroke();
-    }
-    g.restore();
-  } catch { c = null; }
-  sprites.set(k, c);
-  return c;
+  });
 }
 
 export interface FxView {
@@ -80,7 +90,8 @@ const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
 
 function puff(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, x: number, y: number, r: number, alpha: number) {
   if (alpha <= 0.01 || r <= 0.5) return;
-  const s = puffSprite(tone, Math.floor(rnd(seed, 99) * 3));
+  const variant = Math.floor(rnd(seed, 99) * 3);
+  const s = sprites.get(`${tone}${variant}`) ?? puffSprite(tone, variant);
   if (!s) return;
   ctx.globalAlpha = Math.min(1, alpha);
   ctx.drawImage(s, x - r, y - r, r * 2, r * 2);
@@ -485,56 +496,120 @@ export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t:
   ctx.restore();
 }
 
-const FLAME = 'rgb(176,98,46)';
+/** The asymmetric curves and soft color transitions are baked once, then animated by scaling and drifting. */
+function flameSprite(variant: number): HTMLCanvasElement | null {
+  return cachedSprite(`flame${variant}`, (g) => {
+    const lean = (variant - 1) * 12;
+    washDab(g, 48, 74, 41, 21, '154,65,34', 0.54);
+    washDab(g, 48, 71, 27, 23, '205,119,42', 0.63);
+    for (let i = 0; i < 3; i++) {
+      const x = 48 + (i - 1) * 14;
+      const peak = i === 1 ? 7 : 25 + 4 * ((variant + i) % 3);
+      const width = i === 1 ? 13 : 9;
+      const drift = lean + (i - 1) * 7;
+      const gradient = g.createLinearGradient(0, peak, 0, 83);
+      gradient.addColorStop(0, 'rgba(141,54,34,0)');
+      gradient.addColorStop(0.33, 'rgba(159,63,31,0.69)');
+      gradient.addColorStop(0.67, 'rgba(216,132,43,0.94)');
+      gradient.addColorStop(0.84, 'rgba(248,199,105,0.95)');
+      gradient.addColorStop(1, 'rgba(176,79,30,0)');
+      g.beginPath();
+      g.moveTo(x - width, 66);
+      g.bezierCurveTo(x - width * 1.5, 46, x + drift + 12, peak + 20, x + drift, peak);
+      g.bezierCurveTo(x + drift + 17, peak + 17, x + width * 0.6, 47, x + width, 63);
+      g.bezierCurveTo(x + width * 1.3, 82, x - width * 0.4, 89, x - width, 66);
+      g.fillStyle = gradient;
+      g.fill();
+    }
+    washDab(g, 48, 66, 8, 16, '249,205,118', 0.77);
+  });
+}
 
-/**
- * A damaged city burns for the whole turn, not only while the blows land: engraved smoke columns that rise and drift,
- * fires at their feet once it is badly hurt, and at 0 HP a breach (rubble spilled from the wall and a heavier pall).
- * `damage` is 0..1 (1 = 0 HP). A pure function of the clock, so a still frame never looks dead.
- */
-/**
- * Everything drawSiegeAmbient can paint for a city at `at` (CSS px), with room to spare: rubble below and
- * left of the centre, puffs rising up to about 1.9 hexes and drifting right with the wind as they swell.
- */
+function stoneSprite(variant: number): HTMLCanvasElement | null {
+  return cachedSprite(`stone${variant}`, (g) => {
+    const crown = 23 + variant * 8;
+    const edge = 62 + variant * 5;
+    washDab(g, 49, 69, 42, 19, '59,44,33', 0.66);
+    g.beginPath();
+    g.moveTo(10, 57);
+    g.lineTo(23, crown + 7);
+    g.lineTo(48, crown);
+    g.lineTo(edge, 27);
+    g.lineTo(86, 52);
+    g.lineTo(73, 72);
+    g.lineTo(32, 78);
+    g.closePath();
+    const stone = g.createLinearGradient(25, 27, 72, 74);
+    stone.addColorStop(0, '#bdab88');
+    stone.addColorStop(0.55, '#99896f');
+    stone.addColorStop(1, '#625747');
+    g.fillStyle = stone;
+    g.fill();
+    g.save();
+    g.clip();
+    g.beginPath();
+    g.moveTo(10, 57);
+    g.lineTo(34, 60);
+    g.lineTo(edge - 7, 46);
+    g.lineTo(86, 52);
+    g.lineTo(73, 76);
+    g.lineTo(32, 81);
+    g.closePath();
+    g.fillStyle = 'rgba(73,59,45,0.49)';
+    g.fill();
+    for (let i = 0; i < 14; i++) {
+      const x = 14 + rnd(variant, i * 2) * 66;
+      const y = 27 + rnd(variant, i * 2 + 1) * 49;
+      washDab(g, x, y, 7, 4, i % 2 ? '189,172,134' : '72,62,47', 0.31);
+    }
+    g.restore();
+  });
+}
+
+/** Room for rubble below the centre and for the rising smoke to swell and drift right. */
 export function siegeAmbientBox(at: Pt, hp: number): { x: number; y: number; w: number; h: number } {
   return { x: at.x - hp * 1.2, y: at.y - hp * 2.8, w: hp * 3.2, h: hp * 3.7 };
 }
 
 export function drawSiegeAmbient(ctx: CanvasRenderingContext2D, at: Pt, damage: number, seed: number, t: number, hp: number) {
   if (damage <= 0) return;
-  const p = at;
   const breached = damage >= 1;
   const columns = 1 + (damage > 0.5 ? 1 : 0) + (breached ? 1 : 0);
   ctx.save();
   if (breached) {
-    // The breach: rubble spilled out of the wall on its front, under the smoke.
-    ctx.fillStyle = INK2; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.95;
     for (let i = 0; i < 9; i++) {
-      const a = Math.PI * (0.55 + 0.5 * rnd(seed, i + 300)), d = hp * (0.42 + 0.22 * rnd(seed, i + 310));
-      const r = hp * (0.035 + 0.035 * rnd(seed, i + 320));
-      ctx.globalAlpha = 0.95;
-      ctx.beginPath(); ctx.ellipse(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d * 0.55 + hp * 0.15, r * 1.3, r, rnd(seed, i + 330) * 3, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      const angle = Math.PI * (0.55 + 0.5 * rnd(seed, i + 300));
+      const distance = hp * (0.42 + 0.22 * rnd(seed, i + 310));
+      const r = hp * (0.055 + 0.04 * rnd(seed, i + 320));
+      const x = at.x + Math.cos(angle) * distance;
+      const y = at.y + Math.sin(angle) * distance * 0.55 + hp * 0.15;
+      const sprite = stoneSprite(Math.floor(rnd(seed, i + 330) * 3));
+      if (sprite) ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
     }
   }
   for (let c = 0; c < columns; c++) {
     const ox = (rnd(seed, c * 7 + 1) - 0.5) * hp * 0.8, oy = (rnd(seed, c * 7 + 2) - 0.3) * hp * 0.35;
-    const bx = p.x + ox, by = p.y + oy;
+    const bx = at.x + ox, by = at.y + oy;
     if (damage > 0.35) {
-      // Fire: three flame tongues, flickering, ochre with the accent red at the heart.
+      const phase = t / 95 + c * 2.3;
+      const width = hp * (0.47 + 0.04 * Math.sin(phase * 0.8));
+      const height = hp * (0.42 + 0.07 * Math.sin(phase) + 0.03 * Math.sin(phase * 2.5));
+      const x = bx + hp * 0.025 * Math.sin(phase * 0.7);
+      const sprite = flameSprite(Math.floor(rnd(seed, c + 250) * 3));
+      ctx.globalAlpha = 0.79 + damage * 0.18;
+      if (sprite) ctx.drawImage(sprite, x - width / 2, by - height * 0.78, width, height);
+      // Three small embers ride the same breeze as the smoke, fading as they rise.
+      ctx.fillStyle = '#d5a15b';
       for (let i = 0; i < 3; i++) {
-        const fx = bx + (i - 1) * hp * 0.07, flick = 0.75 + 0.25 * Math.sin(t / 85 + i * 2.1 + c) + 0.1 * Math.sin(t / 37 + i);
-        const fh = hp * (0.22 + 0.08 * (i === 1 ? 1 : 0)) * flick * (0.7 + 0.3 * damage), fw = hp * 0.07;
-        for (const [color, scale] of [[FLAME, 1], [RED, 0.55]] as const) {
-          ctx.globalAlpha = color === RED ? 0.9 : 0.85;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.moveTo(fx - fw * scale, by);
-          ctx.quadraticCurveTo(fx - fw * scale * 0.9, by - fh * scale * 0.55, fx + Math.sin(t / 120 + i) * fw * 0.4, by - fh * scale);
-          ctx.quadraticCurveTo(fx + fw * scale * 0.9, by - fh * scale * 0.55, fx + fw * scale, by);
-          ctx.closePath(); ctx.fill();
-        }
-        ctx.globalAlpha = 0.8; ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.stroke();
+        const age = (t / (580 + i * 170) + rnd(seed, c * 3 + i + 210)) % 1;
+        const emberX = bx + hp * (age * 0.23 + (i - 1) * 0.053);
+        const emberY = by - hp * (0.18 + age * 0.44);
+        const r = hp * (0.019 - age * 0.009);
+        ctx.globalAlpha = Math.sin(Math.PI * age) * 0.76;
+        ctx.beginPath();
+        ctx.arc(emberX, emberY, r, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
     // Smoke: puffs born in turn at the column's foot, rising, swelling and drifting with the wind.
