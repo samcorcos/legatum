@@ -86,6 +86,44 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
   return Math.min(lift, hexPx * 0.8);
 }
 
+/** Zoomed-in city banner opacity when a unit on another tile overlaps behind it. */
+export const BANNER_OVERLAP_ALPHA = 0.42;
+/** Stronger fade when the player hovers or selects a unit behind the banner. */
+export const BANNER_FOCUS_ALPHA = 0.18;
+
+export interface DrawnUnitBox { id: number; pos: Hex; rect: Rect }
+
+/**
+ * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
+ * A unit on the city's own tile sits below the banner and does not fade it; hovering or
+ * selecting an overlapped unit fades the banner further so the unit reads clearly.
+ */
+export function bannerUnitOverlapAlpha(
+  cover: Rect,
+  cityPos: Hex,
+  citySelected: boolean,
+  units: readonly DrawnUnitBox[],
+  hover: Hex | null,
+  selectedUnit: number | null,
+): number {
+  let overlapped = false;
+  let focused = false;
+  for (const u of units) {
+    if (u.pos.q === cityPos.q && u.pos.r === cityPos.r) continue;
+    const r = u.rect;
+    if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
+    overlapped = true;
+    if (u.id === selectedUnit || (hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
+      focused = true;
+      break;
+    }
+  }
+  if (!overlapped) return 1;
+  if (focused) return BANNER_FOCUS_ALPHA;
+  if (citySelected) return 1;
+  return BANNER_OVERLAP_ALPHA;
+}
+
 export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, owner: number): boolean {
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
@@ -1078,6 +1116,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const tw = far ? PIP_HALF : tokenHalf(hexPx);
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
+  const drawnUnits: DrawnUnitBox[] = [];
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   let order: UnitView[];
@@ -1154,6 +1193,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
+    drawnUnits.push({ id: u.id, pos: u.pos, rect: { x: x - tw, y: y - tw * 1.15, w: tw * 2, h: tw * 2.45 } });
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
@@ -1199,10 +1239,16 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
-      const drawAlpha = alpha * (motion?.alpha ?? 1);
+      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit);
+      const drawAlpha = alpha * (motion?.alpha ?? 1) * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
-      if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
+      const needsSave = (motion && motion.sx !== 1) || overlapAlpha < 1;
+      if (needsSave) {
+        ctx.save();
+        if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
+      }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
+      if (overlapAlpha < 1) ctx.globalAlpha = overlapAlpha;
       if (level) {
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
@@ -1229,7 +1275,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           }
         }
       }
-      if (motion && motion.sx !== 1) ctx.restore();
+      if (needsSave) ctx.restore();
     }
   }
   for (const m of lockMarks) drawLockMark(ctx, look, m.x, m.y, m.w);
