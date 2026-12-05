@@ -73,6 +73,12 @@
       "sha256": "efd09ea573b6e3d8c30fb1e5c9acf53c11b6fada96d09566c700f11e71d58383",
       "bytes": 805688,
       "durationSeconds": 8.043
+    },
+    "barbarian-raid": {
+      "url": "https://cinematics.playlegatum.com/barbarian-raid/c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd.mp4",
+      "sha256": "c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd",
+      "bytes": 6772252,
+      "durationSeconds": 10.027
     }
   }
 }
