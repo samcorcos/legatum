@@ -20,6 +20,7 @@ import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type E
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
+import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { settleResearch } from './researchSettled';
 import { effectiveResearchQueue } from '../orders';
@@ -238,6 +239,7 @@ export function MomentLane() {
     <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">
       {card?.unlock && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
       {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
+      {card?.vp && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MeetingTakeover moment={card} dismiss={dismiss} />}
       {card && !heldMoment(card) && <article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''}`} data-tier={card.tier} aria-label={card.title} onClick={(e) => { if (!(e.target as Element).closest('button')) dismiss(); }}>
@@ -275,7 +277,7 @@ export function MomentLane() {
         </footer>
       </article>}
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? `${active.title}. ${active.effect}` : ''}</span>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `Victory point. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;
 }

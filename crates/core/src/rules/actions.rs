@@ -300,6 +300,17 @@ fn action_key(action: &Action) -> (std::mem::Discriminant<Action>, Option<UnitId
     (std::mem::discriminant(action), unit)
 }
 
+/// The refusal for a second order with the same `action_key`. Every Pay order shares one key,
+/// so an empire pays at most one Age card a turn.
+fn duplicate_reason(action: &Action) -> &'static str {
+    match action {
+        Action::PayAgeCard { .. } => ONE_AGE_CARD_A_TURN,
+        _ => "That action is already ordered this turn",
+    }
+}
+
+const ONE_AGE_CARD_A_TURN: &str = "Only one Age card can be paid in a turn";
+
 /// Validate every `Order::Action` in a player's list; each sees the effects of none of the others
 /// (they are independent: one rite per faction and a choice that spends a pending grant), except
 /// that retirements beyond what completes the goal are refused.
@@ -315,7 +326,7 @@ pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -
         if !seen.insert(action_key(action)) {
             errors.push(OrderError {
                 index,
-                message: "That action is already ordered this turn".into(),
+                message: duplicate_reason(action).into(),
             });
             continue;
         }
@@ -367,7 +378,7 @@ pub fn apply_actions(
         } else {
             events.push(Event::OrderFailed {
                 player,
-                reason: "That action is already ordered this turn".into(),
+                reason: duplicate_reason(action).into(),
             });
         }
     }
@@ -390,7 +401,7 @@ pub fn apply_actions(
                 if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
                     events.push(Event::OrderFailed {
                         player,
-                        reason: "Only one Age card can be paid in a turn".into(),
+                        reason: ONE_AGE_CARD_A_TURN.into(),
                     });
                 } else {
                     crate::objectives::pay(state, player, *era, units, events);

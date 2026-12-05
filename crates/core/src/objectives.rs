@@ -1,5 +1,4 @@
-//! World Ages: one public card per Age (owner, 2026-11-22: "world ages and then we'll iterate on
-//! world ages from there"; the three-objectives-per-era system is gone).
+//! World Ages: one public card per Age.
 //!
 //! When the first empire reaches a new era, a new Age begins for the whole world and one card,
 //! drawn at random from the Age's pool (`age_pool`), is revealed to everyone. A card is a price:
@@ -61,64 +60,7 @@ fn is_zero_u16(n: &u16) -> bool {
     *n == 0
 }
 
-/// What an empire holds now for Build and Expand cards.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Levels {
-    pub cities: u16,
-    pub population: u32,
-    pub tiles: u32,
-    /// Cities holding each building (or a later step of its family), by kind; zero counts omitted.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub buildings: Vec<(BuildingKind, u16)>,
-}
-
-impl Levels {
-    /// What empire `p` holds now.
-    pub fn of(state: &GameState, p: PlayerId) -> Levels {
-        Levels {
-            cities: Self::cities_now(state, p),
-            population: Self::population_now(state, p),
-            tiles: Self::tiles_now(state, p),
-            buildings: BuildingKind::ALL
-                .iter()
-                .filter_map(|b| {
-                    let n = Self::building_now(state, p, *b);
-                    (n > 0).then_some((*b, n))
-                })
-                .collect(),
-        }
-    }
-
-    fn cities_now(state: &GameState, p: PlayerId) -> u16 {
-        state.cities_of(p).count() as u16
-    }
-
-    fn population_now(state: &GameState, p: PlayerId) -> u32 {
-        state.cities_of(p).map(|c| c.population.max(0) as u32).sum()
-    }
-
-    fn tiles_now(state: &GameState, p: PlayerId) -> u32 {
-        state
-            .map
-            .tiles
-            .iter()
-            .filter(|t| t.owner == Some(p))
-            .count() as u32
-    }
-
-    fn building_now(state: &GameState, p: PlayerId, building: BuildingKind) -> u16 {
-        // An idle Forge or Factory (no supply) doesn't count: it produces nothing.
-        state
-            .cities_of(p)
-            .filter(|c| {
-                data::has_building(&c.buildings, building)
-                    && crate::resources::idle_tier(state.player(p), c.id, building).is_none()
-            })
-            .count() as u16
-    }
-}
-
-/// An Age an empire has entered. Fight deeds count from its entry; holdings use current totals.
+/// An Age an empire has entered. Captures count from its entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EraRecord {
     pub entered: u32,
@@ -151,7 +93,7 @@ impl Family {
     }
 }
 
-/// One World Age card. Five are prices an empire chooses to pay (`Action::PayAgeCard`); two are
+/// One World Age card. Six are prices an empire chooses to pay (`Action::PayAgeCard`); two are
 /// captures. What a card asks for depends on the Age that revealed it (`card_vp`: 1 VP or 2 VP)
 /// and on the Age in which it is paid (`Objective::price`), so the kinds carry no numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -506,12 +448,19 @@ pub fn gates_reason(g: Gates) -> String {
     format!("The gates stand open until turn {}.", g.until + 1)
 }
 
-/// Units of empire `p` that use one of `resources` now (a Levy would leave them unsupplied).
+/// Units of empire `p` that a Levy on `resources` would leave unsupplied: those that use one of
+/// the resources the empire has supply of now. A unit whose resource the empire has no deposit
+/// of is unsupplied already and gives nothing up.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
+    let held: Vec<Resource> = resources
+        .iter()
+        .copied()
+        .filter(|r| supply_before_levy(state, p, *r) > 0)
+        .collect();
     crate::resources::current_users(state, p)
         .into_iter()
         .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { .. }) && resources.contains(r)
+            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
         })
         .count() as u32
 }
@@ -876,6 +825,14 @@ pub fn finish_treatise(state: &mut GameState, p: PlayerId, events: &mut Vec<Even
     if t.paid < t.price {
         return;
     }
+    // One Age per empire per turn: a Treatise filled on a turn the empire already scored an
+    // Age waits for the next turn's research (nothing paid is lost).
+    if events
+        .iter()
+        .any(|e| matches!(e, Event::EraObjectiveScored { player, .. } if *player == p))
+    {
+        return;
+    }
     let player = state.player_mut(p);
     player.treatise = None;
     player.science_stored =
@@ -938,8 +895,7 @@ impl CaptureVpSnapshot {
     }
 }
 
-/// The Humble the mighty test on each living team's VP (rules 53, owner 2026-11-22: "Leader's
-/// card counts top rival"). A capture from `victim`'s team counts when that team is strictly
+/// The Humble the mighty test on each living team's VP (rules 53). A capture from `victim`'s team counts when that team is strictly
 /// ahead of `taker`'s team, or when no rival team is ahead of `taker`'s team and `victim`'s team
 /// has the highest VP among its rivals (every team tied for that highest counts). So the leader,
 /// or teams tied for the lead, can still score the card. The AI values the card with this too.
@@ -1118,7 +1074,22 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
             }
         }
     }
-    // A Levy ends at the end of its last turn.
+    let closed: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| p.gates.is_some_and(|g| turn >= g.until))
+        .map(|p| p.id)
+        .collect();
+    for p in closed {
+        state.player_mut(p).gates = None;
+        events.push(Event::GatesClosed { player: p });
+    }
+}
+
+/// Lift every Levy whose last turn this is. Runs before the turn's supply count
+/// (`resources::update_supply`), so supply and the units' records return together and the
+/// units fight unsupplied for exactly `LEVY_TURNS` turns.
+pub fn lift_levies(state: &mut GameState, events: &mut Vec<Event>) {
     let turn = state.turn;
     let ended: Vec<PlayerId> = state
         .players
@@ -1129,16 +1100,6 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
     for p in ended {
         state.player_mut(p).levy = None;
         events.push(Event::LevyEnded { player: p });
-    }
-    let closed: Vec<PlayerId> = state
-        .players
-        .iter()
-        .filter(|p| p.gates.is_some_and(|g| turn >= g.until))
-        .map(|p| p.id)
-        .collect();
-    for p in closed {
-        state.player_mut(p).gates = None;
-        events.push(Event::GatesClosed { player: p });
     }
 }
 

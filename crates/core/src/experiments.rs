@@ -338,9 +338,8 @@ pub struct RuleExperiments {
     /// Overrides the solo VP target (`solo_vp_target`); a team's target is this times its members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vp_target: Option<u8>,
-    /// World Age count-card thresholds (Patrons, Prosperity, Frontier), in percent of the counts in
-    /// `objectives::age_pool` (default `DEFAULT_OBJECTIVE_SCALE`; 100 restores the counts as
-    /// written). Applied after the lobby-size scaling.
+    /// World Age posted prices (a Tribute's Gold, a Treatise's Science), in percent of the
+    /// written prices (`objectives::Objective::price`; default `DEFAULT_OBJECTIVE_SCALE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub objective_scale: Option<u16>,
     /// The Nile: Egypt's Food in percent of normal (default `EGYPT_NILE_FOOD_PERCENT`).
@@ -373,8 +372,8 @@ pub const POWER_WINDOW_TURNS: u8 = 50;
 /// percent of every income (user, 2026-10-17: proportional to how far ahead each empire is; the mean
 /// since 2026-10-18). Zero disables the rule; positive values have no maximum.
 pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
-/// World Age count cards use the counts written in `objectives::age_pool`, so 100 percent.
-/// `objective-scale` can vary the counts in VP pacing batches.
+/// World Age Gold and Science prices are the ones written in `objectives`, so 100 percent.
+/// `objective-scale` can vary them in VP pacing batches.
 pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
 
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
@@ -520,7 +519,7 @@ impl RuleExperiments {
         )
     }
 
-    /// World Age count-card thresholds in percent of the written counts.
+    /// World Age Gold and Science prices in percent of the written prices.
     pub fn objective_scale_percent(self) -> u16 {
         self.objective_scale.unwrap_or(DEFAULT_OBJECTIVE_SCALE)
     }

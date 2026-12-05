@@ -2250,13 +2250,20 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         .collect();
     for (id, science, target) in plans {
         let player = state.player_mut(id);
-        if crate::eras::all_researched(&player.techs) {
+        // A Treatise takes the turn's Science before research does (`objectives::Treatise`),
+        // with anything that reached the bank meanwhile (a ruin's Science, say). It runs for an
+        // empire with nothing left to research too, so the card can always be finished.
+        if let Some(t) = player.treatise.as_mut() {
+            let banked = player.science_stored.max(0);
+            player.science_stored -= banked;
+            t.paid = t
+                .paid
+                .saturating_add(science.max(0) as u32)
+                .saturating_add(banked as u32);
+            crate::objectives::finish_treatise(state, id, events);
             continue;
         }
-        // A Treatise takes the turn's Science before research does (`objectives::Treatise`).
-        if let Some(t) = player.treatise.as_mut() {
-            t.paid = t.paid.saturating_add(science.max(0) as u32);
-            crate::objectives::finish_treatise(state, id, events);
+        if crate::eras::all_researched(&player.techs) {
             continue;
         }
         player.science_stored = crate::validation::add_stored(player.science_stored, science);

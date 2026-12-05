@@ -267,6 +267,7 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
       const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
       if (continuing) facts.push({ tone: 'neutral', text: continuing });
     }
+    if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
     if (a.kind === 'cityLost') facts.push({ tone: 'neutral', text: 'Retake it to restore its yields and territory.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
     if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });

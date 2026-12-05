@@ -442,9 +442,11 @@ describe('feature discovery', () => {
       objectives: [{
         slot: 0,
         family: 'Fight' as const,
+        name: 'Breach',
+        vp: 1,
         text: 'Breach: capture a city with Walls, or one whose Walls your team broke during this war',
         target: 1,
-        objective: { kind: 'Breach' },
+        objective: { kind: 'Breach' as const },
       }],
       entered_by: [view.me],
       scored_by: [] as { player: number; slot: number; turn: number }[],

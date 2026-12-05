@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 99 (2026-12-05).** World Age cards are prices paid by an order (#915; `victory-and-scoring.md`). Eight kinds, none twice in a game: Tribute, Treatise, Triumph, Levy, Emigration, Open Gates (paid with `Action::PayAgeCard { era, units }`, at most one a turn, at the price of the Age in which they are paid) and the captures Breach and Humble the mighty (still scored at turn end). The cards of Ages 6–9 are worth 2 VP (`objectives::card_vp`). The holding cards (Dominion, Patrons, Prosperity, Frontier) and the Veterans card are removed. Save shape: `Player::treatise`, `Player::levy`, `Player::gates` (each omitted when `None`, so an older state parses unchanged); `Event::EraObjectiveScored` gains `vp` (default 1) and `how` (default empty); new public events `TreatiseBegun`, `LevyEnded`, `GatesClosed`; `ObjectiveView` gains `name`, `vp`, `price`, `next_price`; `ObjectiveProgress` gains `blocker`, `veterans`, `cities`, `units_hit`; `PlayerPublic` gains `levy`, `gates`, `treatise`. An older state read by the analysis upgrade (`legatum_wasm::json::upgrade_from_49`) keeps its scored Ages (an Age of the Machine Age or later now counts 2 VP) and draws every Age's card again from the new kinds.
+
 **Rules 97 (2026-12-05).** The coalition pact (#891, `diplomacy.md`): `Order::Coalition`, `Event::Coalition`, `DiplomacyState::pact` (omitted when `None`, so saves without a pact keep their shape and hash) and `DiplomacyView::pact`. Hard AI pledges (gene `coalition_pact`), so games diverge from 96 once a leader leads by 3 VP.
 
 

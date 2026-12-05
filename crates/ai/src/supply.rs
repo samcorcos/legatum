@@ -9,24 +9,67 @@ use legatum_core::{
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-/// The view with supply-blocked production options removed from own cities, so no brain
-/// chooses a Pikeman it has no Iron for. Borrowed unchanged when nothing is blocked.
+/// The view with production options that have no supply removed from own cities (blocked
+/// by core, or needing a resource our own Levy holds), so no brain chooses a Pikeman it has no
+/// Iron for, and with public Open Gates applied to remembered cities (`gates_known_open`).
+/// Borrowed unchanged when none of this applies.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
+    let held = levied(view);
+    let unsupplied = |o: &legatum_core::view::ProductionOption| {
+        o.resource_blocker.is_some()
+            || resources::item_need(o.item).is_some_and(|r| held.contains(&r))
+    };
     let blocked = view
         .cities
         .iter()
         .filter_map(|c| c.detail.as_ref())
-        .any(|d| d.options.iter().any(|o| o.resource_blocker.is_some()));
-    if !blocked {
+        .any(|d| d.options.iter().any(unsupplied));
+    let stale_walls = view.cities.iter().any(|c| gates_known_open(view, c));
+    if !blocked && !stale_walls {
         return Cow::Borrowed(view);
     }
     let mut view = view.clone();
-    for city in &mut view.cities {
-        if let Some(d) = city.detail.as_mut() {
-            d.options.retain(|o| o.resource_blocker.is_none());
+    for i in 0..view.cities.len() {
+        if gates_known_open(&view, &view.cities[i]) {
+            let city = &mut view.cities[i];
+            city.walls = false;
+            city.walls_level = 0;
+            city.walls_hp = 0;
+            city.walls_max_hp = 0;
+            city.walls_building = false;
+        }
+        if let Some(d) = view.cities[i].detail.as_mut() {
+            d.options.retain(|o| !unsupplied(o));
         }
     }
     Cow::Owned(view)
+}
+
+/// The resources our own Levy holds (`PlayerPublic::levy`): they supply nothing until it
+/// ends, so nothing new that needs one is built, bought or upgraded into.
+fn levied(view: &PlayerView) -> Vec<Resource> {
+    view.players
+        .iter()
+        .find(|p| p.id == view.me)
+        .and_then(|p| p.levy.as_ref())
+        .map(|l| l.resources.clone())
+        .unwrap_or_default()
+}
+
+/// A city remembered with Walls whose owner has since paid Open Gates: the payment is public
+/// (`PlayerPublic::gates`), so its capital (every city for a 2 VP card) is known to have no
+/// Walls and to build none until the gates close, even where our last sight of it is older. A
+/// city in sight already shows this; the Walls of Constantinople follow their own rule and
+/// are left as seen.
+fn gates_known_open(view: &PlayerView, city: &CityView) -> bool {
+    (city.walls || city.walls_building)
+        && !city.constantinople_walls
+        && view
+            .players
+            .iter()
+            .find(|p| p.id == city.owner)
+            .and_then(|p| p.gates)
+            .is_some_and(|g| view.turn <= g.until && (g.all || city.is_capital))
 }
 
 fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
@@ -89,9 +132,20 @@ pub(crate) fn power(u: &UnitView) -> i32 {
         / data::UNIT_HP
 }
 
-/// Spare supply per resource, as the view shows it.
+/// Spare supply per resource, as the view shows it; none of a resource our Levy holds.
 pub(crate) fn spare(view: &PlayerView) -> BTreeMap<Resource, i32> {
-    view.supply.iter().map(|s| (s.resource, s.spare)).collect()
+    let held = levied(view);
+    view.supply
+        .iter()
+        .map(|s| {
+            let spare = if held.contains(&s.resource) {
+                s.spare.min(0)
+            } else {
+                s.spare
+            };
+            (s.resource, spare)
+        })
+        .collect()
 }
 
 /// The supply an aircraft's upgrade newly takes: the resource of the form it becomes (the newest
@@ -278,6 +332,66 @@ mod tests {
         );
         view.supply[0].spare = 0;
         assert!(within_budget(&view, vec![siege]).is_empty());
+    }
+
+    /// Our own Levy on Iron: whatever spare the view shows, nothing new takes Iron, and no
+    /// city is offered an item that needs it.
+    #[test]
+    fn a_levy_in_force_leaves_no_spare_of_its_resources() {
+        let mut view = ViewBuilder::new(20, 20)
+            .known_techs(&[legatum_core::TechId::IronWorking])
+            .city(1, ME, off(4, 4), 3)
+            .unit(1, ME, UnitKind::Spearman, off(4, 4))
+            .build();
+        view.supply.push(resources::SupplyView {
+            resource: Resource::Iron,
+            revealed_by: None,
+            revealed: true,
+            supplied: Breakdown {
+                total: 3,
+                parts: vec![],
+            },
+            deposits: vec![],
+            used: Breakdown {
+                total: 1,
+                parts: vec![],
+            },
+            idle: vec![],
+            held: vec![],
+            spare: 2,
+        });
+        view.units[0].siege_offer = Some(SiegeOffer {
+            price: Breakdown {
+                total: 160,
+                parts: vec![],
+            },
+            blocker: None,
+            waits_for_gold: false,
+        });
+        let needs_iron = |v: &PlayerView| {
+            v.cities[0]
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .filter(|o| resources::item_need(o.item) == Some(Resource::Iron))
+                .count()
+        };
+        let siege = Order::UpgradeSiege { unit: UnitId(1) };
+        assert_eq!(resources::siege_need(), Some(Resource::Iron));
+        assert!(needs_iron(&view) > 0, "the fixture offers an Iron unit");
+        assert_eq!(
+            within_budget(&view, vec![siege.clone()]),
+            vec![siege.clone()]
+        );
+        let me = view.players.iter().position(|p| p.id == ME).unwrap();
+        view.players[me].levy = Some(legatum_core::objectives::Levy {
+            until: 50,
+            resources: vec![Resource::Iron],
+        });
+        assert!(within_budget(&view, vec![siege]).is_empty());
+        assert_eq!(needs_iron(&affordable(&view)), 0);
     }
 
     #[test]

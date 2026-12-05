@@ -654,6 +654,12 @@ impl ViewSupply {
                 (res_imp && !t.pillaged) || centre,
             );
         }
+        // A Levy in force: the deposits are there and supply nothing (`supplied`).
+        if let Some(levy) = &p.levy {
+            for r in &levy.resources {
+                supplied_counts[*r as usize] = 0;
+            }
+        }
         // Single pass over cities for building in_use and producing reservations.
         for city in state.cities_of(player) {
             for tier in SUPPLY_TIERS {
@@ -1312,6 +1318,15 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                         ),
                     );
                 }
+            }
+            // A Levy in force gives all of it up (`supplied`): the line says so and until when.
+            if let Some(levy) = player.levy.as_ref().filter(|_| levied(state, p, resource))
+                && supplied.total > 0
+            {
+                supplied.add(
+                    format!("Given up for the Levy until turn {}", levy.until + 1),
+                    -supplied.total,
+                );
             }
             let mut used = Breakdown::default();
             let mut units: BTreeMap<String, i32> = BTreeMap::new();

@@ -128,8 +128,11 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
     defence, ranged and `power` of a visible unit) subtract it for units the view shows as `unsupplied`
     (`crates/ai/src/supply.rs::attack_total` and friends, 2026-10-21); the frozen proxy brains and the app's
     `aftermath.ts`, `siege.ts` and `unitEra.ts` don't.
-  - **An idle building doesn't count toward a Patrons card** (2026-10-21, `objectives::Objective::progress`):
-    "a Forge in N cities" counts a city only while its Forge tier isn't idle (`resources::idle_tier`).
+  - **A Levy takes all supply of a resource** (rules 99, the Levy World Age card, `victory-and-scoring.md`):
+    while `Player::levy` lists a resource, `resources::supplied` is 0 for it (`resources::levied`;
+    `supplied_ignoring_levy` is what the deposits would give), so every user of it goes idle at the next
+    `update_supply`. `objectives::lift_levies` runs just before `update_supply` on the Levy's last turn, so
+    supply and the users' records return together after 30 turns.
 - **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
   `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used}` whenever
   the idle count changes (idle 0: covered again).

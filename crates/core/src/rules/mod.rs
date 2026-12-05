@@ -501,6 +501,7 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks(&mut s);
     crate::resources::announce(&resource_sources, &s, &mut events);
+    crate::objectives::lift_levies(&mut s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);
