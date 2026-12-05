@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IMPROVEMENT_GROUND_KINDS } from './groundTerrain';
-import { improvementGroundCode, improvementGroundLook, TerrainCache } from './terrain';
+import { FIELD_EDGE_FEATHER, improvementGroundCode, improvementGroundLook, TerrainCache } from './terrain';
 import type { TileView } from '../types';
 
 function tile(overrides: Partial<TileView> = {}): TileView {
@@ -25,6 +25,16 @@ describe('TerrainCache painted improvement ground', () => {
     expect(farm.alpha).toBeGreaterThan(pasture.alpha);
     expect(farm.inner).toBeGreaterThan(pasture.inner);
     expect(farm.reach).toBeGreaterThanOrEqual(pasture.reach);
+  });
+
+  it('stops farm fields at the edge of non-farm neighbours, feathered across the shared edge', () => {
+    expect(improvementGroundLook('farm').edge).toBe(true);
+    expect(improvementGroundLook('pasture').edge).toBe(false);
+    const radii = FIELD_EDGE_FEATHER.map(([r]) => r);
+    expect(radii).toEqual([...radii].sort((a, b) => b - a));
+    expect(radii[0]).toBeGreaterThan(1);
+    // Deep inside the neighbour the spill is erased completely.
+    expect(FIELD_EDGE_FEATHER.at(-1)![1]).toBe(1);
   });
 
   it('classifies explored standing improvements into distinct ground codes and ignores pillaged/unexplored tiles', () => {

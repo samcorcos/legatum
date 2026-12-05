@@ -275,11 +275,14 @@ const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
  * that still feathers into the open land and merges across neighbouring farm hexes.
  * Pastures keep their disc and the quieter ground beneath it.
  */
-export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number } {
+export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
-    ? { reach: 1.15, inner: 0.56, mid: 0.58, alpha: 0.86 }
-    : { reach: 1.2, inner: 0.68, mid: 0.8, alpha: 0.96 };
+    ? { reach: 1.15, inner: 0.56, mid: 0.58, alpha: 0.86, edge: false }
+    : { reach: 1.2, inner: 0.68, mid: 0.8, alpha: 0.96, edge: true };
 }
+
+/** Stepped erase over a non-farm neighbour (hex radius fraction, alpha), outermost first: about half strength on the shared edge, gone by 0.94. */
+export const FIELD_EDGE_FEATHER: readonly [number, number][] = [[1.05, 0.25], [1.0, 0.35], [0.97, 0.45], [0.94, 1]];
 
 /** Compact per-tile improvement ground code baked into TerrainCache chunks (0 = none). */
 export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
@@ -1432,6 +1435,27 @@ export class TerrainCache {
             rg.beginPath();
             rg.arc(cx, cy, discR, 0, Math.PI * 2);
             rg.fill();
+          }
+          if (look.edge) {
+            // Fields run on across neighbouring farms but stop at the edge of any other tile, so each
+            // farmed hex can still be counted: erase the spill over non-farm neighbours, feathered
+            // by a few stepped hex outlines either side of the shared edge.
+            const cut = new Set<number>();
+            for (const i of tiles) {
+              if (this.impGround[i] !== code) continue;
+              for (let e = 0; e < 6; e++) {
+                const j = neighborIndex(i, e, this.w, this.h);
+                if (j >= 0 && this.impGround[j] !== code) cut.add(j);
+              }
+            }
+            rg.globalCompositeOperation = 'destination-out';
+            for (const [rad, alpha] of FIELD_EDGE_FEATHER) {
+              rg.globalAlpha = alpha;
+              rg.beginPath();
+              for (const j of cut) hexPath(rg, centerX(j, this.w), centerY(j, this.w), HEX_SIZE * rad);
+              rg.fill();
+            }
+            rg.globalAlpha = 1;
           }
           rg.globalCompositeOperation = 'destination-in';
           this.drawSoft(rg, this.soft!.groundExtent, x0, y0, cw);
