@@ -1,26 +1,73 @@
-// Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, never
-// over the selected unit, and inside the map. Tries right, left, below, above, in that order.
+// Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, and inside
+// the map. Among the places that fit, it takes the one that covers least, by weight: the selected unit,
+// then panels, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
+// a route shown the sides facing away from the unit are tried first, so the card never hides the line it
+// is forecasting; otherwise right, left, below, above, in that order.
 export type Box = { left: number; top: number; right: number; bottom: number };
+
+export interface CardObstacles {
+  /** The selected unit's tile. */
+  unit?: Box;
+  /** The route being previewed: where it starts (the unit) and the tiles it walks. */
+  route?: { from: { x: number; y: number }; tiles: Box[] };
+  /** Places the card may cover only when nothing else fits (the Victory race sidebar). */
+  soft?: Box[];
+}
+
+const UNIT = 1000, PANEL = 100, SOFT = 30, ROUTE = 10;
 
 export function placeCard(
   hex: { x: number; y: number; r: number },
   size: { width: number; height: number },
   area: Box,
   avoid: Box[] = [],
+  more: CardObstacles = {},
 ): { left: number; top: number } {
   const gap = 10;
   const clampY = (top: number) => Math.max(area.top + 8, Math.min(area.bottom - size.height - 8, top));
   const clampX = (left: number) => Math.max(area.left + 8, Math.min(area.right - size.width - 8, left));
   const hexBox = { left: hex.x - hex.r, right: hex.x + hex.r, top: hex.y - hex.r, bottom: hex.y + hex.r };
-  const candidates = [
-    { left: hex.x + hex.r + gap, top: clampY(hex.y - size.height / 2) },
-    { left: hex.x - hex.r - gap - size.width, top: clampY(hex.y - size.height / 2) },
-    { left: clampX(hex.x - size.width / 2), top: hex.y + hex.r + gap },
-    { left: clampX(hex.x - size.width / 2), top: hex.y - hex.r - gap - size.height },
+  const right = hex.x + hex.r + gap, left = hex.x - hex.r - gap - size.width;
+  const below = hex.y + hex.r + gap, above = hex.y - hex.r - gap - size.height;
+  const topmost = area.top + 8, lowest = area.bottom - size.height - 8;
+  const leftmost = area.left + 8, rightmost = area.right - size.width - 8;
+  // The four sides centred on the hex, then each side slid to the ends of its free axis (a tall card
+  // beside the hex can sit diagonally off a route that runs straight into it).
+  const sides = [
+    { dx: 1, dy: 0, at: [{ left: right, top: clampY(hex.y - size.height / 2) }, { left: right, top: topmost }, { left: right, top: lowest }] },
+    { dx: -1, dy: 0, at: [{ left, top: clampY(hex.y - size.height / 2) }, { left, top: topmost }, { left, top: lowest }] },
+    { dx: 0, dy: 1, at: [{ left: clampX(hex.x - size.width / 2), top: below }, { left: leftmost, top: below }, { left: rightmost, top: below }] },
+    { dx: 0, dy: -1, at: [{ left: clampX(hex.x - size.width / 2), top: above }, { left: leftmost, top: above }, { left: rightmost, top: above }] },
   ];
+  const route = more.route;
+  const away = route ? { x: hex.x - route.from.x, y: hex.y - route.from.y } : null;
+  const ordered = away ? [...sides].sort((a, b) => (b.dx * away.x + b.dy * away.y) - (a.dx * away.x + a.dy * away.y)) : sides;
+  // Centred positions first, then the slid ones (stable order breaks ties).
+  // Last, flush against the map's left and right edges: away from the hex, but it may keep the unit in view
+  // where nothing beside the hex can (a tall card at 1000x600 with the unit level with the target).
+  const edges = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }]);
+  const beside = [0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k]));
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
-  const ok = candidates.filter((c) => inside(box(c)) && !hits(box(c), hexBox));
-  return ok.find((c) => !avoid.some((a) => hits(box(c), a))) ?? ok[0] ?? { left: clampX(candidates[0].left), top: clampY(candidates[0].top) };
+  const cost = (c: { left: number; top: number }) => {
+    const b = box(c);
+    const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
+    return (more.unit && hits(b, more.unit) ? UNIT : 0) + PANEL * n(avoid) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
+  };
+  const pick = (list: { left: number; top: number }[]) => {
+    let best: { left: number; top: number } | undefined;
+    let bestCost = Infinity;
+    for (const c of list.filter((c) => inside(box(c)) && !hits(box(c), hexBox))) {
+      const k = cost(c);
+      if (k < bestCost) { best = c; bestCost = k; }
+      if (k === 0) break;
+    }
+    return { best, cost: bestCost };
+  };
+  // The far edges are a last resort: only when every spot beside the target covers the unit.
+  const near = pick(beside);
+  const far = near.cost >= UNIT ? pick(edges) : { best: undefined, cost: Infinity };
+  const best = far.cost < near.cost ? far.best : near.best;
+  return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
 }
