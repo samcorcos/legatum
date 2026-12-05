@@ -76,3 +76,24 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-03-queued.png` });
   });
 }
+
+test('the advisor points at Join the coalition the first time it appears', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  // Registered after `open`'s script, so it wins on reload: the advisor is on and everything else is already learned.
+  await page.addInitScript(() => {
+    const seen = ['welcome', 'report', 'howToWin', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'];
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 90_000 });
+  await stage(page);
+  // No incoming offer waiting (an urgent decision comes before one-time lessons), nothing selected.
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, diplomacy: { ...v.diplomacy, proposals: [] } } : v)), selection: null });
+  });
+  await expect(page.getByText(/^Join the coalition against /).first()).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1440x900-04-advisor.png` });
+});
