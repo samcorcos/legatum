@@ -275,7 +275,7 @@ export function MomentLane() {
         {card.treaty?.upkeep ? <p className="moment-treaty-gold cost" data-testid="moment-treaty-upkeep"><b><Amounts text={`Upkeep −${card.treaty.upkeep} Gold a turn`} /></b></p> : null}
         {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}
-        {card.wonder && <WonderHistory kind={card.wonder} />}
+        {card.wonder && <WonderHistory kind={card.wonder} heading={false} />}
         </div>
         <footer>
           {card.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('victory')}>History in How to Play</button>}

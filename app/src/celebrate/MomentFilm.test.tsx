@@ -87,3 +87,9 @@ it('keeps historical sources reachable by keyboard without dismissing the wonder
   expect(openSource.defaultPrevented).toBe(false);
   expect(host.querySelector('h2')?.textContent).toBe('Marib Dam');
 });
+it('plays the film in a full-screen layer, not inside the zero-height moment lane', async () => {
+  vi.mocked(filmUrl).mockReturnValue('test-only.mp4'); render(); await act(async () => {});
+  const layer = host.querySelector('video')?.closest('.moment-film');
+  expect(layer).not.toBeNull();
+  expect(layer?.querySelector('.et-skip')).not.toBeNull();
+});

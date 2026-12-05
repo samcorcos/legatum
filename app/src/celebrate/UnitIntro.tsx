@@ -54,9 +54,9 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
         <dl><div><dt>Strength</dt><dd>{copy.stats.strength}</dd></div>{!copy.aircraft && <div><dt>Movement</dt><dd>{copy.stats.moves}</dd></div>}{copy.aircraft && <div><dt>Strike range</dt><dd>{copy.strikeRange}</dd></div>}
           {!copy.aircraft && copy.stats.ranged > 0 && <><div><dt>Ranged</dt><dd>{copy.stats.ranged}</dd></div><div><dt>Range</dt><dd>{copy.stats.range}</dd></div></>}
         </dl><p>{copy.description}</p>
-        <p className="unit-intro-note">Select a unit to revisit its abilities and orders, or open How to Play from Menu.</p>
+        <p className="unit-intro-note">Select a unit any time to see its orders.</p>
         <button className="btn quiet" data-unit-intro-guide onClick={() => useGuide.getState().show(copy.guide)}>How to Play</button>
-        <button className="btn primary" ref={primary} onClick={dismiss}>Continue</button>
+        <button className="btn primary" ref={primary} onClick={dismiss}>Continue <span className="kbd">Return</span></button>
       </div>
     </div>
   </section>;

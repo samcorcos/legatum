@@ -5,6 +5,7 @@ import { Cinematic } from './Cinematic';
 import { filmUrl } from './filmManifest';
 import { FILM_SETTLE_MS } from './EraUpTakeover';
 import type { Moment } from './moments';
+import './momentFilm.css';
 
 // A Guide/dialog can temporarily unmount a held moment. Its film must not restart.
 const played = new WeakSet<Moment>();
@@ -48,8 +49,8 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     return () => window.removeEventListener('keydown', guard, true);
   }, []);
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing ? <Cinematic src={url!} title={moment.title} testId="moment-film" started={() => played.add(moment)} done={() => {
+    {playing ? <div className="moment-film" data-game-overlay="film"><Cinematic src={url!} title={moment.title} testId="moment-film" started={() => played.add(moment)} done={() => {
       played.add(moment); ended.current = performance.now(); setDone(true); setSettling(true);
-    }} /> : children}
+    }} /></div> : children}
   </div>;
 }

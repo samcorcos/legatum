@@ -1,4 +1,4 @@
-# First-unit introductions (#500 / Draft #501)
+# First-unit introductions (#500)
 
 Approved scope: every current player-acquirable unit identity, including faction replacements; Heir was retired from the unit roster. This implementation extends the shared cinematic lifecycle and immutable R2 manifest loader landed in #477. No game rules or unit balance change.
 

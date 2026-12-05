@@ -1,10 +1,10 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PlayerView, UnitKind } from '../types';
 import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
 import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
-import { FACTIONS, UNIT_KINDS, unitStatsFor, itemName, itemDescription } from '../data';
+import { FACTIONS, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
 let base: PlayerView;
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -78,7 +78,7 @@ it('covers every current base and faction identity, including films not yet deli
     expect(copy.name).toBe(itemName({ kind: 'Unit', unit: kind }, faction));
     expect(copy.stats).toEqual(unitStatsFor(faction, kind));
     if (isAircraft(kind)) expect(copy.description).toBe(unitStatsFor(faction, kind).blurb);
-    else if (card.id !== 'keshig') expect(copy.description).toBe(itemDescription({ kind: 'Unit', unit: kind }, faction));
+    else if (card.id !== 'keshig') expect(itemDescription({ kind: 'Unit', unit: kind }, faction)).toContain(copy.description.replace(/\d+ moves/g, '').slice(0, 20));
     const saved = baselineUnitIntros([], [`0:${card.id}`]);
     expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
   }
@@ -97,4 +97,18 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
   expect(unitIntroCopy(card)).toMatchObject({ aircraft: true, strikeRange: strikeRange('Bomber'), guide: 'combat' });
   expect(unitIntroCopy({ id: 'settler', kind: 'Settler', faction: 'Rome' }).guide).toBe('cities');
   expect(unitIntroCopy({ id: 'scout', kind: 'Scout', faction: 'Rome' }).guide).toBe('start');
+});
+
+describe('unit intro copy agrees with its stat row', () => {
+  it("a faction's extra move replaces the standard count, and the stats are not repeated in the text", () => {
+    const copy = unitIntroCopy({ id: 'panzer', kind: 'Tank', faction: 'Germany' });
+    const shown = `${copy.summary} ${copy.description}`;
+    expect(shown).not.toMatch(new RegExp(`\\b${UNIT_STATS.Tank.moves} moves`));
+    if (copy.stats.moves !== UNIT_STATS.Tank.moves) expect(shown).toContain(`${copy.stats.moves} moves`);
+    expect(copy.description).not.toContain(`${copy.stats.strength} strength`);
+  });
+  it('the Keshig card states the shot limit once', () => {
+    const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
+    expect(`${copy.summary} ${copy.description}`.match(/take a city/g)?.length ?? 0).toBeLessThanOrEqual(1);
+  });
 });

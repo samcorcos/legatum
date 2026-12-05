@@ -1,6 +1,6 @@
 # Unit cinematic production inventory
 
-Production complete for all 47 eligible identities on November 28: 47 immutable R2 films uploaded, one Heir deferred. Coverage rechecked against origin/master 956777cd (48 art identities). No barbarian-only duplicates.
+Production complete for all 47 eligible identities on November 28: 47 immutable R2 films uploaded, Heir retired. Coverage rechecked against origin/master 956777cd (48 art identities). No barbarian-only duplicates.
 
 Expanded scope approved November 28 in #500. Snapshot: current base and faction art mappings; no barbarian-only duplicates. `byzantine-heir` is deferred while its replacement/reassignment is unsettled. A film listed as uploaded still needs independent art/listening and in-app checks.
 

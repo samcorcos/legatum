@@ -2,11 +2,11 @@ import { worldWonderHistory } from '../wonderHistory';
 import './wonderHistory.css';
 
 /** Shared historical reading for the reveal and the permanent rulebook entry. */
-export function WonderHistory({ kind }: { kind: string }) {
+export function WonderHistory({ kind, heading = true }: { kind: string; heading?: boolean }) {
   const history = worldWonderHistory(kind);
   if (!history) return null;
   return <section className="wonder-history" aria-label={`History of ${history.title}`}>
-    <h3>{history.title}</h3>
+    {heading && <h3>{history.title}</h3>}
     <p className="wonder-history-place">{history.place} · {history.period}</p>
     <p>{history.summary}</p>
     <details data-wonder-history>

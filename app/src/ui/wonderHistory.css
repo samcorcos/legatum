@@ -3,7 +3,8 @@
 .wonder-history p { margin: 8px 0; }
 .wonder-history .wonder-history-place { color: var(--ink-2); font-size: 12px; }
 .wonder-history summary { cursor: pointer; color: var(--accent); padding: 8px 0; }
-.wonder-history a { text-decoration: underline; overflow-wrap: anywhere; }
+.wonder-history a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.wonder-history a:hover { text-decoration-color: currentColor; }
 .wonder-history summary:focus-visible, .wonder-history a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .wonder-history ul { padding-left: 20px; }
 .moment-lane:has(.moment-world-wonder) { z-index: 80; }

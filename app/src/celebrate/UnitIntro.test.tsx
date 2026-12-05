@@ -35,8 +35,8 @@ const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent(
 it('missing films reveal held cards, focus Continue, and progress through both types', () => {
   render();
   expect(host.querySelector('h2')?.textContent).toBe('Keshig');
-  expect(document.activeElement?.textContent).toBe('Continue');
-  expect(host.textContent).toContain('Shoots or charges each turn, never both.');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
+  expect(host.textContent).toContain('Each turn it shoots or charges, never both.');
   expect(host.querySelector('video')).toBeNull();
   press('Enter');
   expect(host.querySelector('h2')?.textContent).toBe('Musketman');
@@ -51,7 +51,7 @@ it('composed queue consumes film skip and rapid second Escape without discarding
   press('Escape'); press('Escape');
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('h2')?.textContent).toBe('Keshig');
-  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
   const dialog = document.body.appendChild(document.createElement('dialog'));
   await act(async () => { dialog.setAttribute('open', ''); });
   expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
@@ -107,11 +107,11 @@ it('cycles Tab within the card and lets an open native guide own keyboard focus'
   const guide = host.querySelector<HTMLButtonElement>('[data-unit-intro-guide]')!;
   press('Tab'); expect(document.activeElement).toBe(guide);
   act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })));
-  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
   const dialog = document.body.appendChild(document.createElement('dialog')); dialog.setAttribute('open', '');
   const close = dialog.appendChild(document.createElement('button')); close.focus();
   press('Tab'); expect(document.activeElement).toBe(close);
-  dialog.remove(); guide.focus(); press('Tab'); expect(document.activeElement?.textContent).toBe('Continue');
+  dialog.remove(); guide.focus(); press('Tab'); expect(document.activeElement?.textContent).toMatch(/^Continue/);
 });
 
 for (const id of ['keshig', 'musketman'] as const) {
@@ -126,7 +126,7 @@ for (const id of ['keshig', 'musketman'] as const) {
     act(() => video.dispatchEvent(new Event('ended')));
     expect(host.querySelector('video')).toBeNull();
     expect(host.querySelector('h2')?.textContent).toBe(id === 'keshig' ? 'Keshig' : 'Musketman');
-    expect(document.activeElement?.textContent).toBe('Continue');
+    expect(document.activeElement?.textContent).toMatch(/^Continue/);
     press('Escape');
     expect(host.querySelector('[data-testid=unit-intro]')).not.toBeNull();
   });
@@ -144,7 +144,7 @@ it('shows a complete faction card when its film lookup is unavailable instead of
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('h2')?.textContent).toBe('Panzer');
   expect(host.textContent).toContain('Strength');
-  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
   press('Enter');
   expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
 });
@@ -164,12 +164,12 @@ it('allows immediate pointer Continue and skips the second film without losing i
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   render(); await act(async () => {});
   act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
-  act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Continue')!.click());
+  act(() => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('Continue'))!.click());
   expect(host.querySelector('video')).not.toBeNull();
   press('Escape'); press('Escape');
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('h2')?.textContent).toBe('Musketman');
-  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
 });
 
 it('lets a film mounted after the queue listener own Escape and its settling card', async () => {
@@ -181,7 +181,7 @@ it('lets a film mounted after the queue listener own Escape and its settling car
   press('Escape'); press('Escape');
   expect(host.querySelector('video')).toBeNull();
   expect(host.querySelector('h2')?.textContent).toBe('Keshig');
-  expect(document.activeElement?.textContent).toBe('Continue');
+  expect(document.activeElement?.textContent).toMatch(/^Continue/);
 });
 
 

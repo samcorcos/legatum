@@ -1,3 +1,3 @@
 # 2026-11-29: Speech screening does not validate cinematic sound design
 
-The maintainer rejected selected drone-swarm v2 audio as helicopter-like despite empty speech screening. Its accepted visuals remain valid. Integration withholds that film entry and shows the existing unit card until audio-only replacement, full listening review and a new immutable delivery hash are available. Other films are unaffected. Exact rejected hashes and provenance remain in the unit prompt record.
+The drone-swarm v2 soundtrack passed empty speech screening but was rejected as helicopter-like (user, 2026-11-29). Its visuals stayed accepted; only the audio was replaced, and the film entry was withheld until the replacement had its own immutable hash. Listen to every generated soundtrack; an automated speech screen only proves there are no words. Exact hashes are in the unit prompt record.

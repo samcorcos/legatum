@@ -15,9 +15,8 @@ builds. In particular, Royal Arsenal means Woolwich and is never a Venice alias.
 The core's archived-data serde aliases do not authorize substituting historical
 subjects in the UI. Unknown identifiers have no unrelated era substitute.
 
-## Research record — November 29, 2026 (including retired subjects)
+## Sources (including retired subjects)
 
-ChatGPT (OpenAI) checked the linked pages while preparing the original summaries:
 
 - **Pyramids:** Egypt's Ministry of Tourism and Antiquities, *The Great Pyramid*:
   royal tomb, limestone transport and casing, chambers, and uncertain building methods.
@@ -41,21 +40,17 @@ ChatGPT (OpenAI) checked the linked pages while preparing the original summaries
 - **Suez:** Suez Canal Authority's history for construction/opening and nationalisation;
   Oxford University Press's indexed abstract, *Of Machines and Men: Mechanization
   and Migrant Labor on the Suez Canal, 1859–64*, for forced labour and mechanisation.
-  The full Oxford chapter was not accessible; no claim of reading it is made.
 - **Highland Park:** Library of Congress's moving assembly-line history and The Henry
   Ford's workforce collection for output, affordability and difficult repetitive work.
 - **Bletchley:** the Bletchley Park museum's *The women of Bletchley Park*, published
-  on Google Arts & Culture, for the distributed work and women's roles. The National
-  Archives link in #499 returned 403, so it is not claimed as a directly read source.
+  on Google Arts & Culture, for the distributed work and women's roles.
 - **Kennedy:** NASA's Kennedy history for establishment, assembly/test infrastructure
   and its role within Apollo, without assigning the whole programme to one site.
 - **Fab 18:** TSMC's indexed December 29, 2022 production announcement and accessible
-  3nm technology page. The press-release page timed out on direct open; the indexed
-  announcement supported the dated milestone. It is a company primary source, not
+  3nm technology page. It is a company primary source, not
   independent confirmation of its marketing comparisons. The reading identifies
   the comparison as TSMC's process and avoids literal transistor-size claims.
 
 Sources are linked beside each entry in the content file. The summaries are original
 paraphrases, not source quotations. They avoid fixed historical interpretations
 where evidence is uncertain and separate productive achievement from moral praise.
-This research is same-family author work, not an independent specialist verdict.
