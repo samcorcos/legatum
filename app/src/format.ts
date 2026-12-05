@@ -3,7 +3,7 @@ import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from '.
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
-import { ruinText } from './celebrate/moments';
+import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
@@ -1312,6 +1312,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner),
       });
     }
+    case 'TileBuyLost':
+      return line('economy', `${possessive(ctx, e.owner)} tile purchase near ${ctx.cityName(e.city)} failed: ${tileBuyLostReason(e.winner === ctx.me ? 'you' : who(ctx, e.winner), e.rule)}`, {
+        at: e.tile,
+        players: [e.owner],
+        details: e.owner === ctx.me ? [TILE_BUY_LOST_NEXT] : [],
+        weight: e.owner === ctx.me ? 2 : 0,
+        tone: toneFor(e.owner, false),
+      });
     case 'TileReleased':
       return line('cities', `${ctx.cityName(e.city)} gave up a tile${e.tile ? ` ${at(ctx, e.tile)}` : ''} as its population fell`, {
         at: e.tile,

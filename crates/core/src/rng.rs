@@ -15,8 +15,9 @@ pub mod purpose {
     pub const CITY_CAPTURE: u64 = 7;
     pub const BARBARIANS: u64 = 8;
     pub const OBJECTIVES: u64 = 9;
-    /// Same-turn ties between empires (Sam, 2026-11-22, via the Fable review): no seat is
-    /// favoured by its id. Two empires buying one tile, entering an era first, finishing a world
+    /// Same-turn ties between empires (2026-11-22): no seat is favoured by its id. Two empires
+    /// buying one tile (since rules 98 only when equal on every rule of the line of succession,
+    /// `rules::cities::defer_contested_tile_buys`), entering an era first, finishing a world
     /// wonder with the same overflow.
     pub const TILE_CONTEST: u64 = 10;
     pub const ERA_FIRST: u64 = 11;
