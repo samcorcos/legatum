@@ -239,7 +239,11 @@ fn g2_pursuit_fights_the_escort_that_screens_a_fleeing_civilian() {
     assert_eq!(next.units[&settler].pos, c);
     assert_eq!(next.units[&spearman].pos, m);
     let u = &next.units[&spearman];
-    assert_eq!((u.goto, u.attack_target), (None, None), "one attack per order");
+    assert_eq!(
+        (u.goto, u.attack_target),
+        (None, None),
+        "one attack per order"
+    );
     assert!(
         pursuit(&events, spearman).is_none(),
         "the battle explains the stop, not a 'couldn't reach it' line: {events:?}"
@@ -262,7 +266,11 @@ fn g2_pursuit_that_beats_the_escort_moves_in_and_takes_the_civilian() {
     assert_eq!(battles_on(&events, escort), vec![c], "{events:?}");
     assert!(!next.units.contains_key(&escort));
     assert_eq!(next.units[&spearman].pos, c);
-    assert_eq!(next.units[&settler].owner, PlayerId(0), "captured: {events:?}");
+    assert_eq!(
+        next.units[&settler].owner,
+        PlayerId(0),
+        "captured: {events:?}"
+    );
 }
 
 #[test]
