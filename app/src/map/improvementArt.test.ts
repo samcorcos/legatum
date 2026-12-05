@@ -2,6 +2,8 @@ import { expect, it, vi } from 'vitest';
 
 const ground = vi.hoisted(() => ({ loaded: true }));
 vi.mock('./groundTerrain', () => ({ improvementGroundTexture: () => (ground.loaded ? {} : undefined) }));
+const mill = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./millPieces', () => ({ millPiecesReady: () => mill.loaded }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
 
 it('leaves the counters\' footprint bare: wider for a stack, lower on a city tile', () => {
@@ -137,4 +139,14 @@ it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Fa
   ground.loaded = false;
   expect(fieldsOnly('Farm', false)).toBe(false);
   ground.loaded = true;
+});
+
+it('draws no disc on a standing Lumber Mill in a forest once its sawmill and log art has loaded', () => {
+  mill.loaded = true;
+  expect(fieldsOnly('LumberMill', false, false, true)).toBe(true);
+  // Pillaged, off forest, or without the art the terrain cannot draw it into the wood, so the disc stays.
+  expect(fieldsOnly('LumberMill', true, false, true)).toBe(false);
+  expect(fieldsOnly('LumberMill', false, false, false)).toBe(false);
+  mill.loaded = false;
+  expect(fieldsOnly('LumberMill', false, false, true)).toBe(false);
 });
