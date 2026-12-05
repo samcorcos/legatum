@@ -177,9 +177,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-97 saved state as a current (rules-98) one, for analysis that starts from
+/// Read a rules-49 to rules-98 saved state as a current (rules-99) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 97) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 98) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -193,7 +193,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(73) | Some(74) | Some(75) | Some(76) | Some(77) | Some(78) | Some(79) | Some(80)
         | Some(81) | Some(82) | Some(83) | Some(84) | Some(85) | Some(86) | Some(87) | Some(88)
         | Some(89) | Some(90) | Some(91) | Some(92) | Some(93) | Some(94) | Some(95) | Some(96)
-        | Some(97) => upgrade_value_from_50(v),
+        | Some(97) | Some(98) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -417,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_99_saves_round_trip_and_a_version_97_save_is_refused() {
+    fn rules_99_saves_round_trip_and_a_version_98_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -515,7 +515,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":98"));
+        assert!(save.contains("\"save_version\":99"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -526,12 +526,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(97);
+        old["save_version"] = Value::from(98);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(97), current {}",
+                    "incompatible rules version: saved Some(98), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
