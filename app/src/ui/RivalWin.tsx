@@ -34,7 +34,7 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
           <button className="btn" disabled={queued || view.finished} onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))}>
             {queued ? `Alliance offered to ${empireTitle(view, team)}` : `Offer Alliance to ${empireTitle(view, team)}`}
           </button>
-          {cost && <small className="rival-cost">Costs {cost}</small>}
+          {cost && !queued && <small className="rival-cost">Costs {cost}</small>}
         </span>;
       })}
       <button className="link" onClick={() => set({ vpExpanded: true })}>Score ledger</button>
