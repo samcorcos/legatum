@@ -767,13 +767,10 @@ function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: M
   const check = moments.find((m) => m.scoreCheck);
   const raid = moments.find((m) => m.raid);
   const loss = raid && moments.find((m) => !m.raid && m.loss && m.owner === raid.owner && m.eventIndex === raid.eventIndex);
+  // Reserve one recap slot for the raid pair, after the era-up if there is one.
+  const priority = (m: Moment) => loss ? (m.eraUp ? 2 : m === loss ? 1 : 0) : 0;
   const ordered = moments.filter((m) => m !== check && !(loss && m === raid))
-    .sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
-  if (loss) {
-    // The film and city loss share one slot. Keep the era-up ahead of the pair.
-    ordered.splice(ordered.indexOf(loss), 1);
-    ordered.splice(ordered.findLastIndex((m) => !!m.eraUp) + 1, 0, loss);
-  }
+    .sort((a, b) => priority(b) - priority(a) || TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
   const limit = check ? 2 : 3;
   const shown = ordered.slice(0, limit);
   if (check) shown.splice(shown.findIndex((m) => m.eraUp) + 1, 0, check);
