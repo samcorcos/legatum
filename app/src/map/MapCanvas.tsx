@@ -18,7 +18,7 @@ import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
-import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, selectedOwnUnit, toggleRangedMode } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
 import { settleTileNote } from './settleAdvice';
@@ -331,7 +331,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (mode !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
   const pathInfo = useMemo(() => {
     if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
-    const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true });
+    const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
     const steps = planTurns(view, p, ownSel.pos, ownSel.max_moves, (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);

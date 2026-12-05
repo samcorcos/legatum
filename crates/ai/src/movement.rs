@@ -378,6 +378,30 @@ impl Planner<'_> {
             .collect();
         let rounds = ctx.rounds;
         let mut attacked = BTreeSet::new();
+        // Melee attacks sure to clear their tile (core `movement::sure_to_clear`, issue 892): the
+        // attacker advances, so its tile is a free one for the friends behind it.
+        let clears: BTreeSet<UnitId> = movers
+            .iter()
+            .filter(|&(id, goto)| {
+                ctx.friendly.get(id).is_some_and(|u| {
+                    u.military
+                        && legatum_core::data::attacks_in_melee(u.kind)
+                        && u.pos.distance(*goto) == 1
+                        && !view.cities.iter().any(|c| c.pos == *goto && c.hp > 0)
+                        && map
+                            .index(*goto)
+                            .is_some_and(|gi| (ctx.hostile_flags[gi] & H_MILITARY) != 0)
+                        && legatum_core::forecast::forecast_attack_mode(
+                            view,
+                            *id,
+                            *goto,
+                            legatum_core::forecast::AttackMode::Melee,
+                        )
+                        .is_some_and(|f| !f.ranged && f.win_chance == 100 && f.loss_chance == 0)
+                })
+            })
+            .map(|(&id, _)| id)
+            .collect();
         // A round in which a mover waited its turn (below) adds a round: the waiter still has
         // its moves, and the resolver goes on while anyone advances.
         let mut waits = 0;
@@ -417,7 +441,9 @@ impl Planner<'_> {
                             let hf = ctx.hostile_flags[gi];
                             (hf & (H_CITY | H_MILITARY)) != 0 || (!u.military && (hf & H_ANY) != 0)
                         });
-                    if staying {
+                    if staying && clears.contains(&id) {
+                        // A free tile: the attacker advances out of it this round.
+                    } else if staying {
                         ctx.round_flags[m][pi] |= R_PASSABLE;
                     } else {
                         ctx.round_flags[m][pi] |= R_LEAVING;
@@ -595,6 +621,9 @@ impl Planner<'_> {
                     budgets.insert(id, 0);
                     if step == goto {
                         attacked.insert(id);
+                        if clears.contains(&id) {
+                            next.insert(id, step);
+                        }
                     }
                     continue;
                 }

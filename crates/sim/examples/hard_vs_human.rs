@@ -1941,6 +1941,8 @@ mod tests {
         // Flat era strength (rules 92, #819) wins by elimination on turn 136.
         // An attack whose target a shot killed first moving onto the tile (rules 94) gives four
         // cities at T62 and moves the elimination win to T180.
+        // Following a friend sure to clear its tile (rules 98, #892) leaves four cities at T62 and
+        // no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
@@ -1949,9 +1951,9 @@ mod tests {
                 "cities_t62": 4,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 180,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }

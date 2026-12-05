@@ -781,17 +781,24 @@ pub const FRIEND_BLOCK_PREFIX: &str = "blocked by ";
 /// Reason prefix of the MoveBlocked event that stops a move (the client headlines it).
 pub const MOVE_STOPPED_PREFIX: &str = "move stopped after 2 blocked turns: ";
 
-/// Movers that will not leave their tile this round: a melee unit whose goto is an adjacent
-/// hostile unit or city attacks from where it stands (it advances only if the defender dies or steps away,
-/// which nobody can count on), and a civilian whose goto is an adjacent hostile tile is
-/// blocked. Their tiles can be passed through but not ended on (`path::hop`), and a route
-/// never lands on a hostile goal from beyond one (`path::crossing_faults`).
+/// Movers attacking from their tile this round, split in two (issue 892).
+///
+/// `staying`: a melee unit whose goto is an adjacent hostile unit or city attacks from where it
+/// stands and advances only if the defender dies or steps away, which nobody can count on; a
+/// civilian whose goto is an adjacent hostile tile is blocked. Their tiles can be passed through
+/// but not ended on (`path::hop`), and a route never lands on a hostile goal from beyond one
+/// (`path::crossing_faults`).
+///
+/// `clearing`: a melee attack on an adjacent enemy unit that is sure to clear the tile
+/// (`sure_to_clear`: it kills even on its worst roll and survives the defender's best one). Its
+/// tile is planned as a free tile: a friend behind it routes straight through and steps in as it
+/// advances (the step depends on it, module doc step 5), and stays put if it does not.
 fn attacking_in_place(
     state: &GameState,
     occ: &BTreeMap<Hex, Occ>,
     movers: &BTreeSet<UnitId>,
-) -> BTreeSet<UnitId> {
-    movers
+) -> (BTreeSet<UnitId>, BTreeSet<UnitId>) {
+    let attacking: BTreeSet<UnitId> = movers
         .iter()
         .copied()
         .filter(|id| {
@@ -809,6 +816,63 @@ fn attacking_in_place(
             hostile_city
                 || o.military.iter().any(hostile_unit)
                 || (!is_military(u.kind) && o.civilian.iter().any(hostile_unit))
+        })
+        .collect();
+    attacking
+        .into_iter()
+        .partition(|id| !sure_to_clear(state, occ, *id))
+}
+
+/// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
+/// goto holds an enemy military unit (a city still at HP never counts) that it kills even on
+/// its lowest roll, while the defender's highest roll cannot kill it. The odds are the same as
+/// the attack forecast's (a 100% kill chance with a 0% loss chance), so the route a player is
+/// shown is the route resolution plans. The real rolls are never consulted.
+fn sure_to_clear(state: &GameState, occ: &BTreeMap<Hex, Occ>, id: UnitId) -> bool {
+    let u = &state.units[&id];
+    if !is_military(u.kind) || !data::attacks_in_melee(u.kind) {
+        return false;
+    }
+    let Some(o) = u.goto.and_then(|g| occ.get(&g)) else {
+        return false;
+    };
+    if o.city
+        .is_some_and(|c| hostile(state, u.owner, state.cities[&c].owner) && state.cities[&c].hp > 0)
+    {
+        return false;
+    }
+    let Some(d) = o
+        .military
+        .filter(|d| hostile(state, u.owner, state.units[d].owner))
+    else {
+        return false;
+    };
+    let f = battle::plan_fight_on(state, 1, id, Target::Unit(d), FightKind::Melee, false);
+    let (att, def) = (f.attacker_strength.total, f.defender_strength.total);
+    combat::damage(att, def, combat::ROLL_MIN) >= state.units[&d].hp
+        && combat::damage(def, att, combat::ROLL_MAX) < u.hp
+}
+
+/// The tile of each mover attacking an adjacent enemy unit from it this round (staying or
+/// clearing), with its owner. A confirmed route whose next step is such a tile keeps it: the
+/// step waits on the attack (module doc step 5) and never turns into a detour the player did
+/// not plan (issue 892).
+fn charging_tiles(
+    state: &GameState,
+    occ: &BTreeMap<Hex, Occ>,
+    attackers: impl Iterator<Item = UnitId>,
+) -> BTreeMap<Hex, PlayerId> {
+    attackers
+        .filter_map(|id| {
+            let u = &state.units[&id];
+            let o = occ.get(&u.goto?)?;
+            let city_up = o.city.is_some_and(|c| {
+                hostile(state, u.owner, state.cities[&c].owner) && state.cities[&c].hp > 0
+            });
+            let enemy = o
+                .military
+                .is_some_and(|d| hostile(state, u.owner, state.units[&d].owner));
+            (is_military(u.kind) && enemy && !city_up).then_some((u.pos, u.owner))
         })
         .collect()
 }
@@ -829,6 +893,10 @@ struct RoundRouting {
     /// Attackers held this round because the only way round the enemies in front of them
     /// leads away from their target (`next_step`).
     held: BTreeSet<UnitId>,
+    /// Attackers sure to clear their tile this round (`attacking_in_place`): planned as free.
+    clearing: BTreeSet<UnitId>,
+    /// `charging_tiles`.
+    charging: BTreeMap<Hex, PlayerId>,
 }
 
 impl RoundRouting {
@@ -841,6 +909,7 @@ impl RoundRouting {
         owner: PlayerId,
         military: bool,
     ) -> &[u8] {
+        let clearing = &self.clearing;
         self.flags.entry((owner, military)).or_insert_with(|| {
             let n_players = state.players.len();
             let open_by_owner: Vec<bool> = (0..n_players)
@@ -889,7 +958,8 @@ impl RoundRouting {
                     if (allied || !is_mover || is_staying) && (same_team || allied) {
                         bit |= BIT_PASSABLE_FRIEND;
                     }
-                    if is_mover && !is_staying && same_team {
+                    // A friend sure to clear its tile is no risk: plan it as a free tile.
+                    if is_mover && !is_staying && same_team && !clearing.contains(&v) {
                         bit |= BIT_LEAVING;
                     }
                     if !is_mover && friend.goto.is_some() && same_team {
@@ -994,14 +1064,24 @@ fn next_step(
         })
     };
 
+    let charging_friend = military
+        && u.path.first().is_some_and(|step| {
+            routing
+                .charging
+                .get(step)
+                .is_some_and(|o| state.same_team(owner, *o))
+        });
     if u.path.last() == Some(&goto)
         && let Some(&step) = u.path.first()
         && pos.distance(step) == 1
         && let Some(step_idx) = state.map.index(step)
         && cost(start_idx, step_idx).is_some()
         && (step == goto || !avoid(step_idx))
-        // A confirmed step across friends needs a landing it can pay for; else it is repathed.
+        // A confirmed step across friends needs a landing it can pay for; else it is repathed,
+        // except a step into a friend attacking an enemy unit from that tile: it waits on the
+        // attack and never becomes a detour (issue 892).
         && (step == goto
+            || charging_friend
             || !passable(step_idx)
             || path::crossing_faults(
                 &u.path,
@@ -1019,7 +1099,7 @@ fn next_step(
             )
             .is_empty())
     {
-        return Some(if step != goto && passable(step_idx) {
+        return Some(if step != goto && passable(step_idx) && !charging_friend {
             u.path.clone()
         } else {
             vec![step]
@@ -1462,8 +1542,12 @@ fn movement_round(
     }
     let mut occ = occupancy(state);
     let at = |h: Hex| occ.get(&h).copied().unwrap_or_default();
-    let staying = attacking_in_place(state, &occ, &movers);
-    let mut routing = RoundRouting::default();
+    let (staying, clearing) = attacking_in_place(state, &occ, &movers);
+    let mut routing = RoundRouting {
+        charging: charging_tiles(state, &occ, staying.iter().chain(&clearing).copied()),
+        clearing,
+        ..RoundRouting::default()
+    };
 
     // 1. Declare.
     let mut intents: BTreeMap<UnitId, Intent> = BTreeMap::new();
@@ -2158,6 +2242,9 @@ fn movement_round(
             .unwrap_or_default()
     };
     let mut reasons: BTreeMap<UnitId, String> = BTreeMap::new();
+    // Units whose step waited on a friend's attack that did not clear its tile (issue 892): they
+    // stay put and ask for orders, never improvising another way round.
+    let mut behind_attack: BTreeSet<UnitId> = BTreeSet::new();
     // Each supported city's new garrison: the supporter alive that can soak the most
     // (`battle::soak`, ties to the lowest id), unless the garrison stayed and lived; it enters once a surviving garrison steps
     // out. Supporters rejoin the advance pass, but never as claimants: they neither block nor
@@ -2455,6 +2542,9 @@ fn movement_round(
             }
             for u in failed {
                 let dep = ok.remove(&u).flatten().expect("failed on a dependency");
+                if attackers.contains(&dep) {
+                    behind_attack.insert(u);
+                }
                 reasons.insert(u, stayed_reason(state, dep, attackers.contains(&dep)));
             }
         }
@@ -2496,6 +2586,9 @@ fn movement_round(
                 for u in failed {
                     let dep = ok.remove(&u).flatten().expect("failed on a dependency");
                     captures_city.remove(&u);
+                    if attackers.contains(&dep) {
+                        behind_attack.insert(u);
+                    }
                     reasons.insert(u, stayed_reason(state, dep, attackers.contains(&dep)));
                 }
             }
@@ -2638,6 +2731,13 @@ fn movement_round(
         }
         let u = state.units.get_mut(&i.unit).expect("blocked unit is alive");
         if u.path_stop_on_block {
+            u.needs_orders = true;
+        }
+        if behind_attack.contains(&i.unit) {
+            u.goto = None;
+            u.path.clear();
+            u.path_stop_on_block = false;
+            u.attack_target = None;
             u.needs_orders = true;
         }
         match reasons.get(&i.unit) {
