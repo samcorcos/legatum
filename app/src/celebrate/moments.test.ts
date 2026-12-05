@@ -360,6 +360,20 @@ describe('barbarian raids on your cities', () => {
     expect(shown.slice(0, i).map((m) => m.title)).toEqual(['Other 1', 'Other 2']);
   });
 
+  it('with a score check and earlier major cards, or one earlier major, the film still plays just before its card', () => {
+    const city = view.cities.find((c) => c.owner === 0 && c.is_capital)!;
+    const raid = momentsForTurn([{ type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 60, population_lost: 1 }], 0, view, view);
+    const other = (n: number) => ({ ...raid[1], id: `x${n}`, eventIndex: n === 0 ? -1 : 10 + n, raid: undefined, title: `Other ${n}` }) as Moment;
+    const check = { ...other(9), title: 'Score check', scoreCheck: {} } as unknown as Moment;
+    for (const busy of [[check, other(0), other(1), other(2), ...raid], [other(0), ...raid]]) {
+      const { shown, collapsed } = planMoments(busy);
+      const i = shown.indexOf(raid[0]);
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(shown[i + 1]).toBe(raid[1]);
+      expect(collapsed).not.toContain(raid[1]);
+    }
+  });
+
   it('a burned city names the Barbarians, and one film covers every raid in the turn', () => {
     const [a, b] = view.cities.filter((c) => c.owner === 0);
     const burn = (c: typeof a): Event => ({ type: 'CityRazed', city: c.id, from: 0, by: BARB, at: c.pos, sack_gold: 30 });
