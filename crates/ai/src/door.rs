@@ -39,6 +39,9 @@ use legatum_core::{
 pub(crate) const DOOR_TURNS: i32 = 3;
 /// Own units this close to a city count as its defence (and may be upgraded for it).
 pub(crate) const DOOR_GUARD_RADIUS: i32 = 2;
+/// With gene `rush_door_turn`: turns of march within which a rush-capable rival's peacetime
+/// army counts against a city.
+const RUSH_DOOR_HORIZON: u32 = 3;
 /// Enemy units this close to one of our cities are focused-strike targets.
 const DOOR_STRIKE_RADIUS: i32 = 3;
 /// A focused strike needs this percent of the target's HP in expected damage.
@@ -145,15 +148,29 @@ impl Planner<'_> {
                 }
             }
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        let late = self.decisions.invasion_defense > 0 && self.view().turn >= 120;
+        // Gene `rush_door_turn`: before this turn the same peacetime read covers a rush-capable
+        // rival's field army (two or more units) that could strike after declaring. Early wars
+        // are declared and fought in one simultaneous turn, so the war-only front above sees
+        // the Hoplites only once they are already at the walls (issue 844 review: 13 of 32
+        // early deaths came on turns 15 to 19).
+        let early = self.view().turn < self.decisions.rush_door_turn as u32;
+        if late || early {
             let view = self.view();
+            let horizon = if late { 2 } else { RUSH_DOOR_HORIZON };
             let peace: Vec<&UnitView> = self
                 .ctx
                 .peace_armies
                 .iter()
                 .copied()
                 .filter(|e| {
-                    self.door_attacker(e)
+                    (late
+                        || view
+                            .players
+                            .iter()
+                            .find(|p| p.id == e.owner)
+                            .is_some_and(|p| crate::opponents::rush_capable(p.faction)))
+                        && self.door_attacker(e)
                         && !view
                             .cities
                             .iter()
@@ -173,8 +190,9 @@ impl Planner<'_> {
                         .iter()
                         .enumerate()
                         .filter_map(|(i, c)| {
-                            let turns =
-                                crate::hard_defense::declaration_arrival_turns(view, e, c.pos, 2)?;
+                            let turns = crate::hard_defense::declaration_arrival_turns(
+                                view, e, c.pos, horizon,
+                            )?;
                             Some((i, e.pos.distance(c.pos), turns as i32))
                         })
                         .collect();

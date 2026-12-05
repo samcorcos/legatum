@@ -361,7 +361,31 @@ fn play(
     let mut last_item: BTreeMap<legatum_core::CityId, String> = BTreeMap::new();
     let mut visibility = visibility::Visibility::default();
     let mut wars = wars::Wars::default();
+    // Early-rush diagnostics: when the seat died and to whom, when it first had Walls, and the
+    // rush-capable rivals in the game (by faction).
+    let mut eliminated: Option<(u32, Option<u8>)> = None;
+    let mut first_walls = None::<u32>;
+    let mut last_taker = None::<u8>;
+    let rush_rivals: Vec<String> = setup
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| *i != seat_index && legatum_ai::opponents::rush_capable(p.faction))
+        .map(|(i, p)| {
+            let d = state
+                .capital_of(PlayerId(i as u8))
+                .zip(state.capital_of(seat))
+                .map_or(-1, |(a, b)| a.pos.distance(b.pos));
+            format!("{:?}@{d}", p.faction)
+        })
+        .collect();
     while !state.finished && state.turn <= limit {
+        if first_walls.is_none() && state.cities_of(seat).any(|c| c.walls_level > 0) {
+            first_walls = Some(state.turn);
+        }
+        if eliminated.is_none() && !state.player(seat).alive {
+            eliminated = Some((state.turn, last_taker));
+        }
         if my_capital.is_none() {
             my_capital = state.capital_of(seat).map(|c| c.id);
         }
@@ -555,6 +579,7 @@ fn play(
                         capital_takes.push((to.0, turn));
                     }
                     if *from == seat {
+                        last_taker = Some(to.0);
                         lost += 1;
                         first_lost.get_or_insert(turn);
                     }
@@ -606,6 +631,10 @@ fn play(
         "capital_takes": capital_takes,
         "late_city_assaults": visibility.report(state.turn),
         "wars": wars.report(),
+        "eliminated_turn": eliminated.map(|e| e.0),
+        "eliminated_by": eliminated.and_then(|e| e.1).map(|p| format!("{:?}", setup.players[p as usize].faction)),
+        "first_walls": first_walls,
+        "rush_rivals": rush_rivals,
         "winners": state.players.iter().filter(|p| state.finished && Some(p.team) == state.winner).map(|p| p.id.0).collect::<Vec<_>>(),
     });
     if args.assembly_trace {
