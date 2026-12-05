@@ -19,12 +19,14 @@ import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
+import { ERA_COUNT, eraName } from '../data';
+import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { card: 8, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -409,6 +411,106 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   return null;
 }
 
+/**
+ * Why paying an Age card now would be dangerous, or null when it is safe: a War, enemy units near a city, or a much
+ * stronger army close by. A card's price weakens its payer for a while, and every rival sees the payment.
+ */
+export function payDanger(v: PlayerView): string | null {
+  const war = v.diplomacy?.relations.find((r) => r.state === 'War' && [r.a, r.b].includes(v.team) && isTeamAlive(v, r.a === v.team ? r.b : r.a));
+  if (war) return `You are at War with ${headNameIfMet(v, war.a === v.team ? war.b : war.a)}.`;
+  const cities = ownCities(v);
+  const enemies = v.units.filter((u) => u.military && u.hp > 0 && rivalTeam(v, u.owner) && isThreat(v, u.owner));
+  const near = cities.map((city) => ({ city, units: enemies.filter((u) => distance(u.pos, city.pos) <= 6) })).filter((x) => x.units.length).sort((a, b) => b.units.length - a.units.length)[0];
+  if (near) return `${ownerName(v, near.units[0].owner)} has ${near.units.length} military ${near.units.length === 1 ? 'unit' : 'units'} near ${near.city.name}.`;
+  return armyTip(v) ? 'A rival close to you has a much larger army.' : null;
+}
+
+const turnsOf = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
+/** What paying costs you beyond the price, in one short sentence: said with every recommendation to pay. */
+function payRisk(v: PlayerView, c: AgeCardState): string {
+  const p = c.price;
+  switch (p?.price) {
+    case 'Gold': return `It leaves you ${Math.max(0, v.economy.gold - p.amount)} Gold.`;
+    case 'Science': return 'Your research waits until it is paid.';
+    case 'Veterans': return `It retires ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`} for good.`;
+    case 'Supply': return `Your units that need ${p.resources.length === 1 ? p.resources[0] : 'a strategic resource'} fight weaker for ${turnsOf(p.turns)}.`;
+    case 'People': return p.cities === 1 ? 'Your largest city loses half its people.' : `Your ${p.cities} largest cities lose half their people.`;
+    default: return '';
+  }
+}
+/** The same cost as a warning while exposed: "A Levy now would weaken your Iron units for 30 turns." */
+function payWarning(v: PlayerView, c: AgeCardState): string {
+  const p = c.price;
+  switch (p?.price) {
+    case 'Gold': return `Paying ${p.amount} Gold now would leave you ${Math.max(0, v.economy.gold - p.amount)} Gold to buy defenders.`;
+    case 'Science': return `A Treatise now would stop your research until ${p.amount} Science is paid.`;
+    case 'Veterans': return `A Triumph now would retire ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`}.`;
+    case 'Supply': return `A Levy now would weaken your ${p.resources.length === 1 ? `${p.resources[0]} units` : 'units that need a strategic resource'} for ${turnsOf(p.turns)}.`;
+    case 'People': return `Emigration now would halve the people of your largest ${p.cities === 1 ? 'city' : 'cities'}.`;
+    default: return 'Paying now would weaken you while you are exposed.';
+  }
+}
+const payable = (v: PlayerView) => unpaidCards(v).filter((c) => !scoresByItself(c.kind) && c.price);
+/** The Age a Pay order names (core `Action::PayAgeCard`), or null for any other order. */
+const payEra = (o: Order): number | null => (o.type === 'Action' && o.action.action === 'PayAgeCard' ? o.action.era : null);
+const paying = (orders: readonly Order[]) => orders.some((o) => payEra(o) !== null);
+const points = (vp: number) => (vp === 1 ? '1 VP' : `${vp} VP`);
+
+/**
+ * The next point first: an Age card that can be paid now, when paying is safe or the Hard plan pays it this turn.
+ * It names the card, the price and what paying costs, and rings the card's Pay button.
+ */
+function cardTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  if (paying(orders)) return null;
+  const ready = payable(v).filter((c) => c.ready);
+  // The Hard plan pays a card this turn: follow it, as every routine recommendation does.
+  const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
+  const card = ready.find((c) => c.era === planned) ?? ready[0];
+  if (!card?.price || (planned === null && payDanger(v))) return null;
+  const later = card.nextPrice ? ` Wait for the next Age and it costs ${priceLabel(card.nextPrice)}.` : '';
+  return { key: `card:${card.era}`, kind: 'card', title: `${card.vp} VP ready to score`,
+    why: `You can pay ${theCard(card.name)} now: ${priceLabel(card.price)} for ${points(card.vp)}, kept for good. ${payRisk(v, card)}`.trim(),
+    detail: `Every rival sees what you paid.${later}`,
+    steps: [{ instruction: `${click(touch)} Pay on the ${card.age} card in the Victory race.`, target: { kind: 'control', name: 'ageCardPay', value: String(card.era) } }] };
+}
+
+/**
+ * Around the next point, when it cannot simply be paid: a warning before paying while exposed, what an open card
+ * still needs, and a reminder that prices rise when a new Age is close.
+ */
+function cardWatchTip(v: PlayerView, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  if (paying(orders)) return null;
+  const cards = payable(v);
+  const ready = cards.find((c) => c.ready);
+  const planned = paying(plan ?? []);
+  const danger = payDanger(v);
+  if (ready && danger && !planned) {
+    return { key: `cardRisk:${ready.era}`, kind: 'cardRisk', title: `Wait before you pay ${theCard(ready.name)}`,
+      why: `${danger} ${payWarning(v, ready)}`,
+      detail: 'The card never expires. Pay it when you are safe.',
+      steps: [{ instruction: `The ${ready.age} card stays in the Victory race.`, target: { kind: 'control', name: 'ageCard', value: String(ready.era) } }] };
+  }
+  if (ready) return null;
+  // A new Age is close when you are at the front of the era race with one or two technologies left in your era.
+  const front = Math.max(1, ...(v.eras ?? []).filter((e) => e.entered_by.length > 0).map((e) => e.era));
+  const left = v.research.era_total - v.research.era_known;
+  const rising = cards.find((c) => c.nextPrice);
+  if (rising?.price && rising.nextPrice && v.research.era + 1 >= front && v.research.era + 1 < ERA_COUNT && left >= 1 && left <= 2) {
+    return { key: `ageNear:${v.research.era + 2}`, kind: 'ageNear', title: 'A new Age is close',
+      why: `You are ${left} ${left === 1 ? 'technology' : 'technologies'} from the ${eraName(v.research.era + 1)} era. When it begins, unpaid Age cards cost more: ${theCard(rising.name)} goes from ${priceLabel(rising.price)} to ${priceLabel(rising.nextPrice)}.`,
+      steps: [{ instruction: `The ${rising.age} card is in the Victory race.`, target: { kind: 'control', name: 'ageCard', value: String(rising.era) } }] };
+  }
+  const card = cards[0];
+  if (!card?.price) return null;
+  const short = goldShort(v, card);
+  const need = short !== null ? `Save ${short} more Gold for ${theCard(card.name)}: ${priceLabel(card.price)} for ${points(card.vp)}.`
+    : card.blocker ? `${card.blocker.replace(/\.$/, '')}. It is worth ${points(card.vp)}.` : null;
+  if (!need) return null;
+  return { key: `cardSave:${card.era}`, kind: 'cardSave', title: `Your next point: ${theCard(card.name)}`, why: need,
+    detail: card.nextPrice ? `It costs ${priceLabel(card.nextPrice)} from the next Age.` : undefined,
+    steps: [{ instruction: `The ${card.age} card is in the Victory race.`, target: { kind: 'control', name: 'ageCard', value: String(card.era) } }] };
+}
+
 const teamArmy = (v: PlayerView, team: TeamId) => v.players.filter((p) => p.alive && p.team === team).reduce((n, p) => n + (p.army ?? 0), 0);
 const teamsAtWar = (v: PlayerView, a: TeamId, b: TeamId) => !!v.diplomacy?.relations.some((r) => ((r.a === a && r.b === b) || (r.a === b && r.b === a)) && r.state === 'War');
 /** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
@@ -530,8 +632,8 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
-  const tips = [garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan), allyTip(view, touch, orders, plan), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan), allyTip(view, touch, orders, plan), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
-  return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
+  return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true };
 }

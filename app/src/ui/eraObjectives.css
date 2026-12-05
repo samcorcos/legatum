@@ -1,33 +1,14 @@
-/* Era objectives (EraObjectives.tsx): "how you win" and each World Age's card with live progress.
-   `eo-` classes are shared by the race panel's block, the era-up takeover and the research screen. */
-
-/* ---------- The three objectives ---------- */
-.eo-lines { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
-.eo-line { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; column-gap: 6px; align-items: baseline; }
-.eo-fam { font: 700 11.5px/1.5 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
-.eo-text { font: 500 12.5px/1.25 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
-.eo-num { font: 500 12px/1.25 var(--sans); color: var(--ink-2); white-space: nowrap; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
-.eo-num b { font: 700 14px/1 var(--num-font); color: var(--ink); font-style: normal; }
-.eo-num.met, .eo-num.scored { font-weight: 700; }
-.eo-num.met { color: var(--good); }
-.eo-num.scored { color: #7a5a12; }
-.eo-scored-by { grid-column: 2 / 4; font: 500 11px/1.2 var(--sans); color: var(--ink-2); overflow-wrap: normal; }
-.eo-line.idle { opacity: .55; }
-.eo-next-reveal { display: block; margin: 3px 7px; color: var(--ink-2); font: 500 10.5px/1.25 var(--sans); }
-.eo-bar { grid-column: 2 / 4; height: 4px; margin-top: 1px; overflow: hidden; background: color-mix(in srgb, var(--ink-2) 22%, transparent); }
-.eo-bar i { display: block; height: 100%; background: var(--gilt); }
-.eo-line.met .eo-bar i { background: var(--good); }
-.eo-line.scored .eo-bar i { background: var(--gilt); }
-.eo-lines.preview .eo-bar i { background: color-mix(in srgb, var(--ink-2) 70%, transparent); }
-.eo-lines.preview .eo-text { color: var(--ink-2); }
-/* The race panel's rows: the family is an icon, one line each, and the progress is the fill behind the line. */
-.eo-lines.compact { gap: 2px; }
-.eo-lines.compact .eo-line { position: relative; isolation: isolate; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; padding: 2px 6px 2px 5px; background: color-mix(in srgb, var(--ink-2) 9%, transparent); }
-.eo-lines.compact .eo-fam { display: flex; align-items: center; justify-content: center; color: var(--ink-2); }
-.eo-lines.compact .eo-text { font-size: 12.5px; }
-.eo-lines.compact .eo-bar { position: absolute; inset: 0; z-index: -1; height: auto; margin: 0; background: transparent; }
-.eo-lines.compact .eo-bar i { background: color-mix(in srgb, var(--gilt) 38%, transparent); }
-.eo-lines.compact .eo-line.met .eo-bar i { background: color-mix(in srgb, var(--good) 28%, transparent); }
-.eo-lines.compact .eo-line.scored .eo-bar i { background: color-mix(in srgb, var(--gilt) 50%, transparent); }
-.eo-lines.compact.preview .eo-bar i { background: color-mix(in srgb, var(--ink-2) 16%, transparent); }
+/* The Age cards in the sidebar (EraObjectives.tsx): one card face up, the other open Ages as tabs, scored Ages as a line.
+   The card itself is ageCard/ageCard.css. */
+.age-cards { display: grid; gap: 6px; }
+.age-cards > h3 { margin: 0; }
+.agc-scored, .agc-none { margin: 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); }
+.agc-reveal { display: block; font: 500 10.5px/1.3 var(--sans); color: var(--ink-2); }
+.agc-effect { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 3px 8px; font: 500 12px/1.35 var(--sans); color: var(--ink); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); border-left: 3px solid var(--bad); cursor: help; }
+/* A short window keeps the rule and the button; your own numbers are one click away on the Pay plate. */
+@media (max-height: 700px) {
+  .right-sidebar .agc { gap: 4px; padding-block: 7px; }
+  .right-sidebar .agc-name { font-size: 19px; }
+  .right-sidebar .agc.is-ready .agc-fact, .right-sidebar .agc-reveal { display: none; }
+}
 

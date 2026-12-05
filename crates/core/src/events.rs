@@ -142,7 +142,7 @@ pub struct SwarmLoss {
 
 /// The turn report. Every outcome of resolution is an event, with the numbers that decided it.
 /// The rule that decided a same-turn contest for one tile between two empires' `BuyTile`
-/// orders (rules 100), from the first that differs: the closer city, the larger, the older, the
+/// orders (rules 101), from the first that differs: the closer city, the larger, the older, the
 /// one paying more Gold, and only then a seeded draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TileContestRule {
@@ -588,7 +588,7 @@ pub enum Event {
         gold: i32,
     },
     /// A city's `BuyTile` lost a same-turn contest for the tile: `winner_city` (another
-    /// empire's) bought it, decided by `rule`. The loser spends no Gold (rules 100).
+    /// empire's) bought it, decided by `rule`. The loser spends no Gold (rules 101).
     TileBuyLost {
         city: CityId,
         owner: PlayerId,
@@ -637,13 +637,31 @@ pub enum Event {
         building: BuildingKind,
         vp: u32,
     },
-    /// An empire completes an Age's card and earns that Age's 1 permanent VP. `slot` is the
+    /// An empire completes an Age's card and earns that Age's permanent VP (`vp`). `slot` is the
     /// card's slot in its Age (always 0). Public.
     EraObjectiveScored {
         player: PlayerId,
         era: u8,
         slot: u8,
         objective: String,
+        /// The VP the card is worth (`objectives::card_vp`).
+        #[serde(default = "one_vp")]
+        vp: u8,
+        /// How it was earned, e.g. "Paid 450 Gold". Empty in records from before rules 99.
+        #[serde(default)]
+        how: String,
+    },
+    /// An empire starts paying a Treatise (`objectives::Treatise`): its Science goes to the card
+    /// until `price` is paid. `paid` is the banked Science spent at once. Public.
+    TreatiseBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+        paid: u32,
+    },
+    /// An empire's Levy ended: its strategic resources supply again. Public.
+    LevyEnded {
+        player: PlayerId,
     },
     /// World Ages: an Age began, so its card is open to every empire.
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
@@ -874,4 +892,8 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
+}
+
+fn one_vp() -> u8 {
+    1
 }

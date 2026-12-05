@@ -12,13 +12,14 @@ import type { Moment } from './moments';
 import type { Box, ScoreCheckCard } from './scoreCheckCards';
 import './scoreCheck.css';
 
+// The Age cards have their own board above the sheet, so the sheet's key covers only the states its rows use.
 const LEGEND: { state: Box['state']; text: string }[] = [
   { state: 'kept', text: 'Scored, kept for good' },
   { state: 'held', text: 'Held: yours only while you keep it' },
-  { state: 'new', text: 'New this Age' },
   { state: 'open', text: 'Still to win' },
-  { state: 'later', text: 'Age to come' },
 ];
+/** Older unpaid cards listed on the board; the rest are one line pointing at the Victory race, so the screen fits 1000x600. */
+const OLDER_SHOWN = 3;
 
 /** The advisor's score-sheet lesson shows on this many score checks. */
 const SCORE_HELP = ['scoreHelp1', 'scoreHelp2'];
@@ -96,9 +97,11 @@ function useTally(root: React.RefObject<HTMLDivElement | null>, id: string, off:
 }
 
 /**
- * The Age score check (legatum-ui "Big moments"): when a World Age begins, every player gets this takeover, after their own
- * era-up if they opened the Age. The score track shows who is ahead; your sheet shows every way to score as boxes that
- * draw the thing itself (an Age's numeral, a capital's star, a wonder's or goal's icon), with how to win the next point.
+ * The new-Age screen (legatum-ui "Big moments"): when a World Age begins, every player gets this takeover, after their own
+ * era-up if they opened the Age. It leads with the Age's new card, its price and its VP, and lists the older cards still
+ * unpaid with the old price struck through beside the new one: a card never expires, but waiting costs more, and that
+ * must be seen the turn it happens. Below, the score track shows who is ahead and your sheet shows the other ways to
+ * score as boxes that draw the thing itself (a capital's star, a wonder's or goal's icon), with the next point for each.
  * It is held like the era-up: Continue, Return or Esc close it, nothing else does.
  */
 export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): void }) {
@@ -119,8 +122,11 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
   // Counted when shown, however the check is closed (Continue, Return or Esc).
   useEffect(() => { if (coach) markSeen(coach); }, [coach, markSeen]);
   const myFaction = card.track.flatMap((t) => t.pieces).find((p) => p.isMine)?.faction;
+  const board = card.board;
+  const older = board.unpaid.slice(0, OLDER_SHOWN), hidden = board.unpaid.length - older.length;
+  const keptVp = board.paid.reduce((n, c) => n + c.vp, 0);
   return <div ref={root} key={moment.id} className={`era-takeover score-check ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`Score check: the ${ageName(card.name)} begins`}
-    data-testid="score-check" data-era={card.era}>
+    data-testid="score-check" data-era={card.era} data-coach={coach ? '' : undefined}>
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>
@@ -128,11 +134,35 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
     <div className="sc-body" onPointerDown={finish}>
       <header className="sc-head">
         <div>
-          <div className="sc-kicker">{card.replay ? `The ${ageName(card.name)} · the score now · Turn ${card.turn}` : `The ${ageName(card.name)} begins · Turn ${card.turn}`}</div>
-          <h2 className="sc-title">Score check</h2>
+          <div className="sc-kicker">{card.replay ? `The score now · Turn ${card.turn}` : `A new Age · Turn ${card.turn}`}</div>
+          <h2 className="sc-title">{card.replay ? `The ${ageName(card.name)}` : `The ${ageName(card.name)} begins`}</h2>
         </div>
-        <p className="sc-rule">{card.opener}{/* The advisor's note says it in full; never twice on one screen. */}{!coach && <><br />First to hold <b>{card.target} VP</b> for <b>10 turns</b> wins.</>}</p>
+        <p className="sc-rule">{card.opener}{board.fresh && !card.replay ? ' One new card is on the table for everyone.' : ''}{/* The advisor's note says it in full; never twice on one screen. */}{!coach && <><br />First to hold <b>{card.target} VP</b> for <b>10 turns</b> wins.</>}</p>
       </header>
+
+      <section className="sc-board" aria-label="Age cards" data-testid="age-board">
+        {board.fresh && <div className={`sc-panel sc-newcard${board.fresh.paid ? ' paid' : ''}`} data-testid="age-new-card" data-era={board.fresh.era}>
+          <div className="sc-nc-eyebrow"><span>{card.replay ? 'Newest card' : 'New card'} · {board.fresh.age}</span><span>{board.fresh.vp} VP</span></div>
+          <h3>{board.fresh.name}</h3>
+          <p>{board.fresh.rule}</p>
+          <div className="sc-nc-price"><span>{board.fresh.status}</span>
+            {board.fresh.later && !board.fresh.paid && <small className="sc-rise">Costs {board.fresh.later} from the next Age.</small>}</div>
+        </div>}
+        <div className="sc-panel sc-older" data-testid="age-older">
+          <div className="sc-older-row sc-older-head" aria-hidden="true"><span>Older cards, unpaid</span><span>Price now</span><span>You</span></div>
+          {older.map((c) => <div key={c.era} className="sc-older-row" data-era={c.era}>
+            <span className="sc-older-name"><b>{c.name}</b><small title={c.age}>{c.age.replace(/ Age$/, '')} · {c.vp} VP</small></span>
+            <span className={`sc-price${c.was ? ' up' : ''}`}>{c.was && <><s aria-hidden="true">{c.was}</s><span className="sr-only">Was {c.was}, now </span></>}<b>{c.price || 'Open'}</b></span>
+            <span className={`sc-older-you${c.ready ? ' ready' : ''}`}>{c.status}</span>
+          </div>)}
+          {!board.unpaid.length && <p className="sc-older-none">{board.paid.length ? 'You have paid every older card.' : 'No older card: this is the first Age card of the game.'}</p>}
+          <p className="sc-older-foot">
+            {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race (G). </span>}
+            {board.paid.length > 0 && <span data-testid="age-paid">Paid: {board.paid.map((c) => c.name).join(', ')}. {keptVp} VP kept for good. </span>}
+            {board.unpaid.some((c) => c.was) ? <span>Unpaid cards now cost the {ageName(card.name)} price.</span> : <span>A card never expires. Its price rises with each new Age.</span>}
+          </p>
+        </div>
+      </section>
 
       <section className="sc-panel sc-track" aria-label="Who is ahead" data-testid="score-track">
         <ol style={{ gridTemplateColumns: `repeat(${card.track.length}, minmax(0, 1fr))` }}>
@@ -149,7 +179,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
 
       <section className="sc-panel sc-sheet" aria-label="Your score sheet" data-testid="score-sheet">
         <div className="sc-row sc-cols" aria-hidden="true"><span>Your sheet</span><span>Scored and open</span><span>How to score more</span><span>VP left</span></div>
-        {card.lines.map((l) => <div key={l.key} className={`sc-row${l.fresh ? ' fresh' : ''}`} data-line={l.key}>
+        {card.lines.filter((l) => l.key !== 'ages').map((l) => <div key={l.key} className={`sc-row${l.fresh ? ' fresh' : ''}`} data-line={l.key}>
           <span className="sc-name"><b>{l.name}</b><small>{l.terms}</small></span>
           <span className="sc-boxes">{l.boxes.map((b, i) => <span key={i} className={`sc-cell ${b.state}`}><span className={`sc-box ${b.state}`} title={b.title} aria-label={b.title} data-span={b.span ?? 1}
             style={b.span && b.span > 1 ? { width: BOX * b.span + GAP * (b.span - 1) } : undefined}><BoxFace box={b} /></span></span>)}</span>
@@ -164,7 +194,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           <h3>{myFaction && <FactionMark faction={myFaction} size={20} />}<span>How to win</span></h3>
           <ul>
             <li>On your sheet, each small square is 1 victory point (VP); a wide one is 2. Filled ones are yours.</li>
-            {card.lines.some((l) => l.fresh) && <li>The gold-outlined square is this Age’s new card. Do what it says to score 1 VP.</li>}
+            {board.fresh && !board.fresh.paid && <li>The new Age card is a price. Pay it in the Victory race to score its VP.</li>}
             <li>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win. If nobody does by turn {card.turnLimit}, the most VP then wins.</li>
           </ul>
         </aside> : <span />}

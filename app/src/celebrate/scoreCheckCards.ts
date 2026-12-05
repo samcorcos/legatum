@@ -5,8 +5,7 @@
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
 import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
-import { cardNameAndAsk } from '../ageCards';
-import { eraObjectivesFor } from '../eraObjectives';
+import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } from './ageCardText';
 import { empireOfPlayer, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { distance } from '../hex';
 import { roman } from '../brand/roman';
@@ -58,9 +57,45 @@ export interface ScoreCheckCard {
   /** A team holding its target, and how soon it wins. */
   hold: string | null;
   lines: SheetLine[];
+  /** The Age cards on the table: the new one, and what each unpaid older one costs now. */
+  board: AgeBoard;
   /** Shown again from the report: the sheet is the score now, so the header says so rather than "begins". */
   replay?: boolean;
 }
+
+/** One Age card as the new-Age screen shows it. */
+export interface BoardCard {
+  era: number;
+  /** "Medieval Age". */
+  age: string;
+  /** "Tribute". */
+  name: string;
+  vp: number;
+  /** "Pay 600 Gold." */
+  rule: string;
+  /** What it costs now: "600 Gold". Empty for a card with no price in this view. */
+  price: string;
+  /** What it cost before this Age began, when that was less: shown struck through. */
+  was: string | null;
+  /** "You have 468 of 600 Gold", "Ready to pay". */
+  status: string;
+  ready: boolean;
+  /** What it will cost from the next Age, when that is dearer: "760 Gold". */
+  later: string | null;
+}
+
+/** The new-Age screen's cards: the Age's new card, the older cards still unpaid, and the ones already paid. */
+export interface AgeBoard {
+  /** The card of the Age that just began; null when this view does not show it. */
+  fresh: (BoardCard & { paid: boolean }) | null;
+  /** Older cards the viewer has not paid, newest first: each now costs this Age's price. */
+  unpaid: BoardCard[];
+  /** Older cards already paid: "Classical Age", with the VP kept. */
+  paid: { age: string; name: string; vp: number; turn: number }[];
+}
+
+/** The Ages from which a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`); the view gives each revealed card's own VP. */
+const TWO_VP_FROM_ERA = 6;
 
 /** An empire by name, or "Unknown empire" when this seat has not met it. */
 const metName = (view: PlayerView, id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
@@ -73,17 +108,28 @@ const or = (names: string[]) => names.length <= 1 ? names.join('') : `${names.sl
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The score check for the viewer when Age `era` (1-based) begins, opened by `first`. */
-export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId): ScoreCheckCard {
+/** The public score track: spaces 0..target with every empire's piece on its team's VP. */
+export function trackFor(view: PlayerView): { track: TrackSpace[]; target: number } {
   const model = buildVpModel(view);
   const mine = model.rows.find((r) => r.isMine);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
-  const name = view.eras?.find((e) => e.era === era)?.name ?? `Age ${roman(era)}`;
-
   const track: TrackSpace[] = Array.from({ length: target + 1 }, (_, vp) => ({ vp, pieces: [] }));
   for (const row of model.rows) {
     const space = track[Math.max(0, Math.min(target, row.vp))];
     for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet });
   }
+  return { track, target };
+}
+
+/**
+ * The score check for the viewer when Age `era` (1-based) begins, opened by `first`. `before` is the view of the turn
+ * before: an unpaid card's price there is its old price, shown struck through beside what it costs now.
+ */
+export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, before: PlayerView | null = null): ScoreCheckCard {
+  const model = buildVpModel(view);
+  const mine = model.rows.find((r) => r.isMine);
+  const { track, target } = trackFor(view);
+  const name = view.eras?.find((e) => e.era === era)?.name ?? `Age ${roman(era)}`;
 
   const you = mine?.members.length && mine.members.length > 1 ? 'Your team' : 'You';
   let standing = `${you}: ${mine?.vp ?? 0} VP.`;
@@ -105,7 +151,35 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId): S
     : null;
 
   const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(metName(view, first))} reached the ${name} era first.`;
-  return { era, name, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), track, standing, leader, hold, lines: sheetLines(view, era) };
+  return { era, name, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), track, standing, leader, hold, lines: sheetLines(view, era), board: ageBoard(view, era, before) };
+}
+
+/** The Age cards on the table when Age `era` begins (or, on a replay, as they stand now). */
+export function ageBoard(view: PlayerView, era: number, before: PlayerView | null = null): AgeBoard {
+  const cards = ageCards(view);
+  const newest = Math.max(era, ...cards.map((c) => c.era));
+  const old = new Map((before ? ageCards(before) : []).map((c) => [c.era, c]));
+  const row = (c: AgeCardState): BoardCard => {
+    const price = c.price ? priceLabel(c.price) : '';
+    const earlier = old.get(c.era)?.price;
+    const was = earlier && c.era !== newest ? priceLabel(earlier) : null;
+    const later = c.nextPrice ? priceLabel(c.nextPrice) : null;
+    return { era: c.era, age: c.age, name: c.name, vp: c.vp, rule: c.rule, price, was: was && was !== price ? was : null, status: cardStatus(view, c), ready: c.ready, later: later && later !== price ? later : null };
+  };
+  const fresh = cards.find((c) => c.era === newest);
+  return {
+    fresh: fresh ? { ...row(fresh), paid: fresh.paidTurn !== null } : null,
+    unpaid: cards.filter((c) => c.era !== newest && c.paidTurn === null).sort((a, b) => b.era - a.era).map(row),
+    paid: cards.filter((c) => c.era !== newest && c.paidTurn !== null).map((c) => ({ age: c.age, name: c.name, vp: c.vp, turn: c.paidTurn ?? 0 })),
+  };
+}
+
+/** The ways to score besides Age cards (rival capitals, world wonders, your faction goal), each with its next step. */
+export function otherLines(view: PlayerView): SheetLine[] {
+  const me = view.players.find((p) => p.id === view.me);
+  if (!me) return [];
+  const team = new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
+  return [capitalLine(view, team), wonderLine(view), goalLine(view, me.faction)].filter((l): l is SheetLine => !!l);
 }
 
 function sheetLines(view: PlayerView, era: number): SheetLine[] {
@@ -115,42 +189,33 @@ function sheetLines(view: PlayerView, era: number): SheetLine[] {
   return [ageLine(view, era), capitalLine(view, team), wonderLine(view), goalLine(view, me.faction)].filter((l): l is SheetLine => !!l);
 }
 
-/** Age cards II..IX: scored, open (the new one marked), or still to come. */
+/** Age cards II..IX: paid, open (the new one marked), or still to come. A card worth 2 VP is a wide box. */
 function ageLine(view: PlayerView, era: number): SheetLine {
   const boxes: Box[] = [];
-  const open: { era: number; name: string; card: string; current: number; target: number }[] = [];
+  const cards = ageCards(view);
   // The newest Age begun is the new card: on a replay from an older report, that is the Age begun since.
-  const newest = Math.max(era, ...(view.eras ?? []).map((x) => x.era));
-  let atOnce: string | null = null;
+  const newest = Math.max(era, ...cards.map((c) => c.era));
+  const open: AgeCardState[] = [];
   for (let e = 2; e <= ERA_COUNT; e++) {
-    const ev = view.eras?.find((x) => x.era === e);
-    const o = ev ? eraObjectivesFor(view, e) : null;
-    const line = o?.lines[0];
-    if (!ev || !o) { boxes.push({ state: 'later', mark: roman(e), title: `${eraName(e - 1)}: not begun yet` }); continue; }
-    if (o.state === 'scored') {
-      // A peaceful card already met when its Age begins scores at once: still name it as the new card.
-      if (e === newest) atOnce = line ? cardNameAndAsk(line.text) : 'its card';
-      boxes.push({ state: e === newest ? 'new' : 'kept', mark: roman(e), title: `${ev.name}: scored, yours for good` });
-      continue;
-    }
-    // The name and its plain ask, "Breach, capture a walled city"; every card has a name ("Dominion, hold 4 cities").
-    const card = line ? cardNameAndAsk(line.text) : 'its card';
-    boxes.push({ state: e === newest ? 'new' : 'open', mark: roman(e), title: `${ev.name}: ${card}, still open` });
-    open.push({ era: e, name: ev.name, card, current: line?.current ?? 0, target: line?.target ?? 0 });
+    const c = cards.find((x) => x.era === e);
+    if (!c) { boxes.push({ state: 'later', mark: roman(e), title: `${eraName(e - 1)}: not begun yet`, ...(e >= TWO_VP_FROM_ERA ? { span: 2 } : {}) }); continue; }
+    const span = c.vp > 1 ? { span: c.vp } : {};
+    if (c.paidTurn !== null) { boxes.push({ state: e === newest ? 'new' : 'kept', mark: roman(e), title: `${c.age}: ${c.name}, paid. ${c.vp} VP, yours for good`, ...span }); continue; }
+    boxes.push({ state: e === newest ? 'new' : 'open', mark: roman(e), title: `${c.age}: ${c.name}, ${c.price ? priceLabel(c.price) : 'still open'}`, ...span });
+    open.push(c);
   }
-  const fresh = open.find((a) => a.era === newest);
-  const older = open.filter((a) => a.era !== newest);
-  // One Age scores per turn, oldest first: only the oldest met card scores at this turn end.
-  const nextToScore = open.find((a) => a.current >= a.target);
-  const progress = (a: (typeof open)[number]) => a.current >= a.target
-    ? (a === nextToScore ? ' · met, scores at turn end' : ' · met, scores after an older Age')
-    : a.target > 1 ? ` · you ${a.current} of ${a.target}` : '';
-  const how = fresh ? `New card: ${fresh.card}${progress(fresh)}` : atOnce ? `New card: ${atOnce} · scored at once` : older[0] ? `${older[0].name} card: ${older[0].card}${progress(older[0])}` : 'Every Age so far is scored';
-  const rest = fresh ? older : older.slice(1);
+  const say = (c: AgeCardState) => scoresByItself(c.kind) ? `${c.name}: ${c.rule.replace(/\.$/, '')}` : `${c.name}: ${c.price ? priceLabel(c.price) : c.rule.replace(/\.$/, '')}`;
+  const fresh = open.find((c) => c.era === newest);
+  const older = open.filter((c) => c.era !== newest);
+  const lead = fresh ?? older[0];
+  const how = lead ? `${lead === fresh ? 'New card' : `${lead.age} card`}: ${say(lead)} · ${cardStatus(view, lead)}` : cards.length ? 'Every Age card so far is paid' : 'No Age card yet';
+  const rest = lead === fresh ? older : older.slice(1);
   const detail = rest.length
-    ? `Also still open: ${and(rest.map((a) => `${a.name} (${a.card})`))}.`
-    : fresh && fresh.current < fresh.target ? 'Cards never expire: this one stays open until you score it.' : 'Cards never expire.';
-  return { key: 'ages', name: 'Age cards', terms: '1 VP each', boxes, how, detail, open: open.length, fresh: !!fresh || !!atOnce };
+    ? `Also unpaid: ${and(rest.map((c) => `${c.age} (${c.name}, ${c.price ? priceLabel(c.price) : 'open'})`))}.`
+    : 'A card never expires, but its price rises with each new Age.';
+  const left = open.reduce((n, c) => n + c.vp, 0);
+  const terms = cards.some((c) => c.vp > 1) ? '1 or 2 VP each' : '1 VP each';
+  return { key: 'ages', name: 'Age cards', terms, boxes, how, detail, open: left, fresh: cards.some((c) => c.era === newest) };
 }
 
 /** Rival original capitals: 1 VP each while you hold it (rules 50); a Celtic sack keeps its 1 VP for good. */

@@ -1060,7 +1060,7 @@ pub(crate) type ContestedTileBuys = (BTreeMap<PlayerId, Vec<Order>>, Vec<Deferre
 
 /// City orders are applied one empire at a time, so without this the lower id would win every
 /// tile two empires buy in the same turn. For each tile that several empires order `BuyTile` on,
-/// a line of succession picks the order they are tried in (rules 100; before, a seeded draw): the
+/// a line of succession picks the order they are tried in (rules 101; before, a seeded draw): the
 /// buying city closest to the tile, then the larger city, then the older (earlier founding turn),
 /// then the higher price; a seeded draw (`purpose::TILE_CONTEST`) settles only a bid equal on all
 /// four. A bid that could not buy the tile anyway ranks last. The winner's order keeps its place;
@@ -2363,6 +2363,19 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         .collect();
     for (id, science, target) in plans {
         let player = state.player_mut(id);
+        // A Treatise takes the turn's Science before research does (`objectives::Treatise`),
+        // with anything that reached the bank meanwhile (a ruin's Science, say). It runs for an
+        // empire with nothing left to research too, so the card can always be finished.
+        if let Some(t) = player.treatise.as_mut() {
+            let banked = player.science_stored.max(0);
+            player.science_stored -= banked;
+            t.paid = t
+                .paid
+                .saturating_add(science.max(0) as u32)
+                .saturating_add(banked as u32);
+            crate::objectives::finish_treatise(state, id, events);
+            continue;
+        }
         if crate::eras::all_researched(&player.techs) {
             continue;
         }

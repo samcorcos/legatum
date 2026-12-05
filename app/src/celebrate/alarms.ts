@@ -46,6 +46,8 @@ export interface Alarm {
   actorYou?: boolean;
   /** cityLost: the city taken, and which member of your team held it. */
   city?: { name: string; pos: Hex; owner: PlayerId };
+  /** cityLost: the VP that went with the city (a held rival capital, a world wonder, a held goal), in one plain line. */
+  vpLost?: string;
   /** victoryHold: the team that reached its VP target and how its countdown stands. */
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
@@ -95,6 +97,23 @@ export function nearAlarm(view: PlayerView, card: HoldCard, line: ReportLine, sc
 }
 
 /** The alarms this viewer's (fog-filtered) turn events raise, most serious first. */
+/**
+ * The VP a lost city took with it, from the turn's own events: a rival capital you held (1 VP), and any world wonder
+ * or held faction goal its holder lost in the same turn. A lost point is told as plainly as a gained one.
+ */
+export function vpLostWith(events: readonly Event[], city: number, from: PlayerId): string | null {
+  const capital = events.some((x) => x.type === 'CapitalLost' && x.capital === city && x.player === from) ? 1 : 0;
+  const captures = events.filter((x) => x.type === 'CityCaptured' && x.from === from).length;
+  // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
+  const works = captures === 1 ? events.reduce((n, x) => n + (x.type === 'GreatWorkLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const total = capital + works + goal;
+  if (!total) return null;
+  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
+  // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
+  return `You lose ${total} VP: ${why}.${goal ? '' : ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.`}`;
+}
+
 export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView): Alarm[] {
   const me = after.team;
   if (after.finished || after.players.find((p) => p.id === after.me)?.alive === false) return [];
@@ -164,7 +183,10 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const lost = teamOf(e.from) === me && teamOf(e.to) !== me;
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
       const team = teamOf(e.to);
-      if (lost && city && team !== undefined) out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from } });
+      if (lost && city && team !== undefined) {
+        const vpLost = vpLostWith(events, e.city, e.from);
+        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
+      }
     }
   });
   // A team that crossed to within two VP of its target; the hold alarm wins on a turn it reaches it. No before view, no crossing.

@@ -922,15 +922,12 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
     assert_eq!(state.player(me).fight.walled, 1);
     assert_eq!(det.player(me).fight.walled, 1);
     assert_eq!(
-        Objective::Breach.progress(&state, me, 2),
-        1,
+        legatum_core::objectives::progress(&state, me, 2),
+        (1, 1),
         "real engine awards Breach progress on turn t+1 capture"
     );
-    assert_eq!(
-        Objective::Breach.progress(&det, me, 2),
-        Objective::Breach.progress(&state, me, 2),
-        "determinized capture must award identical Breach progress"
-    );
+    // The determinized world draws its Age cards from its own seed, so only the capture count
+    // the Breach card reads (`fight.walled`, above) is compared, not the card's progress.
 }
 
 #[test]

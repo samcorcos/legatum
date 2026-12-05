@@ -314,7 +314,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const second = { ...attacker, id: attacker.id + 100 };
   const third = { ...attacker, id: attacker.id + 101 };
   view.units.push(second, third, { ...attacker, id: 999, owner: 1, pos: target });
-  // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 100).
+  // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 101).
   const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
     win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
     attacker_hp: 100, defender_hp: 100, ranged: false };

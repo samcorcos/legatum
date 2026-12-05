@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Era-objective measures from sim reports (VP v2; `telemetry.vp_race`), for one or more arms.
+"""World Age card measures from sim reports (`telemetry.vp_race`), for one or more arms.
 
   tools/sim/era-objectives-report.py NAME=report.json[.gz] [NAME=report.json[.gz] ...]   # markdown on stdout
 
-The first arm is the control. Per arm: game length and outcomes, era entrants and the share that
-scored each era, scores landing on the same turn as another era of the same empire (the one-era-
-a-turn rule makes it 0), the share of era scores by family, and for every objective of every era's
-pool the share of entrants that met it when it was drawn and when it was not (counted from when
-counting began for the era: entry or the empire's last era score). With `objective_seek` 0 nobody
-pursues anything, so the "met" shares are what a normal game does by accident; the other arms'
-drawn shares minus those are the pursuit gap. Standard library only.
+The first arm is the control. Per arm: game length and outcomes; the share of empires that scored
+each Age; for every Age and card kind, the games that drew it, the empires that had it open, how
+many scored it, how long after the reveal, how many paid a later Age's dearer price, and the VP
+it gave; the same pooled by kind and VP value; and the exposure after paying: for every card
+scored, whether the payer lost a city (to a capture or a sack) or was eliminated in the next
+20 turns, against the same share for the rivals alive at that turn that had not scored the card
+by the end of the window. With `objective_seek` 0 no AI pays a card, so only capture cards score
+and the arm shows what a game looks like with the cards ignored. Standard library only.
 """
 import gzip
 import json
@@ -17,7 +18,8 @@ import statistics
 import sys
 from collections import defaultdict
 
-FAMILIES = ["Build", "Expand", "Fight"]
+KINDS = ["Tribute", "Treatise", "Triumph", "Levy", "Emigration", "Humble the mighty", "Breach"]
+WINDOW = 20
 
 
 def load(path):
@@ -35,6 +37,19 @@ def pctile(xs, q):
     return xs[min(len(xs) - 1, int(q * len(xs)))] if xs else 0
 
 
+def med(xs):
+    return f"{statistics.median(xs):.0f}" if xs else "-"
+
+
+def new_card():
+    # games drawn, empires with the Age open, scored, waits, paid in a later Age, VP
+    return {"games": 0, "open": 0, "scored": 0, "waits": [], "later": 0, "vp": 0}
+
+
+def new_exposure():
+    return {"n": 0, "lost": 0, "dead": 0, "others": 0, "others_lost": 0, "others_dead": 0}
+
+
 def analyse(report):
     games = report["games"]
     out = {"games": len(games)}
@@ -45,64 +60,80 @@ def analyse(report):
         outcomes[g["outcome"]] += 1
     out["outcomes"] = dict(outcomes)
     era = defaultdict(lambda: [0, 0])  # entrants, scored
-    family = defaultdict(int)
-    kind = defaultdict(int)
-    same_turn = [0, 0]  # empire-turns with 2+ eras scored, era scores
-    on_entry = 0
+    same_turn = [0, 0]  # empire-turns with 2+ Ages scored, Age scores
     scores_per_empire = []
-    first_score = defaultdict(list)
-    # (era, text) -> [drawn entrants, drawn met, other entrants, other met]
-    obj = {}
-    order = []
-    peaks = defaultdict(list)  # (era, probe) -> best gain of each entrant
+    vp_per_empire = []
+    cards = defaultdict(new_card)  # (era, kind) -> measures
+    exposure = defaultdict(new_exposure)  # kind -> measures (whole windows only)
+    open_treatises = 0
     for g in games:
         vr = g["telemetry"].get("vp_race") or {}
-        drawn = {int(e): v for e, v in vr.get("pool_drawn", {}).items()}
-        text = {int(e): v for e, v in vr.get("pool_text", {}).items()}
+        drawn = {int(e): c for e, c in vr.get("cards", {}).items()}
+        for e, c in drawn.items():
+            cards[(e, c["kind"])]["games"] += 1
         for seat, eras in vr.get("eras", {}).items():
             turns = defaultdict(int)
             n_scored = 0
             for e, r in eras.items():
                 e = int(e)
                 era[e][0] += 1
+                if e in drawn:
+                    cards[(e, drawn[e]["kind"])]["open"] += 1
                 if r.get("scored") is not None:
                     era[e][1] += 1
                     n_scored += 1
                     turns[r["scored"]] += 1
-                    if r["scored"] == r["entered"]:
-                        on_entry += 1
-                    slot = r.get("slot")
-                    if slot is not None:
-                        family[FAMILIES[slot]] += 1
-                        if e in drawn and slot < len(drawn[e]) and e in text:
-                            kind[(e, text[e][drawn[e][slot]])] += 1
             for t, n in turns.items():
                 same_turn[1] += n
                 if n >= 2:
                     same_turn[0] += 1
             scores_per_empire.append(n_scored)
-        for seat, eras in vr.get("peaks", {}).items():
-            for e, probes in eras.items():
-                for name, v in probes.items():
-                    peaks[(int(e), name)].append(v)
-        for seat, eras in vr.get("pool_met", {}).items():
-            for e, row in eras.items():
-                e = int(e)
-                if e not in text:
-                    continue
-                for i, t in enumerate(row):
-                    key = (e, text[e][i])
-                    if key not in obj:
-                        obj[key] = [0, 0, 0, 0]
-                        order.append(key)
-                    d = i in drawn.get(e, [])
-                    obj[key][0 if d else 2] += 1
-                    if t is not None:
-                        obj[key][1 if d else 3] += 1
-    out.update(era=dict(era), family=dict(family), kind=dict(kind), same_turn=same_turn,
-               on_entry=on_entry, obj=obj, peaks=dict(peaks), order=order,
-               mean_scores=statistics.mean(scores_per_empire) if scores_per_empire else 0)
+        vp_by_seat = defaultdict(int)
+        for s in vr.get("card_scores", []):
+            c = cards[(s["era"], s["kind"])]
+            c["scored"] += 1
+            c["waits"].append(s["wait"])
+            c["later"] += s["paid_in"] > s["era"]
+            c["vp"] += s["vp"]
+            vp_by_seat[s["seat"]] += s["vp"]
+            # A window the game cut short would undercount losses for payers and rivals alike;
+            # only whole windows are compared.
+            if s["window"] >= WINDOW:
+                x = exposure[s["kind"]]
+                x["n"] += 1
+                x["lost"] += s["lost_city"]
+                x["dead"] += s["eliminated"]
+                x["others"] += s["others"]
+                x["others_lost"] += s["others_lost_city"]
+                x["others_dead"] += s["others_eliminated"]
+        for seat in vr.get("eras", {}):
+            vp_per_empire.append(vp_by_seat.get(int(seat), 0))
+        open_treatises += len(vr.get("treatises_open", []))
+    out.update(era=dict(era), same_turn=same_turn, cards=dict(cards), exposure=dict(exposure),
+               open_treatises=open_treatises,
+               mean_scores=statistics.mean(scores_per_empire) if scores_per_empire else 0,
+               mean_vp=statistics.mean(vp_per_empire) if vp_per_empire else 0)
     return out
+
+
+def card_row(c):
+    games = c["games"]
+    return [str(games), str(c["open"]), str(c["scored"]), pct(c["scored"], c["open"]), med(c["waits"]),
+            f"{pctile(c['waits'], 0.1)} / {pctile(c['waits'], 0.9)}" if c["waits"] else "-",
+            pct(c["later"], c["scored"]), str(c["vp"]), f"{c['vp'] / games:.2f}" if games else "-"]
+
+
+CARD_HEAD = "Games drawn | Empires with it open | Scored | Share | Median turns after reveal | p10 / p90 | Paid at a later Age's price | VP | VP per game"
+
+
+def pooled(cards, want):
+    total = new_card()
+    for key, c in cards.items():
+        if want(key):
+            for k in ("games", "open", "scored", "later", "vp"):
+                total[k] += c[k]
+            total["waits"] += c["waits"]
+    return total
 
 
 def main(argv):
@@ -113,17 +144,17 @@ def main(argv):
     for a in argv:
         name, _, path = a.partition("=")
         arms.append((name, analyse(load(path))))
-    print("# Era objectives\n")
-    print("| Arm | Games | Median length (p10 / p90) | Outcomes | Era scores per empire | Era scores on the entry turn | Empire-turns with 2+ eras scored |")
-    print("|---|---:|---|---|---:|---:|---:|")
+    print("# World Age cards\n")
+    print("| Arm | Games | Median length (p10 / p90) | Outcomes | Ages scored per empire | Card VP per empire | Empire-turns with 2+ Ages scored | Treatises never finished |")
+    print("|---|---:|---|---|---:|---:|---:|---:|")
     for name, a in arms:
         m, lo, hi = a["length"]
         oc = ", ".join(f"{k} {v}" for k, v in sorted(a["outcomes"].items()))
         total = a["same_turn"][1]
-        print(f"| {name} | {a['games']} | {m:.0f} ({lo} / {hi}) | {oc} | {a['mean_scores']:.2f} | {a['on_entry']} | {a['same_turn'][0]} of {total} scores |")
-    print("\n## Share of entrants that scored each era\n")
+        print(f"| {name} | {a['games']} | {m:.0f} ({lo} / {hi}) | {oc} | {a['mean_scores']:.2f} | {a['mean_vp']:.2f} | {a['same_turn'][0]} of {total} scores | {a['open_treatises']} |")
+    print("\n## Share of empires that scored each Age\n")
     eras = sorted({e for _, a in arms for e in a["era"]})
-    print("| Arm | " + " | ".join(f"Era {e}" for e in eras) + " | All |")
+    print("| Arm | " + " | ".join(f"Age {e}" for e in eras) + " | All |")
     print("|---|" + "---:|" * (len(eras) + 1))
     for name, a in arms:
         cells = []
@@ -134,56 +165,44 @@ def main(argv):
             ts += s
             cells.append(f"{pct(s, n)} ({s}/{n})")
         print(f"| {name} | " + " | ".join(cells) + f" | {pct(ts, te)} |")
-    print("\n## Share of era scores by family\n")
-    print("| Arm | " + " | ".join(FAMILIES) + " |")
-    print("|---|---:|---:|---:|")
     for name, a in arms:
-        tot = sum(a["family"].values())
-        print(f"| {name} | " + " | ".join(pct(a["family"].get(f, 0), tot) for f in FAMILIES) + " |")
-    print("\n## Share of era scores by drawn objective\n")
-    keys = sorted({k for _, a in arms for k in a["kind"]})
-    print("| Era | Objective | " + " | ".join(n for n, _ in arms) + " |")
-    print("|---|---|" + "---:|" * len(arms))
-    for k in keys:
-        cells = []
-        for _, a in arms:
-            tot = sum(v for (e, _t), v in a["kind"].items() if e == k[0])
-            cells.append(pct(a["kind"].get(k, 0), tot))
-        print(f"| {k[0]} | {k[1]} | " + " | ".join(cells) + " |")
-    print("\n## Share of entrants meeting each pool objective (counted since entry or the last era score)\n")
-    print("Drawn: the era's public objective that game (pursued by the AI unless `objective_seek` is 0). Not drawn: nobody pursued it.\n")
-    head = "| Era | Objective | " + " | ".join(f"{n} drawn | {n} not drawn" for n, _ in arms) + " |"
-    print(head)
-    print("|---|---|" + "---:|---:|" * len(arms))
-    keys = []
-    for _, a in arms:
-        for k in a["order"]:
-            if k not in keys:
-                keys.append(k)
-    keys.sort(key=lambda k: k[0])
-    for k in keys:
-        cells = []
-        for _, a in arms:
-            d_n, d_m, o_n, o_m = a["obj"].get(k, [0, 0, 0, 0])
-            cells += [pct(d_m, d_n), pct(o_m, o_n)]
-        print(f"| {k[0]} | {k[1]} | " + " | ".join(cells) + " |")
-    print("\n## Accident and pursuit, pooled over the pool\n")
-    print("| Arm | Met when not drawn (mean over objectives) | Met when drawn (mean) | Most met of any objective not drawn |")
-    print("|---|---:|---:|---:|")
-    for name, a in arms:
-        o = [(m / n) for n_, m_, n, m in [(v[0], v[1], v[2], v[3]) for v in a["obj"].values()] if n]
-        d = [(m_ / n_) for n_, m_, n, m in [(v[0], v[1], v[2], v[3]) for v in a["obj"].values()] if n_]
-        print(f"| {name} | {100 * statistics.mean(o):.1f}% | {100 * statistics.mean(d):.1f}% | {100 * max(o):.0f}% |" if o and d else f"| {name} | - | - | - |")
-    print("\n## Best gain of each entrant per era (percentiles; counted since entry or the last era score)\n")
-    for name, a in arms:
-        print(f"### {name}\n")
-        print("| Era | Measure | Entrants | p25 | p40 | p50 | p60 | p75 | p90 |")
-        print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
-        for (e, probe), xs in sorted(a["peaks"].items()):
-            if len(xs) < 20 or max(xs) == 0:
+        print(f"\n## {name}: every Age and card\n")
+        print("| Age | Card | " + CARD_HEAD + " |")
+        print("|---|---|" + "---:|" * 9)
+        for (e, kind) in sorted(a["cards"], key=lambda k: (k[0], KINDS.index(k[1]) if k[1] in KINDS else 99)):
+            print(f"| {e} | {kind} | " + " | ".join(card_row(a["cards"][(e, kind)])) + " |")
+        print(f"\n## {name}: by card and VP value\n")
+        print("| Card | VP | " + CARD_HEAD + " |")
+        print("|---|---:|" + "---:|" * 9)
+        for kind in KINDS:
+            for vp, want in ((1, lambda e: e < 6), (2, lambda e: e >= 6)):
+                c = pooled(a["cards"], lambda key: key[1] == kind and want(key[0]))
+                if c["games"]:
+                    print(f"| {kind} | {vp} | " + " | ".join(card_row(c)) + " |")
+        print(f"\n## {name}: exposure in the {WINDOW} turns after a card is scored\n")
+        print("Only windows the game played out in full. Rivals: the empires alive at that turn that had not scored the same card by the end of the window.\n")
+        print("| Card | Scores | Payer lost a city | Rivals lost a city | Payer eliminated | Rivals eliminated |")
+        print("|---|---:|---:|---:|---:|---:|")
+        total = new_exposure()
+        for kind in KINDS + ["All paid cards", "All cards"]:
+            if kind == "All paid cards":
+                x = new_exposure()
+                for k, v in a["exposure"].items():
+                    if k not in ("Humble the mighty", "Breach"):
+                        for f in x:
+                            x[f] += v[f]
+            elif kind == "All cards":
+                x = total
+            else:
+                x = a["exposure"].get(kind)
+                if not x:
+                    continue
+                for f in total:
+                    total[f] += x[f]
+            if not x["n"]:
                 continue
-            print(f"| {e} | {probe} | {len(xs)} | " + " | ".join(str(pctile(xs, q)) for q in (0.25, 0.4, 0.5, 0.6, 0.75, 0.9)) + " |")
-        print()
+            print(f"| {kind} | {x['n']} | {pct(x['lost'], x['n'])} | {pct(x['others_lost'], x['others'])} | "
+                  f"{pct(x['dead'], x['n'])} | {pct(x['others_dead'], x['others'])} |")
     return 0
 
 

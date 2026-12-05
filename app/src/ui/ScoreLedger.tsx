@@ -15,6 +15,7 @@ import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
 import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpSeal, empireVars } from './vpParts';
 import { holdWords } from './VpHoldings';
+import { TWO_VP_AGE } from '../ageCards';
 import type { Source, VpEmpire, VpModel, VpRow } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
 import './scoreLedger.css';
@@ -93,7 +94,7 @@ function EraCell({ s, e }: { s: Source; e: VpEmpire }) {
 
 /** An Age's status for the viewer, in one line. */
 function eraLine(s: Source): string {
-  return s.era!.myScored ? 'You scored this Age.' : 'Every empire sees this card the turn the first empire enters the era, and it never expires.';
+  return s.era!.myScored ? 'You scored this Age.' : 'Pay this card’s price to take its VP. It never expires, but the price rises each time a new Age begins.';
 }
 
 /** One line for the empires a detail list leaves out because you haven't met them. */
@@ -154,7 +155,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
   // The capital and wonder exception belongs only to the two capture cards.
   const captureCard = info.objectives.some((o) => o.kind === 'HumbleTheMighty' || o.kind === 'Breach');
   return <div className={`sl-detail sl-era${info.myScored ? ' scored' : ''}`}>
-    <p className="sl-detail-rule">{eraLine(s)} <span className="sl-detail-fine">{`${info.myScored ? 'Every empire sees this card the turn the first empire enters the era, and it never expires. ' : ''}${captureCard ? 'Humble the mighty and Breach never count capitals or wonder cities.' : ''}`}</span></p>
+    <p className="sl-detail-rule">{eraLine(s)} <span className="sl-detail-fine">{`${info.myScored ? '' : 'Every payment is public. '}${captureCard ? 'Humble the mighty and Breach are not paid: the captures score by themselves, and capitals and wonder cities never count.' : ''}`}</span></p>
     <EraObjectives model={model} s={s} />
   </div>;
 }
@@ -282,7 +283,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
           {kept.map(renderRow)}
           {section('Held', 'World wonders and goals +2 each · rival capitals +1 each · you lose these if you lose the city, tile or condition', 'vp')}
           {held.map(renderRow)}
-          {section('Ages', '+1 each, kept for good · score an Age with its one card, any time after it begins', 'milestone-six-techs')}
+          {section('Ages', `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`, 'milestone-six-techs')}
           {eras.map(renderRow)}
         </tbody>
       </table>

@@ -117,7 +117,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
 
 /** What the attack really costs once a walled city's shot is counted (playtest-6 H1, pillar 5). */
 export interface FireOutcome {
-  /** Health the city's shot takes (combat has no roll since rules 100). */
+  /** Health the city's shot takes (combat has no roll since rules 101). */
   fire: number;
   /** Health lost in the attack itself, after the shot (0 for a ranged strike). */
   attack: number;
@@ -230,7 +230,7 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const next = nextTech ? ` ${nextTech} reaches level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
   // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
-  // Combat is exact (rules 100), so the hit either breaks them or not.
+  // Combat is exact (rules 101), so the hit either breaks them or not.
   const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ' This hit breaks them.' : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100

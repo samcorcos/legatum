@@ -42,7 +42,7 @@ pub(crate) const DOOR_GUARD_RADIUS: i32 = 2;
 /// Enemy units this close to one of our cities are focused-strike targets.
 const DOOR_STRIKE_RADIUS: i32 = 3;
 /// A focused strike needs this percent of the target's HP in damage. Combat has no roll since
-/// rules 100, so the forecast is exact and the strike needs only the kill (was 115, a margin
+/// rules 101, so the forecast is exact and the strike needs only the kill (was 115, a margin
 /// against the 80-120% roll).
 const DOOR_KILL_MARGIN: i32 = 100;
 /// A striker with a higher forecast chance of dying stays out.

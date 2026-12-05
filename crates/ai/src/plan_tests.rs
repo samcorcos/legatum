@@ -594,8 +594,9 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
         })
     };
     assert!(!declares(&state), "no reason for war at turn 5");
-    // Six era points, the Great Work and its goal reach the current target.
-    give_current_vp(&mut state, RIVAL, 6);
+    // Six Age card points (four 1 VP cards and the Machine Age's 2 VP card), the Great Work
+    // and its goal reach the current target.
+    give_current_vp(&mut state, RIVAL, 5);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 10);
     state.vp_holds.insert(rival, 2);
     assert!(
@@ -635,7 +636,7 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
     state = resolve_turn(&state, &BTreeMap::new()).0;
-    // The rival leads on 7 of 10: three era points, Great Work and its goal.
+    // The rival leads on 7 of 10: three Age card points, Great Work and its goal.
     give_current_vp(&mut state, RIVAL, 3);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 7);
     // A treasury that funds the war.
@@ -651,7 +652,6 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
     off.decisions.vp_denial = 0;
     off.decisions.vp_hold_break = 0;
     off.decisions.vp_peace = 0;
-    off.decisions.vp_two_step = 0;
     assert!(
         !off.orders(&player_view(&state, ME)).contains(&declaration),
         "the old pricing leaves a 7-VP leader alone"

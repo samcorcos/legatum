@@ -250,6 +250,9 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         Action::Broadcast => broadcast_blocker(state, player).map_or(Ok(()), Err),
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
         Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
+        Action::PayAgeCard { era, units } => {
+            crate::objectives::pay_blocker(state, player, *era, units).map_or(Ok(()), Err)
+        }
         Action::ChooseFreeTechs { techs } => {
             if p.free_techs_pending == 0 {
                 return Err("You have no free technologies to choose".into());
@@ -297,10 +300,32 @@ fn action_key(action: &Action) -> (std::mem::Discriminant<Action>, Option<UnitId
     (std::mem::discriminant(action), unit)
 }
 
+/// The refusal for a second order with the same `action_key`. Every Pay order shares one key,
+/// so an empire pays at most one Age card a turn.
+fn duplicate_reason(action: &Action) -> &'static str {
+    match action {
+        Action::PayAgeCard { .. } => ONE_AGE_CARD_A_TURN,
+        _ => "That action is already ordered this turn",
+    }
+}
+
+const ONE_AGE_CARD_A_TURN: &str = "Only one Age card can be paid in a turn";
+
 /// Validate every `Order::Action` in a player's list; each sees the effects of none of the others
 /// (they are independent: one rite per faction and a choice that spends a pending grant), except
 /// that retirements beyond what completes the goal are refused.
 pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
+    validate_actions_with(state, state, player, orders)
+}
+
+/// `validate_actions`, with an Age card's Pay order checked against `pay_state`: the state the
+/// turn's city purchases leave, since those resolve before the payment.
+pub fn validate_actions_with(
+    state: &GameState,
+    pay_state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> Vec<OrderError> {
     let mut errors = Vec::new();
     // gate-allow: duplicate check, lookups only, never iterated
     let mut seen = std::collections::HashSet::new();
@@ -312,11 +337,16 @@ pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -
         if !seen.insert(action_key(action)) {
             errors.push(OrderError {
                 index,
-                message: "That action is already ordered this turn".into(),
+                message: duplicate_reason(action).into(),
             });
             continue;
         }
-        if let Err(message) = validate_action(state, player, action) {
+        let seen_state = if matches!(action, Action::PayAgeCard { .. }) {
+            pay_state
+        } else {
+            state
+        };
+        if let Err(message) = validate_action(seen_state, player, action) {
             errors.push(OrderError { index, message });
             continue;
         }
@@ -364,7 +394,7 @@ pub fn apply_actions(
         } else {
             events.push(Event::OrderFailed {
                 player,
-                reason: "That action is already ordered this turn".into(),
+                reason: duplicate_reason(action).into(),
             });
         }
     }
@@ -382,6 +412,17 @@ pub fn apply_actions(
             Action::Broadcast => broadcast(state, player, events),
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
             Action::CallTheWild => call_the_wild(state, player, events),
+            Action::PayAgeCard { era, units } => {
+                // R2: one Age per empire per turn.
+                if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } if *q == player)) {
+                    events.push(Event::OrderFailed {
+                        player,
+                        reason: ONE_AGE_CARD_A_TURN.into(),
+                    });
+                } else {
+                    crate::objectives::pay(state, player, *era, units, events);
+                }
+            }
             Action::ChooseFreeTechs { techs } => choose_free_techs(state, player, techs, events),
         }
     }

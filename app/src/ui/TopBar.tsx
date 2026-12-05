@@ -24,6 +24,7 @@ import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
+import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
 
 /**
@@ -194,6 +195,7 @@ export function TopBar() {
 
           </Tip>
         )}
+        {!godView && !observer.active && !phone && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
           <span className="turn-label">Turn</span>
           <b data-testid="turn-number">{view.turn}</b>

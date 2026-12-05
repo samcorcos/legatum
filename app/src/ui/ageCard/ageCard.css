@@ -1,0 +1,100 @@
+/* Age cards (AgeCardFace.tsx, AgePayDialog.tsx): the card on the table, the Pay plate, the top bar's "point ready"
+   chip and the Levy mark on a rival's row. Paper, ink and gilt from the brand tokens; nothing glows unless a
+   point can be taken now. */
+
+/* ---------- The card ---------- */
+.agc { position: relative; display: grid; gap: 5px; padding: 9px 10px 10px; background: var(--field); border: 1px solid var(--rule-2); color: var(--ink); }
+.agc.is-ready { padding: 8px 9px 9px; border: 2px solid var(--gilt); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gilt) 22%, transparent), 0 0 14px color-mix(in srgb, var(--gilt) 45%, transparent); }
+.agc.is-queued, .agc.is-met { border-color: var(--good); }
+.agc-age { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 8px; font: 700 10px/1.25 var(--sans); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); }
+.agc-age > span { white-space: nowrap; }
+.agc-state { color: #7a5a12; }
+.is-queued .agc-state, .is-met .agc-state { color: var(--good); }
+.agc-name { margin: 0; font: 700 22px/1 var(--display); letter-spacing: .01em; }
+.agc-rule { margin: 0; font: 500 12.5px/1.35 var(--sans); }
+.agc-fact { display: block; font: 500 11.5px/1.35 var(--sans); color: var(--ink-2); }
+.agc-count { display: grid; gap: 3px; }
+.agc-count small { font: 500 11.5px/1.2 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.agc-meter { display: block; height: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink-2) 22%, transparent); }
+.agc-meter i { display: block; height: 100%; background: var(--gilt); }
+.agc-blocker { margin: 0; font: 500 11.5px/1.35 var(--sans); color: var(--ink-2); }
+.agc-refusal { margin: 0; font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
+.agc-next { margin: 0; font: 600 11.5px/1.35 var(--sans); color: var(--bad); }
+.agc-queued { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0; font: 500 12px/1.35 var(--sans); color: var(--good); }
+.agc-queued .link { font-size: 13px; }
+
+/* The one gilt button: paying takes a point. */
+.agc-pay, .agp-confirm.btn.primary {
+  color: #fffaf0;
+  background: linear-gradient(#a8842a, #8f6f1c 55%, #7a5d14);
+  border: 1px solid #6a500f;
+  box-shadow: inset 0 1px 0 rgb(255 240 200 / .35), 0 1px 0 rgb(43 36 25 / .35);
+}
+.agc-pay { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 34px; padding: 5px 10px; font: 700 13.5px/1.15 var(--sans); letter-spacing: .01em; text-align: center; cursor: pointer; }
+.agc-pay:focus-visible, .agc-tab:focus-visible, .vp-ready-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { .agc-pay:hover, .agp-confirm.btn.primary:hover:not(:disabled) { filter: brightness(1.07); } }
+.agc-pay:active { transform: translateY(1px); }
+.agc-hex { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--hex, 20px); height: var(--hex, 20px); clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); background: #fffaf0; color: #6a500f; font: 800 calc(var(--hex, 20px) * .5)/1 var(--sans); font-variant-numeric: lining-nums; }
+
+/* A card face down in the stack. */
+.agc-tab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; align-items: baseline; width: 100%; padding: 6px 10px; text-align: left; color: var(--ink); background: var(--field); border: 1px solid var(--rule-2); cursor: pointer; }
+.agc-tab-age { grid-column: 1 / -1; font: 700 9.5px/1.25 var(--sans); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); }
+.agc-tab-name { font: 700 17px/1.05 var(--display); }
+.agc-tab .agc-state { font: 700 10px/1.25 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.agc-tab.is-ready { border-color: var(--gilt); box-shadow: inset 0 0 0 1px var(--gilt); }
+@media (hover: hover) { .agc-tab:hover { background: var(--panel-2); } }
+
+/* ---------- The Pay plate ---------- */
+.age-pay { width: min(640px, calc(100vw - 32px)); padding: 22px 26px 20px; background: var(--panel); }
+.agp-close { position: absolute; top: 6px; right: 8px; min-width: 32px; min-height: 32px; padding: 0; font: 400 22px/1 var(--sans); }
+.agp-title { margin: 0 28px 0 0; font: 700 34px/1.05 var(--display); }
+.agp-sub { margin: 4px 0 16px; font: 500 13px/1.4 var(--sans); color: var(--ink-2); }
+.agp-cols { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); }
+.agp-col { min-width: 0; padding: 12px 14px; }
+.agp-col + .agp-col { border-left: 1px solid var(--rule); background: var(--field); }
+.agp-label { display: block; font: 700 10.5px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.agp-big { display: flex; align-items: center; gap: 8px; margin-top: 2px; font: 700 26px/1.1 var(--display); }
+.agp-get .agc-hex { background: var(--gilt); color: #fffaf0; }
+.agp-col dl { display: grid; gap: 5px; margin: 8px 0 0; font: 500 13px/1.3 var(--sans); }
+.agp-col dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.agp-col dt { color: var(--ink-2); }
+.agp-col dd { margin: 0 0 0 auto; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; text-align: right; }
+.agp-col dd.neg { color: var(--bad); }
+.agp-col dd.pos { color: var(--good); }
+.agp-pick { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; border: 0; font: 500 13px/1.3 var(--sans); }
+.agp-pick legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
+.agp-pick label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; padding: 2px 6px; border: 1px solid var(--rule); cursor: pointer; }
+.agp-pick label:has(input:checked) { border-color: var(--ink); background: var(--panel-2); }
+.agp-pick input { accent-color: var(--ink); }
+.agp-pick small { color: var(--ink-2); white-space: nowrap; }
+.agp-risk { margin: 12px 0 0; font: 500 12.5px/1.45 var(--sans); }
+.agp-risk b { color: var(--bad); font-weight: 600; }
+.agp-acts { justify-content: flex-end; margin-top: 16px; }
+@media (max-width: 560px) {
+  .age-pay { padding: 16px 14px 14px; }
+  .agp-title { font-size: 26px; }
+  .agp-cols { grid-template-columns: 1fr; }
+  .agp-col + .agp-col { border-left: 0; border-top: 1px solid var(--rule); }
+}
+@media (max-height: 620px) {
+  .age-pay { padding-block: 14px 12px; }
+  .agp-title { font-size: 28px; }
+  .agp-sub { margin-bottom: 10px; }
+  .agp-acts { margin-top: 10px; }
+}
+
+/* ---------- Top bar: a point is ready ---------- */
+.vp-ready-chip { display: inline-flex; align-items: center; gap: 7px; align-self: center; height: 26px; margin-right: 10px; padding: 0 10px 0 4px; white-space: nowrap; color: inherit; background: color-mix(in srgb, var(--gilt) 14%, transparent); border: 1px solid var(--gilt); box-shadow: 0 0 9px color-mix(in srgb, var(--gilt) 50%, transparent); font: 600 12.5px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; cursor: pointer; }
+.vp-ready-chip .agc-hex { background: var(--gilt); color: #fffaf0; }
+.vp-ready-chip em { font-style: normal; font-weight: 700; }
+.vp-ready-chip.quiet { background: transparent; border-color: var(--rule-2); box-shadow: none; font-weight: 500; }
+.vp-ready-chip.quiet .agc-hex { background: var(--ink-2); }
+@media (hover: hover) { .vp-ready-chip:hover { background: color-mix(in srgb, var(--gilt) 24%, transparent); } }
+@media (min-width: 701px) {
+  /* A crowded bar keeps the call ("1 point ready"); the count is in the Victory race beside it. */
+  .topbar[data-compact~='tight'] .vp-ready-chip .vp-ready-count { display: none; }
+  .topbar[data-compact~='tight'] .vp-ready-chip { margin-right: 4px; padding-right: 8px; }
+}
+
+/* ---------- A rival's row: a Levy ---------- */
+.vhc-age-effect { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; font: 600 10.5px/1.5 var(--sans); letter-spacing: .04em; white-space: nowrap; color: var(--ink); border: 1px solid var(--rule-2); background: var(--field); cursor: help; }

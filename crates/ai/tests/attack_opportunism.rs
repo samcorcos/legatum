@@ -228,7 +228,7 @@ fn mongols_still_holds_hymnal_when_the_india_counterattacks() {
     // Everyone else replays the archive. In the archive the empty city fell on T29.
     // About keeping and defending the city. Gene `raze_value` stays at its shipped default 1, which
     // keeps this fresh capture (see the previous test). It was pinned to 0 until combat lost its dice
-    // (rules 100); the old pressure gate then razes Hymnal on a power estimate, so the test follows
+    // (rules 101); the old pressure gate then razes Hymnal on a power estimate, so the test follows
     // the shipped path instead.
     let mut state = after_the_capture();
     for t in archived_turns().iter().skip(3) {

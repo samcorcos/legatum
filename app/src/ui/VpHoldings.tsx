@@ -10,6 +10,7 @@ import { tombChip, tombPublicLine, tombShort } from '../goalCities';
 import { empireVars } from './vpParts';
 import type { VpEmpire, VpModel, VpRow } from '../vpModel';
 import './vpHoldings.css';
+import './ageCard/ageCard.css';
 
 /** Whether a team still holds an original capital of its own: a star and the word, never colour alone. Public, like every row's VP. */
 export function CapitalChip({ row, nameOf }: { row: VpRow; nameOf: (e: VpEmpire) => string }) {
@@ -36,6 +37,13 @@ export function ClosedChip({ members }: { members: VpEmpire[] }) {
       <Icon name="ui-sakoku" size={11} />{sakokuChip(st)}
     </span></Tip>;
   })}</>;
+}
+
+/** A Levy an empire is under after paying an Age card (public): a plain label, with the resource and the last turn in the tooltip. */
+export function AgeEffectChips({ members }: { members: VpEmpire[] }) {
+  return <>{members.flatMap((m) => (m.effects ?? []).filter((e) => e.kind !== 'treatise').map((e) =>
+    <Tip key={`${m.id}-${e.kind}`} hoverOnly content={e.title}><span className={`vhc-age-effect is-${e.kind}`} data-testid="age-effect-chip" data-owner={m.id} data-kind={e.kind}
+      aria-label={`${m.isMe ? 'You' : m.name}: ${e.title}`}>{e.label}</span></Tip>))}</>;
 }
 
 /** Egypt's public Royal Tomb work on its race row: the count toward the tomb, and whether the work is on (its cities stopped) or paused. */

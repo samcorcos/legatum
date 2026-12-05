@@ -1,0 +1,117 @@
+// @vitest-environment happy-dom
+// The advisor leads with the next victory point: pay a card that is ready when it is safe, warn before paying while
+// exposed, say what an open card still needs, and say that prices rise when a new Age is close. All of it is rationed.
+import { describe, expect, it } from 'vitest';
+import type { Order, PlayerView } from '../types';
+import { ageEra, ageView } from '../celebrate/ageCardFixture';
+import { payDanger, strategyTip, TIP_COOLDOWN, type TipLog } from './advisorTips';
+import { targetElement } from './Advisor';
+
+const tip = (view: PlayerView, log: TipLog = {}, orders: Order[] = [], plan: Order[] | null = null) => strategyTip(view, log, false, null, orders, null, {}, [], plan);
+const pay = (era: number): Order => ({ type: 'Action', action: { action: 'PayAgeCard', era } } as Order);
+
+describe('a card ready to pay', () => {
+  it('names the card, the price, what paying costs and that waiting costs more, and rings its Pay button', () => {
+    const t = tip(ageView())!;
+    expect(t.id).toBe('tip:card:3');
+    expect(t.title).toBe('1 VP ready to score');
+    expect(t.why).toBe('You can pay the Tribute now: 450 Gold for 1 VP, kept for good. It leaves you 18 Gold.');
+    expect(t.detail).toBe('Every rival sees what you paid. Wait for the next Age and it costs 600 Gold.');
+    expect(t.steps).toEqual([{ instruction: 'Click Pay on the Medieval Age card in the Victory race.', target: { kind: 'control', name: 'ageCardPay', value: '3' } }]);
+    // It explains and points; it never pays for you.
+    expect(t).toMatchObject({ tip: true, acknowledge: true });
+  });
+
+  it('says what each kind of price costs you', () => {
+    const levy = ageView({ eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(tip(levy)!.why).toBe('You can pay the Levy now: All your Iron for 30 turns for 1 VP, kept for good. Your units that need Iron fight weaker for 30 turns.');
+  });
+
+  it('is silent once you have queued the payment, and is rationed like every tip', () => {
+    const view = ageView();
+    expect(tip(view, {}, [pay(3)])).toBeNull();
+    // Shown this turn: it stays. Shown last turn: it waits out its cooldown, which doubles with each repeat.
+    expect(tip(view, { 'card:3': view.turn, '#card': 1 })?.id).toBe('tip:card:3');
+    expect(tip(view, { 'card:3': view.turn - 1, '#card': 1 })).toBeNull();
+    expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 1 })?.id).toBe('tip:card:3');
+    expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 2 })).toBeNull();
+    // Another tip two turns ago: the gap between any two tips holds.
+    expect(tip(view, { food: view.turn - 2 })).toBeNull();
+  });
+});
+
+describe('paying while exposed', () => {
+  it('warns instead of recommending, naming the enemy and what the price would cost now', () => {
+    const view = ageView({ war: [1], eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(payDanger(view)).toBe('You are at War with the Celts.');
+    const t = tip(view)!;
+    expect(t.id).toBe('tip:cardRisk:3');
+    expect(t.title).toBe('Wait before you pay the Levy');
+    expect(t.why).toBe('You are at War with the Celts. A Levy now would weaken your Iron units for 30 turns.');
+    expect(t.detail).toBe('The card never expires. Pay it when you are safe.');
+    expect(t.steps[0].target).toEqual({ kind: 'control', name: 'ageCard', value: '3' });
+  });
+
+  it('a Tribute at War says how little Gold would be left for defenders', () => {
+    expect(tip(ageView({ war: [2] }))!.why).toBe('You are at War with the Athenians. Paying 450 Gold now would leave you 18 Gold to buy defenders.');
+  });
+
+  it('follows the Hard plan when it pays the card anyway', () => {
+    expect(tip(ageView({ war: [1] }), {}, [], [pay(3)])?.id).toBe('tip:card:3');
+  });
+
+  it('is safe at Peace with no enemy near', () => {
+    expect(payDanger(ageView())).toBeNull();
+  });
+});
+
+describe('a card that is open but not affordable', () => {
+  it('says how much more Gold the Tribute needs, and what waiting will cost', () => {
+    const t = tip(ageView({ gold: 310 }))!;
+    expect(t.id).toBe('tip:cardSave:3');
+    expect(t.title).toBe('Your next point: the Tribute');
+    expect(t.why).toBe('Save 140 more Gold for the Tribute: 450 Gold for 1 VP.');
+    expect(t.detail).toBe('It costs 600 Gold from the next Age.');
+  });
+
+  it('gives the engine’s own reason for any other card', () => {
+    const view = ageView({ paid: [3], progress: [{ era: 2, blocker: 'Only your own units with 3 promotions or more can retire for a Triumph' }] });
+    expect(tip(view)!.why).toBe('Only your own units with 3 promotions or more can retire for a Triumph. It is worth 1 VP.');
+  });
+
+  it('says nothing when every card is paid', () => {
+    expect(tip(ageView({ paid: [2, 3] }))).toBeNull();
+  });
+});
+
+describe('a new Age is close', () => {
+  it('says prices rise, with the card and both prices, when you lead the era race with a technology or two left', () => {
+    const t = tip(ageView({ gold: 310, research: { era: 2, era_total: 6, era_known: 5 } }))!;
+    expect(t.id).toBe('tip:ageNear:4');
+    expect(t.title).toBe('A new Age is close');
+    expect(t.why).toBe('You are 1 technology from the Renaissance era. When it begins, unpaid Age cards cost more: the Tribute goes from 450 Gold to 600 Gold.');
+  });
+
+  it('not when a rival already began the next Age, and not with the era still far off', () => {
+    expect(tip(ageView({ gold: 310, research: { era: 1, era_total: 6, era_known: 5 } }))!.id).toBe('tip:cardSave:3');
+    expect(tip(ageView({ gold: 310, research: { era: 2, era_total: 6, era_known: 2 } }))!.id).toBe('tip:cardSave:3');
+  });
+});
+
+describe('the ring', () => {
+  const mount = (html: string) => {
+    document.body.innerHTML = html;
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList;
+  };
+  it('lands on the Pay button of the card for that Age, else the card, else the Victory race', () => {
+    mount('<div data-advisor="age-card" data-era="2"><button data-advisor="age-card-pay" id="old">Pay</button></div><div data-advisor="age-card" data-era="3"><button data-advisor="age-card-pay" id="pay">Pay</button></div>');
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('pay');
+    expect(targetElement({ kind: 'control', name: 'ageCard', value: '3' })?.dataset.era).toBe('3');
+    mount('<div data-advisor="age-card" id="card"><button data-advisor="age-card-pay" id="only">Pay</button></div>');
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('only');
+    expect(targetElement({ kind: 'control', name: 'ageCard', value: '3' })?.id).toBe('card');
+    mount('<div class="game"><div class="panel vp"><div class="rivals" id="race"></div></div></div>');
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('race');
+    document.body.innerHTML = '';
+  });
+});

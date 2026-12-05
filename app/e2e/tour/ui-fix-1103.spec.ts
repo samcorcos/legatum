@@ -41,15 +41,15 @@ for (const size of SIZES) test.describe(`ui fix 1103 ${size.name}`, () => {
   test('World Age cards say what they cost in plain words', async ({ page }) => {
     const s = improvementCity({ techs: ['Masonry'] });
     await loadFixture(page, coreFixture(s), 12);
-    // One card per Age, as a real game draws: Breach for Age II, Veterans for Age III.
+    // One card per Age, as a real game draws: Breach for Age II, the Tribute for Age III.
     await stage(page, (v) => {
       v.eras = v.eras!.filter((e) => e.era === 2 || e.era === 3);
-      v.eras[0].objectives = [{ slot: 0, family: 'Fight', text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } }];
-      v.eras[1].objectives = [{ slot: 0, family: 'Fight', text: 'Veterans: earn 4 promotions in battle (a promotion is a level a unit gains from combat experience after this Age began)', target: 4, objective: { kind: 'Veterans', n: 4 } }];
+      v.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a city with Walls', target: 1, price: { price: 'Captures', cities: 1 }, objective: { kind: 'Breach' } }];
+      v.eras[1].objectives = [{ slot: 0, family: 'Pay', name: 'Tribute', vp: 1, text: 'Tribute: pay 450 Gold', target: 450, price: { price: 'Gold', amount: 450 }, next_price: { price: 'Gold', amount: 600 }, objective: { kind: 'Tribute' } }];
       for (const e of v.eras) e.scored_by = [];
       v.objective_progress = [
         { era: 2, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false },
-        { era: 3, slot: 0, current: 2, target: 4, entered: true, era_scored: false, ready: false },
+        { era: 3, slot: 0, current: 300, target: 450, entered: true, era_scored: false, ready: false, blocker: 'The Tribute costs 450 Gold; you have 300' },
       ];
     });
     await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
@@ -59,36 +59,18 @@ for (const size of SIZES) test.describe(`ui fix 1103 ${size.name}`, () => {
       if (await row.getAttribute('aria-expanded') === 'false') await row.click();
       return sheet.locator(`#sl-detail-era-${era}`);
     };
-    const veterans = await open(3);
-    await expect(veterans).toContainText('Veterans: earn 4 promotions in battle (a promotion is a level a unit gains from combat experience after this Age began)');
+    const tribute = await open(3);
+    await expect(tribute).toContainText('Pay 450 Gold.');
+    await expect(tribute).toContainText('300 of 450 Gold');
+    await expect(tribute).toContainText('Next Age: 600 Gold');
     // The capital and wonder exception is printed only under the two capture cards.
-    await expect(veterans).not.toContainText('never count capitals or wonder cities');
+    await expect(tribute).not.toContainText('never count');
     const detail = await open(2);
-    // The status line states the rule once; the fine print no longer repeats it in the plural.
-    await expect(detail).toContainText('Every empire sees this card the turn the first empire enters the era, and it never expires.');
-    await expect(detail).not.toContainText('and they never expire');
-    await expect(detail).toContainText('Humble the mighty and Breach never count capitals or wonder cities.');
-    await expect(detail).toContainText('Walled cities captured since the Age began: 0 of 1');
+    // The status line states the rule once.
+    await expect(detail).toContainText('Pay this card’s price to take its VP. It never expires, but the price rises each time a new Age begins.');
+    await expect(detail).toContainText('Humble the mighty and Breach are not paid: the captures score by themselves, and capitals and wonder cities never count.');
+    await expect(detail).toContainText('0 of 1 capture');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1-objective-deck-cards');
-  });
-
-  test('a Germany Age card names the ordinary Factory', async ({ page }) => {
-    const s = improvementCity({ techs: ['Masonry'] });
-    s.players[0].faction = 'Germany';
-    await loadFixture(page, coreFixture(s), 12);
-    await stage(page, (v) => {
-      v.eras = v.eras!.filter((e) => e.era === 2);
-      v.eras[0].objectives[0] = { slot: 0, family: 'Build', text: 'Add a Factory to 3 more cities', target: 3, objective: { kind: 'Buildings', building: 'Factory', cities: 3 } };
-      v.objective_progress = [{ era: 2, slot: 0, current: 1, target: 3, entered: true, era_scored: false }];
-    });
-    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
-    const sheet = page.getByTestId('objective-sheet');
-    const era = sheet.locator('.sl-row[data-row="era-2"] button');
-    if (await era.getAttribute('aria-expanded') === 'false') await era.click();
-    await expect(sheet.locator('#sl-detail-era-2')).toContainText('Add a Factory to 3 more cities');
-    await expect(sheet.getByText('Ruhr Foundries').first()).toBeVisible();
-    await page.mouse.move(4, size.height / 2);
-    await shot(page, size, 'g1-germany-objective-and-goal-ledger');
   });
 });

@@ -131,9 +131,17 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await page.keyboard.press('Escape');
     const check = page.getByTestId('score-check');
     await expect(check).toBeVisible();
-    await expect(check.locator('.sc-kicker')).toHaveText('The Medieval Age begins · Turn 92');
+    await expect(check.locator('.sc-kicker')).toHaveText('A new Age · Turn 92');
+    await expect(check.locator('.sc-title')).toHaveText('The Medieval Age begins');
+    // The Age cards have their own board above the sheet: the new card with its worth, then the older cards.
+    const fresh = check.getByTestId('age-new-card');
+    await expect(fresh).toHaveAttribute('data-era', '3');
+    await expect(fresh.locator('h3')).toHaveText('Breach');
+    await expect(fresh).toContainText('1 VP');
+    await expect(check.getByTestId('age-older')).toBeVisible();
+    await expect(check.getByTestId('age-paid')).toContainText('Tribute');
     await expect(check.getByTestId('score-track').locator('li')).toHaveCount(11);
-    await expect(check.locator('.sc-row[data-line] .sc-name b')).toHaveText(['Age cards', 'Rival capitals', 'World wonders', 'Faction goal']);
+    await expect(check.locator('.sc-row[data-line] .sc-name b')).toHaveText(['Rival capitals', 'World wonders', 'Faction goal']);
     await expect(check.locator('[data-primary-action]')).toHaveCount(1);
     // An open capital is a faint star, never a filled square: only mask icons take a background colour.
     expect(await check.locator('.sc-row[data-line=capitals] .sc-box.open svg').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
@@ -144,7 +152,7 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     expect(await running()).toBe(0);
     await page.waitForTimeout(800);
     // It fits whole: every panel inside the window, nothing scrolls inside, no word under 12 px but the box marks.
-    for (const part of ['.sc-head', '.sc-track', '.sc-sheet', '.sc-foot', '[data-primary-action]']) {
+    for (const part of ['.sc-head', '.sc-board', '.sc-track', '.sc-sheet', '.sc-foot', '[data-primary-action]']) {
       const b = (await check.locator(part).boundingBox())!;
       expect(b.y, part).toBeGreaterThanOrEqual(0);
       expect(b.y + b.height, part).toBeLessThanOrEqual(size.height + 0.5);

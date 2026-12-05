@@ -137,16 +137,16 @@ describe('the victory race model', () => {
     const era2 = m.byId.get('era-2')!;
     expect(era2.kind).toBe('era');
     expect(era2.vp).toBe(1);
-    expect(era2.rule).toMatch(/Score this Age’s card whenever you like/);
+    expect(era2.rule).toMatch(/Pay this Age’s card whenever you like; 1 VP/);
     expect(era2.era!.eraName).toBe('Classical');
-    expect(era2.era!.objectives.map((o) => [o.family, o.scorers])).toEqual([['Expand', [rival]], ['Expand', []], ['Fight', []]]);
-    expect(era2.era!.objectives[1].mine).toEqual({ current: 2, target: 4 });
+    expect(era2.era!.objectives.map((o) => [o.family, o.name, o.vp, o.scorers])).toEqual([['Pay', 'Tribute', 1, [rival]], ['Pay', 'Emigration', 1, []], ['Fight', 'Breach', 1, []]]);
+    expect(era2.era!.objectives[1].mine).toEqual({ current: 0, target: 1, ready: false });
     expect(era2.era).toMatchObject({ myEntered: true, myScored: false });
     expect(era2.owners).toEqual([rival]);
     expect(era2.own).toBe('theirs');
     // An Age a rival began is open to you too, with your progress, though you have not entered its era.
     expect(m.byId.get('era-3')!.era).toMatchObject({ myEntered: true, myScored: false });
-    expect(m.byId.get('era-3')!.era!.objectives[0].mine).toEqual({ current: 6, target: 14 });
+    expect(m.byId.get('era-3')!.era!.objectives[0].mine).toEqual({ current: 1, target: 2, ready: false });
     // An Age nobody has begun is not in the view.
     expect(m.byId.get('era-4')).toBeUndefined();
     // Your own score makes it yours.
