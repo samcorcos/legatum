@@ -273,7 +273,10 @@ fn a_charge_whose_target_died_with_nothing_left_moves_onto_the_tile() {
         &s,
         &two(vec![shoot(archer, tile), move_to(rider, tile)], vec![]),
     );
-    assert!(!next.units.contains_key(&horse), "the shot killed the target");
+    assert!(
+        !next.units.contains_key(&horse),
+        "the shot killed the target"
+    );
     let rider_now = &next.units[&rider];
     assert_eq!(rider_now.pos, tile, "{events:#?}");
     assert!(!rider_now.needs_orders);

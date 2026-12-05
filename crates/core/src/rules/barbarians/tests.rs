@@ -431,7 +431,10 @@ fn an_attack_whose_guard_a_shot_killed_still_clears_the_camp() {
             ],
         ),
     );
-    assert!(!next.units.contains_key(&guard), "the shot killed the guard");
+    assert!(
+        !next.units.contains_key(&guard),
+        "the shot killed the guard"
+    );
     assert_eq!(next.units[&spearman].pos, at, "{events:#?}");
     assert!(camp(&next, camp_id).is_none());
     assert!(events.iter().any(|e| matches!(e,
