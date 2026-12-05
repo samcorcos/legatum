@@ -1393,13 +1393,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_income_delta(&self) -> i32 {
-        crate::funding::production_income_delta(self.view(), self.faction, &self.orders)
-    }
-
-    /// The production option shows gross city Gold. India's provincial court sends none
-    /// until its Revenue Office is complete, then all of it (or half with the Office rule off).
-    pub(crate) fn remitted_city_gold(&self, city: &CityView, gross: i32) -> i32 {
-        crate::funding::remitted_city_gold_for(self.view(), self.faction, city, gross)
+        crate::funding::production_income_delta(self.view(), &self.orders)
     }
 
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
@@ -1476,15 +1470,13 @@ impl Planner<'_> {
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
                 .filter(|o| self.gold_swap_allows(o.item))
                 .filter(|o| {
-                    self.remitted_city_gold(c, o.yields.total.gold)
-                        > self.remitted_city_gold(c, d.yields.total.gold)
+                    o.yields.total.gold > d.yields.total.gold
                         || finishing_troop
                         || d.producing.is_none()
                 })
                 .max_by_key(|o| {
                     (
-                        self.remitted_city_gold(c, o.yields.total.gold)
-                            - self.remitted_city_gold(c, d.yields.total.gold),
+                        o.yields.total.gold - d.yields.total.gold,
                         -o.turns,
                         std::cmp::Reverse(o.item),
                     )
@@ -2933,7 +2925,7 @@ impl Planner<'_> {
             if self.faction == Faction::India && self.troop_unfunded(ci, c, unit));
         let chosen = if diwan_reserved || unfunded_troop {
             // Keep the city working without ordering a second Diwan or an unfunded troop.
-            // A Revenue Office normally wins this fallback because it begins remittance.
+            // The option that adds the most Gold wins this fallback.
             c.detail
                 .as_ref()?
                 .options
@@ -3743,9 +3735,9 @@ impl Planner<'_> {
         if let Some(walls) = self.aztec_frontier_walls(c) {
             return self.early_choice(walls, "Aztec frontier Walls");
         }
-        // A safe provincial court starts remitting while the opening still has time to
-        // use the Gold. The ordinary opening queue would otherwise postpone the first
-        // Revenue Office for many turns after Currency is known.
+        // A safe provincial city starts its Revenue Office (no city upkeep, +3 Gold, a step
+        // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
+        // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
             && self.difficulty == legatum_core::AiDifficulty::Hard
             && self.decisions.india_early_office > 0
@@ -5038,33 +5030,6 @@ impl Planner<'_> {
                             } else {
                                 self.decisions.toll_market_bonus
                             };
-                            let remittance = if self.faction == Faction::India
-                                && !c.is_capital
-                                && self.rule_on(
-                                    legatum_core::experiments::FactionRule::IndiaRemittance,
-                                ) {
-                                // An option previews its production focus before the building
-                                // completes. Add the Office's +3 to price the remittance it unlocks.
-                                let weight = if self.difficulty == legatum_core::AiDifficulty::Hard
-                                {
-                                    self.decisions.india_remittance_value
-                                } else {
-                                    70
-                                };
-                                let gross = (opt.yields.total.gold
-                                    + data::building_stats(BuildingKind::Market).yields.gold)
-                                    .max(0);
-                                let remitted = if self.rule_on(
-                                    legatum_core::experiments::FactionRule::IndiaOfficeFull,
-                                ) {
-                                    gross
-                                } else {
-                                    gross / 2
-                                };
-                                remitted * weight
-                            } else {
-                                0
-                            };
                             let goal = if self.faction == Faction::India
                                 && self.difficulty == legatum_core::AiDifficulty::Hard
                                 && self.goal_pending()
@@ -5089,11 +5054,7 @@ impl Planner<'_> {
                             } else {
                                 0
                             };
-                            80 + k.economy * 3
-                                + toll
-                                + self.swiss_market_priority()
-                                + remittance
-                                + goal
+                            80 + k.economy * 3 + toll + self.swiss_market_priority() + goal
                         }
                         BuildingKind::Library => {
                             80 + k.science * 4
@@ -8066,7 +8027,7 @@ mod india_office_tests {
     use crate::fixture::{ME, ViewBuilder, off};
 
     #[test]
-    fn production_focus_forecast_counts_only_gold_remitted_to_the_treasury() {
+    fn production_focus_forecast_counts_provincial_gold_before_an_office() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(4, 4), 3)
@@ -8093,18 +8054,8 @@ mod india_office_tests {
             });
             planner.campaign_income_delta()
         };
-        assert_eq!(delta(&view), 0);
-        view.cities[1]
-            .detail
-            .as_mut()
-            .unwrap()
-            .buildings
-            .push(BuildingKind::Market);
+        // A provincial city sends its Gold to the treasury with or without a Revenue Office.
         assert_eq!(delta(&view), 6);
-        view.rule_experiments
-            .faction_rules_off
-            .insert(legatum_core::experiments::FactionRule::IndiaOfficeFull);
-        assert_eq!(delta(&view), 3);
     }
 
     #[test]
@@ -8150,7 +8101,7 @@ mod india_office_tests {
     }
 
     #[test]
-    fn provincial_office_values_remitted_gold_and_diwan_preparation() {
+    fn provincial_office_values_diwan_preparation() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(4, 4), 3)
@@ -8172,27 +8123,22 @@ mod india_office_tests {
         office.item = ProductionItem::Building {
             building: BuildingKind::Market,
         };
-        office.yields.total.gold = 4;
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
         planner.difficulty = legatum_core::AiDifficulty::Hard;
         planner.decisions.india_office_goal_value = 0;
         planner.decisions.india_last_office_value = 0;
         let ordinary = planner.item_base_value(1, city, &office, &tally);
-        office.yields.total.gold = 6;
+        planner.decisions.india_office_goal_value = 800;
         assert_eq!(
             planner.item_base_value(1, city, &office, &tally) - ordinary,
             800
         );
-        planner.decisions.india_office_goal_value = 800;
-        assert_eq!(
-            planner.item_base_value(1, city, &office, &tally) - ordinary,
-            1600
-        );
+        // Two cities still lack an Office, so each gets half the last-Office value.
         planner.decisions.india_last_office_value = 1200;
         assert_eq!(
             planner.item_base_value(1, city, &office, &tally) - ordinary,
-            2200
+            1400
         );
     }
 

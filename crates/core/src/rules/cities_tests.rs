@@ -3063,7 +3063,7 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
 }
 
 #[test]
-fn india_revenue_office_upkeep_and_remittance_have_separate_ablations() {
+fn india_revenue_office_waives_upkeep_and_has_its_own_ablation() {
     let mut s = test_game(&[(Faction::India, 0)]);
     let capital = found(&mut s, P0, at(5, 5));
     let office = found(&mut s, P0, at(12, 5));
@@ -3189,16 +3189,13 @@ fn india_revenue_office_upkeep_and_remittance_have_separate_ablations() {
         .faction_rules_off
         .remove(FactionRule::IndiaOfficeUpkeep);
 
-    let office_gold = economy::city_totals(&s, city(&s, office)).gold;
-    assert!(office_gold > 0);
-    let full_income = economy::player_income(&s, P0).gold.total;
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::IndiaOfficeFull);
-    assert_eq!(
-        full_income - economy::player_income(&s, P0).gold.total,
-        office_gold - office_gold / 2
+    // Every city sends its Gold to the treasury, with or without a Revenue Office.
+    assert!(
+        !economy::player_income(&s, P0)
+            .gold
+            .parts
+            .iter()
+            .any(|(label, _)| label.contains("regional court"))
     );
     assert!(city(&s, capital).is_capital);
 }
@@ -3803,66 +3800,29 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
 }
 
 #[test]
-fn india_revenue_office_build_card_forecasts_the_gold_a_court_stops_keeping() {
+fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
     let mut s = test_game(&[(Faction::India, 0)]);
-    let capital = found(&mut s, P0, at(5, 5));
-    let office = found(&mut s, P0, at(12, 5));
+    found(&mut s, P0, at(5, 5));
     let court = found(&mut s, P0, at(5, 12));
-    city_mut(&mut s, office)
-        .buildings
-        .insert(BuildingKind::Market);
     // A Gold wonder (not a Market-family building, which would count as an Office) gives the
-    // court some Gold to keep.
+    // provincial city some Gold of its own.
     city_mut(&mut s, court)
         .buildings
         .insert(BuildingKind::GrandCanal);
-
-    let kept = economy::city_totals(&s, city(&s, court)).gold;
-    assert!(kept > 0);
-    // The forecast matches the Gold the court holds back today: with the remittance drawback
-    // off, the empire's income rises by exactly that amount (the Office city already sends all).
-    let with_court = economy::player_income(&s, P0).gold.total;
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::IndiaRemittance);
-    assert_eq!(economy::player_income(&s, P0).gold.total - with_court, kept);
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .remove(FactionRule::IndiaRemittance);
-    assert_eq!(
-        economy::revenue_office_remittance_gain(&s, city(&s, court)),
-        kept
+    let gold = economy::city_totals(&s, city(&s, court)).gold;
+    assert!(gold > 0);
+    let income = economy::player_income(&s, P0).gold;
+    let name = city(&s, court).name.clone();
+    assert!(
+        income
+            .parts
+            .iter()
+            .any(|(label, amount)| *label == name && *amount == gold)
     );
-    // No forecast for the capital (it keeps all its Gold) or a city that already has an Office.
-    assert_eq!(
-        economy::revenue_office_remittance_gain(&s, city(&s, capital)),
-        0
-    );
-    assert_eq!(
-        economy::revenue_office_remittance_gain(&s, city(&s, office)),
-        0
-    );
-    let view = crate::view::player_view(&s, P0);
-    let own = |id| view.cities.iter().find(|c| c.id == id).unwrap();
-    assert_eq!(own(court).revenue_office_remittance_gain, Some(kept));
-    assert_eq!(own(capital).revenue_office_remittance_gain, None);
-
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::IndiaOfficeFull);
-    assert_eq!(
-        economy::revenue_office_remittance_gain(&s, city(&s, court)),
-        kept / 2
-    );
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::IndiaRemittance);
-    assert_eq!(
-        economy::revenue_office_remittance_gain(&s, city(&s, court)),
-        0
+    assert!(
+        !income
+            .parts
+            .iter()
+            .any(|(label, _)| label.contains("regional court"))
     );
 }

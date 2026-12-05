@@ -90,7 +90,8 @@ pub mod rules;
 /// 92: Base military strength grows 20% per era (#819). Save shape is unchanged.
 /// 93: Air-order claims are per player and aircraft (including same-turn raze evacuations); an order naming another player's aircraft never takes its owner's order slot, and missing, rival and rival-land-unit ids share one refusal.
 /// 94: An attack whose target was present at turn start and dies before movement (ranged fire) with nothing hostile left on its tile and no foreign city there becomes a move onto that tile, instead of ending where the attacker stood (`MoveBlocked` reason `its target was destroyed before it could attack` is removed). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 94;
+/// 95: India's non-capital cities send their Gold to the treasury before they build a Revenue Office (the remittance drawback and the `india_remittance` / `india_office_full` ablations are retired; `CityView::revenue_office_remittance_gain` is removed). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 95;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -518,7 +518,6 @@ export interface CityView {
   greece_captive_at_risk?: boolean;
   /** Own city only: Gold per turn saved by building its Revenue Office. */
   revenue_office_upkeep_savings?: number;
-  revenue_office_remittance_gain?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;

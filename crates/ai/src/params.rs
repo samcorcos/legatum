@@ -463,14 +463,13 @@ decision_params! {
     celt_sack_target: 1, 0, 1, "Hard Celts: nominate reachable cities by sack_gold_value, penalizing distance, garrisons and Walls more heavily so funded wars can actually sack (0: old target score)";
     #[serde(alias = "japan_network_guard")]
     india_network_guard: 1, 0, 1, "Hard India: linked cities keep a guard against a single arriving attacker and fund one extra defender per two linked cities (0: normal defense)";
-    india_remittance_value: 400, 0, 600, "Hard India: production value per Gold per turn remitted by a new provincial Revenue Office (70: former valuation; 0: no remittance value)";
     india_office_goal_value: 800, 0, 1000, "Hard India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
     india_last_office_value: 0, 0, 2000, "Hard India: extra goal value divided among the last two missing Revenue Offices, so the final prerequisite can complete the Diwan chain (0: no final-office priority)";
     india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
     india_emergency_defense: 1, 0, 1, "Hard India: allow a troop needed at a threatened city even when its upkeep leaves under ten turns of treasury runway (0: the former unconditional veto)";
     india_prewar_guard: 1, 0, 1, "Hard India: treat a city exposed to a rush-capable neighbour as a funding front before War, so its anticipatory defender is not vetoed by the ten-turn Gold runway (0: only active War and visible armies count)";
     india_early_office: 1, 0, 1, "Hard India: start a Revenue Office in a safe provincial city before the opening queue resumes (0: opening queue keeps precedence)";
-    india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn remitted by an early provincial Revenue Office";
+    india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
     #[serde(alias = "japan_objective_reach")]
     india_objective_reach: 1, 0, 1, "Hard India: a reachable conquest nominee can complete a Gain cities Age card when nearby settlement sites run out (0: settlement sites only)";
     siege_timeline: 1, 0, 1, "Only count Siege equipment affordable from current Gold and allow one action turn to upgrade before moving (0: six-turn future income is spent immediately)";
@@ -897,7 +896,7 @@ impl DecisionParams {
             self.settler_chain_priority = self.settler_chain_priority.max(1500);
             self.settler_min_site_score = self.settler_min_site_score.min(40);
         }
-        // India playbook bit 2 removes the extra guards that its remittance cannot fund.
+        // India playbook bit 2 removes the extra network guard.
         // Keep the older India values in BUILTIN_FACTION_DECISIONS for gene-off controls.
         if faction == Faction::India && self.india_playbook & 2 != 0 {
             let shared = Self::default();

@@ -79,7 +79,7 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Byzantium.goal).toContain('You hold 2 VP while they stand');
     expect(FACTION_INFO.Switzerland.ability).toContain('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(FACTION_INFO.Switzerland.rule).not.toMatch(/pair|max 5|up to \+5|per 100 Gold held/i);
-    expect(FACTION_INFO.India.weakness).toContain('Non-capital cities send no Gold');
+    expect(FACTION_INFO.India.weakness).not.toContain('send no Gold');
     expect(FACTION_INFO.India.weakness).toContain('10% per tile beyond 4');
     expect(FACTION_INFO.India.ability).toContain('Cities can be founded 3 tiles apart.');
     expect(FACTION_INFO.Switzerland.goal).toContain('Keep 5,000 Gold in your treasury');

@@ -103,7 +103,7 @@ def german_growth(games):
 ALWAYS_ON = {
     "swiss_tolls", "swiss_interest", "swiss_cheap_buys", "swiss_redoubt",
     "swiss_unit_upkeep", "swiss_capture_bounty", "india_food", "india_network", "india_close_cities",
-    "india_corruption", "india_remittance", "byzantium_tagmatic",
+    "india_corruption", "byzantium_tagmatic",
     "celts_barbarian_peace", "mongols_moves",
     "mongols_commerce", "mongols_keshig", "mongols_no_terrain",
     "sparta_veterans", "sparta_no_wounds", "sparta_kill_heal", "sparta_phalanx", "sparta_premium",
