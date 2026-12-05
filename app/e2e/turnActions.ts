@@ -45,7 +45,11 @@ export async function dismissInterstitials(page: Page) {
       // The takeover's primary may open Research; "Later" (Escape) leaves it, as a player planning elsewhere would.
       // Escape also closes first-contact meeting-takeover without moving the camera.
       if (prev.testId === 'era-takeover') { await skipEraFilm(page); await page.keyboard.press('Escape'); }
-      else if (prev.testId === 'meeting-takeover') await page.keyboard.press('Escape');
+      else if (prev.testId === 'meeting-takeover') {
+        // The card can be visible before its film's Escape guard releases it.
+        await expect(page.locator('.moment-lane [data-settling="true"]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+      }
       else await card.locator('[data-primary-action]').click();
       // MomentLane mounts the next held card immediately on dismiss, so wait for this specific card to leave.
       await page.waitForFunction(
@@ -55,6 +59,7 @@ export async function dismissInterstitials(page: Page) {
           || el.getAttribute('data-era') !== before.era
           || el.getAttribute('aria-label') !== before.label,
         [node, prev] as const,
+        { timeout: 15_000 },
       );
     } finally {
       await node.dispose();
