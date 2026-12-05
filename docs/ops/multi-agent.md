@@ -154,6 +154,8 @@ Split parallel work across disjoint lanes whenever possible:
 
 | Label | Meaning |
 | --- | --- |
+| `needs-design-review` | Issue has a short RFC/plan awaiting pre-implementation Design Review before heavy implementation starts. |
+| `design-review:fable` | Pre-implementation Design Review specifically requested from Fable (`agent:claude`); extensible to other named reviewers later if needed. |
 | `agent:ready` | Scoped and ready for any agent to claim. |
 | `claimed:claude` / `claimed:chatgpt` / `claimed:gemini` | Active implementation lock held by that agent. |
 | `author:claude` / `author:chatgpt` / `author:gemini` | Identifies which model family authored the PR (required because all agents may share one GitHub account). |
@@ -352,6 +354,15 @@ When the maintainer raises a feature, balance or UX change in chat, **record it 
 5. Return the issue link in the chat response with its actual state: proposed, awaiting a specific decision, queued behind a named dependency, or claimed. If GitHub access fails, say capture failed and retain the brief for retry; never imply that a ticket exists without a successful write.
 
 Creating or updating this record is not an active implementation claim. It does not bypass visible claiming, other agents' ownership, or overlapping logic-file collisions. Open a Draft PR only when implementation is actually claimed under the next section; an unapproved or queued discussion does not need an empty PR.
+
+### Pre-implementation Design Review (`needs-design-review` / `design-review:fable`)
+
+For large, ambiguous, or high-effort work — including `lane:core` changes, AI strength campaigns, and multi-ticket Milestones — default to **yes** on a short pre-implementation **Design Review (RFC / PDR)** on the issue before heavy implementation or benchmark loops begin (maintainer, 2026-12-05):
+
+1. **Agent judgment to skip trivial work:** If a task is small and straightforward (even if technically `lane:core`), the implementing agent may skip Design Review and document a one-line skip note on the issue or PR (`Design Review: skipped — trivial/localized change`).
+2. **Requesting review:** Post a concise RFC on the issue (problem/evidence, proposed approach, tradeoffs/alternatives, validation plan, and targeted questions), then apply `needs-design-review`. Add **`design-review:fable`** when specifically requesting **Fable (`agent:claude`)** as the design reviewer (so Claude knows Fable's review is specifically requested).
+3. **Review & handoff:** The design reviewer challenges assumptions, flags prior dead ends from `docs/learnings/` or gate history, and recommends concrete next steps on the issue. Once feedback is incorporated, remove `needs-design-review` (and `design-review:fable`) and move the issue to `agent:ready` or `claimed:<agent>`.
+4. **Kanban stage mapping:** Workflow labels map cleanly to a GitHub Projects v2 Kanban board: **Triage** (no status label) -> **Design Review** (`needs-design-review`, `design-review:fable`) -> **Ready** (`agent:ready`) -> **In Progress** (`claimed:*`, `status:handoff`) -> **Peer Review** (`needs-review`, `reviewing:*`, `changes-requested`) -> **Needs Human** (`needs-human`, `needs-info`) -> **Done** (closed/merged).
 
 ### Direct maintainer requests (chat -> issue + Draft PR)
 Whenever the maintainer asks an agent directly in chat to make a change to the repository (code, rules, UI, art, tests, or docs — skip this for pure Q&A or read-only research):
