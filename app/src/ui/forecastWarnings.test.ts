@@ -3,7 +3,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
 import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
-import { neighbors } from '../hex';
+import { distance, neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
 import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
@@ -322,14 +322,30 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
   // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
   const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(shared.counterText).toBe('2 others also attacking: the counterattack is split 3 ways, so you take −10, not −30.');
+  expect(shared.counterText).toBe('2 other units also attack, so the counterattack is shared: you lose 10 health, not 30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
   expect(alone.counterText).toBeNull();
   expect(alone.taken).toBe(30);
   // Without the partners' forecasts the share is only a bound, and says so.
-  expect(forecastModel(f, false, view, attacker, target, orders).counterText).toBe('2 others also attacking: the counterattack is split 3 ways, so you take at most −10, not −30.');
+  expect(forecastModel(f, false, view, attacker, target, orders).counterText).toBe('2 other units also attack, so the counterattack is shared: you lose at most 10 health, not 30.');
+});
+
+it('a partner still on its way, or out of moves, does not share this turn\'s counterattack', () => {
+  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target = neighbors(attacker.pos)[0];
+  const far = neighbors(neighbors(target).find((h) => distance(h, attacker.pos) === 2)!).find((h) => distance(h, target) === 2)!;
+  const away = { ...attacker, id: attacker.id + 500, pos: far };
+  const spent = { ...attacker, id: attacker.id + 501, moves_left: 0 };
+  view.units.push(away, spent, { ...attacker, id: 997, owner: 1, pos: target });
+  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
+    attacker_hp: 100, defender_hp: 100, ranged: false };
+  const orders: Order[] = [{ type: 'MoveUnit', unit: away.id, to: target }, { type: 'MoveUnit', unit: spent.id, to: target }];
+  const m = forecastModel(f, false, view, attacker, target, orders, null, [{ unit: away.id, forecast: f }, { unit: spent.id, forecast: f }]);
+  expect(m.counterText).toBeNull();
+  expect(m.taken).toBe(30);
 });
 
 it('a wounded attacker beside a stronger one takes its share of the reply the stronger one draws, never a guessed death', () => {
@@ -354,12 +370,12 @@ it('a wounded attacker beside a stronger one takes its share of the reply the st
   expect(m.headline.kind).not.toBe('loss');
   expect(m.hpAfter).toBe(20 - Math.trunc(replyStrong / 2));
   expect(m.risk).toBeNull();
-  // Without the stronger unit's forecast: an upper bound, so "can be destroyed", never "will be", and no certain 0 health.
+  // Without the stronger unit's forecast: an upper bound, so "may be destroyed", never "will be", and no certain 0 health.
   const blind = forecastModel(weak, false, view, attacker, target, order);
   expect(blind.loss).toBe(0);
   expect(blind.headline.kind).not.toBe('loss');
   expect(blind.hpAfter).toBeGreaterThan(0);
-  expect(blind.risk).toMatch(/can be destroyed/);
+  expect(blind.risk).toMatch(/may be destroyed/);
   // The odd remainder goes to the strongest only.
   const odd = forecastModel({ ...weak, defender_strength: { total: 21, parts: [] } }, false, view, attacker, target, order, null,
     [{ unit: strong.id, forecast: { ...strongF, defender_strength: { total: 21, parts: [] } } }]);

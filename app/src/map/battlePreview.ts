@@ -7,7 +7,7 @@ import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { atWar } from '../diplomacy';
-import type { PartnerForecast } from '../ui/ForecastCard';
+import { strikesThisTurn, type PartnerForecast } from '../ui/ForecastCard';
 
 export interface BattlePreview {
   /** Why a ranged shot at the target is blocked (line of sight), in ranged mode. */
@@ -86,6 +86,8 @@ export function useBattlePreview(
     if (!client || !view || !ownSel || !forecast || forecast.ranged || !target) return [];
     return (orders ?? []).flatMap((o): PartnerForecast[] => {
       if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
+      const partner = view.units.find((u) => u.id === o.unit);
+      if (!partner || !strikesThisTurn(partner, target)) return [];
       try {
         const f = client.forecast(view.me, o.unit, target, 'Melee');
         return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];

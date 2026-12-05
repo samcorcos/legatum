@@ -229,8 +229,9 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
   const next = nextTech ? ` ${nextTech} reaches level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
-  // The before → after sits in the defender's Walls row; this line keeps only the chance to break them.
-  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) > 0 ? ` ${w.break_chance}% chance to break them.` : '';
+  // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
+  // Combat is exact (rules 100), so the hit either breaks them or not.
+  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ' This hit breaks them.' : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
     ? `Walls ${level}: ${siege} does full damage to ${cityName}'s Walls.${bar}`

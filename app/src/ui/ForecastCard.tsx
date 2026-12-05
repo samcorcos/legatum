@@ -127,6 +127,12 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
  * (playtest-6 H1, pillar 5): the attacker's HP result, the odds and the verdict all count it.
  */
 /** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
+/** A queued partner shares this turn's counterattack only when it stands next to the target with moves left;
+ * one still on its way arrives later and changes nothing now. */
+export function strikesThisTurn(u: Pick<UnitView, 'pos' | 'moves_left'>, target: Hex): boolean {
+  return distance(u.pos, target) === 1 && u.moves_left > 0;
+}
+
 export type PartnerForecast = { unit: number; forecast: BattleForecast };
 
 export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null) {
@@ -138,7 +144,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const elsewhere = shotTarget && shotTarget.id !== unit.id ? shotTarget : null;
   const fire = elsewhere ? null : cityFireOutcome(f, faction, unit.kind);
   const otherMelee = ranged ? [] : orders.filter((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath')
-    && o.unit !== unit.id && hexEq(o.to, target) && view.units.some((u) => u.id === o.unit && u.owner === unit.owner));
+    && o.unit !== unit.id && hexEq(o.to, target) && view.units.some((u) => u.id === o.unit && u.owner === unit.owner && strikesThisTurn(u, target)));
   const attackers = otherMelee.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
   // Core computes the defender's one reply, uncapped by health, against the strongest melee attacker (highest attack
@@ -178,8 +184,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const risk = fire
     ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
     : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} will be destroyed: its share of the split counterattack is −${sharedCounter}.`
-        : !counterExact && sharedCounter >= f.attacker_hp ? `Your ${unitLabel} can be destroyed: its share of the split counterattack can be up to −${sharedCounter}.` : null
+      ? loss > 0 ? `Your ${unitLabel} will be destroyed: it loses ${sharedCounter} health to the shared counterattack.`
+        : !counterExact && sharedCounter >= f.attacker_hp ? `Your ${unitLabel} may be destroyed: it could lose up to ${sharedCounter} health to the shared counterattack.` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   // An inexact share is an upper bound: the health row never shows it as a certain death.
@@ -215,7 +221,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take ${counterExact ? '' : 'at most '}−${Math.min(sharedCounter, f.attacker_hp)}, not −${fullCounter}.` : null,
+    counterText: otherMelee.length > 0 ? `${otherMelee.length} other unit${otherMelee.length === 1 ? '' : 's'} also attack${otherMelee.length === 1 ? 's' : ''}, so the counterattack is shared: you lose ${counterExact ? '' : 'at most '}${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
