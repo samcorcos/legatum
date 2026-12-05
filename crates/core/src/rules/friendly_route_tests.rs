@@ -452,3 +452,114 @@ fn a_shared_final_tile_still_has_one_claimant() {
     assert_eq!(next.units[&second].pos, hex(4, 3));
     assert_eq!(next.units[&second].goto, Some(goal));
 }
+
+/// Issue 892: Rider `a` attacks enemy `e1` beyond it; rider `b` behind it is sent at enemy `e2`,
+/// beside `a`. A parked friend on the only shared neighbour of `b` and `e2` makes the way round
+/// four tiles long.
+fn charge_behind_a_friend(dir: usize, sure: bool) -> (GameState, [UnitId; 4], [Hex; 3]) {
+    let mut s = game(&[0, 1]);
+    let a_at = hex(6, 5);
+    let b_at = a_at.neighbor(dir);
+    let e2_at = a_at.neighbor(dir + 2);
+    let e1_at = a_at.neighbor(dir + 3);
+    let a = unit(&mut s, 0, UnitKind::Horseman, a_at);
+    let b = unit(&mut s, 0, UnitKind::Horseman, b_at);
+    unit(&mut s, 0, UnitKind::Spearman, a_at.neighbor(dir + 1));
+    let e1 = unit(&mut s, 1, UnitKind::Archer, e1_at);
+    let e2 = unit(&mut s, 1, UnitKind::Archer, e2_at);
+    if sure {
+        s.units.get_mut(&e1).unwrap().hp = 1;
+    }
+    (s, [a, b, e1, e2], [a_at, b_at, e2_at])
+}
+
+fn fought(events: &[Event], attacker: UnitId) -> bool {
+    attacked_city(events, attacker)
+}
+
+#[test]
+fn a_rider_follows_straight_through_a_friend_sure_to_clear_its_tile() {
+    for dir in 0..6 {
+        let (s, [a, b, e1, e2], [a_at, _, e2_at]) = charge_behind_a_friend(dir, true);
+        let e1_at = s.units[&e1].pos;
+        let (next, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::MoveUnit { unit: a, to: e1_at },
+                    Order::MoveUnit { unit: b, to: e2_at },
+                ],
+            ),
+        );
+        assert_eq!(
+            next.units[&a].pos, e1_at,
+            "dir {dir}: the friend kills and advances"
+        );
+        assert!(
+            fought(&events, b),
+            "dir {dir}: the follower attacks: {events:?}"
+        );
+        assert!(
+            [a_at, e2_at].contains(&next.units[&b].pos),
+            "dir {dir}: the follower went straight through, not round: {:?}",
+            next.units[&b].pos
+        );
+        let _ = e2;
+    }
+}
+
+#[test]
+fn a_confirmed_route_behind_a_failed_attack_stays_put_and_asks_for_orders() {
+    for dir in 0..6 {
+        let (s, [a, b, e1, _], [a_at, b_at, e2_at]) = charge_behind_a_friend(dir, false);
+        let e1_at = s.units[&e1].pos;
+        let (next, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::MoveUnit { unit: a, to: e1_at },
+                    Order::MoveUnitPath {
+                        unit: b,
+                        to: e2_at,
+                        path: vec![a_at, e2_at],
+                        stop_on_block: false,
+                    },
+                ],
+            ),
+        );
+        if next.units.get(&a).is_some_and(|u| u.pos == a_at) {
+            let u = &next.units[&b];
+            assert_eq!(
+                u.pos, b_at,
+                "dir {dir}: no detour the player did not plan: {events:?}"
+            );
+            assert!(!fought(&events, b), "dir {dir}");
+            assert!(
+                u.needs_orders && u.goto.is_none(),
+                "dir {dir}: asks for orders"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_plain_order_goes_round_a_friend_not_sure_to_clear_its_tile() {
+    for dir in 0..6 {
+        let (s, [a, b, e1, _], [a_at, b_at, e2_at]) = charge_behind_a_friend(dir, false);
+        let e1_at = s.units[&e1].pos;
+        let (next, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::MoveUnit { unit: a, to: e1_at },
+                    Order::MoveUnit { unit: b, to: e2_at },
+                ],
+            ),
+        );
+        let p = next.units[&b].pos;
+        assert!(p != b_at && p != a_at, "dir {dir}: goes round: {events:?}");
+    }
+}

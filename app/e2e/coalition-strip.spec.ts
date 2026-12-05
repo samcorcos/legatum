@@ -1,6 +1,8 @@
 // The coalition strip under a runaway leader's row in the Victory race: once a rival leads the next team by 3 VP, its row
 // says so and offers one action, "Join the coalition against …", which declares War and offers an Alliance to every
-// empire already at War with it in one confirmation. Staged on a real turn-20 save (render only: standings and one War).
+// empire already at War with it in one confirmation, and pledges to the coalition pact (rules 97). With nobody to ally
+// with, Join the coalition is the pledge alone. Staged on a real turn-20 save (render only: standings, one War and the
+// pact the core would show against that leader).
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +40,7 @@ async function stage(page: Page) {
     v.standings = v.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 5 : 2 }));
     v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...others])];
     v.diplomacy.relations = v.diplomacy.relations.map((r) => ((r.a === leader && r.b === enemy) || (r.a === enemy && r.b === leader) ? { ...r, state: 'War' as const } : r));
+    v.diplomacy.pact = { target: leader, members: [], strength: 0, target_strength: 900, launch_percent: 100 };
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     return { leader, enemy };
   });
@@ -52,7 +55,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const { leader, enemy } = await stage(page);
     const strip = page.getByTestId('coalition-strip');
     await expect(strip).toContainText('lead the race by 3 VP.');
-    await expect(strip).toContainText('already at war with them.');
+    await expect(strip).toContainText('already at War with them.');
     // The strip sits right under the leader's row.
     await expect(page.locator(`.rivals [data-rival-team="${leader}"] + [data-testid="coalition-strip"]`)).toHaveCount(1);
     const join = strip.getByTestId('join-coalition');
@@ -68,6 +71,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const queued = await orders(page);
     expect(queued.some((o) => o.type === 'DeclareWar' && o.against === leader)).toBe(true);
     expect(queued.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === enemy)).toBe(true);
+    expect(queued.filter((o) => o.type === 'Coalition')).toEqual([{ type: 'Coalition', against: leader, join: true }]);
     // Joined: the button gives way to the queued orders, each with its own Cancel, and the ally's row says so too.
     await expect(strip.getByTestId('join-coalition')).toHaveCount(0);
     await expect(strip.getByTestId('coalition-queued-war')).toBeVisible();
@@ -113,6 +117,7 @@ async function stageNear(page: Page) {
     const enemies = [custom, fresh];
     v.diplomacy.relations = v.diplomacy.relations.map((r) => (enemies.some((e) => (r.a === leader && r.b === e) || (r.a === e && r.b === leader)) ? { ...r, state: 'War' as const } : r));
     v.diplomacy.proposals = [];
+    v.diplomacy.pact = { target: leader, members: [], strength: 0, target_strength: 900, launch_percent: 100 };
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     return { leader, custom, fresh };
   });
@@ -141,6 +146,29 @@ test('joining from the near-victory alarm keeps an Alliance offer you already se
   expect(queued.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === fresh)).toBe(true);
   const kept = queued.filter((o) => o.type === 'ProposeTreaty' && o.to === custom);
   expect(kept).toEqual([expect.objectContaining({ kind: 'Alliance', gold: 7 })]);
+  expect(queued.filter((o) => o.type === 'Coalition')).toEqual([{ type: 'Coalition', against: leader, join: true }]);
+});
+
+test('with nobody to ally with, Join the coalition is a pledge and declaring War stays separate', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const { leader } = await stage(page);
+  // Nobody is at War with the leader yet: no Alliance to offer alongside a declaration.
+  await page.evaluate((leader) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]);
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => (r.a === leader || r.b === leader) && r.state === 'War' ? { ...r, state: 'Peace' as const } : r);
+    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+  }, leader);
+  const strip = page.getByTestId('coalition-strip');
+  const pledge = strip.getByTestId('pledge-coalition');
+  await expect(pledge).toHaveText('Join the coalition');
+  await expect(strip.getByTestId('join-coalition')).toHaveText(/^Declare War on /);
+  await pledge.click();
+  const queued = await orders(page);
+  expect(queued.filter((o) => o.type === 'Coalition')).toEqual([{ type: 'Coalition', against: leader, join: true }]);
+  expect(queued.some((o) => o.type === 'DeclareWar')).toBe(false);
+  await expect(strip.getByTestId('coalition-queued-pledge')).toContainText('Joining the coalition');
 });
 
 test('the War declared row says when the War starts', async ({ page }) => {

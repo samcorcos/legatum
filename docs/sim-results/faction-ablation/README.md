@@ -29,7 +29,7 @@ Each faction rule switched off on its own (`legatum-sim --rule-off`, `tools/sim/
 ## Rules that carry their faction
 
 - **Biggest strengths:** India's network (−8.1), Athens's Lyceum (−7.7), Sparta's kill heal (−7.5) and veterans (−6.3), the Celts' barbarian peace (−5.7), Swiss tolls (−5.7) and redoubt (−4.9), Mongol +1 move (−4.3), India's close cities (−4.1), Swiss interest (−4.0).
-- **Biggest drawbacks:** Sparta's +50% non-military cost (**+17.5**: Sparta would win 30%), India's remittance (+8.0) and corruption (+6.5), the Celts not keeping cities (+5.1), the Mongols' no Walls (+4.8), Germany's −1 move (+3.4), Swiss upkeep (+2.9), Aztecs no horses (+2.7), Athens's weak Markets (+2.6).
+- **Biggest drawbacks:** Sparta's +50% non-military cost (**+17.5**: Sparta would win 30%), India's remittance (+8.0; retired in rules 96) and corruption (+6.5), the Celts not keeping cities (+5.1), the Mongols' no Walls (+4.8), Germany's −1 move (+3.4), Swiss upkeep (+2.9), Aztecs no horses (+2.7), Athens's weak Markets (+2.6).
 - Byzantium's Imperial Scriptorium pays, barely (−1.13 [−2.20, −0.06]).
 - Every Aztec and India rule pays.
 

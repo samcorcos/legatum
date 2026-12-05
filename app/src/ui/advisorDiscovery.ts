@@ -4,7 +4,7 @@ import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplai
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
-import { coalitionTarget } from '../rivalWin';
+import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
@@ -15,7 +15,7 @@ import { reachTiles } from '../map/reach';
 import type { Order } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -34,6 +34,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutoFire' && order.enabled) used.add('autoFire');
     if (order.type === 'SleepUnit' && order.until_healed) used.add('heal');
     if (order.type === 'Pillage') used.add('pillage');
+    if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
@@ -42,7 +43,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
   }
-  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm).
+  // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm), or a pledge to the pact.
+  if (orders.some((o) => o.type === 'Coalition' && o.join)) used.add('coalition');
   if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
 }
@@ -98,11 +100,24 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);
     // Only while the strip shows Join the coalition: no War on them queued yet, and some ally has no diplomacy order from you.
-    if (rival && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+    // Only while that button reads Join the coalition (`joinButtonLabel`): a member, one already pledged or blocked from
+    // joining sees Declare War and offer an Alliance there instead, so this lesson waits.
+    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === 'Join the coalition';
+    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
+        [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
+    }
+    // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
+    const pact = rival ? pactAgainst(v, rival.team) : null;
+    if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
+      && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
+      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
+      return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
+        `${people} are pulling ahead. Joining is free; members declare War on them together once their army points near them match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
@@ -311,6 +326,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
     'Auto-fire holds this city and shoots enemies in range each turn. It never moves or declares War.', unitSteps('Auto-fire from city', 'autoFire', 'V'), 1);
+  // Waypoints: a mouse player's military unit at the front, beside a friend, with an enemy in sight.
+  if (selected && !ctx.touch && available('waypoints') && unit.military && unit.max_moves > 0 && unit.occupation_lock == null
+    && v.units.some((f) => f.id !== unit.id && f.owner === v.me && f.military && distance(f.pos, unit.pos) === 1)
+    && v.units.some((e) => e.military && isThreat(v, e.owner) && distance(e.pos, unit.pos) <= 4)) {
+    return lesson('waypoints', 'Choose the exact route',
+      'With stops, a unit keeps to your exact route. If something blocks it, it waits rather than going round.',
+      [{ instruction: 'Hold Shift and right-click tiles to add stops. On a trackpad, hold Shift and click with two fingers.', target: null }], 0);
+  }
   if (available('autoExplore') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',

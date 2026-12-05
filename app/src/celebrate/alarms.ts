@@ -5,7 +5,7 @@
 // line for the event (format.ts), so the same rule reads the same on every surface.
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
-import { NEAR_VP } from '../rivalWin';
+import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
@@ -50,6 +50,8 @@ export interface Alarm {
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
+  /** war: the coalition against you launched this turn, and these are its other members' wars, shown on this one card. */
+  coalition?: Alarm[];
   /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
   peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId };
 }
@@ -174,6 +176,17 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       out.push(nearAlarm(after, card, victoryNearLine(card, ctx), scoredLines(events, after, s.team, line), before));
     }
   }
+  // The coalition against you launched: its members' wars are one moment, on one card.
+  if (events.some((e) => e.type === 'Coalition' && e.target === me && e.change.kind === 'Launched')) {
+    const pact = after.diplomacy?.pact;
+    const wars = out.filter((a) => a.kind === 'war' && (!pact || pact.target !== me || pact.members.includes(a.team)));
+    if (wars.length > 1) {
+      const [lead, ...others] = wars;
+      lead.coalition = others;
+      lead.events.push(...others.flatMap((a) => a.events));
+      for (const a of others) out.splice(out.indexOf(a), 1);
+    }
+  }
   // A breach fee and betrayal are one broken-Alliance change. Keep a new War as its own moment.
   for (const breach of out.filter((a) => a.kind === 'breach')) {
     const ended = out.find((a) => a.kind === 'allianceEnded' && a.team === breach.team);
@@ -212,6 +225,8 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
     return holdHeadline(view, holds[0]);
   }
   const wars = alarms[0]?.kind === 'war' ? alarms.filter((a) => a.kind === 'war') : [];
+  const coalition = wars[0]?.coalition;
+  if (coalition) return `The coalition declares War on you: ${andList([wars[0], ...coalition].map((a) => empireHeadName(view, a.team)))}`;
   // Empires are named as peoples ("The Spartans declare war"), so the verb is always plural.
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);
   if (wars.length > 2) return `${wars.length} empires ${joined.length ? 'are at War with you' : 'declare war on you'}`;

@@ -38,8 +38,6 @@ export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
 export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
-/** Core `movement::TARGET_GONE`: an attack whose target died before movement, with no other enemy left on its tile. */
-export const TARGET_GONE = 'its target was destroyed before it could attack';
 /** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
@@ -854,6 +852,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
       });
     }
+    case 'Coalition': {
+      const against = sideName(e.target);
+      const you = e.target === ctx.teamId;
+      const involved = e.team === ctx.teamId || e.target === ctx.teamId;
+      const text = e.change.kind === 'Joined' ? `${cap(sideName(e.team!))} joined the coalition against ${against}`
+        : e.change.kind === 'Left' ? `${cap(sideName(e.team!))} left the coalition against ${against}`
+        : e.change.kind === 'Launched' ? `The coalition against ${against} declared War`
+        : `The coalition against ${against} broke up`;
+      const why = e.change.kind === 'Launched' ? {
+        Strength: you ? 'The members had as many army points near you as you had.' : `The members had as many army points near them as ${against} had.`,
+        Hold: `${cap(against)} started counting down to victory.`,
+        Attacked: `${cap(against)} declared War on a member.`,
+      }[e.change.reason] : null;
+      return diplomacyLine(text, {
+        weight: e.change.kind === 'Launched' || involved ? 2 : 1,
+        details: why ? [why] : [],
+        tone: e.target === ctx.teamId && e.change.kind !== 'Left' && e.change.kind !== 'Dissolved' ? 'bad' : 'neutral',
+      });
+    }
     case 'WarDeclared': {
       const team = (id: number) => ctx.teamName?.(id) ?? `Team ${id}`;
       const r = e.relation;
@@ -1024,12 +1041,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
-        });
-      }
-      // The attack's target died to ranged fire before movement and nothing hostile is left there.
-      if (e.reason === TARGET_GONE) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} didn't attack: its target was destroyed first. Needs orders.`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
         });
       }
       // An attack never walks away from its target to go around the enemies in front of it.

@@ -518,7 +518,6 @@ export interface CityView {
   greece_captive_at_risk?: boolean;
   /** Own city only: Gold per turn saved by building its Revenue Office. */
   revenue_office_upkeep_savings?: number;
-  revenue_office_remittance_gain?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
@@ -859,7 +858,41 @@ export interface WarCall {
   alliance_version: number;
   war_version: number;
 }
+/** Why a coalition launched (core `diplomacy::pact::LaunchReason`). */
+export type LaunchReason = 'Strength' | 'Hold' | 'Attacked';
+export type PactChange = { kind: 'Joined' } | { kind: 'Left' } | { kind: 'Launched'; reason: LaunchReason } | { kind: 'Dissolved' };
+/** The coalition against the race panel's coalition target (core `diplomacy::pact::PactView`, rules 97): standing, or open to start. */
+export interface PactView {
+  target: TeamId;
+  members: TeamId[];
+  /** The turn it launched: every member declared War on the target together. */
+  launched?: number;
+  /** The members' armies that can reach the target (full within 8 tiles of one of its cities, none from 16). */
+  strength: number;
+  target_strength: number;
+  /** The coalition launches when `strength` reaches this percent of `target_strength` (two members or more). */
+  launch_percent: number;
+  /** Why your team can't join; omitted when it may, or already belongs. */
+  join_blocked?: string;
+  /** One row per member before a launch: its army, tiles from its nearest city to one of the target's, and the points it adds to `strength`. */
+  parts?: PactPart[];
+}
+export interface PactPart {
+  team: TeamId;
+  army: number;
+  /** Tiles to the target's nearest city, sent only between 9 and 15 tiles, where `reach` already implies it. */
+  distance?: number;
+  /** Percent of `army` that reaches the target (0 when not `counted`). */
+  reach: number;
+  /** The side with no city to measure from: the member, else the target. */
+  no_city?: TeamId;
+  /** False when the member can't declare War on the target now: its army doesn't count. */
+  counted: boolean;
+  points: number;
+}
 export interface DiplomacyView {
+  /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */
+  pact?: PactView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
@@ -1210,7 +1243,9 @@ export type Order =
   /** Give Gold to a living teammate (core `rules::gifts`): it moves after this turn's purchases, capped at the Gold left then. */
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
-  | { type: 'BuyCity'; city: CityId };
+  | { type: 'BuyCity'; city: CityId }
+  /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
+  | { type: 'Coalition'; against: TeamId; join: boolean };
 
 /**
  * A one-time empire action (core `orders::Action`, serde tag "action"). One order carries them
@@ -1280,6 +1315,8 @@ export type Event =
   | { type: 'TreatyBreached'; treaty_id: number; by: TeamId; with: TeamId; player: PlayerId; cost: number; effective_turn: number }
   | { type: 'TreatyPayment'; player: PlayerId; gold: number; cause: string; treaty_id: number | null; effective_turn: number }
   | { type: 'AllianceBetrayed'; betrayal: Betrayal }
+  /** A coalition changed (core `Event::Coalition`): `team` joined or left, or (no team) it launched or dissolved. */
+  | { type: 'Coalition'; target: TeamId; team?: TeamId; change: PactChange }
   | { type: 'ProposalCreated'; proposal: PeaceProposal }
   | { type: 'ProposalAccepted' | 'ProposalRejected' | 'ProposalWithdrawn' | 'ProposalExpired'; proposal: PeaceProposal; effective_turn: number }
   | { type: 'ProposalInvalidated'; proposal: PeaceProposal; effective_turn: number; reason: string }

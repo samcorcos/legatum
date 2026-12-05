@@ -139,7 +139,8 @@ pub fn visible_events(
                 | Event::BordersOpened { .. }
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
-                | Event::AllianceBetrayed { .. } => true,
+                | Event::AllianceBetrayed { .. }
+                | Event::Coalition { .. } => true,
                 Event::TreatyPayment { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. } => {

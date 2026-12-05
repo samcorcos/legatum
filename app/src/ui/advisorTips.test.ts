@@ -562,6 +562,14 @@ describe('coalition tip', () => {
     const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0, blocked_reason: null });
     v.diplomacy.actions = [act({ type: 'DeclareWar', against: leader } as Order), act({ type: 'ProposeTreaty', to: friend, kind: 'Alliance' } as Order)];
     const plan: Order[] = [{ type: 'DeclareWar', against: leader } as Order, { type: 'ProposeTreaty', to: friend, kind: 'Alliance' }];
+    // Without a pact open to you, the strip's button declares War and offers the Alliance, and the tip names that button.
+    const plain = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
+    expect(plain.title).toMatch(/^Declare War on .+ with allies$/);
+    expect(plain.steps[0].instruction).toBe('Click Declare War and offer an Alliance under their row in the Victory race.');
+    const pact = { target: leader, members: [friend], strength: 0, target_strength: 900, launch_percent: 100 };
+    v.diplomacy.pact = { ...pact, members: [friend, v.team] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.steps[0].instruction).toBe('Click Declare War and offer an Alliance under their row in the Victory race.');
+    v.diplomacy.pact = pact;
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
     expect(tip.title).toMatch(/^Join the coalition against /);

@@ -84,6 +84,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['you paid the breach cost', ev({ type: 'TreatyPayment', player: 0, gold: 30, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
     ['your teammate paid', ev({ type: 'TreatyPayment', player: 1, gold: 60, cause: 'Alliance breach', treaty_id: 3, effective_turn: 12 }), 'bad'],
   ],
+  Coalition: [
+    ['a rival joined a coalition against you', ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } }), 'bad'],
+    ['the coalition against you went to War', ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } }), 'bad'],
+    ['you joined a coalition', ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } }), 'neutral'],
+    ['the coalition against you broke up', ev({ type: 'Coalition', target: 0, change: { kind: 'Dissolved' } }), 'neutral'],
+  ],
   AllianceBetrayed: [
     ['a rival betrayed you', ev({ type: 'AllianceBetrayed', betrayal: { by: 2, against: 0, turn: 12, until: 32 } }), 'bad'],
     ['you betrayed them', ev({ type: 'AllianceBetrayed', betrayal: { by: 0, against: 2, turn: 12, until: 32 } }), 'bad'],
@@ -397,5 +403,16 @@ describe('victory hold lines', () => {
     expect(formatEvents([broken(2)], allied)[0]).toMatchObject({ tone: 'good', text: "Team 2's hold on 10 VP was broken after 6 of 10 turns" });
     const brokenEarly = ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 9, target: 10 });
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
+  });
+});
+
+describe('coalition lines', () => {
+  it('name the viewer as you, whether it joins or is the target', () => {
+    expect(formatEvents([ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } })], ctx)[0].text).toBe('Team 2 joined the coalition against you');
+    expect(formatEvents([ev({ type: 'Coalition', target: 2, team: 0, change: { kind: 'Joined' } })], ctx)[0].text).toBe('You joined the coalition against Team 2');
+    const [mine] = formatEvents([ev({ type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } })], ctx);
+    expect(mine).toMatchObject({ text: 'The coalition against you declared War', details: ['The members had as many army points near you as you had.'] });
+    const [theirs] = formatEvents([ev({ type: 'Coalition', target: 2, change: { kind: 'Launched', reason: 'Hold' } })], ctx);
+    expect(theirs).toMatchObject({ text: 'The coalition against Team 2 declared War', details: ['Team 2 started counting down to victory.'] });
   });
 });

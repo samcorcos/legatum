@@ -12,13 +12,13 @@ import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { ownerName } from '../barbarians';
-import { atWar, isThreat, relationWith } from '../diplomacy';
+import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { citiesUnderAttack } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, Resource, TeamId, TeamStanding, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
-import { coalitionLine, coalitionTarget } from '../rivalWin';
+import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -262,8 +262,10 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
 }
 
 /**
- * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds a melee unit there: that
- * unit appears beside the city (its tile is taken) and can support it. The support tip takes over once it stands there.
+ * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds or buys a melee unit
+ * there: that unit appears beside the city (its tile is taken) and can support it. A bought one arrives before combat
+ * and supports the city that same turn without an order (rules 95); a built one appears after combat. The support tip
+ * takes over once it stands there.
  */
 function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   for (const city of ownCities(v)) {
@@ -271,6 +273,18 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
     if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
+    const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
+      && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker);
+    const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
+    if (bought && meleeOption(bought)) {
+      if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
+      const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
+      return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
+        why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
+        current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
+        steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
+          { instruction: `${click(touch)} Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(bought) } }] };
+    }
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
       ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
     if (planned?.kind !== 'Unit' || !UNIT_STATS[planned.unit].military || !attacksInMelee(planned.unit)) continue;
@@ -439,9 +453,12 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
     && !talking(v, orders, coalition.team)) {
-    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: `Join the coalition against ${headNameIfMet(v, coalition.team)}`,
-      why: `${coalitionLine(v, coalition)} Joining declares War on them and offers an Alliance to everyone already fighting them.`,
-      steps: [{ instruction: touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] };
+    // Name the button the strip really shows (`joinButtonLabel`): Join the coalition only when the click adds you to the pact.
+    const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
+    const joins = label === 'Join the coalition';
+    return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
+      why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to everyone already fighting them.`,
+      steps: [{ instruction: touch ? `Open the Victory race, then tap ${label}.` : `Click ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };
   }
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
     && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to));

@@ -402,6 +402,45 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
     );
 }
 
+/// Rules 94: a Musketman sent at a camp's guard that an Arquebusier's shot killed first. The
+/// attack becomes a move onto the empty tile, which clears the camp.
+#[test]
+fn an_attack_whose_guard_a_shot_killed_still_clears_the_camp() {
+    let mut s = peaceful();
+    let at = hex(6, 5);
+    let camp_id = add_camp(&mut s, at);
+    let guard = camp(&s, camp_id).unwrap().guard.unwrap();
+    let scout = camp(&s, camp_id).unwrap().scout.unwrap();
+    s.units.remove(&scout);
+    s.units.get_mut(&guard).unwrap().hp = 1;
+    let archer = unit(&mut s, 1, UnitKind::Archer, hex(6, 3));
+    let spearman = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+    let (next, events) = run(
+        &s,
+        &orders(
+            1,
+            vec![
+                Order::RangedAttack {
+                    unit: archer,
+                    target: at,
+                },
+                Order::MoveUnit {
+                    unit: spearman,
+                    to: at,
+                },
+            ],
+        ),
+    );
+    assert!(
+        !next.units.contains_key(&guard),
+        "the shot killed the guard"
+    );
+    assert_eq!(next.units[&spearman].pos, at, "{events:#?}");
+    assert!(camp(&next, camp_id).is_none());
+    assert!(events.iter().any(|e| matches!(e,
+        Event::BarbarianCampCleared { unit: Some(u), .. } if *u == spearman)));
+}
+
 #[test]
 fn a_guarded_camp_must_be_fought_for() {
     let mut s = peaceful();

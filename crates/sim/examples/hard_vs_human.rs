@@ -1939,17 +1939,21 @@ mod tests {
         // Balance batch (rules 87: #731) raises T100 VP to 2 with no win.
         // A melee winner taking a retreating defender's tile (rules 91) leaves three cities at T50 and T62 and no VP at T100.
         // Flat era strength (rules 92, #819) wins by elimination on turn 136.
+        // An attack whose target a shot killed first moving onto the tile (rules 94) gives four
+        // cities at T62 and moves the elimination win to T180.
+        // Following a friend sure to clear its tile (rules 98, #892) leaves four cities at T62 and
+        // no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 3,
-                "cities_t62": 3,
+                "cities_t62": 4,
                 "vp_t100": 0,
                 "vp_t60": 0,
-                "win": true,
-                "win_turn": 136,
-                "win_type": "elimination",
+                "win": false,
+                "win_turn": null,
+                "win_type": null,
             })
         );
     }
@@ -1988,13 +1992,17 @@ mod tests {
         // Core batch (rules 72: #519, #521, #570, #565, #586, #588, #591) keeps early checkpoints intact with 0 VP at T100 and no win.
         // Balance batch (rules 87: #731) moves T62 to 5 cities and T100 to 2 VP with no win.
         // A melee winner taking a retreating defender's tile (rules 91) moves T62 back to 4 cities.
+        // An attack whose target a shot killed first moving onto the tile (rules 94) gives an
+        // elimination win at T188.
+        // A unit bought this turn backing up its garrisoned city (rules 95) leaves the seat 0 VP
+        // at T100 and no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 4,
-                "vp_t100": 2,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,

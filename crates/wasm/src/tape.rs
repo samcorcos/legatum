@@ -130,6 +130,7 @@ impl Tape {
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
+                                    | "Coalition"
                             )
                         );
                         if !known {
@@ -582,10 +583,14 @@ mod tests {
                 amount: 25,
             },
             Order::BuyCity { city: CityId(29) },
+            Order::Coalition {
+                against: TeamId(2),
+                join: true,
+            },
         ]
     }
 
-    const ORDER_VARIANTS: usize = 34;
+    const ORDER_VARIANTS: usize = 35;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -623,6 +628,7 @@ mod tests {
             Order::SetResearchGoal { .. } => 31,
             Order::BuyCity { .. } => 32,
             Order::Pillage { .. } => 33,
+            Order::Coalition { .. } => 34,
         }
     }
 

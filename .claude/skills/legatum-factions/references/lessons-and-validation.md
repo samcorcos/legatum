@@ -26,9 +26,9 @@ Aggregate numbers like "captures per game" mislead: some factions should capture
 - Sparta and Mongols: captures per game, and the turn of their first war and first capture.
 - Switzerland: interest earned, Great Works bought, and bounty exposure.
 - Byzantium: the Companies telemetry was removed with the rule (retired 2026-11-26, replaced by Buy a city).
-- India: cluster density, network bonus, Revenue Office coverage and Gold remitted.
+- India: cluster density, network bonus and Revenue Office coverage.
 
-India's current AI prices a provincial Revenue Office by the Gold it begins remitting, values the Imperial Diwan as a held goal, researches Currency for both, guards the Diwan's city, targets a rival Diwan for its transferable VP, and avoids queuing an upkeep-paying troop when its treasury has under ten turns of runway.
+India's current AI prices a provincial Revenue Office like a Market plus its goal value and upkeep saving (the remittance drawback was removed in rules 96), values the Imperial Diwan as a held goal, researches Currency for both, guards the Diwan's city, targets a rival Diwan for its transferable VP, and avoids queuing an upkeep-paying troop when its treasury has under ten turns of runway.
 - Germany: project output.
 
 **AI genes are judged per faction too (user, 2026-10-11):** "it's ok if some genes apply to some civs and not others. they don't all have the same play style." A gene that helps one faction and hurts another isn't "no effect". Keep it on where it helps, off where it hurts, and gate it by faction (plus situation, when the same faction responds differently on different maps). Never reject a gene on the all-faction average alone.

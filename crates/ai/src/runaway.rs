@@ -745,6 +745,28 @@ impl Planner<'_> {
         15 + slow * ALLY_SLOW_WEIGHT / 100
     }
 
+    /// Coalition pact (rules 97, gene `coalition_pact`): pledge to the pact against the race
+    /// panel's coalition target by a seeded draw, drawn afresh each turn, whose percent is half
+    /// our wariness of it. A rising lead raises the chance smoothly, so there is no line to sit
+    /// under. Hard only.
+    pub(crate) fn coalition_pledge(&self) -> Option<Order> {
+        let v = self.view();
+        let pact = v.diplomacy.pact.as_ref()?;
+        if self.difficulty != AiDifficulty::Hard
+            || self.decisions.coalition_pact == 0
+            || pact.members.contains(&v.team)
+            || pact.join_blocked.is_some()
+        {
+            return None;
+        }
+        let chance = (self.wariness(v.team, pact.target) / 2).clamp(0, 100);
+        let key = (u64::from(pact.target.0) << 32) | u64::from(v.turn);
+        self.wary_draw(7, key, chance).then_some(Order::Coalition {
+            against: pact.target,
+            join: true,
+        })
+    }
+
     /// Wariness (gene `runaway_coalition` bit 4; the designer, 2026-11-08): how much `observer`
     /// should fear `target` as the next conqueror, from public information only and hidden from
     /// the player. Cities it captured recently (1 to 2 barely register, 3 to 5 are a roll-over),

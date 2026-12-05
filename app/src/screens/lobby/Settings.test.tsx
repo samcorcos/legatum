@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildSetup, newLobby, setSlot } from '../../lobby';
+import { buildSetup, newLobby } from '../../lobby';
 import { configFromLobby } from '../../staging';
 import { Settings } from './Settings';
 
@@ -40,28 +40,8 @@ it('offers a multiplayer timer to the host and shows it read-only to guests', ()
   expect(host.querySelector('#turn-timer')).toBeNull();
 });
 
-it.each(['solo', 'host'] as const)('applies team presets for %s and identifies custom seating', (mode) => {
-  const onChange = vi.fn();
-  const lobby = newLobby(mode, '42');
-  const group = () => host.querySelector('[role=radiogroup][aria-label=Preset]');
-  const choice = (label: string) => Array.from(group()!.querySelectorAll('button')).find((button) => button.textContent === label)!;
-
-  act(() => root.render(<Settings lobby={lobby} onChange={onChange} />));
-  expect(choice('Free-for-all').getAttribute('aria-checked')).toBe('true');
-  act(() => choice('Free-for-all').click());
-  expect(onChange).not.toHaveBeenCalled();
-  act(() => choice('Co-op').click());
-  const changed = onChange.mock.calls[0][0];
-  expect(changed.preset).toBe('coop');
-  expect(changed.slots[0].team).toBe(changed.slots[1].team);
-
-  const custom = setSlot(changed, 1, { team: 4 });
-  act(() => root.render(<Settings lobby={custom} onChange={onChange} />));
-  expect(choice('Custom').getAttribute('aria-checked')).toBe('true');
-  expect(choice('Custom').disabled).toBe(true);
-  act(() => choice('Teams').click());
-  expect(onChange.mock.calls[1][0].preset).toBe('teams');
-
-  act(() => root.render(<Settings lobby={custom} />));
-  expect(group()).toBeNull();
+it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are set per seat', (mode) => {
+  act(() => root.render(<Settings lobby={newLobby(mode, '42')} onChange={vi.fn()} />));
+  expect(host.querySelector('[role=radiogroup][aria-label=Preset]')).toBeNull();
+  expect(host.textContent).not.toContain('Co-op');
 });
