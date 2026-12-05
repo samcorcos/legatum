@@ -765,9 +765,18 @@ export function planMoments(moments: readonly Moment[]): { shown: Moment[]; coll
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   // The score check is never collapsed: it plays right after your era-up, else first.
   const check = moments.find((m) => m.scoreCheck);
-  const ordered = [...moments].filter((m) => m !== check).sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
-  if (!check) return { shown: ordered.slice(0, 3), collapsed: ordered.slice(3).filter((m) => m.tier !== 'minor') };
-  const others = ordered.slice(0, 2);
-  const at = others.findIndex((m) => m.eraUp) + 1;
-  return { shown: [...others.slice(0, at), check, ...others.slice(at)], collapsed: ordered.slice(2).filter((m) => m.tier !== 'minor') };
+  const raid = moments.find((m) => m.raid);
+  const loss = raid && moments.find((m) => !m.raid && m.loss && m.owner === raid.owner && m.eventIndex === raid.eventIndex);
+  const ordered = moments.filter((m) => m !== check && !(loss && m === raid))
+    .sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
+  if (loss) {
+    // The film and city loss share one slot. Keep the era-up ahead of the pair.
+    ordered.splice(ordered.indexOf(loss), 1);
+    ordered.splice(ordered.findLastIndex((m) => !!m.eraUp) + 1, 0, loss);
+  }
+  const limit = check ? 2 : 3;
+  const shown = ordered.slice(0, limit);
+  if (check) shown.splice(shown.findIndex((m) => m.eraUp) + 1, 0, check);
+  if (raid && loss && shown.includes(loss)) shown.splice(shown.indexOf(loss), 0, raid);
+  return { shown, collapsed: ordered.slice(limit).filter((m) => m.tier !== 'minor') };
 }

@@ -341,8 +341,23 @@ describe('barbarian raids on your cities', () => {
       deltas: [{ counter: 'gold', amount: -60 }] });
     expect(card.details).toEqual(['Barbarians leave it alone for 20 turns.']);
     // The film stays ahead of its card however the turn is planned.
-    expect(planMoments([card, film]).shown.map((m) => !!m.raid)).toEqual([false, true]);
+    expect(planMoments([card, film]).shown).toEqual([film, card]);
     expect(planMoments(momentsForTurn([event], 0, view, view)).shown.map((m) => !!m.raid)).toEqual([true, false]);
+  });
+
+  it.each([0, 1])('keeps the raid pair in one slot after an era-up and score check with %i other major moments', (extra) => {
+    const city = view.cities.find((c) => c.owner === 0 && c.is_capital)!;
+    const events: Event[] = [
+      { type: 'EraEntered', player: 0, era: 2, first: true },
+      { type: 'AgeBegan', era: 2, first: 0 },
+      ...Array.from({ length: extra }, () => find({ kind: 'FreeScout', unit: 9 })),
+      { type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 60, population_lost: 1 },
+    ];
+    const { shown, collapsed } = planMoments(momentsForTurn(events, 0, view, view));
+    expect(shown.map((m) => m.eventIndex)).toEqual([0, 1, events.length - 1, events.length - 1]);
+    expect(shown[2].raid).toBe(true);
+    expect(shown[3]).toMatchObject({ loss: true, kicker: 'Looted by Barbarians' });
+    expect(collapsed.map((m) => m.eventIndex)).toEqual(extra ? [2] : []);
   });
 
   it('a burned city names the Barbarians, and one film covers every raid in the turn', () => {
