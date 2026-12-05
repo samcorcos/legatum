@@ -1,5 +1,5 @@
 // Opt-in frame-rate readout, for checking the renderer on a machine or browser without devtools
-// at hand (Safari, a tablet). On with ?perf=1 in the address (or legatum.perf=1 in localStorage). Reports display fps from requestAnimationFrame, frame-time average,
+// at hand (Safari, a tablet). On with ?perf=1 in the address. Reports display fps from requestAnimationFrame, frame-time average,
 // p95 and worst over the last second, the map's own draw cost, and which blur path is active.
 import { useEffect, useRef, useState } from 'react';
 import { perf } from '../map/render';

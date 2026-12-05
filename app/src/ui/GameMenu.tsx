@@ -156,7 +156,6 @@ export function GameMenu() {
             </>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          <hr />
           <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play (?)</button>
           <hr />
           {kind === 'remote' ? (
