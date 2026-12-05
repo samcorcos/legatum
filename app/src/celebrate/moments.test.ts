@@ -334,9 +334,9 @@ describe('barbarian raids on your cities', () => {
     const event: Event = { type: 'CityLooted', city: city.id, owner: 0, at: city.pos, gold: 60, population_lost: 1 };
     const [film, card] = momentsForTurn([event], 0, view, view);
     expect(film).toMatchObject({ raid: true, owner: 0, eventIndex: 0 });
-    expect(card).toMatchObject({ tier: 'major', title: city.name, kicker: 'A city looted', effect: 'Looted by Barbarians', loss: true,
+    expect(card).toMatchObject({ tier: 'major', title: city.name, kicker: 'Looted by Barbarians', effect: 'Lost 60 Gold and 1 population', loss: true,
       deltas: [{ counter: 'gold', amount: -60 }] });
-    expect(card.details).toEqual(['Gold lost: 60.', 'Population lost: 1.', 'Barbarians leave it alone for 20 turns.']);
+    expect(card.details).toEqual(['Barbarians leave it alone for 20 turns.']);
     // The film stays ahead of its card however the turn is planned.
     expect(planMoments([card, film]).shown.map((m) => !!m.raid)).toEqual([false, true]);
     expect(planMoments(momentsForTurn([event], 0, view, view)).shown.map((m) => !!m.raid)).toEqual([true, false]);

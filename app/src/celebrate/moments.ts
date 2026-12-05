@@ -692,10 +692,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       }
       // Barbarians broke into a capital and looted it: the city stands, poorer and smaller.
       case 'CityLooted': {
-        const lost = [...(e.gold > 0 ? [`Gold lost: ${e.gold}.`] : []), ...(e.population_lost > 0 ? [`Population lost: ${e.population_lost}.`] : [])];
-        push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? e.at, title: cityName(e.city), kicker: 'A city looted',
-          effect: 'Looted by Barbarians', lore: 'The raiders took what they could carry.',
-          details: [...lost, `Barbarians leave it alone for ${RULES.barbarians.lootRespite} turns.`],
+        // The losses are the card's effect line: details are clipped on small screens.
+        const lost = [...(e.gold > 0 ? [`${e.gold} Gold`] : []), ...(e.population_lost > 0 ? [`${e.population_lost} population`] : [])];
+        push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? e.at, title: cityName(e.city), kicker: 'Looted by Barbarians',
+          effect: lost.length ? `Lost ${lost.join(' and ')}` : 'Nothing was taken', lore: 'The raiders took what they could carry.',
+          details: [`Barbarians leave it alone for ${RULES.barbarians.lootRespite} turns.`],
           deltas: e.gold > 0 ? [{ counter: 'gold', amount: -e.gold }] : [], loss: true, emblem: 'captured' });
         break;
       }

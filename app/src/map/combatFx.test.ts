@@ -112,7 +112,7 @@ describe('combat plan', () => {
     ];
     const plan = buildCombatPlan(events, before, before)!;
     expect(plan.loots).toHaveLength(1);
-    expect(plan.loots[0]).toMatchObject({ city: 1, at: world({ q: 6, r: 4 }), to: world({ q: 5, r: 4 }), gold: true });
+    expect(plan.loots[0]).toMatchObject({ city: 1, at: world({ q: 6, r: 4 }), to: world({ q: 5, r: 4 }), gold: 40 });
     expect(plan.loots[0].t).toBeGreaterThan(plan.clashes[0].t);
     expect(plan.total).toBeGreaterThan(plan.loots[0].t + 1000);
     // A loot seen without its battle still plays, from the city toward one side.

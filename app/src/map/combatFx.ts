@@ -76,7 +76,7 @@ export interface FxClash {
 export interface FxDeath { unit: UnitView; t: number; seed: number }
 export interface FxCapture { city: number; at: Pt; t: number; owner: number; razed: boolean; orderedRaze: boolean }
 /** Barbarians loot a capital (core `barbarians::loot_city`): Gold carried from the city out to the raider. */
-export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: boolean; seed: number }
+export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number; seed: number }
 /**
  * One continuous glide along a path: a unit's steps in consecutive rounds run together as one smooth move (eased only
  * at its ends), so a 3-hex charge is one charge, not three hops. Its rounds keep their timing (the middle runs at an
@@ -121,7 +121,7 @@ const MOVE_BUDGET_MS = 1400;
 export const DEATH_MS = 700;
 export const CAPTURE_MS = 1300;
 /** How long the looted Gold takes to reach the raider. */
-export const LOOT_MS = 1100;
+export const LOOT_MS = 1500;
 const TAIL_MS = 500;
 
 const key = (h: Hex) => `${h.q},${h.r}`;
@@ -349,7 +349,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     const raider = b?.type === 'Battle' ? b.attacker_at ?? unitOf(attackerUnit(b.attacker))?.pos ?? null : null;
     const at = world(e.at);
     const t = (blow >= 0 ? impact.get(blow) : undefined) ?? Math.max(volley, endMoves);
-    loots.push({ city: e.city, at, to: raider ? world(raider) : { x: at.x + HEX_SIZE * 1.4, y: at.y + HEX_SIZE * 0.4 }, t: t + 160, gold: e.gold > 0, seed: 11 + i * 19 });
+    loots.push({ city: e.city, at, to: raider ? world(raider) : { x: at.x + HEX_SIZE * 1.4, y: at.y + HEX_SIZE * 0.4 }, t: t + 160, gold: e.gold, seed: 11 + i * 19 });
     firstAt(e.at, t + 160);
   });
 
