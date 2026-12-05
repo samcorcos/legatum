@@ -269,6 +269,18 @@ const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_PASTURE, 'pasture'],
 ];
 
+/**
+ * How strongly each painted improvement ground shows. Farms have no painted disc on top
+ * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
+ * that still feathers into the open land and merges across neighbouring farm hexes.
+ * Pastures keep their disc and the quieter ground beneath it.
+ */
+export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number } {
+  return kind === 'pasture'
+    ? { reach: 1.15, inner: 0.56, mid: 0.58, alpha: 0.86 }
+    : { reach: 1.2, inner: 0.68, mid: 0.8, alpha: 0.96 };
+}
+
 /** Compact per-tile improvement ground code baked into TerrainCache chunks (0 = none). */
 export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
   if (!t.explored || !t.improvement || t.improvement.pillaged) return IMP_NONE;
@@ -1391,10 +1403,11 @@ export class TerrainCache {
       // at near/normal zoom; far tier stays a clean glyph view.
       if (!isFar(HEX_SIZE * zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
-        const discR = HEX_SIZE * 1.15;
         for (const [code, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);
           if (!texture) continue;
+          const look = improvementGroundLook(kind);
+          const discR = HEX_SIZE * look.reach;
           let any = false;
           for (const i of tiles) {
             if (this.impGround[i] === code) { any = true; break; }
@@ -1411,9 +1424,9 @@ export class TerrainCache {
             if (this.impGround[i] !== code) continue;
             const cx = centerX(i, this.w);
             const cy = centerY(i, this.w);
-            const grad = rg.createRadialGradient(cx, cy, discR * 0.56, cx, cy, discR);
+            const grad = rg.createRadialGradient(cx, cy, discR * look.inner, cx, cy, discR);
             grad.addColorStop(0, 'rgba(0,0,0,1)');
-            grad.addColorStop(0.55, 'rgba(0,0,0,0.58)');
+            grad.addColorStop(0.55, `rgba(0,0,0,${look.mid})`);
             grad.addColorStop(1, 'rgba(0,0,0,0)');
             rg.fillStyle = grad;
             rg.beginPath();
@@ -1442,7 +1455,7 @@ export class TerrainCache {
 
           lg.setTransform(1, 0, 0, 1, 0, 0);
           lg.globalCompositeOperation = 'source-over';
-          lg.globalAlpha = 0.86 * this.artFade;
+          lg.globalAlpha = look.alpha * this.artFade;
           lg.drawImage(sc.ground as CanvasImageSource, 0, 0);
         }
       }
