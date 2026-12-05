@@ -274,3 +274,15 @@ describe('previewRoute: following a friend sure to clear its tile (#892)', () =>
     expect(odds(100, 0)(friend, ring(4))).toBe(false);
   });
 });
+
+describe('waypoint routes (Shift+right-click)', () => {
+  it('joinRoute appends a leg and cuts loops back to the start', async () => {
+    const { joinRoute } = await import('./path');
+    const a = fromOffset(5, 5), n = neighbors(a);
+    expect(joinRoute(a, [n[0]], [neighbors(n[0])[0]])).toEqual([n[0], neighbors(n[0])[0]]);
+    // A leg that comes back through an earlier stop cuts the loop.
+    expect(joinRoute(a, [n[0], neighbors(n[0])[0]], [n[0], n[1]])).toEqual([n[0], n[1]]);
+    // Coming back to the start empties the route.
+    expect(joinRoute(a, [n[0]], [a])).toEqual([]);
+  });
+});

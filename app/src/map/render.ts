@@ -137,7 +137,11 @@ export interface RenderInput {
   pathRisk?: Hex | null;
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
   pendingMarks: Map<number, PendingMark>;
+  /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
+  routeStops?: Hex[];
   rangedTiles: { valid: Hex[]; blocked: Hex[] } | null;
+  /** While Shift plans a waypoint: the reach from the end of the queued route, with the moves left there this turn. */
+  reachFrom?: { pos: Hex; moves: number } | null;
   /** Growth claim highlighted while the city territory bar is hovered. */
   territory?: TerritoryOverlay | null;
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
@@ -281,10 +285,11 @@ export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 
 // ---- movement reach for the selected unit ----
 
 let reachCache: { key: string; tiles: Set<number> } | null = null;
-function reachOf(view: PlayerView, u: UnitView): Set<number> {
-  const key = `${u.id}|${u.pos.q},${u.pos.r}|${u.max_moves}|${view.turn}|${view.me}`;
+function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
+  const at = from ? { ...u, pos: from.pos } : u;
+  const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
   if (reachCache && reachCache.key === key && lastView === view) return reachCache.tiles;
-  const tiles = reachTiles(view, u);
+  const tiles = reachTiles(view, at, from?.moves);
   reachCache = { key, tiles };
   return tiles;
 }
@@ -576,13 +581,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Movement reach: a wash plus an edge.
   if ((!inp.lens || inp.lens === 'default') && ownSel && !inp.rangedTiles && ownSel.max_moves > 0 && !inp.unitPos.size) {
-    const reach = reachOf(view, ownSel);
+    const reach = reachOf(view, ownSel, inp.reachFrom);
     if (reach.size) {
       ctx.beginPath();
       for (const i of reach) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE - 2 * K);
       ctx.fillStyle = S.ink.reachFill;
       ctx.fill();
-      const start = tileIndex(ownSel.pos, W, H);
+      const start = tileIndex(inp.reachFrom?.pos ?? ownSel.pos, W, H);
       const lines = boundary([...reach, start], (i) => reach.has(i) || i === start, W, H);
       ctx.beginPath();
       tracePolylines(ctx, lines);
@@ -1884,6 +1889,23 @@ function drawRoute(
   }
   ctx.stroke();
   ctx.setLineDash([]);
+  // Stops the player placed: a small ink pip, smaller than and distinct from a turn roundel (which wins where both fall).
+  for (const stop of inp.routeStops ?? []) {
+    const st = path.find((x) => x.hex.q === stop.q && x.hex.r === stop.r);
+    if (!st || st.endsTurn || st === path[path.length - 1]) continue;
+    const p = P(st.hex);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = S.ink.markerFill;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
   // Turn markers: roundels with the turn in roman numerals.
   for (const st of path) {
     if (!st.endsTurn) continue;
