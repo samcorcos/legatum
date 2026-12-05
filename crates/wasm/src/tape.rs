@@ -652,6 +652,36 @@ mod tests {
         assert_eq!(back, tape);
     }
 
+    /// The Pay order (rules 99) with and without a Triumph's units survives a tape, in the wire
+    /// shape the app sends.
+    #[test]
+    fn a_pay_age_card_order_survives_a_tape_round_trip() {
+        let orders = vec![
+            Order::Action {
+                action: legatum_core::orders::Action::PayAgeCard {
+                    era: 3,
+                    units: Vec::new(),
+                },
+            },
+            Order::Action {
+                action: legatum_core::orders::Action::PayAgeCard {
+                    era: 6,
+                    units: vec![UnitId(4), UnitId(9), UnitId(11)],
+                },
+            },
+        ];
+        let wire: Vec<Order> = serde_json::from_str(
+            r#"[{"type":"Action","action":{"action":"PayAgeCard","era":3}},
+                {"type":"Action","action":{"action":"PayAgeCard","era":6,"units":[4,9,11]}}]"#,
+        )
+        .unwrap();
+        assert_eq!(wire, orders);
+        let mut tape = sample();
+        tape.turns[0].orders.insert(PlayerId(0), orders.clone());
+        let back = Tape::from_json(&tape.to_json()).unwrap();
+        assert_eq!(back.turns[0].orders[&PlayerId(0)], orders);
+    }
+
     #[test]
     fn mismatch_reporting() {
         let tape = sample();

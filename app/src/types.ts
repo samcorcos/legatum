@@ -576,6 +576,10 @@ export interface PlayerPublic {
   /** Sakoku (Japan): the country is closed, with the turn ends it has been closed (public). Null while open. */
   sakoku_turns?: number | null;
   /** Egypt is building its Royal Tomb (public): none of its cities builds or grows while it does. Absent when not. */
+  /** A Levy Age card in force (public): these resources supply this empire nothing through turn `until`. */
+  levy?: { until: number; resources: Resource[] } | null;
+  /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
+  treatise?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -705,16 +709,38 @@ export interface ResearchView {
 }
 
 /** VP v2: the families an era objective can come from. */
-export type ObjectiveFamily = 'Build' | 'Expand' | 'Fight';
+export type ObjectiveFamily = 'Pay' | 'Fight';
+
+/** What a World Age card costs (core `objectives::Price`). */
+export type AgePrice =
+  | { price: 'Gold'; amount: number }
+  | { price: 'Science'; amount: number }
+  | { price: 'Veterans'; units: number; level: number }
+  | { price: 'Supply'; resources: Resource[]; turns: number }
+  | { price: 'People'; cities: number }
+  | { price: 'Captures'; cities: number };
+
+/** The kinds of World Age card (core `objectives::Objective`). */
+export type AgeCardKind =
+  | 'Tribute' | 'Treatise' | 'Triumph' | 'Levy' | 'Emigration' | 'HumbleTheMighty' | 'Breach';
 
 /** One public era objective (VP v2); `slot` is 0 Build, 1 Expand, 2 Fight, or in a World Age game always 0 (one card per Age). */
-interface ObjectiveView {
+export interface ObjectiveView {
   slot: number;
   family: ObjectiveFamily;
+  /** The card's short name ("Tribute"). */
+  name: string;
+  /** The card's rule at today's price. */
   text: string;
   target: number;
+  /** The VP the card is worth: 1, or 2 from the Machine Age on. */
+  vp: number;
+  /** What the card costs if paid in the current Age. Absent until the Age begins. */
+  price?: AgePrice | null;
+  /** What it will cost once the next Age begins, when that is dearer. */
+  next_price?: AgePrice | null;
   /** The rule behind the text, as the engine serializes it (the AI keys on it; the app only echoes it back to the engine). */
-  objective: { kind: string; [field: string]: unknown };
+  objective: { kind: AgeCardKind };
 }
 
 /** VP v2: an era's public objectives and who has entered and scored it. Era 1 has none, so the list starts at era 2. */
@@ -736,7 +762,16 @@ export interface ObjectiveProgress {
   era_scored: boolean;
   /** World Ages: the turn the Age began. */
   entered_turn?: number | null;
+  /** A paid card can be paid now; a capture card is met and scores at turn end. */
   ready?: boolean | null;
+  /** Why the viewer cannot pay the card now (paid cards only; absent when it can). */
+  blocker?: string | null;
+  /** Triumph: the units that may retire, most promoted first. */
+  veterans?: UnitId[];
+  /** Emigration: the cities that would be halved and the people each loses. */
+  cities?: [CityId, number][];
+  /** Levy: the viewer's units that would go unsupplied. */
+  units_hit?: number;
 }
 
 /** Own holding total for a World Age card. */
@@ -1264,6 +1299,8 @@ export type GameAction =
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }
+  /** Pay a World Age card's price and take its VP (core `Action::PayAgeCard`, carried by `Order::Action`). `units`: the veterans to retire, for a Triumph only. */
+  | { action: 'PayAgeCard'; era: number; units?: UnitId[] }
   /** Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city. */
   | { action: 'CallTheWild' };
 
@@ -1392,7 +1429,12 @@ export type Event =
   /** `active`: the city was building it and stopped; otherwise the wonder was only queued or banked there. */
   | { type: 'WonderRaceLost'; city: CityId; owner: PlayerId; winner: PlayerId; building: BuildingKind; production: number; gold: number; active?: boolean }
   /** VP v2: an empire met one of `era`'s objectives (`slot` 0 Build, 1 Expand, 2 Fight) and earned its 1 permanent VP. Public. */
-  | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string }
+  /** An empire scored an Age card. `vp` is what it was worth; `how` says what was paid or done ("Paid 320 Gold"). Public. */
+  | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
+  /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
+  | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  /** An empire's Levy ended. Public. */
+  | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** `again`: a Live goal regained (absent on a first completion). */

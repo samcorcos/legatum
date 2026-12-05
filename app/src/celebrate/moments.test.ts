@@ -50,27 +50,29 @@ describe('VP v2 moments', () => {
   });
   const run = (events: Event[]) => momentsForTurn(events, 0, view, withV2(view, { era: 2, scored: [2] }));
 
-  it('entering an era is your held era card that lists each open Age card; scoring one is a major +1 VP moment', () => {
+  it('entering an era is your held era card that lists each open Age card; paying one is a major +1 VP moment with its takeover', () => {
     const [entered] = run([{ type: 'EraEntered', player: 0, era: 2, first: false }]);
     expect(entered).toMatchObject({ tier: 'major', title: 'The Classical era', kicker: 'A new era', effect: 'A new era begins' });
     // A rival's entry is a notable card for a teammate only; elsewhere it is the report line and the era notice.
     expect(run([{ type: 'EraEntered', player: 2, era: 2, first: true }])).toEqual([]);
     const [scored] = run([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Gain 4 cities' }]);
-    expect(scored).toMatchObject({ tier: 'major', title: 'The Classical Age', effect: '+1 VP, kept for good', kicker: 'Age card scored', emblem: 'milestone' });
+    expect(scored).toMatchObject({ tier: 'major', title: 'The Classical Age', effect: '+1 VP, kept for good', kicker: 'Age card paid', emblem: 'milestone' });
     expect(scored.deltas).toEqual([{ counter: 'vp', amount: 1 }]);
+    expect(scored.vp).toMatchObject({ amount: 1, keep: 'Kept for good. Nobody can take it.' });
     // A rival's score is a report line, not your card.
     expect(run([{ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' }])).toEqual([]);
   });
 
-  it('names the Age you scored while only one Age has begun, and counts Ages once there are several', () => {
+  it('names the card and how it was paid, and counts the Age cards paid once several Ages have begun', () => {
     const after = withV2(view, { era: 2, scored: [2] });
     after.eras = after.eras!.filter((e) => e.era === 2);
-    after.eras[0].objectives = [{ slot: 0, family: 'Fight', text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } }];
-    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city' }], 0, view, state)[0];
-    expect(score(after).details).toEqual(['Scored with Breach', 'Classical Age scored']);
+    after.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a walled city', target: 1, objective: { kind: 'Breach' } }];
+    const score = (state: PlayerView) => momentsForTurn([{ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a walled city', vp: 1, how: 'Captured a city through the Walls' }], 0, view, state)[0];
+    expect(score(after).details).toEqual(['Breach. You captured a city through the Walls.']);
+    expect(score(after).vp).toMatchObject({ name: 'Breach', how: 'Classical Age card. You captured a city through the Walls.' });
     const more = structuredClone(after);
     more.eras = [...more.eras!, { ...structuredClone(more.eras![0]), era: 3, name: 'Medieval', scored_by: [] }];
-    expect(score(more).details?.[1]).toBe('1 of 2 Ages scored');
+    expect(score(more).details?.[1]).toBe('1 of 2 Age cards paid');
   });
 
   it('the era-up card says what changes: the era\'s units and buildings, and how your cities now look', () => {
@@ -465,10 +467,10 @@ describe('reward emblems and gain lists', () => {
       [{ type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }, 'greatwork'],
       [{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 3 }, undefined],
     ];
-    // A Live goal regained, and one lost, are report lines: no celebration moment.
-    expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2, again: true }])).toEqual([]);
-    expect(map([{ type: 'FactionGoalLost', player: 0, faction: 'Switzerland', vp: 2 }])).toEqual([]);
-    expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2, again: true }])).toEqual([]);
+    // A Live goal met again is a point gained, so it is told like any other; one lost is a sober card, never only a report line.
+    expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2, again: true }])[0]).toMatchObject({ kicker: 'Faction goal met again', effect: '+2 VP while it stays met', vp: { amount: 2 } });
+    expect(map([{ type: 'FactionGoalLost', player: 0, faction: 'Switzerland', vp: 2 }])[0]).toMatchObject({ kicker: 'A loss', loss: true, vpLost: 2, effect: '−2 VP · the faction goal is no longer met' });
+    expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2, again: true }])[0]).toMatchObject({ kicker: 'Faction goal met again', vp: { amount: 2 } });
     for (const [event, emblem] of kinds) expect(map([event])[0]?.emblem, event.type).toBe(emblem);
   });
 
@@ -478,10 +480,11 @@ describe('reward emblems and gain lists', () => {
   });
 
   describe('India’s Imperial Diwan', () => {
-    it('holding the Diwan the first time is a legendary card and regaining it is a report line', () => {
+    it('holding the Diwan the first time is a legendary card and regaining it is told as points gained', () => {
       expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }]).map((m) => [m.tier, m.title, m.building])).toEqual([['legendary', 'The Imperial Diwan', 'ImperialDiwan']]);
-      expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2, again: true }])).toEqual([]);
-      expect(map([{ type: 'FactionGoalLost', player: 0, faction: 'India', vp: 2 }])).toEqual([]);
+      expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2, again: true }])[0]).toMatchObject({ kicker: 'Faction goal met again', vp: { amount: 2 } });
+      // Losing it is a sober card of its own, never only a report line.
+      expect(map([{ type: 'FactionGoalLost', player: 0, faction: 'India', vp: 2 }])[0]).toMatchObject({ kicker: 'A loss', loss: true, vpLost: 2 });
     });
   });
 
@@ -491,7 +494,7 @@ describe('reward emblems and gain lists', () => {
       expect(map([retired(1)]).map((m) => [m.tier, m.title, m.effect])).toEqual([['major', 'A veteran retires with honour', '1 of 3 retired']]);
       expect(map([retired(3), { type: 'FactionGoalCompleted', player: 0, faction: 'Sparta', vp: 2 }]).map((m) => [m.tier, m.title, m.building])).toEqual([['legendary', 'The veterans are honoured', 'Agoge']]);
     });
-    it('the Celts’ first call is legendary, a regained goal is a report line, a lost camp is a sober major card', () => {
+    it('the Celts’ first call is legendary, a lost camp is a sober major card', () => {
       expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2 }]).map((m) => [m.tier, m.title])).toEqual([['legendary', 'The warbands gather']]);
       const lost = map([{ type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }]);
       expect(lost.map((m) => [m.tier, m.title, m.loss])).toEqual([['major', 'A warband camp is cleared', true]]);
@@ -505,9 +508,9 @@ describe('reward emblems and gain lists', () => {
   describe('Byzantium’s live goal (the Walls of Constantinople)', () => {
     const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'Byzantium', vp: 2 });
     const got = (player: number, again?: boolean): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Byzantium', vp: 2, ...(again ? { again } : {}) });
-    it('building them is the legendary moment; a rebuild is a report line; losing them is a sober card', () => {
+    it('building them is the legendary moment; a rebuild is told as points gained; losing them is a sober card', () => {
       expect(map([got(1)])[0]).toMatchObject({ tier: 'legendary', title: 'Bo · The Walls of Constantinople', building: 'WallsOfConstantinople' });
-      expect(map([got(1, true)])).toEqual([]);
+      expect(map([got(1, true)])[0]).toMatchObject({ kicker: 'Faction goal met again', vp: { amount: 2, teammate: 'Bo' } });
       expect(map([lost(1)])[0]).toMatchObject({ tier: 'major', title: 'Bo · The Walls of Constantinople are destroyed', loss: true });
     });
     it('a rival’s Walls are no moment of ours', () => {

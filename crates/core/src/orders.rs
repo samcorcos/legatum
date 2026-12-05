@@ -263,6 +263,14 @@ pub enum Action {
     /// unit leaves for good and counts toward `goals::SPARTA_RETIRE_COUNT`; the last one
     /// completes the goal for good.
     RetireVeteran { unit: UnitId },
+    /// Pay the card of World Age `era` (`objectives::pay`): take its price and score its VP
+    /// for good. `units` are the veterans a Triumph retires; empty for every other card. A
+    /// Treatise starts being paid and scores when its Science is in.
+    PayAgeCard {
+        era: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        units: Vec<UnitId>,
+    },
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
     /// turn. The goal is live: held while every city owned has a camp in its territory.
     CallTheWild,

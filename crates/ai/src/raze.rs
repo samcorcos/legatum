@@ -138,21 +138,10 @@ impl Planner<'_> {
             }
             _ => 0,
         };
-        let vp = self
-            .live_objectives()
-            .iter()
-            .filter(|o| {
-                matches!(
-                    o.objective,
-                    legatum_core::objectives::Objective::Cities { .. }
-                ) && o.remaining() > 0
-            })
-            .count() as i32;
         let site_vp = held_vp_at_city(city) * VP_GOLD;
         // Rules 50: a rival's original capital scores for us only while we hold it, so razing
         // it gives that point up.
-        let worth =
-            output - decadence + (vp * VP_GOLD) + site_vp + self.own_capital_vp(city) * VP_GOLD;
+        let worth = output - decadence + site_vp + self.own_capital_vp(city) * VP_GOLD;
         // A rival that takes an original capital from us scores its point; razing denies it.
         let rival_point = (self.rival_capital_vp(city) + self.capital_restore_vp(city)) * VP_GOLD;
         // Defence: the visible pressure on it against the troops standing by.

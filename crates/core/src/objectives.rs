@@ -1,16 +1,18 @@
-//! World Ages: one public card per Age (owner, 2026-11-22: "world ages and then we'll iterate on
-//! world ages from there"; the three-objectives-per-era system is gone).
+//! World Ages: one public card per Age.
 //!
 //! When the first empire reaches a new era, a new Age begins for the whole world and one card,
-//! drawn at random from the Age's pool (`age_pool`), is revealed to everyone. Any empire may
-//! complete it for 1 permanent VP; the card never expires. Holding cards count the empire's
-//! current total. Fight cards count deeds since the Age began (`EraRecord::base`). Scoring an Age
-//! never resets another Age. At most one Age scores per empire per turn, the oldest first (R2).
-//! The cards are a pure function of the game seed and the
-//! era index, so they need no stored state.
+//! drawn at random from the Age's pool (`age_pool`), is revealed to everyone. A card is a price:
+//! an empire pays it with `Action::PayAgeCard` and takes the card's VP for good (1 VP for the
+//! Classical to Industrial Ages, 2 VP from the Machine Age on; `card_vp`). The card never expires,
+//! but it costs the price of the Age in which it is paid (`Objective::price`), so waiting makes
+//! it dearer. Two cards are captures instead (Breach, Humble the mighty): they count deeds since
+//! the Age began (`EraRecord::base`) and score at turn end. At most one Age scores per empire
+//! per turn (R2). The cards are a pure function of the game seed and the era index, so they
+//! need no stored state.
 
 use crate::data;
 use crate::events::Event;
+use crate::resources::Resource;
 use crate::rng::{Rng, purpose};
 use crate::scoring;
 use crate::state::GameState;
@@ -58,64 +60,7 @@ fn is_zero_u16(n: &u16) -> bool {
     *n == 0
 }
 
-/// What an empire holds now for Build and Expand cards.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Levels {
-    pub cities: u16,
-    pub population: u32,
-    pub tiles: u32,
-    /// Cities holding each building (or a later step of its family), by kind; zero counts omitted.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub buildings: Vec<(BuildingKind, u16)>,
-}
-
-impl Levels {
-    /// What empire `p` holds now.
-    pub fn of(state: &GameState, p: PlayerId) -> Levels {
-        Levels {
-            cities: Self::cities_now(state, p),
-            population: Self::population_now(state, p),
-            tiles: Self::tiles_now(state, p),
-            buildings: BuildingKind::ALL
-                .iter()
-                .filter_map(|b| {
-                    let n = Self::building_now(state, p, *b);
-                    (n > 0).then_some((*b, n))
-                })
-                .collect(),
-        }
-    }
-
-    fn cities_now(state: &GameState, p: PlayerId) -> u16 {
-        state.cities_of(p).count() as u16
-    }
-
-    fn population_now(state: &GameState, p: PlayerId) -> u32 {
-        state.cities_of(p).map(|c| c.population.max(0) as u32).sum()
-    }
-
-    fn tiles_now(state: &GameState, p: PlayerId) -> u32 {
-        state
-            .map
-            .tiles
-            .iter()
-            .filter(|t| t.owner == Some(p))
-            .count() as u32
-    }
-
-    fn building_now(state: &GameState, p: PlayerId, building: BuildingKind) -> u16 {
-        // An idle Forge or Factory (no supply) doesn't count: it produces nothing.
-        state
-            .cities_of(p)
-            .filter(|c| {
-                data::has_building(&c.buildings, building)
-                    && crate::resources::idle_tier(state.player(p), c.id, building).is_none()
-            })
-            .count() as u16
-    }
-}
-
-/// An Age an empire has entered. Fight deeds count from its entry; holdings use current totals.
+/// An Age an empire has entered. Captures count from its entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EraRecord {
     pub entered: u32,
@@ -132,227 +77,291 @@ pub struct EraScore {
     pub slot: u8,
 }
 
-/// What kind of play a card asks for: building, growing or fighting. Shown on the card.
+/// How a card is scored: by paying its price with a Pay order, or by a capture. Shown on the card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Family {
-    Build,
-    Expand,
+    Pay,
     Fight,
 }
 
 impl Family {
     pub fn name(self) -> &'static str {
         match self {
-            Family::Build => "Build",
-            Family::Expand => "Expand",
+            Family::Pay => "Pay",
             Family::Fight => "Fight",
         }
     }
 }
 
-/// One World Age card: one thing an empire can do to score an Age.
+/// One World Age card. Five are prices an empire chooses to pay (`Action::PayAgeCard`); two are
+/// captures. What a card asks for depends on the Age that revealed it (`card_vp`: 1 VP or 2 VP)
+/// and on the Age in which it is paid (`Objective::price`), so the kinds carry no numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Objective {
-    /// Veterans: your units earn `n` promotions (levels gained through XP) after the reveal.
-    Veterans { n: u16 },
+    /// Tribute: pay Gold.
+    Tribute,
+    /// Treatise: spend Science. Research waits until it is paid (`Player::treatise`).
+    Treatise,
+    /// Triumph: retire units with `TRIUMPH_LEVEL` promotions.
+    Triumph,
+    /// Levy: give up all supply of the Age's strategic resource (every strategic resource for a
+    /// 2 VP card) for `LEVY_TURNS` turns (`Player::levy`).
+    Levy,
+    /// Emigration: the largest cities lose half their people.
+    Emigration,
     /// Humble the mighty: capture a city from an empire ahead of you on VP; if you lead, from
     /// the rival with the most VP (`humbles`). A capital or wonder city never counts.
     HumbleTheMighty,
     /// Breach: capture a walled city. A capital or wonder city never counts.
     Breach,
-    /// Hold `n` cities (founded or captured).
-    Cities { n: u16 },
-    /// Prosperity: hold total population of at least `n`.
-    Population { n: u16 },
-    /// Frontier: hold `n` tiles of territory.
-    Territory { n: u16 },
-    /// Patrons: `cities` cities hold the building (or a later step of its family).
-    Buildings { building: BuildingKind, cities: u16 },
+}
+
+/// The first Age whose card is worth 2 VP (the Machine Age).
+pub const TWO_VP_FROM_ERA: u8 = 6;
+/// Promotions a unit needs to retire for a Triumph.
+pub const TRIUMPH_LEVEL: u8 = 3;
+/// Turns a Levy lasts: the length of a typical war.
+pub const LEVY_TURNS: u32 = 30;
+/// Units that must use a levied resource before a Levy can be paid, so it is never free: 2 for
+/// a 1 VP card, 3 for a 2 VP card.
+pub const LEVY_MIN_USERS: [u32; 2] = [2, 3];
+/// The smallest city Emigration can halve.
+pub const EMIGRATION_MIN_POPULATION: i32 = 4;
+
+/// Gold for a 1 VP Tribute, by the Age in which it is paid (eras 2..9).
+const TRIBUTE_GOLD: [u32; 8] = [320, 450, 600, 760, 920, 1080, 1240, 1400];
+/// Gold for a 2 VP Tribute, by the Age in which it is paid (eras 6..9).
+const TRIBUTE_GOLD_TWO: [u32; 4] = [1400, 1600, 1900, 2100];
+
+/// The VP an Age's card is worth: 1 for Classical to Industrial, 2 from the Machine Age on.
+pub fn card_vp(era: u8) -> u32 {
+    if era >= TWO_VP_FROM_ERA { 2 } else { 1 }
+}
+
+/// What a card costs: one posted number for what flows every turn (Gold, Science), a share for
+/// what an empire holds (veterans, supply, people), a count of captures for the Fight cards.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "price")]
+pub enum Price {
+    Gold {
+        amount: u32,
+    },
+    Science {
+        amount: u32,
+    },
+    /// Retire `units` units, each with `level` promotions or more.
+    Veterans {
+        units: u16,
+        level: u8,
+    },
+    /// Give up all supply of these resources for `turns` turns.
+    Supply {
+        resources: Vec<Resource>,
+        turns: u32,
+    },
+    /// The `cities` largest cities lose half their people.
+    People {
+        cities: u16,
+    },
+    /// Capture `cities` qualifying cities after the Age began.
+    Captures {
+        cities: u16,
+    },
+}
+
+/// Units to retire or cities to halve: 1, 1, 2, 2 for a 1 VP card paid in the Classical to
+/// Industrial Ages (2 after that), 3, 3, 4, 4 for a 2 VP card.
+fn share_count(card_era: u8, pay_era: u8) -> u16 {
+    if card_vp(card_era) == 2 {
+        if pay_era >= 8 { 4 } else { 3 }
+    } else if pay_era >= 4 {
+        2
+    } else {
+        1
+    }
+}
+
+/// The Age's dearest technologies at list price: two for a 1 VP card, three for a 2 VP card.
+fn treatise_science(card_era: u8, pay_era: u8) -> u32 {
+    let mut costs: Vec<i32> = crate::eras::TECHS
+        .iter()
+        .filter(|t| t.era + 1 == pay_era)
+        .map(|t| t.cost)
+        .collect();
+    costs.sort_unstable_by(|a, b| b.cmp(a));
+    let n = if card_vp(card_era) == 2 { 3 } else { 2 };
+    costs.iter().take(n).sum::<i32>().max(0) as u32
 }
 
 impl Objective {
     pub fn family(self) -> Family {
         match self {
-            Objective::Cities { .. }
-            | Objective::Population { .. }
-            | Objective::Territory { .. } => Family::Expand,
-            Objective::Buildings { .. } => Family::Build,
-            Objective::Veterans { .. } | Objective::HumbleTheMighty | Objective::Breach => {
-                Family::Fight
-            }
+            Objective::HumbleTheMighty | Objective::Breach => Family::Fight,
+            _ => Family::Pay,
         }
     }
 
-    pub fn target(self) -> u32 {
+    /// The card's short name.
+    pub fn name(self) -> &'static str {
         match self {
-            Objective::HumbleTheMighty | Objective::Breach => 1,
-            Objective::Veterans { n }
-            | Objective::Cities { n }
-            | Objective::Population { n }
-            | Objective::Territory { n } => u32::from(n),
-            Objective::Buildings { cities, .. } => u32::from(cities),
+            Objective::Tribute => "Tribute",
+            Objective::Treatise => "Treatise",
+            Objective::Triumph => "Triumph",
+            Objective::Levy => "Levy",
+            Objective::Emigration => "Emigration",
+            Objective::HumbleTheMighty => "Humble the mighty",
+            Objective::Breach => "Breach",
         }
     }
 
-    /// Plain-language rule, e.g. "Frontier: hold 80 tiles of territory".
-    pub fn text(self) -> String {
-        let n = self.target();
-        let cities = if n == 1 { "city" } else { "cities" };
+    /// What the card of Age `card_era` costs when paid in Age `pay_era` (never earlier than its
+    /// own Age). `scale` is the `objective-scale` percent; it scales Gold and Science only.
+    pub fn price(self, card_era: u8, pay_era: u8, scale: u16) -> Price {
+        let pay_era = pay_era.clamp(card_era.max(2), data::era_count().max(2));
+        let two = card_vp(card_era) == 2;
+        let scaled = |n: u32| (n * u32::from(scale) + 50) / 100;
         match self {
-            Objective::Veterans { n } => format!(
-                "Veterans: earn {n} promotions in battle (a promotion is a level a unit gains from combat experience after this Age began)"
-            ),
-            Objective::HumbleTheMighty => {
-                "Humble the mighty: capture a city from an empire ahead of you on VP or, if you lead, from the rival with the most VP".into()
+            Objective::Tribute => {
+                let amount = if two {
+                    TRIBUTE_GOLD_TWO[usize::from(pay_era.saturating_sub(TWO_VP_FROM_ERA)).min(3)]
+                } else {
+                    TRIBUTE_GOLD[usize::from(pay_era - 2).min(7)]
+                };
+                Price::Gold {
+                    amount: scaled(amount),
+                }
             }
-            Objective::Breach => {
-                "Breach: capture a city with Walls, or one whose Walls your team broke during this war".into()
-            }
-            Objective::Cities { .. } => format!("Dominion: hold {n} {cities}"),
-            Objective::Population { .. } => format!("Prosperity: reach {n} population"),
-            Objective::Territory { .. } => format!("Frontier: hold {n} tiles of territory"),
-            Objective::Buildings { building, .. } => format!(
-                "Patrons: have a {} in {n} {cities}",
-                data::building_name(building)
-            ),
+            Objective::Treatise => Price::Science {
+                amount: scaled(treatise_science(card_era, pay_era)),
+            },
+            Objective::Triumph => Price::Veterans {
+                units: share_count(card_era, pay_era),
+                level: TRIUMPH_LEVEL,
+            },
+            Objective::Levy => Price::Supply {
+                resources: if two {
+                    Resource::STRATEGIC.to_vec()
+                } else {
+                    crate::resources::era_resource(pay_era - 1)
+                        .into_iter()
+                        .collect()
+                },
+                turns: LEVY_TURNS,
+            },
+            Objective::Emigration => Price::People {
+                cities: share_count(card_era, pay_era),
+            },
+            Objective::HumbleTheMighty | Objective::Breach => Price::Captures {
+                cities: if two { 2 } else { 1 },
+            },
         }
     }
 
-    /// How far empire `p` is towards it (not capped at the target). Holding cards use the
-    /// current total; fight cards use deeds since the Age began. An unopened Age counts nothing.
-    pub fn progress(self, state: &GameState, p: PlayerId, era: u8) -> u32 {
-        let player = state.player(p);
-        let record = player.eras.get(&era);
-        let fights = || {
-            let base = record.map_or(player.fight, |r| r.base);
-            player.fight.since(base)
+    /// The card's rule as printed for Age `card_era` when paid in Age `pay_era`.
+    pub fn text(self, card_era: u8, pay_era: u8, scale: u16) -> String {
+        let plural = |n: u16, one: &str, many: &str| {
+            if n == 1 {
+                one.to_string()
+            } else {
+                format!("{n} {many}")
+            }
         };
-        let held = |now: u32| record.map_or(0, |_| now);
-        match self {
-            Objective::Veterans { .. } => u32::from(fights().promotions),
-            Objective::HumbleTheMighty => u32::from(fights().humbled),
-            Objective::Breach => u32::from(fights().walled),
-            Objective::Cities { .. } => held(u32::from(Levels::cities_now(state, p))),
-            Objective::Population { .. } => held(Levels::population_now(state, p)),
-            Objective::Territory { .. } => held(Levels::tiles_now(state, p)),
-            Objective::Buildings { building, .. } => {
-                held(u32::from(Levels::building_now(state, p, building)))
+        match (self, self.price(card_era, pay_era, scale)) {
+            (_, Price::Gold { amount }) => format!("Tribute: pay {amount} Gold"),
+            (_, Price::Science { amount }) => {
+                format!("Treatise: spend {amount} Science. Research waits until it is paid")
             }
+            (_, Price::Veterans { units, level }) => format!(
+                "Triumph: retire {} with {level} promotions",
+                plural(units, "a unit", "units")
+            ),
+            (_, Price::Supply { resources, turns }) => {
+                let what = match resources.as_slice() {
+                    [one] => format!("all your {}", crate::resources::name(*one)),
+                    _ => "every strategic resource".to_string(),
+                };
+                format!("Levy: give up {what} for {turns} turns")
+            }
+            (_, Price::People { cities }) => format!(
+                "Emigration: {} half its people",
+                if cities == 1 {
+                    "your largest city loses".to_string()
+                } else {
+                    format!("each of your {cities} largest cities loses")
+                }
+            ),
+            (Objective::Breach, Price::Captures { cities }) => format!(
+                "Breach: capture {} with Walls",
+                plural(cities, "a city", "cities")
+            ),
+            (_, Price::Captures { cities }) => format!(
+                "Humble the mighty: capture {} from a rival ahead of you on VP",
+                plural(cities, "a city", "cities")
+            ),
         }
-    }
-
-    /// Whether the turn-end check scores it.
-    pub fn met(self, state: &GameState, p: PlayerId, era: u8) -> bool {
-        self.progress(state, p, era) >= self.target()
     }
 }
 
 use Objective as O;
 
-/// Promotions a Veterans card asks for in every Age.
-const VETERANS_PROMOTIONS: u16 = 4;
-/// The first era whose pool has a Dominion card (Renaissance).
-const CITIES_FROM_ERA: u8 = 4;
-
-/// Dominion follows the size of empires roughly 25 turns after an Age begins.
-fn cities_held(era: u8) -> u16 {
-    match era {
-        4 | 5 => 6,
-        6..=8 => 7,
-        _ => 8,
-    }
-}
-
-/// The peaceful cards of an Age (era 2..9): Patrons (a building that every faction can raise:
-/// the Library line, or the Bank in the Machine Age and World War), Prosperity (population) and
-/// Frontier (territory), so an empire at peace always has a card it can work towards. The counts
-/// are calibrated against holdings 25 turns after the Age opens in eight-empire games. The last
-/// two Ages ask for more Universities rather than Research Labs: a Lab needs Electronics, size 8
-/// and Oil or Coal supply, and almost no empire holds one by then
-/// (`docs/sim-results/era-objectives/totals.md`).
-fn peaceful_cards(era: u8) -> [Objective; 3] {
-    let (building, cities, population, tiles) = match era {
-        2 => (BuildingKind::Library, 1, 10, 28),
-        3 => (BuildingKind::Library, 2, 23, 57),
-        4 => (BuildingKind::University, 1, 33, 72),
-        5 => (BuildingKind::University, 2, 43, 86),
-        6 => (BuildingKind::Bank, 1, 54, 103),
-        7 => (BuildingKind::Bank, 2, 59, 109),
-        8 => (BuildingKind::University, 3, 64, 114),
-        _ => (BuildingKind::University, 4, 71, 126),
-    };
-    [
-        O::Buildings { building, cities },
-        O::Population { n: population },
-        O::Territory { n: tiles },
-    ]
-}
-
-/// The cards a World Age (era 2..9) can draw from, as written (`scaled_pool` applies the lobby
-/// size). Holding cards use current totals; Fight cards count deeds after the reveal. Cards never
-/// expire. Dominion enters the pool in the Renaissance.
+/// The cards a World Age (era 2..9) can draw from: the same seven kinds in every Age. What each
+/// asks for comes from the Age (`Objective::price`).
 pub fn age_pool(era: u8) -> Vec<Objective> {
     if !(2..=data::era_count()).contains(&era) {
         return Vec::new();
     }
-    let mut pool = vec![
-        O::Veterans {
-            n: VETERANS_PROMOTIONS,
-        },
+    vec![
+        O::Tribute,
+        O::Treatise,
+        O::Triumph,
+        O::Levy,
+        O::Emigration,
         O::HumbleTheMighty,
         O::Breach,
-    ];
-    if era >= CITIES_FROM_ERA {
-        pool.push(O::Cities {
-            n: cities_held(era),
-        });
-    }
-    pool.extend(peaceful_cards(era));
-    pool
+    ]
 }
 
-impl Objective {
-    /// The peaceful cards' counts are written for an 8-empire lobby; fewer empires share the land
-    /// and each grows bigger, so they rise 12% per missing empire (a 4-empire lobby asks 48% more).
-    /// The fight cards and Dominion are not scaled.
-    fn scaled_for(self, empires: usize, objective_scale: u16) -> Objective {
-        let lobby = 100 + 12 * 8usize.saturating_sub(empires.max(2)) as u32;
-        let percent = (lobby * u32::from(objective_scale) + 50) / 100;
-        let scale = |n: u16| ((u32::from(n) * percent + 50) / 100) as u16;
-        match self {
-            Objective::Population { n } => Objective::Population { n: scale(n) },
-            Objective::Territory { n } => Objective::Territory { n: scale(n) },
-            Objective::Buildings { building, cities } => Objective::Buildings {
-                building,
-                cities: scale(cities),
-            },
-            other => other,
-        }
-    }
-}
-
-/// The Age's whole pool at the game's counts (`scaled_for`), in `age_pool` order.
-pub fn scaled_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
-    let empires = setup.players.len();
-    let objective_scale = setup.rule_experiments.objective_scale_percent();
+/// The Age's whole pool, in `age_pool` order (kept for callers that list the pool; the lobby
+/// size no longer changes a card).
+pub fn scaled_pool(_setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
     age_pool(era)
-        .into_iter()
-        .map(|o| o.scaled_for(empires, objective_scale))
-        .collect()
 }
 
 /// The single card drawn for an Age, identical for every empire in a game, with its index in
-/// `age_pool`. Empty for era 1 and for eras beyond the tree.
+/// `age_pool`. No kind is drawn twice until every kind has been drawn: seven kinds over eight
+/// Ages, so only the last Age repeats a kind, and never the kind of the Age before it. Empty
+/// for era 1 and for eras beyond the tree.
 pub fn drawn_from_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<(usize, Objective)> {
     if era < 2 || era > data::era_count() {
         return Vec::new();
     }
-    let pool = scaled_pool(setup, era);
-    // One card per Age, drawn at random (user, 2026-11-11: "only one, randomly decided option per age").
-    let mut rng = Rng::derive(setup.seed, &[u64::from(era), purpose::OBJECTIVES, 97]);
-    let i = rng.range(0, pool.len() as i64 - 1) as usize;
-    vec![(i, pool[i])]
+    let mut used: Vec<Objective> = Vec::new();
+    let mut drawn = (0, O::Tribute);
+    for e in 2..=era {
+        let pool = age_pool(e);
+        let mut open: Vec<(usize, Objective)> = pool
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, o)| !used.contains(o))
+            .collect();
+        if open.is_empty() {
+            // A new cycle: every kind is open again except the previous Age's.
+            let last = used.last().copied();
+            used.clear();
+            open = pool
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|(_, o)| Some(*o) != last)
+                .collect();
+        }
+        let mut rng = Rng::derive(setup.seed, &[u64::from(e), purpose::OBJECTIVES, 97]);
+        drawn = open[rng.range(0, open.len() as i64 - 1) as usize];
+        used.push(drawn.1);
+    }
+    vec![drawn]
 }
 
 /// The card of an Age (one per Age), identical for every empire in a game. Empty for era 1 and
@@ -364,12 +373,396 @@ pub fn era_objectives(setup: &crate::state::GameSetup, era: u8) -> Vec<Objective
         .collect()
 }
 
+/// The one card of an Age.
+pub fn card_of(setup: &crate::state::GameSetup, era: u8) -> Option<Objective> {
+    era_objectives(setup, era).into_iter().next()
+}
+
 /// The slot a card takes in its Age's list: always 0 (one card per Age).
 pub fn slot_in(setup: &crate::state::GameSetup, era: u8, objective: Objective) -> u8 {
     era_objectives(setup, era)
         .iter()
         .position(|o| *o == objective)
         .unwrap_or(0) as u8
+}
+
+/// A Treatise being paid: this turn's Science goes to it, not to research, until `paid`
+/// reaches `price`. The price is fixed when the order is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Treatise {
+    pub era: u8,
+    pub price: u32,
+    pub paid: u32,
+}
+
+/// A Levy in force: these resources supply nothing through turn `until` (`resources::supplied`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levy {
+    pub until: u32,
+    pub resources: Vec<Resource>,
+}
+
+/// Units of empire `p` that a Levy on `resources` would leave unsupplied: those that use one of
+/// the resources the empire has supply of now. A unit whose resource the empire has no deposit
+/// of is unsupplied already and gives nothing up.
+pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
+    let held: Vec<Resource> = resources
+        .iter()
+        .copied()
+        .filter(|r| supply_before_levy(state, p, *r) > 0)
+        .collect();
+    // Units on the map only: a hangared aircraft shares the unit id space but is not one.
+    crate::resources::current_users(state, p)
+        .into_iter()
+        .filter(|(user, r)| {
+            matches!(user, crate::resources::SupplyUser::Unit { unit } if state.units.contains_key(unit))
+                && held.contains(r)
+        })
+        .count() as u32
+}
+
+/// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.
+pub fn price_target(price: &Price, card_era: u8) -> u32 {
+    match price {
+        Price::Gold { amount } | Price::Science { amount } => *amount,
+        Price::Veterans { units, .. } => u32::from(*units),
+        Price::Supply { .. } => LEVY_MIN_USERS[usize::from(card_vp(card_era) == 2)],
+        Price::People { cities } | Price::Captures { cities } => u32::from(*cities),
+    }
+}
+
+/// The price of Age `era`'s card for the game in `state`, at today's Age.
+pub fn price_now(state: &GameState, era: u8) -> Option<(Objective, Price)> {
+    let card = card_of(&state.setup, era)?;
+    let scale = state.setup.rule_experiments.objective_scale_percent();
+    Some((card, card.price(era, revealed_era(state), scale)))
+}
+
+/// The card's printed rule at today's price.
+pub fn text_now(state: &GameState, era: u8) -> Option<String> {
+    let card = card_of(&state.setup, era)?;
+    let scale = state.setup.rule_experiments.objective_scale_percent();
+    Some(card.text(era, revealed_era(state), scale))
+}
+
+/// Promotion level of a unit for the Triumph (the owner's ladder, so a Spartan's start level
+/// counts as it does everywhere else).
+fn triumph_level(state: &GameState, u: &crate::state::Unit) -> u8 {
+    crate::rules::promotion::level_for(state.player(u.owner).faction, u.xp)
+}
+
+/// The empire's units that may retire for a Triumph, most promoted first.
+pub fn triumph_candidates(state: &GameState, p: PlayerId) -> Vec<UnitId> {
+    let mut units: Vec<(u8, UnitId)> = state
+        .units_of(p)
+        .filter(|u| data::unit_stats(u.kind).military && u.kind != UnitKind::Scout)
+        .map(|u| (triumph_level(state, u), u.id))
+        .filter(|(level, _)| *level >= TRIUMPH_LEVEL)
+        .collect();
+    units.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    units.into_iter().map(|(_, id)| id).collect()
+}
+
+/// The cities Emigration would halve, largest first (ties: lowest id), with the people each
+/// loses. Shorter than `cities` when the empire has too few cities of
+/// `EMIGRATION_MIN_POPULATION` or more.
+pub fn emigration_plan(state: &GameState, p: PlayerId, cities: u16) -> Vec<(CityId, i32)> {
+    let mut all: Vec<(i32, CityId)> = state
+        .cities_of(p)
+        .filter(|c| c.population >= EMIGRATION_MIN_POPULATION)
+        .map(|c| (c.population, c.id))
+        .collect();
+    all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    all.into_iter()
+        .take(usize::from(cities))
+        .map(|(population, id)| (id, population / 2))
+        .collect()
+}
+
+/// Supply of `resource` the empire's deposits would give with no Levy in force.
+fn supply_before_levy(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    crate::resources::supplied_ignoring_levy(state, p, resource)
+}
+
+/// Captures that count for a Fight card of Age `era` so far.
+fn captures(state: &GameState, p: PlayerId, era: u8, card: Objective) -> u32 {
+    let player = state.player(p);
+    let Some(record) = player.eras.get(&era) else {
+        return 0;
+    };
+    let since = player.fight.since(record.base);
+    u32::from(match card {
+        Objective::Breach => since.walled,
+        _ => since.humbled,
+    })
+}
+
+/// How far empire `p` is towards Age `era`'s card, as (current, target): Gold held against the
+/// price, Science paid into the Treatise (or banked, before it starts), veterans that could
+/// retire, units that use the levied resources, cities that could be halved, a walled capital
+/// (1 of 1), captures made. An unopened Age counts nothing.
+pub fn progress(state: &GameState, p: PlayerId, era: u8) -> (u32, u32) {
+    let Some((card, price)) = price_now(state, era) else {
+        return (0, 0);
+    };
+    let player = state.player(p);
+    if !player.eras.contains_key(&era) {
+        return (0, 0);
+    }
+    match price {
+        Price::Gold { amount } => (player.gold.max(0) as u32, amount),
+        Price::Science { amount } => match player.treatise {
+            Some(t) if t.era == era => (t.paid, t.price),
+            _ => (player.science_stored.max(0) as u32, amount),
+        },
+        Price::Veterans { units, .. } => {
+            (triumph_candidates(state, p).len() as u32, u32::from(units))
+        }
+        Price::Supply { resources, .. } => (
+            levy_users(state, p, &resources),
+            LEVY_MIN_USERS[usize::from(card_vp(era) == 2)],
+        ),
+        Price::People { cities } => (
+            emigration_plan(state, p, cities).len() as u32,
+            u32::from(cities),
+        ),
+        Price::Captures { cities } => (captures(state, p, era, card), u32::from(cities)),
+    }
+}
+
+/// Why empire `p` cannot pay Age `era`'s card now with these `units` (the veterans to retire;
+/// empty for every other card), or None when the Pay order is legal.
+pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) -> Option<String> {
+    let player = state.player(p);
+    let Some(record) = player.eras.get(&era) else {
+        return Some("That Age has not begun".into());
+    };
+    if record.scored.is_some() {
+        return Some("You have already scored that Age".into());
+    }
+    let (card, price) = price_now(state, era)?;
+    if !matches!(card, Objective::Triumph) && !units.is_empty() {
+        return Some("Only a Triumph retires units".into());
+    }
+    match price {
+        Price::Captures { .. } => Some(format!(
+            "{} is scored by the capture itself, not paid",
+            card.name()
+        )),
+        Price::Gold { amount } => (i64::from(player.gold) < i64::from(amount)).then(|| {
+            format!(
+                "The Tribute costs {amount} Gold; you have {}",
+                player.gold.max(0)
+            )
+        }),
+        Price::Science { .. } => player
+            .treatise
+            .map(|_| "You are already paying a Treatise".to_string()),
+        Price::Veterans { units: need, level } => {
+            if units.len() != usize::from(need) {
+                return Some(format!(
+                    "The Triumph retires {need} {} with {level} promotions; choose exactly {need}",
+                    if need == 1 { "unit" } else { "units" }
+                ));
+            }
+            let candidates = triumph_candidates(state, p);
+            let mut seen = std::collections::BTreeSet::new();
+            for id in units {
+                if !seen.insert(*id) {
+                    return Some("A unit can retire only once".into());
+                }
+                if !candidates.contains(id) {
+                    return Some(format!(
+                        "Only your own units with {level} promotions or more can retire for a Triumph"
+                    ));
+                }
+            }
+            None
+        }
+        Price::Supply { resources, .. } => {
+            if player.levy.is_some() {
+                return Some("You are already under a Levy".into());
+            }
+            if !resources
+                .iter()
+                .any(|r| supply_before_levy(state, p, *r) > 0)
+            {
+                return Some(match resources.as_slice() {
+                    [one] => format!(
+                        "The Levy needs a deposit of {} in your land",
+                        crate::resources::name(*one)
+                    ),
+                    _ => "The Levy needs a strategic resource deposit in your land".to_string(),
+                });
+            }
+            let need = LEVY_MIN_USERS[usize::from(card_vp(era) == 2)];
+            let users = levy_users(state, p, &resources);
+            (users < need).then(|| match resources.as_slice() {
+                [one] => format!(
+                    "The Levy needs {need} units that use {}; you have {users}",
+                    crate::resources::name(*one)
+                ),
+                _ => format!(
+                    "The Levy needs {need} units that use a strategic resource; you have {users}"
+                ),
+            })
+        }
+        Price::People { cities } => {
+            let ready = emigration_plan(state, p, cities).len();
+            (ready < usize::from(cities)).then(|| {
+                format!(
+                    "Emigration needs {cities} {} of {EMIGRATION_MIN_POPULATION} or more people; you have {ready}",
+                    if cities == 1 { "city" } else { "cities" }
+                )
+            })
+        }
+    }
+}
+
+/// Record the score of Age `era` for `p` and announce it. `how` says how it was earned.
+fn score(state: &mut GameState, p: PlayerId, era: u8, how: String, events: &mut Vec<Event>) {
+    let Some(card) = card_of(&state.setup, era) else {
+        return;
+    };
+    let turn = state.turn;
+    let slot = slot_in(&state.setup, era, card);
+    let objective = text_now(state, era).unwrap_or_default();
+    if let Some(r) = state.player_mut(p).eras.get_mut(&era) {
+        r.scored = Some(EraScore { turn, slot });
+    }
+    events.push(Event::EraObjectiveScored {
+        player: p,
+        era,
+        slot,
+        objective,
+        vp: card_vp(era) as u8,
+        how,
+    });
+}
+
+/// Resolve a validated Pay order (`rules::actions`): take the price and score the Age, or for
+/// a Treatise start paying it.
+pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events: &mut Vec<Event>) {
+    let Some((_, price)) = price_now(state, era) else {
+        return;
+    };
+    match price {
+        Price::Captures { .. } => {}
+        Price::Gold { amount } => {
+            state.player_mut(p).gold -= amount as i32;
+            score(state, p, era, format!("Paid {amount} Gold"), events);
+        }
+        Price::Science { amount } => {
+            let player = state.player_mut(p);
+            let banked = player.science_stored.max(0) as u32;
+            let paid = banked.min(amount);
+            player.science_stored -= paid as i32;
+            player.treatise = Some(Treatise {
+                era,
+                price: amount,
+                paid,
+            });
+            events.push(Event::TreatiseBegun {
+                player: p,
+                era,
+                price: amount,
+                paid,
+            });
+            finish_treatise(state, p, events);
+        }
+        Price::Veterans { units: need, level } => {
+            for id in units {
+                state.units.remove(id);
+            }
+            score(
+                state,
+                p,
+                era,
+                format!(
+                    "Retired {need} {} with {level} promotions",
+                    if need == 1 { "unit" } else { "units" }
+                ),
+                events,
+            );
+        }
+        Price::Supply { resources, turns } => {
+            let until = state.turn + turns;
+            let what = match resources.as_slice() {
+                [one] => format!("all its {}", crate::resources::name(*one)),
+                _ => "every strategic resource".to_string(),
+            };
+            state.player_mut(p).levy = Some(Levy { until, resources });
+            score(
+                state,
+                p,
+                era,
+                format!("Gave up {what} for {turns} turns"),
+                events,
+            );
+        }
+        Price::People { cities } => {
+            let plan = emigration_plan(state, p, cities);
+            let mut people = 0;
+            for (id, lost) in &plan {
+                if let Some(c) = state.cities.get_mut(id) {
+                    c.population -= lost;
+                    c.food_stored = 0;
+                    people += lost;
+                }
+                crate::rules::cities::settle_territory(state, *id, events);
+            }
+            score(
+                state,
+                p,
+                era,
+                format!(
+                    "{people} people left {}",
+                    if plan.len() == 1 {
+                        "its largest city".to_string()
+                    } else {
+                        format!("its {} largest cities", plan.len())
+                    }
+                ),
+                events,
+            );
+        }
+    }
+}
+
+/// Score a Treatise whose price is paid; what was paid beyond the price returns to research.
+pub fn finish_treatise(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
+    let Some(t) = state.player(p).treatise else {
+        return;
+    };
+    if t.paid < t.price {
+        return;
+    }
+    // One Age per empire per turn: a Treatise filled on a turn the empire already scored an
+    // Age waits for the next turn's research (nothing paid is lost).
+    if events
+        .iter()
+        .any(|e| matches!(e, Event::EraObjectiveScored { player, .. } if *player == p))
+    {
+        return;
+    }
+    let player = state.player_mut(p);
+    player.treatise = None;
+    player.science_stored =
+        crate::validation::add_stored(player.science_stored, (t.paid - t.price) as i32);
+    if state
+        .player(p)
+        .eras
+        .get(&t.era)
+        .is_some_and(|r| r.scored.is_none())
+    {
+        score(
+            state,
+            p,
+            t.era,
+            format!("Spent {} Science", t.price),
+            events,
+        );
+    }
 }
 
 /// The era an empire is in, 1-based (1 Ancient .. 9 Future): `eras::current_era` + 1. It rises
@@ -414,8 +807,7 @@ impl CaptureVpSnapshot {
     }
 }
 
-/// The Humble the mighty test on each living team's VP (rules 53, owner 2026-11-22: "Leader's
-/// card counts top rival"). A capture from `victim`'s team counts when that team is strictly
+/// The Humble the mighty test on each living team's VP (rules 53). A capture from `victim`'s team counts when that team is strictly
 /// ahead of `taker`'s team, or when no rival team is ahead of `taker`'s team and `victim`'s team
 /// has the highest VP among its rivals (every team tied for that highest counts). So the leader,
 /// or teams tied for the lead, can still score the card. The AI values the card with this too.
@@ -537,7 +929,6 @@ fn record_fights(state: &mut GameState, events: &[Event], vp: &CaptureVpSnapshot
 pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnapshot) {
     let this_turn = events.clone();
     record_fights(state, &this_turn, vp);
-    let setup = state.setup.clone();
     let turn = state.turn;
     let ids: Vec<PlayerId> = state
         .players
@@ -578,23 +969,39 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
             if state.player(p).eras[&era].scored.is_some() {
                 continue;
             }
-            let hit = era_objectives(&setup, era)
-                .into_iter()
-                .find(|o| o.met(state, p, era));
-            if let Some(objective) = hit {
-                let slot = slot_in(&setup, era, objective);
-                if let Some(r) = state.player_mut(p).eras.get_mut(&era) {
-                    r.scored = Some(EraScore { turn, slot });
-                }
-                events.push(Event::EraObjectiveScored {
-                    player: p,
-                    era,
-                    slot,
-                    objective: objective.text(),
-                });
+            // Only the Fight cards score on their own: the capture is the deliberate act. Every
+            // other card is paid by `Action::PayAgeCard`.
+            let Some((card, Price::Captures { cities })) = price_now(state, era) else {
+                continue;
+            };
+            if captures(state, p, era, card) >= u32::from(cities) {
+                let how = match (card, cities) {
+                    (Objective::Breach, 1) => "Captured a city through the Walls".to_string(),
+                    (Objective::Breach, n) => format!("Captured {n} cities through the Walls"),
+                    (_, 1) => "Captured a city from a leading rival".to_string(),
+                    (_, n) => format!("Captured {n} cities from leading rivals"),
+                };
+                score(state, p, era, how, events);
                 break;
             }
         }
+    }
+}
+
+/// Lift every Levy whose last turn this is. Runs before the turn's supply count
+/// (`resources::update_supply`), so supply and the units' records return together and the
+/// units fight unsupplied for exactly `LEVY_TURNS` turns.
+pub fn lift_levies(state: &mut GameState, events: &mut Vec<Event>) {
+    let turn = state.turn;
+    let ended: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| p.levy.as_ref().is_some_and(|l| turn >= l.until))
+        .map(|p| p.id)
+        .collect();
+    for p in ended {
+        state.player_mut(p).levy = None;
+        events.push(Event::LevyEnded { player: p });
     }
 }
 

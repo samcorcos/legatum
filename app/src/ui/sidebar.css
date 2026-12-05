@@ -43,11 +43,6 @@
 .sidebar-objective { padding: 7px 0; }
 .sidebar-section-link { display: flex; justify-content: space-between; width: 100%; font: 600 15px var(--display); }
 h3.sidebar-section-link { margin: 0 0 5px; }
-.sidebar-objective-stake { display: block; color: var(--ink-2); font: 500 12px/1.5 var(--sans); margin: 3px 0; }
-.sidebar-next { width: 100%; padding: 0; border: 0; color: inherit; background: none; text-align: left; }
-.sidebar-next .eo-lines.compact .eo-line { background: none; padding: 2px 0 6px; }
-.sidebar-next .eo-lines.compact .eo-bar { top: auto; bottom: 0; height: 2px; background: var(--rule-2); }
-.sidebar-next .eo-lines.compact .eo-bar i { background: var(--gilt); }
 .right-sidebar .vp-foot { padding: 5px 12px; display: flex; justify-content: space-between; }
 .right-sidebar .vp-foot .link { font-size: 12px; }
 .right-sidebar .turn-details { display: contents; }
@@ -113,11 +108,7 @@ h3.sidebar-section-link { margin: 0 0 5px; }
 /* Flatten the race section's box so its sticky headline stays above turn details too. */
 :root .game .right-sidebar .vp { display: contents; }
 .right-sidebar .sidebar-objective { padding-block: 5px; }
-.right-sidebar .sidebar-objective-stake { font: 500 12px var(--sans); margin: 0 0 0 auto; }
 .right-sidebar .sidebar-section-link { align-items: center; gap: 6px; margin-bottom: 5px; }
-/* A World Age's line ("Classical Age · 1 VP") has its own row under the heading, so a narrow rail never wraps it into the title. */
-.right-sidebar .sidebar-section-link.age { flex-wrap: wrap; }
-.right-sidebar .sidebar-section-link.age .sidebar-objective-stake { order: 2; flex: 1 0 100%; margin: 0; text-align: left; }
 .right-sidebar .vhc-hold-meter { height: 5px; }
 .right-sidebar .vhc-hold-meter i { height: 5px; }
 .right-sidebar .turn-details > .ph { text-align: left; padding: 5px 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px; }

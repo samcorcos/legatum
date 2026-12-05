@@ -12,7 +12,7 @@ import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
 import { HoldStrips, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
-import { SidebarObjective } from './EraObjectives';
+import { SidebarAgeCards } from './EraObjectives';
 /** Always-visible victory race (pillar 4): every empire's VP, Peace or War and public numbers at a glance (`RivalsTable`). "Score ledger" opens the sheet. */
 export function VpTrack() {
   const phone = usePhoneLayout();
@@ -102,7 +102,7 @@ export function VpTrack() {
       {!finished && !observer.active && <footer className="vp-foot rivals-foot">
         <button className="link" onClick={() => set({ diplomacyOpen: true })}>Diplomacy{incoming ? ` (${incoming})` : ''}</button>
       </footer>}
-      {!finished && !observer.active && model && <SidebarObjective view={view} model={model} />}
+      {!finished && !observer.active && model && <SidebarAgeCards view={view} />}
   </>;
   return (
     <>

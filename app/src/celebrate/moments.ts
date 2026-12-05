@@ -1,6 +1,6 @@
 import type { UnitIntroCard } from './unitIntroModel';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TreatyKind, UnitKind } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, wallLevelLabel } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
@@ -13,7 +13,8 @@ import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
 import { eraName } from '../ui/eraResearch';
-import { cardName } from '../ageCards';
+import { cardTitle, howSentence } from './ageCardText';
+import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
 import { WONDER_INFO, wonderArt, wonderBonusSentence } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
@@ -50,6 +51,10 @@ export interface Moment {
   scoreCheck?: ScoreCheckCard;
   /** First contact with another empire: the full-screen meeting (`MeetingTakeover`), held like the era-up. */
   meeting?: MeetingCard;
+  /** Your team gained VP: the full-screen victory point takeover (`VpTakeover`), held like the era-up and never folded away. */
+  vp?: VpCard;
+  /** Your team lost this many VP: a sober card that is never folded into "+N more". */
+  vpLost?: number;
   /** Barbarians looted or burned one of your own cities: the raid film (`RaidFilm`), held, played before that city's card the first time only. */
   raid?: true;
   /** A treaty took effect for your team: the card shows both empires' crests either side of its emblem, and any deal Gold. */
@@ -140,7 +145,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
 
 /**
  * The empires the viewer met this turn, one held meeting card each. Only a turn played with its earlier view known
@@ -242,19 +247,33 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   const unknown = (id: PlayerId) => unmetTeam(after, after.players.find((p) => p.id === id)?.team ?? -1);
   const empire = (id: PlayerId) => (unknown(id) ? UNKNOWN_EMPIRE : empireOfPlayer(after, id));
   const Empire = (id: PlayerId) => { const n = empire(id); return n.charAt(0).toUpperCase() + n.slice(1); };
-  const push = (index: number, owner: number, value: Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'>) => {
+  // Every VP the team gained or lost this turn, in event order: each gain becomes a takeover that counts up to the new total.
+  const points: { moment: Moment; amount: number; gain?: VpGain }[] = [];
+  // "You" for the viewer's own deed, the teammate's name for theirs: the point counts for the team either way.
+  const You = (id: PlayerId) => (id === viewer ? 'You' : after.players.find((p) => p.id === id)?.name ?? 'Your teammate');
+  const push = (index: number, owner: number, input: Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'> & { gain?: VpGain }) => {
+    const { gain, ...value } = input;
     const player = after.players.find((p) => p.id === owner);
     if (!player || !team.has(owner) || (owner !== viewer && value.tier === 'minor')) return;
-    out.push({ ...value, id: `${after.turn}:${index}:${owner}`, eventIndex: index, owner, faction: player.faction,
+    const moment: Moment = { ...value, id: `${after.turn}:${index}:${owner}`, eventIndex: index, owner, faction: player.faction,
       partner: owner !== viewer, title: owner === viewer ? value.title : `${player.name} · ${value.title}`,
       // A partner's resources must never fly into the viewer's private counters.
       deltas: owner === viewer ? value.deltas : [],
-    });
+    };
+    const amount = value.deltas.reduce((n, d) => n + (d.counter === 'vp' ? d.amount : 0), 0);
+    if (amount < 0) moment.vpLost = -amount;
+    if (amount) points.push({ moment, amount, gain });
+    out.push(moment);
   };
   // A card every empire sees about another empire (a rival's Colonia, Royal Tomb or Walls of Constantinople): it wears that empire's crest.
   const publicCard = (index: number, owner: PlayerId, value: Omit<Moment, 'id' | 'eventIndex' | 'owner' | 'faction' | 'partner'>) => {
     const player = after.players.find((p) => p.id === owner);
     if (player) out.push({ ...value, id: `${after.turn}:${index}:${owner}`, eventIndex: index, owner, faction: player.faction, partner: false, ...(unknown(owner) ? { unknown: true } : {}) });
+  };
+  // A rival's new count on the public track ("Rome: 6 of 10 VP."): every card about a rival's point states where it leaves them.
+  const countOf = (id: PlayerId) => {
+    const s = after.standings?.find((x) => x.members.includes(id));
+    return s ? `${Empire(id)}: ${s.vp} of ${s.target} VP.` : null;
   };
   // Where a held goal city stands now, from the public lists (every empire can find it, through fog).
   const goalCityOf = (faction: Faction, holder: PlayerId) => {
@@ -389,7 +408,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'AgeBegan':
         // Every player tallies up when a World Age begins (user, 2026-11-22): after the opener's own era-up, before the rest of the story.
         push(i, viewer, { tier: 'major', at: null, title: 'Score check', effect: `The ${ageName(eraName(e.era - 1))} begins`, kicker: 'A new Age',
-          lore: '', details: [], deltas: [], scoreCheck: scoreCheckFor(after, e.era, e.first) });
+          lore: '', details: [], deltas: [], scoreCheck: scoreCheckFor(after, e.era, e.first, before) });
         break;
       case 'ProductionCompleted':
         if (e.item.kind === 'Wonder' && isGreatWork(e.item.building)) {
@@ -400,7 +419,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           push(i, e.owner, { wonder: e.owner === viewer ? built : undefined, tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
             title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
             lore: 'Let those who follow know what these hands have made.', details: [],
-            deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork' });
+            deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork',
+            gain: { name: itemName(e.item, faction(e.owner)), how: `${You(e.owner)} built ${theName(itemName(e.item, faction(e.owner)))} in ${cityName(e.city)}.`, keep: heldWith(cityName(e.city)) } });
         } else if (e.item.kind === 'Building' || e.item.kind === 'Wonder') push(i, e.owner, { tier: isGreatWork(e.item.building) ? 'legendary' : 'minor', at: e.item.kind === 'Wonder' ? e.item.tile : cities.get(e.city)?.pos ?? null,
           ...wallsTitle(e.item, cities.get(e.city), faction(e.owner), cityName(e.city)), lore: 'Let those who follow know what these hands have made.', details: [], deltas: [], emblem: 'greatwork' });
         // An aircraft never stands on the map, so its card is where the player learns what it does.
@@ -411,17 +431,18 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }
         break;
       case 'EraObjectiveScored': {
+        // A card is a price: the point is told with what was paid for it, in the payer's own words.
         const era = after.eras?.find((x) => x.era === e.era);
-        const card = era?.objectives.find((o) => o.slot === e.slot)?.objective;
-        if (era) {
-          push(i, e.player, { tier: 'major', at: capital(e.player), kicker: 'Age card scored', title: `The ${ageName(era.name)}`,
-            effect: '+1 VP, kept for good', lore: 'A claim made lasting in the chronicle.', deltas: [{ counter: 'vp', amount: 1 }], emblem: 'milestone',
-            details: [card ? `Scored with ${cardName(e.objective)}` : e.objective, after.eras.length === 1 ? `${ageName(era.name)} scored` : `${after.eras.filter((x) => x.scored_by.some((s) => s.player === e.player)).length} of ${after.eras.length} Ages scored`] });
-          break;
-        }
-        push(i, e.player, { tier: 'major', at: capital(e.player), kicker: 'Age card scored', title: `Age ${e.era}`,
-          effect: '+1 VP, kept for good', lore: 'A claim made lasting in the chronicle.', deltas: [{ counter: 'vp', amount: 1 }], emblem: 'milestone',
-          details: [e.objective] }); break;
+        const card = era?.objectives.find((o) => o.slot === e.slot);
+        const name = card?.name ?? cardTitle(e.objective);
+        const vp = e.vp ?? card?.vp ?? 1;
+        const how = howSentence(e.how, e.player === viewer ? null : You(e.player));
+        const paid = after.eras?.filter((x) => x.scored_by.some((s) => s.player === e.player)).length ?? 0;
+        push(i, e.player, { tier: 'major', at: capital(e.player), kicker: 'Age card paid', title: era ? `The ${ageName(era.name)}` : `Age ${e.era}`,
+          effect: `+${vp} VP, kept for good`, lore: 'A claim made lasting in the chronicle.', deltas: [{ counter: 'vp', amount: vp }], emblem: 'milestone',
+          details: [`${name}. ${how}`, ...(era && after.eras.length > 1 ? [`${paid} of ${after.eras.length} Age cards paid`] : [])],
+          gain: { name, how: `${era ? `${ageName(era.name)} card` : 'Age card'}. ${how}`, keep: KEPT } });
+        break;
       }
       // A Live goal regained is a normal report line, not the legendary first completion.
       case 'FactionGoalCompleted': {
@@ -437,17 +458,20 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             if (captured) {
               push(i, e.player, { goalMark: GOAL_CITY_ICON[goalKind], tier: 'major', at, title: ownFaction ? `The ${title} is retaken` : `${possessive(e.faction)} ${title} is taken`, kicker: name ? `Taken with ${name}` : undefined,
                 effect: `+${e.vp} VP while you hold ${name ?? 'its city'}`, lore: 'The banners changed. The points follow the city.',
-                details: [`A rival that takes ${name ?? 'the city'} takes the points.`], deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp });
+                details: [`A rival that takes ${name ?? 'the city'} takes the points.`], deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp,
+                gain: { name: title, how: `${You(e.player)} took ${name ?? 'its city'}, where the ${title} stands.`, keep: heldWith(name ?? 'its city') } });
             } else if (goalKind === 'colonia') {
               push(i, e.player, { goalMark: GOAL_CITY_ICON[goalKind], tier: 'legendary', at, title: 'Colonia Victrix', kicker: name ? `Founded at ${name}` : 'Your veterans found the Colonia Victrix',
                 effect: `+${e.vp} VP while you hold it`, lore: 'The veterans were given land on the frontier they won.',
                 details: ['Every empire sees where it stands. A rival that captures it takes the points.', 'If it is razed, found another.'],
-                deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp });
+                deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp,
+                gain: { name: 'Colonia Victrix', how: `${You(e.player)} founded the Colonia Victrix${name ? ` at ${name}` : ''}.`, keep: heldWith(name ?? 'it') } });
             } else {
               push(i, e.player, { goalMark: 'emblem-tomb', tier: 'legendary', at, title: 'The Royal Tomb', kicker: name ? `It stands in ${name}` : 'The tomb stands', artSlug: GOAL_ART.Egypt,
                 effect: `+${e.vp} VP while you hold it · your cities build and grow again`, lore: 'Raised in stone, sealed for eternity.',
                 details: ['Every empire sees where it stands. A rival that captures its city takes the points.'],
-                deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp });
+                deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp,
+                gain: { name: 'The Royal Tomb', how: `${You(e.player)} finished the Royal Tomb${name ? ` in ${name}` : ''}.`, keep: heldWith(name ?? 'its city') } });
             }
           } else if (!captured) {
             // Every empire is told when a goal city appears, and where: 2 VP to whoever holds it.
@@ -457,7 +481,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
                 ? `${who} founded its Colonia Victrix${name ? ` at ${name}` : ''}: ${e.vp} VP to whoever holds it`
                 : `The Royal Tomb stands${name ? ` in ${name}` : ''}: ${e.vp} VP to whoever holds it`,
               lore: goalKind === 'colonia' ? 'Veterans settle on the frontier.' : 'Raised in stone, sealed for eternity.',
-              details: ['Every empire sees where it stands, even through fog. Be at War with its holder and capture the city to take the points.'], deltas: [], seal: e.vp });
+              details: ['Every empire sees where it stands, even through fog. Be at War with its holder and capture the city to take the points.', ...(countOf(e.player) ? [countOf(e.player)!] : [])], deltas: [], seal: e.vp });
           }
           break;
         }
@@ -471,47 +495,63 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             push(i, e.player, { tier: 'major', at, title: 'The Yam Relay Station is taken',
               effect: `+${e.vp} VP · you hold the Yam Relay Station${named ? ` in ${named}` : ''}`, lore: 'The road follows the banner over the city. So do the points.',
               details: [`Every empire may cross all of your land at Peace now: guard it, or accept the traffic.`, `${nameOf(from)} lost the points and the road. A rival that takes the city takes both.`],
-              deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation' });
+              deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation',
+              gain: { name: 'Yam Relay Station', how: `${You(e.player)} took the Yam Relay Station${named ? ` in ${named}` : ''}.`, keep: heldWith(named ?? 'its city') } });
           } else if (e.again || from !== null) {
             push(i, e.player, { tier: 'major', at, title: 'The Yam Relay Station stands again',
               effect: `+${e.vp} VP · every empire crosses your land at Peace`, lore: 'Rebuilt from the foundations. The road is open.',
-              details: ['Keep its city: a rival that captures it takes the points and the road.'], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation' });
+              details: ['Keep its city: a rival that captures it takes the points and the road.'], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation',
+              gain: { name: 'Yam Relay Station', how: `${You(e.player)} rebuilt the Yam Relay Station${named ? ` in ${named}` : ''}.`, keep: heldWith(named ?? 'its city') } });
           } else {
             push(i, e.player, { tier: 'legendary', at, title: 'The Yam Network', kicker: named ? `Roads now link every city to ${named}` : 'The Yam Relay Station is built',
               effect: `+${e.vp} VP while you hold it`, lore: 'The couriers asked for no gate, and kept the road open for everyone.',
               details: ['Roads now join every city on the map, enemy land included: a road tile costs 1 move, and a unit that starts its turn on a road has +1 move. Everyone can use them.',
                 'Every empire may now cross all of your land at Peace, armies included: that is the station’s price.', 'A rival that captures its city takes the points and the road. Razing it destroys the station; it can be built again.'],
-              deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation' });
+              deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation',
+              gain: { name: 'The Yam Network', how: `${You(e.player)} built the Yam Relay Station${named ? ` in ${named}` : ''}.`, keep: heldWith(named ?? 'its city') } });
           }
           break;
         }
-        if (e.again) break;
+        // A Live goal met again: the points are back, and a point gained is always told.
+        if (e.again) {
+          const goal = FACTION_GOAL[e.faction];
+          push(i, e.player, { tier: 'major', at: capital(e.player), title: goal.name, kicker: 'Faction goal met again', effect: `+${e.vp} VP while it stays met`,
+            lore: '', details: [], deltas: [{ counter: 'vp', amount: e.vp }], building: GOAL_BUILDING[e.faction], artSlug: GOAL_ART[e.faction],
+            gain: { name: goal.name, how: `${You(e.player)} met the faction goal again.`, keep: 'Held, not kept. The points are lost if the goal stops being met.' } });
+          break;
+        }
         if (e.faction === 'Byzantium') {
           push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The Walls of Constantinople', kicker: 'They stand',
             effect: `+${e.vp} VP while they stand`, lore: 'A moat, two lines of walls and a hundred towers: for centuries they held the city.',
             details: ['Their Walls bar grows with each era and mends itself after 2 turns without an attack.', 'If the city is captured, they are destroyed.'],
-            deltas: [{ counter: 'vp', amount: e.vp }], building: 'WallsOfConstantinople' });
+            deltas: [{ counter: 'vp', amount: e.vp }], building: 'WallsOfConstantinople',
+            gain: { name: 'The Walls of Constantinople', how: `${You(e.player)} built the Walls of Constantinople.`, keep: 'Held, not kept. The points are lost if the city is captured.' } });
           break;
         }
         if (e.faction === 'Sparta') {
           push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The veterans are honoured', effect: `Honour the Veterans complete · +${e.vp} VP, kept for good`,
-            lore: 'Those who earned their rest were given it. The living inherit what they won.', details: ['Three veterans retired in the Agoge’s keeping.'], deltas: [{ counter: 'vp', amount: e.vp }], building: 'Agoge' });
+            lore: 'Those who earned their rest were given it. The living inherit what they won.', details: ['Three veterans retired in the Agoge’s keeping.'], deltas: [{ counter: 'vp', amount: e.vp }], building: 'Agoge',
+            gain: { name: 'Honour the Veterans', how: `${You(e.player)} retired three veterans with honour.`, keep: KEPT } });
           break;
         }
         if (e.faction === 'India') {
           push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The Imperial Diwan',
             effect: `+${e.vp} VP while you hold its city`, lore: 'The regional accounts now reach the imperial treasury.',
             details: ['A rival that captures the Diwan’s city takes its points.'],
-            deltas: [{ counter: 'vp', amount: e.vp }], building: 'ImperialDiwan' });
+            deltas: [{ counter: 'vp', amount: e.vp }], building: 'ImperialDiwan',
+            gain: { name: 'The Imperial Diwan', how: `${You(e.player)} built the Imperial Diwan.`, keep: heldWith('its city') } });
           break;
         }
         if (e.faction === 'Celts') {
           push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'The warbands gather', effect: `+${e.vp} VP while every city has a camp`,
-            lore: 'Warbands gather near every city; rivals may drive them away.', details: ['A rival that clears a camp takes the points away until you call again.'], deltas: [{ counter: 'vp', amount: e.vp }], artSlug: GOAL_ART.Celts });
+            lore: 'Warbands gather near every city; rivals may drive them away.', details: ['A rival that clears a camp takes the points away until you call again.'], deltas: [{ counter: 'vp', amount: e.vp }], artSlug: GOAL_ART.Celts,
+            gain: { name: 'The warbands gather', how: `${You(e.player)} raised a warband camp by every city.`, keep: 'Held, not kept. A rival that clears a camp takes the points away.' } });
           break;
         }
         push(i, e.player, { tier: 'legendary', at: capital(e.player), title: 'An inheritance fulfilled', effect: `Faction goal complete · +${e.vp} VP`,
-          lore: 'The promise survived its makers. You have kept it.', details: [], deltas: [{ counter: 'vp', amount: e.vp }], building: GOAL_BUILDING[e.faction], artSlug: GOAL_ART[e.faction] }); break;
+          lore: 'The promise survived its makers. You have kept it.', details: [], deltas: [{ counter: 'vp', amount: e.vp }], building: GOAL_BUILDING[e.faction], artSlug: GOAL_ART[e.faction],
+          gain: { name: FACTION_GOAL[e.faction].name, how: `${You(e.player)} completed the faction goal: ${FACTION_GOAL[e.faction].name}.`,
+            keep: FACTION_GOAL[e.faction].live || FACTION_GOAL[e.faction].held ? 'Held, not kept. The points are lost if the goal stops being met.' : KEPT } }); break;
       }
       case 'VeteranRetired':
         // The last retirement is the goal's own legendary card (above): only the ones before it get a card.
@@ -556,7 +596,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             details: to !== null ? ['The open road went with the city: retake it and the points return.'] : razed ? ['The station is destroyed with its city. It can be built again.'] : ['Nobody scores the Yam Network until its city is retaken.'],
             deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'hall', building: 'YamRelayStation' }); break;
         }
-        if (e.faction !== 'Byzantium') break;
+        if (e.faction !== 'Byzantium') {
+          // Any other Live goal that stops being met: the points are gone until it is met again, and the card says so.
+          push(i, e.player, { tier: 'major', at: capital(e.player), title: FACTION_GOAL[e.faction].name, kicker: 'A loss', effect: `−${e.vp} VP · the faction goal is no longer met`,
+            lore: '', details: ['Meet it again and the points return.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, building: GOAL_BUILDING[e.faction], artSlug: GOAL_ART[e.faction] });
+          break;
+        }
         push(i, e.player, { tier: 'major', at: capital(e.player), title: 'The Walls of Constantinople are destroyed', kicker: 'A loss',
           effect: `−${e.vp} VP · they fell with the city`, lore: 'The walls that held for centuries are rubble.',
           details: ['Retake the city and build them again to score again.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, building: 'WallsOfConstantinople' }); break;
@@ -619,7 +664,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             effect: gain ? `${signedVp(vp)} · captured from ${nameOf(e.from)}` : `${signedVp(-vp)} · taken by ${nameOf(e.to)}`,
             lore: gain ? 'The banners changed. The wonder remains.' : 'What was built there answers to another now.',
             details: [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep the points: a rival that retakes it takes them back.` : `Retake ${cityName(e.city)} and the points return with it.`],
-            deltas: [{ counter: 'vp', amount: gain ? vp : -vp }], loss: !gain, emblem: 'greatwork' });
+            deltas: [{ counter: 'vp', amount: gain ? vp : -vp }], loss: !gain, emblem: 'greatwork',
+            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} captured ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.`, keep: heldWith(cityName(e.city)) } } : {}) });
           break;
         }
         if (team.has(e.to) && !team.has(e.from)) {
@@ -632,8 +678,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
               ...(d?.resistance ? [`In resistance for ${d.resistance} turns: it produces nothing until resistance ends.`] : []),
             ] });
         } else if (team.has(e.from) && !team.has(e.to)) {
-          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `Taken by ${nameOf(e.to)}`, kicker: 'A city is lost',
-            lore: 'What was built there answers to another now.', details: ['Retake it to restore its yields and territory.'], deltas: [], loss: true, emblem: 'captured' });
+          // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
+          const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
+          push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}Taken by ${nameOf(e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
+            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to restore its yields and territory.'],
+            deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;
       }
@@ -670,7 +719,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           effect: `${signedVp(gain ? e.vp : -e.vp)}${razed && !gain ? ' · destroyed with its city' : ''}`,
           lore: gain ? 'The wonder is yours again.' : 'What was built there is gone from your hands.',
           details: [WONDER_ONLY_ONE, ...(razed && !gain ? ['It can never be built again.'] : [])],
-          deltas: [{ counter: 'vp', amount: gain ? e.vp : -e.vp }], loss: !gain, emblem: 'greatwork' });
+          deltas: [{ counter: 'vp', amount: gain ? e.vp : -e.vp }], loss: !gain, emblem: 'greatwork',
+          ...(gain ? { gain: { name: BUILDING_NAME[e.building], how: `${You(e.player)} hold${e.player === viewer ? '' : 's'} ${theName(BUILDING_NAME[e.building])} again.`, keep: heldWith(site !== undefined ? cityName(site) : 'its city') } } : {}) });
         break;
       }
       case 'CityRazed': {
@@ -692,6 +742,14 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
+        break;
+      }
+      // A Celtic sack of a rival's original capital: 1 VP kept for good. The razed city's own card tells the sack; this tells the point.
+      case 'CapitalSacked': {
+        if (!team.has(e.captor)) break;
+        push(i, e.captor, { tier: 'major', at: events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.city === e.capital)?.at ?? null,
+          title: e.name, kicker: 'Original capital sacked', effect: '+1 VP, kept for good', lore: 'Nothing is left to retake.', details: [], deltas: [{ counter: 'vp', amount: 1 }], emblem: 'captured',
+          gain: { name: e.name, how: `${You(e.captor)} sacked ${e.name}, a rival’s original capital.`, keep: KEPT } });
         break;
       }
       // Barbarians broke into a capital and looted it: the city stands, poorer and smaller.
@@ -720,10 +778,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           effect: `${ours ? '+1 VP while you hold it' : `${Who} scores 1 VP while holding it`}${workVp ? ` · +${workVp} held VP from ${works.map((x) => BUILDING_NAME[x.building]).join(' and ')}` : ''}`,
           lore: ours ? `${e.name}’s gates are yours.` : `${e.name} has fallen to ${who}.`,
           details: ['The point is lost if anyone takes the city or it is razed.',
-            ...(workVp ? [`${works.map((x) => BUILDING_NAME[x.building]).join(' and ')} scores ${workVp} VP only while held.`] : [])],
+            ...(workVp ? [`${works.map((x) => BUILDING_NAME[x.building]).join(' and ')} scores ${workVp} VP only while held.`] : []),
+            ...(!ours && countOf(e.captor) ? [countOf(e.captor)!] : [])],
           deltas: ours ? [{ counter: 'vp' as const, amount: 1 + workVp }] : [], emblem: 'captured' as const,
           ...(victim !== null && faction(victim) && !unknown(victim) ? { frame: faction(victim)! } : {}), seal: 1, ...(ours ? {} : { loss: true }) };
-        if (ours) push(i, e.captor, card);
+        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}.${workVp ? ` ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')} came with it.` : ''}`, keep: heldWith(e.name) } });
         else {
           const player = after.players.find((p) => p.id === e.captor);
           if (player) out.push({ ...card, id: `${after.turn}:${i}:${e.captor}`, eventIndex: i,
@@ -740,6 +799,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       // Victory already owns the Game Over takeover. No second ceremony over its controls.
     }
   });
+  attachVpCards(out, points, events.length, viewer, before, after);
   // The first time barbarians loot or burn one of your own cities: the raid film plays just before that city's card
   // (one film for the turn, however many raids; `RaidFilm` decides whether it is still unseen in this game).
   const raid = events.findIndex((e) => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer));
@@ -751,15 +811,44 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
 }
 
 /**
- * The cards a turn plays, in order. Your era-up and the score check lead; every first meeting follows them and is
- * never folded into "+N more" (it happens once per empire); then up to three of the rest.
+ * Turn every VP gain of the viewer's team into a takeover that says how it was earned and counts up to the team's
+ * total. A rise in the team's VP that no event explains still gets a takeover: no point is ever gained in silence.
+ */
+function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; gain?: VpGain }[], base: number, viewer: PlayerId, before: PlayerView | null, after: PlayerView): void {
+  const teamVp = (v: PlayerView) => v.standings?.find((s) => s.team === v.team)?.vp ?? v.players.filter((p) => p.team === v.team).reduce((n, p) => n + p.vp, 0);
+  const final = teamVp(after);
+  const explained = points.reduce((n, p) => n + p.amount, 0);
+  // Only across a real turn: a replayed card or a view compared with itself says nothing about the score.
+  const unexplained = before && before.turn < after.turn && before.team === after.team ? final - teamVp(before) - explained : 0;
+  const me = after.players.find((p) => p.id === viewer);
+  if (unexplained > 0 && me) {
+    const moment: Moment = { id: `${after.turn}:vp:${viewer}`, eventIndex: base, tier: 'major', owner: viewer, faction: me.faction, partner: false, at: null,
+      title: 'VP scored', effect: `+${unexplained} VP`, lore: '', details: [], deltas: [{ counter: 'vp', amount: unexplained }] };
+    points.push({ moment, amount: unexplained, gain: { name: 'VP scored', how: 'Your score rose this turn. The Victory race (G) lists every point you have.', keep: '' } });
+    out.push(moment);
+  }
+  let total = final;
+  for (const p of [...points].sort((a, b) => b.moment.eventIndex - a.moment.eventIndex)) {
+    if (p.amount > 0) {
+      const mate = p.moment.owner === viewer ? null : after.players.find((x) => x.id === p.moment.owner)?.name ?? 'Your teammate';
+      p.moment.vp = vpCardFor(after, p.gain ?? { name: p.moment.title, how: `${p.moment.effect}.`, keep: '' }, p.amount, total, mate);
+    }
+    total -= p.amount;
+  }
+}
+
+/**
+ * The cards a turn plays, in order. Every victory point your team gained leads, one takeover each in the order they
+ * were scored, and is never folded into "+N more"; then your era-up and the score check; every first meeting follows
+ * them (it happens once per empire); then up to three of the rest, a lost point always among them.
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
-  const meets = moments.filter((m) => m.meeting || m.unitIntro);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro));
+  const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
-  return { shown: [...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };
+  return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };
 }
 
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
@@ -771,9 +860,12 @@ function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: M
   const priority = (m: Moment) => loss ? (m.eraUp ? 2 : m === loss ? 1 : 0) : 0;
   const ordered = moments.filter((m) => m !== check && !(loss && m === raid))
     .sort((a, b) => priority(b) - priority(a) || TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
-  const limit = check ? 2 : 3;
-  const shown = ordered.slice(0, limit);
+  // A lost point always shows: it takes one of the turn's places rather than waiting in the report.
+  const lost = ordered.filter((m) => m.vpLost);
+  const others = ordered.filter((m) => !m.vpLost).slice(0, Math.max(0, (check ? 2 : 3) - lost.length));
+  const shown = ordered.filter((m) => lost.includes(m) || others.includes(m));
+  const collapsed = ordered.filter((m) => !shown.includes(m) && m.tier !== 'minor');
   if (check) shown.splice(shown.findIndex((m) => m.eraUp) + 1, 0, check);
   if (raid && loss && shown.includes(loss)) shown.splice(shown.indexOf(loss), 0, raid);
-  return { shown, collapsed: ordered.slice(limit).filter((m) => m.tier !== 'minor') };
+  return { shown, collapsed };
 }

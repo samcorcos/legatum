@@ -234,8 +234,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'AgeBegan', era: 2, first: 2 }), 'neutral'],
   ],
   EraObjectiveScored: [
-    ['your VP', ev({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Gain 4 cities' }), 'good'],
-    ['theirs', ev({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' }), 'neutral'],
+    ['your VP', ev({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'good'],
+    ['theirs', ev({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'neutral'],
+  ],
+  TreatiseBegun: [
+    ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
+    ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
+  ],
+  LevyEnded: [
+    ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
+    ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],
   ],
   FactionGoalCompleted: [
     ['yours', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }), 'good'],

@@ -610,13 +610,31 @@ pub enum Event {
         building: BuildingKind,
         vp: u32,
     },
-    /// An empire completes an Age's card and earns that Age's 1 permanent VP. `slot` is the
+    /// An empire completes an Age's card and earns that Age's permanent VP (`vp`). `slot` is the
     /// card's slot in its Age (always 0). Public.
     EraObjectiveScored {
         player: PlayerId,
         era: u8,
         slot: u8,
         objective: String,
+        /// The VP the card is worth (`objectives::card_vp`).
+        #[serde(default = "one_vp")]
+        vp: u8,
+        /// How it was earned, e.g. "Paid 450 Gold". Empty in records from before rules 99.
+        #[serde(default)]
+        how: String,
+    },
+    /// An empire starts paying a Treatise (`objectives::Treatise`): its Science goes to the card
+    /// until `price` is paid. `paid` is the banked Science spent at once. Public.
+    TreatiseBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+        paid: u32,
+    },
+    /// An empire's Levy ended: its strategic resources supply again. Public.
+    LevyEnded {
+        player: PlayerId,
     },
     /// World Ages: an Age began, so its card is open to every empire.
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
@@ -847,4 +865,8 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
+}
+
+fn one_vp() -> u8 {
+    1
 }

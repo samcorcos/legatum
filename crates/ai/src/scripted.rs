@@ -371,6 +371,8 @@ impl ScriptedBrain {
         p.plan_egress();
         p.plan_research();
         p.plan_yields();
+        p.pass("age_cards");
+        p.plan_age_cards();
         p.pass("execute_hold");
         p.execute_hold();
         p.pass("cities");
@@ -399,6 +401,7 @@ impl ScriptedBrain {
         p.pass("siege_deadline");
         p.enforce_siege_deadlines();
         p.record_fund_deliveries();
+        p.release_retiring_units();
         p.pass("end");
         p
     }
@@ -1274,6 +1277,8 @@ pub(crate) struct Planner<'a> {
     pub siege_savings: i32,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
+    /// Gold kept toward an open Tribute card (`age_cards.rs`).
+    pub age_card_savings: i32,
     /// `exposure_key` per tile index: it reads only the view and the fixed enemy lists.
     pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
@@ -1466,6 +1471,7 @@ impl<'a> Planner<'a> {
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,
+            age_card_savings: 0,
             exposure_memo: Default::default(),
             safe_memo: Default::default(),
             settler_intercept: Default::default(),
@@ -1651,6 +1657,7 @@ impl<'a> Planner<'a> {
             .max(self.faction_goal_savings)
             .max(self.siege_savings)
             .max(self.city_buy_savings)
+            .max(self.age_card_savings)
             + self.modernization_savings
             + self.operation_reserve()
     }

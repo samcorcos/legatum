@@ -269,7 +269,32 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     );
     errors.extend(city_errors);
-    errors.extend(actions::validate_actions(state, player, orders));
+    // An Age card is paid after the turn's city purchases and before city offers and aircraft
+    // upgrades, so it is checked once against the state the purchases leave (their Gold, the
+    // units they add), and what follows sees the Gold the payment leaves.
+    errors.extend(actions::validate_actions_with(
+        state,
+        &after_cities,
+        player,
+        orders,
+    ));
+    let mut after_cities = after_cities;
+    for (index, order) in orders.iter().enumerate() {
+        let Order::Action {
+            action: crate::orders::Action::PayAgeCard { era, .. },
+        } = order
+        else {
+            continue;
+        };
+        if errors.iter().any(|e| e.index == index) {
+            continue;
+        }
+        if let Some((_, crate::objectives::Price::Gold { amount })) =
+            crate::objectives::price_now(&after_cities, *era)
+        {
+            after_cities.player_mut(player).gold -= amount as i32;
+        }
+    }
     errors.extend(gifts::validate_gifts(state, player, orders));
     // A city offer is paid after the turn's purchases, so it sees the Gold they leave.
     errors.extend(crate::buy_city::validate_orders(
@@ -502,6 +527,7 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks(&mut s);
     crate::resources::announce(&resource_sources, &s, &mut events);
+    crate::objectives::lift_levies(&mut s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);

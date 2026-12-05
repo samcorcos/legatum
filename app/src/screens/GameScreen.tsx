@@ -74,6 +74,7 @@ import { SeatBar } from '../ui/SeatBar';
 import { TurnReport } from '../ui/TurnReport';
 import { DeclareWarPrompt } from '../ui/DeclareWarPrompt';
 import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
+import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { DecisionNotice } from '../ui/DecisionNotice';
 import { SaveNotice } from '../ui/SaveNotice';
@@ -224,6 +225,7 @@ export function GameScreen() {
       <MemoDiplomacyPanel />
       {!observerActive && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
+      {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
       <MemoSaveNotice />

@@ -126,7 +126,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Strategy biases** (`crates/ai/src/strategy.rs:Strategy::ALL`) are Rush, Wide, Science,
   Turtle, and Economic. The scripted planner no longer reserves growth investments for a
   compact-city plan (`crates/ai/src/investment.rs`, `crates/ai/src/production.rs`,
-  `crates/ai/src/research.rs`). Age holding cards read current totals and Fight cards count deeds since the reveal
+  `crates/ai/src/research.rs`). The holding cards were removed in rules 100 (an Age card is a price the AI pays: `age_cards.rs`)
   (`crates/core/src/objectives.rs::update`, rules 79).
   Observed strategy telemetry uses classifier version 2 with Rush, Wide, Science,
   Turtle, Economic, and Generalist labels (`crates/sim/src/diversity.rs:CLASSIFIER_VERSION,Archetype::ACTIVE,classify`).
@@ -190,7 +190,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   `military_purchase_available`); resting units leave ring 1 when a city has fewer than two
   spawn tiles (`military.rs::rest`); a held Swiss hoard bounds readiness and frontline buys
   while its points keep the team at target (`production.rs::live_goal_floor`); a racing team
-  uses city growth and conquest to advance Age cards; one point short,
+  pays the Age cards it can afford safely (`age_cards.rs`, see `ai-hard-genes.md`) and values
+  a capture that completes a live Breach or Humble the mighty card; one point short,
   rival cities whose capture scores a point join the campaign candidates (`plan.rs`).
   **Late capture value (2026-11-01, gene `late_capture_value`, Hard; AI only):** a feasible
   campaign scores the change in its own chance to complete a ten-turn VP hold and the rival's

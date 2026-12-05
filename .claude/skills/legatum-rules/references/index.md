@@ -22,7 +22,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, resources, strategic supply; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
 | `diplomacy.md` | Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
-| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, World Ages (the only era scoring since rules 50), the near-victory warning, decadence (off), the game history record |
+| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, World Ages (the only era scoring since rules 50; since rules 100 a card is a price paid with the Pay order: the seven kinds, prices by Age, 1 VP and 2 VP cards), the near-victory warning, decadence (off), the game history record |
 | `map-and-exploration.md` | Balanced founding sites, ruins, vision and sight sharing, revealing attackers |
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |

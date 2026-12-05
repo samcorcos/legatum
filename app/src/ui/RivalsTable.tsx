@@ -10,7 +10,7 @@ import { empireVars } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
-import { CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
+import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import './rivals.css';
 
 /** An army this many times yours or more reads red (cf. Civ 6's rival list: a threat is visible at a glance). */
@@ -116,6 +116,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
             ><TreatyEmblem kind="OpenBorders" size={12} />Open Borders</span></Tip>}
           <ClosedChip members={row.members} />
           <TombChip members={row.members} />
+          <AgeEffectChips members={row.members} />
           <LeadChip members={row.members} rules={model.raceRules.rules} />
           <DecadenceChip members={row.members} rules={model.raceRules.rules} />
           {!row.capitalStands && <CapitalChip row={row} nameOf={(e) => !observing && e.isMe ? 'You' : empireOfPlayer(view, e.id)} />}

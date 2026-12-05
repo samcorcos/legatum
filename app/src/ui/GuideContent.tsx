@@ -25,6 +25,19 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { Fragment, useState } from 'react';
 import { CONSTANTINOPLE_WALLS_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_BASE_HP, WALLS_HP_PER_LEVEL } from '../combat';
 
+/**
+ * The World Age card numbers the rulebook states. They mirror core `objectives` (`TRIBUTE_GOLD`, `TRIBUTE_GOLD_TWO`,
+ * `TRIUMPH_LEVEL`, `LEVY_TURNS`, `EMIGRATION_MIN_POPULATION`); the live price of every card comes from
+ * the engine and is shown on the card itself.
+ */
+const AGE_CARD = {
+  tribute: [320, 450, 600, 760, 920, 1080, 1240, 1400],
+  tributeTwo: [1400, 1600, 1900, 2100],
+  triumphLevel: 3, levyTurns: 30, emigrationPeople: 4,
+} as const;
+const AGES_ONE_VP = 'Classical, Medieval, Renaissance and Industrial';
+const AGES_TWO_VP = 'Machine, World War, Modern and Future';
+
 /** A row of painted unlock miniatures with their names (only the ones painted so far). */
 function GuideArtRow({ label, pieces }: { label: string; pieces: { slug: string; name: string; icon?: string }[] }) {
   const shown = pieces.map((p) => ({ ...p, url: slugUrl(p.slug, 128) }));
@@ -309,12 +322,29 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <h3>Winning · hold the last capital</h3>
       <p>Each empire’s first capital is its original capital. A team <b>holds its own</b> while one of its members’ original capitals stands in the hands of that team. Capturing it or razing it (a Celtic sack included) makes it fall; retaking it restores it. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen.</p>
       {decadence.decadenceSlope > 0 && <p><b>Decadence.</b> The further ahead of the pack you are, the more complacent your people grow. Your Power is your total yields (Food, Production, Gold and Science), averaged over the last {RULES.decadence.powerWindowTurns} turns, so a conquest raises it gradually. The average empire is the mean of everyone still alive, you included. One rate applies to every city alike, set by how far your Power is above the average. It slows growth (smaller families) and cuts Production (sloth), Gold (luxury) and Science (complacency) by the same percent. The rate is in proportion to your lead, with no maximum: twice as far ahead, twice the rate. It is {cut(30)}% at 30% ahead, {cut(60)}% at 60% ahead, {cut(100)}% at double the average and {cut(200)}% at triple. At or below the average there is no cut. The same rate is taken from income that is not a city yield, such as Switzerland&rsquo;s interest, and its Gold breakdown shows that cut as its own line. {DECADENCE_FOOD_RULE} A city&rsquo;s Production, Gold and Science breakdowns show each cut as its own &ldquo;Decadence&rdquo; line. Its growth bar&rsquo;s breakdown shows the Food part, and the Victory race shows every empire&rsquo;s lead and rate. Decadence never makes units desert by itself. But if the Gold it leaves you cannot pay your units&rsquo; upkeep, a unit deserts each turn, and the treasury forecast warns you before it happens.</p>}
-      <h3>World Ages · <Amount n={1} unit="VP" /> per Age, kept for good</h3>
-      <p>The first empire to enter an era begins that era’s Age. If several enter it on the same turn, a random draw picks the first. From that turn, every empire sees the Age’s one card, drawn at random, and it never expires. You can score it once per Age, including an earlier Age you left unscored. Every empire can score the same card. At most one Age scores per turn, the oldest first.</p>
-      <p>Each Age draws its card from a mix of peaceful and war cards. The peaceful cards are Patrons (have the Age’s building in enough cities), Prosperity (reach the population target) and Frontier (hold enough tiles). Patrons asks for a Library, University or Bank, by Age. The war cards are Veterans (earn 4 promotions in battle), Humble the mighty (take a city from an empire ahead on VP) and Breach. Breach asks you to take a city with Walls, or one whose Walls your team broke during this war. If you lead, Humble the mighty counts a city from the rival with the most VP. From the Renaissance, Dominion (hold enough cities) joins the peaceful cards. Peaceful targets are higher in games with fewer empires.</p>
-      <p>Peaceful cards count what you have now, including cities, buildings, population and territory from before the Age began. War cards count only what you do after the Age begins. Scoring one Age never changes your progress on another.</p>
-      <p>Humble the mighty and Breach never count a capital or wonder city. Humble the mighty uses each team’s VP at the start of the turn. If you are ahead of or level with every rival, a city taken from the rival with the most VP counts. If several rivals tie for the most, a city from any of them counts. The Victory race shows your next Age card. The score ledger shows every Age and who has scored it.</p>
+      <h3>World Ages · <Amount n={1} unit="VP" /> or <Amount n={2} unit="VP" /> per Age, kept for good</h3>
+      <p data-testid="guide-age-cards"><b>One card per Age.</b> The first empire to enter an era begins that era’s Age. If several enter it on the same turn, a random draw picks the first. From that turn every empire sees the Age’s one card, drawn at random. A kind comes again only in the last Age, and never right after itself.</p>
+      <p><b>A card is a price.</b> Pay it and you keep its VP for good. Nothing scores by accident: you choose whether to pay, and when. Every empire can pay the same card, once each.</p>
+      <p><b>Pay.</b> Press Pay on the card in the Victory race. The game shows what you give up and asks you to confirm. The payment happens when the turn ends. You can pay one Age card per turn.</p>
+      <p><b>1 VP or 2 VP.</b> The cards of the {AGES_ONE_VP} Ages are worth <Amount n={1} unit="VP" />. The cards of the {AGES_TWO_VP} Ages are worth <Amount n={2} unit="VP" /> and cost more.</p>
+      <p><b>Prices rise.</b> A card never expires, but you pay the price of the Age in which you pay it. Each new Age makes every unpaid card cost more. When an Age begins, the new-Age screen shows each unpaid card’s old price struck through beside the new one.</p>
+      <p><b>Rivals see it.</b> Every payment is public. All empires are told who paid, what it cost them and their new score. An empire that has just paid is weaker for a while, and its rivals know where.</p>
+      <p>There are seven kinds of card. Five are paid:</p>
+      <ul data-testid="guide-age-kinds">
+        <li><b>Tribute.</b> Pay Gold: {AGE_CARD.tribute[0]} in the Classical Age, then {AGE_CARD.tribute.slice(1).join(', ')} in each later Age. For 2 VP: {AGE_CARD.tributeTwo.join(', ')}. The risk: an empty treasury buys no defenders.</li>
+        <li><b>Treatise.</b> Spend Science equal to the cost of the Age’s two dearest technologies (three for 2 VP). Stored Science is taken at once. Then all your Science goes to the card. The risk: your research waits until it is paid.</li>
+        <li><b>Triumph.</b> Retire units that have {AGE_CARD.triumphLevel} promotions: 1 unit in the Classical or Medieval Age, 2 units after that. For 2 VP: 3 units in the Machine Age or World War, 4 after that. You choose the units. The risk: your best units are gone for good.</li>
+        <li><b>Levy.</b> Give up all your supply of the Age’s strategic resource for {AGE_CARD.levyTurns} turns (every strategic resource for 2 VP). You need a deposit in your land and at least 2 units that use it (3 for 2 VP). The risk: units without supply fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</li>
+        <li><b>Emigration.</b> Your largest cities each lose half their people: 1 city in the Classical or Medieval Age, 2 cities after that. For 2 VP: 3 cities in the Machine Age or World War, 4 after that. Only cities of {AGE_CARD.emigrationPeople} or more people count. The risk: those cities work fewer tiles.</li>
+      </ul>
+      <p>Two are not paid. They score by themselves when the turn ends:</p>
+      <ul>
+        <li><b>Breach.</b> Capture a city with Walls, or one whose Walls your team broke during this war (2 cities for 2 VP).</li>
+        <li><b>Humble the mighty.</b> Capture a city from an empire ahead of you on VP (2 cities for 2 VP). If you lead, a city from the rival with the most VP counts.</li>
+      </ul>
+      <p>Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. Humble the mighty uses each team’s VP at the start of the turn. If several rivals tie for the most, a city from any of them counts.</p>
       <p>For Breach, breaking a city’s Walls keeps it eligible for your team during the same war. Capturing the city or signing Peace clears that remembered breach. Rebuilding Walls also clears the remembered breach, though standing Walls still count.</p>
+      <p>The Victory race shows every open card with its price and a Pay button. Each VP you gain is shown full screen with how you earned it, and a banner tells you when a rival gains one.</p>
       <h3>Original capitals · <Amount sign="+" n={1} unit="VP" /> each while you hold it</h3>
       <p>The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city, like a world wonder’s. If anyone takes the city from you, or it is razed, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The one exception is a Celtic sack: the Celts burn the capital and keep its point for good. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule.</p>
       <h3>World wonders</h3>

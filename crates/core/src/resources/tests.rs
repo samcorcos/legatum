@@ -365,29 +365,6 @@ fn short_supply_idles_the_newest_users_until_it_returns() {
 }
 
 #[test]
-fn an_idle_forge_does_not_count_toward_a_building_objective() {
-    let (mut s, a, iron) = swiss_iron_game();
-    s.player_mut(P0).techs.insert(TechId::IronWorking);
-    s.cities.get_mut(&a).unwrap().population = 4;
-    give(&mut s, a, FORGE);
-    // Counting began for the era before the Forge was built.
-    s.player_mut(P0).eras.insert(1, Default::default());
-    let objective = crate::objectives::Objective::Buildings {
-        building: FORGE,
-        cities: 1,
-    };
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(objective.progress(&s, P0, 1), 1);
-    // Lose the deposit: the Forge stands but is idle, so it counts for nothing.
-    let mut lost = s.clone();
-    lost.map.get_mut(iron).unwrap().owner = None;
-    lost.map.get_mut(iron).unwrap().city = None;
-    let (lost, _) = resolve_turn(&lost, &BTreeMap::new());
-    assert_eq!(idle_tier(lost.player(P0), a, FORGE), Some(Resource::Iron));
-    assert_eq!(objective.progress(&lost, P0, 1), 0);
-}
-
-#[test]
 fn an_unsupplied_unit_fights_a_quarter_weaker() {
     let (mut s, _, iron) = iron_game();
     let pike = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));

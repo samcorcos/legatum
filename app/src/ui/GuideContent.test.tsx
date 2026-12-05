@@ -246,11 +246,40 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
 
 it('explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(victory).toContain('Breach asks you to take a city with Walls, or one whose Walls your team broke during this war');
-  expect(victory).toContain('Humble the mighty and Breach never count a capital or wonder city.');
+  expect(victory).toContain('Capture a city with Walls, or one whose Walls your team broke during this war');
+  expect(victory).toContain('Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city.');
   expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
   expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
   expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
+});
+
+it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, rising prices and public payments', () => {
+  const victory = renderToStaticMarkup(<GuideContent section="victory" />);
+  const doc = document.createElement('div');
+  doc.innerHTML = victory;
+  const text = (sel: string) => doc.querySelector(sel)?.textContent ?? '';
+  const page = doc.textContent ?? '';
+  expect(text('[data-testid="guide-age-cards"]')).toContain('One card per Age.');
+  expect(page).toContain('A card is a price. Pay it and you keep its VP for good.');
+  expect(page).toContain('Press Pay on the card in the Victory race.');
+  expect(page).toContain('You can pay one Age card per turn.');
+  expect(page).toContain('A card never expires, but you pay the price of the Age in which you pay it.');
+  expect(page).toContain('Every payment is public.');
+  expect(page).toContain('The cards of the Classical, Medieval, Renaissance and Industrial Ages are worth 1 VP.');
+  expect(page).toContain('The cards of the Machine, World War, Modern and Future Ages are worth 2 VP and cost more.');
+  expect(page).toContain('There are seven kinds of card. Five are paid:');
+  const kinds = [...doc.querySelectorAll('[data-testid="guide-age-kinds"] li b')].map(b => b.textContent);
+  expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);
+  for (const li of doc.querySelectorAll('[data-testid="guide-age-kinds"] li')) expect(li.textContent).toContain('The risk:');
+  expect(page).toContain('Breach. Capture a city with Walls');
+  expect(page).toContain('Humble the mighty. Capture a city from an empire ahead of you on VP');
+  expect(page).toContain('for 30 turns');
+  // The older rules are gone: no card is held, and the cut kinds are not taught.
+  const ages = page.slice(page.indexOf('One card per Age.'), page.indexOf('Original capitals'));
+  expect(ages.length).toBeGreaterThan(500);
+  for (const gone of ['Monument', 'Patrons', 'Prosperity', 'Frontier', 'Dominion', 'Veterans', 'hold the card', 'holding']) {
+    expect(ages).not.toContain(gone);
+  }
 });
 
 it('says barbarian guns fire over terrain once camps know Steel', () => {
