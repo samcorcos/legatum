@@ -498,9 +498,13 @@ describe('one decision at a time', () => {
     for (const why of [kill, hold]) expect(why).not.toMatch(/%|chance|odds/);
     view.units.pop();
     const city = view.cities.find((c) => c.owner === rival.id) ?? { ...view.cities[0], id: 9998, owner: rival.id, name: 'Nara' };
-    view.cities.push({ ...city, pos: to });
-    expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`${city.name} falls to this attack.`);
-    expect(advisorWhy(order, view, undefined, unit, stub(0))).toBe(`${city.name} holds against this attack.`);
+    view.cities.push({ ...city, pos: to, hp: 50 });
+    // A city's chance is to drop its health to 0, never a capture claim, for a charge or a shot alike.
+    expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`This attack drops ${city.name} to 0 health.`);
+    expect(advisorWhy(order, view, undefined, unit, stub(0))).toBe(`${city.name} keeps some health after this attack.`);
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This attack drops ${city.name} to 0 health.`);
+    for (const why of [advisorWhy(order, view, undefined, unit, stub(100)), advisorWhy(shot, view, undefined, unit, stub(100))]) expect(why).not.toMatch(/captur|falls/);
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {

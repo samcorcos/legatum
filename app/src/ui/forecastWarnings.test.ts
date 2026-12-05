@@ -312,17 +312,30 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const second = { ...attacker, id: attacker.id + 100 };
   const third = { ...attacker, id: attacker.id + 101 };
   view.units.push(second, third, { ...attacker, id: 999, owner: 1, pos: target });
+  // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 99).
   const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
-    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 21, expected_damage_to_defender: 30,
+    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
     attacker_hp: 100, defender_hp: 100, ranged: false };
   const orders: Order[] = [{ type: 'MoveUnit', unit: second.id, to: target }, { type: 'MoveUnit', unit: third.id, to: target }];
   const shared = forecastModel(f, false, view, attacker, target, orders);
-  expect(shared.counterText).toBe('2 others also attacking: you take −7 instead of −21.');
-  expect(shared.taken).toBe(7);
-  expect(shared.hpAfter).toBe(93);
+  expect(shared.counterText).toBe('2 others also attacking: the counterattack is split 3 ways, so you take at most −10 instead of −30.');
+  expect(shared.taken).toBe(10);
+  expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
   expect(alone.counterText).toBeNull();
-  expect(alone.taken).toBe(21);
+  expect(alone.taken).toBe(30);
+  // A wounded attacker: core splits the whole 30 reply, not the 20 that would finish it alone (−10 each, not −6).
+  const hurt = { ...f, attacker_hp: 20, expected_damage_to_attacker: 20, loss_chance: 100 };
+  const split = forecastModel(hurt, false, view, attacker, target, [orders[0]]);
+  expect(split.taken).toBe(15);
+  expect(split.hpAfter).toBe(5);
+  expect(split.loss).toBe(0);
+  expect(split.counterText).toBe('1 other also attacking: the counterattack is split 2 ways, so you take at most −15 instead of −20.');
+  // Rounding: an odd reply splits with integer division, and the strongest attacker also takes the remainder.
+  const reply = damage(21, 20, 100);
+  expect(reply % 2).toBe(1);
+  const odd = forecastModel({ ...f, defender_strength: { total: 21, parts: [] } }, false, view, attacker, target, [orders[0]]);
+  expect(odd.taken).toBe(Math.trunc(reply / 2) + 1);
 });
 
 it('the headline follows the whole fight at a city, never the walls alone (T187 Lugano)', () => {

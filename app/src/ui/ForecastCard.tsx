@@ -11,7 +11,7 @@ import { capitalMark } from '../capitalMark';
 import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { cityFireStatus } from '../format';
-import { CITY_HEAL, cityTileDefender, siegeTier, exactOdds, splitCounterattackLoss, outriderBlocks } from '../combat';
+import { CITY_HEAL, cityTileDefender, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
 import { attackAftermath } from '../aftermath';
 import { WALLS_STONE } from '../map/siegeMark';
 import { assaultSummary, attackerRisk, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
@@ -73,6 +73,8 @@ export function forecastHeadline(p: {
   youLose: number; theyLose: number; ranged: boolean;
   /** What the hit takes off a city's Walls (breakable Walls, rules 62): the Walls take it before the health. */
   wallsLose?: number;
+  /** A visible Air Defence meets an air strike: it does not land (core `forecast::AirDefenceForecast`). */
+  intercepted?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName);
   const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
@@ -93,7 +95,16 @@ export function forecastHeadline(p: {
         ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 99): each chance is 0 or 100, so the outcome is certain.
-  if (p.loss >= 100 && p.win < 100) {
+  if (p.intercepted) {
+    return p.loss >= 100
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence stops the strike: ${target} takes no damage.`, title: `Your ${p.unitLabel} will be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `Your ${p.unitLabel} loses ${p.youLose} health; ${target} takes no damage.`, title: 'Air Defence stops the strike' };
+  }
+  // Both die: a melee kill whose counterattack also destroys the attacker. Nothing advances.
+  if (p.win >= 100 && p.loss >= 100 && !p.cityName) {
+    return { kind: 'loss', tone: 'bad', tradeTone: 'even', detail: `Your ${p.unitLabel} destroys ${target}, and its counterattack destroys your ${p.unitLabel}.`, title: 'Both units will be destroyed' };
+  }
+  if (p.loss >= 100) {
     // The loss line gives only what the target takes: an HP left would read as surviving.
     // Never a green "you deal more damage" under a red headline: the unit is lost either way.
     const Target = `${target[0].toUpperCase()}${target.slice(1)}`;
@@ -127,29 +138,35 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     && o.unit !== unit.id && hexEq(o.to, target) && view.units.some((u) => u.id === o.unit && u.owner === unit.owner));
   const attackers = otherMelee.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
-  const sharedCounter = Math.trunc(fullCounter / attackers);
+  // Core splits the defender's whole reply, uncapped by health, aimed at the strongest attacker, which also takes the
+  // remainder (rules/battle.rs split_counterattacks). Against this unit the reply is at least as large, so this share is
+  // the most this unit can take: exact when it is the strongest attacker.
+  const reply = damage(f.defender_strength.total, f.attacker_strength.total, 100);
+  const sharedCounter = attackers === 1 ? fullCounter : fire ? Math.trunc(fullCounter / attackers) : Math.trunc(reply / attackers) + reply % attackers;
+  // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
+  const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
-  const win = city && assault
+  const win = intercept ? 0 : city && assault
     ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
     : fire?.win ?? f.win_chance;
   const winLabel = city && assault
     ? assault.can_capture ? 'capture the city' : assault.garrison ? 'destroy the garrison' : 'drop it to 0 health'
     : forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
-  const loss = attackers > 1 && !fire
-    ? splitCounterattackLoss(f.defender_strength.total, f.attacker_strength.total, f.attacker_hp, attackers)
+  const loss = intercept ? intercept.loss_chance : attackers > 1 && !fire
+    ? (sharedCounter >= f.attacker_hp ? 100 : 0)
     : fire?.loss ?? f.loss_chance;
-  const taken = (fire?.fire ?? 0) + sharedCounter;
-  const dealt = fire?.dealt ?? f.expected_damage_to_defender;
+  const taken = intercept ? intercept.expected_damage_to_attacker : (fire?.fire ?? 0) + sharedCounter;
+  const dealt = intercept ? 0 : fire?.dealt ?? f.expected_damage_to_defender;
   const verdict = win >= 80 ? 'Decisive' : win >= 40 ? 'Favorable' : loss >= 40 ? 'Costly' : dealt > taken ? 'Advantage' : 'Risky';
   const risk = fire
     ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
     : attackers > 1
-      ? loss > 0 ? `Your ${unitLabel} will be destroyed (counterattack split ${attackers} ways).` : null
+      ? loss > 0 ? `Your ${unitLabel} can be destroyed: the counterattack is split ${attackers} ways, up to −${sharedCounter} to it.` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
   const hpAfter = fire && attackers === 1 ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
-  const defAfter = assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - dealt);
+  const defAfter = intercept ? f.defender_hp : assault && city && !defUnit?.military ? assault.city_hp_after : Math.max(0, f.defender_hp - dealt);
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
   const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
   const wallsLoss = city && !(defUnit && defUnit.military)
@@ -159,7 +176,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const headline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose: f.attacker_hp - hpAfter, theyLose: f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss,
+    wallsLose: intercept ? 0 : wallsLoss, intercepted: !!intercept,
   });
   // Sparta kills heal (see `killHeals`); a melee winner advances onto the defender's tile, so what
   // waits there next turn is part of the headline (p881 horseman).
@@ -170,7 +187,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const unfortified = fortified > 0
     ? exactOdds(f.attacker_strength.total, f.defender_strength.total - fortified, Math.max(1, f.attacker_hp - (fire?.fire ?? 0)), f.defender_hp, false).win
     : null;
-  const aftermath = ranged ? null : attackAftermath(view, unit, target, f, hpAfter, heals, win > 0 || (unfortified ?? 0) > 0, unfortified);
+  // A unit its own fight destroys never advances, so it has no aftermath.
+  const aftermath = ranged || loss >= 100 ? null : attackAftermath(view, unit, target, f, hpAfter, heals, win > 0 || (unfortified ?? 0) > 0, unfortified);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   const lockWarning = city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
@@ -178,7 +196,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
-    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: you take −${sharedCounter} instead of −${fullCounter}.` : null,
+    counterText: otherMelee.length > 0 ? `${otherMelee.length} other${otherMelee.length === 1 ? '' : 's'} also attacking: the counterattack is split ${attackers} ways, so you take at most −${Math.min(sharedCounter, f.attacker_hp)} instead of −${fullCounter}.` : null,
     ownerName: ownerNameOf(view, defOwner),
     defMax, defAfter, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.

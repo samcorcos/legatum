@@ -16,8 +16,12 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   it('combat is exact (rules 99): the headline says what will happen', () => {
     expect(forecastHeadline({ ...base, win: 100 }).title).toBe('You will destroy the Spearman');
     expect(forecastHeadline({ ...base, loss: 100, youLose: 99, theyLose: 6 })).toMatchObject({ kind: 'loss', tone: 'bad', title: 'Your Spearman will be destroyed', detail: 'The Spearman loses only 6 health.' });
-    // Both destroyed: the kill leads.
-    expect(forecastHeadline({ ...base, win: 100, loss: 100 }).title).toBe('You will destroy the Spearman');
+    // Both destroyed: said plainly, and nothing advances.
+    expect(forecastHeadline({ ...base, win: 100, loss: 100 })).toMatchObject({ kind: 'loss', tone: 'bad', title: 'Both units will be destroyed',
+      detail: 'Your Spearman destroys the Spearman, and its counterattack destroys your Spearman.' });
+    // A visible Air Defence stops an air strike: nothing lands.
+    expect(forecastHeadline({ ...base, win: 100, youLose: 12, theyLose: 0, intercepted: true })).toMatchObject({ kind: 'survive', title: 'Air Defence stops the strike',
+      detail: 'Your Spearman loses 12 health; the Spearman takes no damage.' });
   });
 
   it('names the city when the attack is on one, and a shot that takes no damage says so', () => {

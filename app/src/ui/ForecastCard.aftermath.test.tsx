@@ -73,6 +73,30 @@ describe('forecastModel', () => {
     expect(m.fortify!.win).toBe(loose.win);
   });
 
+  it('a charge that kills and is killed says both die, with no advance and no aftermath (desktop and compact)', async () => {
+    const { v, horse, archer, target } = await scene();
+    const f = { ...charge(horse, archer), win_chance: 100, loss_chance: 100 };
+    const m = forecastModel(f, false, v, horse, target, []);
+    expect(m.headline).toMatchObject({ kind: 'loss', title: 'Both units will be destroyed' });
+    expect(m.aftermath).toBeNull();
+    render(<ForecastSummary forecast={f} ranged={false} view={v} unit={horse} target={target} />);
+    expect(container.textContent).toContain('Both units will be destroyed');
+    expect(container.textContent).toContain('lost');
+    expect(container.querySelector('[data-testid="forecast-aftermath"]')).toBeNull();
+  });
+
+  it('an air strike met by a visible Air Defence promises no damage to the city', async () => {
+    const { v, horse, target } = await scene();
+    const city = addCity(v, 2, 'Nara', target);
+    const f: BattleForecast = { ...charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r))), ranged: true, win_chance: 100, expected_damage_to_defender: 40,
+      air_defence: { interceptor_strength: 40, striker_strength: 30, expected_damage_to_attacker: 18, loss_chance: 0 } };
+    const m = forecastModel(f, true, v, horse, city.pos, []);
+    expect(m.win).toBe(0);
+    expect(m.dealt).toBe(0);
+    expect(m.taken).toBe(18);
+    expect(m.headline).toMatchObject({ title: 'Air Defence stops the strike', detail: 'Your Horseman loses 18 health; Nara takes no damage.' });
+  });
+
   it('has neither for a ranged shot or an unfortified defender', async () => {
     const { v, horse, archer, target } = await scene();
     archer.fortify = 0;
