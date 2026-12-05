@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from './client';
 import { coopVsAiSetup, teamTarget } from './gameSetup';
-import { applyPreset, buildSetup, newLobby, removeSlot, setDifficulty, setSlot } from './lobby';
+import { addSlot, buildSetup, newLobby, removeSlot, setDifficulty, setSlot } from './lobby';
 import { FixtureClient } from './test/fixtureEngine';
 import { saveFile, stepReport, toggleLastTurnReport, useGame, viewedReport } from './store';
 import { contextFromViews, filterLines } from './format';
@@ -219,8 +219,10 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
   });
 
   it.skipIf(!available)('plays a lobby game: small map, teams with an AI ally, easy and hard AIs', async () => {
-    let l = applyPreset(newLobby('solo', '31337'), 'teams');
+    // Five seats, you allied with seat 4: teams 0, 1, 2, 3, 0.
+    let l = addSlot(addSlot(newLobby('solo', '31337')));
     for (const i of [7, 6, 5]) l = removeSlot(l, i);
+    for (let i = 0; i < 5; i++) l = setSlot(l, i, { team: i % 4 });
     l = setSlot(setDifficulty({ ...l, mapSize: 'Small' }, 'Hard'), 2, { difficulty: 'Easy' });
     await useGame.getState().startGame(buildSetup(l));
     const v = useGame.getState().views![0];
