@@ -102,9 +102,9 @@ export function rivalLine(view: PlayerView, r: RivalWin): string {
   return r.left > 0 ? `${name} are ${r.left} VP from winning.` : `${name} have ${r.vp} VP and are holding it.`;
 }
 
-/** "At war with them: you, the Celts." (null when nobody is). */
+/** "At War with them: you, the Celts." (null when nobody is). */
 export function atWarLine(view: PlayerView, r: RivalWin): string | null {
-  return r.atWar.length ? `At war with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
+  return r.atWar.length ? `At War with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
 }
 
 /** The coalition against `team` (core `DiplomacyView::pact`, rules 97), or null when there is none to show. */
@@ -151,7 +151,10 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
 export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly TeamId[], orders: readonly Order[]): string {
   if (!allies.length) return `Declare War on ${headNameIfMet(view, team)}`;
   if (pledgesWithWar(view, team, allies, orders)) return 'Join the coalition';
-  return allies.length > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
+  // A member of a launched coalition still to declare does so next turn anyway: the button only brings that forward.
+  const pact = view.diplomacy?.pact;
+  const now = pact && pact.target === team && pact.launched !== undefined && splitAtWar(view, pact)[1].includes(view.team) ? ' now' : '';
+  return allies.length > 1 ? `Declare War${now} and offer Alliances` : `Declare War${now} and offer an Alliance`;
 }
 
 /**
@@ -177,12 +180,23 @@ export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: st
     const list = (ts: TeamId[]) => ts.map((t) => headNameIfMet(view, t)).join(', ');
     return fighting.length
       ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Declaring War next turn: ${list(joining)}.` : null }
-      : { head: `Coalition against you: ${names}.`, detail: `Declaring War next turn: ${list(joining)}.` };
+      : { head: `The coalition declares War on you next turn: ${list(joining)}.`, detail: null };
   }
   return {
     head: `Coalition against you: ${names}.`,
     detail: `Their army points near you: ${pactFigure(pact)}.${pact.members.length < 2 ? ' Army points only count with two members.' : ''}`,
   };
+}
+
+/**
+ * For the Declare War plate: declaring War on a member of the coalition against you launches it (rules 97), so every
+ * other member declares War on you in the same turn. Null when `team` is not a member or the coalition has launched.
+ */
+export function pactLaunchLine(view: PlayerView, team: TeamId): string | null {
+  const pact = view.diplomacy?.pact;
+  if (!pact || pact.target !== view.team || pact.launched !== undefined || !pact.members.includes(team)) return null;
+  const others = pact.members.filter((t) => t !== team);
+  return others.length ? `The whole coalition declares War on you with them: ${others.map((t) => headNameIfMet(view, t)).join(', ')}.` : null;
 }
 
 /** When the coalition against you declares War, for the tooltip on its figure. */

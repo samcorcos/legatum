@@ -156,7 +156,7 @@ export function AlarmScreen() {
   if (!up || !view) return null;
   // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const top = alarms[0];
-  const lead = [top];
+  const lead = [top, ...(top.coalition ?? [])];
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
@@ -164,7 +164,7 @@ export function AlarmScreen() {
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
   const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
-  const leadTeams = [top.team];
+  const leadTeams = lead.map((a) => a.team);
   const members = leadTeams.flatMap((t) => empireMembers(view, t));
   const crest = phone ? (members.length > 2 ? 64 : members.length > 1 ? 84 : 108) : members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
   const portraits = members.length <= 2;

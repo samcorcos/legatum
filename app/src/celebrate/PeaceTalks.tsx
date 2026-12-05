@@ -1,4 +1,4 @@
-import { pledgesWithWar } from '../rivalWin';
+import { pactLaunchLine, pledgesWithWar } from '../rivalWin';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet } from '../empires';
@@ -207,6 +207,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
+    ...[pactLaunchLine(view, team)].filter((l): l is string => !!l),
   ] : [];
   const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy])]);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
