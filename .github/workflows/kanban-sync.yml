@@ -1,0 +1,49 @@
+name: Kanban sync
+
+# Run only trusted default-branch code with PROJECT_TOKEN. PR head code is never
+# checked out or executed; only node_id, state, draft, and label names are read
+# from GITHUB_EVENT_PATH by tools/gates/kanban_sync.py.
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened]
+  pull_request_target:
+    types:
+      [
+        opened,
+        labeled,
+        unlabeled,
+        closed,
+        reopened,
+        ready_for_review,
+        converted_to_draft,
+      ]
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: Configure columns and sync all open issues & PRs
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kanban-sync-${{ github.event.pull_request.number || github.event.issue.number || 'backfill' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Sync GitHub Project #2 Kanban board
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          INPUT_BACKFILL: ${{ inputs.backfill }}
+        run: python3 tools/gates/kanban_sync.py

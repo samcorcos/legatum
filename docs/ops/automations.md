@@ -25,6 +25,6 @@ Protocol: [docs/ops/multi-agent.md](multi-agent.md). Generic onboarding defaults
 
 GitHub-hosted workflows and dependency updates live directly in their config files (do not duplicate their schedules here):
 
-- [`.github/workflows/`](../../.github/workflows/) — CI (`ci.yml` / `ci-ok`), peer-review gate (`peer-review.yml`), fork CI handoff (`fork-ci-handoff.yml`), web deploy (`deploy-web.yml`), nightly E2E (`e2e-nightly.yml`), temporary moderation (`moderate.yml`), and Cloudflare Workers (`games.yml`, `relay.yml`).
+- [`.github/workflows/`](../../.github/workflows/) — CI (`ci.yml` / `ci-ok`), peer-review gate (`peer-review.yml`), fork CI handoff (`fork-ci-handoff.yml`), Kanban board sync (`kanban-sync.yml`, needs the `PROJECT_TOKEN` secret; manual backfill via Run workflow), web deploy (`deploy-web.yml`), nightly E2E (`e2e-nightly.yml`), temporary moderation (`moderate.yml`), and Cloudflare Workers (`games.yml`, `relay.yml`).
 - [`.github/dependabot.yml`](../../.github/dependabot.yml) — scheduled dependency update PRs.
 - [GitHub Actions tab](https://github.com/samcorcos/legatum/actions) — inspect live runs or disable workflows.
