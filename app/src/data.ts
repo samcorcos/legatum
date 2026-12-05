@@ -749,17 +749,11 @@ export const projectPercent = (faction: Faction | undefined, project: 'Gold' | '
       : project === 'Gold' ? PROJECT_GOLD_PERCENT : PROJECT_SCIENCE_PERCENT;
 /** Food for the first growth (population 1 to 2) (core `FIRST_GROWTH`). */
 export const FIRST_GROWTH = RULES.firstGrowth;
-/** The game's expected length in turns: the horizon forecasts and the AI pace against (core `data::EXPECTED_GAME_TURNS`). */
-export const EXPECTED_GAME_TURNS = 300;
-/** The first third of it: the Spartan peace grace lasts this long (core `data::FIRST_THIRD_TURNS`). */
-export const FIRST_THIRD_TURNS = EXPECTED_GAME_TURNS / 3;
 /** Food a later growth costs: `GROWTH_BASE` plus `GROWTH_PER_POP` for every population above 1 (core `data::GROWTH_BASE`, `GROWTH_PER_POP`). */
 export const GROWTH_BASE: number = RULES.growthBase;
 export const GROWTH_PER_POP: number = RULES.growthPerPop;
 /** Each Settler an empire has trained makes the next one cost this much more (core `data::SETTLER_COST_STEP`). */
 export const SETTLER_COST_STEP: number = RULES.settlerCostStep;
-/** Core `data::FIRST_SETTLER_PERCENT`: an empire's first Settler costs this share of its price. */
-export const FIRST_SETTLER_PERCENT = RULES.firstSettlerPercent;
 
 /** Core `data::faction_unavailable_reason`: why `availableToFaction` rejects `item` (validation
  *  errors and greyed-out text). Such items are left out of production choices. */
@@ -1148,9 +1142,6 @@ export const INDIA_CAPITAL_RADIUS = RULES.indiaCapitalRadius;
 export const INDIA_NETWORK_RADIUS = RULES.indiaNetworkRadius;
 export const INDIA_NETWORK_PERCENT_PER_CITY = RULES.indiaNetworkPercentPerCity;
 export const INDIA_YIELD_PERCENT_PER_HEX = RULES.indiaYieldPercentPerHex;
-export const SWISS_INTEREST_THRESHOLD = RULES.swissInterestThreshold;
-/** Population that earns a Swiss city +1 Gold a turn (core `data::SWISS_TOLL_POPULATION`). */
-export const SWISS_TOLL_POPULATION = RULES.swissTollPopulation;
 /** Every empire's starting treasury (core `data::START_GOLD`). */
 export const START_GOLD = RULES.startGold;
 /** City upkeep: an empire's first this many cities are free (core `data::CITY_UPKEEP_FREE`). */
