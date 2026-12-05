@@ -166,7 +166,7 @@ impl Planner<'_> {
             return false;
         }
         v.players.iter().any(|p| {
-            p.alive && !v.same_team(v.me, p.id) && self.early_conqueror(p.faction) && {
+            p.alive && !v.same_team(v.me, p.id) && crate::opponents::rush_capable(p.faction) && {
                 let known: Vec<_> = v.cities.iter().filter(|c| c.owner == p.id).collect();
                 let capital = self.ctx.capital().is_some_and(|cap| cap.pos == pos);
                 // Gene `rush_prior_turn`: through the rush window the capital is guarded in a
@@ -184,14 +184,6 @@ impl Planner<'_> {
                 }
             }
         })
-    }
-
-    /// A rival whose public rules push it to conquer early: rush-capable units, or with gene
-    /// `rush_prior_rome` Rome, which founds cities only with veterans and so must fight early
-    /// (Rome took 28 of 92 early eliminations in 800 games).
-    pub(crate) fn early_conqueror(&self, faction: Faction) -> bool {
-        crate::opponents::rush_capable(faction)
-            || self.decisions.rush_prior_rome > 0 && faction == Faction::Rome
     }
 
     pub(crate) fn prepare_border_defense(&mut self) -> bool {

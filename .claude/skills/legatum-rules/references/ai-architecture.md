@@ -209,11 +209,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
   (`civilians.rs::post_sentry`; not while the empire has under four cities and knows no good site, see "Explore before sentry"); and a rush-capable rival with a city within 12 hexes (or not yet
   placed, for the capital: in lobbies of four or fewer, and in any lobby before turn `rush_prior_turn`, 45)
   counts as a border threat (`adaptation.rs::rush_walls_threat`), bringing the Walls tech, a shooter
-  and Walls first. With `rush_prior_rome` (1) Rome counts as a rush-capable rival for this read
-  (`adaptation.rs::early_conqueror`): only its veterans found its cities, so it fights early.
-  Measured 2026-12-05 (one seat vs five Hard, 1,200 paired games): VP share +0.9 ± 0.3 points, seats
-  eliminated before turn 50 123 to 75, cities on turn 100 4.29 to 4.50; replays of 32 recorded human
-  early conquests on their own maps (`tools/ai-quality/rush_replays.py`) succeed on time 61% to 46%.
+  and Walls first. Measured 2026-12-05 (one seat vs five Hard, 4,000 paired held-out games): VP share
+  +0.45 ± 0.17 points, wins flat, seats eliminated before turn 50 381 to 241, cities on turn 100 4.23
+  to 4.37; replays of 32 recorded human early conquests on their own maps
+  (`tools/ai-quality/rush_replays.py`) succeed on time 61% to 48%.
   Rushes that land on turns 16 to 23 still win: Walls cannot be finished that early, and an extra
   early defender (an `early_army` floor only near a known rusher) saved none of them and cost cities.
   **Research items and the Sparta drill (2026-10-07, Hard genes):** `sentry` 2 posts one Scout per
