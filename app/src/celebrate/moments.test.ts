@@ -631,7 +631,7 @@ describe('a lost same-turn tile purchase', () => {
     const lost: Event = { type: 'TileBuyLost', city: city.id, owner: 0, tile: { q: 3, r: 3 }, winner: 1, winner_city: 99, rule: 'Closer' };
     const [card] = map([lost]);
     expect(card).toMatchObject({ tier: 'notable', loss: true, at: { q: 3, r: 3 }, title: `${city.name} did not get the tile`,
-      effect: `${empireOfPlayer(view, 1)} bought it the same turn, and its city is closer. You keep your Gold. You can buy another tile next turn.`, details: [] });
+      effect: `${empireOfPlayer(view, 1)} bought it the same turn, and its city is closer. You keep your Gold and can buy another tile next turn.`, details: [] });
     expect(map([{ ...lost, owner: 1, winner: 0 }])).toEqual([]);
   });
 });

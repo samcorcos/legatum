@@ -175,7 +175,7 @@ export function tileBuyLostReason(winner: string, rule: TileContestRule): string
 }
 
 /** What a failed tile purchase leaves you to do. */
-export const TILE_BUY_LOST_NEXT = 'You keep your Gold. You can buy another tile next turn.';
+export const TILE_BUY_LOST_NEXT = 'You keep your Gold and can buy another tile next turn.';
 
 export function ruinText(reward: RuinReward, cityName: (id: number) => string, faction?: Faction): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
   const text: ReturnType<typeof ruinText> = (() => { switch (reward.kind) {

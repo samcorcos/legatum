@@ -190,7 +190,7 @@ describe('Alliance reports', () => {
     const lost: Event = { type: 'TileBuyLost', city: 1, owner: 0, tile: { q: 3, r: 2 }, winner: 2, winner_city: 9, rule: 'Closer' };
     expect(formatEvent(lost, allianceCtx)).toMatchObject({
       text: 'Your tile purchase near Tithe Station failed: Hollow Crown bought it the same turn, and its city is closer.',
-      category: 'economy', tone: 'bad', weight: 2, at: { q: 3, r: 2 }, details: ['You keep your Gold. You can buy another tile next turn.'],
+      category: 'economy', tone: 'bad', weight: 2, at: { q: 3, r: 2 }, details: ['You keep your Gold and can buy another tile next turn.'],
     });
     expect(formatEvent({ ...lost, rule: 'Larger' }, allianceCtx).text).toMatch(/and its city is just as close but larger\.$/);
     expect(formatEvent({ ...lost, rule: 'Older' }, allianceCtx).text).toMatch(/and its city is just as close and as large, but older\.$/);
