@@ -86,6 +86,76 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
   return Math.min(lift, hexPx * 0.8);
 }
 
+/** Zoomed-in city banner opacity when a unit on another tile overlaps behind it. */
+export const BANNER_OVERLAP_ALPHA = 0.42;
+/** Stronger fade when the player hovers or selects a unit behind the banner. */
+export const BANNER_FOCUS_ALPHA = 0.18;
+/** Minimum opacity kept on a city's siege/health bar so its readout stays legible even while focused. */
+export const BANNER_HEALTH_MIN_ALPHA = 0.78;
+
+export interface DrawnUnitBox { id: number; pos: Hex; rect: Rect }
+
+/**
+ * Screen footprint of a zoomed-in unit including its owner roundel, painted miniature drop,
+ * era plaque, and wounded health bar (mirrors `drawUnit` geometry).
+ */
+export function unitOverlapRect(
+  x: number,
+  y: number,
+  w: number,
+  hasMiniature: boolean,
+  military: boolean,
+  wounded: boolean,
+): Rect {
+  const left = Math.min(x - w, x - w * 0.9 - 10);
+  const top = Math.min(y - w * 1.15, y - w * 0.85 - 10);
+  const right = x + w * 1.35;
+  let bottom = y + w * 1.3;
+  if (hasMiniature) {
+    let drop = w * 0.8;
+    if (military) {
+      const g = miniatureGeometry(w);
+      const py = y + g.baseDy + g.baseRy * 0.55;
+      drop = Math.max(drop, py + plaqueHeight(w) / 2 + 1.5 - (y + w * 1.04 + 3));
+    }
+    bottom = Math.max(bottom, y + w * 1.04 + 3 + drop + (wounded ? 8 : 2));
+  } else if (wounded) {
+    bottom = Math.max(bottom, y + w * 1.04 + 11);
+  }
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+/**
+ * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
+ * A unit on the city's own tile sits below the banner and does not fade it; hovering or
+ * selecting an overlapped unit fades the banner further so the unit reads clearly.
+ */
+export function bannerUnitOverlapAlpha(
+  cover: Rect,
+  cityPos: Hex,
+  citySelected: boolean,
+  units: readonly DrawnUnitBox[],
+  hover: Hex | null,
+  selectedUnit: number | null,
+): number {
+  let overlapped = false;
+  let focused = false;
+  for (const u of units) {
+    if (u.pos.q === cityPos.q && u.pos.r === cityPos.r) continue;
+    const r = u.rect;
+    if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
+    overlapped = true;
+    if (u.id === selectedUnit || (hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
+      focused = true;
+      break;
+    }
+  }
+  if (!overlapped) return 1;
+  if (focused) return BANNER_FOCUS_ALPHA;
+  if (citySelected) return 1;
+  return BANNER_OVERLAP_ALPHA;
+}
+
 export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, owner: number): boolean {
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
@@ -1078,6 +1148,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const tw = far ? PIP_HALF : tokenHalf(hexPx);
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
+  const drawnUnits: DrawnUnitBox[] = [];
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   let order: UnitView[];
@@ -1154,6 +1225,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
+    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
+    drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
@@ -1199,23 +1272,37 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
-      const drawAlpha = alpha * (motion?.alpha ?? 1);
+      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit);
+      const baseAlpha = alpha * (motion?.alpha ?? 1);
+      const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
-      if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
+      const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
+      ctx.save();
+      if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
       if (level) {
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
+        ctx.globalAlpha = healthAlpha;
         drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls);
-        if (meters.length) drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
+        if (meters.length) {
+          ctx.globalAlpha = drawAlpha;
+          drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
+        }
+        ctx.globalAlpha = healthAlpha;
         drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
         ambient.push(siegeRingBox(cover));
+        ctx.globalAlpha = healthAlpha;
         drawSiegeBadge(ctx, cover.x + cover.w, cover.y, 11, dpr);
       } else {
         const bar = cityBar(c);
         const hurt = c.visible && bar.value < bar.max;
-        if (meters.length) drawBannerMeters(ctx, look, meters, x, r.y + r.h + (hurt ? 6 : 1), dpr);
+        if (meters.length) {
+          ctx.globalAlpha = drawAlpha;
+          drawBannerMeters(ctx, look, meters, x, r.y + r.h + (hurt ? 6 : 1), dpr);
+        }
         if (hurt) {
+          ctx.globalAlpha = healthAlpha;
           const f = Math.max(0, bar.value / bar.max);
           const bw = Math.min(r.w - 16, 72), bx = x - bw / 2, by = r.y + r.h + 1;
           // A Walls bar sits on a dark track with a small tower at its left end, so a rival's stone fill never reads as empty (UI review, PR 212).
@@ -1229,7 +1316,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           }
         }
       }
-      if (motion && motion.sx !== 1) ctx.restore();
+      ctx.restore();
     }
   }
   for (const m of lockMarks) drawLockMark(ctx, look, m.x, m.y, m.w);
