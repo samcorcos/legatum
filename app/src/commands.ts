@@ -11,7 +11,7 @@ import { previewPath } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { empireTitle } from './empires';
+import { empireTitle, headNameIfMet } from './empires';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
@@ -77,7 +77,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
   const offers = allies.flatMap((t) => view.diplomacy.actions.filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason).slice(0, 1));
   // G17: the decision is confirmed over the map, with Undo.
   answerDecision(attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
-    : offers.length ? `War declared on ${name}; Alliance offered to ${offers.map((a) => empireTitle(view, (a.order as { to: TeamId }).to)).join(', ')}`
+    : offers.length ? `War declared on ${name}. Alliance offered to ${offers.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.`
     : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
   (orders) => {
     const declared = offers.reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));

@@ -61,6 +61,11 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
   return lead > 0 ? { team: scaled[0].team, lead } : null;
 }
 
+/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm. */
+export function allianceCost(action: DiplomaticAction): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? `${action.upkeep} Gold a turn` : ''].filter(Boolean).join(' and ');
+}
+
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
 export interface CoalitionTarget extends RivalWin { lead: number }
 

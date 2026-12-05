@@ -52,7 +52,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const { leader, enemy } = await stage(page);
     const strip = page.getByTestId('coalition-strip');
     await expect(strip).toContainText('lead the race by 3 VP.');
-    await expect(strip).toContainText('At war with them:');
+    await expect(strip).toContainText('already at war with them.');
     // The strip sits right under the leader's row.
     await expect(page.locator(`.rivals [data-rival-team="${leader}"] + [data-testid="coalition-strip"]`)).toHaveCount(1);
     const join = strip.getByTestId('join-coalition');
@@ -61,12 +61,17 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-01-strip.png` });
     await join.click();
     const plate = page.locator('.pt-war-box');
-    await expect(plate).toContainText('You also offer an Alliance to');
+    await expect(plate.getByTestId('war-alliance-offer')).toContainText(/^You also offer .+ an Alliance/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-02-confirm.png` });
     await page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ }).click();
     const queued = await orders(page);
     expect(queued.some((o) => o.type === 'DeclareWar' && o.against === leader)).toBe(true);
     expect(queued.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === enemy)).toBe(true);
+    // Joined: the button gives way to the queued orders, each with its own Cancel, and the ally's row says so too.
+    await expect(strip.getByTestId('join-coalition')).toHaveCount(0);
+    await expect(strip.getByTestId('coalition-queued-war')).toBeVisible();
+    await expect(strip.getByTestId('coalition-queued-alliance')).toBeVisible();
+    await expect(page.locator(`.rivals [data-rival-team="${enemy}"]`)).toContainText('Alliance offered');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-03-queued.png` });
   });
 }

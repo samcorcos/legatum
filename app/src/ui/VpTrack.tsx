@@ -47,6 +47,10 @@ export function VpTrack() {
     if (declaredOn(row.team)) return { kind: 'war', declared: true, text: 'War declared', title: 'Your declaration of War, which takes effect when the turn ends' };
     const relation = relationWith(view, row.team);
     const state = relation?.state ?? 'War';
+    // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
+    if (state === 'Peace' && (orders[seat] ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
+      return { kind: 'peace', text: 'Peace · Alliance offered', title: 'Your Alliance offer, which they answer next turn' };
+    }
     const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);
     const guarantee = !relation?.security && (relation?.guarantee_until ?? 0) > view.turn ? ` ≤${relation!.guarantee_until - 1}` : '';
     return {

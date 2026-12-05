@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
-import { empireMembers, empireTitle } from '../empires';
+import { empireMembers, empireTitle, headNameIfMet } from '../empires';
+import { allianceCost } from '../rivalWin';
 import { useGame } from '../store';
 import { pendingDecisions } from '../turnFlow';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
@@ -172,13 +173,11 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   </Plate>;
 }
 
-/** "You also offer an Alliance to India (costs 60 Gold now, 2 Gold a turn upkeep)." One line per ally offered with the declaration. */
-function allianceOfferLines(view: PlayerView, allies: TeamId[]): string[] {
+/** "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration. */
+function allianceOfferLines(view: PlayerView, allies: TeamId[]): { text: string; cost: string }[] {
   return allies.flatMap((t) => {
     const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
-    if (!a) return [];
-    const cost = [a.cost > 0 ? `${a.cost} Gold now` : '', (a.upkeep ?? 0) > 0 ? `${a.upkeep} Gold a turn upkeep` : ''].filter(Boolean).join(', ');
-    return [`You also offer an Alliance to ${empireTitle(view, t)}${cost ? ` (costs ${cost})` : ''}.`];
+    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a) }] : [];
   });
 }
 
@@ -203,10 +202,9 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
-    ...(action.cost === 0 ? ['Costs no Gold.'] : []),
+    ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
-    ...allianceOfferLines(view, allies),
   ] : [];
   const armies = armyLine(view, team, [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy])]);
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
@@ -215,6 +213,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       <h1>Declare War on {empireTitle(view, team)}?</h1>
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
+        {action && !action.blocked_reason && allianceOfferLines(view, allies).map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
         {armies && <p className="pt-army">{armies}</p>}
       </section>
       {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}

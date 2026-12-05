@@ -41,6 +41,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - Fix weak AI play in the AI, not by bending rules (user, 2026-10-07; again for Rome, 2026-11-21).
 - Information has strategic value: the AI is paranoid and values map visibility (user, 2026-10-24).
 - Coalitions must be real (commit, strike together) and come from hidden wariness, not a visible meter; stop-the-leader is instinct (user, 2026-10-17, 2026-11-08, 2026-10-24).
+- The race panel offers **Join the coalition** against a rival that leads the next team by 3 VP or is near winning (2026-12-04): only a War declaration plus Alliance offers, with no meter, no new rule and no AI change. Players rarely ally against a runaway themselves; 3 VP is where a lead starts to decide the game (418 web games).
 - Army size follows intent, no middle ground (user, 2026-10-30).
 - His games always train the AI (user, 2026-11-07, correcting an invented rule). No expensive cloud training batches (user, 2026-11-07).
 - Measure how Hard feels against a human (the designer-seat score), not only AI against AI.
