@@ -125,7 +125,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <ul>
         <li><b>Stop raids:</b> kill the scout before it gets home. A scout that saw a city and reaches its camp sends three raiders at that city.</li>
         <li><b>Raiders want Gold.</b> They capture Settlers, attack units in the open, and pillage your improvements. Each pillage carries Gold back to their camp.</li>
-        <li><b>Raiders attack cities without Walls, or at 0 health.</b> A city they break into is burned. A capital is looted instead: you lose up to <Amount n={RULES.barbarians.lootGoldPerPop} unit="Gold" /> for each population, it loses 1 population (never below 1), and barbarians leave it alone for {RULES.barbarians.lootRespite} turns. Walls keep raiders out of range; they pillage what they can reach instead.</li>
+        <li><b>Raiders attack cities without Walls.</b> A city they break into is burned. A capital is looted instead: you lose up to <Amount n={RULES.barbarians.lootGoldPerPop} unit="Gold" /> per population and 1 population. Barbarians then leave it alone for {RULES.barbarians.lootRespite} turns. Raiders keep away from walled cities and pillage what they can reach.</li>
         <li><b>Camps spend Gold on more raiders,</b> up to {RULES.barbarians.armyCap} at once.</li>
         <li><b>Wounded barbarians retreat</b> to their camp when below {RULES.barbarians.retreatHp} health. They heal only beside their camp, or by pillaging a Farm or Pasture.</li>
         <li><b>Clear a camp:</b> beat the guard, then move any military unit onto the camp for <Amount n={RULES.campClearGold} unit="Gold" />. Settlers held there are freed. Borders that grow over a camp disperse it with no reward.</li>

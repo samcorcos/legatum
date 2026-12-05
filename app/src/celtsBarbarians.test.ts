@@ -50,7 +50,7 @@ describe('alarms and danger marks', () => {
     Object.assign(city, { hp: 0, is_capital: false, original_capital: false });
     addUnit(v, 0, 'Spearman', HOME);
     const [alarm] = citiesUnderAttack(v, null);
-    expect(alarm.forecast.detail).toMatch(/must fall before barbarians destroy it\./);
+    expect(alarm.forecast.detail).toMatch(/must fall before barbarians burn it\./);
   });
 
   it.each(CELTS)('%s: a barbarian only counts in the enemy reach for non-Celts', async (faction, counts) => {

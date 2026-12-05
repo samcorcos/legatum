@@ -229,7 +229,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     : `${city.name} loses about ${first} health a turn to ${force}. ${city.name} doesn't heal while enemies stand next to it`;
   // Barbarians never keep a city: they burn it, or loot a capital (`rules::barbarians::burns`).
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
-  const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians destroy it') : 'it is taken';
+  const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
   const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
   const wallsNote = standing ? ' Walls never heal.' : '';
   const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
