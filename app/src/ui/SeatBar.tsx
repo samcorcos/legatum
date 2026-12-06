@@ -8,7 +8,7 @@ import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { readySelected } from '../commands';
 import { feel } from '../feel';
-import { canResolveToEnd, isEliminated, observerController, pendingAlarms, useGame, type Seat } from '../store';
+import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, seatSpectator, useGame, type Seat } from '../store';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName } from '../diplomacy';
@@ -82,6 +82,12 @@ export function requestReady(seat: Seat) {
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  // Eliminated spectators submit no orders and must never be blocked by a viewed living empire's pending decisions.
+  if (isSeatEliminated(view, spec)) {
+    if (canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) commitReady(seat);
+    return;
+  }
   // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
   // longer holds the turn, so it can end without them).
   if (!s.ready[seat] && (pendingDecisions(view, s.orders[seat], s.errors[seat], s).length || awayPlayers(s).length)) {
@@ -106,7 +112,8 @@ function commitReady(seat: Seat) {
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
-  if (isEliminated(view) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null)) {
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
     return;
   }
   if (s.client?.kind === 'remote') {
@@ -119,6 +126,7 @@ function commitReady(seat: Seat) {
 export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDetails?: boolean; onOpenDetails?: () => void; race?: ReactNode }) {
   const views = useGame((s) => s.views);
   const observerActive = useGame((s) => s.observer.active);
+  const spectator = useGame((s) => s.spectator);
   const humans = useGame((s) => s.humans);
   const seat = useGame((s) => s.seat);
   const ready = useGame((s) => s.ready);
@@ -174,12 +182,12 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     );
   }
   const view = views[seat];
-  const eliminated = isEliminated(view);
-  const observerCanAdvance = canResolveToEnd(view, remote ? net : null);
-  const controller = remote && net && canResolveToEnd(view) ? observerController(net) : null;
+  const eliminated = isSeatEliminated(view, spectator);
+  const observerCanAdvance = canResolveToEnd(view, remote ? net : null, spectator);
+  const controller = remote && net && canResolveToEnd(view, null, spectator) ? observerController(net) : null;
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
-  const automated = automatedUnits(view, orders[seat]).filter((u) => !orders[seat].some((o) => orderUnit(o) === u.id));
-  const decisions = pendingDecisions(view, orders[seat], errors[seat], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  const automated = eliminated ? [] : automatedUnits(view, orders[seat]).filter((u) => !orders[seat].some((o) => orderUnit(o) === u.id));
+  const decisions = eliminated ? [] : pendingDecisions(view, orders[seat], errors[seat], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
@@ -261,8 +269,17 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
 
   // Beside the race, a This Turn with nothing in it (no report link, order, seat or review) is only a heading over
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
-  const quiet = !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && orders[seat].length + automated.length === 0;
-  const details = <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
+  const quiet = eliminated
+    ? !remote && !report && !phoneDetails
+    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && orders[seat].length + automated.length === 0;
+  const details = eliminated ? (
+    <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
+      <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
+      <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
+        {remote && net && <OnlineSeats />}
+      </div>
+    </div>
+  ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
       <PanelHead title="This Turn" sub={report ? <LastTurnButton /> : race ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
@@ -315,6 +332,16 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
   // until the selection or the inbox is closed.
   const stepBack = returnOwned || diplomacyOpen || (!!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
     .some((x) => x.id === selection.id && x.owner === view.me));
+  if (phone && eliminated) return <div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
+    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>
+    {observerCanAdvance ? (
+      <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || ready[seat] || resolvingToEnd}>
+        {ready[seat] ? 'Waiting…' : 'End turn'}
+      </button>
+    ) : (
+      <button className="btn" disabled>{cta.label}</button>
+    )}
+  </div>;
   if (phone) return <div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length}>
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This Turn"}</button>
     {/* While a decision is pending, Next names it, is the primary call to action, and goes where its
@@ -340,7 +367,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection));
   return (
     <div className="panel seatbar" data-overlay-slot="turn-dock">
-      <div ref={sidebarScroll} className="sidebar-scroll" tabIndex={0} aria-label="Race and turn details">{race && <SidebarFactionGoal view={view} />}{race}{details}
+      <div ref={sidebarScroll} className="sidebar-scroll" tabIndex={0} aria-label="Race and turn details">{!eliminated && race && <SidebarFactionGoal view={view} />}{race}{details}
         {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
       </div>
       <EndTurnConfirmation onConfirm={confirmEndTurn} />
@@ -362,12 +389,14 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
           Ready anyway {!touch && <Kbd>Shift+Return</Kbd>}
         </button>
       )}
-      <div className="touch-turn-controls touch-only">
-        <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
-        <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
-          {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
-        </button>
-      </div>
+      {!eliminated && (
+        <div className="touch-turn-controls touch-only">
+          <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
+          <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
+            {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

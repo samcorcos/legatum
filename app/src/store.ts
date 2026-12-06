@@ -40,6 +40,7 @@ import { buildCombatPlan, captureTime, type CombatPlan } from './map/combatFx';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
+import { buildTracks } from './vp';
 import {
   RemoteClient,
   fetchStatus,
@@ -301,6 +302,14 @@ export interface State {
   defeatDismissed: number[];
   /** Known elimination turns in this session; loaded saves may have no elimination history. */
   eliminationTurns: Record<number, number>;
+  /** Recorded standing at the elimination transition; omitted when no transition was observed (loaded saves, delayed joins). */
+  eliminationRanks: Record<number, { rank: number; tied: boolean }>;
+  /** Eliminated-team spectator role and perspective (distinct from local AI-vs-AI `observer`). */
+  spectator: SpectatorState;
+  /** Dismiss Defeat and enter Watch mode (unlocks full-map view in SP once the team is eliminated). */
+  watchAsSpectator(): void;
+  /** Switch perspective for an eliminated-team spectator (`'god'` = full map, `number` = empire fog view). */
+  setSpectatorPerspective(perspective: ObserverPerspective): void;
   resolvingToEnd: boolean;
   vpExpanded: boolean;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
@@ -464,6 +473,35 @@ const emptySeats = (n: number) => ({
   ready: Array.from({ length: n }, () => false),
 });
 
+/** Eliminated-team spectator state (both multiplayer host-authorized and single-player Watch).
+ * Distinct from AI-vs-AI replay `observer` (`observer.active`), so a remote guest is never coupled
+ * to the local replay engine. */
+export interface SpectatorState {
+  /** True once the seat's entire team (human and AI) is eliminated and full-map observation is unlocked. */
+  unlocked: boolean;
+  /** True after a solo human chose Watch while an AI teammate is still alive; promotes to `unlocked` when the final teammate falls. */
+  watching: boolean;
+  /** Active perspective: `'god'` (full-map omniscient view) or a specific `PlayerId` (fogged view). */
+  perspective: ObserverPerspective;
+  /** Authenticated human seat's own PlayerId (preserved even while viewing another empire's perspective). */
+  seatPlayer: number | null;
+}
+
+export const INACTIVE_SPECTATOR: SpectatorState = {
+  unlocked: false,
+  watching: false,
+  perspective: 'god',
+  seatPlayer: null,
+};
+
+/** Spectator state applies only to single-local-seat games (solo or online); local hot-seat keeps seats isolated. */
+export const seatSpectator = (spectator: SpectatorState | null | undefined, seatIndex: number, seatCount: number): SpectatorState | null =>
+  seatCount === 1 && seatIndex === 0 ? (spectator ?? null) : null;
+
+/** The player's own seat id, kept distinct from `view.me` when a spectator inspects another empire. */
+export const seatPlayerId = (view: PlayerView, spectator?: SpectatorState | null): number =>
+  spectator?.seatPlayer ?? view.me;
+
 /** Every seat whose empire is still alive is Ready (eliminated seats never hold up the turn). */
 export function allReady(views: PlayerView[], ready: boolean[]): boolean {
   return views.every((v, i) => ready[i] || isEliminated(v));
@@ -472,14 +510,36 @@ export function allReady(views: PlayerView[], ready: boolean[]): boolean {
 export const isEliminated = (view: PlayerView): boolean =>
   view.players.find((p) => p.id === view.me)?.alive === false;
 
+/** True when the player's own authenticated seat is eliminated (even while viewing a living empire's perspective). */
+export const isSeatEliminated = (view: PlayerView, spectator?: SpectatorState | null): boolean => {
+  const id = seatPlayerId(view, spectator);
+  return view.players.find((p) => p.id === id)?.alive === false;
+};
+
+/** True once every member (human and AI) of the player's own team has been eliminated. */
+export const isTeamEliminated = (view: PlayerView, spectator?: SpectatorState | null): boolean => {
+  const id = seatPlayerId(view, spectator);
+  const me = view.players.find((p) => p.id === id);
+  if (!me || me.alive) return false;
+  return !view.players.some((p) => p.team === me.team && p.alive);
+};
+
+/** True when the HUD should be strictly read-only (AI-vs-AI observer OR eliminated human spectator). */
+export const isReadOnlyObserver = (s: Pick<State, 'observer' | 'spectator' | 'views' | 'seat'>): boolean => {
+  if (s.observer.active) return true;
+  const view = s.views?.[s.seat];
+  if (!view) return false;
+  return isSeatEliminated(view, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0));
+};
+
 /** One connected online observer controls pacing; the others acknowledge its turns automatically. */
 export function observerController(net: NetState): SeatStatus | undefined {
   return net.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat)[0];
 }
 
 /** Observers may advance the AI game only after every human empire has fallen. */
-export function canResolveToEnd(view: PlayerView, net: NetState | null = null): boolean {
-  if (view.finished || view.continued_after_victory || !isEliminated(view) || view.players.some((p) => p.is_human && p.alive)) return false;
+export function canResolveToEnd(view: PlayerView, net: NetState | null = null, spectator?: SpectatorState | null): boolean {
+  if (view.finished || view.continued_after_victory || !isSeatEliminated(view, spectator) || view.players.some((p) => p.is_human && p.alive)) return false;
   const controller = net && observerController(net);
   return !controller || controller.seat === net?.mySeat;
 }
@@ -697,7 +757,7 @@ export const useGame = create<State>((set, get) => {
       const s = get();
       const view = s.views?.[s.seat];
       if (!s.resolvingToEnd) return;
-      if (!view || !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null) || s.screen !== 'game' || s.error ||
+      if (!view || !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, s.spectator) || s.screen !== 'game' || s.error ||
         (s.client?.kind === 'remote' && s.net?.conn !== 'open')) {
         stopResolving();
         return;
@@ -828,6 +888,8 @@ export const useGame = create<State>((set, get) => {
       outcomeDismissed: false, outcomeStage: 'reveal',
       defeatDismissed: [],
       eliminationTurns: {},
+      eliminationRanks: {},
+      spectator: INACTIVE_SPECTATOR,
       screen: 'game',
       seat: 0,
       ...seats,
@@ -1073,12 +1135,18 @@ export const useGame = create<State>((set, get) => {
     pendingPurchase = null;
     const seat = get().seat;
     const obs = get().observer;
-    const events = next.map((v) => {
-      if (get().client?.kind === 'remote') return result.events;
+    const spec = get().spectator;
+    const specFor = (i: number) => seatSpectator(spec, i, next.length);
+    const isRemote = get().client?.kind === 'remote';
+    const events = next.map((v, i) => {
+      if (isRemote) return result.events;
       if (obs.active) return observerEventsFor(result, obs.perspective);
+      const seatSpec = specFor(i);
+      if (seatSpec?.unlocked) return observerEventsFor(result, seatSpec.perspective);
       return result.events_by_player?.[v.me] ?? [];
     });
-    const alarms = next.map((v, i) => obs.active ? [] : alarmsForTurn(events[i], prev[i] ?? null, v));
+    const readOnly = obs.active || isSeatEliminated(next[seat], specFor(seat));
+    const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i], prev[i] ?? null, v));
     const lines = next.map((v, i) => {
       const ctx = contextFromViews(prev[i] ?? v, v);
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
@@ -1091,18 +1159,31 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(events[seat] ?? [], prev[seat] ?? null, next[seat]);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
-    const moments = obs.active ? null : buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const moments = readOnly ? null : buildMomentPlan(events[seat] ?? [], prev[seat] ?? null, next[seat], movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const team = next[seat].players.filter((p) => p.team === next[seat].team).map((p) => p.id);
     const eliminationTurns = { ...get().eliminationTurns };
+    const eliminationRanks = { ...get().eliminationRanks };
     next.forEach((v, i) => {
-      if (isEliminated(v) && !isEliminated(prev[i] ?? v)) eliminationTurns[v.me] = result.turn;
+      const seatSpec = specFor(i);
+      const myId = seatPlayerId(v, seatSpec);
+      if (isSeatEliminated(v, seatSpec) && !isSeatEliminated(prev[i] ?? v, seatSpec)) {
+        eliminationTurns[myId] = result.turn;
+        const tracks = buildTracks(v);
+        const mine = tracks.find((t) => t.members.some((m) => m.id === myId));
+        if (mine) {
+          eliminationRanks[myId] = {
+            rank: mine.rank,
+            tied: tracks.some((t) => t.team !== mine.team && t.rank === mine.rank),
+          };
+        }
+      }
     });
     const unitIntros = [...get().unitIntros];
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => obs.active ? [] : [...momentsForTurn(events[i], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i], prev[i] ?? null, v, unitIntros)]),
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i], prev[i] ?? null, v, unitIntros)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i], prev[i] ?? null, v)) };
-    if (get().client?.kind === 'remote' && remote) onlineUnitIntros(remote.gameId, next[seat].me, unitIntros);
+    if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(next[seat], specFor(seat)), unitIntros);
     set({
       views: next,
       unitIntros,
@@ -1114,6 +1195,7 @@ export const useGame = create<State>((set, get) => {
       holdReopen: null,
       reportFocus: undefined,
       eliminationTurns,
+      eliminationRanks,
       ...emptySeats(next.length),
       mode: 'normal',
       report,
@@ -1122,10 +1204,10 @@ export const useGame = create<State>((set, get) => {
       reportArrow: null,
       pings: [],
       pingMode: false,
-      // Open the report when something notable happened to this team (in observer mode keep the spectator's drawer state).
-      reportOpen: obs.active
+      // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
+      reportOpen: readOnly
         ? get().reportOpen
-        : !isEliminated(next[seat]) && lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
+        : lines[seat].some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: paths.size || plan || moments ? { start: performance.now(), duration: glide, paths, plan, moments } : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
@@ -1261,8 +1343,9 @@ export const useGame = create<State>((set, get) => {
     // Keep this observer Ready while living humans (or the first connected observer) set the pace.
     const readyObserver = () => {
       const view = get().views?.[0];
-      if (!active() || rc.state !== 'open' || !view || view.finished || !isEliminated(view) ||
-        canResolveToEnd(view, get().net) || get().ready[0]) return;
+      const spec = get().spectator;
+      if (!active() || rc.state !== 'open' || !view || view.finished || !isSeatEliminated(view, spec) ||
+        canResolveToEnd(view, get().net, spec) || get().ready[0]) return;
       stopResolving();
       rc.syncOrders([]);
       if (rc.setReady(true)) set({ orders: [[]], errors: [[]], ready: [true] });
@@ -1325,12 +1408,22 @@ export const useGame = create<State>((set, get) => {
         }
         set({ error: message, busy: null });
       },
-      view: (view, turn, resetOrders) => {
+      view: (view, turn, resetOrders, meta) => {
         if (!live()) return;
         set({ busy: null, error: null });
         const next = [view];
         const orders = [rc.pendingOrders()];
         const prev = get().views;
+        const prevSpec = get().spectator;
+        const seatPlayer = meta?.perspective == null
+          ? view.me
+          : (prevSpec.seatPlayer ?? get().net?.seats.find((s) => s.seat === rc.seat)?.player ?? view.me);
+        const nextSpectator: SpectatorState = {
+          unlocked: meta?.observer === true,
+          watching: meta?.observer === true,
+          perspective: meta?.observer ? (meta.perspective === null ? 'god' : meta.perspective) : 'god',
+          seatPlayer,
+        };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
         if (!prev || get().client !== rc) {
@@ -1342,14 +1435,16 @@ export const useGame = create<State>((set, get) => {
           const hex = capitalOrUnit(view);
           set({
             client: rc,
-            humans: [view.me],
+            humans: [seatPlayer],
             observer: INACTIVE_OBSERVER,
+            spectator: nextSpectator,
             views: next,
-            unitIntros: baselineUnitIntros(next, [...onlineUnitIntros(rc.gameId, view.me), ...importedIntros]),
+            unitIntros: baselineUnitIntros(next, [...onlineUnitIntros(rc.gameId, seatPlayer), ...importedIntros]),
             goalDecisionSeen: {},
             outcomeDismissed: false, outcomeStage: 'reveal',
             defeatDismissed: [],
             eliminationTurns: {},
+            eliminationRanks: {},
             seat: 0,
             screen: 'game',
             // Joining a game on its first turn is a beginning too; a later turn is a return to a game under way.
@@ -1369,23 +1464,29 @@ export const useGame = create<State>((set, get) => {
             error: null,
             focus: hex ? { hex, seq: ++focusSeq } : null,
           });
-          onlineUnitIntros(rc.gameId, view.me, get().unitIntros);
-          const first = nextUnitNeedingOrders(view, orders[0], null);
-          if (first) get().select({ kind: first.kind, id: first.id }, true);
+          onlineUnitIntros(rc.gameId, seatPlayer, get().unitIntros);
+          if (!isSeatEliminated(view, nextSpectator)) {
+            const first = nextUnitNeedingOrders(view, orders[0], null);
+            if (first) get().select({ kind: first.kind, id: first.id }, true);
+          }
           return;
         }
-        if (turn) applyTurn(prev, next, turn);
-        else if (resetOrders) {
+        if (turn) {
+          set({ spectator: nextSpectator });
+          applyTurn(prev, next, turn);
+        } else if (resetOrders) {
           stopResolving();
           // A reconnect can skip the turn report, or return a different game at the same turn.
-          const unitIntros = baselineUnitIntros(next, onlineUnitIntros(rc.gameId, view.me));
-          onlineUnitIntros(rc.gameId, view.me, unitIntros);
+          const unitIntros = baselineUnitIntros(next, onlineUnitIntros(rc.gameId, seatPlayer));
+          onlineUnitIntros(rc.gameId, seatPlayer, unitIntros);
           set({
             unitIntros,
+            spectator: nextSpectator,
             views: next,
             outcomeDismissed: false, outcomeStage: 'reveal',
             defeatDismissed: [],
             eliminationTurns: {},
+            eliminationRanks: {},
             ...emptySeats(1),
             orders,
             selection: null,
@@ -1402,9 +1503,19 @@ export const useGame = create<State>((set, get) => {
             busy: null,
           });
         } else {
-          // Same game and turn (a teammate's diplomacy): keep the host's last verdict on these
-          // orders (none after a reconnect, which clears it), and leave Ready to the seats snapshot.
-          set({ views: next, orders, errors: [rc.validate(view.me, orders[0])] });
+          // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep
+          // the host's last verdict on these orders, and leave Ready to the seats snapshot.
+          const switchedEmpire = nextSpectator.unlocked
+            && nextSpectator.perspective !== 'god'
+            && nextSpectator.perspective !== prevSpec.perspective;
+          const hex = switchedEmpire ? capitalOrUnit(view) : null;
+          set({
+            spectator: nextSpectator,
+            views: next,
+            orders,
+            errors: [rc.validate(seatPlayer, orders[0])],
+            ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
+          });
         }
       },
     });
@@ -1434,7 +1545,7 @@ export const useGame = create<State>((set, get) => {
       return;
     }
     trainedThisTurn = driver?.result?.progress ?? null;
-    if (!driver && client.usesWorker && typeof client.endTurnAsync === 'function') {
+    if (!driver && !get().spectator.unlocked && !get().spectator.watching && client.usesWorker && typeof client.endTurnAsync === 'function') {
       void resolveInWorker();
       return;
     }
@@ -1566,13 +1677,15 @@ export const useGame = create<State>((set, get) => {
       let result: TurnResult;
       const withoutOrders = submitEmpty;
       submitEmpty = false;
-      const submitted = humans.map((_, i) => isEliminated(views[i]) || withoutOrders ? [] : orders[i]);
+      const spec = get().spectator;
+      const specFor = (i: number) => seatSpectator(spec, i, views.length);
+      const submitted = humans.map((_, i) => isSeatEliminated(views[i], specFor(i)) || withoutOrders ? [] : orders[i]);
       // Coach questions: compare his orders with what Hard would have ordered in his seat.
       let asked: WhyQuestion | null = null;
       const why = get().why;
       const priorQuestion = get().whyQuestion;
       const engine = client as unknown as Partial<WhyEngine>;
-      if (why.enabled && !isEliminated(views[0]) && typeof engine.whyReview === 'function') {
+      if (why.enabled && !isSeatEliminated(views[0], specFor(0)) && typeof engine.whyReview === 'function') {
         try {
           asked = engine.whyReview(humans[0], submitted[0], { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) }).question;
         } catch (e) {
@@ -1618,7 +1731,24 @@ export const useGame = create<State>((set, get) => {
       }
       resetActivePlayTurn();
       const tIo0 = perfNow();
-      const nextViews = measureTurn('readViews', () => readViews(client, humans));
+      let nextSpec = spec;
+      const nextViews = measureTurn('readViews', () => {
+        if (humans.length === 1) {
+          if (spec.unlocked) {
+            return [spec.perspective === 'god'
+              ? (client.observerViewFor?.(humans[0]) ?? client.observerView?.() ?? client.view(humans[0]))
+              : client.view(spec.perspective)];
+          }
+          const raw = client.view(humans[0]);
+          if (spec.watching && isTeamEliminated(raw, spec)) {
+            nextSpec = { unlocked: true, watching: true, perspective: 'god', seatPlayer: humans[0] };
+            return [client.observerViewFor?.(humans[0]) ?? client.observerView?.() ?? raw];
+          }
+          return [raw];
+        }
+        return readViews(client, humans);
+      });
+      if (nextSpec !== spec) set({ spectator: nextSpec });
       const tIo1 = perfNow();
       const ioMs = tIo0 !== null && tIo1 !== null ? tIo1 - tIo0 : 0;
       const tCommit0 = perfNow();
@@ -1670,6 +1800,8 @@ export const useGame = create<State>((set, get) => {
     outcomeDismissed: false, outcomeStage: 'reveal',
     defeatDismissed: [],
     eliminationTurns: {},
+    eliminationRanks: {},
+    spectator: INACTIVE_SPECTATOR,
     resolvingToEnd: false,
     vpExpanded: false,
     goalDialog: null,
@@ -2110,7 +2242,9 @@ export const useGame = create<State>((set, get) => {
     },
 
     canPing: () => {
-      const { client, views, seat } = get();
+      const s = get();
+      if (isReadOnlyObserver(s)) return false;
+      const { client, views, seat } = s;
       return pingAvailable(views?.[seat], client instanceof RemoteClient && client.canPing());
     },
 
@@ -2130,9 +2264,11 @@ export const useGame = create<State>((set, get) => {
     },
 
     select: (sel, jump = false) => {
-      const { selection: prev, attacker, views, seat } = get();
+      const s = get();
+      const { selection: prev, attacker, views, seat } = s;
       const v = views?.[seat];
-      if (sel?.kind === 'unit' && v) {
+      const readOnly = isReadOnlyObserver(s);
+      if (!readOnly && sel?.kind === 'unit' && v) {
         const lockedUnit = v.units.find((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null);
         if (lockedUnit) {
           const notice = occupationSelectionNotice(v, lockedUnit);
@@ -2146,11 +2282,11 @@ export const useGame = create<State>((set, get) => {
           return;
         }
       }
-      const foreignCity = sel?.kind === 'city' && v?.cities.some((c) => c.id === sel.id && v.players.find((p) => p.id === c.owner)?.team !== v.team);
-      const fromUnit = prev?.kind === 'unit' && v?.units.some((u) => u.id === prev.id && u.owner === v.me && u.military) ? prev.id : null;
+      const foreignCity = !readOnly && sel?.kind === 'city' && v?.cities.some((c) => c.id === sel.id && v.players.find((p) => p.id === c.owner)?.team !== v.team);
+      const fromUnit = !readOnly && prev?.kind === 'unit' && v?.units.some((u) => u.id === prev.id && u.owner === v.me && u.military) ? prev.id : null;
       // Clicking a foreign city with a unit selected keeps that unit at hand for "Attack with".
       const keep = foreignCity ? fromUnit ?? (prev?.kind === 'city' && prev.id === sel.id ? attacker : null) : null;
-      if (sel?.kind === 'city' && v) {
+      if (!readOnly && sel?.kind === 'city' && v) {
         const seen = get().siegeSeen[v.me];
         const cities = seen?.turn === v.turn ? seen.cities : [];
         if (!cities.includes(sel.id)) set({ siegeSeen: { ...get().siegeSeen, [v.me]: { turn: v.turn, cities: [...cities, sel.id] } } });
@@ -2165,11 +2301,15 @@ export const useGame = create<State>((set, get) => {
       }
     },
 
-    setMode: (mode) => set({ mode }),
+    setMode: (mode) => {
+      if (mode !== 'normal' && isReadOnlyObserver(get())) return;
+      set({ mode });
+    },
 
     editOrders: (fn, feedback) => {
-      const { seat, views, orders, ready, errors, observer } = get();
-      if (observer.active || !views || views[seat].finished || isEliminated(views[seat])) return;
+      const s = get();
+      const { seat, views, orders, ready, errors } = s;
+      if (isReadOnlyObserver(s) || !views || views[seat].finished) return;
       const next = fn(orders[seat], views[seat]);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(orders[seat])) return;
@@ -2198,17 +2338,20 @@ export const useGame = create<State>((set, get) => {
     },
 
     nextUnit: () => {
-      const { views, seat, orders, selection, errors } = get();
-      if (!views) return;
+      const s = get();
+      if (isReadOnlyObserver(s) || !s.views) return;
+      const { views, seat, orders, selection, errors } = s;
       const cur = selection?.kind === 'unit' || selection?.kind === 'air' ? selection.id : null;
       const valid = orders[seat].filter((_, i) => !errors[seat].some((e) => e.index === i));
-      const u = nextUnitNeedingOrders(views[seat], valid, cur, get().airHeld[views[seat].me]);
+      const u = nextUnitNeedingOrders(views[seat], valid, cur, s.airHeld[views[seat].me]);
       if (u) get().select({ kind: u.kind, id: u.id }, true);
       else set({ selection: null });
     },
 
     holdAir: (plane) => {
-      const { views, seat, airHeld } = get();
+      const s = get();
+      if (isReadOnlyObserver(s)) return;
+      const { views, seat, airHeld } = s;
       const v = views?.[seat];
       if (!v) return;
       const held = airHeld[v.me]?.turn === v.turn ? airHeld[v.me].planes : [];
@@ -2217,7 +2360,9 @@ export const useGame = create<State>((set, get) => {
     },
 
     sleepAir: (plane) => {
-      const { views, seat, airHeld } = get();
+      const s = get();
+      if (isReadOnlyObserver(s)) return;
+      const { views, seat, airHeld } = s;
       const v = views?.[seat];
       if (!v) return;
       const now = airHeld[v.me];
@@ -2228,7 +2373,7 @@ export const useGame = create<State>((set, get) => {
     nextDecision: (first = false) => {
       const s = get();
       const view = s.views?.[s.seat];
-      if (!view || s.busy || s.ready[s.seat]) return;
+      if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
       const list = pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s);
       const decision = nextDecision(list, first ? null : s.selection);
       if (!decision) return;
@@ -2274,8 +2419,9 @@ export const useGame = create<State>((set, get) => {
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0].finished) return;
       const s = which ?? seat;
-      const observer = isEliminated(views[s]);
-      if (observer && !canResolveToEnd(views[s], get().client?.kind === 'remote' ? get().net : null)) return;
+      const spec = seatSpectator(get().spectator, s, views.length);
+      const observer = isSeatEliminated(views[s], spec);
+      if (observer && !canResolveToEnd(views[s], get().client?.kind === 'remote' ? get().net : null, spec)) return;
       const client = get().client;
       let submitted = orders;
       if (!ready[s] && !observer && (automatedUnits(views[s], orders[s]).length || hasAutomatedCities(views[s], orders[s]))) {
@@ -2323,13 +2469,93 @@ export const useGame = create<State>((set, get) => {
       resolveTurn();
     },
 
+    watchAsSpectator: () => {
+      const s = get();
+      const view = s.views?.[s.seat];
+      if (!view) return;
+      const spec = seatSpectator(s.spectator, s.seat, s.views?.length ?? 0);
+      const myId = seatPlayerId(view, spec);
+      const defeatDismissed = [...new Set([...s.defeatDismissed, myId])];
+      // Omniscient Watch is restricted to solo local games (and remote games via host authorization);
+      // local hot-seat keeps each human seat isolated so a defeated seat never leaks into a living seat's view.
+      if (s.client?.kind === 'wasm' && s.humans.length === 1 && s.views!.length === 1) {
+        const teamOut = isTeamEliminated(view, spec);
+        const nextSpec: SpectatorState = { unlocked: teamOut, watching: true, perspective: 'god', seatPlayer: myId };
+        const nextViews = teamOut
+          ? [s.client.observerViewFor?.(myId) ?? s.client.observerView?.() ?? view]
+          : s.views!;
+        set({
+          defeatDismissed,
+          spectator: nextSpec,
+          views: nextViews,
+          selection: null,
+          mode: 'normal',
+          reportOpen: false,
+          techOpen: false,
+          citiesOpen: false,
+        });
+        return;
+      }
+      set({ defeatDismissed, reportOpen: false, techOpen: false, citiesOpen: false });
+    },
+
+    setSpectatorPerspective: (perspective) => {
+      const s = get();
+      const view = s.views?.[s.seat];
+      if (!s.client || !view || !s.spectator.unlocked || s.views!.length !== 1) return;
+      if (s.spectator.perspective === perspective) return;
+      if (s.client.kind === 'remote') {
+        const rc = s.client as RemoteClient;
+        rc.setObserverPerspective(perspective === 'god' ? null : perspective);
+        return;
+      }
+      const myId = seatPlayerId(view, s.spectator);
+      const nextView = perspective === 'god'
+        ? (s.client.observerViewFor?.(myId) ?? s.client.observerView?.() ?? view)
+        : s.client.view(perspective);
+      const nextViews = s.views!.map((v, i) => (i === s.seat ? nextView : v));
+      const hex = perspective !== 'god' ? capitalOrUnit(nextView) : null;
+      set({
+        spectator: { ...s.spectator, perspective, seatPlayer: myId },
+        views: nextViews,
+        selection: null,
+        mode: 'normal',
+        ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
+      });
+    },
+
     resolveToEnd: () => {
       const s = get();
       const view = s.views?.[s.seat];
-      if (!view || !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null) || s.busy || s.screen !== 'game' ||
+      const spec = seatSpectator(s.spectator, s.seat, s.views?.length ?? 0);
+      if (!view || !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec) || s.busy || s.screen !== 'game' ||
         (s.client?.kind === 'remote' && s.net?.conn !== 'open')) return;
-      set({ resolvingToEnd: true, reportOpen: false, techOpen: false, citiesOpen: false, error: null,
-        defeatDismissed: [...new Set([...s.defeatDismissed, view.me])] });
+      const myId = seatPlayerId(view, spec);
+      const defeatDismissed = [...new Set([...s.defeatDismissed, myId])];
+      if (s.client?.kind === 'wasm' && s.humans.length === 1 && s.views!.length === 1) {
+        const teamOut = isTeamEliminated(view, spec);
+        const nextSpec: SpectatorState = {
+          unlocked: s.spectator.unlocked || teamOut,
+          watching: true,
+          perspective: s.spectator.unlocked ? s.spectator.perspective : 'god',
+          seatPlayer: myId,
+        };
+        const nextViews = !s.spectator.unlocked && teamOut
+          ? [s.client.observerViewFor?.(myId) ?? s.client.observerView?.() ?? view]
+          : s.views!;
+        set({
+          resolvingToEnd: true,
+          spectator: nextSpec,
+          views: nextViews,
+          reportOpen: false,
+          techOpen: false,
+          citiesOpen: false,
+          error: null,
+          defeatDismissed,
+        });
+      } else {
+        set({ resolvingToEnd: true, reportOpen: false, techOpen: false, citiesOpen: false, error: null, defeatDismissed });
+      }
       queueObserverTurn();
     },
     stopResolving,

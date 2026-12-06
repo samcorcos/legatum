@@ -5,7 +5,7 @@ import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../r
 import { Tip } from './Tip';
 import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { buildTracks } from '../vp';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { usePhoneLayout } from './usePhoneLayout';
@@ -18,7 +18,10 @@ export function VpTrack() {
   const phone = usePhoneLayout();
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const observer = useGame((s) => s.observer);
+  const spectator = useGame((s) => s.spectator);
+  const readOnly = useGame(isReadOnlyObserver);
   const setObserverPerspective = useGame((s) => s.observerSetPerspective);
+  const setSpectatorPerspective = useGame((s) => s.setSpectatorPerspective);
   const set = useGame((s) => s.set);
   const seat = useGame((s) => s.seat);
   const orders = useGame((s) => s.orders);
@@ -41,10 +44,11 @@ export function VpTrack() {
   const mine = tracks.find((t) => t.isMine);
   const leader = tracks[0];
   // A runaway leader (3 VP ahead of the next team, or close to winning) gets the coalition strip under its row.
-  const rival = !victoryClosed && !observer.active ? coalitionTarget(view) : null;
+  const rival = !victoryClosed && !readOnly ? coalitionTarget(view) : null;
+  const fullMap = (observer.active && observer.perspective === 'god') || (spectator.unlocked && spectator.perspective === 'god');
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
   const relationOf = (row: VpRow): RowRelation | null => {
-    if (observer.active && observer.perspective === 'god') return null;
+    if (fullMap) return null;
     if (row.isMine) return null;
     if (declaredOn(row.team)) {
       // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
@@ -75,10 +79,20 @@ export function VpTrack() {
       }
       return;
     }
+    if (spectator.unlocked) {
+      const row = model!.rows.find((r) => r.team === team);
+      const target = row?.members[0]?.id;
+      if (target !== undefined) {
+        setSpectatorPerspective(spectator.perspective === target ? 'god' : target);
+      }
+      return;
+    }
+    if (readOnly) return;
     set({ diplomacyOpen: true, diplomacyTeam: team });
   };
   // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
-  const againstYou = !observer.active && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
+  const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
+  const activePerspective = observer.active ? observer.perspective : spectator.unlocked ? spectator.perspective : undefined;
   const raceDetails = <>
       <header className="ph vhc-head">
         <h3>Victory race</h3>
@@ -96,13 +110,13 @@ export function VpTrack() {
         model={model!}
         relationOf={relationOf}
         onOpen={onRowClick}
-        observerPerspective={observer.active ? observer.perspective : undefined}
+        observerPerspective={activePerspective}
         below={rival ? { team: rival.team, node: <CoalitionStrip view={view} rival={rival} /> } : null}
       />
-      {!finished && !observer.active && <footer className="vp-foot rivals-foot">
+      {!finished && !readOnly && <footer className="vp-foot rivals-foot">
         <button className="link" onClick={() => set({ diplomacyOpen: true })}>Diplomacy{incoming ? ` (${incoming})` : ''}</button>
       </footer>}
-      {!finished && !observer.active && model && <SidebarAgeCards view={view} />}
+      {!finished && !readOnly && model && <SidebarAgeCards view={view} />}
   </>;
   return (
     <>

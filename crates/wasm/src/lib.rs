@@ -468,6 +468,14 @@ impl Game {
         to_json(&legatum_core::view::observer_view(&self.session.state))
     }
 
+    pub fn observer_view_for_json(&self, player: u8) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        to_json(&legatum_core::view::observer_view_for(
+            &self.session.state,
+            p,
+        ))
+    }
+
     pub fn validate_json(&self, player: u8, orders_json: &str) -> Result<String, String> {
         let p = self.check_player(player)?;
         let orders: Vec<Order> =
@@ -1230,6 +1238,11 @@ impl Game {
     /// Omniscient PlayerView JSON for AI-vs-AI observer mode.
     pub fn observer_view(&self) -> Result<String, JsError> {
         js(guard(|| self.observer_view_json()))
+    }
+
+    /// Omniscient PlayerView JSON anchored on `player` (preserves `view.me` / `view.team`).
+    pub fn observer_view_for(&self, player: u8) -> Result<String, JsError> {
+        js(guard(|| self.observer_view_for_json(player)))
     }
 
     /// `Vec<OrderError>` JSON for a list of orders.
@@ -2451,6 +2464,16 @@ mod bicycle_two_tests {
         assert_eq!(god.cities.len(), g.session.state.cities.len());
         assert!(god.cities.iter().all(|c| c.visible && c.detail.is_some()));
         assert_eq!(god.diplomacy.met.len(), team_count - 1);
+
+        // Anchored observer view for a nonzero seat keeps its own me/team while revealing the map.
+        let god1: PlayerView = serde_json::from_str(&g.observer_view_for_json(1).unwrap()).unwrap();
+        assert_eq!(god1.me, PlayerId(1));
+        assert_eq!(god1.team, g.session.state.team_of(PlayerId(1)));
+        assert!(god1.tiles.iter().all(|t| t.explored && t.visible));
+        assert_eq!(god1.units.len(), g.session.state.units.len());
+        assert_eq!(god1.cities.len(), g.session.state.cities.len());
+        assert!(god1.cities.iter().all(|c| c.visible && c.detail.is_some()));
+        assert_eq!(god1.diplomacy.met.len(), team_count - 1);
 
         // Per-faction view for an AI seat is fogged and shows only that AI's own perspective.
         let p1: PlayerView = serde_json::from_str(&g.view_json(1).unwrap()).unwrap();

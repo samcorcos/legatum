@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, sentOfferGold, withDealTerms } from '../deals';
@@ -467,7 +467,7 @@ function answerKey(e: KeyboardEvent) {
   if (topDismissible(document) !== 'diplomacy') return;
   const s = useGame.getState();
   const view = s.views?.[s.seat];
-  if (!view || view.finished) return;
+  if (!view || view.finished || isReadOnlyObserver(s)) return;
   const next = pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s).find((d) => d.kind === 'diplomacy');
   const answer = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && a.order.accept === (key === 'a'));
   const call = next?.kind === 'diplomacy' ? incomingCalls(view).find((x) => x.id === next.id) : undefined;
