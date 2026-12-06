@@ -16,6 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { mineClears, mineLayout, minePiecesReady } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -263,6 +264,7 @@ const IMP_FARM = 1;
 const IMP_IRRIGATED = 2;
 const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
+const IMP_MINE = 5;
 
 const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
   [IMP_FARM, 'farm'],
@@ -304,6 +306,8 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
     case 'Pasture': return IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
+    // Only a Mine on Hills is drawn into its land (minePieces.ts); elsewhere it keeps its disc.
+    case 'Mine': return t.terrain === 'Hills' ? IMP_MINE : IMP_NONE;
     default: return IMP_NONE;
   }
 }
@@ -2134,6 +2138,11 @@ export class TerrainCache {
     return this.impGround[tile] === IMP_LUMBER && this.tiles[tile].terrain === 'Forest' && bakesFields(this.chunkZoom);
   }
 
+  /** A standing Mine on Hills drawn into its hills at this level (where the foreground hides its disc). */
+  private mineHill(tile: number): boolean {
+    return this.impGround[tile] === IMP_MINE && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
+  }
+
   /**
    * A mill hex just above a city (its NW or NE neighbour) sits beside the city's banner; its sawmill steps
    * sideways, away from the city, so the banner does not cover it (as `improvementLayout` moves a disc).
@@ -2178,13 +2187,27 @@ export class TerrainCache {
         const x = cx + this.millShift(i);
         buildings.push({ y: foot, draw: () => piece(saw, x, foot, alpha) });
       }
-      buildings.sort((a, b) => a.y - b.y);
     }
+    // Mines stand on their hills: one small working and a few spoil heaps (minePieces.ts).
+    const mines = minePiecesReady();
+    if (mines) {
+      for (const i of tiles) {
+        if (!this.mineHill(i)) continue;
+        const cx = centerX(i, this.w), cy = centerY(i, this.w);
+        const alpha = (this.tiles[i].visible ? 1 : fog) * this.artFade;
+        for (const spot of mineLayout(i, this.millShift(i))) {
+          const x = cx + spot.dx, y = cy + spot.dy;
+          buildings.push({ y, draw: () => piece(spot.piece, x, y, alpha) });
+        }
+      }
+    }
+    buildings.sort((a, b) => a.y - b.y);
     let next = 0;
     for (const k of picked) {
       const tr = forest.trees[k];
       while (next < buildings.length && buildings[next].y <= tr.y) buildings[next++].draw();
       const alpha = (this.tiles[tr.tile].visible ? 1 : fog) * this.artFade;
+      if (mines && this.mineHill(tr.tile) && mineClears(tr.x - centerX(tr.tile, this.w), tr.y - centerY(tr.tile, this.w), this.millShift(tr.tile))) continue;
       if (mills && this.millWood(tr.tile)) {
         // Keyed by the tree's position, so a re-bake after distant land is explored draws the same mill.
         const pick = millTreePick(tr.x, tr.y);

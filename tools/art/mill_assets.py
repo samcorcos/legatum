@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Cut the Lumber Mill's generated sheets into map sprites.
+"""Cut the Lumber Mill's and Mine's generated sheets into map sprites.
 
 Usage: mill_assets.py RAW_DIR
+
+Each sheet present in RAW_DIR is cut; missing sheets are skipped.
 
 RAW_DIR holds the image-generated sheets (kept outside Git, prompts in
 app/public/terrain/library/PROMPTS.md): logs-sheet.png (8 log stacks, 4x2, on plain white) and
@@ -17,18 +19,24 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from terrain_library_assets import LIB, key_white, subjects  # noqa: E402
 
-OUT = LIB / 'mill'
-# sheet: (grid cols, rows, canvas width px, subjects kept (1-based), output stem)
+# sheet: (grid cols, rows, canvas width px, subjects kept (1-based), output folder, output stem)
 SHEETS = {
-    'logs-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 7, 8], 'logs'),
+    'logs-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 7, 8], 'mill', 'logs'),
     # The first sawmill turns a water wheel; a forest hex has no stream for it, so it is left out.
-    'sawmill-sheet.png': (2, 2, 160, [2, 3, 4], 'sawmill'),
+    'sawmill-sheet.png': (2, 2, 160, [2, 3, 4], 'mill', 'sawmill'),
+    # The squared stone blocks (7) belong to a quarry, not a mine.
+    'heaps-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 8], 'mine', 'heap'),
+    'minehead-sheet.png': (2, 2, 160, [1, 2, 3, 4], 'mine', 'works'),
 }
 
 
 def cut(raw: Path):
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name, (cols, rows, width, keep, stem) in SHEETS.items():
+    for name, (cols, rows, width, keep, folder, stem) in SHEETS.items():
+        if not (raw / name).exists():
+            print(f'skip {name}')
+            continue
+        OUT = LIB / folder
+        OUT.mkdir(parents=True, exist_ok=True)
         found = list(subjects(key_white(Image.open(raw / name)), cols, rows))
         scale = (width - 8) / max(found[i - 1].width for i in keep)
         for n, i in enumerate(keep, 1):
