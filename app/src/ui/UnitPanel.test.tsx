@@ -408,7 +408,7 @@ it('civilians say Wait while a Scout leads with Auto-explore and a Settler with 
     const primaries = [...container.querySelectorAll('.actions .act-wrap.primary')].map((el) => el.textContent);
     expect(primaries).toHaveLength(1);
     expect(primaries[0]).toMatch(kind === 'Scout' ? /^Auto-explore/ : /^Found City/);
-    expect([...container.querySelectorAll<HTMLButtonElement>('button.act')].some((b) => b.textContent?.startsWith('Wait'))).toBe(true);
+    expect([...container.querySelectorAll<HTMLButtonElement>('button.act')].some((b) => b.textContent?.startsWith('Sleep'))).toBe(true);
   }
 });
 

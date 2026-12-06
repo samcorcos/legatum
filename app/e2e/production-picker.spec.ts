@@ -53,7 +53,7 @@ test('a population-1 city greys out its Settler, says why with the growth foreca
   await expect(card.locator('.btn-buy')).toBeDisabled();
   // aria-disabled controls stay clickable for the mouse (to explain); Playwright needs force for them.
   await build.click({ force: true });
-  await card.getByRole('button', { name: 'Queue Settler', exact: true }).click({ force: true });
+  await card.locator('button.prod').click({ force: true, modifiers: ['Shift'] });
   expect(await productionOrders(page)).toEqual([]);
   await expect(card.locator('.production-notice')).toHaveText(/^Can't build Settler yet: needs 2 population\. .+ grows to 2 in \d+ turns?\.$/);
   // The panel stays open on the refusal (Build of a valid item would advance to the next decision).

@@ -65,7 +65,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
-    case 'fortify': return action(/^(Fortify|Wait)/i);
+    case 'fortify': return action(/^(Fortify|Sleep)/i);
     case 'skip': return action(/^Skip/i);
     case 'explore': return action(/^Auto-explore/i);
     case 'heal': return action(/^Heal/i);
@@ -81,7 +81,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'queueBuild': {
       const card = productionCard(target.value);
       const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? null;
+      // With a mouse there is no + Queue button: Shift+click on the card's Build queues it.
+      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue, button.prod') ?? null;
     }
     case 'ranged': return action(/^Ranged attack/i);
     case 'build': {

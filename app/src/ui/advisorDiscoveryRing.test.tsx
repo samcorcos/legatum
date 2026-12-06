@@ -33,7 +33,8 @@ it('rings the real Automate and production queue controls', () => {
   render(<CityPanel city={city} view={view} />);
   expect(targetElement({ kind: 'control', name: 'automate' })?.getAttribute('aria-label')).toBe(`Automate ${city.name}`);
   const item = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
-  expect(targetElement({ kind: 'control', name: 'queueBuild', value: itemKey(item) })?.getAttribute('aria-label')).toMatch(/^Queue /);
+  // With a mouse there is no + Queue button: the lesson rings the card's Build, which Shift+click queues.
+  expect(targetElement({ kind: 'control', name: 'queueBuild', value: itemKey(item) })?.getAttribute('aria-label')).toMatch(/^Build /);
 });
 it('rings Heal and Auto-fire on real unit controls', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;

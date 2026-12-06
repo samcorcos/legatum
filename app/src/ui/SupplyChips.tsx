@@ -12,7 +12,7 @@ import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
-import { TECH_NAME, UNIT_STATS } from '../data';
+import { UNIT_STATS } from '../data';
 
 /** True when the buildings and units that need it outnumber the supply: the newest are idle. */
 const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
@@ -181,17 +181,16 @@ const missingLine = (view: PlayerView, r: Resource): string => `${missingText(r,
 /** The viewer's era resource: from the research view's 0-based era, the same era the era chip shows. */
 const eraResourceOf = (view: Pick<PlayerView, 'research'>): Resource | null => eraResource(view.research.era);
 
-/** Every revealed strategic resource, plus the current era's hidden resource as a research target. */
+/** Every revealed strategic resource. The technology that reveals the next one is on the tech tree, not the top bar. */
 export function chipSupplies(view: PlayerView): SupplyView[] {
-  const mine = eraResourceOf(view);
-  return (view.supply ?? []).filter((s) => (s.revealed || s.resource === mine) && STRATEGIC_RESOURCES.includes(s.resource) && view.cities.some((c) => c.owner === view.me))
+  return (view.supply ?? []).filter((s) => s.revealed && STRATEGIC_RESOURCES.includes(s.resource) && view.cities.some((c) => c.owner === view.me))
     .sort((a, b) => STRATEGIC_RESOURCES.indexOf(a.resource) - STRATEGIC_RESOURCES.indexOf(b.resource));
 }
 
 /** The hover line's last sentence: the chip opens the full list of what uses the supply. */
 export const CLICK_HINT = 'Click to see what uses it.';
 
-/** Chips for revealed supplies and the current era's unrevealed research target. */
+/** Chips for revealed supplies. */
 export function SupplyChips({ view }: { view: PlayerView }) {
   const chips = chipSupplies(view);
   if (!chips.length) return null;
@@ -199,11 +198,6 @@ export function SupplyChips({ view }: { view: PlayerView }) {
   return <div className="supplies">
     {chips.map((s) => {
       const name = RESOURCE_INFO[s.resource].name;
-      if (!s.revealed) return <Tip key={s.resource} content={<SupplyTip s={s} view={view} era={view.research.era} />}
-        className={`stat supply-stat supply-${s.resource.toLowerCase()} supply-era supply-unrevealed`}>
-        <SupplyIcon resource={s.resource} size={24} />
-        <span className="supply-reveal-label"><span>{name}: revealed by</span><span> {RESOURCE_INFO[s.resource].revealedBy ? TECH_NAME[RESOURCE_INFO[s.resource].revealedBy!] : 'research'}</span></span>
-      </Tip>;
       const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
       const upgradeShort = blockedUpgrade(view, s.resource);
       const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));

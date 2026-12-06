@@ -18,6 +18,8 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // These tests drive the touch-screen + Queue buttons; the desktop Shift+click path has its own tests.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -425,6 +427,21 @@ it('Build replaces the current item; Queue and Shift+click append without spendi
     { kind: 'Unit', unit: 'Archer' }, { kind: 'Unit', unit: 'Scout' }, { kind: 'Unit', unit: 'Spearman' },
   ] });
   expect(client.debugState().cities[0].prod).toBe(before);
+});
+
+it('with a mouse, Shift+click Build queues: no + Queue buttons, a heading hint, and the card says Queued', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { city } = await renderCity();
+  expect(container.querySelector('button.queue-add')).toBeNull();
+  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
+  const shift = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  shift('Build Scout');
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
+    { kind: 'Unit', unit: 'Spearman' }, { kind: 'Unit', unit: 'Scout' },
+  ] }]);
+  expect(container.querySelector('[data-item="u:Scout"] .prod-go')?.textContent).toContain('Queued #2');
 });
 
 it('memoizes speculative validation and keeps the city head to its Gold line', async () => {
