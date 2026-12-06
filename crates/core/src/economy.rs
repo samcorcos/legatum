@@ -1031,7 +1031,7 @@ pub(crate) fn upkeep_breakdown_with_military(
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        b.add(city_upkeep_label(state), gross);
+        b.add(city_upkeep_label(state, p), gross);
     }
     if !offices.is_empty() {
         b.parts.push((revenue_offices_label(&offices), -offset));
@@ -1041,23 +1041,33 @@ pub(crate) fn upkeep_breakdown_with_military(
 }
 
 /// The breakdown line for city upkeep.
-pub fn city_upkeep_label(state: &GameState) -> String {
+pub fn city_upkeep_label(state: &GameState, p: PlayerId) -> String {
     format!(
         "City upkeep (free up to {} cities, max {} Gold/city)",
-        state.setup.rule_experiments.city_upkeep_free(),
+        city_upkeep_free(state, p),
         crate::data::CITY_UPKEEP_RATE_CAP
     )
+}
+
+/// The cities this empire owns free of city upkeep: the base count, one more with Code of Laws.
+pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
+    state.setup.rule_experiments.city_upkeep_free()
+        + if state.player(p).techs.contains(&TechId::CodeOfLaws) {
+            data::CODE_OF_LAWS_FREE_CITIES
+        } else {
+            0
+        }
 }
 
 pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities, liable)
 }
 
 fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
     let cities = state.cities_of(p).count() as i32;
-    let gross = city_upkeep_total(state, cities, cities);
+    let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
     let mut offices: Vec<_> = exempt_india_cities(state, p)
         .map(|city| city.name.clone())
@@ -1082,18 +1092,18 @@ fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &
     })
 }
 
-fn city_upkeep_total(state: &GameState, cities: i32, liable: i32) -> i32 {
+fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
     state
         .setup
         .rule_experiments
-        .city_upkeep_with_liable(cities, liable)
+        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
 }
 
 /// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
 pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities + 1, liable + 1) - city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities + 1, liable + 1) - city_upkeep_total(state, p, cities, liable)
 }
 
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
@@ -1110,7 +1120,7 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable) - city_upkeep_total(state, cities, liable - 1)
+    city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1252,7 +1262,7 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        gold.add(city_upkeep_label(state), -gross);
+        gold.add(city_upkeep_label(state, p), -gross);
     }
     if !offices.is_empty() {
         gold.parts.push((revenue_offices_label(&offices), offset));

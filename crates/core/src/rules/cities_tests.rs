@@ -3047,7 +3047,7 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
     assert_eq!(economy::city_upkeep(&s, P0), 55);
     assert_eq!(economy::added_city_upkeep(&s, P0), 5);
     assert_eq!(
-        economy::city_upkeep_label(&s),
+        economy::city_upkeep_label(&s, P0),
         "City upkeep (free up to 5 cities, max 5 Gold/city)"
     );
     assert_eq!(
