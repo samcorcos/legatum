@@ -457,6 +457,7 @@ pub enum TechId {
     Irrigation,
     BronzeWorking,
     Masonry,
+    Sailing,
     Currency,
     Writing,
     Mathematics,
@@ -508,10 +509,11 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 49] = [
+    pub const ALL: [TechId; 50] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
         TechId::Writing,
         TechId::Mathematics,
@@ -567,6 +569,7 @@ impl TechId {
             "Irrigation" => TechId::Irrigation,
             "BronzeWorking" => TechId::BronzeWorking,
             "Masonry" => TechId::Masonry,
+            "Sailing" => TechId::Sailing,
             "Currency" => TechId::Currency,
             "Writing" => TechId::Writing,
             "Mathematics" => TechId::Mathematics,

@@ -153,6 +153,7 @@ export type TechId =
   | 'Irrigation'
   | 'BronzeWorking'
   | 'Masonry'
+  | 'Sailing'
   | 'Currency'
   | 'Writing'
   | 'Mathematics'

@@ -1593,7 +1593,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     );
     assert!(s.player(PlayerId(1)).techs.is_empty());
     assert!(s.player(PlayerId(2)).techs.is_empty());
-    // Egypt's research screen counts four Ancient technologies, without Bronze Working.
+    // Egypt's research screen counts five Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
     assert_eq!(
         v.research.skipped,
@@ -1601,7 +1601,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     );
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
-        (0, 4, 0)
+        (0, 5, 0)
     );
     assert!(
         !v.research
@@ -1610,7 +1610,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
             .any(|o| o.tech == TechId::BronzeWorking)
     );
     let india = legatum_core::view::player_view(&s, PlayerId(1));
-    assert_eq!((india.research.era_total, india.research.era_known), (5, 0));
+    assert_eq!((india.research.era_total, india.research.era_known), (6, 0));
     // Egypt never researched it, so it gives no one a diffusion discount.
     assert_eq!(
         economy::tech_cost(&s, PlayerId(1), TechId::BronzeWorking).total,

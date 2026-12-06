@@ -905,7 +905,7 @@ mod embarkation_tests {
         assert!(ctx_before.region(start).is_some());
         assert!(ctx_before.region(dest).is_some());
 
-        s.player_mut(PlayerId(0)).techs.insert(TechId::Currency);
+        s.player_mut(PlayerId(0)).techs.insert(TechId::Sailing);
         let v_after = player_view(&s, PlayerId(0));
         let ctx_after = Ctx::new(&v_after);
         assert_eq!(ctx_after.move_cost(coast), Some(1));
@@ -934,7 +934,7 @@ mod embarkation_tests {
         let mut s = new_game(&setup);
         let me = PlayerId(0);
         let foe = PlayerId(2);
-        s.player_mut(me).techs.insert(TechId::Currency);
+        s.player_mut(me).techs.insert(TechId::Sailing);
         // Put Germany at war with PlayerId(2) so the Hard planner actively deploys our embarked unit.
         let my_team = s.team_of(me);
         let foe_team = s.team_of(foe);

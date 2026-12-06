@@ -89,7 +89,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const view = structuredClone(views.get('India')!);
     view.research.current = 'Currency'; view.research.turns_left = 12;
     const card = unlockCardFor(view, 'BronzeWorking');
-    expect(card.next).toEqual({ name: 'Currency', turns: 12, unlocks: 'Revenue Office, Imperial Diwan, Units can embark onto Coast' });
+    expect(card.next).toEqual({ name: 'Currency', turns: 12, unlocks: 'Revenue Office, Imperial Diwan' });
     // The fixture knows BronzeWorking, so its capital can build the Workshop now.
     const cityName = view.cities.find((city) => city.owner === view.me)!.name;
     expect(card.show).toMatchObject({ itemName: 'Workshop', cityName });

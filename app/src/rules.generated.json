@@ -10532,7 +10532,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 110,
+  "saveVersion": 111,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -18668,6 +18668,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18719,6 +18720,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18770,6 +18772,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18821,6 +18824,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18872,6 +18876,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18923,6 +18928,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -18974,6 +18980,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19025,6 +19032,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19076,6 +19084,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19127,6 +19136,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19178,6 +19188,7 @@
       "Rifling": true,
       "Robotics": true,
       "Rocketry": true,
+      "Sailing": true,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -19223,9 +19234,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19325,6 +19334,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19374,9 +19386,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19472,6 +19482,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19524,9 +19537,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19625,6 +19636,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -19678,9 +19692,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19780,6 +19792,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19828,9 +19843,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -19923,6 +19936,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -19973,9 +19989,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20074,6 +20088,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20127,9 +20144,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20228,6 +20243,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20281,9 +20299,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20382,6 +20398,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20435,9 +20454,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20536,6 +20553,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20589,9 +20609,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20690,6 +20708,9 @@
       ],
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
+      ],
+      "Sailing": [
+        "Units can embark onto Coast"
       ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
@@ -20743,9 +20764,7 @@
         "Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)",
         "+1 Food per Granary family"
       ],
-      "Currency": [
-        "Units can embark onto Coast"
-      ],
+      "Currency": [],
       "Education": [],
       "Electricity": [],
       "Electronics": [],
@@ -20845,6 +20864,9 @@
       "Rocketry": [
         "Howitzers can upgrade to Artillery"
       ],
+      "Sailing": [
+        "Units can embark onto Coast"
+      ],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 5 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -20866,6 +20888,7 @@
     "Irrigation",
     "BronzeWorking",
     "Masonry",
+    "Sailing",
     "Currency",
     "Writing",
     "Mathematics",
@@ -21304,6 +21327,12 @@
         "Combustion",
         "Cannonry"
       ]
+    },
+    "Sailing": {
+      "cost": 30,
+      "era": 0,
+      "name": "Sailing",
+      "prerequisites": []
     },
     "StealthTechnology": {
       "cost": 906,

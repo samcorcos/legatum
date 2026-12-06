@@ -2498,6 +2498,7 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
         Irrigation,
         Masonry,
         BronzeWorking,
+        Sailing,
         Currency,
         Writing,
         Mathematics,
@@ -2507,7 +2508,7 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
     assert_eq!(s.player(P0).researching, Some(Irrigation));
     // It survives the era-up and goes on into the Classical era.
     s.player_mut(P0).science_stored = 100_000;
-    for _ in 0..5 {
+    for _ in 0..6 {
         process_research(&mut s, &mut Vec::new());
     }
     assert_eq!(crate::eras::current_era(&s.player(P0).techs), 1);
