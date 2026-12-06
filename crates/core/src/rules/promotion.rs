@@ -1,8 +1,8 @@
 //! Experience and promotions: Civ 6's experience model without promotion choices.
 //!
 //! A military unit that fights and survives earns XP. Aircraft do too: a plane acting this turn
-//! stands in as a temporary map unit (`rules::air`) carrying its `Aircraft::xp`, so everything
-//! below applies to it unchanged. Promotion is automatic and instant when
+//! stands in as a temporary map unit (`rules::air`) carrying its `Aircraft::xp`. The Ballistics XP
+//! bonus only applies to ground units. Promotion is automatic and instant when
 //! its cumulative XP reaches a threshold, and each level adds
 //! [`data::PROMOTION_STRENGTH_PERCENT`]% of the unit's base strength (melee and ranged) as its
 //! own breakdown line. There are no skills to choose.
@@ -212,14 +212,15 @@ pub(crate) fn combat_xp(
                 let a_base = base(state, f.attacker, ranged);
                 let d_base = base(state, d, false);
                 let barbarian = |id: UnitId| state.units[&id].owner.is_barbarian();
-                // Ballistics: gunnery tables. The shooter learns faster.
+                // Ballistics: ground shooters use gunnery tables to learn faster.
                 let gunnery = ranged && {
-                    let owner = state.units[&f.attacker].owner;
-                    !owner.is_barbarian()
+                    let attacker = &state.units[&f.attacker];
+                    !data::is_aircraft(attacker.kind)
+                        && !attacker.owner.is_barbarian()
                         && state
-                            .player(owner)
+                            .player(attacker.owner)
                             .techs
-                            .contains(&crate::types::TechId::Cannonry)
+                            .contains(&TechId::Cannonry)
                 };
                 raw.push((
                     f.attacker,
@@ -437,6 +438,36 @@ mod tests {
         let (next, _) = resolve_units(&s, &os);
         assert_eq!(xp_of(&next, r), 3, "20/15 + 1 ranged + 1 attacking");
         assert_eq!(xp_of(&next, d), 2, "15/20 + 1 ranged");
+    }
+
+    #[test]
+    fn ballistics_boosts_ground_shot_experience_but_not_air_strike_experience() {
+        for (kind, bonus) in [
+            (UnitKind::Archer, data::BALLISTICS_XP_BONUS as u32),
+            (UnitKind::Bomber, 0),
+        ] {
+            let mut s = game(&[0, 1]);
+            // Air strikes use a temporary map unit of the aircraft's kind for the ranged fight.
+            let attacker = unit(&mut s, 0, kind, hex(3, 3));
+            let defender = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
+            let fight = super::super::battle::plan_fight(
+                &s,
+                1,
+                attacker,
+                Target::Unit(defender),
+                FightKind::Ranged,
+            );
+            let xp = |state: &GameState| {
+                combat_xp(state, std::slice::from_ref(&fight), &[])
+                    .into_iter()
+                    .find(|&(id, _)| id == attacker)
+                    .expect("ranged attacker earns experience")
+                    .1
+            };
+            let before = xp(&s);
+            s.player_mut(PlayerId(0)).techs.insert(TechId::Cannonry);
+            assert_eq!(xp(&s), before + bonus, "{kind:?}");
+        }
     }
 
     #[test]
