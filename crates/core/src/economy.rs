@@ -1391,6 +1391,18 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
         },
         discounted - base,
     );
+    // Education: scholars read abroad. A technology another empire knows costs a further 5% of
+    // its listed cost less.
+    if others > 0 && state.player(p).techs.contains(&TechId::Education) {
+        let further = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
+        b.add(
+            format!(
+                "Education (a further {}%)",
+                data::EDUCATION_DIFFUSION_PERCENT
+            ),
+            further - discounted,
+        );
+    }
     if state.setup.rule_experiments.city_research {
         let extra = (state.cities_of(p).count() as i32 - 2).max(0);
         b.add(

@@ -199,6 +199,9 @@ pub const GERMANY_GOAL_CITIES: i32 = 4;
 pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 10;
 /// The most diffusion can take off (era overhaul: raised from 30 to 50, start value).
 pub const TECH_DIFFUSION_MAX: i32 = 50;
+/// Education: a technology at least one other living empire knows costs this much less again
+/// (percent of its listed cost, on top of diffusion).
+pub const EDUCATION_DIFFUSION_PERCENT: i32 = 5;
 /// Railways: extra moves for a unit that starts its turn on a road (1 without them).
 pub const ROAD_MOVES: i32 = 1;
 pub const RAILWAY_MOVES: i32 = 2;
@@ -1051,8 +1054,13 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Philosophy => &[("+1 Science in every city", CityScience)],
         BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
         GreenRevolution => &[("Can build Aquaculture on Coast (+1 Food)", Other)],
-        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
-        | Electronics => &[],
+        Education => &[(
+            "Technologies another empire knows cost a further 5% less",
+            Other,
+        )],
+        Currency | Writing | Banking | Industrialization | Flight | Electricity | Electronics => {
+            &[]
+        }
     }
 }
 
