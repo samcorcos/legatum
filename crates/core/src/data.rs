@@ -941,7 +941,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             "Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal)",
             Other,
         )],
-        Horsemanship => &[("Horsemen can upgrade to Cataphracts", HorseUpgrade)],
+        Horsemanship => &[
+            ("Horsemen can upgrade to Cataphracts", HorseUpgrade),
+            ("Pastures +1 Production", Production),
+        ],
         Feudalism => &[("Phalangites can upgrade to Pikemen", Other)],
         Machinery => &[
             ("Composite Archers can upgrade to Crossbowmen", Other),

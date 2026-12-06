@@ -8,7 +8,7 @@ import { distance } from './hex';
 import { RESOURCE_INFO } from './resources';
 import type { Hex, ImprovementKind, ProductionItem, Resource, TechId, TileView, Yields } from './types';
 
-type ResourceImprovement = { kind: ImprovementKind; upgradeYields: Yields; railwaysBonus: boolean };
+type ResourceImprovement = { kind: ImprovementKind; upgradeYields: Yields; productionBonusTech: TechId | null };
 const FOR_RESOURCE = RULES.improvements.forResource as unknown as Record<Resource, ResourceImprovement>;
 
 /** The improvement a resource needs (core `improvements::kind_for`). */
@@ -17,8 +17,8 @@ export const improvementKindFor = (r: Resource): ImprovementKind => FOR_RESOURCE
 /** The upgrade's extra yield (core `improvements::upgrade_yields`). */
 export const improvementUpgradeYields = (r: Resource): Yields => ({ ...FOR_RESOURCE[r].upgradeYields });
 
-/** Whether Steam Power adds +1 Production to this resource's improvement (core `improvements::railways_boosts_resource`). */
-export const improvementRailwaysBonus = (r: Resource): boolean => !!FOR_RESOURCE[r].railwaysBonus;
+/** The technology that adds +1 Production to this resource's improvement: Steam Power on Mines, Horsemanship on Pastures (core `improvements::production_bonus_tech`). */
+export const improvementProductionBonusTech = (r: Resource): TechId | null => FOR_RESOURCE[r].productionBonusTech ?? null;
 
 /** Whether an owner with this knowledge has the upgraded form (core `improvements::upgraded`). */
 export const improvementUpgraded = (kind: ImprovementKind, knows: (t: TechId) => boolean): boolean => {
@@ -34,7 +34,8 @@ export function improvedResourceYields(r: Resource, knows: (t: TechId) => boolea
   if (tech && !knows(tech)) return { ...ZERO };
   const bonus = RESOURCE_INFO[r].bonus;
   const up = improvementUpgraded(improvementKindFor(r), knows) ? FOR_RESOURCE[r].upgradeYields : ZERO;
-  const rails = improvementRailwaysBonus(r) && knows('SteamPower') ? 1 : 0;
+  const bonusTech = improvementProductionBonusTech(r);
+  const rails = bonusTech && knows(bonusTech) ? 1 : 0;
   return { food: bonus.food + up.food, production: bonus.production + up.production + rails, gold: bonus.gold + up.gold, science: bonus.science + up.science };
 }
 
