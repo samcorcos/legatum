@@ -106,17 +106,21 @@ impl Planner<'_> {
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
         }
-        // Gene `rome_opening_march`: the opening siege keeps the units at its walls.
-        // Gene `rome_drill_rotation`: with two recruits in the wing the veteran has done its
-        // part and its further hits would only spend the city's HP.
+        // Gene `rome_opening_march`: the opening siege keeps the units at its walls,
+        // EXCEPT when Rome still has fewer than 3 cities: founding city #2 and #3 right away
+        // beats holding a veteran hostage until T51 (unless the city is about to fall now).
         if let Some(city) = self.rome_opening_city()
             && self.view().at_war(self.view().me, city.owner)
-            // Gene `rome_opening_finish`: while the victim's open city stands, every veteran
-            // stays on the campaign (192 Hard games: victims eliminated by turn 50, 39 to 52).
-            && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
             && !(self.rome_drill() && self.rome_wing_recruits(city.pos) >= 2)
         {
-            return Some(Kept::Siege);
+            let own_cities = self.ctx.own_cities.len();
+            let about_to_fall = !city.walls && city.hp <= 60 && u.pos.distance(city.pos) <= 2;
+            if own_cities >= 3
+                && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
+                || about_to_fall
+            {
+                return Some(Kept::Siege);
+            }
         }
         // Gene `roman_finish_siege`: a capture that forecasts only with this unit keeps it.
         if let Some((city, ids)) = self.roman_live_siege()
@@ -158,6 +162,12 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
+        let own_cities = self.ctx.own_cities.len();
+        // Keep promoted veterans as soldiers once the core empire is established or late in the game.
+        if own_cities >= 6 || (v.turn > 130 && own_cities >= 5) {
+            self.campaigns.rome_found_sites.clear();
+            return;
+        }
         let alive: Vec<UnitId> = self.ctx.own_units.iter().map(|u| u.id).collect();
         self.campaigns
             .rome_found_sites
@@ -172,19 +182,57 @@ impl Planner<'_> {
         if veterans.is_empty() {
             return;
         }
+        let at_war_any = self
+            .ctx
+            .enemy_cities
+            .iter()
+            .any(|c| !c.owner.is_barbarian() && v.at_war(v.me, c.owner));
+        let mut military_left = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+            .count();
         veterans.sort_by_key(|u| u.id);
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
-        // Every tile the rules, as far as we know them, let us found on and that the visible
-        // at-war army would not take straight back.
+        let min_score = if own_cities >= 3 { 25 } else { 0 };
+        // Every tile the rules, as far as we know them, let us found on, away from active
+        // enemy war fronts and strong enough to be worth city upkeep.
         let open: Vec<bool> = (0..v.tiles.len())
             .map(|i| {
                 let h = self.ctx.hex_at(i);
+                let near_war_city = self.ctx.enemy_cities.iter().any(|c| {
+                    !c.owner.is_barbarian() && v.at_war(v.me, c.owner) && c.pos.distance(h) <= 3
+                });
+                let near_war_unit = self.ctx.threat_units.iter().any(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(h) <= 2
+                });
                 legatum_core::settlement::known_legal_site(v, h)
                     && !self.enemy_war_tile(h)
+                    && !near_war_city
+                    && !near_war_unit
+                    && self.ctx.site_score[i].unwrap_or(0) >= min_score
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
+        let mut planned_cities = own_cities;
         for u in veterans {
+            if planned_cities >= 6 || (v.turn > 130 && planned_cities >= 5) {
+                break;
+            }
+            // Never dissolve our standing army into undefended cities (keep at least 3-4 soldiers
+            // once we have 2+ cities, and even more when actively at war).
+            let min_army = if at_war_any {
+                planned_cities + 1
+            } else {
+                planned_cities.clamp(2, 3)
+            };
+            if planned_cities >= 2 && military_left <= min_army {
+                break;
+            }
             if self.rome_founder_kept(u).is_some() {
                 continue;
             }
@@ -209,11 +257,8 @@ impl Planner<'_> {
                     .map(|i| (i, (field[i] + moves - 1) / moves))
                     .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
                     .min_by_key(|&(i, turns)| {
-                        (
-                            turns,
-                            std::cmp::Reverse(self.ctx.site_score[i].unwrap_or(0)),
-                            i,
-                        )
+                        let score = self.ctx.site_score[i].unwrap_or(0);
+                        (std::cmp::Reverse(score - turns * 20), turns, i)
                     })
                     .map(|(i, _)| self.ctx.hex_at(i))
             });
@@ -221,6 +266,8 @@ impl Planner<'_> {
                 self.campaigns.rome_found_sites.remove(&u.id);
                 continue;
             };
+            planned_cities += 1;
+            military_left = military_left.saturating_sub(1);
             self.campaigns.rome_found_sites.insert(u.id, site);
             self.settle_targets.push(site);
             self.rome_founders_now.insert(u.id);

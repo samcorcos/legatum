@@ -633,6 +633,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "law_tech_bonus", 80),
     (Faction::India, "campaign_contain_only", 1),
     (Faction::India, "second_front_temperament", -60),
+    (Faction::Rome, "rome_drill_rotation", 1),
     (Faction::India, "leader_commit", 2),
     (Faction::India, "defend_margin_percent", 250),
     (Faction::India, "door_defense", 150),

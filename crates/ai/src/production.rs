@@ -3856,20 +3856,35 @@ impl Planner<'_> {
         {
             return self.early_choice(item, "rush primitive priority");
         }
-        if self.faction == Faction::Rome && self.hard_defense() && self.decisions.roman_founders > 0
-            && tally.army < (self.ctx.own_cities.len() as i32 * 2 + 1).max(5)
-            // Gene `rome_found_now`: founders are replaced at any city count.
-            && (self.ctx.own_cities.len() < 6 || self.rome_found_now())
-            && let Some(item) = c.detail.as_ref()?.options.iter()
-                .filter(|o| o.turns > 0 && o.resource_blocker.is_none()
-                    && matches!(o.item, ProductionItem::Unit { unit } if legatum_core::data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)))
+        if self.faction == Faction::Rome
+            && self.hard_defense()
+            && self.decisions.roman_founders > 0
+            && (c.is_capital || c.population >= 3)
+            && self.ctx.own_cities.len() < 5
+            && self.view().turn <= 90
+            && tally.army < (self.ctx.own_cities.len() as i32 + 2).min(6)
+            && let Some(item) = c
+                .detail
+                .as_ref()?
+                .options
+                .iter()
+                .filter(|o| {
+                    o.turns > 0
+                        && o.resource_blocker.is_none()
+                        && matches!(o.item, ProductionItem::Unit { unit }
+                            if legatum_core::data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)
+                                && !self.troop_unfunded(ci, c, unit))
+                })
                 .max_by_key(|o| {
-                    let ProductionItem::Unit { unit } = o.item else { unreachable!() };
+                    let ProductionItem::Unit { unit } = o.item else {
+                        unreachable!()
+                    };
                     let strength = legatum_core::data::unit_stats_for(Faction::Rome, unit).strength;
                     // The Legionary survives better and founds at population two.
                     strength * 10 + (if unit == UnitKind::Phalangite { 50 } else { 0 })
                         - o.turns * 4
-                }).map(|o| o.item)
+                })
+                .map(|o| o.item)
         {
             return self.early_choice(item, "Roman city value: train replacement founder");
         }
