@@ -980,16 +980,8 @@ impl Planner<'_> {
             if !v.diplomacy.met.contains(&from_team) {
                 return false;
             }
-            if v.diplomacy.proposals.iter().any(|p| {
+            return !v.diplomacy.proposals.iter().any(|p| {
                 (p.from == from_team && p.to == v.team) || (p.from == v.team && p.to == from_team)
-            }) {
-                return false;
-            }
-            return !v.diplomacy.peace_cooldowns.iter().any(|c| {
-                c.from == from_team
-                    && c.to == v.team
-                    && c.kind == TreatyKind::Trade
-                    && v.turn < c.retry_turn
             });
         }
         let probe = Order::ProposeTreaty {
@@ -2763,5 +2755,100 @@ mod tests {
             "must send proactive Trade to human when offer slot is open: {offers_open:?}"
         );
         let _ = p1;
+    }
+
+    #[test]
+    fn trade_quote_matches_live_acceptance_immediately_after_declined_trade() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx].terrain = Terrain::Hills;
+        s.map.tiles[idx].resource = Some(Resource::Iron);
+        s.map.tiles[idx].owner = Some(p0);
+        spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
+        spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
+        visibility::update_explored(&mut s);
+
+        // Turn N: P1 sends an underpaid Trade asking P0 for 1 Iron; P0 declines it, recording a
+        // Trade resend cooldown from P1 -> P0.
+        let mut orders1 = std::collections::BTreeMap::new();
+        orders1.insert(
+            p1,
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Trade,
+                gold: 1,
+                gold_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -1,
+                }],
+            }],
+        );
+        let (s1, _) = rules::resolve_turn(&s, &orders1);
+        let prop_id = s1.diplomacy.as_ref().unwrap().proposals[0].id;
+        let mut orders2 = std::collections::BTreeMap::new();
+        orders2.insert(
+            p0,
+            vec![Order::RespondToProposal {
+                proposal: prop_id,
+                accept: false,
+                explanation: None,
+            }],
+        );
+        let (s2, _) = rules::resolve_turn(&s1, &orders2);
+
+        // Immediately on the next turn (while Trade cooldown exists in `peace_cooldowns`), core
+        // allows P1 to send a fresh corrected Trade, and quote + live AI acceptance must agree.
+        let v0 = player_view(&s2, p0);
+        assert!(
+            v0.diplomacy
+                .peace_cooldowns
+                .iter()
+                .any(|c| c.from == TeamId(1) && c.to == TeamId(0) && c.kind == TreatyKind::Trade),
+            "declined Trade should record a resend cooldown"
+        );
+        let mut q = planner(&v0);
+        let DealSuggestion::Accepted { gold: quoted, .. } = q.suggest_deal_gold_with_resources(
+            TeamId(1),
+            TreatyKind::Trade,
+            0,
+            &[ResourceTerm {
+                resource: Resource::Iron,
+                amount: -1,
+            }],
+            500,
+            500,
+        ) else {
+            panic!("quote must stay available immediately after a declined Trade");
+        };
+        let corrected = Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Trade,
+            gold: quoted,
+            gold_per_turn: 0,
+            resources: vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: -1,
+            }],
+        };
+        assert!(
+            rules::validate_orders(&s2, p1, std::slice::from_ref(&corrected)).is_empty(),
+            "core allows a corrected Trade immediately after a declined Trade"
+        );
+        let mut orders3 = std::collections::BTreeMap::new();
+        orders3.insert(p1, vec![corrected]);
+        let (s3, _) = rules::resolve_turn(&s2, &orders3);
+        let v3 = player_view(&s3, p0);
+        let mut live = planner(&v3);
+        live.plan_diplomacy();
+        assert!(
+            live.orders
+                .iter()
+                .any(|o| matches!(o, Order::RespondToProposal { accept: true, .. })),
+            "live AI must accept the corrected Trade at quoted price {quoted}: {:?}",
+            live.orders
+        );
     }
 }

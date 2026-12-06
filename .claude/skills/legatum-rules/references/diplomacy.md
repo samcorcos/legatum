@@ -291,18 +291,32 @@ says whether it is on.
   - Coalition Gold (Hard only): every fifth turn, a solvent AI (positive income, not bankrupt) gives 10% of its Gold
     above its reserve, 10 to 50, to the weakest met partner at War with the leader it fights itself
     (`shared_leader_war`), or an ally at War with its diplomatic target (`Order::GiveGold`).
-  - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders and offers that ask
-    them for Gold.
-  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `crates/wasm/src/lib.rs::suggest_deal_gold`,
-    `app/src/ui/dealQuotes.ts`): read-only valuation query against the AI recipient's own fogged `PlayerView` (never
-    mutates brain or game state). It takes the offer's Gold a turn (positive: the sender pays; the AI counts 1 Gold a turn
-    as 8 lump Gold, `gpt_lump_equivalent`) and binary-searches the lump Gold at which the AI accepts, so the deal table's
-    verdict is exact for the terms on it. Local games ask the engine (`WasmClient::suggestDealGold`, memoised per terms);
-    online games ask the host with `deal_quote` (`RemoteClient::requestDealGold`, 250 ms after the last edit), which runs
-    the same `lib.rs::suggest_deal` for the sender's seat. The host only prices a living, all-AI team that the sender's
-    view shows as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host
-    whose `welcome` lacks `deal_quotes` gives no prices; one
-    that lacks `deal_quote_gpt` prices only offers without Gold a turn ("This game can’t price Gold a turn."). Quick deals
+  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
+    `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
+    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `12` Gold/PPT capped at
+    `90`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
+    `max(30, 20 * own_loss)` per unit, `75%` for peaceful allies, `0` for warring-ally aid; refused to threats,
+    runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
+    `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
+    asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
+    applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Proactively (`plan_trade_offers`,
+    honoring `offer_slot_open` for human teams), the AI sends free spare supply to warring allies lacking it, buys 1
+    needed unit when short, and periodically (every 3 turns) offers to sell 1 spare unit to non-threats lacking it.
+  - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders, offers that ask
+    them for Gold, and resource leases.
+  - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`,
+    `crates/wasm/src/lib.rs::suggest_deal_gold`, `suggest_trade_gold`, `app/src/ui/dealQuotes.ts`): read-only valuation
+    query against the AI recipient's own fogged `PlayerView` (never mutates brain or game state). It takes the offer's
+    30-turn Gold a turn (positive: the sender pays; treaty deals count 1 Gold a turn as 24 lump Gold via
+    `gpt_lump_equivalent`, while standalone Trade uses `trade_gpt_value`) and binary-searches the lump Gold at which the
+    AI accepts, so the deal table's verdict is exact for the terms on it. Local WASM games also expose
+    `suggest_trade_gold` for resource-lease and standalone `Trade` quotes (checking requester-side legality and
+    forwarded through `ScriptedBrain`, `OpeningBrain`, and `SearchBrain`); online games ask the host with `deal_quote`
+    (`RemoteClient::requestDealGold`, 250 ms after the last edit), which currently stays on the resource-free
+    `lib.rs::suggest_deal` path until Slice 3. The host only prices a living, all-AI team that the sender's view shows
+    as met, using its first living member. Ineligible targets get the same reply as an AI refusal. A host whose
+    `welcome` lacks `deal_quotes` gives no prices; one that lacks `deal_quote_gpt` prices only offers without Gold a
+    turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
     yet." if none comes); the deal table offers "Ask again" after a failed ask. Validates the hypothetical
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
