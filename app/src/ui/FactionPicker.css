@@ -310,7 +310,7 @@
   gap: 0 var(--fs-col-gap);
   align-content: start;
   align-items: start;
-  min-height: 92px;
+  min-height: 128px;
 }
 .fs-col {
   display: flex;
@@ -357,7 +357,7 @@
 }
 .fs-sheet .pc {
   --pc-art: 70px;
-  min-height: 100px;
+  min-height: 136px;
   align-items: center;
   padding: 6px 10px;
   column-gap: 10px;
@@ -440,9 +440,10 @@
   color: var(--muted);
 }
 
-/* Taller windows get a bigger portrait, generous band rhythm and stable min-heights so every band
-   stays anchored at the same Y position as you step through factions. */
-@media (min-height: 760px) {
+/* Taller desktop windows get a bigger portrait, generous band rhythm and stable min-heights so
+   every band stays anchored at the same Y position as you step through all 11 factions. Gated on
+   width too so tall phones (e.g. 390x844) never receive desktop art sizing. */
+@media (min-height: 760px) and (min-width: 760px) {
   .faction-stage {
     height: 100dvh;
   }
@@ -477,7 +478,7 @@
     gap: 6px 20px;
   }
   .fs-pairs {
-    min-height: 134px;
+    min-height: 164px;
   }
   .fs-col {
     gap: 6px;
@@ -509,7 +510,7 @@
   }
   .fs-sheet .pc {
     --pc-art: 112px;
-    min-height: 158px;
+    min-height: 166px;
     padding: 14px 16px;
     column-gap: 16px;
   }
@@ -550,13 +551,12 @@
   }
 }
 
-/* Phones: the gallery sits above the sheet instead of beside it (not a target size, but keeps the
-   stage usable rather than unreadably squeezed — legatum-ui: phone is not a target, delete rather
-   than fix a phone-only break). Kept minimal on purpose. */
+/* Phones: stack the gallery above the sheet and collapse multi-column bands to one readable column
+   so cards and traits never squeeze or spill horizontally on narrow viewports (e.g. 390x844). */
 @media (max-width: 640px) {
   .fs-body {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 40%) minmax(0, 60%);
+    grid-template-rows: minmax(0, 34%) minmax(0, 66%);
   }
   .fs-gallery {
     flex-direction: row;
@@ -566,6 +566,29 @@
   }
   .fs-tile {
     width: auto;
+  }
+  .fs-sheet {
+    padding: 8px 12px 12px;
+    gap: 10px;
+  }
+  .fs-hero {
+    --pw: 72px;
+    --ph: 90px;
+    gap: 12px;
+  }
+  .fs-pairs,
+  .fs-cards,
+  .fs-cards[data-count='3'],
+  .fs-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-height: 0;
+  }
+  .fs-sheet .pc {
+    --pc-art: 56px;
+    min-height: 0;
+    padding: 8px 10px;
+    column-gap: 10px;
   }
 }
 
