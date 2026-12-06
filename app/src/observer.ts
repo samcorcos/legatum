@@ -74,6 +74,8 @@ export function isTimelapseSpeed(obs: ObserverState): boolean {
 export interface ObserverAnimTiming {
   start: number;
   duration: number;
+  /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
+  offset?: number;
   rate?: number;
   plan?: { total: number } | null;
   moments?: { total: number } | null;
@@ -84,6 +86,15 @@ export function observerAnimRate(speed: ObserverSpeed): number {
   if (speed <= 0.5) return 0.65;
   if (speed >= 8) return 1;
   return speed;
+}
+
+/** Current position along an animation timeline in animation ms, continuous across mid-animation rate changes. */
+export function observerAnimElapsedMs(
+  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
+  now: number,
+): number {
+  const rate = Math.max(0.25, anim.rate ?? 1);
+  return (anim.offset ?? 0) + Math.max(0, (now - anim.start) * rate);
 }
 
 export function isMapMotionDisabled(): boolean {
@@ -111,7 +122,7 @@ export function observerStepDelayMs(
   const rate = Math.max(0.25, anim.rate ?? 1);
   const planActiveMs = anim.plan ? Math.max(0, anim.plan.total - CONTINUOUS_TAIL_TRIM_MS) : 0;
   const totalAnimMs = Math.max(anim.duration, planActiveMs, anim.moments?.total ?? 0);
-  const elapsedAnimMs = Math.max(0, (now - anim.start) * rate);
+  const elapsedAnimMs = observerAnimElapsedMs(anim, now);
   const remainingWallMs = Math.max(0, (totalAnimMs - elapsedAnimMs) / rate);
   if (remainingWallMs <= 0) return base;
   const pad = speed <= 1 ? 80 : 30;

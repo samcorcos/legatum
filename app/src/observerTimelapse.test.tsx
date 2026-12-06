@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { fitWorldCamera, FIT_MIN_ZOOM, MAX_ZOOM, MIN_ZOOM, zoomCamera } from './map/gestures';
-import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS, observerAnimRate, observerStepDelayMs } from './observer';
+import { cuesAt } from './map/cues';
+import { createObserverState, INACTIVE_OBSERVER, isTimelapseSpeed, OBSERVER_SPEEDS, observerAnimElapsedMs, observerAnimRate, observerStepDelayMs } from './observer';
 import { timelapseFilename, startTimelapseRecording } from './timelapseRecorder';
 import { ObserverBar } from './ui/ObserverBar';
 import { handleGameKey } from './screens/gameKeyHandler';
@@ -149,6 +150,106 @@ describe('Observer timelapse state & hotkeys', () => {
       useGame.setState({ observerStepForward: origStep, anim: null });
       vi.useRealTimers();
     }
+  });
+
+  it('preserves animation progress without jumping or rewinding when switching speed mid-combat', () => {
+    let now = 10_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      useGame.setState({
+        screen: 'game',
+        views: [mockView(6)],
+        seat: 0,
+        observer: { ...createObserverState(6, '{}', 'h'), speed: 1, playing: false },
+        anim: { start: 10_000, duration: 500, rate: 1, paths: new Map(), plan: { total: 2300 } as never, moments: null },
+      });
+
+      // 500ms into 1x playback, speed up to 4x: elapsed must stay at 500ms (no jump to 2000ms).
+      now = 10_500;
+      useGame.getState().observerSetSpeed(4);
+      const fastAnim = useGame.getState().anim!;
+      expect(fastAnim.start).toBe(10_500);
+      expect(fastAnim.offset).toBe(500);
+      expect(fastAnim.rate).toBe(4);
+      expect(observerAnimElapsedMs(fastAnim, 10_500)).toBe(500);
+      // Remaining active timeline: 1900 - 500 = 1400ms anim -> 350ms wall + 30ms pad = 380ms.
+      expect(observerStepDelayMs(4, fastAnim, 10_500, false)).toBe(380);
+
+      // 100ms later at 4x (900ms anim elapsed), slow back down to 1x: elapsed must stay at 900ms (no rewind).
+      now = 10_600;
+      useGame.getState().observerSetSpeed(1);
+      const slowAnim = useGame.getState().anim!;
+      expect(slowAnim.start).toBe(10_600);
+      expect(slowAnim.offset).toBe(900);
+      expect(slowAnim.rate).toBe(1);
+      expect(observerAnimElapsedMs(slowAnim, 10_600)).toBe(900);
+      // Remaining active timeline: 1900 - 900 = 1000ms anim -> 1000ms wall + 80ms pad = 1080ms.
+      expect(observerStepDelayMs(1, slowAnim, 10_600, false)).toBe(1080);
+
+      // Switching to 8x timelapse clears active animations immediately.
+      useGame.getState().observerSetSpeed(8);
+      expect(useGame.getState().anim).toBeNull();
+    } finally {
+      useGame.setState({ anim: null });
+    }
+  });
+
+  it('stops observer planAheadAsync immediately with no retries or stale completions after leaving for title', async () => {
+    vi.useFakeTimers();
+    const deferred: { resolve: ((left: number) => void) | null } = { resolve: null };
+    const planAheadAsync = vi.fn(() => new Promise<number>((resolve) => { deferred.resolve = resolve; }));
+    const mockClient = {
+      kind: 'wasm',
+      usesWorker: true,
+      planAhead: vi.fn(() => 0),
+      planAheadAsync,
+    };
+    try {
+      useGame.setState({
+        client: mockClient as never,
+        screen: 'game',
+        views: [mockView(8)],
+        seat: 0,
+        observer: { ...createObserverState(8, '{}', 'h'), speed: 2, playing: false },
+      });
+
+      useGame.getState().observerPlay();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(planAheadAsync).toHaveBeenCalledTimes(1);
+
+      // Leave Observer for Title while the worker planAheadAsync call is still in flight.
+      useGame.getState().goto('title');
+      expect(useGame.getState().screen).toBe('title');
+      expect(useGame.getState().observer.playing).toBe(false);
+
+      // Resolve the stale in-flight worker call with remaining empires and advance well past retry intervals.
+      deferred.resolve?.(2);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(planAheadAsync).toHaveBeenCalledTimes(1);
+    } finally {
+      useGame.setState({ client: null, screen: 'title' });
+      vi.useRealTimers();
+    }
+  });
+
+  it('scales battle cue impact timing with observerAnimElapsedMs at 4x speed through the turn boundary', () => {
+    const hex = { q: 2, r: 3 };
+    const cues = [{ hex, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
+    const delay = () => 800;
+    const anim = { start: 1_000, duration: 500, rate: 4, plan: { total: 1600 } };
+
+    // Just before scaled impact (199ms wall = 796ms anim): cue has not popped yet.
+    expect(cuesAt(cues, observerAnimElapsedMs(anim, 1_199), false, delay)).toEqual([]);
+    // Exactly at scaled impact (200ms wall = 800ms anim): cue appears at full opacity.
+    const onImpact = cuesAt(cues, observerAnimElapsedMs(anim, 1_200), false, delay);
+    expect(onImpact).toHaveLength(1);
+    expect(onImpact[0].alpha).toBe(1);
+    // Remains visible right up to the 4x turn boundary (stepDelay = (1600 - 400) / 4 + 30 = 330ms wall).
+    const stepDelay = observerStepDelayMs(4, anim, 1_000, false);
+    expect(stepDelay).toBe(330);
+    const atBoundary = cuesAt(cues, observerAnimElapsedMs(anim, 1_000 + stepDelay), false, delay);
+    expect(atBoundary).toHaveLength(1);
+    expect(atBoundary[0].alpha).toBe(1);
   });
 
   it('handles F (fit world), H (clean HUD), and Escape (restore HUD) in observer mode', () => {

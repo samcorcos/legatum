@@ -79,6 +79,7 @@ import {
   createObserverState,
   INACTIVE_OBSERVER,
   isTimelapseSpeed,
+  observerAnimElapsedMs,
   observerAnimRate,
   observerEventsFor,
   observerStepDelayMs,
@@ -135,6 +136,8 @@ export interface TurnReport {
 interface MoveAnim {
   start: number;
   duration: number;
+  /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
+  offset?: number;
   /** Playback speed multiplier (1 in normal play; scaled in AI-vs-AI observer mode). */
   rate?: number;
   paths: Map<number, Hex[]>;
@@ -792,6 +795,7 @@ export const useGame = create<State>((set, get) => {
   };
   const stopObserverPlayback = () => {
     clearObserverTimer();
+    if (get().observer.active) stopPlanningAhead();
     if (get().observer.playing) set({ observer: { ...get().observer, playing: false } });
   };
   const scheduleObserverStep = () => {
@@ -1006,6 +1010,7 @@ export const useGame = create<State>((set, get) => {
       if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
+      if (immediate && (s.screen !== 'game' || !s.observer.active || !s.observer.playing)) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
       if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
       let left = 0;
@@ -1019,7 +1024,9 @@ export const useGame = create<State>((set, get) => {
         if (lastGood) { try { client.load(lastGood); } catch { /* End Turn reports it */ } }
         return;
       }
-      if (mySeq !== planAheadSeq || get().client !== client) return;
+      const after = get();
+      if (mySeq !== planAheadSeq || after.client !== client) return;
+      if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
       if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
     };
     // In Observer playback with a Web Worker, pre-plan immediately off the main thread while the current turn animates.
@@ -2598,9 +2605,23 @@ export const useGame = create<State>((set, get) => {
     observerSetSpeed: (speed) => {
       const { observer, anim } = get();
       if (!observer.active || observer.speed === speed) return;
+      let nextAnim: MoveAnim | null | undefined;
+      if (anim) {
+        if (speed >= 8) {
+          nextAnim = null;
+        } else {
+          const now = performance.now();
+          nextAnim = {
+            ...anim,
+            start: now,
+            offset: observerAnimElapsedMs(anim, now),
+            rate: observerAnimRate(speed),
+          };
+        }
+      }
       set({
         observer: { ...observer, speed },
-        ...(anim && speed < 8 ? { anim: { ...anim, rate: observerAnimRate(speed) } } : {}),
+        ...(nextAnim !== undefined ? { anim: nextAnim } : {}),
       });
       if (observer.playing) scheduleObserverStep();
     },

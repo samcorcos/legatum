@@ -53,6 +53,7 @@ import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
+import { observerAnimElapsedMs } from '../observer';
 import { feel, useCombatFx } from '../feel';
 import { captureTime, fxLive, fxUnits, stepPos, type FxGhost } from './combatFx';
 import { IDLE_FPS } from './idleLife';
@@ -824,8 +825,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
-      const animRate = f.anim?.rate ?? 1;
-      const animT = f.anim ? Math.max(0, (t - f.anim.start) * animRate) : -1;
+      const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
       const selKey = f.selection ? `${f.selection.kind}:${f.selection.id}` : '';
@@ -844,7 +844,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const pulse = !still && !!f.selection && t - lastPulse > 33;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
-      const cueLive = !!f.cues && t - f.cues.start < cueSpan;
+      // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
+      // so damage/destroyed tags pop in on impact even at 2×/4× speed or across mid-combat speed changes.
+      const cueElapsed = f.cues ? (plan && f.anim ? animT : t - f.cues.start) : 0;
+      const cueLive = !!f.cues && cueElapsed < cueSpan;
       const arrowLive = !!f.arrow && t - f.arrow.start < ARROW_HOLD_MS + ARROW_FADE_MS + 100;
       // A captured city's celebration waits for the capture in the playback (the taker's unit arriving), not before it.
       // A founded city's or a finished building's celebration waits for its moment on the map too.
@@ -1006,7 +1009,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
-        cues: f.cues ? cuesAt(f.cues.list, t - f.cues.start, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
