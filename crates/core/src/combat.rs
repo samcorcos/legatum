@@ -707,7 +707,9 @@ pub fn unit_defense_strength_for_rules(
     if terrain_defense != 0 {
         b.add(format!("{terrain:?} terrain"), terrain_defense);
     }
-    b.add("Fortified", fortify);
+    if terrain.is_land() {
+        b.add("Fortified", fortify);
+    }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
     }

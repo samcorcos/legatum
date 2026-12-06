@@ -101,9 +101,14 @@ use std::collections::{BTreeMap, BTreeSet};
 /// `path::exit_distances` for `open` tiles on the real map, with every city centre a wall: a
 /// unit stranded in closed land never routes out through a foreign city, since it could not
 /// stop there (game-rules "Passage and closed borders").
-fn exits_from(state: &GameState, open: impl Fn(Hex) -> bool) -> Vec<i32> {
+fn exits_from(state: &GameState, owner: PlayerId, open: impl Fn(Hex) -> bool) -> Vec<i32> {
     let cities: BTreeSet<Hex> = state.cities.values().map(|c| c.pos).collect();
-    path::exit_distances_around(&state.map, open, |h| cities.contains(&h))
+    path::exit_distances_with_passable(
+        &state.map,
+        |h| state.tile_move_cost_for(owner, h).is_some(),
+        open,
+        |h| cities.contains(&h),
+    )
 }
 
 /// A unit may step if it can pay for it, or always when it still has full moves.
@@ -398,7 +403,7 @@ fn can_reach_at_turn_start(
             .is_some_and(|t| state.passage_allowed(owner, u.kind, t.owner))
     };
     let in_closed = !open(u.pos);
-    let exits = in_closed.then(|| exits_from(state, open));
+    let exits = in_closed.then(|| exits_from(state, owner, open));
     let avoid = |h: Hex| -> bool {
         if h == at {
             return false;
@@ -424,13 +429,18 @@ fn can_reach_at_turn_start(
         if !path::border_step(&state.map, a, b, open, exits.as_deref()) {
             return None;
         }
-        state.unit_step_cost(u, b)
+        state.unit_step_cost_from(u, a, b)
     }) else {
         return false;
     };
+    let mut prev = u.pos;
     path::path_turns(
         &route,
-        |h| state.unit_step_cost(u, h).unwrap_or(1),
+        |h| {
+            let c = state.unit_step_cost_from(u, prev, h).unwrap_or(1);
+            prev = h;
+            c
+        },
         (u.pos, u.moves_left, max_moves),
         |_| false,
         |_| false,
@@ -1005,7 +1015,7 @@ impl RoundRouting {
 
     fn exits_for(&mut self, state: &GameState, owner: PlayerId) -> &[i32] {
         self.exits.entry(owner).or_insert_with(|| {
-            exits_from(state, |h| {
+            exits_from(state, owner, |h| {
                 state
                     .map
                     .get(h)
@@ -1081,13 +1091,21 @@ fn next_step(
         (flags[i] & BIT_PASSABLE_CITY) != 0
             || (i != start_idx && (flags[i] & BIT_PASSABLE_FRIEND) != 0)
     };
+    let can_embark = state.can_embark_coast(owner);
+    let map = &state.map;
     let cost = |ai: usize, bi: usize| -> Option<i32> {
         let border_ok = (flags[bi] & BIT_OPEN) != 0
             || ((flags[ai] & BIT_OPEN) == 0 && exits.is_some_and(|d| d[bi] < d[ai]));
         if !border_ok {
             return None;
         }
-        let base = state.map.move_cost_at(bi)?;
+        if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+            return Some(1);
+        }
+        let base = map.move_cost_at(bi)?;
+        if map.tiles[ai].terrain == Terrain::Coast {
+            return Some(1);
+        }
         Some(if is_chariot {
             data::chariot_step_cost(base, max_moves)
         } else {
@@ -1596,7 +1614,7 @@ fn movement_round(
             let cursor = path.iter().position(|h| *h == u.pos).map_or(0, |i| i + 1);
             path.get(cursor)
                 .copied()
-                .filter(|h| u.pos.distance(*h) == 1 && state.map.move_cost(*h).is_some())
+                .filter(|h| u.pos.distance(*h) == 1 && state.unit_step_cost(u, *h).is_some())
                 .filter(|h| {
                     // Planning validates remembered borders; resolution must also honor
                     // borders revealed along the route, without probing them in validate.
@@ -1606,7 +1624,7 @@ fn movement_round(
                             .get(at)
                             .is_some_and(|t| state.passage_allowed(u.owner, u.kind, t.owner))
                     };
-                    let exits = (!open(u.pos)).then(|| exits_from(state, open));
+                    let exits = (!open(u.pos)).then(|| exits_from(state, u.owner, open));
                     path::border_step(&state.map, u.pos, *h, open, exits.as_deref())
                 })
                 .map(|h| vec![h])
@@ -1666,7 +1684,7 @@ fn movement_round(
             if let Some((landing, total)) = path::hop(
                 route,
                 u.pos,
-                |_, h| state.unit_step_cost(u, h),
+                |a, b| state.unit_step_cost_from(u, a, b),
                 |h| {
                     state.map.index(h).is_some_and(|i| {
                         (flags[i] & BIT_PASSABLE_CITY) != 0

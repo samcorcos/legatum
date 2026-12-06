@@ -551,11 +551,11 @@ describe('research queue advice', () => {
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
       { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Click ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Click ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Shift+click ${names[1]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Shift+click ${names[2]} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
-      .toBe(`Tap ${names[1]} to queue it next.`);
+      .toBe(`Tap + on ${names[1]} to queue it next.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
     expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
@@ -586,11 +586,11 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. Clicking a later technology queues everything it needs first.',
+      why: 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Shift+click ${nextName} (or click +) to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
-      .toEqual({ instruction: `Tap ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
+      .toEqual({ instruction: `Tap + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], ['researchQueue'])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.id).not.toBe('researchQueue');
@@ -599,7 +599,7 @@ describe('research queue advice', () => {
       id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 0,
       why: 'Choose a technology to resume research.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click ${TECH_NAME[tech]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
+        { instruction: `Click ${TECH_NAME[tech]} to research it next.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
     });
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     view.research.available = [view.research.available[0]];

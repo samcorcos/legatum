@@ -4,7 +4,7 @@
 // strokes, fills, clipped drawImage calls of art already on the map, and a one-off engraving of each sprite (`inkOf`),
 // so a turn with many moments stays cheap; nothing here uses filters, shadowBlur or per-frame canvases.
 import type { Faction, PlayerView } from '../types';
-import { cityDrawDrop, cityDrawScale, cityImage, cityStem, cityTier, drawCityCanvas, markStem, spriteSize, walledTown, wallDrawScale, WALLED_TOWN_SCALE, CITY_CANVAS, CITY_GROUND, WALL_CUT, type CityPlacement, type CityTier } from './cityArt';
+import { cityDrawDrop, cityDrawScale, cityImage, citySpriteWidth, cityStem, cityTier, drawCityCanvas, markStem, spriteSize, walledTown, wallDrawScale, wallImage, WALLED_TOWN_SCALE, CITY_CANVAS, CITY_GROUND, WALL_CUT, type CitySprite, type CityPlacement, type CityTier } from './cityArt';
 import { CITY_DROP, CITY_WORLD } from './terrain';
 import { buildingIconName, itemName } from '../data';
 import { tintedIcon } from '../icons';
@@ -297,7 +297,7 @@ function drawGrow(ctx: CanvasRenderingContext2D, g: FxGrow, t: number, v: Moment
   const ringScale = p ? p.ringScale : wallDrawScale(townScale);
   const drop = v.far ? CITY_DROP : cityDrawDrop();
   const px = townBox(c, v.zoom, v.far ? 1 : ringScale).s * v.dpr;
-  const ring = !v.far && city.ring ? cityImage(city.ring, spriteSize(px)) : null;
+  const ring = !v.far && city.ring ? wallImage(city.ring, spriteSize(px)) : null;
   const sprite = townSprite(v.eraOf(city.owner), city.population, v.far, px, g.city, p?.tier);
   if (!sprite) return;
   // Clipped to the ring's court like the cached town (`walledTown`, drawn in the ring's full frame); unclipped and scaled until the ring loads.
@@ -406,18 +406,22 @@ function drawGlint(ctx: CanvasRenderingContext2D, g: FxGlint, t: number, v: Mome
 
 /** A warm gilt light, laid on in soft light: near-white screened over pale stone washed the masonry out flat (UI and art review, PR 205). */
 const WALL_LIGHT = '#ffe0a0';
-const lit = new Map<string, HTMLCanvasElement | null>();
+const lit = new WeakMap<CitySprite, Map<HTMLImageElement | null, HTMLCanvasElement | null>>();
 /**
  * The stones of a wall ring as one flat light colour, in the ring's own frame: the whole front half, and the back half
  * only where the town does not stand in front of it (`walledTown`), so the light never runs over the houses. Made once per
  * ring, town and size.
  */
-function litRing(ring: HTMLImageElement, town: HTMLImageElement | null): HTMLCanvasElement | null {
-  const key = `${ring.src}|${town?.src ?? ''}|${ring.naturalWidth}`;
-  if (lit.has(key)) return lit.get(key)!;
+function litRing(ring: CitySprite, town: HTMLImageElement | null): HTMLCanvasElement | null {
+  let towns = lit.get(ring);
+  if (!towns) {
+    towns = new Map();
+    lit.set(ring, towns);
+  }
+  if (towns.has(town)) return towns.get(town)!;
   let out: HTMLCanvasElement | null = null;
   try {
-    const n = ring.naturalWidth;
+    const n = citySpriteWidth(ring);
     const c = document.createElement('canvas');
     c.width = c.height = n;
     const g = c.getContext('2d');
@@ -437,7 +441,7 @@ function litRing(ring: HTMLImageElement, town: HTMLImageElement | null): HTMLCan
       out = c;
     }
   } catch { out = null; }
-  lit.set(key, out);
+  towns.set(town, out);
   return out;
 }
 
@@ -465,7 +469,7 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   const city = v.city(x.city);
   if (!city?.ring) return;
   const box = wallGlintBox(x.at, city, x.city, v);
-  const ring = cityImage(city.ring, spriteSize(box.s * v.dpr));
+  const ring = wallImage(city.ring, spriteSize(box.s * v.dpr));
   if (!ring) return;
   const town = townSprite(v.eraOf(city.owner), city.population, false, box.s * v.dpr, x.city, city.placement?.tier)?.img ?? null;
   const light = litRing(ring, town);

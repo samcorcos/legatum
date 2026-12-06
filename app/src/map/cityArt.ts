@@ -255,6 +255,37 @@ export function cityUrl(stem: string, size: 64 | 128 | 512 = 512): string | null
 export const CITY_CANVAS = 512;
 export const CITY_GROUND = { x0: 18, x1: 493, bottom: 454, middle: 335 };
 
+export type CitySprite = HTMLImageElement | HTMLCanvasElement;
+
+export function citySpriteWidth(sprite: CitySprite): number {
+  return 'naturalWidth' in sprite ? sprite.naturalWidth : sprite.width;
+}
+
+const projectedWalls = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+/** Medieval Town and City have shallower ground projections than their settlement art (#1001).
+ * Deepen those two painted rings about the front ground edge, keeping the gate, width and town fixed.
+ * Cache the projection at the decoded size so the wall halves, courtyard mask and moment effects agree.
+ */
+export function wallImage(stem: string, size: 64 | 128 | 512): CitySprite | null {
+  const image = cityImage(stem, size);
+  if (!image || (stem !== 'medieval-walls-town' && stem !== 'medieval-walls-city')) return image;
+  const cached = projectedWalls.get(image);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return image;
+  const n = image.naturalWidth;
+  const projected = document.createElement('canvas');
+  projected.width = projected.height = n;
+  const g = projected.getContext('2d');
+  if (!g) return image;
+  const depth = 1.14;
+  const front = CITY_GROUND.bottom * n / CITY_CANVAS;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, front * (1 - depth), n, n * depth);
+  projectedWalls.set(image, projected);
+  return projected;
+}
+
 /**
  * A walled town is drawn at this scale about its ground centre, so it stands inside the ring instead of under it: the
  * ring's back half is drawn first, then the town, then the front half (`WALL_CUT`). Every era's ring leaves this much room.
@@ -400,15 +431,15 @@ export const WALL_CUT = CITY_GROUND.middle;
  * Draws a city-art canvas (`img`, square) into the box at `x, y` sized `size`: whole, or the `back` or `front` part of a
  * wall ring cut at `WALL_CUT`. The back part keeps one spare source row, which the front part covers, so no seam shows.
  */
-export function drawCityCanvas(g: CanvasDrawImage, img: HTMLImageElement | HTMLCanvasElement, x: number, y: number, size: number, part: 'all' | 'back' | 'front' = 'all') {
+export function drawCityCanvas(g: CanvasDrawImage, img: CitySprite, x: number, y: number, size: number, part: 'all' | 'back' | 'front' = 'all') {
   if (part === 'all') { g.drawImage(img, x, y, size, size); return; }
-  const n = 'naturalHeight' in img ? img.naturalHeight : img.height, w = 'naturalWidth' in img ? img.naturalWidth : img.width;
+  const n = 'naturalHeight' in img ? img.naturalHeight : img.height, w = citySpriteWidth(img);
   const cut = Math.round(n * WALL_CUT / CITY_CANVAS);
   if (part === 'back') g.drawImage(img, 0, 0, w, cut + 1, x, y, size, size * (cut + 1) / n);
   else g.drawImage(img, 0, cut, w, n - cut, x, y + size * cut / n, size, size * (n - cut) / n);
 }
 
-const walled = new Map<string, HTMLCanvasElement | null>();
+const walled = new WeakMap<CitySprite, Map<HTMLImageElement, HTMLCanvasElement | null>>();
 
 /**
  * A town fitted into its wall ring, on a canvas in the ring's own frame (`ring`'s pixel size): the town at
@@ -416,13 +447,17 @@ const walled = new Map<string, HTMLCanvasElement | null>();
  * house stands on a rampart or bastion. Drawn between the ring's back and front halves. Null where there is no canvas
  * (tests), and the caller draws the scaled town unclipped.
  */
-export function walledTown(town: HTMLImageElement, ring: HTMLImageElement): HTMLCanvasElement | null {
-  const key = `${town.src}|${ring.src}|${ring.naturalWidth}`;
-  if (walled.has(key)) return walled.get(key)!;
+export function walledTown(town: HTMLImageElement, ring: CitySprite): HTMLCanvasElement | null {
+  let towns = walled.get(ring);
+  if (!towns) {
+    towns = new Map();
+    walled.set(ring, towns);
+  }
+  if (towns.has(town)) return towns.get(town)!;
   const mask = courtMask(ring);
   let out: HTMLCanvasElement | null = null;
   if (mask) {
-    const n = ring.naturalWidth;
+    const n = citySpriteWidth(ring);
     out = document.createElement('canvas');
     out.width = out.height = n;
     const g = out.getContext('2d');
@@ -436,7 +471,7 @@ export function walledTown(town: HTMLImageElement, ring: HTMLImageElement): HTML
       g.drawImage(mask, 0, 0);
     } else out = null;
   }
-  walled.set(key, out);
+  towns.set(town, out);
   return out;
 }
 
@@ -446,9 +481,9 @@ export function walledTown(town: HTMLImageElement, ring: HTMLImageElement): HTML
  * and towers rising over the far wall); and all of the front half, which the near wall covers anyway. Grown a little,
  * so roofs tuck under the wall's inner edge.
  */
-export function courtMask(ring: HTMLImageElement): HTMLCanvasElement | null {
+export function courtMask(ring: CitySprite): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const n = ring.naturalWidth, k = n / CITY_CANVAS;
+  const n = citySpriteWidth(ring), k = n / CITY_CANVAS;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true });

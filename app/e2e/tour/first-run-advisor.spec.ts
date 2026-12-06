@@ -114,16 +114,16 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(node).toHaveAttribute('data-state', 'researching');
     // The queue lesson comes first and rings another technology in the open panel.
     await expect(card).toHaveAttribute('data-advisor-id', 'researchQueue');
-    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. Clicking a later technology queues everything it needs first.');
+    await expect(card.locator('.advisor-copy p')).toHaveText('Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.');
     await expect(ring).toBeVisible();
     await card.getByRole('button', { name: 'Got it' }).click();
     // Complete the remaining two technologies in the advisor's three-choice plan.
     for (let i = 0; i < 2; i++) {
       await expect(card).toHaveAttribute('data-advisor-id', 'research');
       const instruction = await card.locator('.advisor-step strong').textContent();
-      const next = /^Click (.+) to queue it next\.$/.exec(instruction ?? '')?.[1];
+      const next = /^Shift\+click (.+) \(or click \+\) to queue it next\.$/.exec(instruction ?? '')?.[1];
       expect(next, 'the advisor names the next queued technology').toBeTruthy();
-      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).click();
+      await tech.locator('.tree-node', { has: page.locator('.tn-head b', { hasText: new RegExp(`^${next}$`) }) }).click({ modifiers: ['Shift'] });
     }
     await expect(tech.getByTestId('tree-order-badge')).toHaveCount(3);
     // With the plan queued, the advisor rings Close.

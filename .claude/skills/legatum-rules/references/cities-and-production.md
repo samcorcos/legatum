@@ -147,15 +147,9 @@ orders as any item; the picker names it "Mine, Iron · 2 tiles NE").
   improvement ("Resources: Wheat (Farm), Iron (Mine)"). A terrain improvement standing on a deposit it
   doesn't match (a Farm on newly revealed Oil) is listed under "Improvements" as itself, not as the resource
   (`economy.rs::yields_base`, `improvements::has_resource_improvement`).
-<<<<<<< HEAD
 - **Ten improvement kinds cover resources and non-resource terrain** (`kind_for`, `terrain_kind`):
   - **Resource tiles:** Farm (Wheat), Pasture (Cattle), Quarry (Stone), Fishing Boats (Fish), Mine (Copper, Iron, Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). No extra unlock tech beyond knowing the resource.
-  - **Non-resource terrain tiles** (#526; nudged rules 87, #731; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`): bare non-resource terrain improvements give **+1 in all cases** with no auto-upgrade and no Railways bonus:
-=======
-- **Nine improvement kinds cover resources and non-resource terrain** (`kind_for`, `terrain_kind`):
-  - **Resource tiles:** Farm (Wheat), Pasture (Cattle), Quarry (Stone), Mine (Copper, Iron, Coal), Saltpetre Works (Niter), Oil Well (Oil), Quartz Mine (Silicon). No extra unlock tech beyond knowing the resource.
   - **Non-resource terrain tiles** (#526; nudged rules 87, #731; `terrain_kind`, `terrain_unlock_tech`, `terrain_yields`): bare non-resource terrain improvements give **+1 in all cases** with no auto-upgrade and no Steam Power bonus:
->>>>>>> origin/master
     - **Farm** on Grassland or Plains: `+1 Food`, unlocked by `Irrigation`, flat cost `30` Prod, pillages for `PILLAGE_HEAL`.
     - **Mine** on bare Hills: `+1 Production`, unlocked by `BronzeWorking`, flat cost `40` Prod, pillages for Gold.
     - **Lumber Mill** on Forest: `+1 Production`, unlocked by `Machinery`, flat cost `40` Prod, pillages for Gold.

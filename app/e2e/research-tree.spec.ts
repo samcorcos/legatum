@@ -77,16 +77,21 @@ for (const size of SIZES) {
       expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
     }
     await shot(page, size, '01-choose');
-    // A click queues at once, numbered in order.
+    // Plain click replaces the research queue; Shift+click or the + button appends in order.
     await node('Masonry').click();
+    expect((await plan(page)).queue).toEqual(['Masonry']);
     await node('Writing').click();
+    expect((await plan(page)).queue).toEqual(['Writing']);
+    // Restore Masonry first, then append Writing via Shift+click.
+    await node('Masonry').click();
+    await node('Writing').click({ modifiers: ['Shift'] });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     await expect(node('Masonry').getByTestId('tree-order-badge')).toHaveText('1');
     await expect(node('Writing').getByTestId('tree-order-badge')).toHaveText('2');
     await expect(node('Masonry').locator('[role="progressbar"]')).toBeVisible();
     await shot(page, size, '02-queue');
-    // Two eras ahead: one click queues every technology on the way; nothing is refused.
-    await node('Feudalism').click();
+    // Two eras ahead: Shift+click appends every technology on the way; nothing is refused.
+    await node('Feudalism').click({ modifiers: ['Shift'] });
     const toFeudalism = (await plan(page)).queue;
     expect(toFeudalism.slice(0, 2)).toEqual(['Masonry', 'Writing']);
     expect(toFeudalism.at(-1)).toBe('Feudalism');
@@ -99,22 +104,27 @@ for (const size of SIZES) {
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
-    // A mouse hover previews the path's numbers and the finish turn before anything is queued.
+    // A mouse hover previews switching the path, and hovering the + button previews appending.
     if (size.width >= 1000) {
       await node('Engineering').hover();
       await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to queue \d+ technologies \(Turn \d+\)/);
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to switch to Engineering \(\d+ technologies\) \(Turn \d+\)/);
       expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
       await shot(page, size, '04a-hover-preview', true);
+      const addBtn = tree.locator('[data-tech-add="Engineering"]');
+      await addBtn.hover();
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to add \d+ technologies to queue \(Turn \d+\)/);
+      await shot(page, size, '04a2-hover-add-queue', true);
     }
-    // One era ahead: the whole path is queued in one click.
-    await node('Engineering').click();
+    // One era ahead: Shift+click (or + button) appends the whole path behind the current queue.
+    await node('Engineering').click({ modifiers: ['Shift'] });
     const queued = (await plan(page)).queue;
+    expect(queued.slice(0, 2)).toEqual(['Masonry', 'Writing']);
     expect(queued.at(-1)).toBe('Engineering');
     expect(queued.length).toBeGreaterThan(3);
     for (const [i, tech] of queued.entries()) await expect(node(tech).getByTestId('tree-order-badge')).toHaveText(String(i + 1));
     await shot(page, size, '04-path-queued');
-    // Shift+click adds to the end like a click; on a technology already queued it changes nothing.
+    // Shift+click on a technology already queued changes nothing.
     await node('Engineering').click({ modifiers: ['Shift'] });
     expect((await plan(page)).queue).toEqual(queued);
     // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.

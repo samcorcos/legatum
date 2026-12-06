@@ -1340,7 +1340,7 @@ mod tests {
                             u.pos
                         );
                     }
-                    assert!(next.map.move_cost(u.pos).is_some());
+                    assert!(next.unit_step_cost(u, u.pos).is_some());
                 }
                 hashes.push(next.hash());
                 s = next;

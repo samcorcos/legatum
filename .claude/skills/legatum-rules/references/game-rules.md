@@ -17,5 +17,5 @@ This file was split on 2026-11-22. Its text moved verbatim and in its original o
 | §7 Map and exploration | `map-and-exploration.md`, `wonders.md` (natural wonders), `barbarians.md`, `air.md` (aircraft sight) |
 | §8 Factions | `factions.md` |
 | §9 Systems that do NOT exist | `not-in-game.md` |
-| §10 AI architecture | `ai-hard-genes.md` and `ai-architecture.md` |
+| §10 AI architecture | `crates/ai/src/params.rs`, `crates/ai/src/`, and `docs/status/state-of-the-ai.md` (old `ai-hard-genes.md` / `ai-architecture.md` pruned in #983) |
 | Coach questions | `coach-questions.md` |

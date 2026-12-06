@@ -1948,7 +1948,8 @@ mod tests {
         // Combat without dice (rules 103) leaves no win on this tape.
         // Four split technologies (rules 104) give three cities at T50, two at T62 and an
         // elimination win at T135.
-        // Coastal Fish, Fishing Boats and coastal site scoring (rules 105, #932) give four cities
+        // Coast embarkation (rules 106, #967) keeps three cities at T62 and leaves no win on this tape.
+        // Coastal Fish, Fishing Boats and coastal site scoring (rules 107, #932) give four cities
         // at T50 and T62, one VP at T60 and T100, and no win on this tape.
         assert_eq!(
             first_map_game(true),
