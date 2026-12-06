@@ -2,20 +2,25 @@
 // (`client.suggestDealGold`) for Buy (lowest cost first) and Sell (highest Gold offer first).
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
-import { bordersOpen, clampDealGold, freeGold } from './deals';
+import { bordersOpen, clampDealGold, dealsOn, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, replacesText } from './offerStatus';
-import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, TeamId, TreatyKind } from './types';
+import { STRATEGIC_RESOURCES } from './resources';
+import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
+export type PaymentMode = 'lump' | 'gpt';
 
 /** Online Trade rows while the host's price is on its way, and when it never came. */
 export const ASKING_FOR_PRICE = 'Asking for a price…';
 export const NO_HOST_REPLY = 'No reply yet.';
 
-/** Currently tradeable treaty items in the engine, in player-facing order. */
+/** Currently tradeable treaty items in the Quick Deals Treaties grid, in player-facing order. */
 export const TRADE_TREATIES: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance'];
+
+/** All agreement chips shown in the Deal Table, in player-facing order. */
+export const DEAL_KINDS: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance', 'Trade'];
 
 export type TradeRowStatus =
   | 'queued'
@@ -64,14 +69,40 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
+/** Synthesize the standalone Trade proposal action when deals are enabled (core omits empty Trade). */
+function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction | undefined {
+  if (!dealsOn(view) || team === view.team) return undefined;
+  const rel = relationWith(view, team);
+  const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
+  const outstanding = (view.diplomacy.proposals ?? []).some(
+    (p) => (p.from === view.team && p.to === team) || (p.from === team && p.to === view.team),
+  );
+  const blocked_reason = !met
+    ? 'Not met yet.'
+    : !rel || rel.state === 'War'
+      ? 'At War — make Peace first.'
+      : outstanding
+        ? OUTSTANDING
+        : null;
+  return {
+    order: { type: 'ProposeTreaty', to: team, kind: 'Trade' },
+    cost: 0,
+    betrayal: false,
+    effective_turn: view.turn + 1,
+    blocked_reason,
+  };
+}
+
 /** The treaty offer we could send `team` now, if any. */
 export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
-  return view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
+  const existing = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
+  if (existing) return existing;
+  return kind === 'Trade' ? syntheticTradeAction(view, team) : undefined;
 }
 
 /** The agreement the deal table opens on: the asked one, else the first we can offer. */
 export function firstDealKind(view: PlayerView, team: TeamId): TreatyKind | null {
-  return TRADE_TREATIES.find((k) => { const a = proposeAction(view, team, k); return !!a && !a.blocked_reason; }) ?? null;
+  return DEAL_KINDS.find((k) => { const a = proposeAction(view, team, k); return !!a && !a.blocked_reason; }) ?? null;
 }
 
 export function joinWarText(action: DiplomaticAction | undefined, view: PlayerView): string | null {
@@ -107,6 +138,8 @@ export function relationMisfit(view: PlayerView, team: TeamId, kind: TreatyKind,
     if (relation?.state === 'Peace') return 'Already at Peace.';
   } else if (kind === 'Alliance') {
     if (relation?.state === 'Alliance') return 'Already allied.';
+    if (relation?.state === 'War') return 'At War — make Peace first.';
+  } else if (kind === 'Trade') {
     if (relation?.state === 'War') return 'At War — make Peace first.';
   }
   return null;
@@ -267,6 +300,351 @@ export function buildQuickTradeRows(
       // -80 (they pay 80) < -40 (they pay 40) < 0 (free) < 30 (you pay 30) < 60 (you pay 60).
       return a.gold - b.gold;
     }
+    return a.team - b.team;
+  });
+}
+
+export interface SellableResource {
+  resource: Resource;
+  /** Total exportable spare supply this turn (before queued orders). */
+  spare: number;
+  /** Exportable spare supply still free after queued orders. */
+  free: number;
+}
+
+export interface BuyableResource {
+  resource: Resource;
+  /** Total spare units held across met living rivals. */
+  totalSpare: number;
+  /** Number of met living rivals with at least 1 spare unit. */
+  sellerCount: number;
+}
+
+export interface ResourceTradeRow {
+  team: TeamId;
+  relation: Relation | undefined;
+  resource: Resource;
+  side: TradeSide;
+  paymentMode: PaymentMode;
+  status: TradeRowStatus;
+  /** Signed lump Gold from the player's side: negative = they pay you, positive = you pay them. */
+  gold: number | null;
+  /** Signed 30-turn Gold/turn from the player's side: negative = they pay you, positive = you pay them. */
+  gpt: number | null;
+  /** Counterparty's public exportable spare supply of this resource. */
+  theirSpare: number;
+  /** Viewer's free exportable spare supply of this resource (excluding any order to this team). */
+  ourSpare: number;
+  reason: string | null;
+  action: DiplomaticAction | undefined;
+  queuedOrder: Order | undefined;
+  canQuickOffer: boolean;
+  canOpenDeal: boolean;
+  replaces: string | null;
+}
+
+/** Strategic resources the viewer has exportable spare supply for (in canonical era order). */
+export function sellableResources(view: PlayerView, orders: readonly Order[]): SellableResource[] {
+  const out: SellableResource[] = [];
+  for (const resource of STRATEGIC_RESOURCES) {
+    const spare = spareSupplyOf(view, view.me, resource) ?? 0;
+    if (spare > 0) {
+      out.push({ resource, spare, free: freeExportableResource(view, orders, resource) });
+    }
+  }
+  return out;
+}
+
+/** Strategic resources at least one met living rival has public exportable spare supply for. */
+export function buyableResources(view: PlayerView, orders: readonly Order[]): BuyableResource[] {
+  const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const out: BuyableResource[] = [];
+  for (const resource of STRATEGIC_RESOURCES) {
+    let totalSpare = 0;
+    let sellerCount = 0;
+    for (const s of metTeams) {
+      const sp = theirExportableResource(view, s.team, resource);
+      if (sp > 0) {
+        totalSpare += sp;
+        sellerCount += 1;
+      }
+    }
+    if (sellerCount > 0) out.push({ resource, totalSpare, sellerCount });
+  }
+  return out;
+}
+
+/**
+ * Find the best pure 30-turn GPT price (with 0 lump Gold) using `client.suggestTradeGold` via binary search.
+ * Lower signed GPT is always better for the player (negative = they pay you, positive = you pay them).
+ */
+function solveGptQuote(
+  client: Pick<GameClient, 'suggestTradeGold'>,
+  from: number,
+  to: number,
+  resources: ResourceTerm[],
+  side: TradeSide,
+  requesterMaxGpt: number,
+): { status: 'willing' | 'wont_pay' | 'unaffordable' | 'no_answer' | 'refused'; gpt: number | null } {
+  const ask = (gpt: number) => client.suggestTradeGold!(from, to, 'Trade', gpt, resources);
+  const base = ask(0);
+  if (base.no_answer) return { status: 'no_answer', gpt: null };
+  if (!base.acceptable) return { status: 'refused', gpt: null };
+
+  const okAt = (gpt: number) => {
+    const q = ask(gpt);
+    return q.acceptable && !q.no_answer && q.gold <= 0;
+  };
+
+  if (side === 'sell') {
+    if (!okAt(-1)) return { status: 'wont_pay', gpt: 0 };
+    let lo = -MAX_DEAL_GPT;
+    let hi = -1;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (okAt(mid)) hi = mid;
+      else lo = mid + 1;
+    }
+    return { status: 'willing', gpt: hi };
+  }
+
+  // Buy side: check if free (or even negative GPT, e.g. warring-ally aid) at 0 first.
+  if (base.gold <= 0) return { status: 'willing', gpt: 0 };
+  const cap = Math.min(MAX_DEAL_GPT, Math.max(0, requesterMaxGpt));
+  if (cap === 0 || !okAt(cap)) return { status: 'unaffordable', gpt: null };
+  let lo = 1;
+  let hi = cap;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (okAt(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return { status: 'willing', gpt: hi };
+}
+
+/**
+ * Build and rank met living empires for selling 1 unit of `resource` (highest-paying AI first)
+ * or buying 1 unit of `resource` (cheapest AI first), in either Lump Gold or 30-turn GPT mode.
+ */
+export function buildResourceTradeRows(
+  view: PlayerView,
+  orders: readonly Order[],
+  client: Pick<GameClient, 'suggestTradeGold'> | null | undefined,
+  side: TradeSide,
+  resource: Resource,
+  paymentMode: PaymentMode,
+): ResourceTradeRow[] {
+  const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const canQuery = typeof client?.suggestTradeGold === 'function';
+  const sign = side === 'sell' ? 1 : -1;
+  const terms: ResourceTerm[] = [{ resource, amount: sign }];
+
+  const rows: ResourceTradeRow[] = [];
+  for (const standing of metTeams) {
+    const team = standing.team;
+    const relation = relationWith(view, team);
+    const member = empireMembers(view, team).find((p) => p.alive);
+    const revealed = member !== undefined && spareSupplyOf(view, member.id, resource) !== undefined;
+    const theirSpare = theirExportableResource(view, team, resource);
+    const rest = withoutOrdersTo(view, orders, team);
+    const ourSpare = freeExportableResource(view, rest, resource);
+    const action = proposeAction(view, team, 'Trade');
+    const queuedOrder = orders.find(
+      (o) =>
+        o.type === 'ProposeTreaty' &&
+        o.to === team &&
+        o.kind === 'Trade' &&
+        (o.resources ?? []).some((t) => t.resource === resource && Math.sign(t.amount) === sign),
+    );
+
+    if (queuedOrder && queuedOrder.type === 'ProposeTreaty') {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'queued',
+        gold: queuedOrder.gold ?? 0,
+        gpt: queuedOrder.gold_per_turn ?? 0,
+        theirSpare,
+        ourSpare,
+        reason: null,
+        action,
+        queuedOrder,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    // Buy tab lists only empires that publicly hold spare supply of this resource.
+    if (side === 'buy' && theirSpare <= 0) continue;
+
+    if (!revealed) {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'unavailable',
+        gold: null,
+        gpt: null,
+        theirSpare,
+        ourSpare,
+        reason: `They have not revealed ${resource} yet.`,
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    if (!action || action.blocked_reason) {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'unavailable',
+        gold: null,
+        gpt: null,
+        theirSpare,
+        ourSpare,
+        reason: unavailableReason(view, team, 'Trade', relation, action),
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    if (side === 'sell' && ourSpare <= 0) {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'unavailable',
+        gold: null,
+        gpt: null,
+        theirSpare,
+        ourSpare,
+        reason: `Your spare ${resource} is already promised to another offer.`,
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    const baseRow = {
+      team,
+      relation,
+      resource,
+      side,
+      paymentMode,
+      theirSpare,
+      ourSpare,
+      action,
+      queuedOrder: undefined,
+      canQuickOffer: false,
+      canOpenDeal: !view.finished,
+      replaces: view.finished ? null : replacesText(view, orders, action.order),
+    };
+    const aiTarget = aiDealTarget(view, team);
+    if (!aiTarget) {
+      rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
+      continue;
+    }
+    if (!canQuery) {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
+      continue;
+    }
+
+    if (paymentMode === 'gpt') {
+      const cap = freeGpt(view, rest);
+      const res = solveGptQuote(client!, view.me, aiTarget.id, terms, side, cap);
+      if (res.status === 'no_answer') {
+        rows.push({ ...baseRow, status: 'no_answer', gold: null, gpt: null, reason: 'Would not answer right now.' });
+      } else if (res.status === 'refused') {
+        rows.push({ ...baseRow, status: 'refused', gold: null, gpt: null, reason: side === 'sell' ? `Doesn’t need ${resource} right now.` : 'Would not sell right now.' });
+      } else if (res.status === 'wont_pay') {
+        rows.push({ ...baseRow, status: 'wont_pay', gold: 0, gpt: 0, reason: 'Won’t pay Gold a turn.' });
+      } else if (res.status === 'unaffordable') {
+        rows.push({
+          ...baseRow,
+          status: 'unaffordable',
+          gold: null,
+          gpt: null,
+          reason: cap === 0 ? 'You have no spare Gold income to promise.' : `Need more than ${cap} Gold a turn.`,
+        });
+      } else {
+        rows.push({ ...baseRow, status: 'willing', gold: 0, gpt: res.gpt, reason: null, canQuickOffer: baseRow.canOpenDeal });
+      }
+      continue;
+    }
+
+    // Lump Gold mode.
+    const quote = client!.suggestTradeGold!(view.me, aiTarget.id, 'Trade', 0, terms);
+    if (quote.no_answer) {
+      rows.push({ ...baseRow, status: 'no_answer', gold: null, gpt: null, reason: 'Would not answer right now.' });
+      continue;
+    }
+    if (!quote.acceptable) {
+      rows.push({ ...baseRow, status: 'refused', gold: null, gpt: null, reason: side === 'sell' ? `Doesn’t need ${resource} right now.` : 'Would not sell right now.' });
+      continue;
+    }
+    const gold = clampDealGold(quote.gold);
+    if (side === 'sell') {
+      if (gold < 0) {
+        rows.push({ ...baseRow, status: 'willing', gold, gpt: 0, reason: null, canQuickOffer: baseRow.canOpenDeal });
+      } else {
+        rows.push({
+          ...baseRow,
+          status: 'wont_pay',
+          gold,
+          gpt: 0,
+          reason: gold === 0 ? 'Won’t pay Gold.' : `Asks ${gold} Gold.`,
+        });
+      }
+      continue;
+    }
+
+    const have = freeGold(view, rest);
+    const affordable = gold <= 0 || (quote.affordable && gold <= have);
+    if (!affordable) {
+      rows.push({
+        ...baseRow,
+        status: 'unaffordable',
+        gold,
+        gpt: 0,
+        reason: `Need ${gold - Math.max(0, have)} more Gold (you have ${Math.max(0, have)}).`,
+      });
+      continue;
+    }
+    rows.push({ ...baseRow, status: 'willing', gold, gpt: 0, reason: null, canQuickOffer: baseRow.canOpenDeal });
+  }
+
+  const ranks = side === 'buy' ? BUY_RANK : SELL_RANK;
+  return rows.sort((a, b) => {
+    const rankDiff = ranks[a.status] - ranks[b.status];
+    if (rankDiff !== 0) return rankDiff;
+    const pa = paymentMode === 'gpt' ? a.gpt : a.gold;
+    const pb = paymentMode === 'gpt' ? b.gpt : b.gold;
+    if (pa !== null && pb !== null && pa !== pb) return pa - pb;
     return a.team - b.team;
   });
 }

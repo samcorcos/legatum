@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
-import { activeGptDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer, sentOfferGold, withDealTerms } from '../deals';
-import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, TreatyKind, WarCall } from '../types';
+import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer, sentOfferGold, withDealTerms } from '../deals';
+import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { answerDecision } from '../notice';
@@ -818,8 +818,17 @@ export function DiplomacyPanel() {
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
   const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;
-  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null) =>
-    useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: targetTeam, kind, ...(gold !== null ? { gold } : {}) } });
+  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[]) =>
+    useGame.getState().set({
+      diplomacyTakeover: {
+        mode: 'deal',
+        team: targetTeam,
+        kind,
+        ...(gold !== null ? { gold } : {}),
+        ...(gpt ? { gpt } : {}),
+        ...(resources?.length ? { resources } : {}),
+      },
+    });
   return <dialog ref={dialog} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover"
     onCancel={(e) => { e.preventDefault(); close(); }}
     onClose={(e) => { if (!closing.current && !e.currentTarget.open) close(); }}
@@ -946,6 +955,15 @@ export function DiplomacyPanel() {
                   : `Receiving ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`;
                 return <p key={`gpt-${g.from}-${g.to}-${idx}`} className={`diplomacy-gpt-deal ${paying ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
                   <span className="for-you-mark" aria-hidden="true">{paying ? '−' : '+'}</span>{' '}<Amounts text={text} />
+                </p>;
+              })}
+              {activeResourceDealsWith(view, team).map((r, idx) => {
+                const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
+                const text = supplying
+                  ? `Supplying ${r.amount} ${r.resource} (${r.turns_left} ${r.turns_left === 1 ? 'turn' : 'turns'} left).`
+                  : `Receiving ${r.amount} ${r.resource} (${r.turns_left} ${r.turns_left === 1 ? 'turn' : 'turns'} left).`;
+                return <p key={`res-${r.from}-${r.to}-${r.resource}-${idx}`} className={`diplomacy-gpt-deal ${supplying ? 'cost' : 'gain'}`} data-testid="active-resource-deal">
+                  <span className="for-you-mark" aria-hidden="true">{supplying ? '−' : '+'}</span>{' '}<Amounts text={text} />
                 </p>;
               })}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}

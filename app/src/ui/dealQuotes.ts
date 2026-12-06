@@ -4,15 +4,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiDealTarget, canQuoteDeal } from '../quickTrade';
 import { useGame } from '../store';
-import type { DealSuggestion, PlayerView, TeamId, TreatyKind } from '../types';
+import type { DealSuggestion, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
 
 /** A price, while it is asked, or why there is none. */
 export type DealQuote =
   | { status: 'done'; quote: DealSuggestion }
   | { status: 'asking' }
   | { status: 'failed' }
-  /** No price can be asked here: a human empire, no engine, or a host that can't count Gold a turn. */
-  | { status: 'none'; reason: 'human' | 'no_quotes' | 'gpt' };
+  /** No price can be asked here: a human empire, no engine, or a host that can't count Gold a turn or resources. */
+  | { status: 'none'; reason: 'human' | 'no_quotes' | 'gpt' | 'resources' };
 
 /** Online prices wait this long after the last change before asking, so typing asks once. */
 const ASK_DELAY_MS = 250;
@@ -46,20 +46,35 @@ export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number)
 
 /**
  * The price AI empire `team` puts on our `kind` offer when it already carries `goldPerTurn`
- * (positive: we pay it): the lump Gold at which it accepts (`quote.gold`, positive: we pay).
- * `retry` asks again after a failed online ask.
+ * (positive: we pay it) and optional strategic `resources` (positive: we supply): the lump Gold at
+ * which it accepts (`quote.gold`, positive: we pay). `retry` asks again after a failed online ask.
  */
-export function useDealQuote(view: PlayerView, team: TeamId, kind: TreatyKind | null, goldPerTurn: number): [DealQuote, () => void] {
+export function useDealQuote(
+  view: PlayerView,
+  team: TeamId,
+  kind: TreatyKind | null,
+  goldPerTurn: number,
+  resources: readonly ResourceTerm[] = [],
+): [DealQuote, () => void] {
   const client = useGame((s) => s.client);
   const target = aiDealTarget(view, team);
+  const needsTradeQuote = resources.length > 0 || kind === 'Trade';
   const local = typeof client?.suggestDealGold === 'function';
+  const localTrade = typeof client?.suggestTradeGold === 'function';
   const online = !local && canQuoteDeal(client);
   const gptOk = goldPerTurn === 0 || local || !!client?.canQuoteDealGpt?.();
+  const resKey = resources.map((r) => `${r.resource}:${r.amount}`).join(',');
   const localQuote = useMemo(
-    () => (local && target && kind && !view.finished ? client!.suggestDealGold!(view.me, target.id, kind, goldPerTurn) : null),
-    [local, client, view, target?.id, kind, goldPerTurn],
+    () => {
+      if (!target || !kind || view.finished) return null;
+      if (needsTradeQuote) {
+        return localTrade ? client!.suggestTradeGold!(view.me, target.id, kind, goldPerTurn, [...resources]) : null;
+      }
+      return local ? client!.suggestDealGold!(view.me, target.id, kind, goldPerTurn) : null;
+    },
+    [local, localTrade, needsTradeQuote, client, view, target?.id, kind, goldPerTurn, resKey],
   );
-  const key = target && kind ? `${view.turn}:${target.id}:${kind}:${goldPerTurn}` : null;
+  const key = target && kind && !needsTradeQuote ? `${view.turn}:${target.id}:${kind}:${goldPerTurn}` : null;
   const [answers, setAnswers] = useState<ReadonlyMap<string, DealSuggestion | null>>(new Map());
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -81,6 +96,7 @@ export function useDealQuote(view: PlayerView, team: TeamId, kind: TreatyKind | 
   if (!target) return [{ status: 'none', reason: 'human' }, retry];
   if (!kind || view.finished) return [{ status: 'none', reason: 'no_quotes' }, retry];
   if (localQuote) return [{ status: 'done', quote: localQuote }, retry];
+  if (needsTradeQuote) return [{ status: 'none', reason: 'resources' }, retry];
   if (!online) return [{ status: 'none', reason: 'no_quotes' }, retry];
   if (!gptOk) return [{ status: 'none', reason: 'gpt' }, retry];
   const answer = key ? answers.get(key) : undefined;

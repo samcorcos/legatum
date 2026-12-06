@@ -223,7 +223,7 @@ export interface State {
    */
   /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number } | { mode: 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**

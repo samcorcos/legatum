@@ -2,13 +2,16 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { empireMembers } from './empires';
+import { STRATEGIC_RESOURCES } from './resources';
 import { goldAfterPurchases } from './ui/productionPurchases';
-import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, TeamId, TreatyKind } from './types';
+import type { ActiveGptDeal, ActiveResourceDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
 /** Core `diplomacy::MAX_DEAL_GPT`: an offer carries at most this much Gold/turn either way. */
 export const MAX_DEAL_GPT = 999;
+/** Core `diplomacy::MAX_DEAL_RESOURCE`: an offer leases at most this many units of a resource either way. */
+export const MAX_DEAL_RESOURCE = 99;
 /** Core `data::GPT_DEAL_TURNS`: active GPT deals last 30 turns. */
 export const GPT_DEAL_TURNS = 30;
 /** When a gift arrives, in one wording for the panel and the Guide (plain-language review of PR 184). */
@@ -45,16 +48,24 @@ export const clampDealGold = (n: number): number =>
 export const clampDealGpt = (n: number): number =>
   Number.isFinite(n) ? Math.max(-MAX_DEAL_GPT, Math.min(MAX_DEAL_GPT, Math.trunc(n))) : 0;
 
-/** The order with its deal Gold and Gold/turn: each omitted when 0, as core serializes it. */
-export function withDealTerms(order: Order, gold: number, goldPerTurn = 0): Order {
+/** Whole strategic resource lease units, inside the core's limit. */
+export const clampDealResource = (n: number): number =>
+  Number.isFinite(n) ? Math.max(-MAX_DEAL_RESOURCE, Math.min(MAX_DEAL_RESOURCE, Math.trunc(n))) : 0;
+
+/** The order with its deal Gold, Gold/turn, and resource leases: each omitted when 0/empty, as core serializes it. */
+export function withDealTerms(order: Order, gold: number, goldPerTurn = 0, resources: readonly ResourceTerm[] = []): Order {
   if (order.type !== 'ProposeTreaty') return order;
-  const { gold: _old, gold_per_turn: _oldGpt, ...rest } = order;
+  const { gold: _old, gold_per_turn: _oldGpt, resources: _oldRes, ...rest } = order;
   const g = clampDealGold(gold);
   const gpt = clampDealGpt(goldPerTurn);
+  const res = resources
+    .map((t) => ({ resource: t.resource, amount: clampDealResource(t.amount) }))
+    .filter((t) => t.amount !== 0);
   return {
     ...rest,
     ...(g !== 0 ? { gold: g } : {}),
     ...(gpt !== 0 ? { gold_per_turn: gpt } : {}),
+    ...(res.length > 0 ? { resources: res } : {}),
   };
 }
 
@@ -144,6 +155,105 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
       : {}),
   };
   return { tone: 'gain', text: `They pay you ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${-gpt * GPT_DEAL_TURNS} total).` };
+}
+
+/** Active strategic resource leases between the viewer's team and `team`. */
+export function activeResourceDealsWith(view: Pick<PlayerView, 'diplomacy' | 'players' | 'team'>, team: TeamId): ActiveResourceDeal[] {
+  const teamOf = (id: PlayerId) => view.players.find((p) => p.id === id)?.team;
+  return (view.diplomacy?.resource_deals ?? []).filter((d) => {
+    const tf = teamOf(d.from), tt = teamOf(d.to);
+    return (tf === view.team && tt === team) || (tf === team && tt === view.team);
+  });
+}
+
+/** Units of `resource` already promised to supply by queued orders (outgoing offers or accepting incoming requests). */
+export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
+  return orders.reduce((n, o) => {
+    if (o.type === 'ProposeTreaty') {
+      const term = (o.resources ?? []).find((t) => t.resource === resource);
+      return n + Math.max(0, term?.amount ?? 0);
+    }
+    if (o.type === 'RespondToProposal' && o.accept) {
+      const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
+      if (!p) return n;
+      const term = resourcesForViewer(view, p).find((t) => t.resource === resource);
+      return n + Math.max(0, -(term?.amount ?? 0));
+    }
+    return n;
+  }, 0);
+}
+
+/** Publicly visible exportable spare supply of `resource` for `playerId`, or undefined if not mutually revealed. */
+export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: Resource): number | undefined {
+  if (playerId === undefined) return undefined;
+  return view.diplomacy?.spare_supply?.[playerId]?.[resource];
+}
+
+/** Free exportable units of `resource` the viewer can still lease out this turn after queued orders. */
+export function freeExportableResource(view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
+  const spare = spareSupplyOf(view, view.me, resource) ?? 0;
+  return Math.max(0, spare - promisedResources(view, orders, resource));
+}
+
+/** Exportable spare units of `resource` held by `team`'s first living member. */
+export function theirExportableResource(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, resource: Resource): number {
+  const member = view.players.find((p) => p.team === team && p.alive)?.id;
+  return Math.max(0, spareSupplyOf(view, member, resource) ?? 0);
+}
+
+/** Strategic resources mutually revealed between the viewer and `team` (present in `spare_supply[member]`). */
+export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId): Resource[] {
+  const member = view.players.find((p) => p.team === team && p.alive)?.id;
+  if (member === undefined) return [];
+  const bag = view.diplomacy?.spare_supply?.[member];
+  if (!bag) return [];
+  return STRATEGIC_RESOURCES.filter((r) => bag[r] !== undefined);
+}
+
+/**
+ * Forecasts for each strategic resource lease in an offer we are making: who supplies it, for 30 turns,
+ * and whether both sides have enough exportable spare supply.
+ */
+export function offerResourcesForecast(
+  view: Pick<PlayerView, 'me' | 'team' | 'players' | 'diplomacy'>,
+  team: TeamId,
+  resources: readonly ResourceTerm[],
+  orders: readonly Order[],
+): DealForecast[] {
+  const out: DealForecast[] = [];
+  for (const raw of resources) {
+    const amount = clampDealResource(raw.amount);
+    if (amount === 0) continue;
+    if (amount > 0) {
+      const cap = freeExportableResource(view, orders, raw.resource);
+      out.push({
+        tone: 'cost',
+        text: `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`,
+        ...(amount > cap
+          ? {
+              error: cap === 0
+                ? `You have no spare ${raw.resource} to lease.`
+                : `You have ${cap} spare ${raw.resource}, so offer at most ${cap}.`,
+            }
+          : {}),
+      });
+    } else {
+      const want = -amount;
+      const theirCap = theirExportableResource(view, team, raw.resource);
+      out.push({
+        tone: 'gain',
+        text: `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns.`,
+        ...(want > theirCap
+          ? {
+              error: theirCap === 0
+                ? `They have no spare ${raw.resource} to lease.`
+                : `They have ${theirCap} spare ${raw.resource}, so ask for at most ${theirCap}.`,
+            }
+          : {}),
+      });
+    }
+  }
+  return out;
 }
 
 /** An offer's Gold from the viewer's side: positive the viewer receives it, negative the viewer pays. 0 when none. */

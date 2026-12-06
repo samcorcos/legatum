@@ -192,3 +192,104 @@ it('online games fill prices from the host as they arrive, asking once each', as
   expect(cellOf(2, 'OpenBorders').textContent).toContain('No price yet');
   expect(cellOf(2, 'OpenBorders').textContent).toContain('No reply yet.');
 });
+
+it('Sell tab sorts highest-paying AI offers first, supports Lump vs GPT toggle, and 1-click Propose/Cancel', async () => {
+  const { view } = await start({ gold: 120 });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const t2 = view.players.find((p) => p.team === 2)!.id;
+  const patchedView = {
+    ...view,
+    diplomacy: {
+      ...view.diplomacy,
+      spare_supply: {
+        [view.me]: { Iron: 2 },
+        [t1]: { Iron: 0 },
+        [t2]: { Iron: 0 },
+      },
+    },
+  };
+  const suggestTradeGold = vi.fn((_from: number, to: number, _kind: TreatyKind, gpt = 0) => {
+    // Team 2 pays more than Team 1 in both lump Gold and 30-turn GPT.
+    if (to === t2) {
+      const lumpBase = -80;
+      return { acceptable: gpt >= -5, gold: lumpBase - 16 * gpt, affordable: true };
+    }
+    if (to === t1) {
+      const lumpBase = -45;
+      return { acceptable: gpt >= -2, gold: lumpBase - 16 * gpt, affordable: true };
+    }
+    return { acceptable: false, gold: 0, affordable: false };
+  });
+  const prev = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    views: [patchedView],
+  });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=quick-deals-tab-sell]')!.click());
+
+  const resRows = () => [...container.querySelectorAll<HTMLTableRowElement>('[data-testid=trade-res-row]')];
+  // Sorted highest-paying first: Team 2 (+80 Gold) before Team 1 (+45 Gold).
+  expect(resRows().slice(0, 2).map((r) => Number(r.dataset.team))).toEqual([2, 1]);
+  expect(resRows()[0].textContent).toContain('+80 Gold');
+  expect(resRows()[1].textContent).toContain('+45 Gold');
+
+  // Toggle to Gold/turn (30t): binary search resolves exact GPT offers (+5 Gold/turn vs +2 Gold/turn).
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=trade-pay-gpt]')!.click());
+  expect(resRows()[0].textContent).toContain('+5 Gold/turn');
+  expect(resRows()[1].textContent).toContain('+2 Gold/turn');
+
+  // 1-click Propose on the best offer queues the Trade order with GPT and Iron.
+  act(() => resRows()[0].querySelector<HTMLButtonElement>('[data-testid=trade-res-propose]')!.click());
+  expect(useGame.getState().orders[0]).toEqual([
+    { type: 'ProposeTreaty', to: 2, kind: 'Trade', gold_per_turn: -5, resources: [{ resource: 'Iron', amount: 1 }] },
+  ]);
+  expect(resRows()[0].querySelector('[data-testid=trade-res-queued]')).toBeTruthy();
+
+  // Cancel removes the queued offer cleanly.
+  act(() => resRows()[0].querySelector<HTMLButtonElement>('.trade-cancel')!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+it('Buy tab lists rivals with spare supply cheapest-first and Customize opens DealTable pre-filled', async () => {
+  const { view } = await start({ gold: 200 });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const t2 = view.players.find((p) => p.team === 2)!.id;
+  const patchedView = {
+    ...view,
+    diplomacy: {
+      ...view.diplomacy,
+      spare_supply: {
+        [view.me]: { Iron: 0 },
+        [t1]: { Iron: 2 },
+        [t2]: { Iron: 1 },
+      },
+    },
+  };
+  const suggestTradeGold = vi.fn((_from: number, to: number) => {
+    if (to === t1) return { acceptable: true, gold: 90, affordable: true };
+    if (to === t2) return { acceptable: true, gold: 55, affordable: true };
+    return { acceptable: false, gold: 0, affordable: false };
+  });
+  const prev = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    views: [patchedView],
+  });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=quick-deals-tab-buy]')!.click());
+
+  const resRows = [...container.querySelectorAll<HTMLTableRowElement>('[data-testid=trade-res-row]')];
+  // Only teams with spare Iron appear, sorted cheapest first: Team 2 (−55 Gold) before Team 1 (−90 Gold).
+  expect(resRows.map((r) => Number(r.dataset.team))).toEqual([2, 1]);
+  expect(resRows[0].textContent).toContain('−55 Gold');
+
+  // Customize opens DealTable pre-filled with Trade, 55 Gold on our side, and 1 Iron on their side.
+  act(() => resRows[0].querySelector<HTMLButtonElement>('[data-testid=trade-res-customize]')!.click());
+  expect(table()).toBeTruthy();
+  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('55');
+  expect(table()!.querySelector('[data-testid=deal-they-give]')!.textContent).toContain('Iron, 30 turns');
+});

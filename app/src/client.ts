@@ -80,6 +80,11 @@ export interface GameClient {
    * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
    */
   suggestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): DealSuggestion;
+  /**
+   * Ask an AI player the exact Gold threshold at which it accepts a treaty or standalone Trade
+   * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
+   */
+  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[]): DealSuggestion;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */

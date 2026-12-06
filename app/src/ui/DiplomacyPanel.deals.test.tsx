@@ -222,3 +222,46 @@ it('prices ask the living AI seat on a 2-AI team when the first seat is eliminat
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
   expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0);
 });
+
+it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, queries suggestTradeGold, and queues order', async () => {
+  const baseView = await start({ gold: 200 });
+  const ai = baseView.players.find((p) => p.team === 1)!;
+  const viewWithSpare: PlayerView = {
+    ...baseView,
+    diplomacy: {
+      ...baseView.diplomacy,
+      spare_supply: {
+        [baseView.me]: { Iron: 2 },
+        [ai.id]: { Iron: 0, Niter: 1 },
+      },
+    },
+  };
+  const suggestTradeGold = vi.fn(() => ({ acceptable: true, gold: -40, affordable: true }));
+  const prev = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    views: [viewWithSpare],
+  });
+  render();
+  act(() => button('Make a deal')!.click());
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.click());
+
+  // Empty Trade is blocked with clear guidance.
+  expect(inTable('Propose deal')!.disabled).toBe(true);
+  expect(verdict()!.textContent).toContain('Add Gold, Gold a turn, or a strategic resource');
+
+  // Add Iron on our side; Niter (their spare) is available on their side.
+  act(() => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
+  expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 1 }]);
+  expect(table()!.textContent).toContain('You supply 1 Iron for 30 turns. You have 2 spare.');
+  expect(side('deal-they-give').querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
+
+  // "What would it take?" fills in their offer of 40 Gold on their side, and Propose queues the Trade.
+  act(() => inTable('What would it take?')!.click());
+  expect(side('deal-they-give').querySelector('input')!.value).toBe('40');
+  expect(inTable('Propose deal')!.disabled).toBe(false);
+  act(() => inTable('Propose deal')!.click());
+  expect(orders()).toEqual([
+    { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 1 }] },
+  ]);
+});
