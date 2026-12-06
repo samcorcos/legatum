@@ -34,13 +34,14 @@ use crate::state::{City, GameState, Tile};
 use crate::types::*;
 
 impl ImprovementKind {
-    pub const ALL: [ImprovementKind; 9] = [
+    pub const ALL: [ImprovementKind; 10] = [
         ImprovementKind::Farm,
         ImprovementKind::Pasture,
         ImprovementKind::Quarry,
         ImprovementKind::Mine,
         ImprovementKind::LumberMill,
         ImprovementKind::Aquaculture,
+        ImprovementKind::FishingBoats,
         ImprovementKind::SaltpetreWorks,
         ImprovementKind::OilWell,
         ImprovementKind::QuartzMine,
@@ -54,6 +55,7 @@ pub fn kind_for(resource: Resource) -> ImprovementKind {
         Resource::Cattle => ImprovementKind::Pasture,
         Resource::Stone => ImprovementKind::Quarry,
         Resource::Copper | Resource::Iron | Resource::Coal => ImprovementKind::Mine,
+        Resource::Fish => ImprovementKind::FishingBoats,
         Resource::Niter => ImprovementKind::SaltpetreWorks,
         Resource::Oil => ImprovementKind::OilWell,
         Resource::Silicon => ImprovementKind::QuartzMine,
@@ -82,6 +84,7 @@ pub fn terrain_unlock_tech(kind: ImprovementKind) -> Option<TechId> {
         ImprovementKind::Aquaculture => Some(TechId::GreenRevolution),
         ImprovementKind::Pasture
         | ImprovementKind::Quarry
+        | ImprovementKind::FishingBoats
         | ImprovementKind::SaltpetreWorks
         | ImprovementKind::OilWell
         | ImprovementKind::QuartzMine => None,
@@ -148,6 +151,8 @@ pub fn name(kind: ImprovementKind, upgraded: bool) -> &'static str {
         (ImprovementKind::Mine, true) => "Deep Mine",
         (ImprovementKind::LumberMill, _) => "Lumber Mill",
         (ImprovementKind::Aquaculture, _) => "Aquaculture",
+        (ImprovementKind::FishingBoats, false) => "Fishing Boats",
+        (ImprovementKind::FishingBoats, true) => "Aquaculture",
         // The later eras' improvements come after Iron Working, so their upgrade is built in.
         (ImprovementKind::SaltpetreWorks, _) => "Saltpetre Works",
         (ImprovementKind::OilWell, _) => "Oil Well",
@@ -158,7 +163,10 @@ pub fn name(kind: ImprovementKind, upgraded: bool) -> &'static str {
 /// Production cost, before faction premiums (flat cost; no anti-spam scaling).
 pub fn base_cost(kind: ImprovementKind) -> i32 {
     match kind {
-        ImprovementKind::Farm | ImprovementKind::Pasture | ImprovementKind::Quarry => 30,
+        ImprovementKind::Farm
+        | ImprovementKind::Pasture
+        | ImprovementKind::Quarry
+        | ImprovementKind::FishingBoats => 30,
         ImprovementKind::Mine
         | ImprovementKind::LumberMill
         | ImprovementKind::Aquaculture
@@ -173,6 +181,7 @@ pub fn upgrade_tech(kind: ImprovementKind) -> Option<TechId> {
     match kind {
         ImprovementKind::Farm | ImprovementKind::Pasture => Some(TechId::CropRotation),
         ImprovementKind::Quarry => Some(TechId::Masonry),
+        ImprovementKind::FishingBoats => Some(TechId::GreenRevolution),
         ImprovementKind::OilWell => Some(TechId::Combustion),
         ImprovementKind::Mine | ImprovementKind::SaltpetreWorks | ImprovementKind::QuartzMine => {
             Some(TechId::IronWorking)
@@ -258,7 +267,7 @@ pub fn pillage_payout(kind: ImprovementKind, era: u8) -> (i32, i32) {
         | ImprovementKind::SaltpetreWorks
         | ImprovementKind::OilWell
         | ImprovementKind::QuartzMine => (0, PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1)),
-        ImprovementKind::Aquaculture => (0, 0),
+        ImprovementKind::Aquaculture | ImprovementKind::FishingBoats => (0, 0),
     }
 }
 

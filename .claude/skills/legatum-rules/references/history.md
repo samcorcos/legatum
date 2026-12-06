@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 103 (2026-12-06).** Coastal bonus resource Fish (`Resource::Fish` on `Coast`, +2 Food when improved, placed sparsely outside start `CLEAR_RADIUS` via `COAST_TILES_PER_FISH = 18` without thinning land bonuses), turn-one `ImprovementKind::FishingBoats` (30 Production, upgrades automatically to `Aquaculture` at `GreenRevolution` for +1 Food, un-pillageable like bare-Coast `Aquaculture`), and `settlement::site_potential` / `SiteBasics::inputs` count water yields (`Coast`/`Ocean`) as cities work them (#932; `cities-and-production.md`, `economy-and-purchases.md`). Save shape gains `Resource::Fish` and `ImprovementKind::FishingBoats`; tapes and pins move.
+
 **Rules 102 (2026-12-05).** A melee pursuit of a hostile civilian that steps under a hostile military escort (not in a city) fights that escort under the ordinary combat rules instead of stopping beside it (#939; `combat.md` Pursuit). A win moves in and takes the civilian; a surviving escort keeps it and ends the order (G18). Save shape unchanged; tapes and pins move.
 
 **Rules 101 (2026-12-05).** The Celts feed the warbands (#945; `factions.md`): each turn they pay `data::CELTS_WARBAND_FEED_GOLD` (6) Gold for every barbarian camp within `CELTS_WARBAND_FEED_RADIUS` (3) tiles of one of their cities, counted once per camp, their own Raise the Warbands camps included (`economy::warband_feed_camps`, a line of `upkeep_breakdown`). Ablation `celts_feed_warbands` (drawback). Save shape unchanged; version-100 saves are refused and upgrade through `upgrade_from_49`.

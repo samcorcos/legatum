@@ -683,6 +683,8 @@ pub enum ImprovementKind {
     LumberMill,
     /// Coast improvement (Green Revolution; no auto-upgrade).
     Aquaculture,
+    /// Fish's improvement (turn 1, 30 Production; upgrades to Aquaculture at Green Revolution).
+    FishingBoats,
     /// Oil's improvement (Modern era resource).
     OilWell,
     /// Niter's improvement (Renaissance era resource).

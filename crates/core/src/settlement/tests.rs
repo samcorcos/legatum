@@ -580,3 +580,33 @@ fn an_egyptian_settler_values_land_by_its_nile_food_and_no_production() {
     assert_eq!(grass.food, 75);
     assert!(grass.food < ordinary * pct / 100);
 }
+
+#[test]
+fn site_potential_counts_coast_and_fish_yields() {
+    let (mut v, u) = fixture();
+    for t in &mut v.tiles {
+        t.terrain = Some(Terrain::Mountains);
+        t.resource = None;
+    }
+    let center = v.index(u.pos).unwrap();
+    v.tiles[center].terrain = Some(Terrain::Grassland);
+    let base = site_potential(&v, u.pos).0;
+
+    // Adding a Coast tile in ring 1 adds 1 Food, 1 Gold.
+    let coast = u.pos.neighbor(0);
+    let ci = v.index(coast).unwrap();
+    v.tiles[ci].terrain = Some(Terrain::Coast);
+    let with_coast = site_potential(&v, u.pos).0;
+    assert_eq!(with_coast, base + Yields::new(1, 0, 1, 0));
+
+    // Adding Fish on that Coast tile adds +2 Food.
+    v.tiles[ci].resource = Some(resources::Resource::Fish);
+    let with_fish = site_potential(&v, u.pos).0;
+    assert_eq!(with_fish, base + Yields::new(3, 0, 1, 0));
+
+    let site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(
+        site.potential_yields, with_fish,
+        "memoised SiteBasics agrees"
+    );
+}

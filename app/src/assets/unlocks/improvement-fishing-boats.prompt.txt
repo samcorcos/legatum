@@ -1,0 +1,5 @@
+Tool: Antigravity generate_image (Gemini image generation)
+References: app/src/assets/unlocks/improvement-aquaculture-256.png, app/src/assets/improvements/aquaculture.png
+Prompt:
+Isometric painted oil and watercolor tabletop miniature of ancient coastal wooden fishing boats (two weathered timber skiffs with furled linen lateen sails, draped hemp fishing nets, and wooden fish baskets, moored beside a small weathered timber jetty) floating on a small organic patch of sunlit shallow coastal water fading cleanly to pure solid white background #FFFFFF. Matches the exact warm painterly historical strategy game miniature style, brushwork, and perspective of the reference aquaculture miniature (warm ochres, weathered timber browns, muted linen cream, soft shallow turquoise-blue coastal water). No circular disc, no plinth, no vertical cylinder walls of water, no frame, no border, no text, no labels. Centered subject on pure flat white background.
+Post-processing: flood-fill white background to alpha, fringe de-halo, trim + 4% padding, Lanczos resize to 256/128/64 px RGBA (#932).

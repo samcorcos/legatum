@@ -14,6 +14,7 @@
     "oil-well": { "drawScale": 1, "measured": "repainted 256 px at world scale: pump house 5.7 world units, storage tanks 5.3, lattice derrick 18.6 (2.7 houses)" },
     "lumber-mill": { "drawScale": 0.9, "measured": "repainted 256 px as a sawmill clearing seen from afar: sawmill 7.6 world units at 1.0 (6.9 at 0.9), pines 8.6-11.0" },
     "aquaculture": { "drawScale": 0.65, "measured": "re-exported 256 px from master: rowboat 3.6 world units long at 1.0 (2.3 at 0.65); pens and jetty at the towns' scale" },
+    "fishing-boats": { "drawScale": 0.75, "measured": "256 px coastal fishing skiffs and cork buoy ring: larger skiff hull ~10 world units at 0.75, matching aquaculture's boats and town scale" },
     "quartz-mine": { "drawScale": 1, "measured": "repainted 256 px at world scale: stone sorting sheds 5.3-5.7 world units, timber adit openings 2.6" }
   },
   "minimumPaintingSpan": 0.55,

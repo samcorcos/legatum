@@ -74,8 +74,8 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > completion and 
   },
   {
     "at": {
-      "q": 8,
-      "r": 3,
+      "q": 12,
+      "r": 6,
     },
     "camp": 1,
     "type": "BarbarianCampSpawned",
@@ -1043,7 +1043,7 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > completion and 
     },
     "owner": 255,
     "to": {
-      "q": 3,
+      "q": 2,
       "r": 11,
     },
     "type": "UnitMoved",
@@ -1051,39 +1051,65 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > completion and 
   },
   {
     "from": {
-      "q": 7,
-      "r": 3,
+      "q": 11,
+      "r": 6,
     },
     "owner": 255,
     "to": {
-      "q": 7,
-      "r": 4,
+      "q": 10,
+      "r": 6,
     },
     "type": "UnitMoved",
     "unit": 5,
   },
   {
     "from": {
-      "q": 7,
-      "r": 4,
+      "q": 2,
+      "r": 11,
     },
     "owner": 255,
     "to": {
-      "q": 7,
-      "r": 5,
+      "q": 1,
+      "r": 12,
+    },
+    "type": "UnitMoved",
+    "unit": 3,
+  },
+  {
+    "from": {
+      "q": 10,
+      "r": 6,
+    },
+    "owner": 255,
+    "to": {
+      "q": 9,
+      "r": 6,
     },
     "type": "UnitMoved",
     "unit": 5,
   },
   {
     "from": {
-      "q": 7,
-      "r": 5,
+      "q": 1,
+      "r": 12,
+    },
+    "owner": 255,
+    "to": {
+      "q": 0,
+      "r": 13,
+    },
+    "type": "UnitMoved",
+    "unit": 3,
+  },
+  {
+    "from": {
+      "q": 9,
+      "r": 6,
     },
     "owner": 255,
     "to": {
       "q": 8,
-      "r": 5,
+      "r": 6,
     },
     "type": "UnitMoved",
     "unit": 5,
@@ -1574,8 +1600,8 @@ exports[`Yam Relay Station and the Mongols goal: WASM behavior > completion and 
   },
   {
     "at": {
-      "q": -5,
-      "r": 14,
+      "q": 17,
+      "r": 1,
     },
     "camp": 0,
     "type": "BarbarianCampSpawned",
