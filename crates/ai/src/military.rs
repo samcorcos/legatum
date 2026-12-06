@@ -2196,8 +2196,28 @@ impl Planner<'_> {
             .is_some_and(|t| t.owner == Some(u.owner))
         {
             data::HEAL_TERRITORY
+                + if self
+                    .view()
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::MassMobilisation)
+                {
+                    data::MASS_MOBILISATION_HOME_HEAL
+                } else {
+                    0
+                }
         } else {
             data::HEAL_FIELD
+                + if self
+                    .view()
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::ReplaceableParts)
+                {
+                    data::REPLACEABLE_PARTS_FIELD_HEAL
+                } else {
+                    0
+                }
         };
         let regained = heal.min(data::UNIT_HP - u.hp).max(0);
         let cost = self

@@ -419,6 +419,21 @@ fn add_territory_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
     }
 }
 
+/// How far a city of `owner` sees before the Hills bonus: `CITY_SIGHT`, one more with Flight.
+pub fn city_sight(state: &GameState, owner: crate::types::PlayerId) -> i32 {
+    let flight = !owner.is_barbarian()
+        && state
+            .player(owner)
+            .techs
+            .contains(&crate::types::TechId::Flight);
+    CITY_SIGHT
+        + if flight {
+            crate::data::FLIGHT_CITY_SIGHT
+        } else {
+            0
+        }
+}
+
 /// A team's sight sources: (tile, sight radius including the Hills bonus), units then cities.
 fn sight_sources(state: &GameState, team: TeamId) -> Vec<(Hex, i32)> {
     let sources = state
@@ -431,7 +446,7 @@ fn sight_sources(state: &GameState, team: TeamId) -> Vec<(Hex, i32)> {
                 .cities
                 .values()
                 .filter(|c| state.team_of(c.owner) == team)
-                .map(|c| (c.pos, CITY_SIGHT)),
+                .map(|c| (c.pos, city_sight(state, c.owner))),
         );
     sources
         .map(|(pos, base_radius)| {

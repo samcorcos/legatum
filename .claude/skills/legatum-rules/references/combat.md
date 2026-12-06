@@ -403,7 +403,7 @@ An attack on a Peace unit still just becomes an ordinary move (it is reported, n
 `rules/battle.rs::end_orders_into_city` .
 
 **Fortify/heal**: +3 fortify/turn to +6 max, cleared by any move/attack. Heal: 20 HP/turn in own
-territory, 10 in the field; barbarians heal 10 a turn only when they do not act and stand within 1 of their own camp, or by pillaging a Farm or Pasture (`barbarians::resting_heal`, `RETREAT_HP`; `barbarians.md`). Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06). Closed foreign land heals 0.
+territory, 10 in the field (rules 106: Replaceable Parts adds 5 in the field and Mass Mobilisation 10 in own territory, each its own breakdown line); barbarians heal 10 a turn only when they do not act and stand within 1 of their own camp, or by pillaging a Farm or Pasture (`barbarians::resting_heal`, `RETREAT_HP`; `barbarians.md`). Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06). Closed foreign land heals 0.
 Destroying enemy military (including Scouts and barbarians) instead restores up to 100
 HP shared evenly by the surviving Spartan melee infantry (`UnitClass::Melee`) that damaged the victim during this turn. Integer
 remainders go to lower unit IDs; healing above max HP is redistributed to wounded eligible participants.
@@ -414,7 +414,7 @@ melee infantry unit (`UnitClass::Melee`) with a damaging Battle against the vict
 stage) joins the sharing, as if it had damaged the garrison itself.
 
 **Promotions**: automatic, **no choice of tree** (`rules/promotion.rs`). Ordinarily 5 levels,
-each +10% of base melee/ranged strength; XP from fights (ratio-based, capped at 8) and city
+each +10% of base melee/ranged strength; XP from fights (ratio-based, capped at 8; Ballistics adds 1 for each shot a non-aircraft ranged unit fires at a unit, rules 106, `promotion::unit_fight_xp_with`) and city
 attacks (3, or 10 for the kill). All Sparta military spawn at level 1, gain XP 50% faster
 (rounded up after the ordinary XP calculation), and alone may reach level 6, Iron Guard,
 at 318 XP. This applies to Oathbearers once, not as a second strength bonus

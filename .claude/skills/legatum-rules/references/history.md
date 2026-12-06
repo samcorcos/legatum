@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 106 (2026-12-06).** Nine one-line technology cards gain a second line, each reusing an existing rule (`research-and-eras.md` table): Horsemanship (Pastures +1 Production; the Aztecs no longer skip it), Code of Laws (1 more city free of upkeep), Education (a further 5% off a technology another empire knows), Banking (Gold purchases 10% cheaper), Ballistics (1 more XP per shot at a unit), Replaceable Parts (+5 heal outside own territory), Flight (cities see 1 tile farther), Electricity (+1 Science per University family), Mass Mobilisation (+10 heal in own territory). A rules-105 save is refused as usual.
+
 **Rules 105 (2026-12-06).** Passive repair for damaged standing regular Walls (#863; `combat.md`, `factions.md`): after `combat::WALLS_QUIET_TURNS` (5) turns without a hit (`City::last_attacked_turn`) and with no adjacent at-war military unit, standing regular Walls (`wall_tier() > 0 && walls_damage > 0`) regain `combat::WALLS_REPAIR_PER_TURN` (20) HP per turn (`rules/cities.rs::repair_walls`); breached regular Walls never rebuild passively. `combat::CONSTANTINOPLE_WALLS_QUIET_TURNS` is raised from 2 to 5 turns. `CityDetail` gains `walls_repair_in` and `walls_repair_blocked` (omitted when absent/false). Save shape unchanged; tapes and pins move.
 
 **Rules 104 (2026-12-06).** Four technologies split out of crowded cards (Horsemanship, Guilds, Steam Power, Assembly Line; 49 in all), taking existing unlocks (`research-and-eras.md`). A rules-103 save is refused as usual; tooling reads of an older state grant each new technology to an empire that knew its parent (see "Pre-rules-104 positions" below).

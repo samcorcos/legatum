@@ -59,7 +59,8 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
   const art = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 64);
   const art2 = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 128);
   return <span className="tn-chip" data-kind={entry.kind}>
-    {art && <img src={art} srcSet={`${art} 1x, ${art2 ?? art} 2x`} alt="" width={24} height={24} />}
+    {art ? <img src={art} srcSet={`${art} 1x, ${art2 ?? art} 2x`} alt="" width={24} height={24} />
+      : <span className="tn-chip-icon" aria-hidden="true"><Icon name={entry.icon} size={14} /></span>}
     <span><Amounts text={cardLine(entry)} />{entry.yields.map(([k, v]) => <Fragment key={k}> <Amount n={v} sign={v > 0 ? '+' : undefined} unit={YIELD_LABEL[k] as AmountUnit} /></Fragment>)}</span>
   </span>;
 }

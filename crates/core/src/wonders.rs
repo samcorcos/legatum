@@ -146,7 +146,7 @@ pub fn discover(state: &mut GameState, events: &mut Vec<Event>) {
                     .any(|unit| sees(unit.pos, crate::data::UNIT_SIGHT))
                     || state
                         .cities_of(player.id)
-                        .any(|city| sees(city.pos, crate::data::CITY_SIGHT))
+                        .any(|city| sees(city.pos, crate::visibility::city_sight(state, player.id)))
             })
             .map(|p| p.id);
         let Some(owner) = owner else { continue };
