@@ -920,6 +920,8 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
+            unavailable: false,
+            reason: None,
         };
     };
     let clamped_gpt = gold_per_turn.clamp(
@@ -937,6 +939,8 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
+            unavailable: false,
+            reason: None,
         };
     }
     if !resources.is_empty() {
@@ -956,6 +960,8 @@ pub(crate) fn suggest_deal_with_resources(
                     gold: 0,
                     affordable: false,
                     no_answer: false,
+                    unavailable: false,
+                    reason: None,
                 };
             }
             if t.amount > 0
@@ -970,11 +976,15 @@ pub(crate) fn suggest_deal_with_resources(
                     gold: 0,
                     affordable: false,
                     no_answer: false,
+                    unavailable: false,
+                    reason: None,
                 };
             }
         }
     }
     let ai_view = player_view(&session.state, to_id);
+    let requester_view = player_view(&session.state, from_id);
+    let to_team = ai_view.team;
     let from_team = ai_view.team_of(from_id);
     let max_payer_gold = ai_view
         .players
@@ -997,18 +1007,34 @@ pub(crate) fn suggest_deal_with_resources(
             gold,
             affordable,
             no_answer: false,
+            unavailable: false,
+            reason: None,
         },
-        legatum_ai::DealSuggestion::Refused => DealSuggestionJson {
+        legatum_ai::DealSuggestion::Refused { reason } => DealSuggestionJson {
             acceptable: false,
             gold: 0,
             affordable: false,
             no_answer: false,
+            unavailable: false,
+            reason: reason
+                .and_then(|r| r.text_for_requester(&requester_view, to_team))
+                .map(str::to_owned),
         },
         legatum_ai::DealSuggestion::NoAnswer => DealSuggestionJson {
             acceptable: false,
             gold: 0,
             affordable: false,
             no_answer: true,
+            unavailable: false,
+            reason: None,
+        },
+        legatum_ai::DealSuggestion::Unavailable => DealSuggestionJson {
+            acceptable: false,
+            gold: 0,
+            affordable: false,
+            no_answer: false,
+            unavailable: true,
+            reason: None,
         },
     }
 }
@@ -1020,6 +1046,10 @@ pub(crate) struct DealSuggestionJson {
     affordable: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     no_answer: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unavailable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
 }
 
 fn parse_treaty_kind(s: &str) -> Result<legatum_core::diplomacy::TreatyKind, String> {
@@ -1711,12 +1741,12 @@ mod tests {
             (
                 false,
                 17_168_445_619_175_737_163u64,
-                3_384_989_838_207_698_409u64,
+                1_905_207_936_304_768_003u64,
             ),
             (
                 true,
                 7_687_289_956_386_047_559u64,
-                14_364_736_424_861_965_989u64,
+                14_217_563_698_223_276_375u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
