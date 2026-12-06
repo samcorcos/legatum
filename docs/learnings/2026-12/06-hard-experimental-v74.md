@@ -29,12 +29,12 @@ All benchmarks ran paired with identical seeds and `--players 6 --difficulty har
 ## What Worked
 
 1. **Exploiting Rules 103 Deterministic Combat in Layer 2 (`joint_tactics.rs`):**
-   - Rules 103 (`PR #912`) removed combat damage dice. Previously `joint_tactics.rs` spent `CONFIRM_SAMPLES = 12` and `SEARCH_SAMPLES = 4` averaging RNG combat variance over a 2-turn horizon.
+   - Rules 103 (`PR #912`) removed combat damage dice (leaving only rare equal-force arrival-contest tie-break randomness). Previously `joint_tactics.rs` spent `CONFIRM_SAMPLES = 12` and `SEARCH_SAMPLES = 4` averaging RNG combat variance over a 2-turn horizon.
    - Cutting redundant samples (`CONFIRM_SAMPLES: 12 → 2`, `SEARCH_SAMPLES: 4 → 2`, keeping both `Hard-foe` and `Sortie-foe` determinizations) freed budget to extend lookahead to **3 deterministic turns (`HORIZON: 2 → 3`)** and expand `MAX_THEATERS: 2 → 3`, `DEFAULT_BUDGET: 140 → 240`.
-   - Added `Order::Pillage` as a tactical candidate when a wounded unit (`hp < 90`) stands on an unpillaged at-war enemy improvement, letting 3-turn search discover mid-battle +25 HP heal + Gold + resource denial.
+   - Added `Order::Pillage` as a tactical candidate (gated via `legatum_core::rules::units::pillage_preview` with full tile resource/improvement fidelity in `ViewArena`) so 3-turn search discovers Farm/Pasture mid-battle `+25` HP heals as well as Quarry/Mine/LumberMill/SaltpetreWorks/OilWell/QuartzMine Gold raids and resource denial.
 2. **Closing High-Leverage Layer 1 Gold Spending Gaps (`win_plan.rs`):**
-   - **Emergency frontier Walls buys (`Case 0`):** When a frontier city has an at-war enemy military unit within 4 hexes and `Walls` or `UpgradeWalls` is buyable (leaving `>= 60` Gold), buy it immediately before generic unit/building buys.
-   - **High-ROI resource improvement & pillage-repair buys (`Case 1.5`):** At peace with surplus Gold (`>= 160`), buy strategic resource improvements (Iron/Horses/Niter/Coal/Oil, especially when spare supply `<= 1`), half-price pillage repairs, and high-yield bonus resource improvements instead of waiting for a 380+ Gold building buy.
+   - **Emergency frontier Walls buys (`Case 0`):** When a frontier city has an at-war enemy military unit within 4 hexes and `Walls` or `UpgradeWalls` is buyable (leaving `>= 60` Gold), buy it immediately before generic unit/building buys (even at the 4-hex boundary before `threatened_cities` triggers at 3 hexes).
+   - **High-ROI resource improvement & pillage-repair buys (`Case 1.5`):** At peace (`active_wars == 0` and `threatened_cities == 0`) with surplus Gold (`>= 160`), buy strategic resource improvements (Iron/Horses/Niter/Coal/Oil, especially when spare supply `<= 1`), half-price pillage repairs, and high-yield bonus resource improvements instead of waiting for a 380+ Gold building buy.
 
 ---
 

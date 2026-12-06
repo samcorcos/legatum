@@ -743,8 +743,8 @@ fn refine_gold_spending(
         })
         .collect();
 
-    // Case 0: Emergency Walls / UpgradeWalls buy in a frontier city under active enemy threat.
-    if ctx.threatened_cities > 0 && available_gold >= 120 {
+    // Case 0: Emergency Walls / UpgradeWalls buy in a frontier city under active enemy threat (<= 4 hexes).
+    if available_gold >= 120 {
         let mut best_wall: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
             if cities_with_buy.contains(&c.id) {
@@ -874,10 +874,10 @@ fn refine_gold_spending(
         }
     }
 
-    // Case 1.5: High-ROI resource improvement or half-price pillage repair buy at peace.
+    // Case 1.5: High-ROI resource improvement or half-price pillage repair buy strictly at peace.
     // Connecting strategic supply (Iron/Horses/Niter/Coal/Oil) or high-yield bonus resources
     // immediately pays far higher ROI per Gold than waiting for a 380+ Gold building buy.
-    if available_gold >= 160 && ctx.threatened_cities == 0 {
+    if available_gold >= 160 && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
         let mut best_imp: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
             if cities_with_buy.contains(&c.id) {
@@ -1286,6 +1286,62 @@ mod tests {
     }
 
     #[test]
+    fn emergency_walls_buy_fires_at_four_hex_boundary_without_three_hex_threat() {
+        use legatum_core::CityId;
+        use legatum_core::economy::CityYields;
+        use legatum_core::view::ProductionOption;
+
+        // Enemy is at exact distance 4 from city (outside the 3-hex threatened_cities counter).
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ENEMY, Hex::new(15, 5), 4)
+            .unit(20, ENEMY, UnitKind::Pikeman, Hex::new(9, 5))
+            .build();
+        view.turn = 45;
+        let mut econ = (*view.economy).clone();
+        econ.gold = 260;
+        econ.gold_per_turn.total = 12;
+        view.economy = econ.into();
+        let mut cities = (*view.cities).clone();
+        let detail = cities[0].detail.as_mut().expect("own city detail");
+        detail.options = vec![ProductionOption {
+            item: ProductionItem::Building {
+                building: BuildingKind::Walls,
+            },
+            cost: 60,
+            production_stored: 0,
+            production_banked: 0,
+            buy_cost: Some(150),
+            buy_blocker: None,
+            buy_block: None,
+            buy_quote: None,
+            yields: CityYields::empty(),
+            turns: 6,
+            supply_need: None,
+            resource_blocker: None,
+            upkeep: None,
+            improvement: None,
+            wonder: None,
+        }];
+        view.cities = cities.into();
+
+        let mut mem = WinPlanMemory::default();
+        let refined = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            refined.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city,
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Walls
+                    }
+                } if *city == CityId(1)
+            )),
+            "expected emergency Walls buy at exact 4-hex boundary: {refined:?}"
+        );
+    }
+
+    #[test]
     fn surplus_gold_buys_strategic_resource_improvement_at_peace() {
         use legatum_core::CityId;
         use legatum_core::economy::CityYields;
@@ -1297,6 +1353,9 @@ mod tests {
             .city(2, ENEMY, Hex::new(15, 5), 4)
             .build();
         view.turn = 45;
+        let mut diplo = (*view.diplomacy).clone();
+        diplo.legacy = false;
+        view.diplomacy = diplo.into();
         let mut econ = (*view.economy).clone();
         econ.gold = 220;
         econ.gold_per_turn.total = 15;
@@ -1342,6 +1401,66 @@ mod tests {
                 } if *city == CityId(1) && *tile == Hex::new(6, 5)
             )),
             "expected strategic Iron improvement Gold buy at peace: {refined:?}"
+        );
+    }
+
+    #[test]
+    fn peacetime_improvement_buy_skips_during_active_distant_war() {
+        use legatum_core::economy::CityYields;
+        use legatum_core::types::{ImprovementKind, Yields};
+        use legatum_core::view::{ImprovementPreview, ProductionOption};
+
+        // At war with ENEMY 10 hexes away (ctx.active_wars > 0, ctx.threatened_cities == 0).
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ENEMY, Hex::new(15, 5), 4)
+            .build();
+        view.turn = 45;
+        let mut econ = (*view.economy).clone();
+        econ.gold = 220;
+        econ.gold_per_turn.total = 15;
+        view.economy = econ.into();
+        let mut cities = (*view.cities).clone();
+        let detail = cities[0].detail.as_mut().expect("own city detail");
+        detail.options = vec![ProductionOption {
+            item: ProductionItem::Improvement {
+                tile: Hex::new(6, 5),
+                improvement: ImprovementKind::Mine,
+            },
+            cost: 40,
+            production_stored: 0,
+            production_banked: 0,
+            buy_cost: Some(90),
+            buy_blocker: None,
+            buy_block: None,
+            buy_quote: None,
+            yields: CityYields::empty(),
+            turns: 4,
+            supply_need: None,
+            resource_blocker: None,
+            upkeep: None,
+            improvement: Some(ImprovementPreview {
+                tile: Hex::new(6, 5),
+                resource: Some(Resource::Iron),
+                gain: Yields::new(0, 2, 0, 0),
+                repair: false,
+                upgrade: None,
+            }),
+            wonder: None,
+        }];
+        view.cities = cities.into();
+
+        let mut mem = WinPlanMemory::default();
+        let refined = refine_turn(&mut mem, &view, Vec::new());
+        assert!(
+            !refined.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    item: ProductionItem::Improvement { .. },
+                    ..
+                }
+            )),
+            "peacetime improvement buy must not divert Gold during an active distant war: {refined:?}"
         );
     }
 }

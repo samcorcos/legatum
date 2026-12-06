@@ -327,8 +327,10 @@ impl ViewArena {
                         tile.terrain = terrain;
                         tile.owner = tv.owner.filter(|o| is_combatant(*o));
                         tile.road = tv.road;
+                        tile.resource = tv.resource;
                         tile.improved = tv.improvement.is_some();
                         tile.pillaged = tv.improvement.is_some_and(|imp| imp.pillaged);
+                        tile.terrain_improvement = tv.improvement.map(|imp| imp.kind);
                     }
                 }
             }
@@ -1159,12 +1161,11 @@ fn unit_portfolio(
         }
     }
 
-    // 3. Pillage enemy improvement for +25 HP heal + Gold + resource denial when wounded.
-    if u.hp < 90
-        && let Some(tile) = arena.state.map.get(u.pos)
-        && tile.improved
-        && !tile.pillaged
-        && tile.owner.is_some_and(|o| arena_view.at_war(u.owner, o))
+    // 3. Pillage enemy improvement using core legality & payout (Farm/Pasture heal; Quarry/Mine/etc. Gold).
+    if let Some(state_unit) = arena.state.units.get(&unit)
+        && let Some(preview) =
+            legatum_core::rules::units::pillage_preview(&arena.state, u.owner, state_unit)
+        && ((preview.heal > 0 && u.hp < 90) || preview.gold > 0)
     {
         push_unique(Order::Pillage { unit });
     }
@@ -1996,5 +1997,65 @@ mod tests {
             brain_a.log, brain_b.log,
             "hidden true-state unit position must not alter search log"
         );
+    }
+
+    #[test]
+    fn arena_preserves_quarry_and_farm_pillage_payouts() {
+        use legatum_core::types::ImprovementKind;
+        use legatum_core::view::TileImprovement;
+
+        let mut view = ViewBuilder::new(16, 12)
+            .city(1, ME, Hex::new(3, 5), 5)
+            .city(2, ENEMY, Hex::new(10, 5), 5)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(8, 5))
+            .unit(11, ME, UnitKind::Spearman, Hex::new(8, 6))
+            .unit(20, ENEMY, UnitKind::Spearman, Hex::new(9, 5))
+            .build();
+        let mut tiles = (*view.tiles).clone();
+        let quarry_hex = Hex::new(8, 5);
+        let farm_hex = Hex::new(8, 6);
+        for (h, kind) in [
+            (quarry_hex, ImprovementKind::Quarry),
+            (farm_hex, ImprovementKind::Farm),
+        ] {
+            let (c, r) = h.to_offset();
+            let idx = (r * view.width + c) as usize;
+            tiles[idx].terrain = Some(Terrain::Plains);
+            tiles[idx].owner = Some(ENEMY);
+            tiles[idx].improvement = Some(TileImprovement {
+                kind,
+                upgraded: false,
+                railways: false,
+                pillaged: false,
+            });
+        }
+        view.tiles = tiles.into();
+
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: Hex::new(9, 5),
+            city: Some(legatum_core::CityId(2)),
+            enemy: ENEMY,
+            units: vec![UnitId(10), UnitId(11)],
+        };
+        let arena = ViewArena::from_view(&view, &theater, 7);
+
+        let u_quarry = arena.state.units.get(&UnitId(10)).expect("quarry raider");
+        let p_quarry = legatum_core::rules::units::pillage_preview(&arena.state, ME, u_quarry)
+            .expect("quarry should be pillageable");
+        assert_eq!(p_quarry.improvement, ImprovementKind::Quarry);
+        assert_eq!(p_quarry.heal, 0, "Quarry on Plains must not promise heal");
+        assert!(p_quarry.gold > 0, "Quarry on Plains must promise Gold");
+
+        let u_farm = arena.state.units.get(&UnitId(11)).expect("farm raider");
+        let p_farm = legatum_core::rules::units::pillage_preview(&arena.state, ME, u_farm)
+            .expect("farm should be pillageable");
+        assert_eq!(p_farm.improvement, ImprovementKind::Farm);
+        assert_eq!(
+            p_farm.heal,
+            legatum_core::improvements::PILLAGE_HEAL,
+            "Farm on Plains must promise healing"
+        );
+        assert_eq!(p_farm.gold, 0, "Farm on Plains must not promise Gold");
     }
 }
