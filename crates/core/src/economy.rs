@@ -631,14 +631,20 @@ fn yields_base<const FULL: bool>(
         }
     }
 
-    let center_terrain = state
-        .map
-        .get(city.pos)
+    let center_tile = state.map.get(city.pos);
+    let center_terrain = center_tile
         .map(|t| data::terrain_yields(owner.faction, t.terrain))
         .unwrap_or(Yields::ZERO);
     y.add("City center", CITY_CENTER_YIELDS + center_terrain);
+    if center_tile.is_some_and(crate::state::Tile::has_river) {
+        y.add(
+            "Fresh water (river)",
+            Yields::new(crate::rivers::RIVER_CITY_FOOD, 0, 0, 0),
+        );
+    }
 
     let mut tiles = Yields::ZERO;
+    let mut river_food = 0;
     let mut resources = Yields::ZERO;
     let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
@@ -688,14 +694,13 @@ fn yields_base<const FULL: bool>(
         }
     }
     for h in &y.y.worked {
-        tiles += state
-            .map
-            .get(*h)
-            .filter(|t| t.landmark.is_none())
-            .map(|t| data::terrain_yields(owner.faction, t.terrain))
-            .unwrap_or(Yields::ZERO);
+        if let Some(t) = state.map.get(*h).filter(|t| t.landmark.is_none()) {
+            tiles += data::terrain_yields(owner.faction, t.terrain);
+            river_food += crate::resources::tile_river_yields(t).food;
+        }
     }
     y.add("Worked tiles", tiles);
+    y.add("River tiles", Yields::new(river_food, 0, 0, 0));
     y.add(|| format!("Resources: {}", names.join(", ")), resources);
     y.add(
         || format!("Improvements: {}", imp_names.join(", ")),

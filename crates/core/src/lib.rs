@@ -32,6 +32,7 @@ pub mod path;
 pub mod projects;
 pub mod research;
 pub mod resources;
+pub mod rivers;
 pub mod rng;
 pub mod roads;
 pub mod rules;
@@ -101,7 +102,8 @@ pub mod rules;
 /// 103: Combat is deterministic: no damage roll (was 80-120% per side, a Civ 6 carry-over); every hit deals its base damage, so the forecast is exact (win and loss chances are 0 or 100). Fewer hidden draws: an ancient ruin's reward is fixed by the game seed and its tile (`rules::units::ruin_roll`), not the turn or the unit that enters. Two empires buying one tile the same turn follow a line of succession instead of a draw (`rules::cities::defer_contested_tile_buys`): the closer city, then the larger, the older, the higher price, and a seeded draw only for an exact tie; the loser gets `Event::TileBuyLost` naming the rule (`events::TileContestRule`). When a team's units enter an emptied city together, equally healthy ones are ranked by meeting strength, then lowest unit id, instead of a draw (`rng::purpose::CITY_CAPTURE` retired). Save shape is unchanged.
 /// 104: Tech cards hold at most three rows; four new technologies take over existing unlocks (49 in all). Horsemanship (Classical, 58): the Cataphract, from Iron Working. Guilds (Medieval, 130, needs Currency and Feudalism): the Grand Canal and +1 Production per Workshop family, from Machinery. Steam Power (Industrial, 372, needs Industrialization; Railways now needs it): the Suez Canal and Mines on a resource +1 Production, from Railways. Assembly Line (Machine Age, 408, needs Replaceable Parts): the Highland Park Ford Plant and Factories +2 Production, from Replaceable Parts.
 /// 105: Passive repair for damaged standing regular Walls (#863): after `combat::WALLS_QUIET_TURNS` (5) turns without a hit (`City::last_attacked_turn`) and with no adjacent at-war military unit, standing regular Walls (`wall_tier() > 0 && walls_damage > 0`) regain `combat::WALLS_REPAIR_PER_TURN` (20) HP per turn (`rules::cities::repair_walls`); breached regular Walls never rebuild passively. `combat::CONSTANTINOPLE_WALLS_QUIET_TURNS` is raised from 2 to 5 turns. `CityDetail` gains `walls_repair_in` and `walls_repair_blocked` (omitted when absent/false). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 105;
+/// 106: Rivers (#1013): deterministic hex-edge rivers (`Tile::river`, `TileView::river`, `rivers::generate`). Cities on a river gain +2 Food (`rivers::RIVER_CITY_FOOD`); non-city passable land tiles adjacent to a river gain +1 Food (`rivers::RIVER_TILE_FOOD`). Melee attacks across a river edge lose 20% base strength (`combat::RIVER_CROSSING_PENALTY_PERCENT`, ranged unaffected). Crossing an unbridged river edge costs +1 movement (`rivers::RIVER_CROSSING_MOVE_COST`), waived when roads stand on both tiles.
+pub const RULES_VERSION: u32 = 106;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

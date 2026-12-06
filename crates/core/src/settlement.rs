@@ -387,6 +387,7 @@ pub struct SettlementSite {
 /// ring). Resources the viewer knows (the view already hides unrevealed ones) add their tile
 /// bonus.
 pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
+    let faction = view.faction_of(view.me);
     let mut yields = Yields::ZERO;
     let mut foreign = 0;
     for h in pos.within_iter(CITY_WORK_RADIUS) {
@@ -398,7 +399,7 @@ pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
             continue;
         }
         if let Some(terrain) = t.terrain.filter(|t| t.is_land()) {
-            let tile = site_tile_yields(view, view.faction_of(view.me), terrain, t.resource);
+            let tile = site_tile_yields(view, faction, terrain, t.resource, t.has_river());
             yields += if h.distance(pos) >= CITY_WORK_RADIUS {
                 Yields::new(
                     tile.food / 2,
@@ -409,13 +410,27 @@ pub fn site_potential(view: &PlayerView, pos: Hex) -> (Yields, i32) {
             } else {
                 tile
             };
+            if h == pos && t.has_river() {
+                yields += fresh_water_center_extra(view, faction);
+            }
         }
     }
     (yields, foreign)
 }
 
-/// One land tile's part in a site's potential: the faction's terrain yields plus a known
-/// resource's bonus. Under the Nile (`economy::nile`) Egypt's Food gains 50% and it has no
+/// Extra Food a city center gains from Fresh Water beyond a worked river tile (`RIVER_CITY_FOOD - RIVER_TILE_FOOD`).
+fn fresh_water_center_extra(view: &PlayerView, faction: Faction) -> Yields {
+    let extra = crate::rivers::RIVER_CITY_FOOD - crate::rivers::RIVER_TILE_FOOD;
+    if faction == Faction::Egypt && view.rule_experiments.egypt_nile() {
+        let pct = view.rule_experiments.egypt_nile_food_percent();
+        Yields::new(extra * pct / 100, 0, 0, 0)
+    } else {
+        Yields::new(extra, 0, 0, 0)
+    }
+}
+
+/// One land tile's part in a site's potential: the faction's terrain yields, river bonus, plus a
+/// known resource's bonus. Under the Nile (`economy::nile`) Egypt's Food gains 50% and it has no
 /// Production, so an Egyptian Settler values land by its Food (designer, 2026-11-22: Egypt
 /// doesn't see Production).
 fn site_tile_yields(
@@ -423,8 +438,15 @@ fn site_tile_yields(
     faction: Faction,
     terrain: Terrain,
     resource: Option<resources::Resource>,
+    has_river: bool,
 ) -> Yields {
+    let river = if has_river && terrain.is_land() && terrain.move_cost().is_some() {
+        Yields::new(crate::rivers::RIVER_TILE_FOOD, 0, 0, 0)
+    } else {
+        Yields::ZERO
+    };
     let y = data::terrain_yields(faction, terrain)
+        + river
         + resource.map_or(Yields::ZERO, |r| resources::stats(r).bonus);
     if faction == Faction::Egypt && view.rule_experiments.egypt_nile() {
         let pct = view.rule_experiments.egypt_nile_food_percent();
@@ -549,6 +571,7 @@ struct SiteFacts {
 struct TileInput {
     contribution: Contribution,
     strategic: bool,
+    has_river: bool,
 }
 
 /// A site's potential, foreign tile count and strategic count: a function of the
@@ -668,12 +691,19 @@ impl SiteBasics {
                     } else if t.owner.is_some_and(|o| o != view.me) {
                         Contribution::Foreign
                     } else if let Some(terrain) = t.terrain.filter(|t| t.is_land()) {
-                        Contribution::Land(site_tile_yields(view, faction, terrain, t.resource))
+                        Contribution::Land(site_tile_yields(
+                            view,
+                            faction,
+                            terrain,
+                            t.resource,
+                            t.has_river(),
+                        ))
                     } else {
                         Contribution::None
                     },
                     strategic: t.owner.is_none_or(|o| o == view.me)
                         && t.resource.is_some_and(resources::is_strategic),
+                    has_river: t.has_river(),
                 })
                 .collect()
         })
@@ -776,6 +806,9 @@ impl SiteBasics {
                     } else {
                         tile
                     };
+                    if h == pos && input.has_river {
+                        yields += fresh_water_center_extra(view, view.faction_of(view.me));
+                    }
                 }
             }
         }
@@ -1126,7 +1159,7 @@ fn analyze_sites(
                     continue;
                 }
                 terrain_bonus += data::terrain_yields(faction, terrain) - terrain.yields();
-                let yields = site_tile_yields(view, faction, terrain, None);
+                let yields = site_tile_yields(view, faction, terrain, None, t.has_river());
                 if h != pos && h.distance(pos) <= 1 {
                     worked.push(WorkedTile {
                         pos: h,
@@ -1151,6 +1184,13 @@ fn analyze_sites(
                 );
             }
             worked.sort_by_key(|t| t.pos);
+            let center_river = view.tiles[i].has_river();
+            let center_yields = site_tile_yields(view, faction, terrain, None, center_river)
+                + if center_river {
+                    fresh_water_center_extra(view, faction)
+                } else {
+                    Yields::ZERO
+                };
             Some(SettlementSite {
                 pos,
                 score,
@@ -1162,7 +1202,7 @@ fn analyze_sites(
                 wonders: if explain { site_wonders_near(view, pos) } else { Vec::new() },
                 breakdown,
                 potential_yields,
-                center_yields: site_tile_yields(view, faction, terrain, None),
+                center_yields,
                 ring_one: worked,
                 terrain_bonus,
                 defense_bonus: data::terrain_defense_rules(

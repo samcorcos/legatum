@@ -256,6 +256,16 @@ fn plan_fight_inner(
             )
         }
     };
+    if kind == FightKind::Melee {
+        combat::add_river_crossing_penalty_rules(
+            &mut attacker_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.made_by(a),
+            a.kind,
+            false,
+            state.map.has_river_between(a.pos, at),
+        );
+    }
     if let Target::Unit(d) = target {
         combat::add_fight_class_bonus_rules(
             &mut defender_strength,
