@@ -11,78 +11,106 @@ from pathlib import Path
 from summarize_matrix import load_prefix, mcnemar_two_sided_p, summarize
 
 
-def make_game(seed: int, faction: str, won: bool, vp: int, rank: int, alive: bool, ms: list[int]) -> dict:
-    return {
-        "seed": str(seed),
-        "panic": False,
-        "players": [
+def make_game(
+    seed: int,
+    search_seat: int | None,
+    factions: list[str],
+    winner_seat: int,
+    ms: list[int],
+    index: int = 0,
+) -> dict:
+    players = []
+    for pid, fac in enumerate(factions):
+        is_search = search_seat is not None and pid == search_seat
+        won = pid == winner_seat
+        players.append(
             {
-                "id": 0,
-                "faction": faction,
-                "brain": "scripted+search",
+                "id": pid,
+                "faction": fac,
+                "brain": "scripted+search" if is_search else "scripted",
                 "won": won,
-                "vp": vp,
-                "rank": rank,
-                "alive": alive,
-                "decision_ms": ms,
-                "search_events": [1],
-            },
-            {
-                "id": 1,
-                "faction": "Rome",
-                "brain": "scripted",
-                "won": not won,
-                "vp": 10,
-                "rank": 2 if won else 1,
+                "vp": 12 if won else 6,
+                "rank": 1 if won else 2,
                 "alive": True,
-                "decision_ms": [1],
-                "search_events": [],
-            },
-        ],
-    }
+                "decision_ms": ms if is_search else [1],
+                "search_events": [1] if is_search else [],
+            }
+        )
+    return {"seed": str(seed), "index": index, "panic": False, "players": players}
 
 
 class SummarizeMatrixTest(unittest.TestCase):
-    def test_mcnemar_exact(self) -> None:
+    def test_mcnemar_exact_and_large_n_no_overflow(self) -> None:
         self.assertAlmostEqual(mcnemar_two_sided_p(0, 0), 1.0)
         self.assertAlmostEqual(mcnemar_two_sided_p(5, 5), 1.0)
-        # 6 vs 0 -> 2 * (0.5 ** 6) = 0.03125
         self.assertAlmostEqual(mcnemar_two_sided_p(6, 0), 0.03125)
+        # Configured upper bound: 16 shards * 100 games = 1,600 discordant pairs.
+        p_large_tie = mcnemar_two_sided_p(800, 800)
+        self.assertGreater(p_large_tie, 0.99)
+        self.assertLessEqual(p_large_tie, 1.0)
+        p_large_sig = mcnemar_two_sided_p(850, 750)
+        self.assertGreater(p_large_sig, 0.0)
+        self.assertLess(p_large_sig, 0.02)
 
-    def test_summarize_paired_shards(self) -> None:
+    def test_plain_vs_search_both_orders_match_rotated_seat(self) -> None:
+        # Baseline is plain Hard (search_seat=None), candidate rotates seat 0 -> seat 1 -> seat 2.
+        factions = ["Mongols", "Athens", "Rome"]
+        base = {
+            1: make_game(1, None, factions, winner_seat=1, ms=[5], index=0),
+            2: make_game(2, None, factions, winner_seat=1, ms=[5], index=1),
+            3: make_game(3, None, factions, winner_seat=0, ms=[5], index=2),
+        }
+        cand = {
+            1: make_game(1, 0, factions, winner_seat=0, ms=[10], index=0),
+            2: make_game(2, 1, factions, winner_seat=1, ms=[10], index=1),
+            3: make_game(3, 2, factions, winner_seat=2, ms=[10], index=2),
+        }
+        md_plain_vs_search = summarize(base, cand, "plain", "search", expected_seeds=[1, 2, 3])
+        self.assertIn("1/3 (33.33%)", md_plain_vs_search)
+        self.assertIn("3/3 (100.00%)", md_plain_vs_search)
+        self.assertIn("+2 / -0", md_plain_vs_search)
+
+        # Reverse order: search baseline vs plain candidate.
+        md_search_vs_plain = summarize(cand, base, "search", "plain", expected_seeds=[1, 2, 3])
+        self.assertIn("3/3 (100.00%)", md_search_vs_plain)
+        self.assertIn("1/3 (33.33%)", md_search_vs_plain)
+        self.assertIn("+0 / -2", md_search_vs_plain)
+
+    def test_missing_shards_and_duplicate_seeds_fail(self) -> None:
+        factions = ["Mongols", "Rome"]
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             (d / "base_00.json").write_text(
-                json.dumps(
-                    {
-                        "games": [
-                            make_game(1, "Mongols", True, 12, 1, True, [5, 10]),
-                            make_game(2, "Athens", False, 6, 3, False, [4, 8]),
-                            make_game(3, "Athens", False, 7, 2, True, [6, 12]),
-                        ]
-                    }
-                )
+                json.dumps({"games": [make_game(10, 0, factions, 0, [5])]})
             )
-            (d / "cand_00.json").write_text(
-                json.dumps(
-                    {
-                        "games": [
-                            make_game(1, "Mongols", True, 12, 1, True, [8, 20]),
-                            make_game(2, "Athens", True, 12, 1, True, [10, 30]),
-                            make_game(3, "Athens", True, 11, 1, True, [9, 25]),
-                        ]
-                    }
-                )
+            with self.assertRaisesRegex(ValueError, "Missing base shard"):
+                load_prefix(tmp, "base", expected_shards=2)
+
+            (d / "base_01.json").write_text(
+                json.dumps({"games": [make_game(10, 0, factions, 0, [5])]})
             )
-            base = load_prefix(tmp, "base")
-            cand = load_prefix(tmp, "cand")
-            md = summarize(base, cand, "master", "v62")
-            self.assertIn("1/3 (33.33%)", md)
-            self.assertIn("3/3 (100.00%)", md)
-            self.assertIn("+200.0% rel", md)
-            self.assertIn("+2 / -0", md)
-            self.assertIn("| Athens | 2 |", md)
-            self.assertIn("| Mongols | 1 |", md)
+            with self.assertRaisesRegex(ValueError, "Duplicate seed 10"):
+                load_prefix(tmp, "base", expected_shards=2)
+
+    def test_panic_record_handled_before_reading_players(self) -> None:
+        factions = ["Mongols", "Rome"]
+        base = {
+            1: make_game(1, 0, factions, 0, [5]),
+            2: {"seed": "2", "panic": True},
+        }
+        cand = {
+            1: make_game(1, 0, factions, 0, [8]),
+            2: make_game(2, 0, factions, 0, [8]),
+        }
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1, 2])
+        self.assertIn("`1` scored / `2` total", md)
+        self.assertIn("panics: base `1`, cand `0`", md)
+
+    def test_roster_mismatch_fails(self) -> None:
+        base = {1: make_game(1, 0, ["Mongols", "Rome"], 0, [5])}
+        cand = {1: make_game(1, 0, ["Mongols", "Athens"], 0, [5])}
+        with self.assertRaisesRegex(ValueError, "roster mismatch"):
+            summarize(base, cand, "base", "cand", expected_seeds=[1])
 
 
 if __name__ == "__main__":
