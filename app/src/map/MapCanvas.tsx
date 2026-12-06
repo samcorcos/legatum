@@ -824,20 +824,22 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
+      const animRate = f.anim?.rate ?? 1;
+      const animT = f.anim ? Math.max(0, (t - f.anim.start) * animRate) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
       const selKey = f.selection ? `${f.selection.kind}:${f.selection.id}` : '';
       if (selKey !== lastSel) { lastSel = selKey; selAt = selKey ? t : -Infinity; }
       const selectBurstMs = !still && t - selAt < SELECT_BURST_MS ? t - selAt : null;
       const plan = !still ? f.anim?.plan ?? null : null;
-      const fxT = plan && f.anim ? (t - f.anim.start) : -1;
+      const fxT = plan && f.anim ? animT : -1;
       const fxRunning = !!plan && fxLive(plan, fxT);
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const mplan = !still ? f.anim?.moments ?? null : null;
-      const mT = mplan && f.anim ? t - f.anim.start : -1;
+      const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
-      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && t - f.anim.start < f.anim.duration + 50;
+      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning;
       const pulse = !still && !!f.selection && t - lastPulse > 33;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
@@ -931,7 +933,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const k = Math.min(1, Math.max(0, (t - f.anim.start) / f.anim.duration));
+        const k = Math.min(1, Math.max(0, animT / f.anim.duration));
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         for (const [id, path] of f.anim.paths) {
           if (path.length < 2) continue;
@@ -948,14 +950,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           for (const [id, path] of anim.paths) {
             if (path.length < 2) continue;
             const at = (tt: number) => {
-              const kk = Math.min(1, Math.max(0, (tt - anim.start) / anim.duration));
+              const kk = Math.min(1, Math.max(0, tt / anim.duration));
               const ee = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
               const pos = ee * (path.length - 1);
               const i = Math.min(path.length - 2, Math.floor(pos));
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * (pos - i), y: a.y + (b.y - a.y) * (pos - i) };
             };
-            const m = marchOf(at, t, true);
+            const m = marchOf(at, animT, true);
             if (m) march.set(id, m);
           }
         }

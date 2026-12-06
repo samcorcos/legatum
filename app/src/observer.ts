@@ -74,8 +74,16 @@ export function isTimelapseSpeed(obs: ObserverState): boolean {
 export interface ObserverAnimTiming {
   start: number;
   duration: number;
+  rate?: number;
   plan?: { total: number } | null;
   moments?: { total: number } | null;
+}
+
+/** Playback speed multiplier applied to map animations during Observer mode. */
+export function observerAnimRate(speed: ObserverSpeed): number {
+  if (speed <= 0.5) return 0.65;
+  if (speed >= 8) return 1;
+  return speed;
 }
 
 export function isMapMotionDisabled(): boolean {
@@ -83,12 +91,14 @@ export function isMapMotionDisabled(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Dead smoke-fade tail trimmed during continuous Observer playback so turns flow without pausing. */
+const CONTINUOUS_TAIL_TRIM_MS = 400;
+
 /**
  * Delay before advancing to the next turn during Observer playback.
- * Uses the renderer's actual remaining animation timeline (`plan.total`, `moments.total`,
- * `duration`, minus elapsed `now - anim.start`) so multi-phase ranged + movement/melee/death/capture
- * turns play through cleanly at normal viewing speeds without stalling on already-finished
- * animations or when Map animations / reduced motion are disabled.
+ * Uses the renderer's actual remaining animation timeline (scaled by `anim.rate`, minus elapsed
+ * wall time) so multi-phase ranged + movement/melee/death/capture turns play smoothly at 0.5×–4×
+ * without teleporting, stalling on completed animations, or ignoring disabled motion.
  */
 export function observerStepDelayMs(
   speed: ObserverSpeed,
@@ -98,13 +108,14 @@ export function observerStepDelayMs(
 ): number {
   const base = OBSERVER_INTERVAL_MS[speed];
   if (!anim || speed >= 8 || motionDisabled) return base;
-  const totalMs = Math.max(anim.duration, anim.plan?.total ?? 0, anim.moments?.total ?? 0);
-  const elapsed = Math.max(0, now - anim.start);
-  const remaining = Math.max(0, totalMs - elapsed);
-  if (remaining <= 0) return base;
-  if (speed <= 1) return Math.max(base, remaining + 120);
-  if (speed === 2) return Math.max(base, remaining + 60);
-  return Math.max(base, Math.min(remaining, 600));
+  const rate = Math.max(0.25, anim.rate ?? 1);
+  const planActiveMs = anim.plan ? Math.max(0, anim.plan.total - CONTINUOUS_TAIL_TRIM_MS) : 0;
+  const totalAnimMs = Math.max(anim.duration, planActiveMs, anim.moments?.total ?? 0);
+  const elapsedAnimMs = Math.max(0, (now - anim.start) * rate);
+  const remainingWallMs = Math.max(0, (totalAnimMs - elapsedAnimMs) / rate);
+  if (remainingWallMs <= 0) return base;
+  const pad = speed <= 1 ? 80 : 30;
+  return Math.max(base, Math.ceil(remainingWallMs + pad));
 }
 
 /** Read the active perspective's view from the engine without mutating state. */
