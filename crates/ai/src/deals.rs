@@ -18,7 +18,8 @@ use crate::supply_value;
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_GPT, PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind,
 };
-use legatum_core::{Order, PlayerId, PlayerView, Resource, TeamId, UnitKind};
+use legatum_core::view::{CityView, UnitView};
+use legatum_core::{CityId, Hex, Order, PlayerId, PlayerView, Resource, TeamId, UnitId, UnitKind};
 use std::collections::BTreeSet;
 
 /// Typed, decisive reason why an AI refused a deal at the veto branch that rejected it.
@@ -37,10 +38,23 @@ pub enum DealRefusalReason {
     NearVictory,
     /// Requester is the strict public VP leader (`strict_leader(0)` veto in Open Borders).
     VictoryLeader,
-    /// Requester's public army is stronger than the target's and their cities are nearby.
-    StrongerNearbyArmy,
-    /// Requester has at least one military (non-Scout) unit within 5 hexes of a target city.
-    ForcesNearBorders,
+    /// Requester's public army is stronger than the target's and the decisive target-team city
+    /// is within `NEIGHBOUR_HEXES` of the decisive requester-team anchor.
+    StrongerNearbyArmy {
+        target_city_id: CityId,
+        target_city_owner: PlayerId,
+        target_city_pos: Hex,
+        requester_pos: Hex,
+    },
+    /// Requester has a military (non-Scout) unit within 5 hexes of one of the target player's
+    /// own cities.
+    ForcesNearBorders {
+        target_city_id: CityId,
+        target_city_owner: PlayerId,
+        target_city_pos: Hex,
+        unit_id: UnitId,
+        unit_pos: Hex,
+    },
     /// Target never pays Gold per turn for this treaty kind (Alliance or Open Borders).
     NoGptPayment,
 }
@@ -83,48 +97,56 @@ impl DealRefusalReason {
                         .all(|s| s.team == requester.team || !alive(s.team) || pct(s) < pct(own));
                 strict.then_some("You lead the victory race.")
             }
-            Self::StrongerNearbyArmy => {
-                let target_cities: Vec<_> = requester
-                    .cities
-                    .iter()
-                    .filter(|c| requester.team_of(c.owner) == target_team)
-                    .map(|c| c.pos)
-                    .collect();
-                let own_cities_or_units = requester
-                    .cities
-                    .iter()
-                    .filter(|c| requester.team_of(c.owner) == requester.team)
-                    .map(|c| c.pos)
-                    .chain(
-                        requester
-                            .units
-                            .iter()
-                            .filter(|u| {
-                                !u.owner.is_barbarian()
-                                    && requester.team_of(u.owner) == requester.team
-                                    && u.military
-                                    && u.kind != UnitKind::Scout
-                            })
-                            .map(|u| u.pos),
-                    );
-                let near_city = own_cities_or_units
-                    .flat_map(|a| target_cities.iter().map(move |b| a.distance(*b)))
-                    .any(|d| d <= NEIGHBOUR_HEXES);
-                let stronger =
-                    strength(requester, requester.team) > strength(requester, target_team);
-                (near_city && stronger).then_some("Your army nearby is too strong.")
-            }
-            Self::ForcesNearBorders => {
-                let near_unit = requester.units.iter().any(|u| {
+            Self::StrongerNearbyArmy {
+                target_city_id,
+                target_city_owner,
+                target_city_pos,
+                requester_pos,
+            } => {
+                let target_city_visible = requester.cities.iter().any(|c| {
+                    c.id == target_city_id
+                        && c.owner == target_city_owner
+                        && requester.team_of(c.owner) == target_team
+                        && c.pos == target_city_pos
+                });
+                let requester_anchor_visible = requester.cities.iter().any(|c| {
+                    requester.team_of(c.owner) == requester.team && c.pos == requester_pos
+                }) || requester.units.iter().any(|u| {
                     !u.owner.is_barbarian()
                         && requester.team_of(u.owner) == requester.team
                         && u.military
                         && u.kind != UnitKind::Scout
-                        && requester.cities.iter().any(|c| {
-                            requester.team_of(c.owner) == target_team && c.pos.distance(u.pos) <= 5
-                        })
+                        && u.pos == requester_pos
                 });
-                near_unit.then_some("Your forces are too close to their borders.")
+                let near_city = target_city_pos.distance(requester_pos) <= NEIGHBOUR_HEXES;
+                let stronger =
+                    strength(requester, requester.team) > strength(requester, target_team);
+                (target_city_visible && requester_anchor_visible && near_city && stronger)
+                    .then_some("Your army nearby is too strong.")
+            }
+            Self::ForcesNearBorders {
+                target_city_id,
+                target_city_owner,
+                target_city_pos,
+                unit_id,
+                unit_pos,
+            } => {
+                let target_city_visible = requester.cities.iter().any(|c| {
+                    c.id == target_city_id
+                        && c.owner == target_city_owner
+                        && requester.team_of(c.owner) == target_team
+                        && c.pos == target_city_pos
+                });
+                let unit_visible = requester.units.iter().any(|u| {
+                    u.id == unit_id
+                        && !u.owner.is_barbarian()
+                        && requester.team_of(u.owner) == requester.team
+                        && u.military
+                        && u.kind != UnitKind::Scout
+                        && u.pos == unit_pos
+                });
+                (target_city_visible && unit_visible && target_city_pos.distance(unit_pos) <= 5)
+                    .then_some("Your forces are too close to their borders.")
             }
             Self::NoGptPayment => Some("They won't pay Gold per turn for this."),
         }
@@ -247,6 +269,34 @@ const OPEN_BORDERS_SCORE: i32 = 5;
 const NEIGHBOUR_HEXES: i32 = 10;
 /// A useful partner's city lies between ours and a target no further than this.
 const BETWEEN_REACH: i32 = 20;
+
+/// Nearest `(distance, target_city, requester_pos)` pair from `v.team`'s cities to `other`'s
+/// cities or units, with deterministic tie-breaking. Returns `None` if `v.team` has no cities
+/// or `other` has no visible cities/units.
+fn nearest_known_city_pair(v: &PlayerView, other: TeamId) -> Option<(i32, &CityView, Hex)> {
+    let target_cities: Vec<&CityView> = v
+        .cities
+        .iter()
+        .filter(|c| v.team_of(c.owner) == v.team)
+        .collect();
+    v.cities
+        .iter()
+        .filter(|c| v.team_of(c.owner) == other)
+        .map(|c| (0u8, c.id.0, c.pos))
+        .chain(
+            v.units
+                .iter()
+                .filter(|u| !u.owner.is_barbarian() && v.team_of(u.owner) == other)
+                .map(|u| (1u8, u.id.0, u.pos)),
+        )
+        .flat_map(|(kind, id, pos)| {
+            target_cities
+                .iter()
+                .map(move |&city| (city.pos.distance(pos), city, kind, id, pos))
+        })
+        .min_by_key(|&(d, city, kind, id, _)| (d, city.id, kind, id))
+        .map(|(d, city, _, _, pos)| (d, city, pos))
+}
 
 /// How strict a threat test is. Offering and accepting are stricter than ending, so a partner
 /// near the line does not open and close its borders every few turns.
@@ -1008,28 +1058,63 @@ impl Planner<'_> {
         };
         let near = nearest_known(v, other).is_some_and(|d| d <= NEIGHBOUR_HEXES);
         if near && strength(v, other) * 100 > strength(v, v.team) * margin {
-            return Some(TreatyVeto::Public(DealRefusalReason::StrongerNearbyArmy));
+            let veto = match test {
+                Threat::Open => nearest_known_city_pair(v, other)
+                    .filter(|&(d, _, _)| d <= NEIGHBOUR_HEXES)
+                    .map(|(_, city, requester_pos)| {
+                        TreatyVeto::Public(DealRefusalReason::StrongerNearbyArmy {
+                            target_city_id: city.id,
+                            target_city_owner: city.owner,
+                            target_city_pos: city.pos,
+                            requester_pos,
+                        })
+                    })
+                    .unwrap_or(TreatyVeto::Private),
+                Threat::End => TreatyVeto::Private,
+            };
+            return Some(veto);
         }
         let (radius, count) = match test {
             Threat::Open => (5, 1),
             Threat::End => (3, 3),
         };
-        let army = v
-            .units
-            .iter()
-            .filter(|u| {
-                !u.owner.is_barbarian()
-                    && v.team_of(u.owner) == other
-                    && u.military
-                    && u.kind != UnitKind::Scout
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|c| c.pos.distance(u.pos) <= radius)
-            })
-            .count();
-        (army >= count).then_some(TreatyVeto::Public(DealRefusalReason::ForcesNearBorders))
+        let mut nearby_units: Vec<(&UnitView, &CityView, i32)> = Vec::new();
+        for u in v.units.iter().filter(|u| {
+            !u.owner.is_barbarian()
+                && v.team_of(u.owner) == other
+                && u.military
+                && u.kind != UnitKind::Scout
+        }) {
+            if let Some((dist, city)) = self
+                .ctx
+                .own_cities
+                .iter()
+                .map(|c| (c.pos.distance(u.pos), *c))
+                .filter(|(d, _)| *d <= radius)
+                .min_by_key(|(d, c)| (*d, c.id))
+            {
+                nearby_units.push((u, city, dist));
+            }
+        }
+        if nearby_units.len() >= count {
+            return Some(match test {
+                Threat::Open => {
+                    let (unit, city, _) = nearby_units
+                        .into_iter()
+                        .min_by_key(|(u, c, d)| (*d, c.id, u.id))
+                        .expect("Threat::Open count is 1");
+                    TreatyVeto::Public(DealRefusalReason::ForcesNearBorders {
+                        target_city_id: city.id,
+                        target_city_owner: city.owner,
+                        target_city_pos: city.pos,
+                        unit_id: unit.id,
+                        unit_pos: unit.pos,
+                    })
+                }
+                Threat::End => TreatyVeto::Private,
+            });
+        }
+        None
     }
 
     /// A known city of `other` lies between one of our cities and a known city of a team we are
@@ -1784,10 +1869,20 @@ mod tests {
         let v_threat = player_view(&s_threat, PlayerId(0));
         let mut p_threat = planner(&v_threat);
         assert!(p_threat.borders_threat(other, Threat::Open));
+        let target_city = s_threat
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(0))
+            .unwrap();
         assert_eq!(
             p_threat.suggest_deal_gold(other, TreatyKind::OpenBorders, 0, 500, 500),
             DealSuggestion::Refused {
-                reason: Some(DealRefusalReason::StrongerNearbyArmy),
+                reason: Some(DealRefusalReason::StrongerNearbyArmy {
+                    target_city_id: target_city.id,
+                    target_city_owner: PlayerId(0),
+                    target_city_pos: target_city.pos,
+                    requester_pos: Hex::from_offset(5, 6),
+                }),
             }
         );
     }
@@ -3153,14 +3248,11 @@ mod tests {
         // Place one military unit of Team 1 within 5 hexes of Team 0's city while Team 1's army
         // is WEAKER than Team 0's so the proximity fallback triggers without a strength gap.
         let mut s = three_player_state(false);
-        let target_city_pos = s
-            .cities
-            .values()
-            .find(|c| c.owner == PlayerId(0))
-            .unwrap()
-            .pos;
+        let target_city = s.cities.values().find(|c| c.owner == PlayerId(0)).unwrap();
+        let target_city_id = target_city.id;
+        let target_city_pos = target_city.pos;
         let near_pos = Hex::from_offset(target_city_pos.q + 3, target_city_pos.r);
-        spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, near_pos);
+        let near_unit_id = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, near_pos);
         visibility::update_explored(&mut s);
 
         let mut ai_view = player_view(&s, PlayerId(0));
@@ -3169,10 +3261,17 @@ mod tests {
         }
         let mut p = planner(&ai_view);
         let suggestion = p.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        let forces_reason = DealRefusalReason::ForcesNearBorders {
+            target_city_id,
+            target_city_owner: PlayerId(0),
+            target_city_pos,
+            unit_id: near_unit_id,
+            unit_pos: near_pos,
+        };
         assert_eq!(
             suggestion,
             DealSuggestion::Refused {
-                reason: Some(DealRefusalReason::ForcesNearBorders),
+                reason: Some(forces_reason),
             }
         );
 
@@ -3186,16 +3285,23 @@ mod tests {
             "requester should see target city after placing a unit 3 hexes away"
         );
         assert_eq!(
-            DealRefusalReason::ForcesNearBorders.text_for_requester(&req_visible, TeamId(0)),
+            forces_reason.text_for_requester(&req_visible, TeamId(0)),
             Some("Your forces are too close to their borders.")
         );
+
+        let stronger_reason = DealRefusalReason::StrongerNearbyArmy {
+            target_city_id,
+            target_city_owner: PlayerId(0),
+            target_city_pos,
+            requester_pos: near_pos,
+        };
 
         // Requester-view regression: if the target's city is hidden in fog of war from the
         // requester, neither ForcesNearBorders nor StrongerNearbyArmy may leak its presence,
         // even if a wandering target unit is visible next to the requester's own city.
         req_visible.cities.retain(|c| c.owner != PlayerId(0));
         assert_eq!(
-            DealRefusalReason::ForcesNearBorders.text_for_requester(&req_visible, TeamId(0)),
+            forces_reason.text_for_requester(&req_visible, TeamId(0)),
             None,
             "fogged target city must suppress proximity refusal text"
         );
@@ -3203,7 +3309,7 @@ mod tests {
             pl.army = if pl.id == PlayerId(1) { 300 } else { 50 };
         }
         assert_eq!(
-            DealRefusalReason::StrongerNearbyArmy.text_for_requester(&req_visible, TeamId(0)),
+            stronger_reason.text_for_requester(&req_visible, TeamId(0)),
             None,
             "fogged target city must suppress nearby-army refusal text"
         );
@@ -3229,7 +3335,7 @@ mod tests {
             pl.army = if pl.id == PlayerId(1) { 300 } else { 50 };
         }
         assert_eq!(
-            DealRefusalReason::StrongerNearbyArmy.text_for_requester(&req_wandering, TeamId(0)),
+            stronger_reason.text_for_requester(&req_wandering, TeamId(0)),
             None,
             "wandering target unit without a known target city must stay generic"
         );
@@ -3269,6 +3375,133 @@ mod tests {
         assert_eq!(
             DealRefusalReason::BrokenPact.text_for_requester(&req_vp, TeamId(0)),
             Some("They do not trust you after a broken pact.")
+        );
+    }
+
+    #[test]
+    fn nearby_refusal_reasons_stay_generic_when_only_a_different_pair_is_visible() {
+        // Players 0 and 2 share Team 0; Player 1 (Team 1) is the requester.
+        // Player 0's city at (4, 6) is hidden in fog from Player 1, while Player 1 has a
+        // Spearman at (8, 6) (distance 4 <= 5) spotted by a Player 0 Scout at (6, 6).
+        // Meanwhile, Player 1 DOES see a different nearby pair: Player 1's Spearman at (20, 15)
+        // right next to Team 0 teammate Player 2's city at (23, 15) (distance 3 <= 5).
+        // Neither ForcesNearBorders nor StrongerNearbyArmy may misattribute the refusal to
+        // Player 2's city / the other unit when the decisive triggering pair is hidden.
+        let mut setup = GameSetup::all_ai(45);
+        setup.width = 28;
+        setup.height = 20;
+        setup.players.truncate(3);
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(1);
+        setup.players[2].team = TeamId(0);
+        setup.deals = true;
+        let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
+        for (player, pos) in [
+            (0, Hex::from_offset(4, 6)),
+            (1, Hex::from_offset(18, 15)),
+            (2, Hex::from_offset(23, 15)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        // Decisive unit: 4 hexes from Player 0's city (beyond Spearman sight 2, so Player 1
+        // cannot see Player 0's city), spotted by Player 0's Scout at (6, 6).
+        let decisive_pos = Hex::from_offset(8, 6);
+        let decisive_unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, decisive_pos);
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(6, 6));
+        // Different nearby pair visible to Player 1: Spearman at (21, 15), 2 hexes from
+        // teammate Player 2's city at (23, 15).
+        let other_pos = Hex::from_offset(21, 15);
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, other_pos);
+        visibility::update_explored(&mut s);
+
+        // Meet Team 0 and Team 1 at Peace.
+        s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(1));
+
+        let p0_city = s
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(0))
+            .unwrap()
+            .clone();
+        let p2_city = s
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .clone();
+
+        let mut req_view = player_view(&s, PlayerId(1));
+        // Confirm the requester sees teammate Player 2's city + nearby unit, but NOT Player 0's
+        // decisive city.
+        assert!(
+            req_view.cities.iter().any(|c| c.id == p2_city.id),
+            "requester should see teammate Player 2's city"
+        );
+        assert!(
+            !req_view.cities.iter().any(|c| c.id == p0_city.id),
+            "requester must not see Player 0's decisive city in fog"
+        );
+
+        // 1) ForcesNearBorders: Player 0 is stronger, so only ForcesNearBorders fires on
+        // (p0_city, decisive_unit). Player 2's city is not in Player 0's own_cities.
+        let mut ai_view_forces = player_view(&s, PlayerId(0));
+        for pl in &mut ai_view_forces.players {
+            pl.army = if pl.id == PlayerId(0) { 250 } else { 50 };
+        }
+        let mut p_forces = planner(&ai_view_forces);
+        let forces_suggestion =
+            p_forces.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        let expected_forces = DealRefusalReason::ForcesNearBorders {
+            target_city_id: p0_city.id,
+            target_city_owner: PlayerId(0),
+            target_city_pos: p0_city.pos,
+            unit_id: decisive_unit,
+            unit_pos: decisive_pos,
+        };
+        assert_eq!(
+            forces_suggestion,
+            DealSuggestion::Refused {
+                reason: Some(expected_forces),
+            }
+        );
+        assert_eq!(
+            expected_forces.text_for_requester(&req_view, TeamId(0)),
+            None,
+            "ForcesNearBorders must stay generic when only a different (teammate city, unit) pair is visible"
+        );
+
+        // 2) StrongerNearbyArmy: Player 1 is stronger, and Player 0's decisive nearest pair is
+        // (p0_city, decisive_pos) while Player 1 only sees (p2_city, other_pos).
+        // Remove Player 2's city from Player 0's view or move other_pos farther than decisive_pos
+        // so p0_city is strictly the decisive nearest pair in Player 0's view.
+        let mut ai_view_stronger = player_view(&s, PlayerId(0));
+        ai_view_stronger.cities.retain(|c| c.id == p0_city.id);
+        for pl in &mut ai_view_stronger.players {
+            pl.army = if pl.id == PlayerId(1) { 300 } else { 50 };
+        }
+        for pl in &mut req_view.players {
+            pl.army = if pl.id == PlayerId(1) { 300 } else { 50 };
+        }
+        let mut p_stronger = planner(&ai_view_stronger);
+        let stronger_suggestion =
+            p_stronger.suggest_deal_gold(TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        let expected_stronger = DealRefusalReason::StrongerNearbyArmy {
+            target_city_id: p0_city.id,
+            target_city_owner: PlayerId(0),
+            target_city_pos: p0_city.pos,
+            requester_pos: decisive_pos,
+        };
+        assert_eq!(
+            stronger_suggestion,
+            DealSuggestion::Refused {
+                reason: Some(expected_stronger),
+            }
+        );
+        assert_eq!(
+            expected_stronger.text_for_requester(&req_view, TeamId(0)),
+            None,
+            "StrongerNearbyArmy must stay generic when only a different nearby pair is visible"
         );
     }
 
