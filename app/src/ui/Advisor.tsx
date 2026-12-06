@@ -107,7 +107,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'tech': {
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
-      // A click on the card queues it, so every research step rings the card its text names.
+      // Ring the card so the player sees which technology to click, Shift+click, or add with +.
       return node ?? null;
     }
   }
