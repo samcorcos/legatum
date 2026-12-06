@@ -397,7 +397,7 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
     proposer: 1,
     gold: -30,
     gold_per_turn: 0,
-    resources: [{ resource: 'Iron', amount: 1 }],
+    resources: [{ resource: 'Iron' as const, amount: 1 }],
     created_turn: view.turn,
     respond_by: view.turn + 2,
     relation_version: 0,
