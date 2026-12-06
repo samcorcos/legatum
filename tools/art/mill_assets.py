@@ -24,9 +24,30 @@ SHEETS = {
     'logs-sheet.png': (4, 2, 96, [1, 2, 3, 4, 5, 6, 7, 8], 'mill', 'logs'),
     # The first sawmill turns a water wheel; a forest hex has no stream for it, so it is left out.
     'sawmill-sheet.png': (2, 2, 160, [2, 3, 4], 'mill', 'sawmill'),
-    # One composed mining site per hex (a working with its spoil, track and scree), painted like the towns.
-    'sites-sheet.png': (2, 2, 256, [1, 2, 3, 4], 'mine', 'site'),
 }
+# Loose mine pieces, painted like the towns and scattered over the hill. One scale for the whole sheet keeps the
+# sizes the painter gave them (the widest working becomes 184 px); each piece keeps its own canvas width.
+MINE_PIECES = ('pieces-sheet.png', 4, 3, 184, {'works': [1, 2, 3, 4], 'heap': [5, 6, 7, 8], 'detail': [9, 10, 11, 12]})
+
+
+def banded_subjects(sheet: Image.Image, cols: int, rows: int):
+    """Like subjects(), but rows split at the sheet's empty bands: tall pieces may cross the even grid line."""
+    alpha = sheet.getchannel('A').point(lambda a: 255 if a > 20 else 0)
+    filled = [alpha.crop((0, y, sheet.width, y + 1)).getbbox() is not None for y in range(sheet.height)]
+    gaps, start = [], None
+    for y, f in enumerate(filled + [True]):
+        if not f and start is None:
+            start = y
+        elif f and start is not None:
+            if 0 < start and y < sheet.height:
+                gaps.append((start + y) // 2)
+            start = None
+    if len(gaps) != rows - 1:
+        raise SystemExit(f'expected {rows - 1} empty bands between rows, found {len(gaps)}')
+    edges = [0, *gaps, sheet.height]
+    for r in range(rows):
+        band = sheet.crop((0, edges[r], sheet.width, edges[r + 1]))
+        yield from subjects(band, cols, 1)
 
 
 def cut(raw: Path):
@@ -46,6 +67,23 @@ def cut(raw: Path):
             canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
             canvas.save(OUT / f'{stem}-{n:02d}.png', optimize=True)
         print(f'{stem}: {len(keep)} of {len(found)}')
+    name, cols, rows, widest, groups = MINE_PIECES
+    if not (raw / name).exists():
+        print(f'skip {name}')
+        return
+    out = LIB / 'mine'
+    out.mkdir(parents=True, exist_ok=True)
+    found = list(banded_subjects(key_white(Image.open(raw / name)), cols, rows))
+    scale = widest / max(found[i - 1].width for i in groups['works'])
+    for stem, keep in groups.items():
+        for n, i in enumerate(keep, 1):
+            s = found[i - 1]
+            s = s.resize((max(1, round(s.width * scale)), max(1, round(s.height * scale))), Image.Resampling.LANCZOS)
+            canvas = Image.new('RGBA', (s.width + 8, s.height + 6))
+            canvas.alpha_composite(s, (4, 2))
+            canvas.putalpha(canvas.getchannel('A').point(lambda a: 0 if a < 4 else a))
+            canvas.save(out / f'{stem}-{n:02d}.png', optimize=True)
+        print(f'mine {stem}: {len(keep)}')
 
 
 if __name__ == '__main__':

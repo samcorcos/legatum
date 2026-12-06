@@ -16,7 +16,7 @@ import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, type GroundKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
-import { mineClears, mineSite, minePiecesReady } from './minePieces';
+import { mineClears, mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
@@ -2155,17 +2155,17 @@ export class TerrainCache {
   }
 
   /**
-   * Mines stand on their hills as one composed site each (minePieces.ts). Like towns, those in sight are drawn
+   * Mines stand on their hills as loose pieces: a working, spoil heaps and details (minePieces.ts). Like towns, those in sight are drawn
    * above the territory tint, which otherwise greys them; remembered ones sit under the fog wash with their land.
    */
   private drawMines(g: Ctx2D, tiles: number[], sight: boolean) {
     // Only the organic terrain draws mines into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
     if (!this.plans || !minePiecesReady()) return;
-    const spots: { x: number; y: number; site: NonNullable<ReturnType<typeof mineSite>> }[] = [];
+    const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
       if (!this.mineHill(i) || this.tiles[i].visible !== sight) continue;
-      const site = mineSite(i, this.millShift(i));
-      if (site) spots.push({ x: centerX(i, this.w) + site.dx, y: centerY(i, this.w) + site.dy, site });
+      const cx = centerX(i, this.w), cy = centerY(i, this.w);
+      for (const spot of mineLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
     }
     if (!spots.length) return;
     spots.sort((a, b) => a.y - b.y);
@@ -2173,7 +2173,8 @@ export class TerrainCache {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
-    for (const { x, y, site } of spots) g.drawImage(site.piece.img, x - site.piece.w / 2, y - site.piece.h, site.piece.w, site.piece.h);
+    // Each piece's foot sits at its spot; the sprites carry their own contact shadows.
+    for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
     g.restore();
   }
 
