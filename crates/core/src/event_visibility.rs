@@ -257,7 +257,8 @@ pub fn visible_events(
                 | Event::SiegeBought { owner, .. }
                 | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
-                | Event::UnitPromoted { owner, .. } => teammates.contains(owner),
+                | Event::UnitPromoted { owner, .. }
+                | Event::UnitSpecialized { owner, .. } => teammates.contains(owner),
                 Event::SettlerCaptured {
                     from, to, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(to) || at(*pos),

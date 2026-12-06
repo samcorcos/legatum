@@ -846,6 +846,15 @@ pub enum Event {
         level: u8,
         at: Hex,
     },
+    /// A ground combat unit chose an A/B veteran specialization (`Order::PromoteUnit`).
+    UnitSpecialized {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        perk: VeteranPerk,
+        healed: i32,
+        at: Hex,
+    },
     /// A land military unit pillaged an at-War empire's improved resource tile (`Order::Pillage`).
     TilePillaged {
         raider: PlayerId,

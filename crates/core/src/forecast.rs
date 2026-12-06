@@ -178,6 +178,16 @@ pub fn forecast_city_strike(
         if pos == unit.pos { unit.fortify } else { 0 },
         unit.level,
     );
+    combat::add_defense_perk_bonuses(
+        &mut attacker_defense,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        view.made_by(unit),
+        unit.kind,
+        &unit.promotions,
+        terrain,
+        view.cities.iter().any(|c| c.pos == pos),
+    );
     if pos == unit.pos {
         combat::add_phalanx_rules(
             &mut attacker_defense,
@@ -374,6 +384,8 @@ pub fn forecast_air_strike(
         level: a.level,
         xp: None,
         xp_next: None,
+        promotions: Vec::new(),
+        promotion_choices: None,
         occupation_lock: None,
         upgrade_cost: None,
         upgrade_to: None,
@@ -609,6 +621,21 @@ pub fn forecast_attack_mode(
         att.unsupplied,
         matches!(defender, Defender::City { .. }),
     );
+    let target_wounded = match defender {
+        Defender::Unit { hp, .. } => hp < crate::data::UNIT_HP,
+        Defender::City { .. } => false,
+    };
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        &att.promotions,
+        ranged,
+        matches!(defender, Defender::City { .. }),
+        target_wounded,
+    );
     let wall_tier = match defender {
         Defender::City { walls, fort, .. } => u8::from(walls) + fort,
         Defender::Unit { .. } => 0,
@@ -668,6 +695,16 @@ pub fn forecast_attack_mode(
                 level,
             );
             if let Some(u) = enemy_unit {
+                combat::add_defense_perk_bonuses(
+                    &mut strength,
+                    view.rule_experiments.faction_rules_off,
+                    faction,
+                    made_by,
+                    kind,
+                    &u.promotions,
+                    terrain,
+                    city.is_some(),
+                );
                 combat::add_phalanx_rules(
                     &mut strength,
                     view.rule_experiments.faction_rules_off,
