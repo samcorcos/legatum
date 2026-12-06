@@ -279,11 +279,15 @@ function decides what an attack on a hostile city's tile damages:
   it could only hit the city (`rules/movement.rs::movement_round`).
 - **Pursuit into an escort (rules 101, #939):** a melee pursuit of a hostile civilian that steps
   onto a tile held by a hostile military unit (its escort, a Scout included) outside a city fights
-  that escort under the ordinary combat rules instead of stopping beside it. A win moves in and
-  takes the civilian; a surviving escort keeps it, and the order ends after that one attack (G18;
-  the battle report explains the stop, with no "couldn't reach it" line). A pursued military unit
-  that joins another stack, a neutral escort (a team at Peace: `MoveBlocked` names it) and a
-  civilian sheltering in a city still stop the pursuer (`rules/movement.rs::movement_round`).
+  that escort under the ordinary combat rules instead of stopping beside it. The civilian is taken
+  only if the pursuer wins and also moves in (a contested advance can leave the tile empty); a
+  surviving escort keeps it, and the order ends after that one attack (G18; whether or not the
+  escort fell, the battle report explains the stop, with no "couldn't reach it" line:
+  `Pursuit::fought_escort`). A pursued military unit that joins another stack and a neutral escort
+  (a team at Peace) still stop the pursuer. A civilian that steps into a hostile city (escorted or
+  not) is sheltered: the pursuer stops beside it, and instead of "couldn't reach it" a `MoveBlocked`
+  says "The Swiss Settler took shelter in a city before your Spearman reached it."
+  (`Pursuit::sheltered`, `finish_pursuits`; tests in `rules/pursuit_tests.rs`).
 Used by `rules/battle.rs::ranged_target`, the melee step classification in
 `rules/movement.rs::movement_round`, and `forecast.rs::forecast_attack_mode`. `BattleForecast.garrison`
 (`forecast.rs::GarrisonForecast`, omitted when absent) reports the visible garrison and

@@ -11,8 +11,15 @@ as a player, the order was "go get that Settler", and an escort is what you figh
 - The pursuit check in `movement_round` now lets a pursuer step onto its civilian target's tile when
   a hostile military unit screens it outside a city; the ordinary melee classification then attacks
   the escort. No new combat path: the winner advances and the existing capture takes the civilian.
-- `finish_pursuits` runs before `end_engaged_orders`, so a pursuer whose fight left the escort
-  standing still has its `attack_target`. Without the `engaged` check it would also report
-  "Followed", contradicting the battle line.
+- `finish_pursuits` runs before `end_engaged_orders`, so a pursuer that fought the escort still has
+  its `attack_target` and would also report "Followed", contradicting the battle line. Suppress
+  that line on whether the pursuer actually fought its target's escort (`Pursuit::fought_escort`),
+  not on `engaged`: `engaged` only lists fighters whose opponent survived, so an escort killed in a
+  contested advance (the pursuer wins but a third side's attacker keeps the tile empty) slipped
+  through.
+- A civilian that stepped into a hostile city stopped the pursuer with the same generic line; it
+  now gets its own `MoveBlocked` reason ("took shelter in a city"), formatted as an orders line
+  like the Outrider escape.
 - `resolve_units` refreshes `moves_left` at turn start, so a test cannot starve a unit of moves by
-  setting the field; use distance or terrain instead.
+  setting the field; use distance or terrain instead (a road through a Forest hides a Settler two
+  tiles away: Forest blocks a straight line of sight, and the road keeps the Settler's moves).
