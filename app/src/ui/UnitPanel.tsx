@@ -11,7 +11,7 @@ import { roadBonusText } from '../path';
 import { siegeCityBonus, siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { describeOrder, errorsWhere, orderUnit, pendingUnitOrder, sleepOrderText } from '../orders';
+import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingUnitOrder, sleepOrderText } from '../orders';
 import {
   toggleAutoExploreSelected,
   toggleMoveSelected,
@@ -88,7 +88,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const onlyBarbarianStrength = barbarianStrengthKey && strengthTargets.every((u) => isBarbarian(u.owner));
   const unitTile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
   const onWater = unitTile?.terrain === 'Coast';
-  const canFortify = unit.military && unit.kind !== 'Scout' && !onWater;
+  const canFortify = canUnitFortify(view, unit);
   const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A unit standing in a city: one click opens the city (the hex itself selects the units first).

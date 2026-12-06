@@ -263,13 +263,33 @@ export function citySpriteWidth(sprite: CitySprite): number {
 
 const projectedWalls = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-/** Medieval Town and City have shallower ground projections than their settlement art (#1001).
- * Deepen those two painted rings about the front ground edge, keeping the gate, width and town fixed.
+/**
+ * Vertical ground-plane depth multipliers for sized wall rings whose painted oval is shallower than the settlement art
+ * (#1001, #1033). Each factor deepens the ring about the front ground edge (`CITY_GROUND.bottom`), keeping the gate,
+ * horizontal registration and town footprint fixed, while bringing the rear courtyard edge (`courtTop`) behind the
+ * settlement's roofs without opening a gap.
+ */
+export const WALL_RING_DEPTH: Readonly<Record<string, number>> = {
+  'ancient-walls-town': 1.22,
+  'ancient-walls-city': 1.32,
+  'ancient-walls-metropolis': 1.22,
+  'classical-walls-town': 1.28,
+  'classical-walls-city': 1.14,
+  'medieval-walls-town': 1.14,
+  'medieval-walls-city': 1.14,
+};
+
+export function wallRingDepth(stem: string): number {
+  return WALL_RING_DEPTH[stem] ?? 1;
+}
+
+/** Shallow painted wall rings get a shared depth projection about the front ground edge (#1001, #1033).
  * Cache the projection at the decoded size so the wall halves, courtyard mask and moment effects agree.
  */
 export function wallImage(stem: string, size: 64 | 128 | 512): CitySprite | null {
   const image = cityImage(stem, size);
-  if (!image || (stem !== 'medieval-walls-town' && stem !== 'medieval-walls-city')) return image;
+  const depth = wallRingDepth(stem);
+  if (!image || depth === 1) return image;
   const cached = projectedWalls.get(image);
   if (cached) return cached;
   if (typeof document === 'undefined') return image;
@@ -278,7 +298,6 @@ export function wallImage(stem: string, size: 64 | 128 | 512): CitySprite | null
   projected.width = projected.height = n;
   const g = projected.getContext('2d');
   if (!g) return image;
-  const depth = 1.14;
   const front = CITY_GROUND.bottom * n / CITY_CANVAS;
   g.imageSmoothingQuality = 'high';
   g.drawImage(image, 0, front * (1 - depth), n, n * depth);

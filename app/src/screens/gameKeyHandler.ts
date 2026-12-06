@@ -80,7 +80,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
-  // Observer mode: Space toggles Play/Pause, Left/Right step back/forward, L toggles Turn Report, Esc closes overlays/selection.
+  // Observer mode: Space toggles Play/Pause, Left/Right step back/forward, F fits world, H toggles clean HUD, L toggles Turn Report, Esc restores HUD or closes overlays.
   if (s.observer.active) {
     if (e.key === ' ') {
       e.preventDefault();
@@ -97,8 +97,18 @@ export function handleGameKey(e: KeyboardEvent) {
       s.observerStepForward();
       return;
     }
+    if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      s.observerFitWorld();
+      return;
+    }
+    if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault();
+      s.observerToggleCleanHud();
+      return;
+    }
     if (e.key === 'l' || e.key === 'L') {
-      toggleLastTurnReport();
+      if (!s.observer.cleanHud) toggleLastTurnReport();
       return;
     }
     if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {
@@ -106,6 +116,10 @@ export function handleGameKey(e: KeyboardEvent) {
       return;
     }
     if (e.key === 'Escape') {
+      if (s.observer.cleanHud) {
+        s.observerSetCleanHud(false);
+        return;
+      }
       const map = document.querySelector<HTMLElement>('[data-game-map]');
       if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); return; }
       if (s.reportOpen && s.report) s.set({ reportOpen: false });

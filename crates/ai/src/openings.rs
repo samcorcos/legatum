@@ -2392,6 +2392,7 @@ mod tests {
             required_teams: Vec::new(),
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         });
         let mut ordinary = Planner::new(&v, base().knobs, Faction::Switzerland, 7);
         ordinary.plan_diplomacy();

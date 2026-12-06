@@ -341,10 +341,34 @@ describe('one decision at a time', () => {
 
   it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when Hard chooses %s', async (type) => {
     const { unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
     const choice: Order = type === 'SetAutoFire' ? { type, unit: unit.id, enabled: true } : { type, unit: unit.id };
     const suggestion = advisorSuggestion({ ...ctx([plan[0]]), plan: [choice] }, ['welcome'], []);
     expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'fortify' } }] });
     expect(suggestion?.steps[1].instruction).toContain('Fortify, or move it');
+  });
+
+  it.each([
+    ['Coast', 'Sleep', 'Put your Spearman to sleep', 'Sleeping keeps this unit in place. A nearby enemy can wake it.'],
+    ['Grassland', 'Fortify', 'Fortify your Spearman', 'Fortified units defend better and heal.'],
+  ] as const)('teaches %s idle orders with the actual unit control', async (terrain, action, title, why) => {
+    const { view, unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
+    const index = tileIndex(unit.pos, view.width, view.height);
+    view.tiles[index] = { ...view.tiles[index]!, terrain };
+    const selection = { kind: 'unit', id: unit.id };
+    const planned = ctx([plan[0]], selection, [{ type: 'SleepUnit', unit: unit.id }]);
+    const seen = ['welcome'];
+
+    const suggestion = advisorSuggestion(planned, seen, []);
+    expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, title, why, current: 1 });
+    expect(suggestion?.steps[1]).toEqual({ instruction: `Click ${action}.`, key: 'F', target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}.`, key: undefined, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Click ${action}, or move it, or press Space to skip.`, target: { kind: 'control', name: 'fortify' } });
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {

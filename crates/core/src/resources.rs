@@ -376,13 +376,125 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
         .collect()
 }
 
-/// Total supply of `resource` this empire's deposits give: nothing while a Levy holds the
-/// resource (`objectives::Levy`).
+/// Effective strategic resource supply transfers across active 30-turn leases in deterministic
+/// insertion order: `(from, to, resource, delivered, turns_left)`. Each supplier's total exports
+/// are capped at its own non-levied deposit supply so supply is never minted out of thin air and
+/// imported supply cannot be re-exported.
+pub fn effective_resource_transfers(
+    state: &GameState,
+) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
+    let Some(d) = state.diplomacy.as_ref() else {
+        return Vec::new();
+    };
+    if d.resource_deals.is_empty() {
+        return Vec::new();
+    }
+    let mut remaining: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
+    let mut out = Vec::with_capacity(d.resource_deals.len());
+    for deal in &d.resource_deals {
+        if deal.turns_left == 0 || deal.amount <= 0 || !is_strategic(deal.resource) {
+            continue;
+        }
+        let from = state.player(deal.from);
+        let to = state.player(deal.to);
+        if !from.alive
+            || !to.alive
+            || d.at_war(from.team, to.team)
+            || !known_to(deal.resource, &from.techs)
+            || !known_to(deal.resource, &to.techs)
+            || levied(state, deal.from, deal.resource)
+        {
+            continue;
+        }
+        let avail = remaining
+            .entry((deal.from, deal.resource))
+            .or_insert_with(|| supplied_ignoring_levy(state, deal.from, deal.resource));
+        let delivered = deal.amount.min(*avail);
+        if delivered > 0 {
+            *avail -= delivered;
+            out.push((
+                deal.from,
+                deal.to,
+                deal.resource,
+                delivered,
+                deal.turns_left,
+            ));
+        }
+    }
+    out
+}
+
+/// Net strategic supply gained (positive) or exported (negative) by `p` from active resource
+/// supply leases.
+pub fn net_resource_transfer(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    effective_resource_transfers(state)
+        .into_iter()
+        .filter(|(_, _, r, _, _)| *r == resource)
+        .fold(0, |acc, (from, to, _, amount, _)| {
+            acc + if to == p { amount } else { 0 } - if from == p { amount } else { 0 }
+        })
+}
+
+/// Own deposit supply of `resource` not yet committed to active outgoing leases (0 when levied).
+pub fn remaining_deposit_supply(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    if levied(state, p, resource) {
+        return 0;
+    }
+    let exported: i32 = effective_resource_transfers(state)
+        .into_iter()
+        .filter(|(from, _, r, _, _)| *from == p && *r == resource)
+        .map(|(_, _, _, amount, _)| amount)
+        .sum();
+    (supplied_ignoring_levy(state, p, resource) - exported).max(0)
+}
+
+/// Spare strategic supply `p` can commit to a new outgoing lease: must be both spare after own
+/// users/builds and backed by `p`'s own unexported deposits (imported supply cannot be re-exported).
+pub fn exportable_spare(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    spare(state, p, resource, None)
+        .min(remaining_deposit_supply(state, p, resource))
+        .max(0)
+}
+
+/// Public spare strategic supply of `target` as seen by `viewer`: populated only when deals are on,
+/// `target` is alive, the two teams have met (or are the same team), and both empires have
+/// revealed the resource.
+pub fn public_spare_supply(
+    state: &GameState,
+    viewer: PlayerId,
+    target: PlayerId,
+) -> BTreeMap<Resource, i32> {
+    let mut out = BTreeMap::new();
+    if !state.setup.deals || !state.player(target).alive {
+        return out;
+    }
+    let viewer_team = state.team_of(viewer);
+    let target_team = state.team_of(target);
+    if viewer_team != target_team
+        && !state
+            .diplomacy
+            .as_ref()
+            .is_some_and(|d| d.met(viewer_team, target_team))
+    {
+        return out;
+    }
+    let viewer_techs = &state.player(viewer).techs;
+    let target_techs = &state.player(target).techs;
+    for r in Resource::STRATEGIC {
+        if known_to(r, viewer_techs) && known_to(r, target_techs) {
+            out.insert(r, exportable_spare(state, target, r));
+        }
+    }
+    out
+}
+
+/// Total supply of `resource` this empire has (own deposits plus active trade leases): nothing
+/// while a Levy holds the resource (`objectives::Levy`).
 pub fn supplied(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     if levied(state, p, resource) {
         return 0;
     }
-    supplied_ignoring_levy(state, p, resource)
+    (supplied_ignoring_levy(state, p, resource) + net_resource_transfer(state, p, resource)).max(0)
 }
 
 /// Whether a Levy in force holds `resource` for this empire.
@@ -654,7 +766,19 @@ impl ViewSupply {
                 (res_imp && !t.pillaged) || centre,
             );
         }
-        // A Levy in force: the deposits are there and supply nothing (`supplied`).
+        // Active strategic resource leases (exports capped at own deposit supply).
+        for (from, to, resource, amount, _) in effective_resource_transfers(state) {
+            if to == player {
+                supplied_counts[resource as usize] += amount;
+            }
+            if from == player {
+                supplied_counts[resource as usize] -= amount;
+            }
+        }
+        for count in &mut supplied_counts {
+            *count = (*count).max(0);
+        }
+        // A Levy in force: the deposits and imports supply nothing (`supplied`).
         if let Some(levy) = &p.levy {
             for r in &levy.resources {
                 supplied_counts[*r as usize] = 0;
@@ -1290,6 +1414,7 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
     let player = state.player(p);
     let deposits = deposits(state, p);
     let users = current_users(state, p);
+    let transfers = effective_resource_transfers(state);
     Resource::STRATEGIC
         .into_iter()
         .map(|resource| {
@@ -1316,6 +1441,29 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                             state.setup.rule_experiments.faction_rules_off,
                             d.mined,
                         ),
+                    );
+                }
+            }
+            for &(from, to, res, amount, turns_left) in &transfers {
+                if res != resource {
+                    continue;
+                }
+                let turns_word = if turns_left == 1 { "turn" } else { "turns" };
+                if to == p {
+                    supplied.add(
+                        format!(
+                            "Imported from {} ({turns_left} {turns_word})",
+                            data::faction_name(state.player(from).faction)
+                        ),
+                        amount,
+                    );
+                } else if from == p {
+                    supplied.add(
+                        format!(
+                            "Exported to {} ({turns_left} {turns_word})",
+                            data::faction_name(state.player(to).faction)
+                        ),
+                        -amount,
                     );
                 }
             }

@@ -178,6 +178,7 @@ const BusyOverlay = memo(function BusyOverlay() {
 export function GameScreen() {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
   const observerActive = useGame(isReadOnlyObserver);
+  const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
@@ -214,7 +215,7 @@ export function GameScreen() {
   if (me === null) return null;
 
   return (
-    <CelebrationProvider><div className="game" style={{ ['--seat' as string]: playerColor(me) }}>
+    <CelebrationProvider><div className={`game${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
       <div className="seat-frame" />
       <MemoTopBar />
