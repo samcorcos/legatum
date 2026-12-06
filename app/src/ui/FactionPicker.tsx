@@ -168,7 +168,6 @@ export function FactionPicker({
                   <p className="fs-lore">A faction picked from the map seed when the game begins.</p>
                 </div>
               </div>
-              <StarDivider className="fs-random-divider" />
               <section className="fs-random-candidates" aria-label="Possible factions">
                 <div className="fs-random-label">Could be any of these</div>
                 <div className="fs-random-seals">
@@ -228,26 +227,30 @@ export function FactionSheetView({
           </div>
         </div>
       </div>
-      {/* A people with one rule pair keeps it snug under its portrait: the rows size to their content, never float in the free height. */}
-      <div className={`fs-pairs${sheet.pairs.filter((p) => !p.onCard).length === 1 ? ' one-pair' : ''}`}>
+      <div className="fs-pairs">
         <div className="fs-col" data-testid="fs-strengths">
+          <span className="fs-col-lbl good">Strengths</span>
           {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.strength && p.strengthIcon && <MedallionRow key={i} icon={p.strengthIcon} tone="good" sign="Strength" className="fs-trait">{p.strength}</MedallionRow>)}
         </div>
         <div className="fs-col" data-testid="fs-prices">
+          <span className="fs-col-lbl bad">Drawbacks</span>
           {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.price && p.priceIcon && <MedallionRow key={i} icon={p.priceIcon} tone="bad" sign="Price" className="fs-trait">{p.price}</MedallionRow>)}
         </div>
       </div>
-      <div className={`fs-lower${cards.length === 1 ? ' one' : ''}`}>
-        <div className="fs-cards" data-count={cards.length}>
-          {cards.map((card) => <PieceCard
-            key={card.name}
-            faction={faction}
-            piece={card.item}
-            name={card.name}
-            factionName={info.name}
-            replaces={card.replaces}
-            text={card.text}
-          />)}
+      <div className="fs-lower">
+        <div className="fs-pieces-band">
+          <span className="fs-col-lbl">{cards.length === 1 ? 'Unique unit' : 'Unique pieces'}</span>
+          <div className="fs-cards" data-count={cards.length}>
+            {cards.map((card) => <PieceCard
+              key={card.name}
+              faction={faction}
+              piece={card.item}
+              name={card.name}
+              factionName={info.name}
+              replaces={card.replaces}
+              text={card.text}
+            />)}
+          </div>
         </div>
         <div className="fs-facts">
           {goal && (

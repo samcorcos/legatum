@@ -94,7 +94,6 @@ mod rome_second_war;
 mod runaway;
 mod scripted;
 pub mod search;
-mod short_objective;
 mod siege_buy;
 mod site_strategy;
 mod strategy;

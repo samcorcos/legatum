@@ -211,6 +211,83 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
   }
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`${look} look: faction sheet sections stay consistently anchored across all factions at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openTitle(page);
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    await expect(stage).toBeVisible();
+    await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const sheet = stage.getByTestId('faction-sheet');
+    const metrics: Record<string, { nameY: number; pairsY: number; pairsLeft: number; pricesLeft: number; cardsY: number; cardsLeft: number; factsY: number; factsLeft: number; factsRightLeft: number }> = {};
+    for (const faction of FACTIONS) {
+      const name = FACTION_INFO[faction].name;
+      await page.getByRole('option', { name }).click();
+      await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
+      const m = await sheet.evaluate((el) => {
+        const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+        const hero = r('.fs-hero'), title = r('.fs-sheet-name'), pairs = r('.fs-pairs'), prices = r('[data-testid="fs-prices"]'), cards = r('.fs-cards'), facts = r('.fs-facts'), factsRight = r('.fs-facts-col');
+        return {
+          overflow: el.scrollHeight - el.clientHeight,
+          heroBottom: hero.bottom, pairsTop: pairs.top, pairsBottom: pairs.bottom,
+          cardsTop: cards.top, cardsBottom: cards.bottom, factsTop: facts.top,
+          nameY: title.top, pairsY: pairs.top, pairsLeft: pairs.left, pricesLeft: prices.left,
+          cardsY: cards.top, cardsLeft: cards.left, factsY: facts.top, factsLeft: facts.left, factsRightLeft: factsRight.left,
+        };
+      });
+      expect(m.overflow, `${faction}'s sheet scrolls at ${size.width}x${size.height}`).toBeLessThanOrEqual(1);
+      expect(m.heroBottom, `${faction}: hero overlaps pairs`).toBeLessThanOrEqual(m.pairsTop + 1);
+      expect(m.pairsBottom, `${faction}: pairs overlap cards`).toBeLessThanOrEqual(m.cardsTop + 1);
+      expect(m.cardsBottom, `${faction}: cards overlap facts`).toBeLessThanOrEqual(m.factsTop + 1);
+      expect(Math.abs(m.cardsLeft - m.pairsLeft), `${faction}: cards left misaligned`).toBeLessThanOrEqual(2);
+      expect(Math.abs(m.factsLeft - m.pairsLeft), `${faction}: facts left misaligned`).toBeLessThanOrEqual(2);
+      expect(Math.abs(m.factsRightLeft - m.pricesLeft), `${faction}: facts right column misaligned`).toBeLessThanOrEqual(2);
+      metrics[faction] = m;
+    }
+    const ref = metrics.Switzerland;
+    for (const faction of FACTIONS) {
+      expect(Math.abs(metrics[faction].nameY - ref.nameY), `${faction}: title Y jumped at ${size.width}x${size.height}`).toBeLessThanOrEqual(2);
+      expect(Math.abs(metrics[faction].pairsY - ref.pairsY), `${faction}: traits Y jumped at ${size.width}x${size.height}`).toBeLessThanOrEqual(2);
+      expect(Math.abs(metrics[faction].cardsY - ref.cardsY), `${faction}: cards Y jumped at ${size.width}x${size.height}`).toBeLessThanOrEqual(2);
+      expect(Math.abs(metrics[faction].factsY - ref.factsY), `${faction}: facts Y jumped at ${size.width}x${size.height}`).toBeLessThanOrEqual(2);
+    }
+  });
+}
+
+test(`${look} look: faction sheet cards stay readable without horizontal spill on tall phones (390x844)`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openTitle(page);
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+  const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+  await expect(stage).toBeVisible();
+  await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const sheet = stage.getByTestId('faction-sheet');
+  for (const faction of ['Switzerland', 'Byzantium', 'Mongols'] as const) {
+    const name = FACTION_INFO[faction].name;
+    await page.getByRole('option', { name }).click();
+    await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
+    const check = await sheet.evaluate((el) => {
+      const sheetOverX = el.scrollWidth - el.clientWidth;
+      const cards = [...el.querySelectorAll<HTMLElement>('.pc')].map((pc) => {
+        const body = pc.querySelector<HTMLElement>('.pc-body')!;
+        return {
+          cardOverX: pc.scrollWidth - pc.clientWidth,
+          bodyWidth: body.getBoundingClientRect().width,
+        };
+      });
+      return { sheetOverX, cards };
+    });
+    expect(check.sheetOverX, `${faction}: horizontal overflow at 390x844`).toBeLessThanOrEqual(1);
+    for (const c of check.cards) {
+      expect(c.cardOverX, `${faction}: card text spills horizontally at 390x844`).toBeLessThanOrEqual(1);
+      expect(c.bodyWidth, `${faction}: card text column collapsed at 390x844`).toBeGreaterThanOrEqual(120);
+    }
+  }
+});
+
 // The era chip and research screen fit with an AI teammate as well as rival empires.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`${size.width}×${size.height} with an AI teammate: the era chip and the research screen fit`, async ({ page }) => {

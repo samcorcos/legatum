@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_SIZE, HEX_W } from './grid';
 
@@ -227,6 +227,42 @@ describe('city art', () => {
     expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls-city');
     expect(resolveWallRing(2, true, false, false, 'metropolis')).toBe('renaissance-walls-metropolis');
     expect(resolveWallRing(2, false, true, false, 'city')).toBe('constantinople-walls');
+  });
+
+  it.each([64, 128, 512] as const)('projects the two shallow Medieval rings at %ipx about the front edge', (size) => {
+    class Image {
+      complete = true;
+      naturalWidth = size;
+    }
+    const drawImage = vi.fn();
+    const projected = { width: 0, height: 0, getContext: () => ({ drawImage }) };
+    vi.stubGlobal('Image', Image);
+    vi.stubGlobal('document', { createElement: () => projected });
+    try {
+      for (const stem of ['medieval-walls-town', 'medieval-walls-city']) {
+        expect(wallImage(stem, size)).toBeNull(); // Requests the original through the sprite loader.
+        const original = cityImage(stem, size);
+        expect(wallImage(stem, size)).toBe(projected);
+        expect(wallImage(stem, size)).toBe(projected);
+        const [source, x, y, width, height] = drawImage.mock.lastCall!;
+        const front = CITY_GROUND.bottom / CITY_CANVAS;
+        expect(source).toBe(original);
+        expect(x).toBe(0);
+        expect(width).toBe(size);
+        expect(height).toBeGreaterThan(size);
+        expect(y + height * front).toBeCloseTo(size * front);
+        expect(projected.width).toBe(size);
+        expect(projected.height).toBe(size);
+      }
+      expect(drawImage).toHaveBeenCalledTimes(2);
+      for (const stem of ['medieval-walls-metropolis', 'classical-walls-city', 'medieval-walls-footings', 'constantinople-walls']) {
+        expect(wallImage(stem, size)).toBeNull();
+        const original = cityImage(stem, size);
+        expect(wallImage(stem, size)).toBe(original);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('picks the 512 master only when the sprite is drawn large', () => {

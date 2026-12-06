@@ -64,6 +64,7 @@ const MemoWhyCard = lazyPanel(
 );
 
 import { Minimap } from '../map/Minimap';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
@@ -120,10 +121,11 @@ const MemoObserverBar = memo(ObserverBar);
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
+  const phone = usePhoneLayout();
   return (
     <aside className="right-sidebar paper-grain" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack />} />
-      <Minimap />
+      {phone && <Minimap />}
       <PingControl />
     </aside>
   );
@@ -176,6 +178,7 @@ const BusyOverlay = memo(function BusyOverlay() {
 export function GameScreen() {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
   const observerActive = useGame(isReadOnlyObserver);
+  const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
@@ -212,7 +215,7 @@ export function GameScreen() {
   if (me === null) return null;
 
   return (
-    <CelebrationProvider><div className="game" style={{ ['--seat' as string]: playerColor(me) }}>
+    <CelebrationProvider><div className={`game${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
       <div className="seat-frame" />
       <MemoTopBar />

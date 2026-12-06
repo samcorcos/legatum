@@ -63,20 +63,36 @@ it('lists every benefit on the card, with no "+n more" summary', async () => {
   }
   expect(node('Masonry').textContent).toContain('Walls');
 });
-it('numbers the committed order, renumbers after removal, and can move a choice first', async () => {
-  const v = await game(); const [a,b,c] = v.research.available.map((t) => t.tech); render(createElement(TechPanel));
-  select(a); select(b); select(c);
-  expect(queue()).toEqual([a,b,c]);
+it('plain click replaces the research queue; Shift+click and + button append to it', async () => {
+  const v = await game(); const [a, b, c] = v.research.available.map((t) => t.tech); render(createElement(TechPanel));
+  select(a);
+  expect(queue()).toEqual([a]);
+  // Plain click on another unqueued technology replaces the existing queue.
+  select(b);
+  expect(queue()).toEqual([b]);
+  expect(node(b).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('1');
+  expect(node(a).querySelector('[data-testid="tree-order-badge"]')).toBeNull();
+  // Clicking the card's + button appends without triggering plain-click replace.
+  click(container.querySelector(`[data-tech-add="${a}"]`)!);
+  expect(queue()).toEqual([b, a]);
+  expect(node(a).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
+  // Shift+click appends to the end as well.
+  act(() => node(c).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(queue()).toEqual([b, a, c]);
   expect(node(c).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('3');
-  select(c); expect(queue()).toEqual([a,b,c]);
-  click(button('research-now')); expect(queue()).toEqual([c,a,b]);
-  select(a); click(container.querySelector('[aria-label^="Remove"]')!);
-  expect(queue()).toEqual([c,b]);
-  expect(node(b).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
+  // Plain click on an already-queued technology selects it without wiping the queue, so it can be moved first or removed.
+  select(c); expect(queue()).toEqual([b, a, c]);
+  click(button('research-now')); expect(queue()).toEqual([c, b, a]);
+  select(b); click(container.querySelector('[aria-label^="Remove"]')!);
+  expect(queue()).toEqual([c, a]);
+  expect(node(a).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
 });
-it('a click one era ahead queues the whole path; removing a prerequisite removes the steps after it', async () => {
+it('a click one era ahead replaces the path with the whole prerequisite chain; removing a prerequisite removes the steps after it', async () => {
   const v = await game(); render(createElement(TechPanel));
   const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
+  const unrelated = v.research.available.find((t) => t.tech !== future)!.tech;
+  select(unrelated);
+  expect(queue()).toEqual([unrelated]);
   select(future);
   expect(queue().at(-1)).toBe(future);
   expect(queue().length).toBeGreaterThan(1);
@@ -112,17 +128,27 @@ it('Shift+click adds a technology to the end of the queue, never the front', asy
   expect(q.slice(0, 2)).toEqual([a, b]);
   expect(q.at(-1)).toBe(future);
 });
-it('hovering a card previews the order a click would give its path, and the toolbar says when it finishes', async () => {
+it('hovering a card previews the order a click would give its path, and hovering + previews appending', async () => {
   const v = await game(); render(createElement(TechPanel));
+  const [a, b] = v.research.available.map((t) => t.tech);
   const future = v.research.catalog.find((t) => t.era === v.research.era + 1 && !t.researchable)!.tech;
   act(() => node(future).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
   const previews = container.querySelectorAll('[data-testid="tree-preview-badge"]');
   expect(previews.length).toBeGreaterThan(1);
   expect(node(future).querySelector('[data-testid="tree-preview-badge"]')?.textContent).toBe(String(previews.length));
-  expect(button('tree-status').textContent).toMatch(new RegExp(`^Click to queue ${previews.length} technologies`));
+  expect(button('tree-status').textContent).toMatch(new RegExp(`^Click to research ${previews.length} technologies`));
   expect(queue()).toEqual([]);
   act(() => node(future).dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })));
   expect(container.querySelectorAll('[data-testid="tree-preview-badge"]')).toHaveLength(0);
+  // With a queue active, hovering another card previews switching, and hovering its + button previews appending.
+  select(a);
+  act(() => node(b).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  expect(button('tree-status').textContent).toContain('Click to switch to');
+  expect(button('tree-status').textContent).toContain('Shift+click to queue');
+  const addBtn = container.querySelector(`[data-tech-add="${b}"]`)!;
+  act(() => addBtn.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  expect(button('tree-status').textContent).toContain('Click to add');
+  expect(node(b).querySelector('[data-testid="tree-preview-badge"]')?.textContent).toBe('2');
 });
 it('the side panel can be hidden and shown again', async () => {
   await game(); render(createElement(TechPanel));
@@ -159,4 +185,36 @@ it('Escape closes the takeover and restores keyboard opener focus', async () => 
   render(createElement(TechPanel));
   act(() => container.querySelector('dialog')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   expect(useGame.getState().techOpen).toBe(false); expect(document.activeElement).toBe(opener);
+});
+it('activating + via keyboard restores focus to the persistent card so next Tab and Enter keep working', async () => {
+  const v = await game();
+  const [a, b] = v.research.available.map((t) => t.tech);
+  render(createElement(TechPanel));
+  select(a);
+  const addBtn = container.querySelector<HTMLButtonElement>(`[data-tech-add="${b}"]`)!;
+  expect(addBtn).not.toBeNull();
+  expect(addBtn.hasAttribute('data-enter-activates')).toBe(true);
+  // Focus the + button and activate it as keyboard Enter/Space does.
+  act(() => { addBtn.focus(); });
+  expect(document.activeElement).toBe(addBtn);
+  act(() => { addBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })); });
+  // The + button is removed once queued; focus lands on the persistent card button instead of document.body.
+  expect(queue()).toEqual([a, b]);
+  expect(container.querySelector(`[data-tech-add="${b}"]`)).toBeNull();
+  const card = node(b);
+  expect(document.activeElement).toBe(card);
+  expect(card.tabIndex).toBe(0);
+  // Pressing Enter on the focused card keeps the modal open (data-enter-activates).
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => { card.dispatchEvent(enter); });
+  expect(useGame.getState().techOpen).toBe(true);
+  // Tabbing forward from the focused card reaches the next tabbable control inside the dialog (Research now in the inspector).
+  const tabbable = [...container.querySelectorAll<HTMLElement>('button:not([disabled]), summary, [tabindex="0"]')].filter((el) => el.tabIndex >= 0);
+  const cardIdx = tabbable.indexOf(card);
+  expect(cardIdx).toBeGreaterThanOrEqual(0);
+  expect(tabbable.slice(cardIdx + 1).some((el) => el.dataset.testid === 'research-now')).toBe(true);
+  // Focusing and activating Research now works after Tabbing from the card.
+  const researchNow = button('research-now');
+  act(() => { researchNow.focus(); researchNow.click(); });
+  expect(queue()).toEqual([b, a]);
 });

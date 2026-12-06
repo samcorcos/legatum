@@ -1088,6 +1088,7 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
             kind: legatum_core::diplomacy::TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         }],
     );
     let (state, _) = resolve_turn(&state, &propose);

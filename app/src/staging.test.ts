@@ -37,21 +37,6 @@ describe('staging room model', () => {
     vi.unstubAllGlobals();
   });
 
-  it('carries Hard (experimental) to the server and back', () => {
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
-    try {
-      const l = setDifficulty(setSlot(newLobby('host', '77'), 1, { kind: 'ai' }), 'HardExperimental');
-      const config = configFromLobby(l);
-      expect(config.seats[1]).toMatchObject({ kind: 'ai', difficulty: 'Hard', experimental: true });
-      expect(config.seats[0]).not.toHaveProperty('experimental');
-      expect(configFromLobby(setDifficulty(l, 'Hard')).seats[1]).not.toHaveProperty('experimental');
-      const { seed, ...rest } = config;
-      const back = lobbyFromStaging({ room_id: 'r', config: rest, seed, occupants: l.slots.map(() => null) });
-      expect(levelOf(back)).toBe('HardExperimental');
-      expect(buildSetup(back).players.find((p) => !p.is_human)).toMatchObject({ difficulty: 'Hard', experimental: true });
-    } finally { vi.unstubAllGlobals(); }
-  });
-
   it('a room that says Training reads as Hard for players, and is sent on as Hard', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     try {

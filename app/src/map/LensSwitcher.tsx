@@ -11,10 +11,11 @@ import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import './lenses.css';
 
-/** `collapsed`: a unit or city is selected, so the dock yields height to its panel and
- * shows only the "Lens: X" toggle (as on phones) until the selection is cleared. */
-export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, coloniaFounder = false, founderName = 'Settler' }: {
-  lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean;
+/** `collapsed`: a unit or city is selected, so a standalone dock yields height to its panel and
+ * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
+ * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1). */
+export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler' }: {
+  lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean; docked?: boolean;
   /** Rome: the selected unit founds the Colonia Victrix on a site that counts; the legend names the gilt ring, or says what a site needs when none is in view. */
   coloniaFounder?: boolean;
   /** The selected founder's name ("Spearman", "Settler"), so the legend names the unit actually selected. */
@@ -27,10 +28,10 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   const legend = useRef<HTMLDivElement>(null);
   const phone = usePhoneLayout();
   const touch = useCoarsePointer();
-  const compact = phone || collapsed;
-  // Beside a selection's panel on a computer, the Default lens with no overlay has nothing to say: a small "Lens" chip
-  // beside the panel keeps the chooser one click away and gives the panel the dock's height (the 1000x600 laptop).
-  const chip = collapsed && !phone && lens === 'default' && overlaysOn.length === 0;
+  const isDocked = docked && !phone;
+  const compact = phone || (!isDocked && collapsed);
+  // Beside a selection's panel on a computer (standalone mode only), the Default lens with no overlay has nothing to say.
+  const chip = !isDocked && collapsed && !phone && lens === 'default' && overlaysOn.length === 0;
   // Phones: the lens chooser is a small scrolling sheet, so a lens whose colours need a key keeps it on screen in one row.
   const persistentLegend = phone && lens === 'settle';
   const [open, setOpen] = useState(false);
@@ -49,6 +50,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     if (compact && open) panel.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }, [compact, open]);
   useLayoutEffect(() => {
+    if (isDocked) return;
     const el = panel.current!, game = el.closest<HTMLElement>('.game');
     if (!game) return;
     const measure = () => game.style.setProperty('--lens-height', chip ? '0px' : `${el.getBoundingClientRect().height}px`);
@@ -59,7 +61,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     // Re-measure in the same commit that collapses or expands the dock: the ResizeObserver only
     // fires after the next frame, so a city panel would otherwise paint (and be measured) one
     // frame too short, against the expanded dock's height.
-  }, [compact, chip]);
+  }, [compact, chip, isDocked]);
   useLayoutEffect(() => {
     const game = panel.current?.closest<HTMLElement>('.game'), el = legend.current;
     if (!game || !el) return;
@@ -72,6 +74,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   }, [persistentLegend]);
   const best = sites.filter((s) => s.rank !== null).sort((a, b) => a.rank! - b.rank!);
   const coloniaBest = coloniaFounder && best.length > 0 && best.every((s) => s.colonia);
+  const yieldsTooltip = isDocked ? `${OVERLAY_HINTS.yields} ${OVERLAY_LEGENDS.yields}` : OVERLAY_HINTS.yields;
   const settleLegend = <div className="settle-legend">
     <p>Better places to found a city are darker green. {touch ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.</p>
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
@@ -79,7 +82,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
       ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{COLONIA_RING_KEY}</p>
       : <p className="settle-colonia-key none" data-testid="settle-colonia-none"><i className="settle-ring-empty" aria-hidden="true" />No site you know founds your Colonia Victrix. {COLONIA_SITE_RULE}</p>)}
   </div>;
-  return <section ref={panel} className="map-lenses" data-overlay-slot="map-tools" data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
+  return <section ref={panel} className="map-lenses" data-overlay-slot={isDocked ? undefined : 'map-tools'} data-docked={isDocked || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
     if (compact && open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   }}>
     {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
@@ -96,14 +99,14 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     }}>
       {LENSES.map((id) => <button key={id} type="button" role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
-    <Tip className="overlay-tip" placement="top" content={OVERLAY_HINTS.yields}>
-      <button type="button" role="checkbox" aria-checked={overlays.yields} aria-keyshortcuts={OVERLAY_KEYS.yields} data-overlay="yields" className="overlay-toggle" onClick={() => toggleOverlay('yields')}>
+    <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>
+      <button type="button" role="checkbox" aria-checked={overlays.yields} aria-keyshortcuts={OVERLAY_KEYS.yields} data-overlay="yields" className="overlay-toggle" title={yieldsTooltip} onClick={() => toggleOverlay('yields')}>
         <i className="overlay-box" aria-hidden="true">{overlays.yields && <svg viewBox="0 0 10 10"><path d="M1.8 5.4 4.1 7.6 8.3 2.6" /></svg>}</i>
         {OVERLAY_NAMES.yields}<kbd>{OVERLAY_KEYS.yields}</kbd>
       </button>
     </Tip>
     </div>
-    {overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt').map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
+    {!isDocked && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt').map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
     {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
         {!persistentLegend && settleLegend}

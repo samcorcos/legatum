@@ -29,7 +29,7 @@ import { reachTiles } from './reach';
 import type { MapCue, ReportArrow } from './cues';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import type { SiegeLevel } from '../siege';
-import { miniatureImage } from '../unitArt';
+import { embarkHullImage, miniatureImage } from '../unitArt';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
@@ -1237,7 +1237,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
+    const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), unitTile?.terrain === 'Coast');
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1889,7 +1890,16 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false) {
+  if (embarked) {
+    const hull = embarkHullImage();
+    if (hull) {
+      const g = miniatureGeometry(w);
+      const hullSize = g.S * 1.15;
+      // Align the open midship deck right beneath the miniature's feet so the unit rides inside the boat.
+      ctx.drawImage(hull, x - hullSize / 2, y + g.baseDy - hullSize * 0.48, hullSize, hullSize);
+    }
+  }
   if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
   else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the

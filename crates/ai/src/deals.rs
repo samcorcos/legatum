@@ -55,12 +55,12 @@ pub(crate) const TRIBUTE_MAX: i32 = 250;
 pub(crate) const MIN_DEAL_GOLD: i32 = 20;
 /// Gold of a deal worth one point of treaty score (as `TREATY_GOLD_PER_POINT` prices upkeep).
 const GOLD_PER_POINT: i32 = 10;
-/// AI discount rate for 10-turn Gold per turn relative to lump-sum Gold: 80%.
-/// With `GPT_DEAL_TURNS == 10`, 1 GPT over 10 turns is valued at `8` lump-sum Gold.
+/// AI discount rate for 30-turn Gold per turn relative to lump-sum Gold: 80%.
+/// With `GPT_DEAL_TURNS == 30`, 1 GPT over 30 turns is valued at `24` lump-sum Gold.
 pub const GPT_DISCOUNT_PERCENT: i32 = 80;
 
 /// Lump-sum Gold equivalent of `gold_per_turn` over `GPT_DEAL_TURNS` at the AI's 80% discount
-/// rate (`10 GPT` -> `80` lump-sum Gold).
+/// rate (`10 GPT` -> `240` lump-sum Gold).
 pub fn gpt_lump_equivalent(gold_per_turn: i32) -> i32 {
     gold_per_turn * (legatum_core::diplomacy::GPT_DEAL_TURNS as i32) * GPT_DISCOUNT_PERCENT / 100
 }
@@ -248,6 +248,9 @@ impl Planner<'_> {
         } else {
             -p.gold_per_turn
         };
+        if !p.resources.is_empty() {
+            return Some(-100);
+        }
         if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
             return Some(-100);
         }
@@ -469,6 +472,7 @@ impl Planner<'_> {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let Some(action) = v
             .diplomacy
@@ -534,6 +538,7 @@ impl Planner<'_> {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         if !self.incoming_treaty_legal(from_team, kind) {
             return DealSuggestion::Refused;
@@ -591,6 +596,7 @@ impl Planner<'_> {
                     relation_version: 0,
                     gold,
                     gold_per_turn,
+                    resources: Vec::new(),
                     consents: Vec::new(),
                     needs: vec![v.team],
                     required_teams: vec![from_team, v.team],
@@ -693,6 +699,7 @@ mod tests {
             relation_version: 0,
             gold,
             gold_per_turn,
+            resources: Vec::new(),
             consents: vec![TeamId(1)],
             needs: vec![TeamId(0)],
             required_teams: vec![TeamId(0), TeamId(1)],
@@ -776,11 +783,11 @@ mod tests {
     }
 
     #[test]
-    fn gpt_discount_rate_values_10_gpt_at_80_lump_sum_gold() {
+    fn gpt_discount_rate_values_10_gpt_at_240_lump_sum_gold() {
         assert_eq!(GPT_DISCOUNT_PERCENT, 80);
-        assert_eq!(gpt_lump_equivalent(1), 8);
-        assert_eq!(gpt_lump_equivalent(10), 80);
-        assert_eq!(gpt_lump_equivalent(-10), -80);
+        assert_eq!(gpt_lump_equivalent(1), 24);
+        assert_eq!(gpt_lump_equivalent(10), 240);
+        assert_eq!(gpt_lump_equivalent(-10), -240);
     }
 
     #[test]
@@ -790,15 +797,15 @@ mod tests {
         let v = war_view(200);
         let p = planner(&v);
         assert_eq!(p.tribute(enemy), 125);
-        // 7 GPT -> 56 lump-sum equiv (< 63): refused.
+        // 2 GPT -> 48 lump-sum equiv (< 63): refused.
         assert_eq!(
-            p.deal_response_score(&peace_from_enemy_with_gpt(0, 7), enemy, Some(10)),
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, 2), enemy, Some(10)),
             Some(-100)
         );
-        // 10 GPT -> 80 lump-sum equiv (>= 63): accepted with +8 score (80 / 10).
+        // 3 GPT -> 72 lump-sum equiv (>= 63): accepted with +7 score (72 / 10).
         assert_eq!(
-            p.deal_response_score(&peace_from_enemy_with_gpt(0, 10), enemy, Some(10)),
-            Some(18)
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, 3), enemy, Some(10)),
+            Some(17)
         );
 
         // Losing war with +15 net GPT and 0 cash: respects solvency cap and truce_gpt_cap.
@@ -852,6 +859,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
         assert!(
@@ -915,6 +923,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let base = p.treaty_score(enemy, TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
         assert!(
@@ -1077,6 +1086,7 @@ mod tests {
             relation_version: rel_ver,
             gold,
             gold_per_turn: 0,
+            resources: Vec::new(),
             consents: vec![from],
             needs: vec![TeamId(0)],
             required_teams: vec![from, TeamId(0)],
@@ -1297,6 +1307,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         assert!(
             v_ai_betrayed
@@ -1536,6 +1547,7 @@ mod tests {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: -3,
+                    resources: Vec::new(),
                 }],
             );
         }

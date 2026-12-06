@@ -91,7 +91,9 @@ impl Plan<'_> {
             }
             let order = Order::RespondToProposal {
                 proposal: p.id,
-                accept: p.kind == TreatyKind::Peace && self.phase == Phase::Consolidate,
+                accept: p.kind == TreatyKind::Peace
+                    && p.resources.is_empty()
+                    && self.phase == Phase::Consolidate,
                 explanation: None,
             };
             if self.legal(&order) {
@@ -105,6 +107,7 @@ impl Plan<'_> {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    resources: Vec::new(),
                 };
                 if p.alive && p.team != v.team && v.at_war(v.me, p.id) && self.legal(&order) {
                     self.orders.push(order);

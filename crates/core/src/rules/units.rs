@@ -724,13 +724,8 @@ fn check_known_path(
         if prev.distance(h) != 1 || !seen.insert(h) {
             return Err("route must step between neighbouring tiles without loops".into());
         }
-        if view
-            .tile(h)
-            .and_then(|t| t.terrain)
-            .and_then(Terrain::move_cost)
-            .is_none()
-        {
-            return Err("route must use explored, passable land".into());
+        if view.tile_move_cost_for(view.me, h).is_none() {
+            return Err("route must use explored, passable terrain".into());
         }
         if view.movement_path(view.me, kind, prev, h).as_deref() != Some(&[h]) {
             return Err(closed_borders(view, "route crosses closed borders", h));
@@ -750,11 +745,11 @@ fn check_known_path(
 
 fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Result<(), String> {
     let tile = view.tile(to).ok_or("destination is off the map")?;
-    let Some(terrain) = tile.terrain else {
+    if tile.terrain.is_none() {
         // An unknown destination is an exploration order, never a terrain probe.
         return Ok(());
-    };
-    if terrain.move_cost().is_none() {
+    }
+    if view.tile_move_cost_for(view.me, to).is_none() {
         return Err("destination is impassable".into());
     }
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
@@ -762,7 +757,7 @@ fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Re
     if view.movement_path(view.me, kind, from, to).is_none() {
         return Err(closed_borders(
             view,
-            "destination cannot be reached over land with the current borders",
+            "destination cannot be reached with the current borders",
             to,
         ));
     }
@@ -791,9 +786,9 @@ fn check_automation(
         let cost = view
             .tile(to)
             .filter(|t| t.explored)
-            .and_then(crate::view::TileView::move_cost);
+            .and_then(|_| view.tile_move_cost_for(u.owner, to));
         let Some(cost) = cost else {
-            return Err("auto-explore route must use known land".into());
+            return Err("auto-explore route must use known passable terrain".into());
         };
         if from.distance(to) != 1
             || !visited.insert(to)
@@ -814,15 +809,15 @@ fn check_automation(
     Ok(())
 }
 
-fn check_move(state: &GameState, from: Hex, to: Hex) -> Result<(), String> {
+fn check_move(state: &GameState, owner: PlayerId, from: Hex, to: Hex) -> Result<(), String> {
     if !state.map.contains(to) {
         return Err("destination is off the map".into());
     }
-    if state.map.move_cost(to).is_none() {
+    if state.tile_move_cost_for(owner, to).is_none() {
         return Err("destination is impassable".into());
     }
-    if path::land_path(&state.map, from, to).is_none() {
-        return Err("destination cannot be reached over land".into());
+    if path::find_path(&state.map, from, to, |h| state.tile_move_cost_for(owner, h)).is_none() {
+        return Err("destination cannot be reached".into());
     }
     Ok(())
 }
@@ -986,7 +981,7 @@ pub fn apply_unit_orders(
                         });
                     }
                 }
-                Order::MoveUnit { to, .. } => match check_move(state, pos, *to) {
+                Order::MoveUnit { to, .. } => match check_move(state, player, pos, *to) {
                     Ok(()) => {
                         let target = explicit_attack_target(state, player, kind, *to, &declared);
                         plan.note_attack(state, id, *to, target, &declared);
@@ -1457,17 +1452,26 @@ pub fn heal_and_fortify(state: &mut GameState) {
         .filter(|u| !state.unit_in_open_land(u))
         .map(|u| u.id)
         .collect();
+    let on_water: BTreeSet<_> = state
+        .units
+        .values()
+        .filter(|u| state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()))
+        .map(|u| u.id)
+        .collect();
     for u in state.units.values_mut() {
         if closed.contains(&u.id) {
             u.fortify = 0;
             continue;
+        }
+        if on_water.contains(&u.id) {
+            u.fortify = 0;
         }
         if u.acted {
             continue;
         }
         let heal = heals[&u.id];
         u.hp = (u.hp + heal).min(UNIT_HP);
-        if is_military(u.kind) {
+        if is_military(u.kind) && !on_water.contains(&u.id) {
             u.fortify = (u.fortify + FORTIFY_PER_TURN).min(FORTIFY_MAX);
         }
     }

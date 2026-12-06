@@ -36,8 +36,10 @@ export interface Alarm {
   surprise?: boolean;
   /** war: the first turn of the war. */
   effectiveTurn?: number;
-  /** war or breach: the Alliance broken against you, and its report line. */
+  /** war or breach: the Alliance or deal broken against you, and its report line. */
   broke?: ReportLine;
+  /** breach: true when an Alliance was broken; false/absent for a GPT war-default betrayal without an Alliance. */
+  allianceBreach?: boolean;
   /** war: true when this empire entered an ally's war on you rather than declaring its own. */
   joined?: boolean;
   /** allyWar: whom your ally is now fighting. */
@@ -172,13 +174,18 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const card = { team: e.team, vp: e.vp, target: e.target, turnsNeeded: e.turns_needed };
       out.push(holdAlarm(after, card, line(e), [i], before));
     } else if (e.type === 'TreatyBreached' && e.with === me) {
-      out.push({ kind: 'breach', team: e.by, events: [i], line: line(e), broke: line(e) });
+      out.push({ kind: 'breach', team: e.by, events: [i], line: line(e), broke: line(e), allianceBreach: true });
     } else if (e.type === 'AllianceBetrayed' && e.betrayal.against === me) {
       // A paid early exit already raised its breach alarm; war on an ally after the protected
-      // window is a betrayal with no payment, so it raises its own.
+      // window or defaulting on active GPT via War raises its own.
       const breach = out.find((a) => a.kind === 'breach' && a.team === e.betrayal.by);
       if (breach) breach.events.push(i);
-      else out.push({ kind: 'breach', team: e.betrayal.by, events: [i], line: line(e), broke: line(e) });
+      else {
+        const wasAllied = (before?.diplomacy?.relations ?? []).some((r) =>
+          ((r.a === me && r.b === e.betrayal.by) || (r.b === me && r.a === e.betrayal.by)) && r.state === 'Alliance')
+          || events.some((ev) => ev.type === 'TreatyEnded' && ((ev.a === me && ev.b === e.betrayal.by) || (ev.b === me && ev.a === e.betrayal.by)));
+        out.push({ kind: 'breach', team: e.betrayal.by, events: [i], line: line(e), broke: line(e), allianceBreach: wasAllied });
+      }
     } else if (e.type === 'CityCaptured') {
       const lost = teamOf(e.from) === me && teamOf(e.to) !== me;
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
@@ -269,7 +276,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
     case 'allianceEnded': return `Alliance ended with ${empireHeadName(view, top.team)}`;
     case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} answer your call to arms`;
     case 'callDeclined': return top.actorYou ? `You decline the call to arms` : `${who} decline your call to arms`;
-    case 'breach': return `${who} break their Alliance with you`;
+    case 'breach': return top.allianceBreach ? `${who} break their Alliance with you` : `${who} betrayed you`;
     case 'cityLost': return `${top.city!.name} has fallen`;
     case 'allyWar': return `${cap(empireHeadName(view, top.enemy!))} attacked ${empireHeadName(view, top.team)}, your ally, and you are at War with them too`;
     default: return '';

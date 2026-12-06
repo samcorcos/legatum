@@ -249,7 +249,8 @@ impl Game {
                             legatum_core::diplomacy::TreatyKind::Alliance => {
                                 Some("alliances_proposed")
                             }
-                            legatum_core::diplomacy::TreatyKind::OpenBorders => None,
+                            legatum_core::diplomacy::TreatyKind::OpenBorders
+                            | legatum_core::diplomacy::TreatyKind::Trade => None,
                         }
                     }
                     _ => None,

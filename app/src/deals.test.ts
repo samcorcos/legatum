@@ -118,7 +118,7 @@ describe('deal Gold per turn (GPT)', () => {
   it('forecasts GPT against positive net GPT solvency cap and tracks queued GPT', () => {
     expect(offerGptForecast(view(120, [], 10), 0, [])).toBeNull();
     expect(offerGptForecast(view(120, [], 10), 6, [])).toEqual({
-      tone: 'cost', text: 'You pay 6 Gold a turn for 10 turns (60 total). You have 10 Gold a turn to spare.',
+      tone: 'cost', text: 'You pay 6 Gold a turn for 30 turns (180 total). You have 10 Gold a turn to spare.',
     });
     expect(offerGptForecast(view(120, [], 10), 12, [])?.error).toBe(
       'You have 10 Gold a turn to spare, so offer at most 10.',
@@ -128,17 +128,23 @@ describe('deal Gold per turn (GPT)', () => {
     );
     expect(freeGpt(view(120, [], 10), [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold_per_turn: 6 }])).toBe(4);
     expect(offerGptForecast(view(120, [], 10), -8, [])).toEqual({
-      tone: 'gain', text: 'They pay you 8 Gold a turn for 10 turns (80 total).',
+      tone: 'gain', text: 'They pay you 8 Gold a turn for 30 turns (240 total).',
     });
   });
 
   it('formats incoming and sent offer headlines with GPT terms', () => {
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 10 turns');
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 10 turns for Peace');
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 10 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 30 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 30 turns for Peace');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 30 turns');
     expect(gptForViewer(view(0), { from: 1, gold_per_turn: 10 })).toBe(10);
     expect(gptForViewer(view(0), { from: 0, gold_per_turn: 10 })).toBe(-10);
-    expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 10 turns if they accept.');
-    expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 10 turns.');
+    expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 30 turns if they accept.');
+    expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 30 turns.');
+    expect(incomingOfferHeadline('Sparta', {
+      kind: 'Trade',
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+    })).toBe('Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Trade', gold: 50 })).toBe('Sparta offers 50 Gold');
   });
 });

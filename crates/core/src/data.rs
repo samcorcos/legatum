@@ -146,7 +146,9 @@ pub const SETTLER_MIN_POP: i32 = 2;
 /// Gold every empire starts with.
 pub const START_GOLD: i32 = 60;
 /// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
-pub const GPT_DEAL_TURNS: u32 = 10;
+pub const GPT_DEAL_TURNS: u32 = 30;
+/// Fixed duration in turns for strategic resource supply lease obligations.
+pub const RESOURCE_DEAL_TURNS: u32 = 30;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -1043,10 +1045,15 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Philosophy => &[("+1 Science in every city", CityScience)],
         BronzeWorking => &[("Can build Mines on bare Hills (+1 Production)", Production)],
         GreenRevolution => &[("Can build Aquaculture on Coast (+1 Food)", Other)],
-        Currency | Writing | Education | Banking | Industrialization | Flight | Electricity
-        | Electronics => &[],
+        Currency => &[("Units can embark onto Coast", Other)],
+        Writing | Education | Banking | Industrialization | Flight | Electricity | Electronics => {
+            &[]
+        }
     }
 }
+
+/// Technology that unlocks embarking land units onto Coast tiles (v1 Coast-only embarkation).
+pub const EMBARK_TECH: TechId = TechId::Currency;
 
 /// Every immediate effect of a technology, for any faction.
 pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {
