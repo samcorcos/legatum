@@ -119,8 +119,12 @@ export function drawToken(
     const [cw, ch] = animFrame.meta.cell;
     const [px, py] = animFrame.meta.pivot;
     const footY = y + S * 0.4;
-    const drawW = S;
-    const drawH = S * (ch / Math.max(1, cw));
+    // Static miniatures fill ~88% of their 256px square; compensate when extended attack weapons widen the shared cell.
+    const figScale = animFrame.meta.figureHeightFrac
+      ? Math.max(0.85, Math.min(2.1, 0.88 / animFrame.meta.figureHeightFrac))
+      : 1;
+    const drawW = S * figScale;
+    const drawH = S * figScale * (ch / Math.max(1, cw));
     const dx = x - (px / Math.max(1, cw)) * drawW;
     const dy = footY - (py / Math.max(1, ch)) * drawH;
     ctx.save();

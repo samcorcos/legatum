@@ -21,6 +21,8 @@ export interface UnitAnimMeta {
   stoneBase?: boolean;
   cell: [number, number];
   pivot: [number, number];
+  /** Standing figure height as a fraction of cell height, so map scale matches the static miniature. */
+  figureHeightFrac?: number;
   facings: UnitAnimFacing[];
   frames: number;
   cycles: Partial<Record<UnitAnimCycle, UnitAnimCycleMeta>>;
@@ -207,4 +209,8 @@ export function unitAnimStats(): { sheetsLoaded: number; decodedBytes: number } 
     }
   }
   return { sheetsLoaded, decodedBytes };
+}
+
+if (typeof globalThis !== 'undefined') {
+  (globalThis as Record<string, unknown>).__legatumUnitAnimStats = unitAnimStats;
 }

@@ -111,15 +111,29 @@ def decode_video(path: str, work_size: int = WORK_SIZE) -> Tuple[List[np.ndarray
 
 
 def square_pad_and_resize_rgb(rgb: np.ndarray, work_size: int = WORK_SIZE) -> np.ndarray:
-    """Pad non-square RGB frame with #FF00FF keeping bottom edge aligned, then resize."""
+    """Convert non-square RGB frame to square work_size x work_size without shrinking wide magenta-padded clips."""
     h, w, _ = rgb.shape
-    if h != w:
-        side = max(h, w)
+    if w > h:
+        # Wide landscape (e.g. 1280x720 from Gemini Omni): center-crop to h x h if side wings are magenta.
+        x0 = (w - h) // 2
+        left_wing = rgb[:, :x0]
+        right_wing = rgb[:, x0 + h :]
+        wings = np.concatenate([left_wing, right_wing], axis=1).astype(np.int16)
+        non_mag = np.count_nonzero((np.minimum(wings[..., 0], wings[..., 2]) - wings[..., 1]) < 45)
+        if non_mag < 32:
+            rgb = rgb[:, x0 : x0 + h]
+        else:
+            side = w
+            canvas = np.empty((side, side, 3), dtype=np.uint8)
+            canvas[:, :] = KEY_RGB
+            canvas[side - h :, :] = rgb
+            rgb = canvas
+    elif h > w:
+        side = h
         canvas = np.empty((side, side, 3), dtype=np.uint8)
         canvas[:, :] = KEY_RGB
         x0 = (side - w) // 2
-        y0 = side - h
-        canvas[y0 : y0 + h, x0 : x0 + w] = rgb
+        canvas[:, x0 : x0 + w] = rgb
         rgb = canvas
     if rgb.shape[0] != work_size:
         im = Image.fromarray(rgb, mode="RGB").resize((work_size, work_size), Image.LANCZOS)
@@ -791,6 +805,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "stoneBase": args.stone_base,
         "cell": [cell, cell],
         "pivot": [pivot_x, pivot_y],
+        "figureHeightFrac": round(ref_median_h / float(side), 4),
         "facings": ["se", "sw"],
         "frames": args.frames,
         "cycles": cycle_meta,
