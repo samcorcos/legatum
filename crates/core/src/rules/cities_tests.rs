@@ -3796,9 +3796,13 @@ fn a_second_city_of_the_losing_empire_cannot_buy_the_contested_tile_first() {
         for &(x2, y2) in &sites {
             let mut t = s.clone();
             let u1 = spawn_unit(&mut t, P0, UnitKind::Settler, at(x1, y1));
-            let Ok(a) = found_city(&mut t, u1, &mut Vec::new()) else { continue };
+            let Ok(a) = found_city(&mut t, u1, &mut Vec::new()) else {
+                continue;
+            };
             let u2 = spawn_unit(&mut t, P0, UnitKind::Settler, at(x2, y2));
-            let Ok(a2) = found_city(&mut t, u2, &mut Vec::new()) else { continue };
+            let Ok(a2) = found_city(&mut t, u2, &mut Vec::new()) else {
+                continue;
+            };
             crate::visibility::update_explored(&mut t);
             let (pa, pa2, pb) = (city(&t, a).pos, city(&t, a2).pos, city(&t, b).pos);
             let tile = buy_candidates(&t, city(&t, b)).into_iter().find(|h| {

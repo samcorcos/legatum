@@ -76,7 +76,6 @@ pub struct AirDefenceForecast {
     pub loss_chance: u32,
 }
 
-
 /// What Walls do to one attack on a city (`combat::wall_damage_percent`, `combat::city_hit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WallsForecast {
