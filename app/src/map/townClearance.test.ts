@@ -148,19 +148,30 @@ describe('a walled town fits inside its ring', () => {
   };
   // The wall's own thickness on that line, in canvas px: the scaled town must end inside it.
   const WALL = 20;
+  const fitsTown = (room: number, townStem: string) => {
+    let town: Png;
+    try { town = read(townStem); } catch { return; }
+    let left = town.width, right = 0;
+    for (let x = 0; x < town.width; x++) {
+      if (town.alpha[cy * town.width + x] <= 128) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    const half = Math.max(cx - left, right - cx) * WALLED_TOWN_SCALE;
+    expect(half, townStem).toBeLessThanOrEqual(room);
+  };
   for (const era of CITY_ERAS) {
     let ring: Png;
     try { ring = read(`${era}-walls`); } catch { continue; }
     it(`${era}: every town size and era ends inside the ring's wall on the cut line`, () => {
       const room = outerHalfWidth(ring) - WALL;
-      for (const townEra of CITY_ERAS) for (const tier of CITY_TIERS) {
-        let town: Png;
-        try { town = read(`${townEra}-${tier}`); } catch { continue; }
-        let l = town.width, rr = 0;
-        for (let x = 0; x < town.width; x++) if (town.alpha[cy * town.width + x] > 128) { l = Math.min(l, x); rr = Math.max(rr, x); }
-        const half = Math.max(cx - l, rr - cx) * WALLED_TOWN_SCALE;
-        expect(half, `${townEra}-${tier}`).toBeLessThanOrEqual(room);
-      }
+      for (const townEra of CITY_ERAS) for (const tier of CITY_TIERS) fitsTown(room, `${townEra}-${tier}`);
+    });
+  }
+  for (const tier of ['town', 'city', 'metropolis'] as const) {
+    it(`Classical ${tier} ring fits the same population tier from every era`, () => {
+      const room = outerHalfWidth(read(`classical-walls-${tier}`)) - WALL;
+      for (const townEra of CITY_ERAS) fitsTown(room, `${townEra}-${tier}`);
     });
   }
 });
