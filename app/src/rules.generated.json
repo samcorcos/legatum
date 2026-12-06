@@ -1458,7 +1458,7 @@
     2300,
     2800
   ],
-  "constantinopleWallsQuietTurns": 2,
+  "constantinopleWallsQuietTurns": 5,
   "constantinopleWallsRecoveryPercent": 10,
   "decadence": {
     "powerWindowTurns": 50
@@ -10532,7 +10532,7 @@
   "rocketArtilleryRange": 3,
   "rollMax": 100,
   "rollMin": 100,
-  "saveVersion": 105,
+  "saveVersion": 106,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -22033,6 +22033,8 @@
   },
   "wallsBaseHp": 100,
   "wallsHpPerLevel": 50,
+  "wallsQuietTurns": 5,
+  "wallsRepairPerTurn": 20,
   "wildCooldownTurns": 10,
   "woundImmunity": {
     "Athens": [],

@@ -751,6 +751,8 @@ impl ViewBuilder {
             heal_blocked: false,
             attacked_last_turn: false,
             walls_blocked: false,
+            walls_repair_in: None,
+            walls_repair_blocked: false,
             population_unlocks: Vec::new(),
         }
     }

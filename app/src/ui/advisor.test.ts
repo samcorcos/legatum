@@ -394,7 +394,7 @@ describe('one decision at a time', () => {
     const era = view.players.find((p) => p.id === view.me)!.era;
     const damaged = { ...walled, walls_level: Math.max(1, era - 1), walls_hp: 60, walls_max_hp: 100 };
     view.cities = view.cities.map((c) => (c.id === city.id ? damaged : c));
-    expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged and never regrow. This build restores them.`);
+    expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged. This build restores them right away.`);
     if (era > 1) expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toMatch(/^Build Upgrade Walls \(to [IVX]+\) in /);
     // At the era cap the same build is Repair Walls.
     const capped = { ...damaged, walls_level: era };

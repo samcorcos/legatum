@@ -75,23 +75,25 @@ fn walls_work_is_refused_where_they_stand() {
 }
 
 #[test]
-fn the_bar_recovers_only_after_two_turns_without_a_hit() {
+fn the_bar_recovers_only_after_five_turns_without_a_hit() {
     let (mut s, c) = constantinople(2);
     let max = full_bar(3);
     let step = max * CONSTANTINOPLE_WALLS_RECOVERY_PERCENT / 100;
-    assert_eq!(CONSTANTINOPLE_WALLS_QUIET_TURNS, 2);
+    assert_eq!(CONSTANTINOPLE_WALLS_QUIET_TURNS, 5);
     s.turn = 10;
     {
         let city = s.cities.get_mut(&c).unwrap();
         city.walls_damage = 300;
         city.last_attacked_turn = Some(10);
     }
-    // End of the turn it was hit, and of the next: no recovery.
+    // End of the turn it was hit, and of the next four: no recovery.
     quiet_turn(&mut s);
     assert_eq!(s.cities[&c].walls_damage, 300, "the turn of the hit");
-    quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].walls_damage, 300, "one quiet turn");
-    // The second quiet turn ends: it recovers a tenth of the full bar a turn.
+    for q in 1..CONSTANTINOPLE_WALLS_QUIET_TURNS {
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&c].walls_damage, 300, "quiet turn {q}");
+    }
+    // The fifth quiet turn ends: it recovers a tenth of the full bar a turn.
     quiet_turn(&mut s);
     assert_eq!(s.cities[&c].walls_damage, 300 - step);
     quiet_turn(&mut s);
@@ -99,11 +101,12 @@ fn the_bar_recovers_only_after_two_turns_without_a_hit() {
     // A new hit resets the count.
     s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
     let before = s.cities[&c].walls_damage;
-    quiet_turn(&mut s);
-    quiet_turn(&mut s);
+    for _ in 0..CONSTANTINOPLE_WALLS_QUIET_TURNS {
+        quiet_turn(&mut s);
+    }
     assert_eq!(
         s.cities[&c].walls_damage, before,
-        "two turns from the new hit"
+        "five turns from the new hit"
     );
     quiet_turn(&mut s);
     assert_eq!(s.cities[&c].walls_damage, before - step);
@@ -175,12 +178,12 @@ fn a_breach_knocks_the_walls_down_but_they_rise_again_and_a_capture_ends_them() 
         crate::goals::reached(&s, P1),
         "the goal holds while they stand"
     );
-    // Two quiet turns later they rise again at the era's level, holding a tenth of the bar.
+    // Five quiet turns later they rise again at the era's level, holding a tenth of the bar.
     s.units.clear();
-    quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].wall_tier(), 0);
-    quiet_turn(&mut s);
-    assert_eq!(s.cities[&c].wall_tier(), 0);
+    for _ in 0..CONSTANTINOPLE_WALLS_QUIET_TURNS {
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&c].wall_tier(), 0);
+    }
     quiet_turn(&mut s);
     let city = &s.cities[&c];
     assert_eq!(city.wall_tier(), 3);

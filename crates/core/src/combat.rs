@@ -505,7 +505,7 @@ pub const CONSTANTINOPLE_WALLS_HP: [i32; 9] = [300, 350, 450, 550, 900, 1250, 17
 pub const CONSTANTINOPLE_WALLS_RECOVERY_PERCENT: i32 = 10;
 /// Turns without a hit on the city (`City::last_attacked_turn`) before the Walls of
 /// Constantinople start to recover.
-pub const CONSTANTINOPLE_WALLS_QUIET_TURNS: u32 = 2;
+pub const CONSTANTINOPLE_WALLS_QUIET_TURNS: u32 = 5;
 
 /// A city's whole front against an attacker whose hits take `wall_percent` off its Walls bar: the
 /// full-rate damage it takes to empty both the bar and the HP (`city_hit`). The AI's planning
@@ -528,6 +528,12 @@ pub fn front_damage_as_hp(damage: i32, hp: i32, walls_hp: i32, wall_percent: i32
 pub const WALLS_BASE_HP: i32 = 100;
 /// Walls bar added by each Upgrade Walls.
 pub const WALLS_HP_PER_LEVEL: i32 = 50;
+/// Passive HP regained each turn by damaged standing regular Walls once quiet (`WALLS_QUIET_TURNS`
+/// turns without a hit and no adjacent at-war military unit).
+pub const WALLS_REPAIR_PER_TURN: i32 = 20;
+/// Turns without a hit on the city (`City::last_attacked_turn`) before standing regular Walls
+/// begin passive repair.
+pub const WALLS_QUIET_TURNS: u32 = 5;
 
 /// Where one hit on a city lands ([`city_hit`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

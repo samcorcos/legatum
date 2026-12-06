@@ -604,6 +604,15 @@ pub struct CityDetail {
     /// under attack (`rules::cities::walls_work_blocked`). Its Production waits.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_blocked: bool,
+    /// Turns until passive Walls repair begins (`0` when quiet and repairing at the end of this
+    /// turn, unless `walls_repair_blocked`). Set for damaged standing Walls and damaged or
+    /// breached Walls of Constantinople; None otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_repair_in: Option<u32>,
+    /// An at-war military unit stands next to a city with damaged standing regular Walls, pausing
+    /// passive Walls repair until it leaves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walls_repair_blocked: bool,
     /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`).
     /// Owner-only like the rest of the detail; the app's siege alerts read it on a loaded game,
     /// where no turn report exists.
@@ -793,7 +802,7 @@ pub struct CityView {
     #[serde(default)]
     pub walls_level: u8,
     /// Last observed Walls bar and its full size at this level (`combat::walls_hp`,
-    /// `combat::walls_max_hp`): hits land on it before the city's HP and it never heals.
+    /// `combat::walls_max_hp`): hits land on it before the city's HP.
     #[serde(default)]
     pub walls_hp: i32,
     #[serde(default)]
@@ -3294,6 +3303,23 @@ fn city_detail(
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         attacked_last_turn: c.last_attacked_turn.is_some_and(|t| t + 1 == state.turn),
         walls_blocked: crate::rules::cities::walls_work_blocked(state, c),
+        walls_repair_in: if c.has_constantinople_walls() {
+            (c.wall_tier() == 0 || c.walls_damage > 0).then(|| {
+                c.last_attacked_turn.map_or(0, |t| {
+                    (t + crate::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS).saturating_sub(state.turn)
+                })
+            })
+        } else {
+            (c.wall_tier() > 0 && c.walls_damage > 0).then(|| {
+                c.last_attacked_turn.map_or(0, |t| {
+                    (t + crate::combat::WALLS_QUIET_TURNS).saturating_sub(state.turn)
+                })
+            })
+        },
+        walls_repair_blocked: !c.has_constantinople_walls()
+            && c.wall_tier() > 0
+            && c.walls_damage > 0
+            && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
         yields,
     }

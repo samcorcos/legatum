@@ -32,6 +32,9 @@ export const CITY_HP = RULES.cityHp;
 /** The Walls bar: level I and each level above it (core `combat::walls_max_hp`). */
 export const WALLS_BASE_HP = RULES.wallsBaseHp;
 export const WALLS_HP_PER_LEVEL = RULES.wallsHpPerLevel;
+/** Core `combat::WALLS_REPAIR_PER_TURN` and `WALLS_QUIET_TURNS`: standing regular Walls passively repair this much each turn once this many quiet turns pass with no adjacent enemy. */
+export const WALLS_REPAIR_PER_TURN: number = RULES.wallsRepairPerTurn;
+export const WALLS_QUIET_TURNS: number = RULES.wallsQuietTurns;
 /** Core `combat::CONSTANTINOPLE_WALLS_HP`: the Walls of Constantinople's bar at each Walls level (I to IX). */
 export const CONSTANTINOPLE_WALLS_HP: number[] = RULES.constantinopleWallsHp;
 /** Core `combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT` and `CONSTANTINOPLE_WALLS_QUIET_TURNS`: they mend this share of the bar each turn once this many turns pass with no hit. */

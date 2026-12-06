@@ -14,7 +14,7 @@ import { townCover } from './landmarks';
 import { medallionSlots, pickSlot, type Cover } from './resourceIcons';
 import { CLUSTER_BANNER_GAP, clusterOffset, MIN_CLUSTER_SCALE, yieldCluster, yieldIconSize } from './yieldIcons';
 import { improvementBounds, improvementLayout, improvementSize, MIN_IMPROVEMENT_SCALE } from './improvementArt';
-import { bannerCoverLayout } from './render';
+import { bannerCoverLayout, cityArtCovers } from './render';
 import { wonderBadgeAt, wonderBadgeLayout } from './wonderArt';
 import { buildOverlayTiles } from './overlays';
 import type { PlayerView } from '../types';
@@ -205,5 +205,62 @@ describe('ruins beside a town keep clear of it', () => {
   });
   it('leaves a painting that already clears the town alone', () => {
     expect(clearOfTown(200, 0, 10, 10, TOWN_OVAL, { gap: 1.5, maxPush: 14, minScale: 0.7 })).toEqual({ dx: 200, dy: 0, scale: 1 });
+  });
+});
+
+describe('cityArtCovers tracks sprawling walled metropolises and nudged coastal cities', () => {
+  it('clears east and west resource medallions from opaque medieval-walls-metropolis ring art at 1.55x zoom', () => {
+    const w = 14, h = 14, z = 1.55, r = HEX_SIZE * z;
+    const toScreen = (p: { x: number; y: number }) => ({ x: p.x * z, y: p.y * z });
+    const makeView = (eastCoast: boolean) => {
+      const tiles = Array.from({ length: w * h }, () => ({ explored: true, visible: true, terrain: 'Grassland', owner: 0 }));
+      // (q=6, r=6) in odd-r offset is col = 6 + 3 = 9, row = 6; East neighbour is col = 10, row = 6.
+      if (eastCoast) tiles[6 * w + 10] = { explored: true, visible: true, terrain: 'Coast', owner: null as unknown as number };
+      return {
+        width: w,
+        height: h,
+        me: 0,
+        players: [{ id: 0, faction: 'Byzantium', era: 3 }],
+        tiles,
+        cities: [{ id: 1, owner: 0, pos: city, population: 16, visible: true, walls: true, walls_level: 3 }],
+      } as unknown as PlayerView;
+    };
+
+    const inlandCovers = cityArtCovers(makeView(false), toScreen, z, r);
+    expect(inlandCovers).toHaveLength(1);
+    const baseCover = townCover(at(city, z), r);
+    // Sprawling walled metropolis cover is wider than the old scale-1 cover.
+    expect(inlandCovers[0].w).toBeGreaterThan(baseCover.w * 1.25);
+
+    // East and West adjoining resource medallion slots must stay clear of both the cover rect and opaque ring pixels.
+    const png = alphaOf(fileURLToPath(new URL('../assets/cities/medieval-walls-metropolis.png', import.meta.url)));
+    const ringScale = cityDrawScale('medieval-metropolis') / WALLED_TOWN_SCALE;
+    const drawSize = 92 * ringScale * z;
+    const cc = at(city, z);
+    const gx = (CITY_GROUND.x0 + CITY_GROUND.x1) / 2;
+    const slots = medallionSlots(r, false);
+
+    for (const nb of [{ q: city.q + 1, r: city.r }, { q: city.q - 1, r: city.r }]) {
+      const c = at(nb, z);
+      const p = pickSlot(c.x, c.y, slots, inlandCovers);
+      const box = { x: c.x + p.dx - p.radius, y: c.y + p.dy - p.radius, w: p.radius * 2, h: p.radius * 2 };
+      expect(hit(box, inlandCovers[0]), `cover clearance ${JSON.stringify(nb)}`).toBe(false);
+      // Sample opaque ring pixels inside the medallion's bounding disc.
+      let overlapPx = 0;
+      for (let py = 0; py < png.height; py += 2) {
+        const sy = cc.y + ((py - CITY_GROUND.middle) / CITY_CANVAS) * drawSize;
+        if (sy < box.y || sy > box.y + box.h) continue;
+        for (let px = 0; px < png.width; px += 2) {
+          if (png.alpha[py * png.width + px] < 128) continue;
+          const sx = cc.x + ((px - gx) / CITY_CANVAS) * drawSize;
+          if (Math.hypot(sx - (c.x + p.dx), sy - (c.y + p.dy)) <= p.radius) overlapPx++;
+        }
+      }
+      expect(overlapPx, `opaque ring pixels under medallion at ${JSON.stringify(nb)}`).toBe(0);
+    }
+
+    // Coastal walled metropolis shifts its cover westward away from the East Coast hex.
+    const coastalCovers = cityArtCovers(makeView(true), toScreen, z, r);
+    expect(coastalCovers[0].x + coastalCovers[0].w / 2).toBeLessThan(inlandCovers[0].x + inlandCovers[0].w / 2 - 5);
   });
 });

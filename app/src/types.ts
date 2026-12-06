@@ -482,6 +482,10 @@ export interface CityDetail {
   attacked_last_turn?: boolean;
   /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;
+  /** Quiet turns remaining before passive Walls repair starts (`0` when repairing at end of this turn, unless `walls_repair_blocked`). */
+  walls_repair_in?: number | null;
+  /** An at-war military unit stands next to a city with damaged standing regular Walls, pausing passive Walls repair. */
+  walls_repair_blocked?: boolean;
   /** Items this city makes only from a population (Settler at 2, upgrade buildings), reached or not. */
   population_unlocks?: PopulationUnlock[];
 }

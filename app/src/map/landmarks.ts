@@ -232,8 +232,8 @@ export function landmarkScaleOf(building: BuildingKind | undefined): number {
 }
 
 /** A city's painted town and its walls (`cityArtFootprint`: the full ground oval, roofs and walls), for a hex centre on screen. */
-export function townCover(c: { x: number; y: number }, hexPx: number): Rect {
-  const f = cityArtFootprint(CITY_WORLD, cityDrawDrop()), z = hexPx / HEX_SIZE;
+export function townCover(c: { x: number; y: number }, hexPx: number, scale = 1): Rect {
+  const f = cityArtFootprint(CITY_WORLD * scale, cityDrawDrop()), z = hexPx / HEX_SIZE;
   return { x: c.x + f.x0 * z, y: c.y + f.y0 * z, w: (f.x1 - f.x0) * z, h: (f.y1 - f.y0) * z };
 }
 

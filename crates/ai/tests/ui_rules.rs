@@ -445,6 +445,8 @@ fn ui_rules_match_core() {
         "maxWallTier": data::MAX_WALL_TIER,
         "wallsBaseHp": legatum_core::combat::WALLS_BASE_HP,
         "wallsHpPerLevel": legatum_core::combat::WALLS_HP_PER_LEVEL,
+        "wallsRepairPerTurn": legatum_core::combat::WALLS_REPAIR_PER_TURN,
+        "wallsQuietTurns": legatum_core::combat::WALLS_QUIET_TURNS,
         "constantinopleWallsHp": legatum_core::combat::CONSTANTINOPLE_WALLS_HP,
         "constantinopleWallsRecoveryPercent": legatum_core::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT,
         "constantinopleWallsQuietTurns": legatum_core::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS,
