@@ -96,6 +96,48 @@
   .game:has(.city-panel) .left-dock {
     bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
   }
+  .game:has(.city-panel) .map-lenses[data-docked='true'] .lens-legend {
+    max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
+  }
+}
+@media (min-width: 700px) and (max-width: 960px) {
+  /* Narrow desktop with a selected city + active Settle legend: flow the legend inside the
+     bottom-left dock in place of the minimap canvas so Minimap's ResizeObserver updates
+     `--lens-height` and `.city-panel` stacks cleanly above it without overlap. */
+  .game:has(.city-panel) .minimap:has(.lens-legend) {
+    width: var(--dock-width, 320px);
+    max-width: var(--dock-width, 320px);
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-head {
+    position: relative;
+    display: block;
+    border-bottom: 0;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-bar {
+    padding-right: 32px;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-toggle {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .lens-legend {
+    position: static;
+    left: auto;
+    bottom: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    margin-top: 5px;
+    padding: 6px 2px 2px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    box-shadow: none;
+    background: transparent;
+  }
+  .game:has(.city-panel) .minimap:has(.lens-legend) .minimap-body {
+    display: none;
+  }
 }
 /* Keep an active Settle legend above the advisor card (z-index 65) on short windows. */
 .game .minimap:has(.lens-legend) {

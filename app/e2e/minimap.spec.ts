@@ -205,3 +205,69 @@ test('narrow desktop 800x600 with city selected: minimap collapse toggle is unob
     await context.close();
   }
 });
+
+for (const size of [
+  { width: 700, height: 600 },
+  { width: 800, height: 600 },
+  { width: 1000, height: 600 },
+]) {
+  test(`desktop ${size.width}x${size.height} with city selected + active Settle: city panel controls remain visible, clickable, and clear of Settle legend`, async ({ browser, baseURL, watchErrors }) => {
+    test.setTimeout(90_000);
+    const { context, page } = await start(browser, baseURL, watchErrors, size, false);
+    try {
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat];
+        const c = v.cities.find((x) => x.owner === v.me)!;
+        s.select({ kind: 'city', id: c.id });
+      });
+      const cityPanel = page.locator('.city-panel');
+      await expect(cityPanel).toBeVisible();
+      const minimap = page.getByRole('region', { name: 'Minimap' });
+      await minimap.getByRole('radio', { name: 'Settle' }).click();
+      const legend = minimap.locator('.lens-legend');
+      await expect(legend).toBeVisible();
+
+      const cityBox = (await cityPanel.boundingBox())!;
+      const legendBox = (await legend.boundingBox())!;
+      const sidebarBox = (await page.locator('.right-sidebar').boundingBox())!;
+      // Zero overlap between .city-panel and .lens-legend.
+      const legendOverlapsCity =
+        cityBox.x < legendBox.x + legendBox.width &&
+        cityBox.x + cityBox.width > legendBox.x &&
+        cityBox.y < legendBox.y + legendBox.height &&
+        cityBox.y + cityBox.height > legendBox.y;
+      expect(legendOverlapsCity, `.lens-legend must not overlap .city-panel at ${size.width}x${size.height}`).toBe(false);
+      // Zero overlap between .lens-legend and .right-sidebar.
+      const legendOverlapsSidebar =
+        sidebarBox.x < legendBox.x + legendBox.width &&
+        sidebarBox.x + sidebarBox.width > legendBox.x &&
+        sidebarBox.y < legendBox.y + legendBox.height &&
+        sidebarBox.y + sidebarBox.height > legendBox.y;
+      expect(legendOverlapsSidebar, `.lens-legend must not overlap .right-sidebar at ${size.width}x${size.height}`).toBe(false);
+
+      // A production control inside .city-panel is visible below the sticky header and receives direct pointer hits.
+      const prodBtn = cityPanel.locator('.production-choice:not(.unavailable) button.prod').first();
+      await prodBtn.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      await expect(prodBtn).toBeVisible();
+      const hitCityControl = await prodBtn.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return Boolean(hit && (hit === el || el.contains(hit)));
+      });
+      expect(hitCityControl, `city production button receives direct pointer hits at ${size.width}x${size.height}`).toBe(true);
+      if (size.width >= 800) expect(await overlaps(page)).toEqual([]);
+      await prodBtn.click();
+      // Choosing Turn 1 production can auto-open the next required prompt (e.g. Research); close it before checking Default lens.
+      const researchClose = page.locator('dialog[open]').getByRole('button', { name: /^Close/i });
+      await researchClose.waitFor({ state: 'visible', timeout: 3_000 }).then(() => researchClose.click(), () => {});
+
+      // Switching back to Default lens restores the minimap canvas cleanly.
+      await minimap.getByRole('radio', { name: 'Default' }).click();
+      await expect(legend).toHaveCount(0);
+      await expect(minimap.getByTestId('minimap-canvas')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+}
