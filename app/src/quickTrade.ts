@@ -404,15 +404,16 @@ function solveGptQuote(
   resources: ResourceTerm[],
   side: TradeSide,
   requesterMaxGpt: number,
-): { status: 'willing' | 'wont_pay' | 'unaffordable' | 'no_answer' | 'refused'; gpt: number | null } {
+): { status: 'willing' | 'wont_pay' | 'unaffordable' | 'no_answer' | 'no_quotes' | 'refused'; gpt: number | null } {
   const ask = (gpt: number) => client.suggestTradeGold!(from, to, 'Trade', gpt, resources);
   const base = ask(0);
+  if (base.unavailable) return { status: 'no_quotes', gpt: null };
   if (base.no_answer) return { status: 'no_answer', gpt: null };
   if (!base.acceptable) return { status: 'refused', gpt: null };
 
   const okAt = (gpt: number) => {
     const q = ask(gpt);
-    return q.acceptable && !q.no_answer && q.gold <= 0;
+    return q.acceptable && !q.no_answer && !q.unavailable && q.gold <= 0;
   };
 
   if (side === 'sell') {
@@ -619,7 +620,9 @@ export function buildResourceTradeRows(
     if (paymentMode === 'gpt') {
       const cap = freeGpt(view, rest);
       const res = solveGptQuote(client!, view.me, aiTarget.id, terms, side, cap);
-      if (res.status === 'no_answer') {
+      if (res.status === 'no_quotes') {
+        rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
+      } else if (res.status === 'no_answer') {
         rows.push({ ...baseRow, status: 'no_answer', gold: null, gpt: null, reason: 'Would not answer right now.' });
       } else if (res.status === 'refused') {
         rows.push({ ...baseRow, status: 'refused', gold: null, gpt: null, reason: side === 'sell' ? `Doesn’t need ${resource} right now.` : 'Would not sell right now.' });
@@ -641,6 +644,10 @@ export function buildResourceTradeRows(
 
     // Lump Gold mode.
     const quote = client!.suggestTradeGold!(view.me, aiTarget.id, 'Trade', 0, terms);
+    if (quote.unavailable) {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
+      continue;
+    }
     if (quote.no_answer) {
       rows.push({ ...baseRow, status: 'no_answer', gold: null, gpt: null, reason: 'Would not answer right now.' });
       continue;
