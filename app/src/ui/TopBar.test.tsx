@@ -41,14 +41,17 @@ it('shows Gold and Science totals', () => {
   expect(document.querySelector('[data-testid="desert-note"]')?.textContent).toContain('a unit deserts');
 });
 
-it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1500 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year beside turn %i, never instead of it', (turn, year) => {
+it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1500 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year as the primary focus beside turn %i', (turn, year) => {
   const view = structuredClone(useGame.getState().views![0]);
   view.turn = turn;
   useGame.setState({ views: [view] });
   act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid="turn-number"]')?.textContent).toBe(String(turn));
-  expect(container.querySelector('[data-testid="turn-year"]')?.textContent).toBe(`· ${year}`);
-  expect(container.querySelector('.turn')?.textContent).toContain(`Turn${turn}`);
+  const yearEl = container.querySelector('[data-testid="turn-year"]');
+  const turnEl = container.querySelector('[data-testid="turn-number"]');
+  expect(yearEl?.textContent).toBe(year);
+  expect(turnEl?.textContent).toBe(String(turn));
+  expect(yearEl?.tagName).toBe('B');
+  expect(container.querySelector('.turn')?.textContent).toContain(`${year}·Turn${turn}`);
 });
 
 it.each([[81, false], [274, false], [275, true], [300, true]])('keeps the turn limit out of the bar at turn %i until the last 25 turns: %s', (turn, shown) => {
