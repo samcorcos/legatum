@@ -707,24 +707,30 @@ export function exportReplayVideo(
       return;
     }
     if (previewSample.holding && holdStartedAt === null) {
+      if (schedule.finalHoldMs > 0 && elapsed >= schedule.totalDurationMs) {
+        abortWithError(FOREGROUND_RETRY_MESSAGE);
+        return;
+      }
       holdStartedAt = elapsed;
     }
     const sample = renderAt(elapsed);
     lastDrawnTurn = Math.max(lastDrawnTurn, sample.turn);
+    const holdElapsed = holdStartedAt !== null ? Math.max(0, elapsed - holdStartedAt) : 0;
+    const progress =
+      schedule.finalHoldMs > 0 && holdStartedAt !== null && schedule.totalDurationMs > 0
+        ? Math.min(1, (schedule.bodyDurationMs + Math.min(schedule.finalHoldMs, holdElapsed)) / schedule.totalDurationMs)
+        : sample.progress;
     callbacks.onProgress?.({
-      progress: sample.progress,
+      progress,
       turn: sample.turn,
       lastTurn: schedule.lastTurn,
       holding: sample.holding,
     });
-    if (elapsed >= schedule.totalDurationMs) {
-      const holdMet =
-        schedule.finalHoldMs <= 0
-        || (holdStartedAt !== null && elapsed - holdStartedAt >= schedule.finalHoldMs * 0.5);
-      if (lastDrawnTurn < schedule.lastTurn || !holdMet) {
-        abortWithError(FOREGROUND_RETRY_MESSAGE);
-        return;
-      }
+    const bodyDone = elapsed >= schedule.bodyDurationMs && lastDrawnTurn >= schedule.lastTurn;
+    const holdDone =
+      schedule.finalHoldMs <= 0
+      || (holdStartedAt !== null && holdElapsed >= schedule.finalHoldMs);
+    if (bodyDone && holdDone) {
       stopped = true;
       stopLoop();
       recorder.stop(schedule.lastTurn);

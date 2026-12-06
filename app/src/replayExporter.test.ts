@@ -284,8 +284,8 @@ describe('replayExporter', () => {
       },
     );
 
-    // Step through turn 1, turn 3 (capital capture), final hold, and completion.
-    const steps = [200, 400, 600, 900, 1250];
+    // Step through turn 1, turn 3 (capital capture), final hold (measured from first victory frame at 900ms), and completion.
+    const steps = [200, 400, 600, 900, 1250, 1300];
     for (const t of steps) {
       clock = t;
       const next = frames.shift();
@@ -394,5 +394,41 @@ describe('replayExporter', () => {
     expect(onCompleteHoldSkip).not.toHaveBeenCalled();
     expect(onErrorHoldSkip).toHaveBeenCalledOnce();
     expect(onErrorHoldSkip.mock.calls[0][0]).toMatch(/keep this tab open/i);
+
+    // 5. Delayed first victory frame (995ms) must hold for the full configured finalHoldMs (400ms -> 1395ms)
+    // and never complete prematurely at the original 1200ms wall-clock deadline.
+    clock = 0;
+    frames.length = 0;
+    const onCompleteDelayedHold = vi.fn();
+    const onErrorDelayedHold = vi.fn();
+    exportReplayVideo(
+      view,
+      pg,
+      { onComplete: onCompleteDelayedHold, onError: onErrorDelayedHold },
+      {
+        width: 640,
+        height: 360,
+        minTurnMs: 200,
+        maxTurnMs: 200,
+        targetBodyMs: 800,
+        finalHoldMs: 400,
+        suppressDownload: true,
+        now: () => clock,
+        scheduleFrame: (cb) => frames.push(cb),
+        cancelFrame: () => {},
+      },
+    );
+    for (const t of [200, 400, 600, 995, 1200]) {
+      clock = t;
+      frames.shift()?.();
+    }
+    expect(onCompleteDelayedHold).not.toHaveBeenCalled();
+    expect(onErrorDelayedHold).not.toHaveBeenCalled();
+
+    // Completing once the full 400ms hold has elapsed from the 995ms first victory frame.
+    clock = 1395;
+    frames.shift()?.();
+    expect(onCompleteDelayedHold).toHaveBeenCalledOnce();
+    expect(onErrorDelayedHold).not.toHaveBeenCalled();
   });
 });
