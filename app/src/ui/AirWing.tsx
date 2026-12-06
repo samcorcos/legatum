@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { AIR_ORDERS, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
 import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
@@ -63,7 +63,7 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
-  const observerActive = useGame((s) => s.observer.active);
+  const observerActive = useGame(isReadOnlyObserver);
   const planes = (view.aircraft ?? []).filter((a) => a.city === city.id && (observerActive || a.owner === view.me) && a.id === planeId);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];

@@ -1,7 +1,7 @@
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, barbariansSpareMe, canEnter } from '../diplomacy';
 import { useLayoutEffect } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
@@ -77,7 +77,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const leads = useUnitCardLeads();
   const errors = useGame((s) => s.errors[s.seat]);
   const mode = useGame((s) => s.mode);
-  const observerActive = useGame((s) => s.observer.active);
+  const observerActive = useGame(isReadOnlyObserver);
   const mine = !observerActive && unit.owner === view.me;
   // The game is decided (or we are in Observer Mode): the map stays open to look around, but no unit awaits orders and none can be given.
   const over = view.finished || observerActive;

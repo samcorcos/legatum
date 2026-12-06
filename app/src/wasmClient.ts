@@ -40,6 +40,7 @@ import {
 interface WasmGame {
   view(p: number): string;
   observer_view?(): string;
+  observer_view_for?(player: number): string;
   validate(p: number, ordersJson: string): string;
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string): string | null | undefined;
@@ -291,6 +292,14 @@ export class WasmClient implements GameClient, TrainingEngine {
       return JSON.parse(g.observer_view()) as PlayerView;
     }
     return this.view(0);
+  }
+
+  observerViewFor(player: number): PlayerView {
+    const g = this.g;
+    if (typeof g.observer_view_for === 'function') {
+      return JSON.parse(g.observer_view_for(player)) as PlayerView;
+    }
+    return this.observerView();
   }
 
   hash(): string { return this.g.hash(); }

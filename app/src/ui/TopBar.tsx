@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { CounterDelta } from '../celebrate/MomentLane';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
@@ -77,6 +77,8 @@ function hostTip(roomId: string | null): string {
 export function TopBar() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const observer = useGame((s) => s.observer);
+  const spectator = useGame((s) => s.spectator);
+  const readOnly = useGame(isReadOnlyObserver);
   const orders = useGame((s) => s.orders[s.seat]);
   const errors = useGame((s) => s.errors[s.seat]);
   const set = useGame((s) => s.set);
@@ -85,10 +87,13 @@ export function TopBar() {
   const bar = useRef<HTMLElement>(null);
   useTopBarCompaction(bar, phone);
   if (!view) return null;
-  const godView = observer.active && observer.perspective === 'god';
+  const spectatorFullMap = !observer.active && spectator.unlocked && spectator.perspective === 'god';
+  const spectatorEmpire = !observer.active && spectator.unlocked && spectator.perspective !== 'god';
+  const teamFogSpectator = !observer.active && !spectator.unlocked && readOnly;
+  const godView = (observer.active && observer.perspective === 'god') || spectatorFullMap;
   const e = view.economy;
   const gold = pendingSpend(view, orders ?? [], errors ?? []).gold;
-  const bankruptcy = bankruptcyWarning(view);
+  const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const noScience = firstScienceForecast(view);
   const r = view.research;
   const pending = pendingResearchQueue(orders);
@@ -124,10 +129,16 @@ export function TopBar() {
       </div>
       <div className="tb-stats">
         {godView ? (
-          <span className="obs-god-badge" data-testid="obs-god-badge">Observer · God view</span>
+          <span className="obs-god-badge" data-testid="obs-god-badge">{observer.active ? 'Observer · God view' : 'Spectating · Full map'}</span>
         ) : <>
         {observer.active && (
           <span className="obs-seat-badge" data-testid="obs-seat-badge">{empireOfPlayer(view, view.me)}</span>
+        )}
+        {spectatorEmpire && (
+          <span className="obs-seat-badge" data-testid="obs-seat-badge">Viewing {empireOfPlayer(view, view.me)}</span>
+        )}
+        {teamFogSpectator && (
+          <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
         <Tip content={<>{phone && warning}<BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className={`stat gold-stat${phone && warning ? ' gold-stat-warn' : ''}`}>
           {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
@@ -177,7 +188,7 @@ export function TopBar() {
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
               {forecasts.slice(0, 2).map((f, i) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === 1 && queue.length > 2 && ` +${queue.length - 2}`}</span>)}
-            </span> : <b>{observer.active ? 'Idle' : 'Choose a technology'}</b>}
+            </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
@@ -195,7 +206,7 @@ export function TopBar() {
 
           </Tip>
         )}
-        {!godView && !observer.active && !phone && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
+        {!godView && !readOnly && !phone && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
           <b className="turn-year" data-testid="turn-year">{calendarLabel(view.turn)}</b>
           <span className="turn-meta">
