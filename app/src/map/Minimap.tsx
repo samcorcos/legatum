@@ -171,7 +171,7 @@ function useBudget(el: React.RefObject<HTMLElement | null>, fallback: { w: numbe
   return budget;
 }
 
-export function Minimap() {
+export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
   const phone = usePhoneLayout();
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -179,19 +179,27 @@ export function Minimap() {
   const panel = useRef<HTMLElement>(null);
   const overview = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const budget = useBudget(panel, { w: 306, h: 150 });
+  const budget = useBudget(panel, { w: 260, h: 136 });
   const [overviewBudget, setOverviewBudget] = useState({ w: 358, h: 360 });
 
-  // Publish the panel's height so the turn dock can stack above it (styles.css, "Minimap").
+  // Publish the bottom-left minimap+lens dock height so top-left advisor cards stop cleanly above it.
   useLayoutEffect(() => {
     const el = panel.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
-    const measure = () => game.style.setProperty('--minimap-height', `${Math.round(el.getBoundingClientRect().height)}px`);
+    const measure = () => {
+      const h = `${Math.round(el.getBoundingClientRect().height)}px`;
+      game.style.setProperty('--minimap-height', h);
+      if (lenses) game.style.setProperty('--lens-height', h);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => { observer.disconnect(); game.style.removeProperty('--minimap-height'); };
-  }, [phone, !!view]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      observer.disconnect();
+      game.style.removeProperty('--minimap-height');
+      if (lenses) game.style.removeProperty('--lens-height');
+    };
+  }, [phone, !!view, !!lenses, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -233,13 +241,20 @@ export function Minimap() {
   const toggle = () => { const next = !collapsed; setCollapsed(next); writeCollapsed(next); };
   return (
     <section ref={panel} className="panel minimap" data-overlay-slot="minimap" data-collapsed={collapsed} aria-label="Minimap">
-      <button type="button" className="minimap-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Show minimap' : 'Hide minimap'} onClick={toggle}>
-        {collapsed ? <>{MAP_ICON}<span>Show map</span></> : <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-      </button>
-      {!collapsed && <MinimapCanvas view={view} maxW={budget.w} maxH={budget.h} label={label} onPick={(x, y, done) => {
-        centerOnWorld(x, y);
-        if (done) returnFocusToMap();
-      }} />}
+      <div className="minimap-head">
+        {lenses}
+        <button type="button" className="minimap-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Show minimap' : 'Hide minimap'} title={collapsed ? 'Show minimap' : 'Hide minimap'} onClick={toggle}>
+          {collapsed
+            ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            : <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+        </button>
+      </div>
+      {!collapsed && <div className="minimap-body">
+        <MinimapCanvas view={view} maxW={budget.w} maxH={budget.h} label={label} onPick={(x, y, done) => {
+          centerOnWorld(x, y);
+          if (done) returnFocusToMap();
+        }} />
+      </div>}
     </section>
   );
 }

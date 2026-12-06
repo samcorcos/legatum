@@ -1948,13 +1948,14 @@ mod tests {
         // Combat without dice (rules 103) leaves no win on this tape.
         // Four split technologies (rules 104) give three cities at T50, two at T62 and an
         // elimination win at T135.
-        // Second lines on nine technology cards (rules 106) leave no win on this tape.
+        // Coast embarkation (rules 106, #967) keeps three cities at T62 and leaves no win on this tape.
+        // Second lines on nine technology cards (pre-embarkation branch with the second-lines rules) leave no win on this tape.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 3,
-                "cities_t62": 2,
+                "cities_t62": 3,
                 "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
@@ -2006,7 +2007,7 @@ mod tests {
         // Age cards as prices (rules 100, #915) give one VP at T60 and T100, no win.
         // Combat without dice (rules 103) leaves three cities at T62 and no VP at T100.
         // Four split technologies (rules 104) give four cities at T62, three VP at T100 and no win.
-        // Second lines on nine technology cards (rules 106) give two VP at T100.
+        // The pre-embarkation branch with nine second lines gives two VP at T100.
         assert_eq!(
             first_map_game(false),
             json!({

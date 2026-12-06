@@ -235,7 +235,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/^Units heal 5 more outside/, 'Resting units heal 15 health a turn outside your territory, up from 10.'],
   [/^Units heal 10 more in your/, 'Resting units heal 30 health a turn in your territory, up from 20.'],
   [/^Cities see 1 tile farther$/, 'Your cities see one tile farther, so you can spot an approaching army earlier.'],
-  [/(?:per University family|for each University and Research Lab)/, 'Every {University} you own adds more Science.'],
+  [/(?:per University family|for each University and Research Lab)/, 'Each {University} adds 1 Science.'],
   [/Oil Wells/, 'Your Oil Wells add Gold without being rebuilt.'],
   [/Roadworks link/, 'Your existing Roadworks reach more cities each turn.'],
 ];

@@ -1,6 +1,6 @@
-# A second line for nine one-line technology cards (rules 106)
+# A second line for nine one-line technology cards (rules 107)
 
-2026-12-06, rules 106.
+2026-12-06. The benchmarks below used the pre-embarkation Rules 106 branch. The second lines ship with Rules 107.
 
 After the split (rules 104) twelve cards still showed a single row. Nine now carry one small
 second line, each reusing a rule the game already has: Horsemanship (Pastures +1 Production),

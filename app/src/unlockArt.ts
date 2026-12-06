@@ -117,7 +117,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Can build Aquaculture\b/.test(label)) return { slug: improvementArtSlug('Aquaculture') };
   if (/^Mines upgrade/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Quarries upgrade/.test(label)) return { slug: improvementArtSlug('Quarry', true) };
-  // The second lines of rules 106 borrow a painting that shows the rule, never the card's own unit or building.
+  // The second lines of rules 107 borrow a painting that shows the rule, never the card's own unit or building.
   // Flight's and Mass Mobilisation's lines have none that fits: they fall through to their own slug and draw the row's icon until painted (owed).
   if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
   if (/free of upkeep$/.test(label)) return { slug: 'project-gold' };

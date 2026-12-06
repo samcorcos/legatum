@@ -325,10 +325,29 @@ export function moveCost(t: Terrain | null): number | null {
   }
 }
 
+/** Technology that unlocks embarking land units onto Coast tiles (core `data::EMBARK_TECH`). */
+export const EMBARK_TECH: TechId = 'Currency';
+
+/** Whether `owner` (defaults to `view.me`) can embark onto Coast tiles in this viewer-scoped view. */
+export function canEmbarkCoast(view: { me: number; research?: { known?: TechId[] } }, owner?: number): boolean {
+  return (owner ?? view.me) === view.me && view.research?.known?.includes(EMBARK_TECH) === true;
+}
+
 /** Core `Map::move_cost`: a road tile costs 1 whatever its terrain. `road` is the tile's road mask. */
 export function tileMoveCost(t: Terrain | null, road?: number | null): number | null {
   const c = moveCost(t);
   return c !== null && road ? 1 : c;
+}
+
+/** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Currency`. */
+export function unitTileMoveCost(
+  view: { me: number; research?: { known?: TechId[] } },
+  t: Terrain | null,
+  road?: number | null,
+  owner?: number,
+): number | null {
+  if (t === 'Coast' && canEmbarkCoast(view, owner)) return 1;
+  return tileMoveCost(t, road);
 }
 
 /** Core `data::chariot_step_cost`: an Egyptian Chariot Archer pays one more than its full moves for rough ground (Forest or Hills without a road), so entering it takes its whole turn. */
