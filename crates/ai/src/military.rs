@@ -302,10 +302,7 @@ impl Planner<'_> {
         self.sparta_opening_search(&army);
         self.pass("avoid_free_damage");
         self.avoid_free_damage(&army);
-        if !primitive_escorts
-            && self.opening.is_some()
-            && !self.rome_opening_active()
-        {
+        if !primitive_escorts && self.opening.is_some() && !self.rome_opening_active() {
             self.pass("plan_opening_escorts");
             self.plan_opening_escorts();
         }

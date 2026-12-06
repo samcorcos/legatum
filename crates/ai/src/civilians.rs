@@ -791,9 +791,7 @@ impl Planner<'_> {
             if !self.retreat(s) {
                 match self.ctx.nearest_own_city(s.pos).map(|c| c.pos) {
                     // As in `move_settler`: holding inside an enemy's reach loses it.
-                    Some(home)
-                        if self.hard_defense() && home != s.pos =>
-                    {
+                    Some(home) if self.hard_defense() && home != s.pos => {
                         self.move_or_hold(s, home);
                     }
                     _ => {
@@ -1335,12 +1333,11 @@ impl Planner<'_> {
             })
         });
         let danger_nearby = s.pos.within(s.max_moves).iter().any(|h| {
-                self.view()
-                    .index(*h)
-                    .is_some_and(|i| self.ctx.settler_danger[i])
-            });
-        if !danger_nearby
-            && let Some(path) = ordinary.filter(|path| path.iter().all(|h| safe(*h)))
+            self.view()
+                .index(*h)
+                .is_some_and(|i| self.ctx.settler_danger[i])
+        });
+        if !danger_nearby && let Some(path) = ordinary.filter(|path| path.iter().all(|h| safe(*h)))
         {
             if self.at_war() && self.wartime_border_near_route(&path) {
                 self.unit_order(
