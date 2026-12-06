@@ -1,5 +1,5 @@
 import { ownerName as ownerNameOf } from '../barbarians';
-import type { BattleForecast, CityAssaultForecast, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
+import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, itemName, RULES, unitClass } from '../data';
 import { distance, hexEq } from '../hex';
 import { isCalmRouteNote } from '../path';
@@ -270,6 +270,105 @@ function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: 
   );
 }
 
+/** Plain-language wave summary for a combined field-unit forecast (core `forecast_combined_attack`). */
+export function combinedSummary(c: CombinedUnitForecast) {
+  const cityFire = c.city_fire ?? [];
+  const totalCount = c.attacks.length + cityFire.length;
+  const rangedCount = c.attacks.filter((a) => a.attack_kind === 'Ranged' || a.attack_kind === 'Air').length;
+  const meleeCount = c.attacks.filter((a) => a.attack_kind === 'Melee').length;
+  const title = `Combined (${totalCount} attacks)`;
+  const outcome = c.killed_in_ranged
+    ? 'Destroyed in ranged wave if it stays in reach'
+    : c.killed
+      ? 'Destroyed if it stays in reach'
+      : `Survives at ${c.hp_after} health if it stays in reach`;
+  const tone: 'good' | 'mid' = c.killed ? 'good' : 'mid';
+  const rows: { key: string; label: string; detail: string; note?: string }[] = [];
+  if (rangedCount > 0) {
+    const hasAir = c.attacks.some((a) => a.attack_kind === 'Air');
+    const hasRanged = c.attacks.some((a) => a.attack_kind === 'Ranged');
+    const waveLabel = hasAir && hasRanged ? 'Air & ranged wave' : hasAir ? 'Air strike wave' : 'Ranged wave';
+    rows.push({
+      key: 'ranged',
+      label: `${waveLabel} (${rangedCount})`,
+      detail: `−${c.ranged_damage} health`,
+      note: meleeCount > 0 && !c.killed_in_ranged ? `(${c.hp_after_ranged} left)` : undefined,
+    });
+  }
+  if (cityFire.length > 0) {
+    const names = cityFire.map((cf) => cf.city_name).join(', ');
+    rows.push({
+      key: 'city-fire',
+      label: `${names} city fire`,
+      detail: `−${c.city_fire_damage} health`,
+      note: '(auto, weakest in range)',
+    });
+  }
+  if (meleeCount > 0) {
+    rows.push({
+      key: 'melee',
+      label: `Melee wave (${meleeCount})`,
+      detail: c.killed_in_ranged ? '0 damage' : `−${c.melee_damage} health`,
+      note: c.killed_in_ranged
+        ? '(ranged wave already destroys target)'
+        : c.total_reply > 0
+          ? `(reply −${c.total_reply}${meleeCount > 1 ? ' split' : ''})`
+          : undefined,
+    });
+  }
+  return { title, outcome, tone, rows, totalCount };
+}
+
+function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast; hideTitle?: boolean }) {
+  const s = combinedSummary(combined);
+  return (
+    <div className="forecast-assault forecast-combined" data-testid="forecast-combined" data-attacks={s.totalCount} data-killed={combined.killed ? '1' : '0'}>
+      {!hideTitle && (
+        <div className="forecast-assault-title">
+          {s.title} · <span className="fside-hp-word">Health</span> {combined.defender_hp} → <b>{combined.hp_after}</b>
+        </div>
+      )}
+      {s.rows.map((r) => (
+        <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-combined-${r.key}`}>
+          <span className="forecast-assault-name">{r.label}</span>
+          <span className="forecast-assault-hp"><b>{r.detail}</b>{r.note ? <em className="carry"> {r.note}</em> : null}</span>
+        </div>
+      ))}
+      <div className={`forecast-assault-capture ${s.tone}`} data-testid="forecast-combined-outcome">{s.outcome}</div>
+    </div>
+  );
+}
+
+/** Standalone combined forecast card when hovering/inspecting a target with 2+ queued attacks and no unit selected. */
+export function CombinedForecastCard({
+  combined,
+  anchor,
+  view,
+}: {
+  combined: CombinedUnitForecast;
+  anchor?: CardAnchor;
+  view: PlayerView;
+}) {
+  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  const s = combinedSummary(combined);
+  const defFaction = view.players.find((p) => p.id === combined.defender_owner)?.faction;
+  const defName = itemName({ kind: 'Unit', unit: combined.defender_kind }, defFaction);
+  const ownerName = ownerNameOf(view, combined.defender_owner);
+  return (
+    <div className="forecast forecast-combined-card" ref={placed.ref} style={placed.style} data-testid="forecast-combined-card" data-verdict={combined.killed ? 'win' : 'even'}>
+      <div className={`forecast-head ${s.tone}`}>
+        <span className="forecast-kind">{s.title}</span>
+        <div className="forecast-verdict" data-testid="forecast-combined-headline">{combined.killed ? `${defName} destroyed` : `${defName} survives`}</div>
+        <div className={`forecast-outcome ${s.tone}`} data-testid="forecast-combined-hp">
+          {ownerName} {defName}: health {combined.defender_hp} → {combined.hp_after}
+        </div>
+      </div>
+      <CombinedBlock combined={combined} hideTitle />
+      <div className="forecast-foot forecast-note">Simultaneous turn: rival moves or healing can still change the result.</div>
+    </div>
+  );
+}
+
 /** The kill chance assumes a fortified defender stays fortified: say so, and what happens if it loses the bonus. */
 export function FortifyLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   const fortify = m.fortify;
@@ -304,6 +403,7 @@ export function ForecastCard({
   shot,
   touch,
   assault,
+  combined,
   partners,
 }: {
   forecast: BattleForecast;
@@ -322,6 +422,8 @@ export function ForecastCard({
   touch?: boolean;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?: CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
+  combined?: CombinedUnitForecast | null;
   /** Your other units queued to attack the same tile in melee, with their forecasts: the shared counterattack is then exact. */
   partners?: readonly PartnerForecast[] | null;
 }) {
@@ -403,6 +505,7 @@ export function ForecastCard({
       </div>
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
       {city && m.assault && <AssaultBlock m={m} view={view} />}
+      {!city && combined && <CombinedBlock combined={combined} />}
       {m.lockWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {city && !m.assault && f.garrison && <div className="forecast-shield" data-testid="forecast-garrison">{garrisonHeadline(f, view, city.name, ranged)}</div>}
       {city && walls && <div className={`forecast-shield forecast-walls${walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{walls.text}</div>}
@@ -445,10 +548,11 @@ export function ForecastCard({
  * Phone and tablet: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
-export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; partners?: readonly PartnerForecast[] | null }) {
+export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null }) {
   const orders = useGame((s) => s.orders[s.seat]);
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners);
   const spartaKill = killHeals(view, unit, m);
+  const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
       <div className="forecast-summary-line">
@@ -457,6 +561,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
       </div>
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
+      {combined && combinedText && <div className={`forecast-summary-shield forecast-assault-capture ${combinedText.tone}`} data-testid="forecast-combined-summary">{combinedText.title}: health {combined.defender_hp} → <b>{combined.hp_after}</b> · {combinedText.outcome}</div>}
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view)!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view)!.capture}</div>}

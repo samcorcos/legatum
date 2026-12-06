@@ -33,7 +33,7 @@ import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
-import { ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
+import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { PeaceHint } from '../ui/PeaceHint';
@@ -466,9 +466,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
 
-  // Battle forecast when hovering an enemy with a military unit selected.
-  const forecastTarget = pingMode ? undefined : activePreview?.target ?? hover?.hex;
-  const { blockedShot, forecast, assault, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
+  // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
+  const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -1416,14 +1416,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           </>}
           {activePreview && !previewPeace && <>
             {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} partners={partners} />}
+            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} />}
             {mode !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             <p>{blockedShot ?? (mode === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>
             <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
             {!blockedShot && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
           </>}
-          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} partners={partners} />}
+          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} />}
+          {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
           {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
               ? settleTileNote(view, touchInfo.hex) : undefined} />}
@@ -1443,13 +1444,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       )}
       {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} />}
       {!touchInfo && forecast && hover && ownSel && view && (
-        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} partners={partners} />
+        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} />
       )}
       {!touchInfo && !forecast && airForecast && airShot && hover && view && (
-        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} />
+        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} combined={combined} />
+      )}
+      {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesture.current.contacts.length && (
+        <CombinedForecastCard combined={combined} anchor={cardAnchor!} view={view} />
       )}
       {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
-      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
+      {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
         inspectedSite ? <SettlementCard site={inspectedSite} anchor={cardAnchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={cardAnchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
       )}
     </div>

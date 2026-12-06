@@ -10,6 +10,8 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Event,
   Faction,
@@ -58,6 +60,7 @@ export type ClientMsg =
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
@@ -75,6 +78,7 @@ export type ServerMsg =
   | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
   | { type: 'assault'; req_id: number; assault: CityAssaultForecast | null }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; forecast: CombinedUnitForecast | null }
   | { type: 'deal_quote'; req_id: number; quote: DealSuggestion }
   | { type: 'error'; code?: string; message: string }
   | { type: 'pong' }
@@ -352,6 +356,9 @@ export class RemoteClient implements GameClient {
   private forecastReq = new Map<number, string>();
   private assaults = new Map<string, CityAssaultForecast | null>();
   private assaultReq = new Map<number, string>();
+  private combinedForecasts = new Map<string, CombinedUnitForecast | null>();
+  private combinedReq = new Map<number, { key: string; turn: number; queue_revision: number }>();
+  private combinedQueueRev = 0;
   private nextReq = 1;
   private attempts = 0;
   private stopped = false;
@@ -598,6 +605,8 @@ export class RemoteClient implements GameClient {
         this.forecastReq.clear();
         this.assaults.clear();
         this.assaultReq.clear();
+        this.combinedForecasts.clear();
+        this.combinedReq.clear();
         if (resync) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
           // A reload has no such draft; previously sent orders are never blindly replayed.
@@ -649,6 +658,18 @@ export class RemoteClient implements GameClient {
         if (key === undefined) break;
         this.assaultReq.delete(msg.req_id);
         this.assaults.set(key, msg.assault);
+        this.listeners.forecast?.();
+        break;
+      }
+      case 'combined_forecast': {
+        const pending = this.combinedReq.get(msg.req_id);
+        if (!pending) break;
+        this.combinedReq.delete(msg.req_id);
+        // Drop stale replies from an earlier turn or superseded order queue revision.
+        const currentTurn = this.cachedView?.turn ?? 0;
+        if (msg.turn !== currentTurn || msg.turn !== pending.turn) break;
+        if (msg.queue_revision < this.combinedQueueRev || msg.queue_revision !== pending.queue_revision) break;
+        this.combinedForecasts.set(pending.key, msg.forecast);
         this.listeners.forecast?.();
         break;
       }
@@ -821,6 +842,24 @@ export class RemoteClient implements GameClient {
       const req_id = this.nextReq++;
       this.assaultReq.set(req_id, key);
       this.send({ type: 'assault', req_id, unit, target, mode, alongside });
+    }
+    return null;
+  }
+
+  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0): CombinedUnitForecast | null {
+    const turn = this.cachedView?.turn ?? 0;
+    if (queueRevision > this.combinedQueueRev) {
+      this.combinedQueueRev = queueRevision;
+      this.combinedForecasts.clear();
+      this.combinedReq.clear();
+    }
+    const rev = this.combinedQueueRev;
+    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}`).join(',')}`;
+    if (this.combinedForecasts.has(key)) return this.combinedForecasts.get(key) ?? null;
+    if (![...this.combinedReq.values()].some((p) => p.key === key)) {
+      const req_id = this.nextReq++;
+      this.combinedReq.set(req_id, { key, turn, queue_revision: rev });
+      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks });
     }
     return null;
   }

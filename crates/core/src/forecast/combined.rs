@@ -227,11 +227,9 @@ pub fn forecast_combined_attack(
                 wave_air.push((plane.id, plane.kind, plane.hp, raw));
             }
             CombinedAttackKind::Ranged => {
-                let Some(u) = view
-                    .units
-                    .iter()
-                    .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
-                else {
+                let Some(u) = view.units.iter().find(|u| {
+                    u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0
+                }) else {
                     continue;
                 };
                 let Some(bf) = forecast_attack_mode(view, inp.unit, target, AttackMode::Ranged)
@@ -249,11 +247,9 @@ pub fn forecast_combined_attack(
                 wave_ranged.push((u.id, u.kind, u.hp, raw));
             }
             CombinedAttackKind::Melee => {
-                let Some(u) = view
-                    .units
-                    .iter()
-                    .find(|u| u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0)
-                else {
+                let Some(u) = view.units.iter().find(|u| {
+                    u.id == inp.unit && u.owner == view.me && u.military && u.moves_left > 0
+                }) else {
                     continue;
                 };
                 if !melee_reaches_this_turn(view, u, target) {
@@ -408,9 +404,13 @@ pub fn forecast_combined_attack(
                 let n = planned.len() as i32;
 
                 for (i, m) in planned.iter().enumerate() {
-                    let share =
-                        (shared_reply / n + if i == strongest_idx { shared_reply % n } else { 0 })
-                            .min(m.hp);
+                    let share = (shared_reply / n
+                        + if i == strongest_idx {
+                            shared_reply % n
+                        } else {
+                            0
+                        })
+                    .min(m.hp);
                     melee_damage += m.raw_to_def;
                     total_reply += share;
                     out_attacks.push(CombinedAttacker {

@@ -1,8 +1,8 @@
 use super::staging::{FactionChoice, StagingState};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::{
-    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Faction, Hex, Order,
-    OrderError, PlayerId, PlayerView, TeamId, UnitId,
+    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CombinedAttackInput,
+    CombinedUnitForecast, Faction, Hex, Order, OrderError, PlayerId, PlayerView, TeamId, UnitId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,6 +58,15 @@ pub(crate) enum ClientMessage {
         mode: AttackMode,
         #[serde(default)]
         alongside: Vec<AlongsideAttack>,
+    },
+    /// Wave-based combined forecast against a visible hostile field unit, keyed to `(turn, queue_revision)`.
+    CombinedForecast {
+        req_id: Value,
+        turn: u32,
+        queue_revision: u32,
+        target: Hex,
+        #[serde(default)]
+        attacks: Vec<CombinedAttackInput>,
     },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.
@@ -197,6 +206,12 @@ pub(crate) enum ServerMessage {
     Assault {
         req_id: Value,
         assault: Option<CityAssaultForecast>,
+    },
+    CombinedForecast {
+        req_id: Value,
+        turn: u32,
+        queue_revision: u32,
+        forecast: Option<CombinedUnitForecast>,
     },
     DealQuote {
         req_id: Value,

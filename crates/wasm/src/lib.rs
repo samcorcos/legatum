@@ -13,8 +13,9 @@ pub mod session;
 pub mod tape;
 
 use legatum_core::{
-    AlongsideAttack, AttackMode, CityId, Faction, GameSetup, Hex, Order, PlayerId, PlayerView,
-    UnitId, forecast_attack_mode, forecast_city_assault, player_view, validate_orders,
+    AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
+    PlayerId, PlayerView, UnitId, forecast_attack_mode, forecast_city_assault,
+    forecast_combined_attack, player_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -533,6 +534,22 @@ impl Game {
             mode,
             &alongside,
         ))
+    }
+
+    /// Wave-based combined forecast (`CombinedUnitForecast`) against a visible hostile field unit.
+    /// `attacks_json` lists the viewer's attacks targeting `(q, r)`, e.g. `[{"unit":7,"kind":"Ranged"}]`.
+    pub fn combined_forecast_json(
+        &self,
+        player: u8,
+        q: i32,
+        r: i32,
+        attacks_json: &str,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let attacks: Vec<CombinedAttackInput> = serde_json::from_str(attacks_json)
+            .map_err(|e| format!("invalid combined attacks: {e}"))?;
+        let view = self.forecast_view(p);
+        to_json(&forecast_combined_attack(&view, Hex::new(q, r), &attacks))
     }
 
     pub fn player_settlement_sites_json(
@@ -1274,6 +1291,19 @@ impl Game {
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.assault_json(player, unit, q, r, mode, alongside_json)
+        }))
+    }
+
+    /// `CombinedUnitForecast` JSON, or `null` when the target is not a visible hostile field unit.
+    pub fn combined_forecast(
+        &self,
+        player: u8,
+        q: i32,
+        r: i32,
+        attacks_json: &str,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.combined_forecast_json(player, q, r, attacks_json)
         }))
     }
 
