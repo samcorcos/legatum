@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, citySprawlOffset, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, citySprawlOffset, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
-import { HEX_W } from './grid';
+import { HEX_SIZE, HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
 
 const only = (...stems: string[]) => (stem: string, size: 64 | 128 | 512) => size === 512 && stems.includes(stem);
@@ -80,13 +80,13 @@ describe('city art', () => {
   });
 
   it('nudges sprawling cities gently away from adjacent water/mountain hexes while keeping small tiers and islands centered', () => {
-    // Small settlements stay centered even beside water/mountains.
+    // Small settlements that fit inside the hex stay centered even beside water/mountains.
     expect(citySprawlOffset(0.65, [0, 1])).toEqual({ dx: 0, dy: 0 });
-    expect(citySprawlOffset(0.85, [0])).toEqual({ dx: 0, dy: 0 });
+    expect(citySprawlOffset(0.72, [0])).toEqual({ dx: 0, dy: 0 });
     // Sprawling metropolis with water/mountains to the East shifts gently West toward open land.
     const eastBlocked = citySprawlOffset(1.37, [0]);
     expect(eastBlocked.dx).toBeLessThan(-5);
-    expect(eastBlocked.dx).toBeGreaterThanOrEqual(-10);
+    expect(eastBlocked.dx).toBeGreaterThanOrEqual(-14);
     expect(eastBlocked.dy).toBeCloseTo(0);
     // Opposing barriers (isthmus / 1-hex island) cancel cleanly to (0, 0).
     expect(citySprawlOffset(1.37, [0, 3])).toEqual({ dx: 0, dy: 0 });
@@ -260,4 +260,46 @@ it('uses the dedicated Theodosian double-wall ring and footings for Walls of Con
   expect(cityRing({ ...baseView, cities: [finished] } as never, finished as never)).toBe('constantinople-walls');
   const building = { id: 2, owner: 0, pos: { q: 1, r: 0 }, visible: true, walls: false, constantinople_walls_stage: 1 };
   expect(cityRing({ ...baseView, cities: [building] } as never, building as never)).toBe('constantinople-walls-footings');
+});
+
+it('keeps painted walled-metropolis alpha off blocked Coast/Mountain neighbors while leaving inland cities uncapped', () => {
+  const apothem = (HEX_SIZE * Math.sqrt(3)) / 2;
+  const cases: { label: string; blocked: number[] }[] = [
+    { label: 'east coast', blocked: [0] },
+    { label: 'southeast coast', blocked: [1] },
+    { label: 'northwest mountain', blocked: [4] },
+    { label: '1-hex island', blocked: [0, 1, 2, 3, 4, 5] },
+  ];
+  for (const era of ['medieval', 'renaissance', 'industrial', 'future'] as const) {
+    const baseScale = cityDrawScale(`${era}-metropolis`);
+    const inland = cityPlacement(baseScale, true, [], CITY_WORLD);
+    expect(inland.dx).toBe(0);
+    expect(inland.dy).toBe(0);
+    expect(inland.townScale).toBeCloseTo(baseScale);
+    expect(inland.ringScale).toBeCloseTo(wallDrawScale(baseScale));
+
+    const png = alphaOf(fileURLToPath(new URL(`../assets/cities/${era}-walls-metropolis.png`, import.meta.url)));
+    for (const { label, blocked } of cases) {
+      const p = cityPlacement(baseScale, true, blocked, CITY_WORLD);
+      const drawSize = CITY_WORLD * p.ringScale;
+      const drop = cityDrawDrop();
+      for (const dir of blocked) {
+        const a = (dir * Math.PI) / 3;
+        const nx = Math.cos(a);
+        const ny = Math.sin(a);
+        let maxProj = -Infinity;
+        for (let py = 0; py < png.height; py += 2) {
+          for (let px = 0; px < png.width; px += 2) {
+            if (png.alpha[py * png.width + px] < 128) continue;
+            const wx = p.dx + ((px - 256) / 512) * drawSize;
+            const wy = p.dy + drop + ((py - CITY_GROUND.middle) / 512) * drawSize;
+            const proj = wx * nx + wy * ny;
+            if (proj > maxProj) maxProj = proj;
+          }
+        }
+        // Dense painted masonry stays within the city's hex edge (allow <= 2.5 world px for anti-aliased corner bevels).
+        expect(maxProj, `${era} ${label} dir=${dir}`).toBeLessThanOrEqual(apothem + 2.5);
+      }
+    }
+  }
 });

@@ -8,7 +8,7 @@
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, citySprawlOffset, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, WALLED_TOWN_SCALE, townOval, cityArtArrivals, cityDrawDrop, cityDrawScale, cityPlacement, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
@@ -468,6 +468,7 @@ export class TerrainCache {
     // Whether the land itself changed (see landChanged): only then are the blurred land fields rebuilt.
     let land = false;
     const rects: [number, number, number, number][] = [];
+    const changedTiles: number[] = [];
     for (let i = 0; i < n; i++) {
       const t = view.tiles[i];
       const c = cityAt.get(i);
@@ -495,9 +496,50 @@ export class TerrainCache {
       this.sig[i] = s;
       if (this.impGround) this.impGround[i] = imp;
       dirty = true;
+      changedTiles.push(i);
       const x = centerX(i, this.w);
       const y = centerY(i, this.w);
       rects.push([x, y, x, y]);
+    }
+    if (dirty && changedTiles.length) {
+      // Revealing or changing a neighbouring Coast/Mountain shifts a sprawling city's placement:
+      // include both old and new world footprints of any city on or adjacent to a changed tile.
+      const affectedCities = new Set<number>();
+      for (const i of changedTiles) {
+        if (this.cityAt.has(i) || cityAt.has(i)) affectedCities.add(i);
+        for (let e = 0; e < 6; e++) {
+          const nb = neighborIndex(i, e, this.w, this.h);
+          if (nb >= 0 && (this.cityAt.has(nb) || cityAt.has(nb))) affectedCities.add(nb);
+        }
+      }
+      const pushCityBounds = (
+        srcTiles: PlayerView['tiles'],
+        cMap: Map<number, CityView>,
+        wMap: Map<number, { ring: number; bastion: boolean; constantinople: boolean; building: boolean }>,
+        eMap: Map<number, number>,
+        idx: number,
+      ) => {
+        const c = cMap.get(idx);
+        if (!c || !srcTiles.length) return;
+        const blocked: number[] = [];
+        for (let e = 0; e < 6; e++) {
+          const nb = neighborIndex(idx, e, this.w, this.h);
+          if (nb < 0) { blocked.push(e); continue; }
+          const nt = srcTiles[nb];
+          if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
+        }
+        const stem = cityStem(eMap.get(c.owner) ?? 0, cityTier(c.population), c.id);
+        const p = cityPlacement(cityDrawScale(stem), wMap.has(idx), blocked, CITY_WORLD);
+        const fp = wMap.has(idx) ? p.ringScale : p.townScale;
+        const halfW = CITY_WORLD * fp * 0.5;
+        const cx = centerX(idx, this.w) + p.dx;
+        const cy = centerY(idx, this.w) + p.dy;
+        rects.push([cx - halfW, cy - CITY_WORLD * fp * 0.65, cx + halfW, cy + CITY_WORLD * fp * 0.35]);
+      };
+      for (const idx of affectedCities) {
+        pushCityBounds(this.tiles, this.cityAt, this.wallAt, this.ownerEra, idx);
+        pushCityBounds(view.tiles, cityAt, wallAt, ownerEra, idx);
+      }
     }
     this.tiles = view.tiles;
     this.cityAt = cityAt;
@@ -2316,27 +2358,27 @@ export class TerrainCache {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     const stem = far ? markStem(tier) : cityStem(era, tier, ci.id);
-    const townScale = far ? 1 : cityDrawScale(stem);
-    const ringScale = wallDrawScale(townScale);
+    const rstem = this.ringStem(i);
+    const baseTownScale = far ? 1 : cityDrawScale(stem);
+    let townScale = baseTownScale;
+    let ringScale = wallDrawScale(baseTownScale);
+    if (!far) {
+      const blocked: number[] = [];
+      for (let e = 0; e < 6; e++) {
+        const nb = neighborIndex(i, e, this.w, this.h);
+        if (nb < 0) { blocked.push(e); continue; }
+        const nt = this.tiles[nb];
+        if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
+      }
+      const p = cityPlacement(baseTownScale, Boolean(rstem), blocked, CITY_WORLD);
+      townScale = p.townScale;
+      ringScale = p.ringScale;
+      if (p.dx !== 0 || p.dy !== 0) g.translate(p.dx, p.dy);
+    }
     const drop = far ? CITY_DROP : cityDrawDrop();
     const size = spriteSize(CITY_WORLD * s * (far ? 1 : Math.max(townScale, ringScale)));
     const img = stem ? cityImage(stem, size) : null;
-    const rstem = this.ringStem(i);
     const ring = rstem ? cityImage(rstem, size) : null;
-    if (!far) {
-      const footprintScale = rstem ? ringScale : townScale;
-      if (footprintScale > 0.85) {
-        const blocked: number[] = [];
-        for (let e = 0; e < 6; e++) {
-          const nb = neighborIndex(i, e, this.w, this.h);
-          if (nb < 0) { blocked.push(e); continue; }
-          const nt = this.tiles[nb];
-          if (nt?.explored && (isWater(nt.terrain) || nt.terrain === 'Mountains')) blocked.push(e);
-        }
-        const { dx, dy } = citySprawlOffset(footprintScale, blocked);
-        if (dx !== 0 || dy !== 0) g.translate(dx, dy);
-      }
-    }
     if (far || !rstem) {
       if (img) this.drawSprite(g, img, 'all', townScale, drop);
       if (ring) this.drawSprite(g, ring);

@@ -272,26 +272,80 @@ const HEX_DIR_VEC: readonly [number, number][] = [
   [0.5, -Math.SQRT1_2 * Math.sqrt(1.5)],
 ];
 
+/** Distance from a hex centre to each of its six flat edges (`HEX_W / 2` for `HEX_SIZE = 36`). */
+const HEX_APOTHEM = 36 * Math.sqrt(3) / 2;
+/** Maximum inland nudge (world units) for a sprawling city beside Water or Mountains. */
+const MAX_SPRAWL_SHIFT = 14;
+
+/** Rendered placement of a city and its optional wall ring in world units about the city's hex centre. */
+export interface CityPlacement {
+  dx: number;
+  dy: number;
+  townScale: number;
+  ringScale: number;
+}
+
 /**
- * Gentle world-unit offset for a sprawling city (City/Metropolis or walled town with `footprintScale > 0.85`)
- * that sits beside water (`Coast`/`Ocean`) or `Mountains` (`blockedDirs`: edge indices 0..5). Shifts the sprawl
- * slightly toward open land (up to 10 world units) so buildings and walls hug shorelines/foothills instead of
- * extending into water or cliffs; opposing barriers (islands/isthmuses) cancel cleanly to (0, 0).
+ * Shared rendered placement for a city (used by both `TerrainCache.drawTown` and `momentFxDraw.ts` wall/growth
+ * animations). Inland cities keep 100% uncapped architectural scale (`townScale`, `wallDrawScale(townScale)`).
+ * When a sprawling city sits beside blocked neighbours (`Coast`, `Ocean`, `Mountains`, or off-map), it nudges
+ * gently toward open land (up to `MAX_SPRAWL_SHIFT` world units) and fits its scale cleanly inside the land
+ * half-plane so dense painted masonry stays off blocked water/mountain hexes.
  */
-export function citySprawlOffset(footprintScale: number, blockedDirs: readonly number[]): { dx: number; dy: number } {
-  if (footprintScale <= 0.85 || blockedDirs.length === 0) return { dx: 0, dy: 0 };
-  let vx = 0, vy = 0;
+export function cityPlacement(
+  baseTownScale: number,
+  hasRing: boolean,
+  blockedDirs: readonly number[],
+  cityWorld = 92,
+): CityPlacement {
+  const baseRingScale = wallDrawScale(baseTownScale);
+  if (blockedDirs.length === 0) {
+    return { dx: 0, dy: 0, townScale: baseTownScale, ringScale: baseRingScale };
+  }
+  const footprintScale = hasRing ? baseRingScale : baseTownScale;
+  const k = cityWorld / CITY_CANVAS;
+  // Support ellipse of the 512 px city/ring canvas at scale 1.0: ground oval width and south/north wall extents.
+  const rx = ((CITY_GROUND.x1 - CITY_GROUND.x0) / 2 + 1) * k;
+  const rySouth = (CITY_GROUND.bottom - CITY_GROUND.middle + 2) * k;
+  const ryNorth = (CITY_GROUND.middle - 125) * k;
+  const supportOf = (nx: number, ny: number) => Math.hypot(rx * nx, (ny >= 0 ? rySouth : ryNorth) * ny);
+
+  let vx = 0, vy = 0, maxOverhang = 0;
   for (const e of blockedDirs) {
     const d = HEX_DIR_VEC[e];
     if (!d) continue;
     vx -= d[0];
     vy -= d[1];
+    const overhang = supportOf(d[0], d[1]) * footprintScale - HEX_APOTHEM;
+    if (overhang > maxOverhang) maxOverhang = overhang;
   }
+  if (maxOverhang <= 0) {
+    return { dx: 0, dy: 0, townScale: baseTownScale, ringScale: baseRingScale };
+  }
+  let dx = 0, dy = 0;
   const len = Math.hypot(vx, vy);
-  if (len < 1e-4) return { dx: 0, dy: 0 };
-  const excess = Math.min(0.65, footprintScale - 0.85);
-  const shift = Math.min(10, excess * 18);
-  return { dx: (vx / len) * shift, dy: (vy / len) * shift };
+  if (len >= 1e-4) {
+    const shift = Math.min(MAX_SPRAWL_SHIFT, maxOverhang);
+    dx = (vx / len) * shift;
+    dy = (vy / len) * shift;
+  }
+  // If any blocked edge still intersects the painted oval after the inland nudge (e.g. East Coast or island),
+  // fit uniformly inside the land envelope so zero dense masonry pixels spill onto water or mountains.
+  let fit = 1;
+  for (const e of blockedDirs) {
+    const d = HEX_DIR_VEC[e];
+    if (!d) continue;
+    const avail = HEX_APOTHEM - (dx * d[0] + dy * d[1]);
+    const need = supportOf(d[0], d[1]) * footprintScale;
+    if (need > avail) fit = Math.min(fit, Math.max(0.5, avail / need));
+  }
+  return { dx, dy, townScale: baseTownScale * fit, ringScale: baseRingScale * fit };
+}
+
+/** Legacy offset-only helper returning the `(dx, dy)` shift from `cityPlacement`. */
+export function citySprawlOffset(footprintScale: number, blockedDirs: readonly number[]): { dx: number; dy: number } {
+  const p = cityPlacement(footprintScale, false, blockedDirs);
+  return { dx: p.dx, dy: p.dy };
 }
 /** Where a wall ring is cut into back and front (canvas y): the ground oval's middle. */
 export const WALL_CUT = CITY_GROUND.middle;

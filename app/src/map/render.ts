@@ -19,8 +19,8 @@ import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
-import { cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier } from './cityArt';
-import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
+import { cityBannerRise, cityDrawDrop, cityDrawScale, cityPlacement, cityStem, cityTier } from './cityArt';
+import { CITY_DROP, CITY_WORLD, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
 import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, tokenHalf, tracePolylines } from './grid';
@@ -564,7 +564,25 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, zoom: z, dpr, far: isFar(hexPx), w, h, colorOf: mapBorderColor,
     eraOf: (owner) => Math.max(0, (view.players.find((p) => p.id === owner)?.era ?? 1) - 1),
     factionOf: (owner) => factionOf.get(owner),
-    city: (id) => { const c = view.cities.find((x) => x.id === id); return c ? { population: c.population, owner: c.owner, ring: cityRing(view, c) } : null; },
+    city: (id) => {
+      const c = view.cities.find((x) => x.id === id);
+      if (!c) return null;
+      const ring = cityRing(view, c);
+      const tile = tileIndex(c.pos, view.width, view.height);
+      const blocked: number[] = [];
+      if (tile >= 0) {
+        for (let e = 0; e < 6; e++) {
+          const nb = neighborIndex(tile, e, view.width, view.height);
+          if (nb < 0) { blocked.push(e); continue; }
+          const nt = view.tiles[nb];
+          if (nt?.explored && (nt.terrain === 'Ocean' || nt.terrain === 'Coast' || nt.terrain === 'Mountains')) blocked.push(e);
+        }
+      }
+      const era = Math.max(0, (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1);
+      const stem = cityStem(era, cityTier(c.population), c.id);
+      const placement = cityPlacement(cityDrawScale(stem), Boolean(ring), blocked, CITY_WORLD);
+      return { population: c.population, owner: c.owner, ring, placement };
+    },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
     tokenHalf: isFar(hexPx) ? PIP_HALF : tokenHalf(hexPx),
     landmarkAt: (city, building) => { const l = landmarksOf(view).find((x) => x.city === city && x.building === building); return l ? hexToPixel(l.hex, HEX_SIZE) : null; },
