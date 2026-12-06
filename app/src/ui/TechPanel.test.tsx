@@ -186,3 +186,35 @@ it('Escape closes the takeover and restores keyboard opener focus', async () => 
   act(() => container.querySelector('dialog')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   expect(useGame.getState().techOpen).toBe(false); expect(document.activeElement).toBe(opener);
 });
+it('activating + via keyboard restores focus to the persistent card so next Tab and Enter keep working', async () => {
+  const v = await game();
+  const [a, b] = v.research.available.map((t) => t.tech);
+  render(createElement(TechPanel));
+  select(a);
+  const addBtn = container.querySelector<HTMLButtonElement>(`[data-tech-add="${b}"]`)!;
+  expect(addBtn).not.toBeNull();
+  expect(addBtn.hasAttribute('data-enter-activates')).toBe(true);
+  // Focus the + button and activate it as keyboard Enter/Space does.
+  act(() => { addBtn.focus(); });
+  expect(document.activeElement).toBe(addBtn);
+  act(() => { addBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })); });
+  // The + button is removed once queued; focus lands on the persistent card button instead of document.body.
+  expect(queue()).toEqual([a, b]);
+  expect(container.querySelector(`[data-tech-add="${b}"]`)).toBeNull();
+  const card = node(b);
+  expect(document.activeElement).toBe(card);
+  expect(card.tabIndex).toBe(0);
+  // Pressing Enter on the focused card keeps the modal open (data-enter-activates).
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => { card.dispatchEvent(enter); });
+  expect(useGame.getState().techOpen).toBe(true);
+  // Tabbing forward from the focused card reaches the next tabbable control inside the dialog (Research now in the inspector).
+  const tabbable = [...container.querySelectorAll<HTMLElement>('button:not([disabled]), summary, [tabindex="0"]')].filter((el) => el.tabIndex >= 0);
+  const cardIdx = tabbable.indexOf(card);
+  expect(cardIdx).toBeGreaterThanOrEqual(0);
+  expect(tabbable.slice(cardIdx + 1).some((el) => el.dataset.testid === 'research-now')).toBe(true);
+  // Focusing and activating Research now works after Tabbing from the card.
+  const researchNow = button('research-now');
+  act(() => { researchNow.focus(); researchNow.click(); });
+  expect(queue()).toEqual([b, a]);
+});

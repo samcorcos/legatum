@@ -216,10 +216,16 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
                   className="tn-add-queue"
                   data-testid="tree-add-queue"
                   data-tech-add={t}
+                  data-enter-activates
                   title={`Add ${TECH_NAME[t]} to queue (Shift+click)`}
                   aria-label={`Add ${TECH_NAME[t]} to queue`}
                   tabIndex={choice === t ? 0 : -1}
-                  onClick={(e) => { e.stopPropagation(); pick(t, true); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const restoreFocus = document.activeElement === e.currentTarget;
+                    pick(t, true);
+                    if (restoreFocus) scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${t}"]`)?.focus({ preventScroll: true });
+                  }}
                   onPointerEnter={(e) => { if (e.pointerType === 'mouse') { hover(t); setHoverAppend(true); } }}
                   onPointerLeave={() => setHoverAppend(false)}
                 >
