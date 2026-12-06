@@ -155,7 +155,7 @@ function decides what an attack on a hostile city's tile damages:
     supporter. Per hit, in resolution order: a hit of damage B with P of it past the city (all of
     it for a hit on the garrison or on a city already emptied that stage) gives each of the n
     living defenders P / n by integer division, the remainder to the garrison (without one, the
-    lowest unit id). Each takes that share of what the same attacker, deals
+    lowest unit id). Each takes that share of what the same attacker deals
     to it directly, `floor(direct × share / B)` (its defence on the city's terrain, class bonuses;
     a supporter is never fortified), so damage is still judged against the unit type it hits.
     Overkill on one defender is wasted; later hits are shared among those still alive. A garrison
