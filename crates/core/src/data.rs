@@ -1001,7 +1001,10 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         ],
         Cannonry => &[
             ("Arquebusiers can upgrade to Field Cannons", Other),
-            ("Ranged units earn 1 more experience per shot", Other),
+            (
+                "Ranged units earn 1 more experience per shot at a unit.",
+                Other,
+            ),
         ],
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),

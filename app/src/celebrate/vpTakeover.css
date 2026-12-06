@@ -1,57 +1,400 @@
 /*
- * The victory point takeover (VpTakeover.tsx): a night wash over the live map, the point told on the left (how many,
- * how, whether it can be lost, the public track), the next point and Continue on the right. It must fit 1000x600 whole.
- * Gilt is the one colour for a victory point, as on the Age card and the score check.
+ * The victory point takeover (VpTakeover.tsx): a warm vignette and gilt glow over the live map, an engraved
+ * medallion and story on the left, the next point on a framed parchment plaque on the right, and a grounded
+ * parchment Victory race track spanning the lower tier. Matches EraUpTakeover and ScoreCheck's illuminated
+ * parchment-and-gilt craftsmanship, and fits 1000x600 whole with no internal scroll.
  */
-.era-takeover.vp-takeover { display: block; background: rgb(21 15 8 / .8); -webkit-backdrop-filter: blur(2px) saturate(.7); backdrop-filter: blur(2px) saturate(.7); }
-.vp-body { position: relative; height: 100%; box-sizing: border-box; max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-  gap: clamp(20px, 3vw, 40px); align-items: center; padding: clamp(22px, 6vh, 56px) clamp(20px, 4vw, 52px) clamp(18px, 4vh, 36px); color: var(--et-paper); }
-/* The story is one block, centred on a tall screen and filling a short one, with the track at its foot. */
-.vp-main { display: flex; flex-direction: column; min-width: 0; height: min(100%, 540px); }
-.vp-kicker { font: 700 12px/1.4 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--et-gold); animation: et-rise 500ms 80ms ease-out backwards; }
-.vp-title { margin: 8px 0 0; font: 700 clamp(38px, 9vh, 64px)/1 var(--display); letter-spacing: .01em; text-wrap: balance; text-shadow: 0 2px 14px rgb(0 0 0 / .7); animation: et-rise 600ms 160ms ease-out backwards; }
-.vp-count { display: flex; align-items: center; gap: clamp(14px, 2vw, 24px); margin-top: clamp(14px, 3.5vh, 28px); animation: et-rise 600ms 300ms ease-out backwards; }
-/* The seal is the point itself: a gilt hexagon, the game's tile, with the points won. */
-.vp-seal { flex: none; display: grid; place-items: center; width: clamp(92px, 18vh, 132px); aspect-ratio: 132 / 148; background: linear-gradient(160deg, #d9b54a, #7d5e10);
-  clip-path: polygon(50% 0, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%); animation: vp-seal-in 700ms 360ms cubic-bezier(.2, 1.3, .4, 1) backwards; }
-.vp-seal i { font: 700 clamp(40px, 9vh, 64px)/1 var(--display); font-style: normal; font-variant-numeric: lining-nums; color: #fff8e2; text-shadow: 0 2px 0 #5e470a; }
-.vp-told { min-width: 0; }
-.vp-total { display: block; font: 700 clamp(20px, 4vh, 26px)/1.2 var(--sans); font-variant-numeric: lining-nums; color: #fff; }
-.vp-total span { font-weight: 500; color: #e2d6ba; }
-.vp-how { margin: 6px 0 0; max-width: 34ch; font: 500 clamp(17px, 3.4vh, 21px)/1.35 var(--display); color: var(--et-paper); }
-.vp-keep { margin: 6px 0 0; font: 400 13px/1.4 var(--sans); color: #cdbf9f; }
-.vp-hold { margin: 8px 0 0; padding: 4px 8px; width: fit-content; font: 700 12.5px/1.35 var(--sans); color: var(--ink); background: var(--et-gold); }
-
-.vp-track { margin: auto 0 0; padding: clamp(12px, 3vh, 24px) 0 0; list-style: none; display: grid; gap: 3px; align-items: end; animation: et-rise 600ms 420ms ease-out backwards; }
-.vp-track li { display: grid; justify-items: center; gap: 4px; min-width: 0; }
-.vp-pieces { display: flex; flex-wrap: wrap-reverse; justify-content: center; align-content: flex-start; gap: 2px; min-height: 32px; }
-.vp-piece { display: inline-flex; border-radius: 50%; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .5)); }
-.vp-piece.mine { position: relative; z-index: 2; box-shadow: 0 0 0 2px var(--et-night), 0 0 0 4px var(--et-gold); }
-.vp-space { width: 100%; padding: 5px 0; text-align: center; font: 700 12.5px/1 var(--sans); font-variant-numeric: lining-nums; white-space: nowrap; background: rgb(243 234 214 / .16); color: #e9dfc8; }
-.vp-track li.mine .vp-space { background: var(--gilt, #8f6f1c); color: #fff8e2; }
-.vp-track li.win .vp-space { background: var(--et-paper); color: var(--ink); font-size: 11px; }
-
-.vp-side { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-width: 0; color: var(--ink); animation: et-rise 600ms 520ms ease-out backwards; }
-.vp-next { display: grid; gap: 8px; padding: 14px; }
-.vp-next > header { display: flex; justify-content: space-between; gap: 12px; font: 700 10.5px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
-.vp-next-card { display: grid; gap: 5px; padding: 10px 11px 11px; background: var(--field); border: 1px solid var(--rule-2); }
-.vp-next-card.ready { padding: 9px 10px 10px; border: 2px solid var(--gilt, #8f6f1c); box-shadow: 0 0 0 3px rgb(143 111 28 / .22), 0 0 14px rgb(230 195 110 / .55); }
-.vp-next-eyebrow { display: flex; justify-content: space-between; gap: 10px; font: 700 10px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
-.vp-next-eyebrow span + span { color: #7a5a12; }
-.vp-next-card h3 { margin: 0; font: 700 22px/1.1 var(--display); letter-spacing: .01em; text-wrap: balance; }
-.vp-next-card p { margin: 0; font: 400 12.5px/1.4 var(--sans); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.vp-next-card small { font: 600 12px/1.35 var(--sans); color: var(--ink-2); }
-.vp-next-card.ready small { color: #7a5a12; }
-.vp-also { font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
-.vp-foot { padding: 0; }
-.vp-foot .btn.primary { width: 100%; justify-content: center; }
-.vp-takeover [data-primary-action]:focus-visible, .vp-takeover [data-primary-action]:focus { outline: 2px solid var(--gilt, #c9a24a); outline-offset: 3px; }
-.vp-takeover.reduced :is(.vp-kicker, .vp-title, .vp-count, .vp-seal, .vp-track, .vp-side) { animation: none; }
-
-/* A narrow window stacks the next point under the story, and the track keeps its place at the foot of the story. */
-@media (max-width: 760px) {
-  .vp-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow-y: auto; gap: 14px; }
-  .vp-side { justify-content: flex-end; }
-  .vp-next-card p, .vp-also { display: none; }
+.era-takeover.vp-takeover {
+  display: block;
+  background: transparent;
+  -webkit-backdrop-filter: blur(4px) saturate(.72);
+  backdrop-filter: blur(4px) saturate(.72);
 }
-@keyframes vp-seal-in { from { opacity: 0; transform: scale(.4) rotate(-18deg); } to { opacity: 1; transform: none; } }
+
+.vp-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 85% 75% at 32% 38%, rgb(29 21 11 / .68) 0%, rgb(18 12 6 / .86) 62%, rgb(12 8 4 / .94) 100%);
+}
+
+.vp-glow {
+  position: absolute;
+  left: 24%;
+  top: 34%;
+  width: min(68vw, 620px);
+  aspect-ratio: 1.5;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: radial-gradient(ellipse, rgb(236 196 108 / .28), rgb(236 196 108 / .07) 48%, transparent 72%);
+  animation: et-glow 1800ms 200ms ease-out backwards;
+}
+
+.vp-body {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow-y: auto;
+  gap: clamp(16px, 3vh, 28px);
+  padding: clamp(20px, 4.5vh, 44px) clamp(20px, 4vw, 48px) clamp(16px, 3.5vh, 32px);
+  color: var(--et-paper);
+}
+
+/* Upper tier: balanced editorial hero on the left, framed parchment Next Point plaque on the right. */
+.vp-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 350px);
+  gap: clamp(20px, 3.2vw, 44px);
+  align-items: center;
+}
+
+.vp-hero {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vp-kicker {
+  font: 700 12px/1.4 var(--sans);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--et-gold);
+  text-shadow: 0 1px 6px rgb(0 0 0 / .7);
+  animation: et-rise 480ms 60ms ease-out backwards;
+}
+
+.vp-title {
+  margin: 6px 0 0;
+  font: 700 clamp(38px, 8.2vh, 62px)/1.02 var(--display);
+  letter-spacing: .02em;
+  color: #faf3e4;
+  text-wrap: balance;
+  text-shadow: 0 2px 16px rgb(0 0 0 / .75);
+  animation: et-rise 560ms 140ms ease-out backwards;
+}
+
+/* Ornamental gilt hairline rule (matching EraUpTakeover's et-rule). */
+.vp-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: clamp(10px, 2vh, 16px);
+  color: var(--et-gold);
+  font-size: 11px;
+  line-height: 1;
+  animation: et-rise 500ms 220ms ease-out backwards;
+}
+.vp-rule::before {
+  content: '';
+  width: 28px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--et-gold));
+}
+.vp-rule::after {
+  content: '';
+  flex: 1;
+  max-width: 240px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--et-gold), transparent);
+}
+
+.vp-count {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.4vw, 28px);
+  margin-top: clamp(14px, 2.8vh, 24px);
+  animation: et-rise 560ms 280ms ease-out backwards;
+}
+
+/* Engraved gilt medallion seal (matching EraUpTakeover's et-seal craft: radial gold leaf, bronze rim, double ring, subtle rays). */
+.vp-seal {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(86px, 15.5vh, 114px);
+  height: clamp(86px, 15.5vh, 114px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, #fbf0c8 0%, #e4be63 46%, #a87e22 100%);
+  border: 2px solid #5a4217;
+  box-shadow:
+    inset 0 0 0 4px rgb(255 248 226 / .32),
+    inset 0 0 0 5px rgb(90 66 23 / .45),
+    0 0 0 3px rgb(243 234 214 / .86),
+    0 0 0 5px #5a4217,
+    0 10px 28px rgb(0 0 0 / .6);
+  animation: et-seal-in 760ms 320ms cubic-bezier(.2, 1.32, .4, 1) backwards;
+}
+.vp-rays {
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  background: repeating-conic-gradient(rgb(236 196 108 / .4) 0deg 5deg, transparent 5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 34%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 34%, transparent 72%);
+  animation: et-spin 64s linear infinite, et-fade 800ms 420ms ease-out backwards;
+}
+.vp-seal i {
+  font: 700 clamp(38px, 7.6vh, 54px)/1 var(--display);
+  font-style: normal;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -.02em;
+  color: #2b200b;
+  text-shadow: 0 1px 0 rgb(255 248 226 / .65);
+}
+
+.vp-told { min-width: 0; }
+.vp-total {
+  display: block;
+  font: 700 clamp(21px, 3.8vh, 27px)/1.18 var(--sans);
+  font-variant-numeric: lining-nums;
+  color: #fffaf0;
+  text-shadow: 0 1px 8px rgb(0 0 0 / .6);
+}
+.vp-total span { font-weight: 500; color: #dfd2b5; }
+.vp-how {
+  margin: 7px 0 0;
+  max-width: 34ch;
+  font: 500 clamp(17px, 3vh, 21px)/1.36 var(--display);
+  color: var(--et-paper);
+  text-shadow: 0 1px 8px rgb(0 0 0 / .65);
+}
+.vp-keep {
+  margin: 8px 0 0;
+  font: 500 13px/1.4 var(--sans);
+  color: #dfd2b5;
+  text-shadow: 0 1px 6px rgb(0 0 0 / .7);
+}
+.vp-hold {
+  margin: 10px 0 0;
+  padding: 5px 10px;
+  width: fit-content;
+  font: 700 12.5px/1.35 var(--sans);
+  color: var(--ink);
+  background: var(--et-gold);
+  border: 1px solid #5a4217;
+  box-shadow: 0 4px 12px rgb(0 0 0 / .35);
+}
+
+/* Right parchment plaque: single crisp surface, gilt top rule, no double-nested inner box. */
+.vp-side {
+  min-width: 0;
+  color: var(--ink);
+  animation: et-rise 560ms 400ms ease-out backwards;
+}
+.vp-next {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 13px;
+  border-top: 3px solid var(--gilt, #8f6f1c);
+}
+.vp-next.ready {
+  border-color: var(--gilt, #8f6f1c);
+  outline-color: rgb(230 195 110 / .75);
+  box-shadow: 0 0 0 3px rgb(143 111 28 / .28), 0 0 18px rgb(230 195 110 / .45), 0 10px 28px rgb(0 0 0 / .5);
+}
+.vp-next-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.vp-next-worth {
+  padding: 2px 7px;
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: .08em;
+  color: #6b4e0e;
+  background: rgb(201 162 74 / .2);
+  border: 1px solid rgb(143 111 28 / .4);
+}
+.vp-next-body {
+  display: grid;
+  gap: 5px;
+  padding: 10px 0 9px;
+}
+.vp-next-eyebrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: 700 10px/1.2 var(--sans);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.vp-next-ready { color: #7a5a12; }
+.vp-next-body h3 {
+  margin: 0;
+  font: 700 23px/1.12 var(--display);
+  letter-spacing: .01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.vp-next-body p {
+  margin: 0;
+  font: 400 13px/1.42 var(--sans);
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vp-next-body small {
+  font: 600 12px/1.35 var(--sans);
+  color: var(--ink-2);
+}
+.vp-next.ready .vp-next-body small { color: #7a5a12; }
+.vp-also {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font: 400 11.5px/1.4 var(--sans);
+  color: var(--ink-2);
+}
+
+/* Grounded parchment VP track panel (matching ScoreCheck's framed sc-track treatment). */
+.vp-track-panel {
+  padding: 11px 16px 12px;
+  color: var(--ink);
+  animation: et-rise 560ms 360ms ease-out backwards;
+}
+.vp-track-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 6px;
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.vp-track {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  align-items: end;
+}
+.vp-track li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-pieces {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: center;
+  align-content: flex-start;
+  gap: 2px;
+  min-height: 34px;
+}
+.vp-piece {
+  display: inline-flex;
+  border-radius: 50%;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / .35));
+}
+.vp-piece.mine {
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--gilt, #8f6f1c);
+}
+.vp-space {
+  width: 100%;
+  padding: 6px 0;
+  text-align: center;
+  font: 700 13px/1 var(--num-font, var(--sans));
+  font-variant-numeric: lining-nums;
+  white-space: nowrap;
+  background: var(--panel-3);
+  color: var(--ink-2);
+}
+.vp-track li.mine .vp-space {
+  background: linear-gradient(180deg, #e8c770, #b88b26);
+  color: #251b08;
+  box-shadow: inset 0 0 0 1px rgb(90 66 23 / .45);
+}
+.vp-track li.win .vp-space {
+  padding-inline: 8px;
+  box-sizing: border-box;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 11.5px;
+}
+
+/* Footer: clean right-aligned primary CTA (sole control on screen; use a warm gilt glow on focus instead of a detached wireframe box). */
+.vp-foot {
+  justify-content: flex-end;
+  padding: 0;
+}
+.vp-foot .btn.primary {
+  min-width: 220px;
+  justify-content: center;
+}
+.vp-takeover [data-primary-action]:focus,
+.vp-takeover [data-primary-action]:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 10px rgb(236 196 108 / .8)) drop-shadow(0 4px 12px rgb(0 0 0 / .55));
+}
+.vp-takeover.reduced :is(.vp-glow, .vp-kicker, .vp-title, .vp-rule, .vp-count, .vp-seal, .vp-rays, .vp-track-panel, .vp-side, .vp-foot) {
+  animation: none;
+}
+
+/* Compact desktop height (1000x600 laptop): tighten vertical rhythm so every piece sits comfortably with zero scroll. */
+@media (max-height: 640px) {
+  .vp-body { gap: 14px; padding-block: 16px 14px; }
+  .vp-title { font-size: clamp(34px, 7.6vh, 52px); }
+  .vp-seal { width: 82px; height: 82px; }
+  .vp-seal i { font-size: 36px; }
+  .vp-track-panel { padding: 9px 14px 10px; }
+  .vp-pieces { min-height: 30px; }
+}
+
+/* Short landscape phones/tablets (e.g. 844x390, 780x420): keep the title unclipped and Continue reachable. */
+@media (max-height: 460px) {
+  .vp-body { justify-content: flex-start; gap: 10px; padding: 12px 20px; }
+  .vp-stage { gap: 16px; }
+  .vp-title { margin-top: 2px; font-size: 28px; }
+  .vp-rule { margin-top: 6px; }
+  .vp-count { margin-top: 8px; gap: 14px; }
+  .vp-seal { width: 64px; height: 64px; }
+  .vp-seal i { font-size: 28px; }
+  .vp-total { font-size: 18px; }
+  .vp-how { margin-top: 4px; font-size: 15px; }
+  .vp-keep { margin-top: 4px; font-size: 12px; }
+  .vp-next { padding: 10px 12px; }
+  .vp-next-body { padding: 6px 0; gap: 3px; }
+  .vp-next-body h3 { font-size: 18px; }
+  .vp-next-body p, .vp-also { display: none; }
+  .vp-track-panel { padding: 7px 12px 8px; }
+  .vp-track-head { margin-bottom: 4px; }
+  .vp-pieces { min-height: 24px; }
+  .vp-foot .btn.primary { min-height: 38px; padding-block: 6px; }
+}
+
+/* Narrow/phone viewport: stack Next Point beneath the hero, keep the track grounded above Continue. */
+@media (max-width: 760px) {
+  .vp-body { justify-content: flex-start; overflow-y: auto; gap: 14px; padding-inline: 16px; }
+  .vp-stage { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .vp-next-body p, .vp-also { display: none; }
+  .vp-track-panel { padding: 10px 10px 11px; }
+  .vp-track { gap: 2px; }
+  .vp-space { font-size: 11px; padding: 5px 0; }
+  .vp-track li.win .vp-space { padding-inline: 5px; font-size: 10px; }
+  .vp-foot .btn.primary { width: 100%; }
+}

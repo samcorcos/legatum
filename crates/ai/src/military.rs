@@ -151,7 +151,7 @@ impl Planner<'_> {
         self.pass("gather_veterans");
         self.gather_veterans();
         self.pass("plan_primitive_escorts");
-        let primitive_escorts = if self.settler_safety() || self.rome_opening_active() {
+        let primitive_escorts = if self.rome_opening_active() {
             false
         } else {
             self.plan_primitive_escorts()
@@ -196,9 +196,6 @@ impl Planner<'_> {
             self.pass("drill_nearby_recruits");
             self.drill_veterans(&army, false);
         }
-        // Gene `breach`: a city our shots can zero this turn is entered the same turn.
-        self.pass("breach_cities");
-        self.breach_cities(&army);
         self.pass("leave_strike_range");
         self.leave_strike_range(&army);
         self.pass("press_strike");
@@ -305,11 +302,7 @@ impl Planner<'_> {
         self.sparta_opening_search(&army);
         self.pass("avoid_free_damage");
         self.avoid_free_damage(&army);
-        if !primitive_escorts
-            && self.opening.is_some()
-            && !self.settler_safety()
-            && !self.rome_opening_active()
-        {
+        if !primitive_escorts && self.opening.is_some() && !self.rome_opening_active() {
             self.pass("plan_opening_escorts");
             self.plan_opening_escorts();
         }

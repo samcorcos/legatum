@@ -76,8 +76,12 @@ export function TechPanel() {
     editQueue(legalQueue(r, researchFirst(queue, tech)));
   };
   const remove = (tech: TechId) => { if (!locked) editQueue(removeFromQueue(r, queue, tech)); };
-  // The tree's Queue: a later technology goes in behind every technology it waits for.
-  // Shift+click does the same: it adds to the end of the queue.
+  // Plain click replaces the queue with the chosen technology (and its prerequisite path);
+  // Shift+click or the card's + button appends to the existing queue.
+  const replaceOnTree = (tech: TechId) => {
+    if (locked || r.known.includes(tech)) return;
+    editQueue(queueThrough(r, [], tech));
+  };
   const queueOnTree = (tech: TechId) => {
     if (locked) return;
     if (!queue.includes(tech)) editQueue(queueThrough(r, queue, tech));
@@ -117,7 +121,7 @@ export function TechPanel() {
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

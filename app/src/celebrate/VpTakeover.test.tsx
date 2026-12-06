@@ -119,6 +119,7 @@ describe('the takeover on screen', () => {
     expect(el.querySelector('[data-testid="vp-next"]')!.textContent).toContain('Next point');
     expect(el.querySelector('[data-testid="vp-next"]')!.textContent).toContain('Triumph');
     expect(el.querySelector('.vp-track li.mine')!.getAttribute('data-vp')).toBe('4');
+    expect(el.textContent).not.toContain('First to');
     const buttons = el.querySelectorAll('button');
     expect(buttons).toHaveLength(1);
     expect(buttons[0].textContent).toContain('Continue');
