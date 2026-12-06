@@ -1158,6 +1158,8 @@ export interface PlayerView {
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
+  /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
+  replay_terrain?: Terrain[];
 }
 
 // ---- buy_city.rs ----
@@ -1193,6 +1195,12 @@ export interface CapitalFallView {
 
 // ---- history.rs ----
 
+/** One city's lifecycle change on the map (core `history::CityHistoryEvent`), for the post-game map replay. */
+export type CityHistoryEvent =
+  | { kind: 'Founded'; turn: number; tile: number; owner: PlayerId; name: string; capital?: boolean }
+  | { kind: 'Transferred'; turn: number; tile: number; owner: PlayerId }
+  | { kind: 'Removed'; turn: number; tile: number };
+
 /** One record per empire per resolved turn plus the landmark events (core `history`). Entry i of a
  *  series describes the state after turn `first_turn + i`. Shown only after the game ends. */
 export interface GameHistory {
@@ -1200,6 +1208,10 @@ export interface GameHistory {
   /** Indexed by player id. */
   empires: EmpireHistory[];
   chronicle?: Chronicle[];
+  /** Per-turn `[tileIndex, newOwner]` ownership deltas, parallel to `empires[p].vp`. */
+  owner_deltas?: [number, PlayerId | null][][];
+  /** City foundings, captures/transfers, and razes in turn order. */
+  city_events?: CityHistoryEvent[];
 }
 
 export interface EmpireHistory {
