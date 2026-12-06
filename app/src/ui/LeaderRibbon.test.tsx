@@ -270,35 +270,45 @@ it('Return on a focused native button outside Rivals (e.g. Ready anyway) is not 
   }
 });
 
-it('chooses narrow-layout diplomacy copy below 700px for both mouse and touch, and leader-ribbon copy at >=700px', () => {
-  const metTeam = base.players.find((p) => p.team !== base.team && p.alive)!.team;
-  const view: PlayerView = { ...base, turn: 8, diplomacy: { ...base.diplomacy, met: [base.team, metTeam] } };
+it('suppresses Diplomacy, Deals, and Quick deals lessons on narrow (<700px) layouts for both mouse and touch, and surfaces them at >=700px', () => {
+  const aiRivals = base.players.filter((p) => p.team !== base.team && p.alive && !p.is_human);
+  const metTeams = [base.team, ...aiRivals.map((p) => p.team)];
+  const actions = aiRivals.map((p) => ({
+    order: { type: 'ProposeTreaty' as const, to: p.team, kind: 'OpenBorders' as const },
+    cost: 0,
+    effective_turn: 9,
+    blocked_reason: null,
+  }));
+  const view: PlayerView = {
+    ...base,
+    turn: 8,
+    diplomacy: { ...base.diplomacy, deals: true, met: metTeams, actions },
+  };
   const baseCtx = { view, orders: [], selection: null, humans: 1, canSuggestDeal: true };
-  const seen = ['welcome', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'];
+  const baseSeen = ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'];
 
-  // Narrow (<700px) with mouse: never mentions leader ribbon, uses Click.
-  const narrowMouse = discoverySuggestion({ ...baseCtx, phone: true, touch: false }, seen, [], {});
-  expect(narrowMouse?.id).toBe('diplomacy');
-  expect(narrowMouse?.steps[0].instruction).toContain('Click ');
-  expect(narrowMouse?.steps[0].instruction).not.toContain('leader ribbon');
+  for (const touch of [false, true]) {
+    // Narrow (<700px): none of the three unreachable leader-ribbon lessons surface.
+    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, baseSeen, [], {})?.id).not.toBe('diplomacy');
+    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy'], [], {})?.id).not.toBe('deals');
+    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy', 'deals'], [], {})?.id).not.toBe('quickTrade');
 
-  // Narrow (<700px) with touch: never mentions leader ribbon, uses Tap.
-  const narrowTouch = discoverySuggestion({ ...baseCtx, phone: true, touch: true }, seen, [], {});
-  expect(narrowTouch?.id).toBe('diplomacy');
-  expect(narrowTouch?.steps[0].instruction).toContain('Tap ');
-  expect(narrowTouch?.steps[0].instruction).not.toContain('leader ribbon');
+    // Wide (>=700px): all three surface cleanly with pointer-accurate Click/Tap verbs.
+    const verb = touch ? 'Tap' : 'Click';
+    const diplo = discoverySuggestion({ ...baseCtx, phone: false, touch }, baseSeen, [], {});
+    expect(diplo?.id).toBe('diplomacy');
+    expect(diplo?.steps[0].instruction).toContain(`${verb} `);
+    expect(diplo?.steps[0].instruction).toContain('leader ribbon');
 
-  // Wide (>=700px) with mouse: mentions leader ribbon with Click.
-  const wideMouse = discoverySuggestion({ ...baseCtx, phone: false, touch: false }, seen, [], {});
-  expect(wideMouse?.id).toBe('diplomacy');
-  expect(wideMouse?.steps[0].instruction).toContain('Click ');
-  expect(wideMouse?.steps[0].instruction).toContain('leader ribbon');
+    const deals = discoverySuggestion({ ...baseCtx, phone: false, touch }, [...baseSeen, 'diplomacy'], [], {});
+    expect(deals?.id).toBe('deals');
+    expect(deals?.steps[0].instruction).toContain(`${verb} `);
+    expect(deals?.steps[0].instruction).toContain('leader ribbon');
 
-  // Wide (>=700px) with touch: mentions leader ribbon with Tap.
-  const wideTouch = discoverySuggestion({ ...baseCtx, phone: false, touch: true }, seen, [], {});
-  expect(wideTouch?.id).toBe('diplomacy');
-  expect(wideTouch?.steps[0].instruction).toContain('Tap ');
-  expect(wideTouch?.steps[0].instruction).toContain('leader ribbon');
+    const quick = discoverySuggestion({ ...baseCtx, phone: false, touch }, [...baseSeen, 'diplomacy', 'deals'], [], {});
+    expect(quick?.id).toBe('quickTrade');
+    expect(quick?.steps[0].instruction).toContain('leader ribbon');
+  }
 });
 
 it('updates the rendered Advisor card instruction in lockstep when the live ring switches from portrait to Rivals toggle and drawer row', () => {
