@@ -45,9 +45,9 @@ export function forecastTargetName(view: PlayerView, target: Hex): string | null
 }
 
 export type ForecastHeadline = {
-  /** What happens, in a few words: "Both units survive", "You will likely destroy the Spearman". */
+  /** What happens, in a few words: "Both units survive", "You will destroy the Spearman". */
   title: string;
-  /** Who takes more damage, with both numbers: "You take more damage: about 37 HP to you, 23 to the Spearman." */
+  /** Who takes more damage, with both numbers: "You take more damage: you lose 37 health, the Spearman 23." */
   detail: string;
   /** The title's own claim: good when the target dies or the city falls, bad when your unit may die, even otherwise (UI review, PR 157). */
   tone: 'good' | 'bad' | 'even';
@@ -508,7 +508,7 @@ function Side({
   fire?: number;
   attack?: number;
   right?: boolean;
-  /** A likely loss: the side says "lost", never an average HP that reads as surviving (UI review, PR 157). */
+  /** A lost fight: the side says "lost", never a health figure that reads as surviving (UI review, PR 157). */
   lost?: boolean;
   /** The unit's era (0-6): the same tab its miniature wears on the map. */
   era?: number;
