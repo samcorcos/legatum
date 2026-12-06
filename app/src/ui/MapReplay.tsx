@@ -136,7 +136,7 @@ export function MapReplay({
     <div className="pg-tab pg-replay" role="tabpanel" aria-label="Map replay" data-testid="map-replay">
       <div className="mr-stage">
         <div className="mr-map-col">
-          <div className="mr-canvas-box" ref={stageRef}>
+          <div className="mr-header">
             <div className="mr-badge" aria-live="polite" data-testid="replay-turn-readout">
               <strong>Turn {turn}</strong>
               <span className="mr-badge-sep" aria-hidden="true">/</span>
@@ -144,6 +144,12 @@ export function MapReplay({
               <span className="mr-badge-dot" aria-hidden="true">·</span>
               <span className="mr-badge-era">{eraName} era</span>
             </div>
+            <div className="mr-key-legend" aria-hidden="true">
+              <span className="mr-kl-item"><i className="mr-kl-cap" />Capital</span>
+              <span className="mr-kl-item"><i className="mr-kl-city" />City</span>
+            </div>
+          </div>
+          <div className="mr-canvas-box" ref={stageRef}>
             <div className="mr-canvas-wrap" style={{ width: layout.w, height: layout.h }}>
               <canvas
                 ref={canvasRef}
