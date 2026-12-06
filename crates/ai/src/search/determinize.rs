@@ -114,6 +114,7 @@ pub(crate) fn determinize_with(
         let tile = &mut map.tiles[i];
         if let Some(terrain) = t.terrain {
             tile.terrain = terrain;
+            tile.river = t.river;
             tile.ruin = t.ruin;
             tile.wonder = t.wonder;
             tile.owner = t.owner;

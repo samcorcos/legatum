@@ -177,7 +177,9 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row" data-testid="tile-river">
           {city
             ? 'River · +2 Food (fresh water) · −20% melee across'
-            : 'River · +1 Food (+2 for a city) · −20% melee across · +1 move without roads'}
+            : !t.landmark && mc !== null
+              ? 'River · +1 Food (+2 for a city) · −20% melee across · +1 move across (roads on both sides remove the extra move)'
+              : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
       )}
       {owner && (

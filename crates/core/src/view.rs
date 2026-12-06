@@ -1670,6 +1670,31 @@ impl PlayerView {
         })
     }
 
+    /// True if a single adjacent step `from -> to` is permitted by border/egress rules for
+    /// `(owner, kind)`. Unlike checking `movement_path(from, to) == Some([to])`, this does not
+    /// falsely reject a direct step when an unbridged river makes a 2-step detour cheaper.
+    pub fn can_step_borders(&self, owner: PlayerId, kind: UnitKind, from: Hex, to: Hex) -> bool {
+        if from.distance(to) != 1 {
+            return false;
+        }
+        let (Some(ai), Some(bi)) = (self.index(from), self.index(to)) else {
+            return false;
+        };
+        let entry = self.entry_table(owner, kind);
+        let tiles = self.tiles.as_slice();
+        let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
+        if open_idx(bi) {
+            return true;
+        }
+        if open_idx(ai) {
+            return false;
+        }
+        let map = self.tiles.terrain_map(self.width, self.height);
+        let exits =
+            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx));
+        exits[bi] < exits[ai]
+    }
+
     /// True if `a` and `b` are adjacent hexes separated by a known river edge.
     pub fn has_river_between(&self, a: Hex, b: Hex) -> bool {
         let Some(dir) = a.direction_to(b) else {
