@@ -8,21 +8,23 @@
 //! city and an 8-step walk.
 //!
 //! This pass runs early. For every public VP source of a rival team that its units can remove
-//! (today: a camp the Celts' goal needs, `PlayerView::barbarian_camps` and the Celts' public
-//! `vp_sources`), it prices the removal with the win estimate (`winchance`): our chance with
-//! the rival's hold broken at the turn the force clears the source, less our chance now. A
-//! Celtic camp comes back with the next call of the Wild (after its 10-turn wait, public through
-//! `PlayerPublic::wild_called_turn`), so a cleared camp restarts the hold
+//! (Celtic camps and cities carrying public held points), it prices removal with the win
+//! estimate (`winchance`): our chance with the rival's hold broken when the force clears
+//! the source, less our chance now. A Celtic camp can come back with the next call of the
+//! Wild (after its 10-turn wait, public through `PlayerPublic::wild_called_turn`), so clearing
+//! a camp restarts the hold
 //! rather than ending the goal; the value is the countdown it resets. The force is sized to win
 //! the fight at the camp (a guard never heals and never leaves), from units that arrive before
 //! the hold completes, and each unit's own job is priced the same way: the holder that keeps an
 //! own city from falling this turn, or a capture it could make this turn. The removal goes ahead
 //! only when it is worth more than what those units would do otherwise.
 //!
-//! Sources inside cities (a Great Work, a goal building, a captured capital) are taken by
-//! capturing the city, which the campaign and capture valuations already price
-//! (`victory.rs::capture_goal_swing`, `hold.rs::hold_city_points`), including the Walls of
-//! Constantinople a capture destroys. Everything reads the seat's own `PlayerView`.
+//! A city carrying public held VP is also a source during a live hold. Its force and arrival
+//! time use the shared siege forecast (walls, city healing, garrison and relief), never the
+//! camp's stationary-guard estimate. Known cities only; public goal markers do not invent
+//! unseen cities or terrain. Local attacks use the coordinated city-assault planner. Capture
+//! values elsewhere (`victory.rs::capture_goal_swing`, `hold.rs::hold_city_points`) also count
+//! the Walls of Constantinople a capture destroys.
 
 use crate::analysis::{defense_power, offense_power};
 use crate::purchase_defense::{city_attacks, city_risk_with};
@@ -70,6 +72,8 @@ pub(crate) struct DenialSource {
 pub(crate) struct Recruit<'u> {
     unit: &'u UnitView,
     turns: i32,
+    /// Forecast assault tile for a city; the camp itself otherwise.
+    to: Hex,
 }
 
 impl Planner<'_> {
@@ -221,7 +225,8 @@ impl Planner<'_> {
         }
     }
 
-    /// Known camps a rival Celts' Raise the Warbands needs, while that team holds its target (or
+    /// Known at-war cities whose public held points break a live hold, and camps a rival Celts'
+    /// Raise the Warbands needs, while that team holds its target (or
     /// is projected at it) with no more than the goal's VP to spare. At War with the Celts the
     /// force walks in; at Peace (no armed unit may enter their land) the removal needs a legal
     /// surprise declaration this turn, which the multi-front rule never blocks against a team
@@ -229,6 +234,60 @@ impl Planner<'_> {
     pub(crate) fn denial_sources(&self) -> Vec<DenialSource> {
         let v = self.view();
         let mut out = Vec::new();
+        if !self.takes_no_cities() {
+            for city in &v.cities {
+                let Some(holder) = v.players.iter().find(|p| p.id == city.owner && p.alive) else {
+                    continue;
+                };
+                let team = v.team_of(city.owner);
+                let Some(hold) = crate::hold::rival_hold_of(v, team) else {
+                    continue;
+                };
+                if !v.at_war(v.me, city.owner) {
+                    continue;
+                }
+                // Match the holder's actual public score to this known city. Permanent Age
+                // and sack points, a founder's own capital, and unscored goals do not count.
+                let vp: i32 = holder
+                    .vp_sources
+                    .iter()
+                    .filter_map(|(source, vp)| {
+                        let held_here = match source {
+                            VpSource::CapitalTaken { capital } => *capital == city.id,
+                            VpSource::GreatWork { of } => v.tiles.iter().any(|tile| {
+                                tile.owner == Some(city.owner)
+                                    && tile.landmark.is_some_and(|l| {
+                                        l.city == city.id
+                                            && l.of == *of
+                                            && data::is_great_work(l.building)
+                                    })
+                            }),
+                            VpSource::FactionGoal { of } => {
+                                v.colonias.iter().chain(&v.royal_tombs).any(|g| {
+                                    g.city == city.id && g.holder == city.owner && g.of == *of
+                                }) || v.courier_halls.iter().any(|g| {
+                                    g.city == city.id && g.holder == city.owner && g.of == *of
+                                }) || v.imperial_diwans.iter().any(|g| {
+                                    g.city == city.id && g.holder == city.owner && g.of == *of
+                                }) || (city.constantinople_walls && *of == city.owner)
+                            }
+                            _ => false,
+                        };
+                        held_here.then_some(*vp as i32)
+                    })
+                    .sum();
+                if vp > hold.margin() as i32 {
+                    out.push(DenialSource {
+                        pos: city.pos,
+                        team,
+                        vp,
+                        breaks: 100,
+                        restorable: false,
+                        needs_war: false,
+                    });
+                }
+            }
+        }
         for p in v
             .players
             .iter()
@@ -341,7 +400,8 @@ impl Planner<'_> {
         facts.chance().max(10_000 / survivors).clamp(0, 10_000)
     }
 
-    /// The units that remove `s` soonest and the turns that takes: every free unit that can walk
+    /// City targets use the shared siege forecast and distinct assault tiles. Camps use
+    /// the units that remove `s` soonest: every free unit that can walk
     /// there within the march limit, nearest first, until the force kills the guard (if one is
     /// seen) and stands on the tile. None when no such force arrives in time.
     pub(crate) fn denial_force<'u>(
@@ -350,6 +410,31 @@ impl Planner<'_> {
         s: &DenialSource,
     ) -> Option<(Vec<Recruit<'u>>, i32)> {
         let v = self.view();
+        if let Some(city) = v.cities.iter().find(|c| c.pos == s.pos) {
+            let free = self.free(army);
+            let force: Vec<_> = self
+                .strike_force_within(v, city, CONTEST_MAX_TURNS)
+                .into_iter()
+                .filter_map(|(u, to, turns)| {
+                    // Reborrow from the supplied army, and never include a unit whose
+                    // earlier defensive/operation pass already owns its action.
+                    let unit = free.iter().copied().find(|f| f.id == u.id)?;
+                    (!self.mil_dest.contains(&to)).then_some((unit, to, turns))
+                })
+                .collect();
+            if !force
+                .iter()
+                .any(|(u, _, _)| crate::composition::charges(u.kind))
+            {
+                return None;
+            }
+            let siege = self.forecast_siege(v, city, &force)?;
+            let recruits = force
+                .into_iter()
+                .map(|(unit, to, turns)| Recruit { unit, turns, to })
+                .collect();
+            return Some((recruits, siege.turns));
+        }
         let mut recruits: Vec<Recruit<'u>> = self
             .free(army)
             .into_iter()
@@ -358,7 +443,11 @@ impl Planner<'_> {
             .filter(|u| u.pos.distance(s.pos) <= CONTEST_MAX_TURNS * u.max_moves.max(1))
             .filter_map(|u| {
                 let turns = self.march_turns_to(u, s.pos, s.needs_war.then_some(s.team))?;
-                (turns <= CONTEST_MAX_TURNS).then_some(Recruit { unit: u, turns })
+                (turns <= CONTEST_MAX_TURNS).then_some(Recruit {
+                    unit: u,
+                    turns,
+                    to: s.pos,
+                })
             })
             .collect();
         recruits.sort_by_key(|r| (r.turns, r.unit.id));
@@ -494,11 +583,44 @@ impl Planner<'_> {
         cost.max(0) as i32
     }
 
-    /// Orders for the removal. An empty camp is walked into. At a guarded camp shooters fire
+    /// Cities use coordinated assaults and forecast staging tiles. An empty camp is walked into. At a guarded camp shooters fire
     /// from range (or walk to a tile in range), and melee units attack once beside it when the
     /// forecast wins or risks little (the guard never heals, so every hit counts), otherwise they
     /// close in beside it: a guard never leaves its camp to strike them.
     fn send_denial_force(&mut self, s: &DenialSource, force: &[Recruit<'_>]) {
+        if self.view().cities.iter().any(|c| c.pos == s.pos) {
+            let army: Vec<_> = force.iter().map(|r| r.unit).collect();
+            for u in &army {
+                self.contest_units.insert(u.id);
+            }
+            self.operation_assault(&army, s.pos);
+            for r in force {
+                let u = r.unit;
+                if self.has_acted(u.id) {
+                    continue;
+                }
+                if crate::composition::shooter_only(u.kind, u.ranged)
+                    && u.pos.distance(s.pos) >= 1
+                    && u.pos.distance(s.pos) <= u.range
+                    && self.ranged_unit_clear(u, u.pos, s.pos)
+                {
+                    self.mil_dest.insert(u.pos);
+                    self.unit_order(
+                        u.id,
+                        legatum_core::Order::RangedAttack {
+                            unit: u.id,
+                            target: s.pos,
+                        },
+                    );
+                } else if u.pos == r.to || self.mil_dest.contains(&r.to) {
+                    self.hold_or_upgrade(u);
+                } else {
+                    self.go_to(u, r.to);
+                }
+            }
+            self.mil_dest.insert(s.pos);
+            return;
+        }
         let guarded = self
             .ctx
             .enemy_units
