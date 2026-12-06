@@ -60,7 +60,7 @@ import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, relationWith } from '../diplomacy';
 
-import { emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
+import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
 import { coord, setUnitOrder } from '../orders';
 import { SELECT_BURST_MS } from './selectionMark';
@@ -177,6 +177,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [anim, still]);
   useLandSound();
   const focus = useGame((s) => s.focus);
+  const fitWorldSeq = useGame((s) => s.observer.fitWorldSeq);
   const client = useGame((s) => s.client);
   const forecastTick = useGame((s) => s.forecastTick);
   const report = useGame((s) => s.report);
@@ -558,6 +559,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else focusAnimation.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
+
+  // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
+  useEffect(() => {
+    if (!fitWorldSeq) return;
+    const v = useGame.getState().views?.[useGame.getState().seat];
+    if (!v || !size.current.w || !size.current.h) return;
+    cancelAnimationFrame(focusAnimation.current);
+    const fitted = fitWorldCamera(worldBounds(v), size.current);
+    cam.current.x = fitted.x;
+    cam.current.y = fitted.y;
+    cam.current.zoom = fitted.zoom;
+    dirty.current = true;
+  }, [fitWorldSeq]);
 
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
@@ -1135,8 +1149,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
+  const effectiveMinZoom = () => {
+    const s = useGame.getState();
+    const v = s.views?.[s.seat];
+    if (!v || !size.current.w || !size.current.h) return MIN_ZOOM;
+    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current).zoom);
+  };
+
   const zoomAt = (sx: number, sy: number, factor: number) => {
-    Object.assign(cam.current, zoomCamera(cam.current, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor));
+    Object.assign(cam.current, zoomCamera(cam.current, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom()));
     dirty.current = true;
   };
 
@@ -1239,7 +1260,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const stepGesture = (event: GestureEvent) => {
-    const result = gestureStep(gesture.current, event, cam.current, size.current);
+    const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom());
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
