@@ -93,7 +93,6 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
       <section className="sc-panel vp-track-panel" aria-label="The victory race">
         <div className="vp-track-head">
           <span>Victory race</span>
-          <span>First to {card.target} VP</span>
         </div>
         <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
           {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>

@@ -39,7 +39,8 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   gap: clamp(16px, 3vh, 28px);
   padding: clamp(20px, 4.5vh, 44px) clamp(20px, 4vw, 48px) clamp(16px, 3.5vh, 32px);
   color: var(--et-paper);
@@ -362,6 +363,28 @@
   .vp-seal i { font-size: 36px; }
   .vp-track-panel { padding: 9px 14px 10px; }
   .vp-pieces { min-height: 30px; }
+}
+
+/* Short landscape phones/tablets (e.g. 844x390, 780x420): keep the title unclipped and Continue reachable. */
+@media (max-height: 460px) {
+  .vp-body { justify-content: flex-start; gap: 10px; padding: 12px 20px; }
+  .vp-stage { gap: 16px; }
+  .vp-title { margin-top: 2px; font-size: 28px; }
+  .vp-rule { margin-top: 6px; }
+  .vp-count { margin-top: 8px; gap: 14px; }
+  .vp-seal { width: 64px; height: 64px; }
+  .vp-seal i { font-size: 28px; }
+  .vp-total { font-size: 18px; }
+  .vp-how { margin-top: 4px; font-size: 15px; }
+  .vp-keep { margin-top: 4px; font-size: 12px; }
+  .vp-next { padding: 10px 12px; }
+  .vp-next-body { padding: 6px 0; gap: 3px; }
+  .vp-next-body h3 { font-size: 18px; }
+  .vp-next-body p, .vp-also { display: none; }
+  .vp-track-panel { padding: 7px 12px 8px; }
+  .vp-track-head { margin-bottom: 4px; }
+  .vp-pieces { min-height: 24px; }
+  .vp-foot .btn.primary { min-height: 38px; padding-block: 6px; }
 }
 
 /* Narrow/phone viewport: stack Next Point beneath the hero, keep the track grounded above Continue. */
