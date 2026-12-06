@@ -519,7 +519,7 @@ mod tests {
         let d0 = f.attacks[0].damage_to_defender;
         assert!(
             d0 > 0 && d0 < 31,
-            "single Keshig should not one-shot 31 HP: {d0}"
+            "single Keshig should not one-shot 31 health: {d0}"
         );
         assert!(f.attacks.iter().all(|a| a.damage_to_defender == d0));
         assert_eq!(f.ranged_damage, d0 * 4);
