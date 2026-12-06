@@ -969,6 +969,47 @@ impl Brain for OpeningBrain {
         )
     }
 
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        if view.finished {
+            return crate::DealSuggestion::Refused;
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.rollout_copy();
+        copy.base = self.base.quote_copy();
+        let Some(strategy) = copy.observe_and_check_handoff(&affordable) else {
+            return copy.base.suggest_deal_gold_with_resources(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                resources,
+                max_payer_gold,
+                max_receiver_gold,
+            );
+        };
+        let mut p = copy.build_opening_planner(&affordable, strategy);
+        if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
+            return crate::DealSuggestion::Refused;
+        }
+        p.suggest_deal_gold_with_resources(
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
         self.base.opponent_memory()
     }

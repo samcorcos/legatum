@@ -1146,6 +1146,26 @@ impl Brain for SearchBrain {
             max_receiver_gold,
         )
     }
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.dyn_brain().suggest_deal_gold_with_resources(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
         if !self.decided && !view.finished {
             self.choose_opening(view);

@@ -790,7 +790,7 @@ impl Planner<'_> {
                 {
                     budget.commit();
                 }
-                // Gold and GPT we agreed to pay are not spent or re-committed this turn.
+                // Gold, GPT, and strategic supply we agreed to pay are not spent or re-committed this turn.
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
@@ -800,6 +800,17 @@ impl Planner<'_> {
                         -p.gold_per_turn
                     };
                     self.gpt_committed += (-gpt_pays_us).max(0);
+                    for term in &p.resources {
+                        let signed_for_us = if p.from == other {
+                            term.amount
+                        } else {
+                            -term.amount
+                        };
+                        if signed_for_us < 0 {
+                            *self.resource_committed.entry(term.resource).or_insert(0) +=
+                                -signed_for_us;
+                        }
+                    }
                 }
                 decisions.push(order);
                 handled.insert(other);
@@ -927,7 +938,8 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    if (kind == TreatyKind::Alliance && !alliance_acquainted(v))
+                    if kind == TreatyKind::Trade
+                        || (kind == TreatyKind::Alliance && !alliance_acquainted(v))
                         || !offer_slot_open(v, to)
                     {
                         continue;
@@ -1208,13 +1220,17 @@ impl Planner<'_> {
             .min()
             == Some(v.me)
         {
+            if deals {
+                offers.extend(self.plan_trade_offers(&handled));
+            }
             // An offer to a human team can only go out in this AI's slot for that team (one
             // turn in N); offers to AIs can go next turn. Spend a scarce slot first, or a
             // human ally is never the one called when an AI ally has a lower TeamId.
             offers.sort_by_key(|(score, team, kind, _)| {
                 (
                     std::cmp::Reverse(*kind == TreatyKind::Peace && self.rome_walled_peace(*team)),
-                    // Deals: Open Borders wait for any Peace or Alliance worth offering.
+                    // Deals: Open Borders and Trade wait for any Peace or Alliance worth offering.
+                    *kind == TreatyKind::Trade,
                     *kind == TreatyKind::OpenBorders,
                     std::cmp::Reverse(slot_limited(v, *team)),
                     *score,
@@ -1228,11 +1244,18 @@ impl Planner<'_> {
                 if let Order::ProposeTreaty {
                     gold,
                     gold_per_turn,
+                    ref resources,
                     ..
                 } = order
                 {
                     self.gold_left -= gold.max(0);
                     self.gpt_committed += gold_per_turn.max(0);
+                    for term in resources {
+                        if term.amount > 0 {
+                            *self.resource_committed.entry(term.resource).or_insert(0) +=
+                                term.amount;
+                        }
+                    }
                 }
                 decisions.push(order);
             }
@@ -1680,9 +1703,12 @@ impl Planner<'_> {
         order: &Order,
         budget: &TreatyBudget,
     ) -> Option<i32> {
-        // Deals (rules 61): Open Borders with a useful neighbour that is no threat (`deals.rs`).
+        // Deals (rules 61, 107): Open Borders and standalone Trade (`deals.rs`).
         if kind == TreatyKind::OpenBorders {
             return self.open_borders_score(other);
+        }
+        if kind == TreatyKind::Trade {
+            return self.deals_on().then_some(0);
         }
         // The walled Roman opening has no open victim city left to win. Rome's side
         // offers and accepts at once; the defender's ordinary score is untouched.

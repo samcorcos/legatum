@@ -829,15 +829,36 @@ impl Game {
         kind_str: &str,
         gold_per_turn: i32,
     ) -> Result<String, String> {
+        self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]")
+    }
+
+    /// Read-only valuation query with optional strategic resource terms (JSON array of
+    /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
+    pub fn suggest_trade_gold_json(
+        &self,
+        from: u8,
+        to: u8,
+        kind_str: &str,
+        gold_per_turn: i32,
+        resources_json: &str,
+    ) -> Result<String, String> {
         let from_id = self.check_player(from)?;
         let to_id = self.check_player(to)?;
         let kind = parse_treaty_kind(kind_str)?;
-        to_json(&suggest_deal(
+        let resources: Vec<legatum_core::diplomacy::ResourceTerm> =
+            if resources_json.trim().is_empty() {
+                Vec::new()
+            } else {
+                serde_json::from_str(resources_json)
+                    .map_err(|e| format!("invalid resources JSON: {e}"))?
+            };
+        to_json(&suggest_deal_with_resources(
             &self.session,
             from_id,
             to_id,
             kind,
             gold_per_turn,
+            &resources,
         ))
     }
 }
@@ -852,6 +873,17 @@ pub(crate) fn suggest_deal(
     to_id: PlayerId,
     kind: legatum_core::diplomacy::TreatyKind,
     gold_per_turn: i32,
+) -> DealSuggestionJson {
+    suggest_deal_with_resources(session, from_id, to_id, kind, gold_per_turn, &[])
+}
+
+pub(crate) fn suggest_deal_with_resources(
+    session: &Session,
+    from_id: PlayerId,
+    to_id: PlayerId,
+    kind: legatum_core::diplomacy::TreatyKind,
+    gold_per_turn: i32,
+    resources: &[legatum_core::diplomacy::ResourceTerm],
 ) -> DealSuggestionJson {
     let Some(brain) = session.brain(to_id) else {
         return DealSuggestionJson {
@@ -870,7 +902,7 @@ pub(crate) fn suggest_deal(
         .map_or(0, |p| p.gold)
         .max(0);
     let max_receiver_gold = ai_view.economy.gold.max(0);
-    match brain.suggest_deal_gold(
+    match brain.suggest_deal_gold_with_resources(
         &ai_view,
         from_team,
         kind,
@@ -878,6 +910,7 @@ pub(crate) fn suggest_deal(
             -legatum_core::diplomacy::MAX_DEAL_GPT,
             legatum_core::diplomacy::MAX_DEAL_GPT,
         ),
+        resources,
         max_payer_gold,
         max_receiver_gold,
     ) {
@@ -920,6 +953,7 @@ fn parse_treaty_kind(s: &str) -> Result<legatum_core::diplomacy::TreatyKind, Str
         "Peace" => Ok(legatum_core::diplomacy::TreatyKind::Peace),
         "Alliance" => Ok(legatum_core::diplomacy::TreatyKind::Alliance),
         "OpenBorders" => Ok(legatum_core::diplomacy::TreatyKind::OpenBorders),
+        "Trade" => Ok(legatum_core::diplomacy::TreatyKind::Trade),
         _ => Err(format!("unknown treaty kind {s:?}")),
     }
 }
@@ -1332,7 +1366,7 @@ impl Game {
     }
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
-    /// `from` acceptable (`{ acceptable, gold, affordable }`), given the offer's 10-turn Gold a
+    /// `from` acceptable (`{ acceptable, gold, affordable }`), given the offer's 30-turn Gold a
     /// turn (`gold_per_turn`, signed like the Gold; omitted = none). Uses `to`'s fogged view only.
     pub fn suggest_deal_gold(
         &self,
@@ -1343,6 +1377,27 @@ impl Game {
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.suggest_deal_gold_json(from, to, kind, gold_per_turn.unwrap_or(0))
+        }))
+    }
+
+    /// Read-only valuation query with optional strategic resource lease terms (JSON array of
+    /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
+    pub fn suggest_trade_gold(
+        &self,
+        from: u8,
+        to: u8,
+        kind: &str,
+        gold_per_turn: Option<i32>,
+        resources_json: Option<String>,
+    ) -> Result<String, JsError> {
+        js(guard(|| {
+            self.suggest_trade_gold_json(
+                from,
+                to,
+                kind,
+                gold_per_turn.unwrap_or(0),
+                resources_json.as_deref().unwrap_or("[]"),
+            )
         }))
     }
 

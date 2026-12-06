@@ -273,6 +273,33 @@ pub trait Brain: Send {
         DealSuggestion::Refused
     }
 
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` carrying `gold_per_turn` and `resources`.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        if resources.is_empty() {
+            self.suggest_deal_gold(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                max_payer_gold,
+                max_receiver_gold,
+            )
+        } else {
+            DealSuggestion::Refused
+        }
+    }
+
     /// Every brain sees only production it has strategic supply for and never starts more
     /// supply users than are spare, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
