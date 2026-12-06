@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
+import { CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_W } from './grid';
 import { CITY_WORLD } from './terrain';
@@ -61,13 +61,15 @@ describe('city art', () => {
       const stem = `${era}-${tier}`;
       return [stem, widthOf(new URL(`../assets/cities/${stem}.png`, import.meta.url))] as const;
     })));
-    for (const ringEra of CITY_ERAS) {
-      const ringWidth = widthOf(new URL(`../assets/cities/${ringEra}-walls.png`, import.meta.url));
-      for (const townEra of CITY_ERAS) for (const tier of CITY_TIERS) {
+    const ringWidths = new Map<string, number>();
+    for (const era of CITY_ERAS.keys()) for (const tier of CITY_TIERS) {
+      const ring = resolveWallRing(era, false, false, false, tier)!;
+      if (!ringWidths.has(ring)) ringWidths.set(ring, widthOf(new URL(`../assets/cities/${ring}.png`, import.meta.url)));
+      for (const townEra of CITY_ERAS) {
         const stem = `${townEra}-${tier}`;
         const scale = wallDrawScale(cityDrawScale(stem));
-        const footprint = Math.max(ringWidth, townWidths.get(stem)! * WALLED_TOWN_SCALE) * CITY_WORLD * scale;
-        expect(footprint / HEX_W, `${ringEra} ring around ${stem}`).toBeLessThanOrEqual(1.7);
+        const footprint = Math.max(ringWidths.get(ring)!, townWidths.get(stem)! * WALLED_TOWN_SCALE) * CITY_WORLD * scale;
+        expect(footprint / HEX_W, `${ring} around ${stem}`).toBeLessThanOrEqual(1.7);
       }
     }
   });
@@ -168,6 +170,18 @@ describe('city art', () => {
     expect(wallStem(0, true)).toBe('renaissance-walls');
     expect(wallStem(3, false, only('ancient-walls'))).toBe('ancient-walls');
     expect(wallStem(3, false, only())).toBeNull();
+  });
+
+  it('uses size-specific Medieval rings and falls back for other eras and footings', () => {
+    const rings = CITY_TIERS.map((tier) => resolveWallRing(2, false, false, false, tier));
+    expect(rings).toEqual(['medieval-walls', 'medieval-walls-town', 'medieval-walls-city', 'medieval-walls-metropolis']);
+    for (const ring of rings.slice(1)) for (const size of [64, 128, 512] as const) {
+      expect(cityUrl(ring!, size), `${ring} at ${size}`).toBeTruthy();
+    }
+    expect(resolveWallRing(3, false, false, false, 'metropolis')).toBe('renaissance-walls');
+    expect(resolveWallRing(2, false, false, true, 'city')).toBe('medieval-walls-footings');
+    expect(resolveWallRing(2, true, false, false, 'city')).toBe('renaissance-walls');
+    expect(resolveWallRing(2, false, true, false, 'city')).toBe('constantinople-walls');
   });
 
   it('picks the 512 master only when the sprite is drawn large', () => {

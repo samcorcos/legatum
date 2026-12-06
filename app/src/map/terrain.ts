@@ -2309,7 +2309,9 @@ export class TerrainCache {
   ringStem(i: number): string | null {
     const wall = this.wallAt.get(i);
     if (!wall) return null;
-    return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i));
+    const population = this.hold.pop.get(i) ?? this.cityAt.get(i)?.population;
+    const tier = population === undefined ? undefined : cityTier(population);
+    return resolveWallRing(wall.ring, wall.bastion, wall.constantinople, wall.building || this.hold.walls.has(i), tier);
   }
 
   /**
