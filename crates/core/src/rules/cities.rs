@@ -1125,7 +1125,7 @@ pub(crate) fn defer_contested_tile_buys(
             })
             .collect();
         ranked.sort_by_key(|(bid, i)| (bid.rank(), *i));
-        let line: Vec<TileBid> = ranked.iter().map(|(bid, _)| bid.clone()).collect();
+        let line: Vec<TileBid> = ranked.iter().map(|(bid, _)| *bid).collect();
         for (bid, _) in &ranked[1..] {
             // Every order this city gave on the tile waits (a repeat order fails as usual).
             for (i, order) in orders[&bid.player].iter().enumerate() {

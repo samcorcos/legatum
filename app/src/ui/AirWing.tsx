@@ -66,7 +66,7 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 export function strikeOutcome(f: BattleForecast, city: boolean): string {
   if (f.win_chance >= 100) {
     const label = forecastWinLabel(f, city, true, true);
-    return `${label.replace(/^destroy/, 'Destroys').replace(/^drop/, 'Drops')}`;
+    return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';
   }
   const walls = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
   const health = f.expected_damage_to_defender - walls;
