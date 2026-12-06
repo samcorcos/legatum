@@ -15,6 +15,15 @@ it('lays out every technology once, five or six to an era, with the spear line o
   expect(cols.every((c) => c.length === 5 || c.length === 6)).toBe(true);
 });
 
+it('keeps the sixth technology beside its parent for a people that skips one of the other five', () => {
+  // The Aztecs skip Horsemanship: Engineering must still sit in the second column on Mathematics's row.
+  const layout = techTreeLayout(catalog.filter((t) => t.tech !== 'Horsemanship').map((t) => t.tech === 'Engineering' ? { ...t, prerequisites: ['Mathematics'] } as TechOption : t));
+  const at = (t: TechId) => layout.positions.get(t)!;
+  expect(at('Engineering').column).toBe(at('Mathematics').column + 1);
+  expect(at('Engineering').y).toBe(at('Mathematics').y);
+  expect(at('Philosophy').y).toBeGreaterThan(at('CodeOfLaws').y);
+});
+
 it('forecasts a goal from its missing prerequisites and older foundations, at one a turn at least', () => {
   const cols = techTreeLayout(catalog).bands.map((b) => b.techs);
   // Feudalism (Medieval, era 2) requires CodeOfLaws + Mathematics (Classical) plus every Ancient tech (already known here).

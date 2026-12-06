@@ -58,20 +58,23 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
       columns.set(id, column);
       return column;
     };
-    // The first five technologies of an era take rows in order. A sixth sits beside the technology of its own era
-    // that it needs (in the next column), so an era never grows a sixth row.
+    // The first five technologies of an era's order take rows in order. The sixth sits beside the technology of its
+    // own era that it needs (in the next column), so an era never grows a sixth row. It is the sixth by the era's
+    // order, not by how many are shown: a people that skips a technology still sees it beside its parent.
     const rows = new Map<TechId, number>();
     const taken = new Set<string>();
-    techs.forEach((t, index) => {
+    const beside = (t: TechOption) => rank(t) >= ROWS_SHOWN;
+    let nextRow = 0;
+    [...techs.filter(t => !beside(t)), ...techs.filter(beside)].forEach((t) => {
       const column = columnOf(t.tech);
-      let row = index;
-      if (index >= ROWS_SHOWN) {
+      let row = nextRow;
+      if (beside(t)) {
         const parent = (t.prerequisites ?? []).find(p => rows.has(p));
         const wanted = parent ? rows.get(parent)! : ROWS_SHOWN - 1;
         const free = Array.from({ length: ROWS_SHOWN }, (_, r) => r).filter(r => !taken.has(`${column}:${r}`))
           .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted) || a - b)[0];
-        row = free ?? index;
-      }
+        row = free ?? nextRow++;
+      } else nextRow++;
       rows.set(t.tech, row);
       taken.add(`${column}:${row}`);
       positions.set(t.tech, { x: PAD + column * TREE_COLUMN_STEP, y: TOP + row * ROW_STEP, era, column });

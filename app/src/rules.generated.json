@@ -18787,7 +18787,7 @@
     "Egypt": {
       "AirPower": true,
       "ArmouredWarfare": true,
-      "AssemblyLine": true,
+      "AssemblyLine": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": false,

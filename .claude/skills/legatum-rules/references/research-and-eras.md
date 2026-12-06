@@ -51,7 +51,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Machine Age | Replaceable Parts | 388 | Trench Infantry (Riflemen upgrade to it) |
 | Machine Age | Combustion | 394 | Early Tank (`EarlyTank`; Cavalry upgrade to it); Oil Wells +1 Gold; Oil visible |
 | Machine Age | Steel | 402 | Howitzer (Field Cannons upgrade to it); Howitzers, Artillery and Combat Drones fire indirectly over terrain at targets their team sees (`data::indirect_fire`, `los::ranged_clear_with_tech`) |
-| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 408 | Highland Park Ford Plant (world wonder); Factories +2 Production |
+| Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 408 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
 | Machine Age | Flight | 414 | Biplane (aircraft, based in cities) |
 | Machine Age | Electricity | 422 | Stock Exchange |
 | World War | Mass Mobilisation (`MassMobilisation`) | 504 | Infantry (Trench Infantry upgrades to it) |

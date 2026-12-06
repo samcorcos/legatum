@@ -107,7 +107,7 @@ export type BuildingKind =
   | 'WallsOfConstantinople'
   | 'BletchleyPark'
   | 'KennedySpaceCenter';
-/** Declaration order is research order: five per era, nine eras (core `eras::TECHS`). `Cannonry` is the
+/** Declaration order is research order: five or six per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =
   | 'Irrigation'

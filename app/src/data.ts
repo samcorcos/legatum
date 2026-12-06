@@ -89,7 +89,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'BletchleyPark',
   'KennedySpaceCenter',
 ];
-/** Every technology in research order: five per era, nine eras (core `eras::TECHS`, exported with the rules). */
+/** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome"];
 export const GREAT_WORK_ICON = 'milestone-great-library';

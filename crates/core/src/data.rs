@@ -1104,13 +1104,35 @@ pub fn tech_has_benefit(
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
                 && available_to_faction_rules(rules.faction_rules_off, faction, item)
+                && wonder_within_reach(rules, faction, item)
         })
+}
+
+/// A wonder that needs a building (`great_work_requirement`) is a benefit only to a faction that
+/// can build that building: Egypt, with no Workshop line, can never raise the Highland Park Ford
+/// Plant, so Assembly Line gives it nothing and it skips it.
+fn wonder_within_reach(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    let ProductionItem::Building { building } = item else {
+        return true;
+    };
+    great_work_requirement(building).is_none_or(|(needed, _)| {
+        available_to_faction_rules(
+            rules.faction_rules_off,
+            faction,
+            ProductionItem::Building { building: needed },
+        )
+    })
 }
 
 /// Technologies that give this faction nothing (`tech_has_benefit` is false). Every empire starts
 /// knowing them, so no faction ever researches a card that does nothing for it (user,
 /// 2026-11-22: "there shouldn't be a tech that you get just to advance the era"). Egypt skips
 /// Bronze Working: the Nile leaves it no Production, so the Workshop is unavailable to it.
+/// It skips Assembly Line for the same reason: its wonder needs a Factory.
 pub fn skipped_techs(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -1149,6 +1171,7 @@ pub fn tech_has_player_benefit(
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
                 && available_to_player_rules(rules.faction_rules_off, faction, era, item)
+                && wonder_within_reach(rules, faction, item)
         })
 }
 
