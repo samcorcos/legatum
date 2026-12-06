@@ -9,8 +9,8 @@ import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, TeamId,
 export const MAX_DEAL_GOLD = 999;
 /** Core `diplomacy::MAX_DEAL_GPT`: an offer carries at most this much Gold/turn either way. */
 export const MAX_DEAL_GPT = 999;
-/** Core `data::GPT_DEAL_TURNS`: active GPT deals last 10 turns. */
-export const GPT_DEAL_TURNS = 10;
+/** Core `data::GPT_DEAL_TURNS`: active GPT deals last 30 turns. */
+export const GPT_DEAL_TURNS = 30;
 /** When a gift arrives, in one wording for the panel and the Guide (plain-language review of PR 184). */
 export const GIFT_ARRIVES = 'It arrives next turn, after this turn’s purchases.';
 
