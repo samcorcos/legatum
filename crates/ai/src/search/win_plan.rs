@@ -753,6 +753,65 @@ fn refine_gold_spending(
         })
         .collect();
 
+    // Case 0: Emergency Walls / UpgradeWalls buy in a frontier city under active enemy threat.
+    if ctx.threatened_cities > 0 && available_gold >= 120 {
+        let mut best_wall: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
+        for c in view.cities.iter().filter(|c| c.owner == me) {
+            if cities_with_buy.contains(&c.id) {
+                continue;
+            }
+            let Some(detail) = c.detail.as_ref() else {
+                continue;
+            };
+            let enemy_threat = view
+                .units
+                .iter()
+                .filter(|u| {
+                    u.owner != me
+                        && !u.owner.is_barbarian()
+                        && is_military(u.kind)
+                        && view.at_war(me, u.owner)
+                        && u.pos.distance(c.pos) <= 4
+                })
+                .count() as i32;
+            if enemy_threat == 0 {
+                continue;
+            }
+            for opt in &detail.options {
+                let ProductionItem::Building { building } = opt.item else {
+                    continue;
+                };
+                if !matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls) {
+                    continue;
+                }
+                let Some(cost) = opt.buy_cost else {
+                    continue;
+                };
+                if opt.buy_block.is_some()
+                    || opt.resource_blocker.is_some()
+                    || available_gold - cost < 60
+                {
+                    continue;
+                }
+                // Prioritize cities with more adjacent/nearby threats and no walls yet.
+                let priority = enemy_threat * 100
+                    + if building == BuildingKind::Walls {
+                        50
+                    } else {
+                        0
+                    };
+                let cand = (priority, -cost, c.id, opt.item);
+                if best_wall.is_none_or(|b| (cand.0, cand.1) > (b.0, b.1)) {
+                    best_wall = Some(cand);
+                }
+            }
+        }
+        if let Some((_, _, city, item)) = best_wall {
+            orders.push(Order::BuyItem { city, item });
+            return;
+        }
+    }
+
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
     let mil_buy_reserve = 160;
     if matches!(

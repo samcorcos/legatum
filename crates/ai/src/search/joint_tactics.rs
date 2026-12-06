@@ -1159,7 +1159,17 @@ fn unit_portfolio(
         }
     }
 
-    // 3. Hold / Fortify (and Heal if critically wounded).
+    // 3. Pillage enemy improvement for +25 HP heal + Gold + resource denial when wounded.
+    if u.hp < 90
+        && let Some(tile) = arena.state.map.get(u.pos)
+        && tile.improved
+        && !tile.pillaged
+        && tile.owner.is_some_and(|o| arena_view.at_war(me, o))
+    {
+        push_unique(Order::Pillage { unit });
+    }
+
+    // 4. Hold / Fortify (and Heal if critically wounded).
     // Never stall a healthy unit that Hard ordered to march/reposition (non-attack MoveUnit)
     // into a passive SkipUnit: a short-horizon local arena cannot see the macro destination
     // (e.g. reinforcing a threatened city 4 hexes away).
