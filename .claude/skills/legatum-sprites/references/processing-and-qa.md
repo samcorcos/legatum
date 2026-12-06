@@ -15,15 +15,17 @@ Once I2V produces raw clips (`<slug>_<facing>_<cycle>.mp4` on `#FF00FF` magenta)
 - **Legatum vehicle/boot check (from `legatum-art` PR 716):** Count remaining magenta-leaning pixels inside the alpha mask (`R > G + 8` and `B > G + 8`, especially near dark boots, wheels, and undercarriage). A clean sprite has `<= 15` such pixels; hundreds means bounce light leaked in and needs tighter despill or a re-run.
 
 ### Stage C — Loop extraction vs. active attack window
-Downsample keyed frames to `120×120` premultiplied RGB + alpha (`BOX` filter) for fast distance scoring:
+Downsample keyed frames to `120×120` with **premultiplied RGB in `[0.0, 255.0]` (`float32`)** and **alpha in `[0.0, 1.0]` (`float32`)** (`BOX` filter) for fast distance scoring:
 ```python
+# a.rgb, b.rgb in [0.0, 255.0] (premultiplied); a.alpha, b.alpha in [0.0, 1.0]
 dist(a, b) = mean(|a.rgb - b.rgb|) + 80.0 * mean(|a.alpha - b.alpha|)
 ```
 
 - **Looping cycles (`idle`, `move`):**
   Search every start frame `s >= 3` and candidate period `P` in `[pmin, pmax]` (scaled by `src_fps / 24.0`):
   - `step[i] = dist(frame[i], frame[i+1])`
-  - `base = mean(step[s : s + P])` (skip windows with `base < min_base`: `0.35` for `move`, `0.05` for `idle`)
+  - `base = mean(step[s : s + P])` (skip windows with `base < min_base`: `0.35` for `move`, `0.05` for `idle` on the `[0, 255]` RGB + `80 * [0, 1]` alpha scale)
+  - If **no** window satisfies `base >= min_base`, fail loudly with an error (`no active loop window found`) and reject the clip for re-prompting/regeneration rather than emitting a static loop.
   - `score = dist(frame[s], frame[s + P]) / base`
   - Pick `(s, P)` minimizing `score`, then sample `N = 8` evenly spaced frames `s + round(k * P / N)`.
   - Default search windows (at 24 fps):
@@ -33,9 +35,11 @@ dist(a, b) = mean(|a.rgb - b.rgb|) + 80.0 * mean(|a.alpha - b.alpha|)
   - Compute native playback FPS: `fps = clamp(round(N * src_fps / P, 1), 5.0, 14.0)`.
 
 - **One-shot cycles (`attack`):**
-  - Measure distance from frame 0 (`rest`): `d[i] = dist(frame[i], rest)`.
+  - Measure distance from frame 0 (`rest`): `d[i] = dist(frame[i], rest)` (same `[0, 255]` premultiplied RGB + `80 * [0, 1]` alpha scale).
   - Active threshold: `thr = max(1.5, 0.12 * max(d))`.
+  - If **no** frame satisfies `d[i] >= thr` (e.g., `max(d) < 1.5`), fail loudly with an error (`no active attack frames found`) and reject the clip rather than emitting an unmoving attack.
   - Take `[max(0, first_active - 2), min(len - 1, last_active + 2)]` and sample `N = 8` frames evenly across the span.
+  - Record **`contactFrame`** (the 0-indexed sampled frame where strike contact or projectile release occurs, initially estimated from peak `d[i]` and verified visually) in the metadata so the existing map hit effect (`combatFx.ts`) aligns with the motion.
   - Clamp playback FPS to `[8.0, 12.0]`.
 
 ### Stage D — Shared canvas, foot-anchor stabilization & downscaling
@@ -59,7 +63,7 @@ dist(a, b) = mean(|a.rgb - b.rgb|) + 80.0 * mean(|a.alpha - b.alpha|)
     "cycles": {
       "idle":   { "fps": { "se": 6.5, "sw": 6.5 }, "loop": true },
       "move":   { "fps": { "se": 10.0, "sw": 10.0 }, "loop": true },
-      "attack": { "fps": { "se": 11.0, "sw": 11.0 }, "loop": false }
+      "attack": { "fps": { "se": 11.0, "sw": 11.0 }, "loop": false, "contactFrame": 4 }
     }
   }
   ```
@@ -82,5 +86,6 @@ dist(a, b) = mean(|a.rgb - b.rgb|) + 80.0 * mean(|a.alpha - b.alpha|)
 - [ ] Seam scores `< 0.8` for `idle` and `move`; widest-stride frames appear twice, evenly spaced.
 - [ ] Zero loop pop, zero clipped weapons, zero magenta fringe (`<= 15` magenta-leaning pixels in alpha).
 - [ ] Feet/wheels stay planted on the exact same pivot across `idle`, `move`, and `attack` transitions.
-- [ ] Visually inspected on the **running game** at `1000×600` and `1440×900` (close + mid zoom, multiple units on screen, plus far-zoom roundel transition).
-- [ ] `prefers-reduced-motion` and the Map animations toggle cleanly fall back to static miniatures.
+- [ ] Visually inspected on the **running game** at `1000×600` and `1440×900` (matched seeded map and zoom across static baseline, painterly, and pixel A/B; close, mid, and far-zoom roundel transition; ambient `idle` evaluated separately in a 15–20-unit scene).
+- [ ] Recorded compressed and decoded atlas bytes, cold-load time, and frame-time deltas against the static game, with generated video and side-by-side review clips uploaded to R2.
+- [ ] `attack` `contactFrame` aligns with the existing map hit effect, and `prefers-reduced-motion` / Map animations toggle cleanly fall back to static miniatures.

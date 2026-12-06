@@ -31,10 +31,8 @@ Adapted from Scenario's `iso-cycles` production findings and tailored to Legatum
 Every I2V prompt has 3 parts: **Cycle + Archetype motion** + **Facing lock** + **Technical tail**.
 
 ### Technical tail (append to every clip prompt)
-- **Painterly HD mode (Legatum default):**
-  > `Stays centred on the same spot and does not travel across the frame. Locked static camera, flat solid magenta (#FF00FF) background with no glow or light on it, no ground shadow, refined hand-painted historical miniature style matching the exact colours, brushwork, armour and proportions of the first frame.`
-- **Pixel-art A/B mode:**
-  > `Stays centred on the same spot and does not travel across the frame. Locked static camera, flat solid magenta (#FF00FF) background with no glow or light on it, no ground shadow, crisp 16-bit isometric pixel art with 1px dark outline, matching the exact character design and palette of the first frame.`
+Always generate the I2V source clip in Legatum's **painterly HD style**; derive any pixel-art A/B comparison deterministically from those same extracted frames in Stage D rather than running a separate 16-bit I2V prompt (a second I2V prompt alters motion as well as palette and confounds the comparison):
+> `Stays centred on the same spot and does not travel across the frame. Locked static camera, flat solid magenta (#FF00FF) background with no glow or light on it, no ground shadow, refined hand-painted historical miniature style matching the exact colours, brushwork, armour and proportions of the first frame.`
 
 ### Standard negative prompt (use on every clip)
 > `camera movement, zoom, pan, travelling across the frame, ground shadow, drop shadow, glowing halo around the character, light spill on the background, background colour change, extra characters, blur, motion blur smear, 3D CGI render, modern clothing, text, watermark`
@@ -70,4 +68,4 @@ When calling an I2V API (Scenario MCP, Gemini/Veo, Kling, etc.), inspect the mod
 - `aspectRatio` → `"1:1"`
 - `generateAudio` → `false`
 
-Always dry-run / price one clip of each duration before launching a batch, and inspect **one unit's clips** end-to-end before generating the remaining units.
+Always dry-run / price one clip of each duration first. Start with **Spearman `move` and `attack`** (assessing ambient `idle` separately), complete the live in-game comparison (matched map/zoom, compressed/decoded bytes, cold-load and frame-time deltas, R2 clips), and obtain an explicit **go/no-go decision** before generating Keshig or Field Cannon.

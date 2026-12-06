@@ -23,12 +23,13 @@ Hexes have 6 movement directions, not 4 isometric diagonals. Generating 5–8 di
 - **Optional expansion:** Add **NE** (mirrored to **NW**) only if playtesting shows back-facing marches matter visually. Never generate S/N straight-on views unless specifically requested; they require single-pose symmetry checks and 5 s pinned clips.
 - **Asymmetry note:** Mirroring flips weapon hands (e.g., a spearman's spear/shield). At 4X map scale this is standard and acceptable; only generate a separate opposite facing if an asymmetric vehicle/banner looks broken when mirrored.
 
-### 2. Two visual modes (test painterly first)
+### 2. Two visual modes (derived from the same source frames)
+Generate the I2V clip once in Legatum's painterly style, then derive both visual modes from those **identical decoded frames** in Stage D so motion stays constant across the A/B comparison (never run a separate 16-bit I2V prompt, which changes motion as well as palette):
 - **Painterly HD (`pixel: false`, default for Legatum):** Preserves Legatum's "refined historical atlas + painted miniatures" direction (`legatum-art`). No palette quantization or 1 px inner outline; output crisp anti-aliased frames at `128×128` or `256×256` cell size (with `-128` / `-64` derivatives as needed). Watch closely for brush-stroke shimmer across frames.
-- **Crisp pixel / illustrative (`pixel: true`, fallback/A-B comparison):** Area-average downscale to `64–96 px` height, slight contrast/saturation lift (`1.12`), median-cut shared palette (`24–28` colours per unit), and 1 px darkened inner outline. Much more forgiving of I2V temporal drift, but must be judged beside Legatum's vellum terrain and oil portraits before adopting.
+- **Crisp pixel / illustrative (`pixel: true`, fallback/A-B comparison):** Area-average downscale of the same source frames to `64–96 px` height, slight contrast/saturation lift (`1.12`), median-cut shared palette (`24–28` colours per unit), and 1 px darkened inner outline. Much more forgiving of I2V temporal drift, but must be judged beside Legatum's vellum terrain and oil portraits before adopting.
 
 ### 3. Cycles & frame budgets
-Start with **3 cycles × 8 frames** per unit:
+Keep the experiment **opt-in** (default playtests stay on static miniatures). Start with **`move` and `attack`** first, and assess ambient **`idle`** separately in a crowded 15–20-unit scene before deciding whether idle loops belong on the map. Target **8 frames** per cycle:
 - **`idle`** (3 s clip, **first = last frame pinned**): calm, subtle breathing/weight-shift/banner sway; feet stay planted. Low visual noise when 15+ units are visible on screen.
 - **`move`** (3 s clip, **unpinned** for SE; 5 s **pinned** if adding NE/E/S/N): steady in-place march/canter/roll on a treadmill. Pinning start = end on a 3 s walk makes the model start and stop inside the clip; leave 3 s SE locomotion unpinned and let the loop finder extract the cleanest cycle.
 - **`attack`** (3 s clip, **first = last frame pinned**): snappy anticipation, fast strike/shot/recoil, short follow-through returning cleanly to the ready pose so it chains back into `idle`.
@@ -48,11 +49,11 @@ Legatum's 63 unit variants are not all bipedal RPG heroes. Tailor the prompt and
 
 ## Workflow checklist
 
-1. **Prepare & reframe keyframes:** Put the subject on flat `#FF00FF` magenta at **~58% of a `960×960` canvas, feet at 82%**. Do not let the figure fill 90% of the frame — raised spears, bows, and recoil will clip at the top/sides. Decide explicitly whether the stone base is kept static or removed for the experiment.
-2. **Check key colour conflicts:** Verify `< 1%` of the figure's own pixels trip the magenta key (purple/pink cloth needs green `#00FF00` key or `--edge-key` despill).
-3. **Generate one unit's clips first** (`spearman` before `keshig` and `field-cannon`). Inspect a contact sheet of raw frames before running the rest of the batch.
-4. **Run deterministic loop extraction & packing** (see [references/processing-and-qa.md](references/processing-and-qa.md)). Check seam scores (`< 0.8` for loops) and verify the widest-stride poses occur twice, evenly spaced (no 1.5-stride hitch).
-5. **Inspect in context on the real 2D map:** Render at `1000×600` and `1440×900`, close and mid zoom, with multiple units on screen, and record both a contact sheet and an in-game GIF/WebM clip for review.
+1. **Prepare & reframe keyframes:** Put the subject on flat `#FF00FF` magenta at **~58% of a `960×960` canvas, feet at 82%**. Do not let the figure fill 90% of the frame — raised spears, bows, and recoil will clip at the top/sides. Compare stone base on vs. off on one variant before mixing palette, base, and animation changes.
+2. **Check key colour conflicts:** Stage B implements `#FF00FF` magenta keying only (the existing still-image `--edge-key` is also a magenta mask). Verify `< 1%` of the figure's own pixels trip the magenta key; if purple/magenta cloth collides with the key, either reframe/re-tone the keyframe and rerender, or add an explicit alternate chroma-key pass in the extractor before running I2V.
+3. **Run the opt-in Spearman experiment first (`move` + `attack`, then `idle` separately):** Generate and inspect Spearman clips end-to-end first. Do **not** generate Keshig or Field Cannon until the live Spearman comparison passes the agreed **go/no-go decision**.
+4. **Run deterministic loop extraction & packing** (see [references/processing-and-qa.md](references/processing-and-qa.md)). Derive both painterly and pixel-art A/B atlases from the same source frames, treat seam scores (`< 0.8`) as a screening metric, verify the widest-stride poses occur twice evenly spaced (no 1.5-stride hitch), and record the attack `contactFrame` to sync with the game's hit effect.
+5. **Inspect in context on the real 2D map & record evidence for go/no-go:** Keep the feature opt-in (zero effect on default playtests). Compare static baseline, painterly frames, and pixel frames on the **same seeded map and zoom** at `1000×600` and `1440×900` (close, mid, and far zoom; test ambient `idle` separately in a 15–20-unit scene). Record compressed and decoded atlas bytes, cold-load time, and frame-time deltas against the static game, and upload generated videos and side-by-side review clips to R2 (never commit MP4s).
 
 ## References
 
