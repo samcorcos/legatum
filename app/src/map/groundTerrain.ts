@@ -5,6 +5,8 @@ export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
 export const GROUND_KINDS: GroundKind[] = ['Grassland', 'Plains', 'Desert'];
 export type WaterKind = 'Coast' | 'Ocean';
 export const WATER_KINDS: WaterKind[] = ['Coast', 'Ocean'];
+export type LazyTerrainKind = WaterKind | 'Tundra';
+export type GroundTextureKind = GroundKind | 'Tundra';
 export type ImprovementGroundKind = 'farm' | 'irrigated-farm' | 'pasture';
 export const IMPROVEMENT_GROUND_KINDS: ImprovementGroundKind[] = ['farm', 'irrigated-farm', 'pasture'];
 const root = () => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}terrain/ground/`;
@@ -40,7 +42,7 @@ function load(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Called beside the feature sprite loader, before the first map draw. Water art loads lazily on map render. */
+/** Called beside the feature sprite loader, before the first map draw. Water and tundra load on demand. */
 export async function loadGroundArt(): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const kind of GROUND_KINDS) {
@@ -58,39 +60,43 @@ export async function loadGroundArt(): Promise<void> {
   await Promise.allSettled(jobs);
 }
 
-const waterLoading = new Set<WaterKind>();
-const waterArrived: string[] = [];
-const waterListeners = new Set<() => void>();
+const terrainLoading = new Set<LazyTerrainKind>();
+const terrainArrived: string[] = [];
+const terrainListeners = new Set<() => void>();
 
-export function waterArtEpoch(): number { return waterArrived.length; }
-export function waterArtArrivals(since: number): string[] { return waterArrived.slice(since); }
-export function onWaterArtLoad(cb: () => void): () => void {
-  waterListeners.add(cb);
-  return () => { waterListeners.delete(cb); };
+export function terrainArtEpoch(): number { return terrainArrived.length; }
+export function terrainArtArrivals(since: number): string[] { return terrainArrived.slice(since); }
+export function onTerrainArtLoad(cb: () => void): () => void {
+  terrainListeners.add(cb);
+  return () => { terrainListeners.delete(cb); };
 }
 
+// The map and backdrop already subscribe to redraw for asset arrivals.
+export const onWaterArtLoad = onTerrainArtLoad;
+
+export function terrainTextureKey(kind: LazyTerrainKind): string { return `terrain:${kind}`; }
+
 /**
- * Returns a painted water texture if decoded, otherwise starts a one-time lazy WebP fetch
- * and returns undefined so the caller keeps the solid water fallback until arrival.
+ * Returns a decoded texture, or starts a one-time lazy WebP fetch and leaves the fallback in place.
  */
-export function requestWaterTexture(kind: WaterKind): HTMLImageElement | undefined {
-  const key = `water:${kind}`;
+export function requestTerrainTexture(kind: LazyTerrainKind): HTMLImageElement | undefined {
+  const key = terrainTextureKey(kind);
   const existing = images.get(key);
   if (existing) return existing;
-  if (waterLoading.has(kind) || typeof Image === 'undefined') return undefined;
-  waterLoading.add(kind);
+  if (terrainLoading.has(kind) || typeof Image === 'undefined') return undefined;
+  terrainLoading.add(kind);
   load(`${root()}${kind.toLowerCase()}/texture-1024.webp`)
     .then((img) => {
       images.set(key, img);
-      waterArrived.push(key);
-      for (const cb of waterListeners) cb();
+      terrainArrived.push(key);
+      for (const cb of terrainListeners) cb();
     })
-    .catch(() => { /* keep solid water fallback */ });
+    .catch(() => { /* keep the existing biome surface */ });
   return undefined;
 }
 
 export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
-export function waterTexture(kind: WaterKind): HTMLImageElement | undefined { return images.get(`water:${kind}`); }
+export function waterTexture(kind: WaterKind): HTMLImageElement | undefined { return images.get(terrainTextureKey(kind)); }
 export function improvementGroundTexture(kind: ImprovementGroundKind): HTMLImageElement | undefined { return images.get(`imp:${kind}`); }
 
 /** Context is translated to the tile centre and scaled to radius-27 coordinates. */
