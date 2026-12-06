@@ -622,3 +622,120 @@ it('Map Replay updates a stationary hover tooltip across capture and clears it o
   act(() => nextBtn.click());
   expect(host.querySelector('.mr-tip')).toBeNull();
 });
+
+it('Map Replay offers Download video with progress and Cancel when supported and baseline is valid', () => {
+  const baseView = useGame.getState().views![0];
+  const p0 = baseView.players[0];
+  const p1 = baseView.players[1];
+
+  const stopTrack = vi.fn();
+  const origCaptureStream = HTMLCanvasElement.prototype.captureStream;
+  Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => ({ getTracks: () => [{ stop: stopTrack }] }) as unknown as MediaStream),
+  });
+
+  const fakeCtx = {
+    canvas: { width: 1920, height: 1080 },
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    globalAlpha: 1,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'top',
+    setTransform: vi.fn(),
+    clearRect: vi.fn(),
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    drawImage: vi.fn(),
+    beginPath: vi.fn(),
+    closePath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    rect: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    measureText: vi.fn((t: string) => ({ width: t.length * 10 })),
+    fillText: vi.fn(),
+  } as unknown as CanvasRenderingContext2D;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx);
+
+  class StubRecorder {
+    static isTypeSupported = vi.fn(() => true);
+    state: 'inactive' | 'recording' = 'inactive';
+    mimeType = 'video/webm';
+    ondataavailable: ((ev: BlobEvent) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onstop: (() => void) | null = null;
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      this.onstop?.();
+    }
+  }
+  vi.stubGlobal('MediaRecorder', StubRecorder);
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+  try {
+    act(() => useGame.setState({
+      outcomeDismissed: false,
+      views: useGame.getState().views!.map((v) => ({
+        ...v,
+        replay_terrain: new Array(v.width * v.height).fill('Plains'),
+        history: {
+          first_turn: 1,
+          empires: v.players.map((p) => ({
+            vp: [0, 2 + p.id],
+            cities: [1, 1],
+            population: [1, 2],
+            science: [1, 2],
+            gold: [10, 20],
+            army: [5, 6],
+            techs: [0, 1],
+            era: [1, 2],
+          })),
+          chronicle: [
+            { kind: 'Won', turn: 2, team: v.team, reason: 'Victory' },
+          ],
+          owner_deltas: [[[0, p0.id], [1, p1.id]], [[1, p0.id]]],
+          city_events: [
+            { kind: 'Founded', turn: 1, tile: 0, owner: p0.id, name: 'Kyoto', capital: true },
+          ],
+        },
+      })),
+    }));
+
+    act(() => button('See the game report')!.click());
+    const replayTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Map replay'))!;
+    act(() => replayTab.click());
+
+    const exportBtn = host.querySelector<HTMLButtonElement>('[data-testid="replay-export-btn"]');
+    expect(exportBtn).not.toBeNull();
+    expect(exportBtn!.textContent).toBe('Download video');
+
+    // Start export -> shows progress + Cancel button
+    act(() => exportBtn!.click());
+    expect(host.querySelector('[data-testid="replay-export-progress"]')?.textContent).toContain('Exporting');
+    const cancelBtn = host.querySelector<HTMLButtonElement>('[data-testid="replay-export-cancel"]');
+    expect(cancelBtn).not.toBeNull();
+
+    // Cancel -> restores Download video button and stops stream tracks
+    act(() => cancelBtn!.click());
+    expect(host.querySelector('[data-testid="replay-export-btn"]')).not.toBeNull();
+    expect(stopTrack).toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      writable: true,
+      value: origCaptureStream,
+    });
+  }
+});
