@@ -6,7 +6,7 @@ members = ["crates/core", "crates/ai", "crates/sim", "crates/wasm", "crates/arch
 edition = "2024"
 version = "0.1.0"
 publish = false
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/samcorcos/legatum"
 
 [workspace.dependencies]

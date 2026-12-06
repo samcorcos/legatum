@@ -3,7 +3,7 @@ name = "legatum-balance-probe"
 description = "Legatum balance probe: observation and experiments outside the production workspace"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 repository = "https://github.com/samcorcos/legatum"
 

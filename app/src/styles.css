@@ -1017,9 +1017,6 @@ dialog.settings-modal {
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
 .supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); }
 .supply-stat.supply-era.supply-short { box-shadow: inset 0 -3px var(--bad), inset 0 3px var(--gilt); }
-.supply-stat.supply-unrevealed { --supply-ink: var(--ink-2); color: var(--ink-2); box-shadow: inset 0 -3px var(--ink-2); }
-.supply-stat.supply-unrevealed .supply-reveal-label { display: grid; font: 600 11px/1.2 var(--sans); white-space: nowrap; }
-.supply-stat.supply-unrevealed .supply-art { filter: grayscale(1); opacity: .58; }
 /* Desktop and tablet: totals keep their content width, and the research cell takes what is left
    and truncates last. A shrinking total drew over its neighbour ("Coal 30 (0)" over "Pop."). */
 @media (min-width: 701px) {
@@ -4400,3 +4397,8 @@ dialog.gameover::backdrop {
 .fside-walls-bar + .fside-hp + .fside-delta, .fside-walls-bar + .fside-hp { margin-bottom: 6px; }
 
 .cp-automation .btn[aria-pressed="true"], .cp-automation-inline .btn[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
+/* Queuing with a mouse is Shift+click on a card's Build: one quiet line beside the title says so (no + Queue button per card). */
+.city-panel .production-choose-block { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+/* A Shift+click that can't queue says why in muted ink: a refusal never looks like the red action label. */
+.production-choice .prod-go.refused { color: var(--ink-2); font-weight: 500; }
+.cp-queue-hint { font: 500 11px/1.2 var(--sans); color: var(--ink-3, var(--ink-2)); white-space: nowrap; }

@@ -11,7 +11,7 @@ afterEach(() => {
   useGame.setState(useGame.getInitialState(), true);
 });
 
-it.each([true, false])('shows this browser’s active play time for an online seat (host %s)', (isHost) => {
+it.each([true, false])('shows no play-time line for an online seat (host %s)', (isHost) => {
   const seat = isHost ? 0 : 2;
   const remote = new RemoteClient(seat, isHost ? 'Host' : 'Guest');
   remote.gameId = 'existing-game';
@@ -28,7 +28,8 @@ it.each([true, false])('shows this browser’s active play time for an online se
 
   const { unmount } = render(<GameMenu />);
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  expect(screen.getByLabelText('Active play time').textContent).toBe('Active play in this browser: 1 h 2 min');
+  expect(screen.queryByText(/Active play/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
   unmount();
 });
 

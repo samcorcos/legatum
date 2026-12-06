@@ -118,7 +118,7 @@ test('mouse Build advances to research and the city remains reachable from Citie
   await page.keyboard.press('Escape');
   await openCity();
   await expect(build).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Queue Spearman', exact: true })).toBeVisible();
+  await expect(page.getByTestId('queue-hint')).toHaveText('Shift+click to queue');
   await expect(page.getByRole('button', { name: /^Buy Spearman for/ })).toBeVisible();
 });
 

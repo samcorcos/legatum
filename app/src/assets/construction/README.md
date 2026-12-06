@@ -21,7 +21,7 @@ corners. On 2026-10-25, `tools/art/landmark-atlas-edit.py` applied one restraine
 map-palette and ground-edge edit to all three masters and their stages. It reads
 the approved source pixels from the recorded base commit, preserving their
 construction content and alignment. The derivatives were regenerated from the
-edited full-resolution files. They use the same CC BY 4.0 art license as the
+edited full-resolution files. They are covered by `LICENSE-ART` (All Rights Reserved to the extent rights exist) like the
 rest of the painted set.
 
 The Yam Relay Station (`building-yamrelaystation`) also occupies a chosen tile under

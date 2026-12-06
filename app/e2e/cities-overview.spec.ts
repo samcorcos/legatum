@@ -190,13 +190,13 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await shot(page, size, '06-great-library-site-chosen');
   });
 
-  test('Queue adds a chosen wonder tile behind current production; a costly building keeps its city comparison', async ({ page }) => {
+  test('Shift+click queues a chosen wonder tile behind current production; a costly building keeps its city comparison', async ({ page }) => {
     await load(page, (f) => { f.players[0].techs.push('IronWorking'); });
     const data = await facts(page);
     const bern = data.find((c) => c.name === 'Bern')!;
     await select(page, bern.id);
     const site = page.locator('.cp-great-works .production-choice[data-item^="w:GreatLibrary:"]').first();
-    await site.locator('button.queue-add').click();
+    await site.locator('button.prod').click({ modifiers: ['Shift'] });
     await pickFirstLit(page);
     const queue = (await orders(page)).find((o) => o.type === 'SetProductionQueue' && o.city === bern.id);
     expect(queue && queue.type === 'SetProductionQueue' ? queue.queue.map((i) => i.kind === 'Building' || i.kind === 'Wonder' ? i.building : i.kind) : []).toEqual(['Market', 'GreatLibrary']);

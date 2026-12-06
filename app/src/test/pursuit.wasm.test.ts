@@ -139,13 +139,13 @@ describe.skipIf(!available)('G2 attack pursuit core behavior', () => {
     expect([v.goto, v.attack_target ?? null]).toEqual([null, null]);
   });
 
-  it('a pursuit never attacks an escort it was not ordered to attack', () => {
+  it('a pursuit fights the escort that screens a fleeing civilian', () => {
     const s = fixture(); const { a, m, b } = line(fromOffset(4, 5)); const c = neighbors(m)[1];
     const spearman = spawnUnit(s, 0, 'Spearman', a, false), settler = spawnUnit(s, 1, 'Settler', b, false);
-    spawnUnit(s, 1, 'Spearman', c, false);
+    const escort = spawnUnit(s, 1, 'Spearman', c, false);
     const { reports } = play(s, [{ 0: [move(spearman.id, b)], 1: [move(settler.id, c)] }]);
-    expect(reports[0].some((e) => e.type === 'Battle')).toBe(false);
-    expect(pursuit(reports[0], spearman.id)).toMatchObject({ outcome: 'Followed', target_at: c });
+    expect(battlesOn(reports[0], escort.id)).toHaveLength(1);
+    expect(pursuit(reports[0], spearman.id)).toBeUndefined();
   });
 
   it('a move onto a unit of a team at Peace names it instead of a silent bounce', () => {

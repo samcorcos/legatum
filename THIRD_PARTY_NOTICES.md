@@ -1,9 +1,15 @@
 # Third-party notices
 
-Legatum's own code is MIT (`LICENSE`) and its art is CC BY 4.0 (`LICENSE-ART`). It builds on the open-source
-components below, each under its own licence. Last audited 2026-11-22 with `cargo metadata` on the Cargo workspace
-and the licence fields of `app/package-lock.json`. No dependency is GPL, LGPL-only or AGPL,
-none is unlicensed, and none comes from git or from a path outside this repository.
+Legatum's own code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`), and its
+original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
+the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
+against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm packages) and
+`app/public/audio/manifest.json` (123 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
+none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
+dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
+devDependencies only, never shipped in the web build. Twelve third-party audio files under
+`app/public/audio/` are GPL-2.0-or-later and 53 are CC BY-SA 3.0; they remain under their original licences
+and the 12 GPL files are flagged for replacement before any commercial release.)
 
 Where a component offers a choice of licences, Legatum uses it under MIT or, where MIT is not offered, Apache-2.0.
 
@@ -12,7 +18,7 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-Two lock files: the engine workspace (`Cargo.lock`, 96 third-party crates: core, AI, simulation runner, WASM
+Two lock files: the engine workspace (`Cargo.lock`, 92 third-party crates: core, AI, simulation runner, WASM
 bindings) and a development-only probe (`tools/analysis/Cargo.lock`, a subset of the engine's dependencies, never
 distributed). The game ships as a static web app, so only the crates compiled into the WebAssembly engine reach
 players. Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.

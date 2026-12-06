@@ -40,6 +40,8 @@ export interface AdvisorContext {
   discoveryTurn?: number;
   yieldsVisible?: boolean;
   touch: boolean;
+  /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
+  touchQueue?: boolean;
   techOpen?: boolean;
   mode?: string;
   local?: Parameters<typeof pendingDecisions>[3];
@@ -181,7 +183,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
-  if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Waiting keeps this unit in place until you give another order.';
+  if (order.type === 'SleepUnit') return unit?.military && unit.kind !== 'Scout' ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place until you give another order.';
   if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
@@ -275,7 +277,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
         : ctx.touch ? `Tap the ${targetName}, then tap it again.` : `Right-click the ${targetName}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
-    SleepUnit: { title: `Fortify your ${name}`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Wait.`, key: 'F', target: control('fortify') },
+    SleepUnit: { title: unit.military && unit.kind !== 'Scout' ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: unit.military && unit.kind !== 'Scout' ? `${ctx.touch ? 'Tap' : 'Click'} Fortify.` : `${ctx.touch ? 'Tap' : 'Click'} Sleep.`, key: 'F', target: control('fortify') },
     SkipUnit: { title: `Skip your ${name}`, instruction: 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },

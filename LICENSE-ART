@@ -1,67 +1,77 @@
-Legatum art licence
-===================
+Legatum Assets and Brand Licence — All Rights Reserved
+======================================================
 
-The original artwork in this repository is licensed under the Creative Commons
-Attribution 4.0 International licence (CC BY 4.0):
+Copyright (c) 2026 Sam Corcos. All Rights Reserved.
 
-    https://creativecommons.org/licenses/by/4.0/legalcode
+All original artwork, visual assets, cinematics, game writing, and brand
+elements in this repository (and in Legatum's hosted media buckets) are
+proprietary and **All Rights Reserved**. They are NOT licensed under the
+PolyForm Noncommercial License 1.0.0 (LICENSE) or any Creative Commons licence.
 
-You may share and adapt it, including commercially, if you give appropriate credit
-("Legatum, Sam Corcos and contributors, CC BY 4.0"), link to the licence, and say whether
-you made changes.
+Permitted non-commercial play and development
+---------------------------------------------
+You may download, compile, and run these assets solely as part of playing,
+testing, modding, or developing Legatum for personal, non-commercial use in
+accordance with LICENSE. You may not extract, redistribute, resell, mint,
+train commercial models on, or use these assets or the Legatum brand in any
+commercial product, paid service, ad-supported site, or separate project
+without prior written permission or a commercial licence from Sam Corcos.
 
 What this covers
 ----------------
-Every image and video in this repository that depicts Legatum is under CC BY 4.0, wherever
-it sits: generated art, sprites, icons, heraldry, screenshots, diagrams and film. The main
-places are:
+Every original, commissioned, or generated visual asset, film, piece of
+original game writing, and brand asset created for Legatum, wherever it sits:
 
-- app/src/assets/      unit, city, era, leader, people, resource and key art, icons and heraldry
-- app/public/terrain/  terrain sprites
-- app/public/wonders/  natural-wonder sprites
-- app/public/favicon*, apple-touch-icon.png  the app icon
-- docs/media/          screenshots, diagrams and film
-- docs/design/         design-review images
+- app/src/assets/       unit, city, era, leader, people, resource and key art, icons and heraldry
+- app/public/terrain/   terrain sprites and painted tiles
+- app/public/wonders/   natural-wonder sprites
+- app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg  app icons and branding
+- Cinematics & video    faction intros, unit intros, wonder films, raid films and teasers
+                        (in docs/media/ and Legatum's hosted R2 media bucket)
+- Game writing          original faction sheets, lore, flavour text, event copy and UI copy
+                        (where embedded in .ts/.tsx/.rs source files, LICENSE-ART governs
+                        the creative text itself while LICENSE governs the surrounding code)
+- Brand & trademarks    the "Legatum" name, wordmark, seals, emblems and trade dress
 
-Images elsewhere (for example under docs/playtests/, docs/research/, docs/status/,
+Images and media elsewhere in the repository depicting Legatum (for example
+under docs/design/, docs/playtests/, docs/research/, docs/status/,
 docs/sim-results/, tools/design/ and app/e2e/) are covered in the same way.
+Commits on `master` prior to the commit that first applies this licence remain
+available under CC BY 4.0.
 
 What this does not cover
 ------------------------
-- Everything that is not an image or a video: source code, scripts, documentation, in-game
-  text, the art prompts (`*.prompt.txt`), scenarios, saves, test fixtures, simulation results
-  and other data files. These are under the MIT licence (LICENSE).
-- Audio (app/public/audio/). All shipped music and sound effects are third-party works: some
-  released under CC0 1.0 (Kenney, Breviceps, vitalezzz and others), the music of each people, the
-  battle sounds and the sounds of the land from 0 A.D. by Wildfire Games under CC BY-SA 3.0,
-  later-era music from Unknown Horizons and the Warzone 2100 soundtracks under CC BY-SA 3.0 (the edited files stay under
-  CC BY-SA 3.0) and from FreeCol under CC BY 4.0, four pieces for the Aztecs by Alexandr Zhelanov under
-  CC BY 3.0 and CC BY 4.0, and three Freesound recordings under CC BY 4.0
-  and CC BY 3.0, and twelve files from The Battle for Wesnoth and Warzone 2100 under the GPL,
-  version 2 or later. See app/public/audio/CREDITS.md and
-  app/public/audio/licenses/.
-- Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed from npm through
-  `@fontsource` and not stored in this repository.
-- Historical peoples, places and names depicted in the game, which are public-domain history.
+- Source code, scripts, build tooling, scenarios, saves, test fixtures,
+  simulation results and engineering documentation: these are licensed under
+  the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+- Third-party audio (app/public/audio/): all shipped music and sound effects
+  (123 files) are third-party works that remain under their respective licences
+  (CC0 1.0, CC BY 3.0, CC BY 4.0, CC BY-SA 3.0, and GPL 2.0 or later). See
+  app/public/audio/CREDITS.md, app/public/audio/licenses/ and
+  THIRD_PARTY_NOTICES.md.
+- Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
+  from npm through `@fontsource` and not stored in this repository.
+- Historical peoples, places, wonders and names depicted in the game, which
+  are public-domain history.
 
 How the art was made
 --------------------
-All of the painted art is AI-generated. Most of it was generated with OpenAI image models (through
-ChatGPT and the Codex image tool) from prompts, many of which are stored beside the files in
-the source tree (`*.prompt.txt`). The results were then selected, cropped, resized and
-composed for the game. The full-size masters of several sets are in this repository beside
-the files the game loads. `app/src/assets/PROVENANCE.md` lists, for each class of asset, how
-it was made and where its prompts are; a few sets have no stored prompt. The icons, heraldry glyphs and seals are drawn as SVG by scripts in this
-repository.
+All of the painted art and cinematics are AI-generated, then selected, edited,
+cropped, resized and composed for Legatum. Most painted art comes from OpenAI
+and Google image models from prompts stored beside the files (`*.prompt.txt`
+or `PROMPTS.md`); icons, heraldry glyphs and seals are drawn as SVG by scripts
+in this repository. `app/src/assets/PROVENANCE.md` lists, for each class of
+asset, how it was made and where its prompts live.
 
-Because purely machine-generated images may not attract copyright in some jurisdictions, the
-licence applies to the extent that rights exist.
-
-The Niter, Oil and Silicon resource medallions in app/src/assets/resources/ were generated
-with the Codex OpenAI image-generation tool on 2026-10-24 from the prompts beside the PNGs,
-using the existing resource medallions as visual references. Selected variants were resized
-for the game. They are included under the CC BY 4.0 terms above to the extent rights exist.
+Because purely machine-generated outputs may not attract copyright in some
+jurisdictions, these reservations apply to the full extent that copyright,
+compilation, selection/arrangement, database, or trademark rights exist.
 
 Trademarks
 ----------
-Legatum is an independent project and is not affiliated with, endorsed by or derived from Sid Meier's Civilization, Take-Two Interactive Software, Inc. or Firaxis Games; "Civilization" is their trademark and is named only to describe the genre.
+"Legatum" and its logos and trade dress are trademarks of Sam Corcos.
+
+Legatum is an independent project and is not affiliated with, endorsed by or
+derived from Sid Meier's Civilization, Take-Two Interactive Software, Inc. or
+Firaxis Games; "Civilization" is their trademark and is named only to describe
+the genre.

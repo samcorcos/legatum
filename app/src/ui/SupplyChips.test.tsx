@@ -170,22 +170,15 @@ it('the era comes from the research view, 0-based, not the public player era', (
   expect(chipSupplies(view).map((s) => s.resource)).toEqual(['Iron', 'Niter']);
 });
 
-it('the top bar shows revealed resources and the current era resource as a research target', () => {
+it('the top bar shows only revealed resources: no chip for one the viewer cannot see yet', () => {
   const all = ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon'].map((r) => supplyOf(r as Resource, { revealed: r === 'Iron' || r === 'Niter', supplied: { total: 2, parts: [[`${r} near Bern`, 2]] }, used: { total: 1, parts: [] }, spare: 1 }));
   expect(chipSupplies(eraView(3, all)).map((s) => s.resource)).toEqual(['Iron', 'Niter']);
-  // A short Iron keeps its chip; only the current era's hidden resource joins revealed chips.
-  const short = all.map((s) => (s.resource === 'Iron' ? { ...s, idle: ['Pikeman'], used: { total: 3, parts: [] }, spare: -1 } : s));
-  expect(chipSupplies(eraView(3, short)).map((s) => s.resource)).toEqual(['Iron', 'Niter']);
-  expect(chipSupplies(eraView(4, short)).map((s) => s.resource)).toEqual(['Iron', 'Niter', 'Coal']);
-  const hiddenCoal = short.map((s) => s.resource === 'Niter' ? { ...s, revealed: false } : s);
-  expect(chipSupplies(eraView(4, hiddenCoal)).map((s) => s.resource)).toEqual(['Iron', 'Coal']);
-  const html = renderToStaticMarkup(<SupplyChips view={eraView(4, hiddenCoal)} />);
-  const root = document.createElement('div');
-  root.innerHTML = html;
-  expect(root.querySelector('.supply-coal')?.textContent).toBe('Coal: revealed by Industrialization');
-  expect(renderToStaticMarkup(<SupplyTip s={hiddenCoal.find((s) => s.resource === 'Coal')!} era={4} />)).toContain('Riflemen, Field Cannons, Cavalry and Factories');
-  expect(html).toContain('supply-unrevealed');
-  expect(html).not.toContain('supply-coal supply-short');
+  expect(chipSupplies(eraView(4, all)).map((s) => s.resource)).toEqual(['Iron', 'Niter']);
+  const hiddenNiter = all.map((s) => s.resource === 'Niter' ? { ...s, revealed: false } : s);
+  expect(chipSupplies(eraView(4, hiddenNiter)).map((s) => s.resource)).toEqual(['Iron']);
+  const html = renderToStaticMarkup(<SupplyChips view={eraView(4, hiddenNiter)} />);
+  expect(html).not.toContain('revealed by');
+  expect(html).not.toContain('supply-coal');
 });
 
 it('an Industrial empire gives Iron, Niter, Coal and Oil separate chips with spare over total', () => {

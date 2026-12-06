@@ -97,7 +97,7 @@ it('finds real unit action buttons on mounted panels', () => {
   expect(targetElement({ kind: 'control', name: 'heal' })).toBe(heal);
   mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, kind: 'Settler', military: false, ranged: 0 }} view={view} /></div>);
   expect(control('found')?.textContent).toContain('Found City');
-  expect(control('fortify')?.textContent).toContain('Wait');
+  expect(control('fortify')?.textContent).toContain('Sleep');
   mounted.rerender(<div className="unit-panel"><UnitPanel unit={{ ...unit, kind: 'Scout', military: false, ranged: 0 }} view={view} /></div>);
   expect(control('explore')?.textContent).toContain('Auto-explore');
 });

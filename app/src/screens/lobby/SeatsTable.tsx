@@ -133,7 +133,8 @@ function SeatRow({
   const mine = room?.guest && room.mySeat === index;
 
   let nameCell: ReactNode = null;
-  if (closed) nameCell = null;
+  // An AI empire is known by its people in the game, so its seat has no name to set.
+  if (closed || slot.kind === 'ai') nameCell = null;
   else if (room?.guest && slot.kind === 'human' && room.renderOpen) nameCell = room.renderOpen(index);
   else if (networkSeat && slot.kind === 'human') nameCell = <Occupancy room={room!} seat={index} />;
   else if (readOnly) nameCell = <span className="seat-text">{slot.name}</span>;
