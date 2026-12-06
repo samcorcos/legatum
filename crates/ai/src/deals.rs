@@ -1257,7 +1257,7 @@ impl Planner<'_> {
                         .contains(&term.amount)
                     || !seen.insert(term.resource)
                 {
-                    return DealSuggestion::Refused;
+                    return DealSuggestion::Refused { reason: None };
                 }
             }
             // Requester-side legality from public `spare_supply`: at least one living member of
@@ -1275,7 +1275,7 @@ impl Planner<'_> {
                     })
             });
             if !requester_can_propose {
-                return DealSuggestion::Refused;
+                return DealSuggestion::Refused { reason: None };
             }
         }
         let probe = Order::ProposeTreaty {
@@ -2458,7 +2458,7 @@ mod tests {
                 500,
                 500,
             ),
-            DealSuggestion::Refused
+            DealSuggestion::Refused { reason: None }
         );
 
         // Duplicate or zero resource terms are refused; empty Trade is never accepted at 0 Gold.
@@ -2480,7 +2480,7 @@ mod tests {
                 500,
                 500,
             ),
-            DealSuggestion::Refused
+            DealSuggestion::Refused { reason: None }
         );
         assert_eq!(
             p.suggest_deal_gold_with_resources(TeamId(1), TreatyKind::Trade, 0, &[], 500, 500),
@@ -2537,14 +2537,16 @@ mod tests {
         let round_trip =
             p.suggest_deal_gold_with_resources(TeamId(1), TreatyKind::Trade, -10, &[], lent, 500);
         match round_trip {
-            DealSuggestion::Refused => {}
+            DealSuggestion::Refused { .. } => {}
             DealSuggestion::Accepted { gold, .. } => {
                 assert!(
                     gold > lent,
                     "round trip must strictly lose Gold: {gold} vs {lent}"
                 );
             }
-            DealSuggestion::NoAnswer => panic!("unexpected NoAnswer"),
+            DealSuggestion::NoAnswer | DealSuggestion::Unavailable => {
+                panic!("unexpected quote outcome: {round_trip:?}")
+            }
         }
 
         // Betrayer is refused loans outright.
@@ -2654,7 +2656,7 @@ mod tests {
                 500,
                 500,
             ),
-            DealSuggestion::Refused
+            DealSuggestion::Refused { reason: None }
         );
     }
 

@@ -939,6 +939,8 @@ pub(crate) fn suggest_deal_with_resources(
             gold: 0,
             affordable: false,
             no_answer: false,
+            unavailable: false,
+            reason: None,
         };
     }
     if !resources.is_empty() {
@@ -958,6 +960,8 @@ pub(crate) fn suggest_deal_with_resources(
                     gold: 0,
                     affordable: false,
                     no_answer: false,
+                    unavailable: false,
+                    reason: None,
                 };
             }
             if t.amount > 0
@@ -972,6 +976,8 @@ pub(crate) fn suggest_deal_with_resources(
                     gold: 0,
                     affordable: false,
                     no_answer: false,
+                    unavailable: false,
+                    reason: None,
                 };
             }
         }

@@ -296,7 +296,7 @@ pub trait Brain: Send {
                 max_receiver_gold,
             )
         } else {
-            DealSuggestion::Refused
+            DealSuggestion::Unavailable
         }
     }
 
